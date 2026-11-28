@@ -9,6 +9,10 @@
 //! leave a running browser's folders out; their `FfiEvidence::BrowserProfile`
 //! carries the browser kind and profile id to file them under a profile.
 //!
+//! `browsers_discover` answers before any scan: the browsers discovery
+//! finds, by kind, name and bundle id, in the scan's order. It reads no
+//! profile, stores nothing and holds no gate slot.
+//!
 //! The scan never fails for a browser it cannot read: a refused or broken
 //! file becomes an `FfiBrowserIssue` on that browser, profile or part
 //! (`PermissionDenied` asks for Full Disk Access), and the rest is listed.
@@ -187,6 +191,28 @@ impl TinySession {
         let probe = RunnerProbe(runner.as_ref());
         self.scan_browsers(&home, &probe, SystemTime::now(), &token, progress.as_ref())
     }
+
+    /// Names the browsers a Browsers scan of the user's home would list, in
+    /// its order, without scanning them: discovery only, which reads
+    /// `Local State` and `profiles.ini` and never a profile's database.
+    /// Ends no Undo, stores nothing and holds no slot of the operation
+    /// gate, so it answers while a scan or a write runs.
+    pub fn browsers_discover(&self) -> Result<Vec<FfiDiscoveredBrowser>, FfiError> {
+        let home = self.clean_home()?;
+        Ok(discovered(&home))
+    }
+}
+
+/// `browsers_discover` with its home passed in (the test seam).
+pub(crate) fn discovered(home: &Path) -> Vec<FfiDiscoveredBrowser> {
+    browsers::discover(home)
+        .iter()
+        .map(|browser| FfiDiscoveredBrowser {
+            kind: browser.kind.into(),
+            name: browser.name.clone(),
+            bundle_id: browser.bundle_id.clone(),
+        })
+        .collect()
 }
 
 impl TinySession {

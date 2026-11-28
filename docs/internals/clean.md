@@ -675,6 +675,11 @@ scan slot and returns `FfiBrowsersReport`: a `generation` and each installed bro
 broken file never fails the call: it is an `FfiBrowserIssue` on the browser, the profile's privacy or its extensions,
 and `PermissionDenied` is the app's cue for its Full Disk Access guide.
 
+`browsers_discover()` answers before any scan: the browsers [discovery](../../crates/tiny-core/src/browsers/discovery.rs)
+finds under the same home, as `FfiDiscoveredBrowser` (`kind`, `name`, `bundle_id`), in the order a scan lists them. It
+reads `Local State` and `profiles.ini` only, never a profile's database, ends no Undo, stores nothing and holds no slot
+of the gate, so the page can draw the browsers it will scan while a scan or a write runs.
+
 **Space (B12).** `FfiProfileSpace` holds the bytes of the profile's folders that `browser-caches` and
 `browser-offline-data` offer, listed by the same
 [`profile_space_folders`](../../crates/tiny-core/src/clean/providers/browser_caches.rs) the two providers use and sized

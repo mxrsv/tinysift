@@ -531,6 +531,116 @@ fn an_empty_home_has_no_browsers() {
     assert!(report.browsers.is_empty());
 }
 
+/// Chrome, Brave, Safari and Firefox under one home, written out of
+/// discovery's order, so an answer in that order was not the fixture's.
+fn four_browsers(home: &Path) -> PathBuf {
+    write(
+        &home.join("Library/Application Support/Firefox/profiles.ini"),
+        "[Profile0]\nName=default\nIsRelative=1\nPath=Profiles/abcd.default\n",
+    );
+    fs::create_dir_all(home.join("Library/Application Support/Firefox/Profiles/abcd.default"))
+        .unwrap();
+    fs::create_dir_all(home.join("Library/Safari")).unwrap();
+    write(&home.join(BRAVE).join("Default/Preferences"), "{}");
+    chrome_with_privacy(home)
+}
+
+fn named(report: &FfiBrowsersReport) -> Vec<FfiDiscoveredBrowser> {
+    report
+        .browsers
+        .iter()
+        .map(|browser| FfiDiscoveredBrowser {
+            kind: browser.kind,
+            name: browser.name.clone(),
+            bundle_id: browser.bundle_id.clone(),
+        })
+        .collect()
+}
+
+/// Discovery names the browsers a scan of the same home lists, in the
+/// scan's order: the page draws them before a scan and counts through them
+/// while one runs.
+#[test]
+fn discovery_names_the_browsers_a_scan_lists_in_its_order() {
+    let home = Home::new();
+    four_browsers(home.path());
+    let found = discovered(home.path());
+    let kinds: Vec<FfiBrowserKind> = found.iter().map(|b| b.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            FfiBrowserKind::Chrome,
+            FfiBrowserKind::Brave,
+            FfiBrowserKind::Safari,
+            FfiBrowserKind::Firefox
+        ]
+    );
+    assert_eq!(found[0].name, "Google Chrome");
+    assert_eq!(found[0].bundle_id, "com.google.Chrome");
+    let report = scan(&TinySession::new(), home.path());
+    assert_eq!(found, named(&report));
+    assert_eq!(discovered(home.path()), found, "a scan changes nothing");
+}
+
+/// Discovery opens no profile database: with every database unreadable it
+/// answers as before, where a scan reports the refused read; with none on
+/// disk it answers the same again. It ends no Undo: no Undo store appears.
+#[test]
+fn discovery_reads_no_profile_database_and_ends_no_undo() {
+    let home = Home::new();
+    let default = four_browsers(home.path());
+    let readable = discovered(home.path());
+    let undo_store = home
+        .path()
+        .join("Library/Application Support/Tiny/browser-privacy");
+    assert!(!undo_store.exists(), "discovery ends no Undo");
+    let locked = [default.join("Cookies"), default.join("History")];
+    for path in &locked {
+        chmod(path, 0o000);
+    }
+    let unreadable = discovered(home.path());
+    let scanned = scan_with(&TinySession::new(), home.path(), &Probe::default());
+    for path in &locked {
+        chmod(path, 0o644);
+    }
+    assert_eq!(unreadable, readable);
+    let report = scanned.unwrap();
+    assert_eq!(
+        browser(&report, FfiBrowserKind::Chrome).profiles[0]
+            .privacy
+            .issue
+            .as_ref()
+            .map(|i| i.kind),
+        Some(FfiBrowserIssueKind::PermissionDenied),
+        "the scan does open them"
+    );
+    for path in &locked {
+        fs::remove_file(path).unwrap();
+    }
+    assert_eq!(discovered(home.path()), readable);
+}
+
+/// Discovery holds no slot of the gate: it answers while a write or a
+/// Browsers scan holds it, and leaves the session with no scan.
+#[test]
+fn discovery_answers_while_the_gate_is_held() {
+    let home = Home::new();
+    four_browsers(home.path());
+    let session = TinySession::new();
+    session.inject_clean_inputs(home.path(), home.path(), home.path().join("rules"));
+    let write = session.begin().unwrap();
+    assert_eq!(session.browsers_discover().unwrap().len(), 4);
+    drop(write);
+    let held = session.begin_scan(ScanSlot::Browsers).unwrap();
+    assert_eq!(
+        session.browsers_discover().unwrap(),
+        discovered(home.path())
+    );
+    drop(held);
+    assert!(session.browsers_state().scan.is_none());
+    assert!(session.begin().is_ok(), "discovery left the gate free");
+}
+
 /// A cache item's evidence names the same kind and profile id the scan
 /// lists, so the page can file it under that profile.
 #[test]
