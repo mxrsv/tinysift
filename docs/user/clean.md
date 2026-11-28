@@ -84,7 +84,10 @@ along. Those overlapping selections are retained and explained in the final repo
   and `rust-targets` do not look inside one, and `node-modules` lists it whole
   ([`is_node_modules`](../../crates/tiny-core/src/clean/providers/mod.rs)). No project cache is
   looked for inside a repository's `.git` folder
-  ([`project_walk.rs`](../../crates/tiny-core/src/clean/providers/project_walk.rs)).
+  ([`project_walk.rs`](../../crates/tiny-core/src/clean/providers/project_walk.rs)). The search
+  needs only folders, so a folder it can list but not open counts as not fully read for each
+  subfolder it lists, never for its files: one that lists files only holds no project cache to
+  miss ([`read_kinds`](../../crates/tiny-core/src/clean/fs_safe.rs)).
 - `build-folders` lists only folders a manifest beside them proves are generated: `.next` beside
   `package.json`, `Pods` beside a `Podfile`, `build` beside `build.gradle` or
   `build.gradle.kts`, and `build` or `dist` when `package.json` names it in `main`, `module`,
