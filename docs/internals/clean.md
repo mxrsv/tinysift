@@ -91,6 +91,9 @@ before it by version number, every newer one (an updater downloads the next rele
 the link) and any release `running_from` does not answer `Nobody` for, at scan and again in
 `check_item`. A launcher that is missing, not a link, broken or resolving outside the versions folder
 offers nothing. Claude Code's `<version>.backup.<stamp>` files go once `BACKUP_IDLE_DAYS` old.
+Claude Desktop's own `claude-code/<version>` and `claude-code-vm/<version>` follow the same keep rule
+with `claude-code-vm/.sdk-version` naming the current one (as Mole reads it): a marker naming a version
+missing from either folder keeps all, and nothing of them is offered while `Claude` runs (`item_apps`).
 
 ## Project build output
 
@@ -690,8 +693,10 @@ library (UTM), a folder holding a `.vbox` file (VirtualBox), and a `.sparsebundl
 folder of `~/Library/Application Support/MobileSync/Backup` (Finder, named by `Info.plist`'s `Device Name` when the plist
 is XML); and every visible, local (not `SF_DATALESS`) file of `Limits::cloud_min_bytes` (500 MB, not moved by the size
 filter) under `~/Library/CloudStorage/<App>-<account>` (Dropbox, Google Drive, OneDrive, Box by the folder's first word,
-else that word), skipping git work trees. The paths follow each app's documented layout and were not read on a real Mac;
-tests use fixtures. A location that exists but cannot be listed (device backups without Full Disk Access) is added to
+else that word), skipping git work trees; and each `*.bundle` holding `rootfs.img` in
+`~/Library/Application Support/Claude/vm_bundles` (Claude Desktop's VM, read on the owner's Mac on 2026-11-29: 11 GB),
+which TinySift never removes and `agent-releases` never offers. The other paths follow each app's documented layout and
+were not read on a real Mac; tests use fixtures. A location that exists but cannot be listed (device backups without Full Disk Access) is added to
 `unreadable_folders`. Items on another volume are not listed. (2) FN1: every large file whose private bytes are 0. The
 installer scan hands over installer-type files of 100 MB or more in Downloads, Desktop and Documents whatever their name,
 the home walk any file of the groups 3 and 4 minimum or more, both before the age and name tests; a path found twice counts once,

@@ -12,6 +12,13 @@
 //! every release. Claude Code's `<version>.backup.<stamp>` files are offered
 //! once they are `BACKUP_IDLE_DAYS` old. Nothing else in those folders, and
 //! nothing else under `~/.claude`, `~/.cursor` or `~/.copilot`, is offered.
+//!
+//! Claude Desktop keeps its own Claude Code in `Application Support/Claude`:
+//! `claude-code/<version>` and, for its VM, `claude-code-vm/<version>`. Its
+//! current version is the one `claude-code-vm/.sdk-version` names, as Mole
+//! reads it; when that version is missing from either folder every release
+//! stays, and so do all of them while Claude Desktop runs. Its VM image,
+//! `vm_bundles`, is never offered here: Large Files lists it as Claude's.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -30,36 +37,77 @@ const LABEL: &str = "Old coding agent releases";
 pub(crate) const BACKUP_IDLE_DAYS: u64 = 30;
 const BACKUP_MARK: &str = ".backup.";
 
-/// One agent's install: where its versions live and the link that names
-/// the one it runs, both relative to the home folder.
+/// One agent's install: where its versions live and what names the one it
+/// runs, relative to the home folder.
 pub(crate) struct Agent {
     pub name: &'static str,
     pub versions: &'static str,
-    pub launcher: &'static str,
+    pub current: Current,
     /// Its installer leaves `<version>.backup.<stamp>` beside the versions.
     pub backups: bool,
+    /// An app whose running keeps every release (`pgrep -x` name).
+    pub app: Option<&'static str>,
 }
+
+/// How an agent names its current release.
+pub(crate) enum Current {
+    /// A symlink that resolves into the versions folder.
+    Launcher(&'static str),
+    /// A file whose first line is the version, which must be an entry of
+    /// every one of `folders` that exists.
+    Marker {
+        file: &'static str,
+        folders: &'static [&'static str],
+    },
+}
+
+const CLAUDE_DESKTOP_CODE: &str = "Library/Application Support/Claude/claude-code";
+const CLAUDE_DESKTOP_VM_CODE: &str = "Library/Application Support/Claude/claude-code-vm";
+const CLAUDE_DESKTOP_MARKER: Current = Current::Marker {
+    file: "Library/Application Support/Claude/claude-code-vm/.sdk-version",
+    folders: &[CLAUDE_DESKTOP_CODE, CLAUDE_DESKTOP_VM_CODE],
+};
 
 pub(crate) const AGENTS: &[Agent] = &[
     Agent {
         name: "Claude Code",
         versions: ".local/share/claude/versions",
-        launcher: ".local/bin/claude",
+        current: Current::Launcher(".local/bin/claude"),
         backups: true,
+        app: None,
     },
     Agent {
         name: "Cursor Agent",
         versions: ".local/share/cursor-agent/versions",
-        launcher: ".local/bin/cursor-agent",
+        current: Current::Launcher(".local/bin/cursor-agent"),
         backups: false,
+        app: None,
     },
     Agent {
         name: "GitHub Copilot CLI",
         versions: ".copilot/pkg/universal",
-        launcher: ".local/bin/copilot",
+        current: Current::Launcher(".local/bin/copilot"),
         backups: false,
+        app: None,
+    },
+    Agent {
+        name: "Claude Desktop's Claude Code",
+        versions: CLAUDE_DESKTOP_CODE,
+        current: CLAUDE_DESKTOP_MARKER,
+        backups: false,
+        app: Some(CLAUDE_DESKTOP),
+    },
+    Agent {
+        name: "Claude Desktop's Claude Code for its VM",
+        versions: CLAUDE_DESKTOP_VM_CODE,
+        current: CLAUDE_DESKTOP_MARKER,
+        backups: false,
+        app: Some(CLAUDE_DESKTOP),
     },
 ];
+
+/// Claude Desktop's process name.
+const CLAUDE_DESKTOP: &str = "Claude";
 
 pub struct AgentReleases {
     open_files: Arc<dyn OpenFiles + Send + Sync>,
@@ -147,7 +195,7 @@ impl CleanProvider for AgentReleases {
         LABEL
     }
     fn inclusion_reason(&self) -> String {
-        "Older Claude Code, Cursor Agent and Copilot CLI releases; the one each launcher runs, the one before it and any release in use are never listed".into()
+        "Older Claude Code, Cursor Agent and Copilot CLI releases, and Claude Desktop's own Claude Code; the one each runs, the one before it and any release in use are never listed".into()
     }
     fn risk(&self) -> RiskLevel {
         RiskLevel::Review
@@ -175,12 +223,31 @@ impl CleanProvider for AgentReleases {
         let home = home().ok_or("HOME is not set")?;
         self.check_in(&home, path)
     }
+    fn item_apps(&self, path: &Path) -> Vec<String> {
+        let Some(home) = home() else {
+            return Vec::new();
+        };
+        agent_of(&home, path)
+            .and_then(|agent| agent.app)
+            .map(|app| vec![app.to_string()])
+            .unwrap_or_default()
+    }
+}
+
+/// The agent whose versions folder holds `path` directly.
+fn agent_of<'a>(home: &Path, path: &Path) -> Option<&'a Agent> {
+    AGENTS
+        .iter()
+        .find(|a| path.parent() == Some(home.join(a.versions).as_path()))
 }
 
 impl AgentReleases {
     fn discover_in(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
         let mut items = Vec::new();
         for agent in AGENTS {
+            if agent.app.is_some_and(|app| ctx.known_running(app)) {
+                continue;
+            }
             for found in self.superseded(ctx, home, agent) {
                 if let Err(reason) = self.not_running(found.path()) {
                     ctx.note_refused(found.path(), reason);
@@ -201,10 +268,7 @@ impl AgentReleases {
     /// Right before acting: `path` is still superseded by the same rule, and
     /// no process runs from it.
     fn check_in(&self, home: &Path, path: &Path) -> std::result::Result<(), String> {
-        let agent = AGENTS
-            .iter()
-            .find(|a| path.parent() == Some(home.join(a.versions).as_path()))
-            .ok_or("not an agent release")?;
+        let agent = agent_of(home, path).ok_or("not an agent release")?;
         let ctx = ScanContext::unchecked();
         if !self
             .superseded(&ctx, home, agent)
@@ -224,11 +288,43 @@ fn file_name(path: &Path) -> Option<&str> {
     path.file_name()?.to_str()
 }
 
-/// The entry of `agent`'s versions folder its launcher runs. `None` when the
-/// launcher is no symlink, does not resolve, or resolves outside the
-/// versions folder: then nothing of that agent is offered.
+/// The entry of `agent`'s versions folder it runs; `None` when that cannot
+/// be told, and then nothing of that agent is offered.
 fn current_release(home: &Path, agent: &Agent) -> Option<PathBuf> {
-    let launcher = home.join(agent.launcher);
+    match agent.current {
+        Current::Launcher(launcher) => launched_release(home, agent, launcher),
+        Current::Marker { file, folders } => marked_release(home, agent, file, folders),
+    }
+}
+
+/// The release a version marker names: its first line, a plain version
+/// name, present (not as a symlink) in every one of `folders` that exists.
+fn marked_release(home: &Path, agent: &Agent, file: &str, folders: &[&str]) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(home.join(file)).ok()?;
+    let version = text.lines().next()?.trim();
+    let plain = version
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'+');
+    if !plain || version_key(version).is_none() {
+        return None;
+    }
+    let present = |folder: &str| {
+        let root = home.join(folder);
+        std::fs::symlink_metadata(&root).is_err()
+            || std::fs::symlink_metadata(root.join(version))
+                .is_ok_and(|m| !m.file_type().is_symlink())
+    };
+    folders
+        .iter()
+        .all(|folder| present(folder))
+        .then(|| home.join(agent.versions).join(version))
+}
+
+/// The entry of `agent`'s versions folder its launcher link resolves into.
+/// `None` when the launcher is no symlink, does not resolve, or resolves
+/// outside the versions folder.
+fn launched_release(home: &Path, agent: &Agent, launcher: &str) -> Option<PathBuf> {
+    let launcher = home.join(launcher);
     if !std::fs::symlink_metadata(&launcher)
         .ok()?
         .file_type()
@@ -470,6 +566,84 @@ mod tests {
         )]);
         assert!(provider(held)
             .discover_in(&ScanContext::unchecked(), home.path())
+            .is_empty());
+    }
+
+    /// Claude Desktop's own Claude Code, laid out as it keeps it.
+    fn claude_desktop(home: &Path, versions: &[&str], marker: &str) -> (PathBuf, PathBuf) {
+        let code = home.join(CLAUDE_DESKTOP_CODE);
+        let vm = home.join(CLAUDE_DESKTOP_VM_CODE);
+        for v in versions {
+            fs::create_dir_all(code.join(v)).unwrap();
+            fs::write(code.join(v).join("claude"), vec![1u8; 4096]).unwrap();
+            fs::create_dir_all(vm.join(v)).unwrap();
+            fs::write(vm.join(v).join("claude"), vec![2u8; 4096]).unwrap();
+        }
+        fs::write(vm.join(".sdk-version"), format!("{marker}\n")).unwrap();
+        (code, vm)
+    }
+
+    #[test]
+    fn claude_desktop_keeps_the_version_its_marker_names_and_the_one_before() {
+        use crate::clean::process::test_support::MockChecker;
+        let home = tempfile::tempdir().unwrap();
+        let (code, vm) = claude_desktop(
+            home.path(),
+            &["2.1.300", "2.1.309", "2.1.320", "2.1.330"],
+            "2.1.330",
+        );
+        let idle = MockChecker::none();
+        let ctx = ScanContext::new(None, &idle);
+        let items = nobody().discover_in(&ctx, home.path());
+        let mut paths: Vec<_> = items.iter().map(|i| i.path.clone()).collect();
+        paths.sort();
+        let mut expected = vec![
+            code.join("2.1.300"),
+            code.join("2.1.309"),
+            vm.join("2.1.300"),
+            vm.join("2.1.309"),
+        ];
+        expected.sort();
+        assert_eq!(paths, expected);
+        assert!(!paths.iter().any(|p| p.ends_with(".sdk-version")));
+        let p = nobody();
+        assert_eq!(
+            p.item_apps(&code.join("2.1.300")),
+            Vec::<String>::new(),
+            "HOME is not the fixture"
+        );
+        assert_eq!(p.check_in(home.path(), &vm.join("2.1.300")), Ok(()));
+        assert!(p.check_in(home.path(), &vm.join("2.1.320")).is_err());
+        // While Claude Desktop runs, nothing of it is offered.
+        let running = MockChecker::with_running([CLAUDE_DESKTOP]);
+        let ctx = ScanContext::new(None, &running);
+        assert!(nobody().discover_in(&ctx, home.path()).is_empty());
+    }
+
+    /// As on the owner's Mac on 2026-11-29: the marker names a version that
+    /// is no longer there, so the version in use cannot be told.
+    #[test]
+    fn a_stale_or_odd_marker_keeps_every_claude_desktop_release() {
+        use crate::clean::process::test_support::MockChecker;
+        let home = tempfile::tempdir().unwrap();
+        let versions = ["2.1.300", "2.1.320", "2.1.330"];
+        let idle = MockChecker::none();
+        let offered = |marker: &str| {
+            let home = tempfile::tempdir().unwrap();
+            claude_desktop(home.path(), &versions, marker);
+            nobody()
+                .discover_in(&ScanContext::new(None, &idle), home.path())
+                .len()
+        };
+        assert_eq!(offered("2.1.330"), 2);
+        assert_eq!(offered("2.1.309"), 0, "stale");
+        assert_eq!(offered("../2.1.330"), 0, "a path");
+        assert_eq!(offered(""), 0, "empty");
+        // Present in one folder only.
+        let (_, vm) = claude_desktop(home.path(), &versions, "2.1.330");
+        fs::remove_dir_all(vm.join("2.1.330")).unwrap();
+        assert!(nobody()
+            .discover_in(&ScanContext::new(None, &idle), home.path())
             .is_empty());
     }
 

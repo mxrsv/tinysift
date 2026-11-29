@@ -1,6 +1,6 @@
 //! Group 5 items an app owns, beyond UTM's and Cap's libraries (LV-L5,
 //! LV-L6): virtual machines (Parallels, VMware Fusion, VirtualBox, UTM
-//! bundles kept outside UTM's folder, Colima), sparse disk image bundles,
+//! bundles kept outside UTM's folder, Colima, Claude Desktop's VM), sparse disk image bundles,
 //! Docker Desktop's disk image, Finder's device backups and the local copies
 //! a cloud app keeps in `~/Library/CloudStorage`. Each is listed with the
 //! app that owns it and never moved from here ([`super::Group::movable`]).
@@ -142,6 +142,13 @@ const COLIMA: StaticOwner = StaticOwner {
     bundle_id: None,
     process_name: None,
 };
+const CLAUDE: StaticOwner = StaticOwner {
+    app_name: "Claude",
+    app_file: Some("Claude"),
+    app_path: None,
+    bundle_id: Some("com.anthropic.claudefordesktop"),
+    process_name: Some("Claude"),
+};
 const FINDER: StaticOwner = StaticOwner {
     app_name: "Finder",
     app_file: None,
@@ -203,6 +210,9 @@ pub enum KnownLocation {
     DeviceBackups,
     /// Every local file of 100 MB or more a cloud app keeps.
     CloudStorage,
+    /// Each VM bundle Claude Desktop keeps (`claudevm.bundle`): an image the
+    /// app manages, never removed by TinySift (I2).
+    ClaudeVm,
 }
 
 /// Home-relative folder of each known location.
@@ -217,7 +227,14 @@ pub const KNOWN_LOCATIONS: &[(KnownLocation, &str)] = &[
         "Library/Application Support/MobileSync/Backup",
     ),
     (KnownLocation::CloudStorage, "Library/CloudStorage"),
+    (
+        KnownLocation::ClaudeVm,
+        "Library/Application Support/Claude/vm_bundles",
+    ),
 ];
+
+/// What proves a Claude VM bundle: its root file system image.
+const CLAUDE_VM_MARKER: &str = "rootfs.img";
 
 const DOCKER_DISKS: &[&str] = &["Docker.raw", "Docker.qcow2"];
 /// Lima's disk files: an instance's own disk, and a Colima data disk.
@@ -378,6 +395,19 @@ pub fn scan_known_locations(
                 for (path, meta) in children {
                     if meta.is_dir() {
                         cloud_items(&path, device, min_bytes, cancel, &mut scan);
+                    }
+                }
+            }
+            KnownLocation::ClaudeVm => {
+                for (path, meta) in children {
+                    if meta.is_dir()
+                        && has_extension(&path.to_string_lossy(), "bundle")
+                        && holds_any(&path, &[CLAUDE_VM_MARKER])
+                    {
+                        let label = path
+                            .file_stem()
+                            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                        scan.items.push(vm_item(&path, &label, CLAUDE));
                     }
                 }
             }

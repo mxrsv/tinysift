@@ -160,7 +160,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation vocabulary belongs
   It comes from the file or its owner, never from the group. Not: kind (group 5's own words).
 - **Known location** (`KNOWN_LOCATIONS`) — A place the walk skips (`~/Library`, a dot-folder)
   that group 5 still reads to measure an item and name the app that owns it: Docker's disk,
-  Colima, device backups, `CloudStorage`.
+  Colima, device backups, `CloudStorage`, Claude Desktop's VM bundles.
 - **Unpacked copy** (`Extracted`) — The folder or file beside a `.zip` that holds every file it
   lists at the same size; it makes the archive a Copies row.
 

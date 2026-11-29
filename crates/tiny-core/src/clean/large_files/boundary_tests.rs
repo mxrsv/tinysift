@@ -712,7 +712,7 @@ fn an_item_under_the_floor_is_not_listed() {
 }
 
 #[test]
-fn the_known_locations_list_dockers_disk_colima_backups_and_cloud_copies() {
+fn the_known_locations_list_dockers_disk_colima_backups_cloud_copies_and_claudes_vm() {
     let home = Home::new();
     let docker = home.file(
         "Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw",
@@ -743,6 +743,25 @@ fn the_known_locations_list_dockers_disk_colima_backups_and_cloud_copies() {
         2,
         1,
     );
+    let claude_vm = home
+        .root
+        .join("Library/Application Support/Claude/vm_bundles/claudevm.bundle");
+    home.file(
+        "Library/Application Support/Claude/vm_bundles/claudevm.bundle/rootfs.img",
+        2,
+        1,
+    );
+    // Without its image a bundle is not a VM; `warm` is no bundle at all.
+    home.write(
+        "Library/Application Support/Claude/vm_bundles/empty.bundle/vmIP",
+        b"x",
+        1,
+    );
+    home.file(
+        "Library/Application Support/Claude/vm_bundles/warm/rootfs.img",
+        2,
+        1,
+    );
     home.file("Library/CloudStorage/Dropbox/small.bin", 0, 1);
     home.file("Library/CloudStorage/Dropbox/.hidden.bin", 2, 1);
     home.file("Library/CloudStorage/Dropbox/repo/assets/big.bin", 2, 1);
@@ -769,10 +788,16 @@ fn the_known_locations_list_dockers_disk_colima_backups_and_cloud_copies() {
         "Make it online-only in Dropbox, not here · it sits in Dropbox's synced folder"
     );
     assert_eq!(by_path(&drive).owner.app_name, "Google Drive");
-    assert_eq!(scan.items.len(), 6, "{:?}", scan.items);
+    let vm = by_path(&claude_vm);
+    assert_eq!(vm.name, "claudevm · Claude virtual machine");
+    assert_eq!(vm.owner.app_name, "Claude");
+    assert_eq!(vm.owner.process_name, Some("Claude"));
+    assert_eq!(vm.lens, Lens::VirtualMachine);
+    assert!(vm.reason.starts_with("Remove it in Claude, not here"));
+    assert_eq!(scan.items.len(), 7, "{:?}", scan.items);
     // Group 5 rows, never movable.
     let rows = owned_rows(&home, scan.items, MB as u64);
-    assert_eq!(rows.len(), 6);
+    assert_eq!(rows.len(), 7);
     assert!(rows.iter().all(|r| !r.group.movable()));
 }
 
