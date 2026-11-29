@@ -46,6 +46,11 @@ pub(super) const USER_DATA: &[UserData] = &[
         swept_by: USER_CACHES,
     },
     UserData {
+        name: "Playwright MCP browser profiles, with their cookies and logins",
+        suffix: "Library/Caches/ms-playwright-mcp",
+        swept_by: USER_CACHES,
+    },
+    UserData {
         name: "Camoufox browser",
         suffix: "Library/Caches/camoufox",
         swept_by: USER_CACHES,

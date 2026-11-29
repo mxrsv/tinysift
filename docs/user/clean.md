@@ -108,6 +108,10 @@ along. Those overlapping selections are retained and explained in the final repo
   Poetry's `virtualenvs`, or `deno` while it holds Deno's `location_data` (localStorage and Deno KV)
   ([`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs)). `gradle-maven` lists only
   Gradle's caches: Maven's `~/.m2/repository` also holds what `mvn install` put there, so it is not offered.
+- `user-caches` deletes a folder for good in Permanent mode only when it knows the owner: an app Spotlight
+  finds, or a tool that fills the folder with downloads and builds only (Homebrew, Yarn, SwiftPM, pip, Deno,
+  …). Any other folder goes to the Trash in every mode. It never offers `ms-playwright-mcp`, where Playwright
+  MCP keeps browser profiles with their cookies and logins.
 - `npm` offers only npm's package cache (`_cacache`), never `_npx`, where the packages `npx` runs live.
 - `user-logs` lists every entry of `~/Library/Logs` except the `DiagnosticReports` folder: `crash-reports`
   lists the reports inside it, and the folder itself stays for macOS to save the next one

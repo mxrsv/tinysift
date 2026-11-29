@@ -203,7 +203,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always; `huggingface` and `lmstudio-models` always (`trash_in_every_mode`: an imported model does not download again); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `MoveToTrash` | Trash mode; Your files always; `huggingface` and `lmstudio-models` always (`trash_in_every_mode`: an imported model does not download again); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |
@@ -334,9 +334,13 @@ skipped instead of emptying files the user never saw.
 
 **User data in cache-looking places (SF1).** `user-caches`, `npm` and `yarn` skip the entries of
 [`never_cache.rs`](../../crates/tiny-core/src/clean/providers/never_cache.rs) (Spotify, Cypress,
-Playwright, Camoufox, Buzz, llama.cpp, Kitty, Poetry virtualenvs, renv, pnpm `dlx`, `npx`, Yarn Berry), and a folder that holds
+Playwright, Playwright MCP's browser profiles, Camoufox, Buzz, llama.cpp, Kitty, Poetry virtualenvs, renv, pnpm `dlx`, `npx`, Yarn Berry), and a folder that holds
 one is not offered whole (`npm` offers its other children). A category that names a place on purpose
-(`puppeteer`, `huggingface`) is not a broad sweep and does not use the list.
+(`puppeteer`, `huggingface`) is not a broad sweep and does not use the list. `user-caches` names the owner of a
+folder a known tool fills with downloads and builds only (`KNOWN_TOOLS` in
+[`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs): Homebrew, Yarn, SwiftPM, pip, Deno, …)
+without asking Spotlight, and gates it on the tool's processes; those checks run after the list above and
+`TOOL_STATE`, so a tool folder holding state is still never offered.
 
 **Browser folders (SF1).** `browser-caches` and `browser-offline-data` take their folders from
 [`browsers::discover`](../../crates/tiny-core/src/browsers/discovery.rs), one item per folder per profile, tagged
