@@ -106,6 +106,7 @@ pub fn category_family(category_id: &str) -> Family {
         "xcode-derived" | "xcode-archives" | "xcode-devicesupport" | "xcode-previews" => {
             Family::Dev
         }
+        "xcode-caches" => Family::Dev,
         // UserStorage family
         "downloads-old" | "screenshots-old" | "mail-attachments" => Family::UserStorage,
         "device-updates" => Family::UserStorage,
@@ -157,6 +158,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "font-quicklook-caches" | "system-simulator-caches" | "xcode-previews" => {
             Some(ComesBack::AppRecreates)
         }
+        "xcode-caches" => Some(ComesBack::AppRecreates),
         // A device that cannot boot; Xcode creates devices for an installed
         // runtime again.
         "simulator-devices" => Some(ComesBack::AppRecreates),
@@ -408,6 +410,7 @@ pub fn all_providers_with(
         Box::new(xcode::XcodeArchives),
         Box::new(xcode::XcodeDeviceSupport),
         Box::new(xcode::XcodePreviews),
+        Box::new(xcode::XcodeCaches),
         Box::new(dev_caches::CargoCache),
         Box::new(dev_caches::NpmCache::with_runner(runner.clone())),
         Box::new(dev_caches::PnpmStore::with_runner(runner.clone())),
@@ -498,6 +501,7 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "xcode-archives",
         "xcode-devicesupport",
         "xcode-previews",
+        "xcode-caches",
         "cargo",
         "npm",
         "pnpm",

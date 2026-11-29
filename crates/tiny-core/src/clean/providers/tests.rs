@@ -28,6 +28,7 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("xcode-archives", None),
     ("xcode-devicesupport", None),
     ("xcode-previews", None),
+    ("xcode-caches", None),
     ("cargo", None),
     ("npm", None),
     // Runs `pnpm store prune`, not a per-path move.
@@ -287,6 +288,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("xcode-archives", Section::YourFiles),
     ("xcode-devicesupport", Section::Rebuilt),
     ("xcode-previews", Section::Rebuilt),
+    ("xcode-caches", Section::Rebuilt),
     ("cargo", Section::Rebuilt),
     ("npm", Section::Rebuilt),
     ("pnpm", Section::Rebuilt),
