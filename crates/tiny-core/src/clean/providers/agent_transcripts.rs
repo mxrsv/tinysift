@@ -108,7 +108,7 @@ impl CleanProvider for AgentLogs {
         let in_logs = CLAUDE_LOGS
             .iter()
             .any(|d| path.parent() == Some(home.join(d).as_path()));
-        if !in_logs {
+        if !in_logs || !is_file_or_real_dir(path) {
             return Err("not a Claude Code log".into());
         }
         idle_for(path, LOG_IDLE_DAYS)
@@ -288,11 +288,15 @@ fn running_projects(home: &Path) -> std::result::Result<HashSet<String>, String>
     Ok(running)
 }
 
-/// How Claude Code names a project's folder: its path with every character
-/// other than an ASCII letter or digit turned into `-`.
+/// How Claude Code names a project's folder: its path with every UTF-16
+/// unit other than an ASCII letter or digit turned into `-` (JavaScript's
+/// `replace(/[^a-zA-Z0-9]/g, "-")`, so an emoji becomes `--`).
 pub(crate) fn project_folder_name(cwd: &str) -> String {
-    cwd.chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+    cwd.encode_utf16()
+        .map(|unit| match char::from_u32(u32::from(unit)) {
+            Some(c) if c.is_ascii_alphanumeric() => c,
+            _ => '-',
+        })
         .collect()
 }
 
@@ -335,12 +339,20 @@ fn logs(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
     let mut out = Vec::new();
     for dir in CLAUDE_LOGS {
         for path in list_children(&home.join(dir), ctx) {
+            // Claude Code's `latest` link to its newest log is never followed.
+            if !is_file_or_real_dir(&path) {
+                continue;
+            }
             if let Some(at) = idle_for(&path, LOG_IDLE_DAYS) {
                 out.extend(item(ctx, &path, at, &AgentLogs));
             }
         }
     }
     out
+}
+
+fn is_file_or_real_dir(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file() || m.file_type().is_dir())
 }
 
 fn file_name(path: &Path) -> Option<&str> {
@@ -512,7 +524,18 @@ mod tests {
     }
 
     #[test]
+    fn a_log_link_is_never_offered() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let log = file(h, ".claude/debug/a.txt", 10);
+        std::os::unix::fs::symlink(&log, h.join(".claude/debug/latest")).unwrap();
+        let items = logs(&ScanContext::unchecked(), h);
+        assert_eq!(names(&items), ["a.txt"]);
+    }
+
+    #[test]
     fn claude_code_names_a_project_folder_by_its_path() {
+        assert_eq!(project_folder_name("/Users/me/🚀 app"), "-Users-me----app");
         assert_eq!(
             project_folder_name("/Users/kyantran/Documents/Development/Personal/tinysift/.claude/worktrees/launch-init-settings-button-20139b"),
             "-Users-kyantran-Documents-Development-Personal-tinysift--claude-worktrees-launch-init-settings-button-20139b"

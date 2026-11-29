@@ -643,6 +643,23 @@ fn dev_search_roots_in(home: &Path) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
+/// Whether a process runs from `path`, asked for it as spelled and at its
+/// real location, since the process list names files by their real path
+/// (a symlinked home or `~/.local` would hide the runner otherwise).
+pub(crate) fn running_from_either(
+    open_files: &dyn crate::clean::open_files::OpenFiles,
+    path: &Path,
+) -> crate::clean::open_files::Running {
+    use crate::clean::open_files::Running;
+    match open_files.running_from(path) {
+        Running::Nobody => match std::fs::canonicalize(path) {
+            Ok(real) if real != path => open_files.running_from(&real),
+            _ => Running::Nobody,
+        },
+        known => known,
+    }
+}
+
 /// Whether process `pid` exists; one of another user's counts too.
 pub(crate) fn pid_alive(pid: i32) -> bool {
     if pid <= 0 {
@@ -725,6 +742,31 @@ pub(crate) fn root_as_item(
         risk,
         evidence: Vec::new(),
     }]
+}
+
+/// `root` as one item when every entry under it could be read. One that
+/// could not (macOS refuses another app's folder without Full Disk Access)
+/// is not offered, since what it holds cannot be told, and is noted as
+/// refused rather than as a partial read, so the rest of the scan stands.
+pub(crate) fn fully_read_item(
+    ctx: &ScanContext<'_>,
+    root: &Path,
+    category_id: &str,
+    category_label: &str,
+    risk: RiskLevel,
+) -> Vec<CleanItem> {
+    let local = ScanContext::worker(ctx.cancel_flag());
+    let items = root_as_item(&local, root, category_id, category_label, risk);
+    let findings = local.take_findings();
+    if let Some(unreadable) = findings.unreadable.values().next() {
+        ctx.note_refused(
+            root,
+            format!("it could not be read ({})", unreadable.first_error),
+        );
+        return Vec::new();
+    }
+    ctx.absorb(findings);
+    items
 }
 
 /// Runs a discovery tool through the bounded runner. A missing tool, spawn

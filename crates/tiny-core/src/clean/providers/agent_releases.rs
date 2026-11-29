@@ -131,17 +131,28 @@ impl AgentReleases {
         let Some(current) = current_release(home, agent) else {
             return Vec::new();
         };
-        let mut releases: Vec<(&PathBuf, Vec<u64>)> = entries
+        // A symlink is never a release: removal never follows one.
+        let real = |path: &&PathBuf| {
+            std::fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink())
+        };
+        let releases: Vec<(&PathBuf, Vec<u64>)> = entries
             .iter()
+            .filter(real)
             .filter_map(|path| Some((path, version_key(file_name(path)?)?)))
             .collect();
-        releases.sort_by(|a, b| a.1.cmp(&b.1));
-        let Some(at) = releases.iter().position(|(path, _)| **path == current) else {
+        let Some((_, current_key)) = releases.iter().find(|(path, _)| **path == current) else {
             return Vec::new();
         };
-        // Everything older than the release before the current one.
-        let mut out: Vec<Superseded> = releases[..at.saturating_sub(1)]
+        // The release before the current one, by version; names that tie
+        // with it (or with the current one) all stay.
+        let previous = releases
             .iter()
+            .map(|(_, key)| key)
+            .filter(|key| *key < current_key)
+            .max();
+        let mut out: Vec<Superseded> = releases
+            .iter()
+            .filter(|(_, key)| previous.is_some_and(|p| key < p))
             .map(|(path, _)| Superseded::Release((*path).clone()))
             .collect();
         if agent.backups {
@@ -159,7 +170,7 @@ impl AgentReleases {
 
     /// `Err` with why `path` must stay because a process may run it.
     fn not_running(&self, path: &Path) -> std::result::Result<(), String> {
-        match self.open_files.running_from(path) {
+        match super::running_from_either(self.open_files.as_ref(), path) {
             Running::Nobody => Ok(()),
             Running::By(process) => Err(format!("a running process uses it ({process})")),
             Running::CannotTell(why) => Err(format!("cannot tell whether it runs ({why})")),
@@ -389,6 +400,15 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::symlink;
 
+    /// No app runs: these tests never ask the real process list.
+    struct Idle;
+    impl crate::clean::process::AppProbe for Idle {
+        fn probe(&self, _name: &str) -> std::result::Result<bool, String> {
+            Ok(false)
+        }
+    }
+    static IDLE: Idle = Idle;
+
     fn compare(a: &str, b: &str) -> Ordering {
         version_key(a).cmp(&version_key(b))
     }
@@ -435,7 +455,7 @@ mod tests {
     fn keeps_the_current_release_and_the_one_before_it() {
         let home = tempfile::tempdir().unwrap();
         let dir = claude(home.path(), RELEASES, "2.1.332");
-        let ctx = ScanContext::unchecked();
+        let ctx = ScanContext::new(None, &IDLE);
         let items = nobody().discover_in(&ctx, home.path());
         assert_eq!(names(&items), ["2.1.329", "2.1.330"]);
         assert!(items
@@ -456,7 +476,7 @@ mod tests {
     fn a_release_newer_than_the_current_one_is_kept() {
         let home = tempfile::tempdir().unwrap();
         claude(home.path(), RELEASES, "2.1.331");
-        let items = nobody().discover_in(&ScanContext::unchecked(), home.path());
+        let items = nobody().discover_in(&ScanContext::new(None, &IDLE), home.path());
         assert_eq!(names(&items), ["2.1.329"]);
     }
 
@@ -466,7 +486,7 @@ mod tests {
         let dir = claude(home.path(), RELEASES, "2.1.332");
         let running =
             HeldPaths::default().with_executables([(dir.join("2.1.329"), "claude".to_string())]);
-        let ctx = ScanContext::unchecked();
+        let ctx = ScanContext::new(None, &IDLE);
         let items = provider(running.clone()).discover_in(&ctx, home.path());
         assert_eq!(names(&items), ["2.1.330"]);
         let refused = ctx.take_findings().refused;
@@ -475,7 +495,8 @@ mod tests {
             .check_in(home.path(), &dir.join("2.1.329"))
             .is_err());
         let unknown = HeldPaths::default().with_executables_unread("pid 9 refused");
-        let items = provider(unknown.clone()).discover_in(&ScanContext::unchecked(), home.path());
+        let items =
+            provider(unknown.clone()).discover_in(&ScanContext::new(None, &IDLE), home.path());
         assert!(items.is_empty(), "cannot tell keeps every release");
         assert!(provider(unknown)
             .check_in(home.path(), &dir.join("2.1.330"))
@@ -487,7 +508,11 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let dir = claude(home.path(), RELEASES, "2.1.332");
         let link = home.path().join(".local/bin/claude");
-        let offered = |home: &Path| nobody().discover_in(&ScanContext::unchecked(), home).len();
+        let offered = |home: &Path| {
+            nobody()
+                .discover_in(&ScanContext::new(None, &IDLE), home)
+                .len()
+        };
         assert_eq!(offered(home.path()), 2);
         // Broken: it points at a release that is gone.
         fs::remove_file(&link).unwrap();
@@ -527,7 +552,7 @@ mod tests {
         backdate(&fresh, 3);
         fs::write(dir.join("notes.txt"), b"x").unwrap();
         fs::create_dir_all(dir.join(".tmp")).unwrap();
-        let items = nobody().discover_in(&ScanContext::unchecked(), home.path());
+        let items = nobody().discover_in(&ScanContext::new(None, &IDLE), home.path());
         assert_eq!(names(&items), ["2.0.75.backup.1766426061077"]);
         assert!(matches!(items[0].evidence[..], [Evidence::Modified { .. }]));
         let p = nobody();
@@ -557,7 +582,7 @@ mod tests {
             bin.join("cursor-agent"),
         )
         .unwrap();
-        let items = nobody().discover_in(&ScanContext::unchecked(), home.path());
+        let items = nobody().discover_in(&ScanContext::new(None, &IDLE), home.path());
         assert_eq!(names(&items), ["2026.05.01-aaa1111"]);
         // A process inside the folder keeps it.
         let held = HeldPaths::default().with_executables([(
@@ -565,7 +590,7 @@ mod tests {
             "cursor-agent".to_string(),
         )]);
         assert!(provider(held)
-            .discover_in(&ScanContext::unchecked(), home.path())
+            .discover_in(&ScanContext::new(None, &IDLE), home.path())
             .is_empty());
     }
 
@@ -645,6 +670,35 @@ mod tests {
         assert!(nobody()
             .discover_in(&ScanContext::new(None, &idle), home.path())
             .is_empty());
+    }
+
+    /// The process list names the real path; a symlinked `~/.local` still
+    /// keeps the release a process runs.
+    #[test]
+    fn a_runner_named_by_its_real_path_keeps_its_release() {
+        let real_home = tempfile::tempdir().unwrap();
+        let dir = claude(real_home.path(), RELEASES, "2.1.332");
+        let real = std::fs::canonicalize(dir.join("2.1.329")).unwrap();
+        let held = HeldPaths::default().with_executables([(real, "claude".to_string())]);
+        let ctx = ScanContext::new(None, &IDLE);
+        // `tempdir` sits under `/var`, a link to `/private/var`.
+        let items = provider(held).discover_in(&ctx, real_home.path());
+        assert_eq!(names(&items), ["2.1.330"]);
+    }
+
+    /// `2.1.330` and `2.1.330-rc` tie by number: both stay as the release
+    /// before the current one. A symlink named like a release is never one.
+    #[test]
+    fn names_that_tie_with_the_previous_release_stay_and_links_are_no_releases() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = claude(
+            home.path(),
+            &["2.1.329", "2.1.330", "2.1.330-rc", "2.1.331"],
+            "2.1.331",
+        );
+        symlink(dir.join("2.1.329"), dir.join("2.1.100")).unwrap();
+        let items = nobody().discover_in(&ScanContext::new(None, &IDLE), home.path());
+        assert_eq!(names(&items), ["2.1.329"]);
     }
 
     #[test]

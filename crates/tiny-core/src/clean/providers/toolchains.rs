@@ -218,7 +218,7 @@ fn newest(installed: &[(PathBuf, Vec<u64>)], prefix: &[u64]) -> Option<PathBuf> 
 
 /// `Err` with why `path` must stay because a process may run from it.
 fn not_running(open_files: &dyn OpenFiles, path: &Path) -> std::result::Result<(), String> {
-    match open_files.running_from(path) {
+    match super::running_from_either(open_files, path) {
         Running::Nobody => Ok(()),
         Running::By(process) => Err(format!("a running process uses it ({process})")),
         Running::CannotTell(why) => Err(format!("cannot tell whether it runs ({why})")),

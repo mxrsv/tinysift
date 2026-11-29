@@ -18,7 +18,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::{execute_per_item, home, pid_alive, root_as_item, CleanProvider};
+use super::{execute_per_item, fully_read_item, home, pid_alive, CleanProvider};
 use crate::browsers::BrowserKind;
 use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::open_files::{OpenFiles, ProcessOpenFiles};
@@ -91,7 +91,7 @@ impl ElectronAppCaches {
             }
             // An empty folder is not worth a row.
             for cache in caches {
-                let listed = root_as_item(ctx, &cache, ID, LABEL, RiskLevel::Review);
+                let listed = fully_read_item(ctx, &cache, ID, LABEL, RiskLevel::Review);
                 items.extend(listed.into_iter().filter(|item| item.size > 0));
             }
         }
@@ -425,6 +425,30 @@ mod tests {
         assert_eq!(offered(&items, &code), ["Code Cache", "GPUCache"]);
         assert!(offered(&items, &chrome).is_empty());
         assert!(offered(&items, &vivaldi).is_empty());
+    }
+
+    /// macOS refuses another app's folder without Full Disk Access (Discord's,
+    /// on the owner's Mac): such a folder is refused, not a partial read that
+    /// fails the CLI's whole scan.
+    #[test]
+    fn a_cache_folder_that_cannot_be_read_is_refused_not_partly_read() {
+        use std::os::unix::fs::PermissionsExt;
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let discord = app(h, "discord", &["GPUCache", "Code Cache/js"]);
+        let locked = discord.join("Code Cache/js");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let idle = MockChecker::none();
+        let ctx = ScanContext::new(None, &idle);
+        let items = provider(HeldPaths::default()).discover_in(&ctx, h);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(offered(&items, &discord), ["GPUCache"]);
+        let findings = ctx.take_findings();
+        assert!(findings.unreadable.is_empty(), "{:?}", findings.unreadable);
+        assert!(findings.refused[&discord.join("Code Cache")].contains("could not be read"));
     }
 
     #[test]
