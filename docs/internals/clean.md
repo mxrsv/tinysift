@@ -387,9 +387,18 @@ same allow-list in every Chrome, Brave, Edge, Arc and Vivaldi profile `discover`
 `Code Cache` and `GPUCache`, and at each data root (`GrShaderCache`, `GraphiteDawnCache`, `Crashpad/completed`, …),
 gated on the browser's process names and on its data root's `SingletonLock`, at scan and before removal.
 
+**Toolchains (I3).** `nvm-versions` and `rustup-toolchains`
+([`toolchains.rs`](../../crates/tiny-core/src/clean/providers/toolchains.rs)) keep what anything names: nvm's
+`default` alias resolved as nvm does (`resolve_node`: a number prefix takes the newest installed match, an alias
+follows its file under `~/.nvm/alias`, anything else it cannot resolve keeps every version), rustup's
+`default_toolchain` and `[overrides]`, and the `.nvmrc`, `.node-version` and `rust-toolchain(.toml)` files of the
+dev roots, found in one `PinWalk` both providers of a scan share (`check_item` walks again). Only version-pinned
+rustup toolchains are candidates, and `rustup toolchain uninstall` (`DesktopTool::Remove`) removes them; any
+toolchain or version `running_from` does not answer `Nobody` for stays.
+
 **Electron app caches.** `electron-app-caches`
 ([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)) takes only the names in
-`allowed()` directly inside `~/Library/Application Support/<App>`, each a real folder through real folders, and
+`CHROMIUM_CACHES`, `CRASHPAD_COMPLETED` and `HTTP_CACHES` directly inside `~/Library/Application Support/<App>`, each a real folder through real folders, and
 `Cache`/`CachedData` only beside one of `CHROMIUM_CACHES` (Crashpad alone proves nothing). An app is in use, at scan
 and in `check_item`, when its `SingletonLock` names a live pid, another host or cannot be read
 (`singleton_lock_in_use`), when `OpenFiles::holder_inside` names a holder in its folder (many Electron apps write no

@@ -78,6 +78,9 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("dev-tool-caches", None),
     // Runs `conda clean --all --yes`, not a per-path move.
     ("conda-cache", Some(ReportOnly::NotPerPathTrash)),
+    ("nvm-versions", None),
+    // Runs `rustup toolchain uninstall <name>`, not a per-path move.
+    ("rustup-toolchains", Some(ReportOnly::NotPerPathTrash)),
     // Runs `brew cleanup --prune=30`, not a per-path move.
     ("homebrew", Some(ReportOnly::NotPerPathTrash)),
     // Runs `docker image prune` / `docker builder prune`, not a per-path move.
@@ -327,6 +330,8 @@ const SECTIONS: &[(&str, Section)] = &[
     ("go-cache", Section::Rebuilt),
     ("dev-tool-caches", Section::Rebuilt),
     ("conda-cache", Section::Rebuilt),
+    ("nvm-versions", Section::Rebuilt),
+    ("rustup-toolchains", Section::Rebuilt),
     ("homebrew", Section::Rebuilt),
     ("docker", Section::Rebuilt),
     ("docker-volumes", Section::YourFiles),

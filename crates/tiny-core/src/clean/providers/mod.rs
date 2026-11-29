@@ -54,6 +54,7 @@ pub mod streaming_caches;
 pub mod system_simulator_caches;
 pub mod time_machine_local;
 pub mod tool_command;
+pub mod toolchains;
 pub mod trash;
 pub mod user_caches;
 pub mod user_logs;
@@ -105,6 +106,7 @@ pub fn category_family(category_id: &str) -> Family {
         }
         "go-cache" | "homebrew" | "docker" | "docker-volumes" => Family::Dev,
         "dev-tool-caches" | "conda-cache" => Family::Dev,
+        "nvm-versions" | "rustup-toolchains" => Family::Dev,
         "xcode-derived" | "xcode-archives" | "xcode-devicesupport" | "xcode-previews" => {
             Family::Dev
         }
@@ -135,6 +137,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "streaming-caches" | "chat-caches" => Some(ComesBack::Redownload),
         "uv" | "bun-cache" | "pip-cache" => Some(ComesBack::Redownload),
         "dev-tool-caches" | "conda-cache" => Some(ComesBack::Redownload),
+        "nvm-versions" | "rustup-toolchains" => Some(ComesBack::Redownload),
         "huggingface" | "codex-runtimes" | "codex-releases" => Some(ComesBack::Redownload),
         "agent-releases" => Some(ComesBack::Redownload),
         "agent-logs" => Some(ComesBack::AppRecreates),
@@ -405,6 +408,8 @@ pub fn all_providers_with(
     opts: &crate::options::CleanOptions,
     runner: Arc<dyn CommandRunner>,
 ) -> Vec<Box<dyn CleanProvider>> {
+    // One walk of the dev roots for the pin files both toolchain categories read.
+    let pins = toolchains::PinWalk::new(dev_search_roots());
     vec![
         Box::new(user_logs::UserLogs),
         Box::new(xcode::XcodeDerivedData),
@@ -464,6 +469,11 @@ pub fn all_providers_with(
         Box::new(go_cache::GoCache::with_runner(runner.clone())),
         Box::new(dev_tool_caches::DevToolCaches),
         Box::new(dev_tool_caches::CondaCache::with_runner(runner.clone())),
+        Box::new(toolchains::NvmVersions::new(pins.clone())),
+        Box::new(toolchains::RustupToolchains::with_runner(
+            runner.clone(),
+            pins,
+        )),
         Box::new(homebrew::Homebrew::with_runner(runner.clone())),
         Box::new(docker::Docker::with_runner(runner.clone())),
         Box::new(docker::DockerVolumes::with_runner(runner.clone())),
@@ -539,6 +549,8 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "go-cache",
         "dev-tool-caches",
         "conda-cache",
+        "nvm-versions",
+        "rustup-toolchains",
         "homebrew",
         "docker",
         "docker-volumes",

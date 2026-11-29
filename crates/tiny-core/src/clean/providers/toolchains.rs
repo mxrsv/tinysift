@@ -1,0 +1,811 @@
+//! Superseded toolchains (I3), Review and never ticked ahead by the app.
+//!
+//! `nvm-versions`: Node versions in `~/.nvm/versions/node` that neither the
+//! `default` alias, `~/.nvm/current`, a `.nvmrc` or `.node-version` under the
+//! dev roots names, nor a running process uses. A version takes the global
+//! npm packages installed into it along. A name nvm would resolve that this
+//! cannot (an LTS codename without its alias file) keeps every version.
+//!
+//! `rustup-toolchains`: toolchains pinned to a version
+//! (`1.91.0-aarch64-apple-darwin`, `nightly-2025-01-01-…`) that neither
+//! rustup's default or an override, a `rust-toolchain(.toml)` under the dev
+//! roots, nor a running process (rust-analyzer, cargo) uses. Channel
+//! toolchains (`stable`, `beta`, `nightly`) are never offered. Removed with
+//! `rustup toolchain uninstall`, so rustup's own records stay consistent.
+//!
+//! The pin files are looked for in one walk of the dev roots that both
+//! providers of a scan share ([`PinWalk`]), only when there is something to
+//! judge; the check before a removal walks again.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use super::tool_command::{run_tool_command, DesktopTool};
+use super::{home, root_as_item, CleanProvider};
+use crate::clean::fs_safe::{is_dir_safe, list_children};
+use crate::clean::open_files::{OpenFiles, ProcessOpenFiles, Running};
+use crate::clean::scan_context::ScanContext;
+use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::engine_error;
+use crate::error::Result;
+use crate::runner::CommandRunner;
+
+pub(crate) const NVM_ID: &str = "nvm-versions";
+const NVM_LABEL: &str = "Unused Node versions (nvm)";
+pub(crate) const RUSTUP_ID: &str = "rustup-toolchains";
+const RUSTUP_LABEL: &str = "Unused Rust toolchains";
+
+const NVM_VERSIONS: &str = ".nvm/versions/node";
+const NVM_ALIAS: &str = ".nvm/alias";
+const NVM_CURRENT: &str = ".nvm/current";
+const RUSTUP_TOOLCHAINS: &str = ".rustup/toolchains";
+const RUSTUP_SETTINGS: &str = ".rustup/settings.toml";
+const NODE_PINS: &[&str] = &[".nvmrc", ".node-version"];
+const RUST_PINS: &[&str] = &["rust-toolchain", "rust-toolchain.toml"];
+/// Folders the pin walk never enters: dependencies, build output, git.
+const SKIP: &[&str] = &[
+    "node_modules",
+    ".git",
+    "target",
+    "DerivedData",
+    "Pods",
+    ".build",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".next",
+    ".turbo",
+    "dist",
+];
+const MAX_DEPTH: usize = 10;
+
+/// The pin files of the dev roots, walked once for both providers of one
+/// scan.
+pub struct PinWalk {
+    roots: Vec<PathBuf>,
+    found: Mutex<Option<Vec<PathBuf>>>,
+}
+
+impl PinWalk {
+    pub fn new(roots: Vec<PathBuf>) -> Arc<Self> {
+        Arc::new(Self {
+            roots,
+            found: Mutex::new(None),
+        })
+    }
+
+    /// The pin files named one of `names`: from this scan's walk, or from a
+    /// new one when `fresh` (right before a removal).
+    fn pins(&self, ctx: &ScanContext<'_>, names: &[&str], fresh: bool) -> Vec<PathBuf> {
+        let all: Vec<&str> = NODE_PINS.iter().chain(RUST_PINS).copied().collect();
+        let found = if fresh {
+            find_pins(ctx, &self.roots, &all)
+        } else {
+            let mut cached = self.found.lock().unwrap_or_else(|e| e.into_inner());
+            cached
+                .get_or_insert_with(|| find_pins(ctx, &self.roots, &all))
+                .clone()
+        };
+        found
+            .into_iter()
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| names.contains(&n))
+            })
+            .collect()
+    }
+}
+
+/// One walk of `roots` for `names`, symlinks never followed.
+fn find_pins(ctx: &ScanContext<'_>, roots: &[PathBuf], names: &[&str]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut pending: Vec<(PathBuf, usize)> = roots.iter().map(|r| (r.clone(), 0)).collect();
+    while let Some((dir, depth)) = pending.pop() {
+        if ctx.is_cancelled() {
+            break;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if kind.is_file() && names.contains(&name.as_ref()) {
+                found.push(entry.path());
+            } else if kind.is_dir() && depth < MAX_DEPTH && !SKIP.contains(&name.as_ref()) {
+                pending.push((entry.path(), depth + 1));
+            }
+        }
+    }
+    found
+}
+
+fn read_pins(paths: &[PathBuf], parse: fn(&str) -> Option<String>) -> Vec<String> {
+    paths
+        .iter()
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .filter_map(|text| parse(&text))
+        .collect()
+}
+
+fn first_line(text: &str) -> Option<String> {
+    text.lines()
+        .map(|l| l.split('#').next().unwrap_or("").trim())
+        .find(|l| !l.is_empty())
+        .map(str::to_string)
+}
+
+/// A `rust-toolchain` is the channel alone or TOML with `channel = "…"`.
+fn rust_channel(text: &str) -> Option<String> {
+    if !text.contains('[') && !text.contains('=') {
+        return first_line(text);
+    }
+    text.lines().find_map(|line| {
+        let (key, value) = line.split_once('=')?;
+        (key.trim() == "channel").then(|| {
+            value
+                .trim()
+                .trim_matches('"')
+                .trim_matches('\'')
+                .to_string()
+        })
+    })
+}
+
+/// `v22.16.0` as `[22, 16, 0]`.
+fn node_version(name: &str) -> Option<Vec<u64>> {
+    let digits = name.strip_prefix('v').unwrap_or(name);
+    digits
+        .split('.')
+        .map(|n| n.parse().ok())
+        .collect::<Option<Vec<u64>>>()
+        .filter(|v| !v.is_empty())
+}
+
+/// How nvm resolves `spec` among `installed`: the newest version that
+/// starts with the numbers given (`22` → the newest 22.x), `node`/`stable`
+/// the newest of all, an alias by its file under `~/.nvm/alias`. `Ok(None)`
+/// when it names nothing installed or no version (`system`); `Err` when it
+/// cannot be told.
+fn resolve_node(
+    home: &Path,
+    spec: &str,
+    installed: &[(PathBuf, Vec<u64>)],
+) -> std::result::Result<Option<PathBuf>, String> {
+    let mut spec = spec.trim().to_string();
+    for _ in 0..8 {
+        if matches!(spec.as_str(), "system" | "iojs" | "none") {
+            return Ok(None);
+        }
+        if matches!(spec.as_str(), "node" | "stable") {
+            return Ok(newest(installed, &[]));
+        }
+        if let Some(want) = node_version(&spec) {
+            return Ok(newest(installed, &want));
+        }
+        // An alias, which nvm keeps as a file naming another spec.
+        let plain = spec.split('/').all(|part| {
+            !part.is_empty()
+                && part != ".."
+                && part != "."
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'*' || b == b'_')
+        });
+        let file = home.join(NVM_ALIAS).join(&spec);
+        match (plain, std::fs::read_to_string(&file)) {
+            (true, Ok(text)) => {
+                spec = first_line(&text).ok_or_else(|| format!("nvm alias {spec} is empty"))?
+            }
+            _ => return Err(format!("nvm version {spec} could not be resolved")),
+        }
+    }
+    Err(format!("nvm alias {spec} loops"))
+}
+
+/// The newest of `installed` whose version starts with `prefix`.
+fn newest(installed: &[(PathBuf, Vec<u64>)], prefix: &[u64]) -> Option<PathBuf> {
+    installed
+        .iter()
+        .filter(|(_, v)| v.starts_with(prefix))
+        .max_by(|a, b| a.1.cmp(&b.1))
+        .map(|(p, _)| p.clone())
+}
+
+/// `Err` with why `path` must stay because a process may run from it.
+fn not_running(open_files: &dyn OpenFiles, path: &Path) -> std::result::Result<(), String> {
+    match open_files.running_from(path) {
+        Running::Nobody => Ok(()),
+        Running::By(process) => Err(format!("a running process uses it ({process})")),
+        Running::CannotTell(why) => Err(format!("cannot tell whether it runs ({why})")),
+    }
+}
+
+// ---------- nvm ----------
+
+pub struct NvmVersions {
+    open_files: Arc<dyn OpenFiles + Send + Sync>,
+    pins: Arc<PinWalk>,
+}
+
+impl NvmVersions {
+    pub fn new(pins: Arc<PinWalk>) -> Self {
+        Self::with(Arc::new(ProcessOpenFiles::new()), pins)
+    }
+
+    pub fn with(open_files: Arc<dyn OpenFiles + Send + Sync>, pins: Arc<PinWalk>) -> Self {
+        Self { open_files, pins }
+    }
+
+    /// The versions that may go, a running one included; `Err` when what
+    /// is in use cannot be told.
+    fn unused(
+        &self,
+        ctx: &ScanContext<'_>,
+        home: &Path,
+        fresh: bool,
+    ) -> std::result::Result<Vec<PathBuf>, String> {
+        let installed: Vec<(PathBuf, Vec<u64>)> = list_children(&home.join(NVM_VERSIONS), ctx)
+            .into_iter()
+            .filter(|p| is_dir_safe(p))
+            .filter_map(|p| {
+                let v = node_version(p.file_name()?.to_str()?)?;
+                Some((p, v))
+            })
+            .collect();
+        if installed.len() < 2 {
+            return Ok(Vec::new());
+        }
+        let default = std::fs::read_to_string(home.join(NVM_ALIAS).join("default"))
+            .map_err(|e| format!("nvm's default alias could not be read ({e})"))?;
+        let default = first_line(&default).ok_or("nvm's default alias is empty")?;
+        let mut kept: Vec<PathBuf> = resolve_node(home, &default, &installed)?
+            .into_iter()
+            .collect();
+        if let Ok(current) = std::fs::canonicalize(home.join(NVM_CURRENT)) {
+            kept.extend(
+                installed
+                    .iter()
+                    .filter(|(p, _)| {
+                        current.starts_with(p)
+                            || std::fs::canonicalize(p).is_ok_and(|real| current.starts_with(real))
+                    })
+                    .map(|(p, _)| p.clone()),
+            );
+        }
+        let pins = read_pins(&self.pins.pins(ctx, NODE_PINS, fresh), first_line);
+        for pin in pins {
+            kept.extend(resolve_node(home, &pin, &installed)?);
+        }
+        Ok(installed
+            .into_iter()
+            .map(|(p, _)| p)
+            .filter(|p| !kept.contains(p))
+            .collect())
+    }
+}
+
+impl CleanProvider for NvmVersions {
+    fn id(&self) -> &'static str {
+        NVM_ID
+    }
+    fn label(&self) -> &'static str {
+        NVM_LABEL
+    }
+    fn inclusion_reason(&self) -> String {
+        "Node versions nvm keeps that no default, .nvmrc or .node-version in your projects names, with the npm packages installed in them; nvm install brings one back".into()
+    }
+    fn risk(&self) -> RiskLevel {
+        RiskLevel::Review
+    }
+    fn desktop_trash_paths(&self) -> bool {
+        true
+    }
+    fn available(&self) -> bool {
+        home().is_some_and(|h| is_dir_safe(&h.join(NVM_VERSIONS)))
+    }
+    fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
+        let Some(home) = home() else {
+            return Ok(Vec::new());
+        };
+        Ok(self.discover_in(ctx, &home))
+    }
+    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
+        super::execute_per_item(items, action, NVM_ID)
+    }
+    fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
+        let home = home().ok_or("HOME is not set")?;
+        self.check_in(&home, path)
+    }
+}
+
+impl NvmVersions {
+    fn discover_in(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
+        let unused = match self.unused(ctx, home, false) {
+            Ok(unused) => unused,
+            Err(why) => {
+                ctx.note_refused(&home.join(NVM_VERSIONS), why);
+                return Vec::new();
+            }
+        };
+        let mut items = Vec::new();
+        for version in unused {
+            if let Err(why) = not_running(self.open_files.as_ref(), &version) {
+                ctx.note_refused(&version, why);
+                continue;
+            }
+            items.extend(root_as_item(
+                ctx,
+                &version,
+                NVM_ID,
+                NVM_LABEL,
+                RiskLevel::Review,
+            ));
+        }
+        items
+    }
+
+    fn check_in(&self, home: &Path, path: &Path) -> std::result::Result<(), String> {
+        let unused = self.unused(&ScanContext::unchecked(), home, true)?;
+        if !unused.iter().any(|p| p == path) {
+            return Err("a default, a pin or nvm itself names this version now".into());
+        }
+        not_running(self.open_files.as_ref(), path)
+    }
+}
+
+// ---------- rustup ----------
+
+const RUSTUP_UNINSTALL: &[&str] = &["toolchain", "uninstall"];
+
+pub struct RustupToolchains {
+    runner: Arc<dyn CommandRunner>,
+    open_files: Arc<dyn OpenFiles + Send + Sync>,
+    pins: Arc<PinWalk>,
+}
+
+impl RustupToolchains {
+    pub fn with_runner(runner: Arc<dyn CommandRunner>, pins: Arc<PinWalk>) -> Self {
+        Self::with(runner, Arc::new(ProcessOpenFiles::new()), pins)
+    }
+
+    pub fn with(
+        runner: Arc<dyn CommandRunner>,
+        open_files: Arc<dyn OpenFiles + Send + Sync>,
+        pins: Arc<PinWalk>,
+    ) -> Self {
+        Self {
+            runner,
+            open_files,
+            pins,
+        }
+    }
+
+    /// rustup by absolute path (`~/.cargo/bin`, where rustup installs
+    /// itself), else on `PATH`.
+    fn rustup(&self) -> Option<String> {
+        let own = home().map(|h| h.join(".cargo/bin/rustup").to_string_lossy().into_owned());
+        own.into_iter()
+            .chain(["rustup".to_string()])
+            .find(|bin| self.runner.which(bin))
+    }
+
+    /// Toolchains pinned to a version that nothing names, a running one
+    /// included; `Err` when rustup's settings cannot be read.
+    fn unused(
+        &self,
+        ctx: &ScanContext<'_>,
+        home: &Path,
+        fresh: bool,
+    ) -> std::result::Result<Vec<PathBuf>, String> {
+        let pinned: Vec<PathBuf> = list_children(&home.join(RUSTUP_TOOLCHAINS), ctx)
+            .into_iter()
+            .filter(|p| {
+                is_dir_safe(p)
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(is_version_toolchain)
+            })
+            .collect();
+        if pinned.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut named = match std::fs::read_to_string(home.join(RUSTUP_SETTINGS)) {
+            Ok(text) => settings_toolchains(&text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(format!("rustup's settings could not be read ({e})")),
+        };
+        named.extend(read_pins(
+            &self.pins.pins(ctx, RUST_PINS, fresh),
+            rust_channel,
+        ));
+        Ok(pinned
+            .into_iter()
+            .filter(|p| {
+                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+                !named.iter().any(|channel| names_toolchain(channel, name))
+            })
+            .collect())
+    }
+
+    fn discover_in(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
+        let unused = match self.unused(ctx, home, false) {
+            Ok(unused) => unused,
+            Err(why) => {
+                ctx.note_refused(&home.join(RUSTUP_TOOLCHAINS), why);
+                return Vec::new();
+            }
+        };
+        let mut items = Vec::new();
+        for toolchain in unused {
+            if let Err(why) = not_running(self.open_files.as_ref(), &toolchain) {
+                ctx.note_refused(&toolchain, why);
+                continue;
+            }
+            items.extend(root_as_item(
+                ctx,
+                &toolchain,
+                RUSTUP_ID,
+                RUSTUP_LABEL,
+                RiskLevel::Review,
+            ));
+        }
+        items
+    }
+
+    fn check_in(&self, home: &Path, path: &Path) -> std::result::Result<(), String> {
+        let unused = self.unused(&ScanContext::unchecked(), home, true)?;
+        if !unused.iter().any(|p| p == path) {
+            return Err("rustup or a project names this toolchain now".into());
+        }
+        not_running(self.open_files.as_ref(), path)
+    }
+
+    fn uninstall(&self, item: &CleanItem) -> std::result::Result<(), String> {
+        let bin = self.rustup().ok_or("rustup was not found")?;
+        let name = toolchain_name(&item.path)?;
+        let mut args = RUSTUP_UNINSTALL.to_vec();
+        args.push(name);
+        run_tool_command(self.runner.as_ref(), &bin, &args)
+    }
+}
+
+/// The toolchain name of a folder of `~/.rustup/toolchains`.
+fn toolchain_name(path: &Path) -> std::result::Result<&str, String> {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| is_version_toolchain(n))
+        .ok_or_else(|| "not a rustup toolchain".to_string())
+}
+
+/// `1.91.0-…`, `1.91-…` or a dated `nightly-2025-01-01-…` / `beta-…`.
+fn is_version_toolchain(name: &str) -> bool {
+    let numbered = name.split_once('-').is_some_and(|(v, _)| {
+        v.split('.').count() >= 2
+            && v.split('.')
+                .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    });
+    let dated = ["nightly-", "beta-"].iter().any(|channel| {
+        name.strip_prefix(channel).is_some_and(|rest| {
+            let date: Vec<&str> = rest.splitn(4, '-').take(3).collect();
+            date.len() == 3
+                && [4, 2, 2].iter().zip(&date).all(|(len, part)| {
+                    part.len() == *len && part.bytes().all(|b| b.is_ascii_digit())
+                })
+        })
+    });
+    numbered || dated
+}
+
+/// Whether a channel a pin or rustup names is toolchain `name`.
+fn names_toolchain(channel: &str, name: &str) -> bool {
+    !channel.is_empty()
+        && (name == channel
+            || name
+                .strip_prefix(channel)
+                .is_some_and(|rest| rest.starts_with('-')))
+}
+
+/// `default_toolchain` and every override value of rustup's settings.
+fn settings_toolchains(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut in_overrides = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_overrides = line == "[overrides]";
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let value = value.trim().trim_matches('"').to_string();
+        if in_overrides || key.trim() == "default_toolchain" {
+            out.push(value);
+        }
+    }
+    out
+}
+
+impl CleanProvider for RustupToolchains {
+    fn id(&self) -> &'static str {
+        RUSTUP_ID
+    }
+    fn label(&self) -> &'static str {
+        RUSTUP_LABEL
+    }
+    fn inclusion_reason(&self) -> String {
+        "Rust toolchains pinned to a version that neither rustup's default nor a rust-toolchain file in your projects names; rustup installs one again when a project asks for it".into()
+    }
+    fn risk(&self) -> RiskLevel {
+        RiskLevel::Review
+    }
+    fn available(&self) -> bool {
+        home().is_some_and(|h| is_dir_safe(&h.join(RUSTUP_TOOLCHAINS)))
+    }
+    fn required_tool(&self) -> Option<&'static str> {
+        Some("rustup")
+    }
+    fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
+        let Some(home) = home() else {
+            return Ok(Vec::new());
+        };
+        Ok(self.discover_in(ctx, &home))
+    }
+    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
+        if matches!(action, ExecAction::EmptyTrash) {
+            return Err(engine_error!(
+                "{RUSTUP_ID} provider does not accept EmptyTrash"
+            ));
+        }
+        let mut report = ExecReport::default();
+        for item in items {
+            match self.uninstall(item) {
+                Ok(()) => report.removed_paths.push(item.path.clone()),
+                Err(e) => report.failed.push((item.path.clone(), e)),
+            }
+        }
+        Ok(report)
+    }
+    /// Never without rustup: the toolchains stay report only.
+    fn desktop_tool(&self) -> Option<DesktopTool> {
+        self.rustup().map(|_| DesktopTool::Remove { sure: true })
+    }
+    fn run_desktop_tool(&self, item: &CleanItem) -> std::result::Result<(), String> {
+        self.uninstall(item)
+    }
+    fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
+        let home = home().ok_or("HOME is not set")?;
+        self.check_in(&home, path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clean::open_files::HeldPaths;
+    use crate::runner::test_support::MockRunner;
+    use std::fs;
+
+    fn write(path: &Path, text: &str) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn node(home: &Path, versions: &[&str], default: &str) {
+        for v in versions {
+            write(&home.join(NVM_VERSIONS).join(v).join("bin/node"), "bin");
+        }
+        write(
+            &home.join(NVM_ALIAS).join("default"),
+            &format!("{default}\n"),
+        );
+    }
+
+    fn names(items: &[CleanItem]) -> Vec<String> {
+        let mut n: Vec<String> = items
+            .iter()
+            .map(|i| i.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        n.sort();
+        n
+    }
+
+    fn nvm(home: &Path, held: HeldPaths) -> NvmVersions {
+        NvmVersions::with(Arc::new(held), PinWalk::new(vec![home.join("Code")]))
+    }
+
+    const NODES: &[&str] = &["v20.20.2", "v22.16.0", "v24.16.0", "v24.22.3"];
+
+    /// As on the owner's Mac on 2026-11-29.
+    #[test]
+    fn the_default_and_every_pinned_version_stay() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        node(h, NODES, "24.22.3");
+        write(&h.join("Code/world/.nvmrc"), "22\n");
+        write(&h.join("Code/pool/.node-version"), "24.19.0\n");
+        write(&h.join("Code/app/node_modules/x/.nvmrc"), "20\n");
+        let ctx = ScanContext::unchecked();
+        let items = nvm(h, HeldPaths::default()).discover_in(&ctx, h);
+        assert_eq!(
+            names(&items),
+            ["v20.20.2", "v24.16.0"],
+            "node_modules is not a project"
+        );
+        let p = nvm(h, HeldPaths::default());
+        assert_eq!(
+            p.check_in(h, &h.join(NVM_VERSIONS).join("v20.20.2")),
+            Ok(())
+        );
+        assert!(p
+            .check_in(h, &h.join(NVM_VERSIONS).join("v22.16.0"))
+            .is_err());
+        // A version a process runs is kept.
+        let held = HeldPaths::default().with_executables([(
+            h.join(NVM_VERSIONS).join("v20.20.2/bin/node"),
+            "node".into(),
+        )]);
+        assert_eq!(
+            names(&nvm(h, held).discover_in(&ScanContext::unchecked(), h)),
+            ["v24.16.0"]
+        );
+    }
+
+    #[test]
+    fn aliases_resolve_through_nvms_files_and_an_unknown_one_keeps_all() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        node(h, NODES, "lts/*");
+        write(&h.join(NVM_ALIAS).join("lts/*"), "lts/jod\n");
+        write(&h.join(NVM_ALIAS).join("lts/jod"), "v22.16.0\n");
+        let items = nvm(h, HeldPaths::default()).discover_in(&ScanContext::unchecked(), h);
+        assert_eq!(names(&items), ["v20.20.2", "v24.16.0", "v24.22.3"]);
+        write(&h.join("Code/old/.nvmrc"), "lts/hydrogen\n");
+        let ctx = ScanContext::unchecked();
+        assert!(nvm(h, HeldPaths::default()).discover_in(&ctx, h).is_empty());
+        assert!(ctx.take_findings().refused[&h.join(NVM_VERSIONS)].contains("lts/hydrogen"));
+        assert_eq!(
+            resolve_node(h, "../../etc/passwd", &[]),
+            Err("nvm version ../../etc/passwd could not be resolved".into())
+        );
+        assert_eq!(resolve_node(h, "system", &[]), Ok(None));
+    }
+
+    #[test]
+    fn one_version_or_no_default_offers_nothing() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        node(h, &["v24.22.3"], "24");
+        assert!(nvm(h, HeldPaths::default())
+            .discover_in(&ScanContext::unchecked(), h)
+            .is_empty());
+        node(h, NODES, "24");
+        fs::remove_file(h.join(NVM_ALIAS).join("default")).unwrap();
+        assert!(nvm(h, HeldPaths::default())
+            .discover_in(&ScanContext::unchecked(), h)
+            .is_empty());
+    }
+
+    fn rustup(h: &Path, toolchains: &[&str], settings: &str, held: HeldPaths) -> RustupToolchains {
+        for t in toolchains {
+            write(&h.join(RUSTUP_TOOLCHAINS).join(t).join("bin/rustc"), "bin");
+        }
+        write(&h.join(RUSTUP_SETTINGS), settings);
+        RustupToolchains::with(
+            Arc::new(MockRunner::new()),
+            Arc::new(held),
+            PinWalk::new(vec![h.join("Code")]),
+        )
+    }
+
+    const SETTINGS: &str = "version = \"12\"\ndefault_toolchain = \"stable-aarch64-apple-darwin\"\nprofile = \"default\"\n\n[overrides]\n\"/Users/me/Code/legacy\" = \"1.70.0-aarch64-apple-darwin\"\n";
+    const TOOLCHAINS: &[&str] = &[
+        "1.91.0-aarch64-apple-darwin",
+        "1.99.0-aarch64-apple-darwin",
+        "1.70.0-aarch64-apple-darwin",
+        "1.85-aarch64-apple-darwin",
+        "nightly-2025-01-01-aarch64-apple-darwin",
+        "stable-aarch64-apple-darwin",
+        "nightly-aarch64-apple-darwin",
+    ];
+
+    #[test]
+    fn only_version_pinned_toolchains_nothing_names_are_offered() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        write(&h.join("Code/a/rust-toolchain"), "1.99.0\n");
+        write(
+            &h.join("Code/b/rust-toolchain.toml"),
+            "[toolchain]\nchannel = \"nightly-2025-01-01\"\ncomponents = [\"rustfmt\"]\n",
+        );
+        write(&h.join("Code/c/rust-toolchain"), "1.100.0\n");
+        let p = rustup(h, TOOLCHAINS, SETTINGS, HeldPaths::default());
+        let items = p.discover_in(&ScanContext::unchecked(), h);
+        assert_eq!(
+            names(&items),
+            ["1.85-aarch64-apple-darwin", "1.91.0-aarch64-apple-darwin"]
+        );
+        let one = h
+            .join(RUSTUP_TOOLCHAINS)
+            .join("1.91.0-aarch64-apple-darwin");
+        assert_eq!(p.check_in(h, &one), Ok(()));
+        assert!(p
+            .check_in(
+                h,
+                &h.join(RUSTUP_TOOLCHAINS)
+                    .join("stable-aarch64-apple-darwin")
+            )
+            .is_err());
+        // rust-analyzer running from a toolchain keeps it.
+        let held = HeldPaths::default()
+            .with_executables([(one.join("bin/rust-analyzer"), "rust-analyzer".into())]);
+        let p = rustup(h, &[], SETTINGS, held);
+        assert_eq!(
+            names(&p.discover_in(&ScanContext::unchecked(), h)),
+            ["1.85-aarch64-apple-darwin"]
+        );
+    }
+
+    #[test]
+    fn rustup_uninstalls_by_name_and_is_report_only_without_rustup() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let none = rustup(h, TOOLCHAINS, SETTINGS, HeldPaths::default());
+        assert_eq!(none.desktop_tool(), None);
+        let runner = MockRunner::new().with_which("rustup").with_exit(
+            "rustup",
+            &["toolchain", "uninstall", "1.91.0-aarch64-apple-darwin"],
+            0,
+            "",
+        );
+        let p = RustupToolchains::with(
+            Arc::new(runner),
+            Arc::new(HeldPaths::default()),
+            PinWalk::new(vec![]),
+        );
+        assert_eq!(p.desktop_tool(), Some(DesktopTool::Remove { sure: true }));
+        let item = CleanItem {
+            category_id: RUSTUP_ID.into(),
+            category_label: RUSTUP_LABEL.into(),
+            path: h
+                .join(RUSTUP_TOOLCHAINS)
+                .join("1.91.0-aarch64-apple-darwin"),
+            size: 1,
+            risk: RiskLevel::Review,
+            evidence: Vec::new(),
+        };
+        assert_eq!(p.run_desktop_tool(&item), Ok(()));
+        let stable = CleanItem {
+            path: h
+                .join(RUSTUP_TOOLCHAINS)
+                .join("stable-aarch64-apple-darwin"),
+            ..item
+        };
+        assert!(
+            p.run_desktop_tool(&stable).is_err(),
+            "a channel toolchain is never uninstalled"
+        );
+    }
+
+    #[test]
+    fn toolchain_names_and_channels() {
+        assert!(is_version_toolchain("1.91.0-aarch64-apple-darwin"));
+        assert!(is_version_toolchain(
+            "nightly-2025-01-01-x86_64-apple-darwin"
+        ));
+        assert!(!is_version_toolchain("stable-aarch64-apple-darwin"));
+        assert!(!is_version_toolchain("nightly-aarch64-apple-darwin"));
+        assert!(!is_version_toolchain("my-custom"));
+        assert!(names_toolchain("1.91.0", "1.91.0-aarch64-apple-darwin"));
+        assert!(!names_toolchain("1.91", "1.91.0-aarch64-apple-darwin"));
+        assert_eq!(rust_channel("1.91.0\n"), Some("1.91.0".into()));
+        assert_eq!(
+            rust_channel("[toolchain]\nchannel = '1.80'\n"),
+            Some("1.80".into())
+        );
+    }
+}
