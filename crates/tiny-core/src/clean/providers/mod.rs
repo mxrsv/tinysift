@@ -24,6 +24,7 @@ pub mod chat_caches;
 pub mod codex_releases;
 pub mod crash_reports;
 pub mod dev_caches;
+pub mod device_updates;
 pub mod docker;
 pub mod dot_cache;
 pub mod downloads_old;
@@ -107,6 +108,7 @@ pub fn category_family(category_id: &str) -> Family {
         }
         // UserStorage family
         "downloads-old" | "screenshots-old" | "mail-attachments" => Family::UserStorage,
+        "device-updates" => Family::UserStorage,
         "streaming-caches" | "chat-caches" | "browser-caches" => Family::UserStorage,
         "browser-offline-data" | "browser-profiles" => Family::UserStorage,
         // System family
@@ -114,6 +116,7 @@ pub fn category_family(category_id: &str) -> Family {
         "electron-app-caches" => Family::System,
         "quarantine" | "crash-reports" | "font-quicklook-caches" => Family::System,
         "app-orphans" | "time-machine-local" => Family::System,
+        "macos-installers" => Family::System,
         other => panic!("unknown category id: {}", other),
     }
 }
@@ -135,6 +138,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "agent-transcripts" => Some(ComesBack::TrashOnly),
         "lmstudio-models" | "ollama-models" => Some(ComesBack::Redownload),
         "simulator-runtimes" | "simulator-runtime-images" => Some(ComesBack::Redownload),
+        "device-updates" | "macos-installers" => Some(ComesBack::Redownload),
         "puppeteer" => rebuild("npx puppeteer browsers install"),
         "node-modules" => rebuild("npm, pnpm or yarn install"),
         "python-caches" => rebuild("python -m venv, then pip install"),
@@ -464,6 +468,8 @@ pub fn all_providers_with(
             runner.clone(),
         )),
         Box::new(mail_attachments::MailAttachments),
+        Box::new(device_updates::DeviceUpdates),
+        Box::new(device_updates::MacosInstallers::new()),
         Box::new(streaming_caches::StreamingCaches::new()),
         Box::new(chat_caches::ChatCaches::new()),
         Box::new(browser_caches::BrowserCaches::new()),
@@ -528,6 +534,8 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "downloads-old",
         "screenshots-old",
         "mail-attachments",
+        "device-updates",
+        "macos-installers",
         "streaming-caches",
         "chat-caches",
         "browser-caches",

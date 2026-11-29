@@ -83,6 +83,8 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("downloads-old", None),
     ("screenshots-old", None),
     ("mail-attachments", None),
+    ("device-updates", None),
+    ("macos-installers", None),
     ("streaming-caches", None),
     ("chat-caches", None),
     ("browser-caches", None),
@@ -324,6 +326,9 @@ const SECTIONS: &[(&str, Section)] = &[
     ("downloads-old", Section::YourFiles),
     ("screenshots-old", Section::YourFiles),
     ("mail-attachments", Section::YourFiles),
+    // Finder and the App Store download them again.
+    ("device-updates", Section::Rebuilt),
+    ("macos-installers", Section::Rebuilt),
     ("streaming-caches", Section::Rebuilt),
     ("chat-caches", Section::Rebuilt),
     ("browser-caches", Section::Rebuilt),

@@ -19,7 +19,7 @@ Run `--dry-run` first on a new machine.
 
 ## Categories
 
-54 categories in three families. Each has a risk level that decides whether you see it by
+56 categories in three families. Each has a risk level that decides whether you see it by
 default.
 
 **Dev caches** — `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `bun-cache`, `pip-cache`, `puppeteer`,
@@ -30,11 +30,11 @@ default.
 `simulator-runtime-images`, `android-sdk`, `go-cache`, `homebrew`, `docker`, `docker-volumes`,
 `xcode-derived`, `xcode-archives`, `xcode-devicesupport`, `xcode-previews`.
 
-**User storage** — `downloads-old`, `screenshots-old`, `mail-attachments`,
+**User storage** — `downloads-old`, `screenshots-old`, `mail-attachments`, `device-updates`,
 `streaming-caches`, `chat-caches`, `browser-caches`, `browser-offline-data`, `browser-profiles`.
 
 **System leftovers** — `user-logs`, `user-caches`, `electron-app-caches`, `trash`, `quarantine`, `crash-reports`,
-`app-orphans`, `time-machine-local`, `font-quicklook-caches`.
+`app-orphans`, `time-machine-local`, `font-quicklook-caches`, `macos-installers`.
 
 | Risk        | Shown                        | Categories                                                                                      |
 | ----------- | ---------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -120,6 +120,11 @@ along. Those overlapping selections are retained and explained in the final repo
   and `Cache` or `CachedData` beside one of the first), never its storage, cookies or settings, and never while the
   app runs: a live `SingletonLock`, a process holding a file in the folder, or a process of the folder's name
   ([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)).
+- `device-updates` offers the `.ipsw` files in `~/Library/iTunes/<device> Software Updates` not changed for a
+  day; `macos-installers` offers an `Install macOS <name>.app` in `/Applications` that holds `startosinstall` and
+  that you own. One owned by another user (root, after `softwareupdate --fetch-full-installer`) needs an
+  administrator, so it is only reported
+  ([`device_updates.rs`](../../crates/tiny-core/src/clean/providers/device_updates.rs)).
 - `agent-transcripts` offers a Claude Code session (`~/.claude/projects/<project>/<session>.jsonl` and its
   `<session>/` folder) or a Codex day of sessions (`~/.codex/sessions/<year>/<month>/<day>`) only once nothing
   in it changed for 30 days, never a project Claude Code runs in, and never `memory/`, settings, `CLAUDE.md`,
