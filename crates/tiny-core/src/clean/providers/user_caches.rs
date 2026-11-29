@@ -97,6 +97,8 @@ pub(super) const KNOWN_TOOLS: &[KnownTool] = &[
     tool("golangci-lint", "golangci-lint", &["golangci-lint"]),
     tool("Coursier", "Coursier", &["cs", "coursier"]),
     tool("claude-cli-nodejs", "Claude Code", &["claude"]),
+    tool("composer", "Composer", &["composer"]),
+    tool("bazelisk", "Bazel", &["bazel", "bazelisk"]),
 ];
 
 /// The known tool whose cache folder is `name`.

@@ -24,6 +24,7 @@ pub mod chat_caches;
 pub mod codex_releases;
 pub mod crash_reports;
 pub mod dev_caches;
+pub mod dev_tool_caches;
 pub mod device_updates;
 pub mod docker;
 pub mod dot_cache;
@@ -103,6 +104,7 @@ pub fn category_family(category_id: &str) -> Family {
             Family::Dev
         }
         "go-cache" | "homebrew" | "docker" | "docker-volumes" => Family::Dev,
+        "dev-tool-caches" | "conda-cache" => Family::Dev,
         "xcode-derived" | "xcode-archives" | "xcode-devicesupport" | "xcode-previews" => {
             Family::Dev
         }
@@ -132,6 +134,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         | "homebrew" => Some(ComesBack::Redownload),
         "streaming-caches" | "chat-caches" => Some(ComesBack::Redownload),
         "uv" | "bun-cache" | "pip-cache" => Some(ComesBack::Redownload),
+        "dev-tool-caches" | "conda-cache" => Some(ComesBack::Redownload),
         "huggingface" | "codex-runtimes" | "codex-releases" => Some(ComesBack::Redownload),
         "agent-releases" => Some(ComesBack::Redownload),
         "agent-logs" => Some(ComesBack::AppRecreates),
@@ -459,6 +462,8 @@ pub fn all_providers_with(
         Box::new(simulator_runtime_images::SimulatorRuntimeImages::with_runner(runner.clone())),
         Box::new(android_sdk::AndroidSdk::new(opts.idle_days)),
         Box::new(go_cache::GoCache::with_runner(runner.clone())),
+        Box::new(dev_tool_caches::DevToolCaches),
+        Box::new(dev_tool_caches::CondaCache::with_runner(runner.clone())),
         Box::new(homebrew::Homebrew::with_runner(runner.clone())),
         Box::new(docker::Docker::with_runner(runner.clone())),
         Box::new(docker::DockerVolumes::with_runner(runner.clone())),
@@ -532,6 +537,8 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "simulator-runtime-images",
         "android-sdk",
         "go-cache",
+        "dev-tool-caches",
+        "conda-cache",
         "homebrew",
         "docker",
         "docker-volumes",

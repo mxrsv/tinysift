@@ -75,6 +75,9 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ),
     ("android-sdk", None),
     ("go-cache", None),
+    ("dev-tool-caches", None),
+    // Runs `conda clean --all --yes`, not a per-path move.
+    ("conda-cache", Some(ReportOnly::NotPerPathTrash)),
     // Runs `brew cleanup --prune=30`, not a per-path move.
     ("homebrew", Some(ReportOnly::NotPerPathTrash)),
     // Runs `docker image prune` / `docker builder prune`, not a per-path move.
@@ -322,6 +325,8 @@ const SECTIONS: &[(&str, Section)] = &[
     ("simulator-runtime-images", Section::Rebuilt),
     ("android-sdk", Section::Rebuilt),
     ("go-cache", Section::Rebuilt),
+    ("dev-tool-caches", Section::Rebuilt),
+    ("conda-cache", Section::Rebuilt),
     ("homebrew", Section::Rebuilt),
     ("docker", Section::Rebuilt),
     ("docker-volumes", Section::YourFiles),

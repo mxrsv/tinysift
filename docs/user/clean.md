@@ -19,7 +19,7 @@ Run `--dry-run` first on a new machine.
 
 ## Categories
 
-57 categories in three families. Each has a risk level that decides whether you see it by
+59 categories in three families. Each has a risk level that decides whether you see it by
 default.
 
 **Dev caches** — `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `bun-cache`, `pip-cache`, `puppeteer`,
@@ -27,7 +27,7 @@ default.
 `agent-releases`, `agent-transcripts`, `agent-logs`, `node-modules`, `python-caches`,
 `rust-targets`, `build-folders`, `gradle-maven`, `jetbrains`, `vscode`, `ios-simulators`,
 `simulator-devices`, `system-simulator-caches`, `simulator-runtimes`,
-`simulator-runtime-images`, `android-sdk`, `go-cache`, `homebrew`, `docker`, `docker-volumes`,
+`simulator-runtime-images`, `android-sdk`, `go-cache`, `dev-tool-caches`, `conda-cache`, `homebrew`, `docker`, `docker-volumes`,
 `xcode-derived`, `xcode-archives`, `xcode-devicesupport`, `xcode-previews`, `xcode-caches`.
 
 **User storage** — `downloads-old`, `screenshots-old`, `mail-attachments`, `device-updates`,
@@ -120,6 +120,11 @@ along. Those overlapping selections are retained and explained in the final repo
   and `Cache` or `CachedData` beside one of the first), never its storage, cookies or settings, and never while the
   app runs: a live `SingletonLock`, a process holding a file in the folder, or a process of the folder's name
   ([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)).
+- `dev-tool-caches` offers only the cache folder of each tool, never the folder of settings and installs
+  around it: `~/.pub-cache/hosted` and `git` (Dart and Flutter), `~/.bundle/cache` (Bundler), `~/.composer/cache`,
+  `~/.terraform.d/plugin-cache`, NuGet's `~/.nuget/packages` and `~/.local/share/NuGet` caches, and Bazel's
+  repository cache. `conda-cache` runs `conda clean --all --yes`, which keeps what an environment uses
+  ([`dev_tool_caches.rs`](../../crates/tiny-core/src/clean/providers/dev_tool_caches.rs)).
 - `xcode-devicesupport` lists each OS version's folder in the iOS, watchOS, tvOS and visionOS DeviceSupport
   folders and keeps every folder of each OS's newest version; `xcode-caches` offers Xcode's `DocumentationCache`
   and the test simulators in `~/Library/Developer/XCTestDevices`, never while Xcode, `xcodebuild`, Simulator or
