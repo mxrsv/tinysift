@@ -76,7 +76,7 @@ pub use update::{
     check_apps_closed, plan_updates, run_state, run_updates, ExecutableOf, RunState,
     UpdateRequestError,
 };
-pub use user_apps::list_apps_in;
+pub use user_apps::{list_apps_in, list_apps_one_level_in};
 
 #[cfg(test)]
 mod test_support;

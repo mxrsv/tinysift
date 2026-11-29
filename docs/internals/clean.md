@@ -469,8 +469,8 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
 1. `uninstall_list_apps` lists the installed apps under opaque app IDs (name, bundle id, path for
    display, size, last-used days, and a `blocked_reason` for a system app or Homebrew cask). It
    replaces the previous listing and any preview.
-2. `uninstall_preview(app_id)` reads the app's identity again, builds core's `Plan` with the fresh
-   installed-app inventory (the O5 twin check), freezes it with `build_checked_plan` (trusted home,
+2. `uninstall_preview(app_id)` reads the app's identity again, builds core's `Plan` with a fresh
+   inventory for the O5 twin check, freezes it with `build_checked_plan` (trusted home,
    `/Applications`, the bundle's `CFBundleExecutable`) and stores it under a single-use preview ID
    that expires after 15 minutes. It reports the bundle id it used and whether leftovers were
    searched (`leftovers_searched`; with a missing or invalid id, O1, only the app is listed and
@@ -478,7 +478,13 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
    cache, data, report-only or uncertain with its reason) and `selectable`. A path held by a
    saved "always keep" rule, by Tiny's own storage or by an undecidable rule check shows `held_by`
    and is not selectable, like Clean. The reply also says whether the app is running now
-   (`Running`, `NotRunning` or `Unknown`). A new preview replaces the old one.
+   (`Running`, `NotRunning` or `Unknown`). A new preview replaces the old one. The O5 inventory
+   is wider than the listing ([`twin_inventory`](../../crates/tiny-ffi/src/uninstall/catalog.rs)):
+   the top level of `/Applications`, the bundles one level inside its folders that are not
+   bundles (`Utilities`, a vendor's suite; real folders only) and the top level of
+   `~/Applications`, since a copy there shares every leftover. A symlink that resolves to the app
+   being removed is that app, not a twin (`same_entry`). The CLI's `sift uninstall` still checks
+   the top level of `/Applications` only.
 3. `uninstall_execute(preview_id, item_ids, token, progress)` takes the exclusive rules lease
    (`Busy` or `ProtectionUnavailable` spend nothing), then refuses with `InvalidInput`, still
    without spending the preview, for an unknown item ID, an empty selection, a report-only,

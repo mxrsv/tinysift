@@ -102,26 +102,29 @@ pub fn doubt_reason(
         return Some(REASON_NO_INVENTORY);
     };
     // Library folders resolve case-insensitively on the default volume, so
-    // `com.foo.Bar` and `com.foo.bar` share every leftover.
+    // `com.foo.Bar` and `com.foo.bar` share every leftover. The id is
+    // compared first: `same_entry` stats each path, a link's target too,
+    // and an app with another id need not wait on a slow volume.
     apps.iter()
         .any(|a| {
-            !same_entry(&a.path, app_path)
-                && a.bundle_id
-                    .as_deref()
-                    .is_some_and(|other| other.eq_ignore_ascii_case(id))
+            a.bundle_id
+                .as_deref()
+                .is_some_and(|other| other.eq_ignore_ascii_case(id))
+                && !same_entry(&a.path, app_path)
         })
         .then_some(REASON_DUPLICATE_ID)
 }
 
-/// The same directory entry, even when spelled differently (`claude.app` and
-/// `Claude.app` on a case-insensitive volume). Unreadable means "not the same".
+/// The same app, even when spelled differently (`claude.app` and `Claude.app`
+/// on a case-insensitive volume) or reached through a symlink that resolves
+/// to it (`~/Applications/Claude.app` linking to the app itself), which goes
+/// with the app and holds no copy of its own. Unreadable means "not the same".
 fn same_entry(a: &Path, b: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
+    let same = |x: std::io::Result<fs::Metadata>, y: std::io::Result<fs::Metadata>| matches!((x, y), (Ok(x), Ok(y)) if x.dev() == y.dev() && x.ino() == y.ino());
     a == b
-        || matches!(
-            (fs::symlink_metadata(a), fs::symlink_metadata(b)),
-            (Ok(x), Ok(y)) if x.dev() == y.dev() && x.ino() == y.ino()
-        )
+        || same(fs::symlink_metadata(a), fs::symlink_metadata(b))
+        || same(fs::metadata(a), fs::metadata(b))
 }
 
 enum Match {
@@ -340,6 +343,33 @@ mod tests {
             doubt_reason(&app, ID, Some(&missing)),
             Some(REASON_DUPLICATE_ID),
             "an entry that cannot be read counts as another copy"
+        );
+    }
+
+    /// A link in `~/Applications` to the app being removed is that app, not
+    /// a twin; a link to another copy with the same bundle id is one.
+    #[test]
+    fn a_link_to_the_app_itself_is_not_its_own_twin() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("Applications/App.app");
+        let copy = dir.path().join("Elsewhere/App.app");
+        let user_apps = dir.path().join("home/Applications");
+        for folder in [&app, &copy, &user_apps] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        let to_app = user_apps.join("App.app");
+        std::os::unix::fs::symlink(&app, &to_app).unwrap();
+        let inventory = [
+            entry(app.to_str().unwrap(), Some(ID)),
+            entry(to_app.to_str().unwrap(), Some(ID)),
+        ];
+        assert_eq!(doubt_reason(&app, ID, Some(&inventory)), None);
+        let to_copy = user_apps.join("App Copy.app");
+        std::os::unix::fs::symlink(&copy, &to_copy).unwrap();
+        let with_copy = [entry(to_copy.to_str().unwrap(), Some(ID))];
+        assert_eq!(
+            doubt_reason(&app, ID, Some(&with_copy)),
+            Some(REASON_DUPLICATE_ID)
         );
     }
 
