@@ -99,10 +99,13 @@ missing from either folder keeps all, and nothing of them is offered while `Clau
 Review in Your files (I1): a session is `<uuid>.jsonl` plus the `<uuid>/` folder beside it, judged together by the
 newest file in either (`idle_for`, which fails closed on anything it cannot read), and offered after
 `TRANSCRIPT_IDLE_DAYS`; Codex is judged per day folder. A project is in use when a `~/.claude/sessions/<pid>.json`
-whose process is alive names its folder (`project_folder_name`: every non-alphanumeric character of the `cwd`
-becomes `-`); a record that cannot be read refuses every project. Claude Code deletes its own transcripts after
+whose process is alive names its folder (`project_folder_name`: every UTF-16 unit of the `cwd` that is no ASCII
+letter or digit becomes `-`); a record that cannot be read refuses every project. Its `execute` refuses
+`HardDelete`, so the CLI's `--hard` never deletes one either. Claude Code deletes its own transcripts after
 `cleanupPeriodDays` (30 by default), so at 30 days mostly Codex's are found. `agent-logs` offers entries of
-`~/.claude/debug` and `shell-snapshots` after `LOG_IDLE_DAYS`, as Safe.
+`~/.claude/debug` and `shell-snapshots` after `LOG_IDLE_DAYS`, as Safe, except anything since the oldest live
+session's `startedAt` (`oldest_live_start`, less an hour): a snapshot is written once at a session's start and
+read for every command, so its age says nothing about use.
 
 ## Project build output
 
@@ -392,9 +395,12 @@ gated on the browser's process names and on its data root's `SingletonLock`, at 
 `default` alias resolved as nvm does (`resolve_node`: a number prefix takes the newest installed match, an alias
 follows its file under `~/.nvm/alias`, anything else it cannot resolve keeps every version), rustup's
 `default_toolchain` and `[overrides]`, and the `.nvmrc`, `.node-version` and `rust-toolchain(.toml)` files of the
-dev roots, found in one `PinWalk` both providers of a scan share (`check_item` walks again). Only version-pinned
-rustup toolchains are candidates, and `rustup toolchain uninstall` (`DesktopTool::Remove`) removes them; any
-toolchain or version `running_from` does not answer `Nobody` for stays.
+dev roots and of the home folder, found in one `PinWalk` both providers of a scan share (the checks before
+removals share a walk at most `FRESH_FOR` old), and for nvm the paths MCP configs and launch agents name
+(`named_by_configs`). The walk fails closed: a folder or pin file it cannot read keeps everything. Only
+version-pinned rustup toolchains are candidates, never while `RUSTUP_HOME` names another rustup, and `rustup
+toolchain uninstall` (`DesktopTool::Remove`) removes them; any toolchain or version `running_from` does not answer
+`Nobody` for, or that a process holds a file in (the executor's own open-file check skips tool removals), stays.
 
 **Electron app caches.** `electron-app-caches`
 ([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)) takes only the names in

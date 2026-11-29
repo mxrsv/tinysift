@@ -3,13 +3,18 @@
 //! `dev-tool-caches` offers, per tool, only the folder a rule names as its
 //! cache ([`TOOL_CACHES`]), never the folder around it: those also keep
 //! state (`~/.pub-cache/bin` and `global_packages`, `~/.bundle/config`,
-//! Composer's `auth.json`, Terraform's `credentials.tfrc.json`). None of
-//! these tools can prune only what is unused, so each folder moves or goes
-//! as a path; the tool downloads it again. Composer's and bazelisk's
-//! `~/Library/Caches` folders are `user-caches`' (`KNOWN_TOOLS`).
+//! Composer's `auth.json`). None of these tools can prune only what is
+//! unused, so each folder moves or goes as a path; the tool downloads it
+//! again. Composer's and bazelisk's `~/Library/Caches` folders are
+//! `user-caches`' (`KNOWN_TOOLS`).
+//!
+//! Not offered: Terraform's plugin cache and Bazel's repository cache,
+//! which projects and output bases link into, so removing them breaks
+//! those until `terraform init` or a fetch runs again.
 //!
 //! `conda-cache` is conda's package cache (`<base>/pkgs`), cleaned by
-//! `conda clean --all --yes`, which keeps what an environment uses.
+//! `conda clean --all --yes`, which removes unused packages and tarballs;
+//! conda keeps what a hard-linked environment uses.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,8 +31,8 @@ use crate::runner::CommandRunner;
 pub(crate) const ID: &str = "dev-tool-caches";
 const LABEL: &str = "Other developer caches";
 
-/// One tool's cache folder: where it is (relative to the home folder, or
-/// `{bazel}` for Bazel's output root), the tool, and its processes.
+/// One tool's cache folder: where it is (relative to the home folder), the
+/// tool, and its processes.
 pub(crate) struct ToolCache {
     pub path: &'static str,
     pub owner: &'static str,
@@ -36,8 +41,6 @@ pub(crate) struct ToolCache {
 
 const DART: &[&str] = &["dart", "flutter"];
 const NUGET: &[&str] = &["dotnet"];
-/// Bazel's output root on macOS, `/private/var/tmp/_bazel_<user>`.
-const BAZEL_ROOT: &str = "{bazel}";
 
 pub(crate) const TOOL_CACHES: &[ToolCache] = &[
     ToolCache {
@@ -61,11 +64,6 @@ pub(crate) const TOOL_CACHES: &[ToolCache] = &[
         processes: &["composer"],
     },
     ToolCache {
-        path: ".terraform.d/plugin-cache",
-        owner: "Terraform",
-        processes: &["terraform", "tofu"],
-    },
-    ToolCache {
         path: ".nuget/packages",
         owner: "NuGet",
         processes: NUGET,
@@ -85,43 +83,20 @@ pub(crate) const TOOL_CACHES: &[ToolCache] = &[
         owner: "NuGet",
         processes: NUGET,
     },
-    // The repository cache: downloads by checksum, beside output bases that are not offered.
-    ToolCache {
-        path: "{bazel}/cache/repos",
-        owner: "Bazel",
-        processes: &["bazel", "bazelisk"],
-    },
 ];
 
-/// Where Bazel keeps its output roots on macOS.
-const BAZEL_TMP: &str = "/private/var/tmp";
-
-/// Where `entry` is, and the folder its path is relative to: the home
-/// folder, or `BAZEL_TMP` for Bazel's root, named after the user (the home
-/// folder's name).
-fn location_from(home: &Path, entry: &ToolCache) -> Option<(PathBuf, PathBuf)> {
-    match entry.path.strip_prefix(BAZEL_ROOT) {
-        Some(rest) => {
-            let user = home.file_name()?.to_str()?;
-            let base = PathBuf::from(BAZEL_TMP);
-            Some((base.join(format!("_bazel_{user}{rest}")), base))
-        }
-        None => Some((home.join(entry.path), home.to_path_buf())),
-    }
+fn location(home: &Path, entry: &ToolCache) -> PathBuf {
+    home.join(entry.path)
 }
 
-fn location(home: &Path, entry: &ToolCache) -> Option<PathBuf> {
-    location_from(home, entry).map(|(path, _)| path)
-}
-
-/// `path` and every folder between `base` and it are real folders.
-fn real_folder(base: &Path, path: &Path) -> bool {
-    path.starts_with(base) && path.ancestors().take_while(|a| *a != base).all(is_dir_safe)
-}
-
-/// `entry`'s folder when it is real all the way from its base.
+/// `entry`'s folder when it and every folder between `home` and it are
+/// real folders.
 fn real_location(home: &Path, entry: &ToolCache) -> Option<PathBuf> {
-    location_from(home, entry).and_then(|(path, base)| real_folder(&base, &path).then_some(path))
+    let path = location(home, entry);
+    path.ancestors()
+        .take_while(|a| *a != home)
+        .all(is_dir_safe)
+        .then_some(path)
 }
 
 pub struct DevToolCaches;
@@ -130,7 +105,7 @@ impl DevToolCaches {
     fn entry_of(home: &Path, path: &Path) -> Option<&'static ToolCache> {
         TOOL_CACHES
             .iter()
-            .find(|entry| location(home, entry).as_deref() == Some(path))
+            .find(|entry| location(home, entry) == path)
     }
 
     fn discover_in(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
@@ -165,7 +140,7 @@ impl CleanProvider for DevToolCaches {
         LABEL
     }
     fn inclusion_reason(&self) -> String {
-        "Package and plugin caches of Dart and Flutter, Bundler, Composer, Terraform, NuGet and Bazel, which each tool downloads again".into()
+        "Package caches of Dart and Flutter, Bundler, Composer and NuGet, which each tool downloads again".into()
     }
     fn risk(&self) -> RiskLevel {
         RiskLevel::Review
@@ -322,10 +297,7 @@ mod tests {
     fn only_the_named_cache_folders_are_offered() {
         let home = tempfile::tempdir().unwrap();
         let h = home.path();
-        for entry in TOOL_CACHES
-            .iter()
-            .filter(|e| !e.path.starts_with(BAZEL_ROOT))
-        {
+        for entry in TOOL_CACHES.iter() {
             write(&h.join(entry.path).join("blob"));
         }
         // What the tools keep beside their caches.
@@ -349,11 +321,7 @@ mod tests {
             .map(|i| i.path.strip_prefix(h).unwrap().display().to_string())
             .collect();
         paths.sort();
-        let mut expected: Vec<String> = TOOL_CACHES
-            .iter()
-            .filter(|e| !e.path.starts_with(BAZEL_ROOT))
-            .map(|e| e.path.to_string())
-            .collect();
+        let mut expected: Vec<String> = TOOL_CACHES.iter().map(|e| e.path.to_string()).collect();
         expected.sort();
         assert_eq!(paths, expected);
         let bundler = items
@@ -387,13 +355,20 @@ mod tests {
         assert!(ctx.take_findings().refused[&h.join(".pub-cache/hosted")].contains("flutter"));
     }
 
+    /// Projects link into Terraform's plugin cache and output bases into
+    /// Bazel's repository cache: neither is offered.
     #[test]
-    fn bazels_repository_cache_is_named_after_the_user() {
-        let entry = TOOL_CACHES.iter().find(|e| e.owner == "Bazel").unwrap();
-        assert_eq!(
-            location(Path::new("/Users/sam"), entry),
-            Some(PathBuf::from("/private/var/tmp/_bazel_sam/cache/repos"))
-        );
+    fn caches_projects_link_into_are_not_offered() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        write(&h.join(".terraform.d/plugin-cache/registry.terraform.io/x"));
+        let idle = MockChecker::none();
+        assert!(DevToolCaches
+            .discover_in(&ScanContext::new(None, &idle), h)
+            .is_empty());
+        assert!(TOOL_CACHES
+            .iter()
+            .all(|e| !e.path.contains("terraform") && e.owner != "Bazel"));
     }
 
     fn conda_runner(home: &Path, base: &str) -> crate::runner::test_support::MockRunner {

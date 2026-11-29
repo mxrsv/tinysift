@@ -30,6 +30,8 @@ const TRANSCRIPTS_LABEL: &str = "Old coding agent transcripts";
 pub(crate) const LOGS_ID: &str = "agent-logs";
 const LOGS_LABEL: &str = "Coding agent logs";
 
+/// Why a transcript is never deleted for good.
+const TRASH_ONLY: &str = "a transcript only goes to the Trash: choose Move to Trash";
 /// A transcript is offered once nothing in it changed for this long (I1).
 pub(crate) const TRANSCRIPT_IDLE_DAYS: u64 = 30;
 /// A debug log or shell snapshot is offered once this old.
@@ -67,7 +69,11 @@ impl CleanProvider for AgentTranscripts {
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         Ok(home().map(|h| transcripts(ctx, &h)).unwrap_or_default())
     }
+    /// A conversation only ever goes to the Trash (I1), from the CLI too.
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
+        if action == ExecAction::HardDelete {
+            return super::refuse_every_item(items, action, TRANSCRIPTS_ID, TRASH_ONLY);
+        }
         execute_per_item(items, action, TRANSCRIPTS_ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
@@ -111,9 +117,13 @@ impl CleanProvider for AgentLogs {
         if !in_logs || !is_file_or_real_dir(path) {
             return Err("not a Claude Code log".into());
         }
-        idle_for(path, LOG_IDLE_DAYS)
-            .map(|_| ())
-            .ok_or_else(|| "it changed since the scan".into())
+        let at = idle_for(path, LOG_IDLE_DAYS).ok_or("it changed since the scan")?;
+        match oldest_live_start(&home)? {
+            Some(start) if at >= start => {
+                Err("a running Claude Code session may still use it".into())
+            }
+            _ => Ok(()),
+        }
     }
 }
 
@@ -160,6 +170,8 @@ fn item(
     for item in &mut items {
         item.evidence.push(Evidence::Modified { at });
     }
+    // An empty folder is not worth a row.
+    items.retain(|item| item.size > 0);
     items
 }
 
@@ -251,10 +263,26 @@ fn codex_days(ctx: &ScanContext<'_>, root: &Path) -> Vec<PathBuf> {
 /// Code names its project folders. `Err` when the records cannot be read,
 /// since any of them could be a running session. No folder means no record.
 fn running_projects(home: &Path) -> std::result::Result<HashSet<String>, String> {
+    live_sessions(home)?
+        .iter()
+        .map(|record| {
+            record
+                .get("cwd")
+                .and_then(|c| c.as_str())
+                .map(project_folder_name)
+                .ok_or_else(|| "a Claude Code session record has no cwd".to_string())
+        })
+        .collect()
+}
+
+/// The records of `~/.claude/sessions/<pid>.json` whose process is alive.
+/// `Err` when the folder or a live record cannot be read: any of them could
+/// be a running session. No folder means no record.
+fn live_sessions(home: &Path) -> std::result::Result<Vec<serde_json::Value>, String> {
     let dir = home.join(CLAUDE_SESSIONS);
     let entries = match std::fs::read_dir(&dir) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashSet::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => {
             return Err(format!(
                 "Claude Code's running sessions could not be read ({e})"
@@ -263,7 +291,7 @@ fn running_projects(home: &Path) -> std::result::Result<HashSet<String>, String>
     };
     let unreadable =
         |e: &dyn std::fmt::Display| format!("a Claude Code session record could not be read ({e})");
-    let mut running = HashSet::new();
+    let mut live = Vec::new();
     for entry in entries {
         let path = entry.map_err(|e| unreadable(&e))?.path();
         let Some(pid) = path
@@ -279,13 +307,9 @@ fn running_projects(home: &Path) -> std::result::Result<HashSet<String>, String>
         }
         let text = std::fs::read_to_string(&path).map_err(|e| unreadable(&e))?;
         let record: serde_json::Value = serde_json::from_str(&text).map_err(|e| unreadable(&e))?;
-        let cwd = record
-            .get("cwd")
-            .and_then(|c| c.as_str())
-            .ok_or_else(|| unreadable(&"no cwd"))?;
-        running.insert(project_folder_name(cwd));
+        live.push(record);
     }
-    Ok(running)
+    Ok(live)
 }
 
 /// How Claude Code names a project's folder: its path with every UTF-16
@@ -335,7 +359,20 @@ fn check_transcript(home: &Path, path: &Path) -> std::result::Result<(), String>
 }
 
 /// Every entry of the log folders of `home` not changed for `LOG_IDLE_DAYS`.
+/// A shell snapshot is written once when a session starts and read for
+/// every command after, so anything from since the oldest live session
+/// started (less `START_SLACK`) stays, and every log when that cannot be
+/// told.
 fn logs(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
+    let live_since = match oldest_live_start(home) {
+        Ok(since) => since,
+        Err(why) => {
+            for dir in CLAUDE_LOGS {
+                ctx.note_refused(&home.join(dir), why.clone());
+            }
+            return Vec::new();
+        }
+    };
     let mut out = Vec::new();
     for dir in CLAUDE_LOGS {
         for path in list_children(&home.join(dir), ctx) {
@@ -343,12 +380,40 @@ fn logs(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
             if !is_file_or_real_dir(&path) {
                 continue;
             }
-            if let Some(at) = idle_for(&path, LOG_IDLE_DAYS) {
-                out.extend(item(ctx, &path, at, &AgentLogs));
+            let Some(at) = idle_for(&path, LOG_IDLE_DAYS) else {
+                continue;
+            };
+            if live_since.is_some_and(|start| at >= start) {
+                ctx.note_refused(
+                    &path,
+                    "a running Claude Code session may still use it".into(),
+                );
+                continue;
             }
+            out.extend(item(ctx, &path, at, &AgentLogs));
         }
     }
     out
+}
+
+/// How far before a session's recorded start its snapshot may be written.
+const START_SLACK: i64 = 3_600;
+
+/// The Unix time (less `START_SLACK`) the oldest live Claude Code session
+/// started at, from `~/.claude/sessions/<pid>.json`'s `startedAt` (ms).
+/// `None` when no session runs; `Err` when a live one's start cannot be
+/// read.
+fn oldest_live_start(home: &Path) -> std::result::Result<Option<i64>, String> {
+    let mut oldest: Option<i64> = None;
+    for record in live_sessions(home)? {
+        let started = record
+            .get("startedAt")
+            .and_then(serde_json::Value::as_i64)
+            .ok_or("a running Claude Code session has no start time")?;
+        let at = started / 1000 - START_SLACK;
+        oldest = Some(oldest.map_or(at, |o| o.min(at)));
+    }
+    Ok(oldest)
 }
 
 fn is_file_or_real_dir(path: &Path) -> bool {
@@ -521,6 +586,59 @@ mod tests {
         let ctx = ScanContext::unchecked();
         assert!(transcripts(&ctx, h).is_empty());
         assert!(ctx.take_findings().refused[&h.join(CLAUDE_PROJECTS)].contains("could not be read"));
+    }
+
+    /// A snapshot is written once at a session's start: a session running
+    /// for a week keeps it, and so does every log while a live record has
+    /// no start time.
+    #[test]
+    fn a_running_sessions_snapshot_stays() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let old = file(h, ".claude/shell-snapshots/snapshot-zsh-1.sh", 20);
+        let running = file(h, ".claude/shell-snapshots/snapshot-zsh-2.sh", 9);
+        let sessions = h.join(CLAUDE_SESSIONS);
+        fs::create_dir_all(&sessions).unwrap();
+        let me = std::process::id();
+        let started = (SystemTime::now() - Duration::from_secs(9 * 86_400))
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        fs::write(
+            sessions.join(format!("{me}.json")),
+            format!(r#"{{"pid":{me},"cwd":"/x","startedAt":{started}}}"#),
+        )
+        .unwrap();
+        let ctx = ScanContext::unchecked();
+        assert_eq!(names(&logs(&ctx, h)), ["snapshot-zsh-1.sh"]);
+        assert!(ctx.take_findings().refused[&running].contains("running Claude Code session"));
+        assert!(old.exists());
+        fs::write(
+            sessions.join(format!("{me}.json")),
+            format!(r#"{{"pid":{me},"cwd":"/x"}}"#),
+        )
+        .unwrap();
+        assert!(logs(&ScanContext::unchecked(), h).is_empty());
+    }
+
+    #[test]
+    fn the_cli_never_deletes_a_transcript_for_good() {
+        let home = tempfile::tempdir().unwrap();
+        let path = file(home.path(), &format!("{PROJECT}/{S1}.jsonl"), 40);
+        let item = CleanItem {
+            category_id: TRANSCRIPTS_ID.into(),
+            category_label: TRANSCRIPTS_LABEL.into(),
+            path: path.clone(),
+            size: 1,
+            risk: RiskLevel::Review,
+            evidence: Vec::new(),
+        };
+        let report = AgentTranscripts
+            .execute(&[item], ExecAction::HardDelete)
+            .unwrap();
+        assert!(report.removed_paths.is_empty());
+        assert_eq!(report.failed[0].1, TRASH_ONLY);
+        assert!(path.exists());
     }
 
     #[test]

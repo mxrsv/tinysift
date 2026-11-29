@@ -111,10 +111,14 @@ impl CleanProvider for DeviceUpdates {
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
-        let in_updates = path
-            .parent()
-            .and_then(Path::parent)
-            .is_some_and(|p| p == home.join(ITUNES));
+        let in_updates = path.parent().is_some_and(|folder| {
+            folder.parent() == Some(home.join(ITUNES).as_path())
+                && is_dir_safe(folder)
+                && folder
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.ends_with(UPDATES_SUFFIX))
+        });
         if in_updates && is_settled_firmware(path) {
             Ok(())
         } else {

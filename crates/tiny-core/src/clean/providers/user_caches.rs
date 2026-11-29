@@ -75,7 +75,9 @@ const SWIFTPM: &[&str] = &[
 ];
 
 /// Every entry holds caches only: state a tool keeps beside its cache is
-/// left out by `TOOL_STATE` and `never_cache`, which run first.
+/// left out by `TOOL_STATE` and `never_cache`, which run first. Not here:
+/// Coursier, whose `arc` folder holds the JDKs `cs java --setup` points
+/// `JAVA_HOME` at.
 pub(super) const KNOWN_TOOLS: &[KnownTool] = &[
     tool("Homebrew", "Homebrew", &["brew"]),
     tool("Yarn", "Yarn", &["yarn"]),
@@ -95,7 +97,6 @@ pub(super) const KNOWN_TOOLS: &[KnownTool] = &[
     tool("zig", "Zig", &["zig"]),
     tool("gopls", "gopls", &["gopls"]),
     tool("golangci-lint", "golangci-lint", &["golangci-lint"]),
-    tool("Coursier", "Coursier", &["cs", "coursier"]),
     tool("claude-cli-nodejs", "Claude Code", &["claude"]),
     tool("composer", "Composer", &["composer"]),
     tool("bazelisk", "Bazel", &["bazel", "bazelisk"]),

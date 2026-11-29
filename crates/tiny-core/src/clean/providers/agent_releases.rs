@@ -362,8 +362,14 @@ fn version_key(name: &str) -> Option<Vec<u64>> {
     if !name.starts_with(|c: char| c.is_ascii_digit()) || is_backup(name) {
         return None;
     }
-    let key = name
-        .split(|c: char| !c.is_ascii_digit())
+    // Only the leading digits and dots: a build's hash suffix
+    // (`2026.07.01-41b2de7`) is no version number.
+    let version: String = name
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    let key = version
+        .split('.')
         .filter(|run| !run.is_empty())
         .map(|run| run.parse::<u64>().unwrap_or(u64::MAX))
         .collect();
@@ -706,6 +712,11 @@ mod tests {
         assert_eq!(compare("2.1.99", "2.1.100"), Ordering::Less);
         assert_eq!(compare("0.0.9", "0.0.10"), Ordering::Less);
         assert_eq!(version_key("latest"), None);
+        assert_eq!(
+            compare("2025.09.18-1abcdef", "2025.09.18-7ae6800"),
+            Ordering::Equal,
+            "builds of one day tie, so both stay beside each other"
+        );
         assert_eq!(version_key("2.0.75.backup.1"), None);
     }
 }

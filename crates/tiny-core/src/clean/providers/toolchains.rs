@@ -19,6 +19,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use super::tool_command::{run_tool_command, DesktopTool};
 use super::{home, root_as_item, CleanProvider};
@@ -63,73 +64,133 @@ const MAX_DEPTH: usize = 10;
 /// scan.
 pub struct PinWalk {
     roots: Vec<PathBuf>,
-    found: Mutex<Option<Vec<PathBuf>>>,
+    found: Mutex<Option<Walked>>,
+    /// The walk the checks before removals share, for `FRESH_FOR`.
+    fresh: Mutex<Option<(Instant, Walked)>>,
 }
+
+/// A walk's pin files, or why it could not be told which there are.
+type Walked = std::result::Result<Vec<PathBuf>, String>;
+
+/// How long one walk answers for the checks right before removals, so a
+/// run of several items walks the dev roots once.
+const FRESH_FOR: Duration = Duration::from_secs(30);
 
 impl PinWalk {
     pub fn new(roots: Vec<PathBuf>) -> Arc<Self> {
         Arc::new(Self {
             roots,
             found: Mutex::new(None),
+            fresh: Mutex::new(None),
         })
     }
 
-    /// The pin files named one of `names`: from this scan's walk, or from a
-    /// new one when `fresh` (right before a removal).
-    fn pins(&self, ctx: &ScanContext<'_>, names: &[&str], fresh: bool) -> Vec<PathBuf> {
+    /// The pin files named one of `names`: from this scan's walk, or, when
+    /// `fresh` (right before a removal), from a walk at most `FRESH_FOR`
+    /// old. `Err` when a folder or pin file could not be read: a pin there
+    /// cannot be ruled out.
+    fn pins(&self, ctx: &ScanContext<'_>, names: &[&str], fresh: bool) -> Walked {
         let all: Vec<&str> = NODE_PINS.iter().chain(RUST_PINS).copied().collect();
         let found = if fresh {
-            find_pins(ctx, &self.roots, &all)
+            let mut cached = self.fresh.lock().unwrap_or_else(|e| e.into_inner());
+            match cached.as_ref() {
+                Some((at, walked)) if at.elapsed() < FRESH_FOR => walked.clone(),
+                _ => {
+                    let walked = find_pins(ctx, &self.roots, &all);
+                    *cached = Some((Instant::now(), walked.clone()));
+                    walked
+                }
+            }
         } else {
             let mut cached = self.found.lock().unwrap_or_else(|e| e.into_inner());
             cached
                 .get_or_insert_with(|| find_pins(ctx, &self.roots, &all))
                 .clone()
-        };
-        found
+        }?;
+        Ok(found
             .into_iter()
             .filter(|p| {
                 p.file_name()
                     .and_then(|n| n.to_str())
                     .is_some_and(|n| names.contains(&n))
             })
-            .collect()
+            .collect())
     }
 }
 
-/// One walk of `roots` for `names`, symlinks never followed.
-fn find_pins(ctx: &ScanContext<'_>, roots: &[PathBuf], names: &[&str]) -> Vec<PathBuf> {
+/// One walk of `roots` for files named one of `names` (a link of that name
+/// too: it is read, never removed), never entering a linked folder. A
+/// folder that cannot be listed, other than a root that is gone, is an
+/// `Err`.
+fn find_pins(ctx: &ScanContext<'_>, roots: &[PathBuf], names: &[&str]) -> Walked {
     let mut found = Vec::new();
     let mut pending: Vec<(PathBuf, usize)> = roots.iter().map(|r| (r.clone(), 0)).collect();
     while let Some((dir, depth)) = pending.pop() {
         if ctx.is_cancelled() {
-            break;
+            return Err("the scan was cancelled".into());
         }
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                return Err(format!(
+                    "{} could not be read for pin files ({e})",
+                    dir.display()
+                ))
+            }
         };
-        for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
+        for entry in entries {
+            let entry = entry
+                .map_err(|e| format!("{} could not be read for pin files ({e})", dir.display()))?;
+            let kind = entry.file_type().map_err(|e| {
+                format!(
+                    "{} could not be read for pin files ({e})",
+                    entry.path().display()
+                )
+            })?;
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if kind.is_file() && names.contains(&name.as_ref()) {
+            if (kind.is_file() || kind.is_symlink()) && names.contains(&name.as_ref()) {
                 found.push(entry.path());
             } else if kind.is_dir() && depth < MAX_DEPTH && !SKIP.contains(&name.as_ref()) {
                 pending.push((entry.path(), depth + 1));
             }
         }
     }
-    found
+    Ok(found)
 }
 
-fn read_pins(paths: &[PathBuf], parse: fn(&str) -> Option<String>) -> Vec<String> {
-    paths
-        .iter()
-        .filter_map(|p| std::fs::read_to_string(p).ok())
-        .filter_map(|text| parse(&text))
-        .collect()
+/// What each pin file names. One that exists but cannot be read is an
+/// `Err`; a link to nothing names nothing.
+fn read_pins(
+    paths: &[PathBuf],
+    parse: fn(&str) -> Option<String>,
+) -> std::result::Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for path in paths {
+        match std::fs::read_to_string(path) {
+            Ok(text) => out.extend(parse(&text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("{} could not be read ({e})", path.display())),
+        }
+    }
+    Ok(out)
+}
+
+/// The first quoted string (`"…"` or `'…'`) in `text`.
+fn first_quoted(text: &str) -> Option<&str> {
+    let start = text.find(['"', '\''])?;
+    let quote = text[start..].chars().next()?;
+    let rest = &text[start + 1..];
+    rest.find(quote).map(|end| &rest[..end])
+}
+
+/// The last quoted string in `text`.
+fn last_quoted(text: &str) -> Option<&str> {
+    let end = text.rfind(['"', '\''])?;
+    let quote = text[end..].chars().next()?;
+    let start = text[..end].rfind(quote)?;
+    Some(&text[start + 1..end])
 }
 
 fn first_line(text: &str) -> Option<String> {
@@ -139,20 +200,17 @@ fn first_line(text: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// A `rust-toolchain` is the channel alone or TOML with `channel = "…"`.
+/// A `rust-toolchain` is the channel alone or TOML with `channel = "…"`,
+/// a comment after it allowed.
 fn rust_channel(text: &str) -> Option<String> {
     if !text.contains('[') && !text.contains('=') {
         return first_line(text);
     }
     text.lines().find_map(|line| {
         let (key, value) = line.split_once('=')?;
-        (key.trim() == "channel").then(|| {
-            value
-                .trim()
-                .trim_matches('"')
-                .trim_matches('\'')
-                .to_string()
-        })
+        (key.trim() == "channel")
+            .then(|| first_quoted(value).map(str::to_string))
+            .flatten()
     })
 }
 
@@ -217,12 +275,73 @@ fn newest(installed: &[(PathBuf, Vec<u64>)], prefix: &[u64]) -> Option<PathBuf> 
 }
 
 /// `Err` with why `path` must stay because a process may run from it.
+/// Also when a process only holds a file in it (D4): a tool's removal is
+/// not asked by the executor's own open-file check.
 fn not_running(open_files: &dyn OpenFiles, path: &Path) -> std::result::Result<(), String> {
     match super::running_from_either(open_files, path) {
-        Running::Nobody => Ok(()),
-        Running::By(process) => Err(format!("a running process uses it ({process})")),
-        Running::CannotTell(why) => Err(format!("cannot tell whether it runs ({why})")),
+        Running::Nobody => {}
+        Running::By(process) => return Err(format!("a running process uses it ({process})")),
+        Running::CannotTell(why) => return Err(format!("cannot tell whether it runs ({why})")),
     }
+    let real = std::fs::canonicalize(path).ok();
+    let holder = open_files
+        .holder_inside(path)
+        .or_else(|| real.and_then(|r| open_files.holder_inside(&r)));
+    match holder {
+        Some(process) => Err(format!("a running process holds a file in it ({process})")),
+        None => Ok(()),
+    }
+}
+
+/// Pin files in the home folder itself, which nvm and rustup also read
+/// from every folder below it.
+fn home_pins(home: &Path, names: &[&str]) -> Vec<PathBuf> {
+    names.iter().map(|name| home.join(name)).collect()
+}
+
+/// Config files that may run a Node version by its full path: MCP servers
+/// of Claude Desktop, Cursor and Codex, and the user's launch agents.
+const NODE_PATH_CONFIGS: &[&str] = &[
+    "Library/Application Support/Claude/claude_desktop_config.json",
+    ".cursor/mcp.json",
+    ".codex/config.toml",
+];
+const LAUNCH_AGENTS: &str = "Library/LaunchAgents";
+
+/// The installed versions a config names by path (`.nvm/versions/node/v22.16.0/bin/npx`).
+/// A config that exists but cannot be read is an `Err`.
+fn named_by_configs(
+    home: &Path,
+    installed: &[(PathBuf, Vec<u64>)],
+) -> std::result::Result<Vec<PathBuf>, String> {
+    let mut files: Vec<PathBuf> = NODE_PATH_CONFIGS.iter().map(|rel| home.join(rel)).collect();
+    match std::fs::read_dir(home.join(LAUNCH_AGENTS)) {
+        Ok(entries) => files.extend(entries.flatten().map(|e| e.path())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("launch agents could not be read ({e})")),
+    }
+    let mut named = Vec::new();
+    for file in files {
+        if !std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file()) {
+            continue;
+        }
+        let bytes = std::fs::read(&file)
+            .map_err(|e| format!("{} could not be read ({e})", file.display()))?;
+        let text = String::from_utf8_lossy(&bytes);
+        named.extend(
+            installed
+                .iter()
+                .filter(|(path, _)| {
+                    let name = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or_default();
+                    text.contains(&format!("{NVM_VERSIONS}/{name}/"))
+                })
+                .map(|(path, _)| path.clone()),
+        );
+    }
+    Ok(named)
 }
 
 // ---------- nvm ----------
@@ -277,7 +396,10 @@ impl NvmVersions {
                     .map(|(p, _)| p.clone()),
             );
         }
-        let pins = read_pins(&self.pins.pins(ctx, NODE_PINS, fresh), first_line);
+        kept.extend(named_by_configs(home, &installed)?);
+        let mut files = self.pins.pins(ctx, NODE_PINS, fresh)?;
+        files.extend(home_pins(home, NODE_PINS));
+        let pins = read_pins(&files, first_line)?;
         for pin in pins {
             kept.extend(resolve_node(home, &pin, &installed)?);
         }
@@ -366,11 +488,16 @@ pub struct RustupToolchains {
     runner: Arc<dyn CommandRunner>,
     open_files: Arc<dyn OpenFiles + Send + Sync>,
     pins: Arc<PinWalk>,
+    /// `RUSTUP_HOME` as this process found it.
+    rustup_home: Option<PathBuf>,
 }
 
 impl RustupToolchains {
     pub fn with_runner(runner: Arc<dyn CommandRunner>, pins: Arc<PinWalk>) -> Self {
-        Self::with(runner, Arc::new(ProcessOpenFiles::new()), pins)
+        Self {
+            rustup_home: std::env::var_os("RUSTUP_HOME").map(PathBuf::from),
+            ..Self::with(runner, Arc::new(ProcessOpenFiles::new()), pins)
+        }
     }
 
     pub fn with(
@@ -382,6 +509,7 @@ impl RustupToolchains {
             runner,
             open_files,
             pins,
+            rustup_home: None,
         }
     }
 
@@ -402,6 +530,7 @@ impl RustupToolchains {
         home: &Path,
         fresh: bool,
     ) -> std::result::Result<Vec<PathBuf>, String> {
+        rustup_home_in(home, self.rustup_home.as_deref())?;
         let pinned: Vec<PathBuf> = list_children(&home.join(RUSTUP_TOOLCHAINS), ctx)
             .into_iter()
             .filter(|p| {
@@ -419,10 +548,9 @@ impl RustupToolchains {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(e) => return Err(format!("rustup's settings could not be read ({e})")),
         };
-        named.extend(read_pins(
-            &self.pins.pins(ctx, RUST_PINS, fresh),
-            rust_channel,
-        ));
+        let mut files = self.pins.pins(ctx, RUST_PINS, fresh)?;
+        files.extend(home_pins(home, RUST_PINS));
+        named.extend(read_pins(&files, rust_channel)?);
         Ok(pinned
             .into_iter()
             .filter(|p| {
@@ -466,11 +594,27 @@ impl RustupToolchains {
     }
 
     fn uninstall(&self, item: &CleanItem) -> std::result::Result<(), String> {
+        let home = home().ok_or("HOME is not set")?;
+        rustup_home_in(&home, self.rustup_home.as_deref())?;
         let bin = self.rustup().ok_or("rustup was not found")?;
         let name = toolchain_name(&item.path)?;
         let mut args = RUSTUP_UNINSTALL.to_vec();
         args.push(name);
         run_tool_command(self.runner.as_ref(), &bin, &args)
+    }
+}
+
+/// `Err` when `RUSTUP_HOME` names another rustup than `~/.rustup`: rustup
+/// would uninstall that one's toolchain, not the folder this measured.
+fn rustup_home_in(home: &Path, env: Option<&Path>) -> std::result::Result<(), String> {
+    let own = home.join(".rustup");
+    match env {
+        Some(set) if set != own => Err(format!(
+            "RUSTUP_HOME is {}, not {}",
+            set.display(),
+            own.display()
+        )),
+        _ => Ok(()),
     }
 }
 
@@ -519,13 +663,16 @@ fn settings_toolchains(text: &str) -> Vec<String> {
             in_overrides = line == "[overrides]";
             continue;
         }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
+        // An override's key is a quoted path, which may hold `=`; its
+        // value is the line's last quoted string.
+        let value = if in_overrides {
+            last_quoted(line)
+        } else {
+            line.split_once('=')
+                .filter(|(key, _)| key.trim() == "default_toolchain")
+                .and_then(|(_, value)| first_quoted(value))
         };
-        let value = value.trim().trim_matches('"').to_string();
-        if in_overrides || key.trim() == "default_toolchain" {
-            out.push(value);
-        }
+        out.extend(value.map(str::to_string));
     }
     out
 }
@@ -792,7 +939,77 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_or_pin_that_cannot_be_read_keeps_everything() {
+        use std::os::unix::fs::PermissionsExt;
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        node(h, NODES, "24.22.3");
+        let locked = h.join("Code/secret");
+        write(&locked.join(".nvmrc"), "20\n");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let ctx = ScanContext::unchecked();
+        let items = nvm(h, HeldPaths::default()).discover_in(&ctx, h);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(items.is_empty(), "{items:?}");
+        assert!(ctx.take_findings().refused[&h.join(NVM_VERSIONS)].contains("could not be read"));
+    }
+
+    #[test]
+    fn home_pins_mcp_configs_and_launch_agents_keep_their_versions() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        node(h, NODES, "24.22.3");
+        write(&h.join(".nvmrc"), "20\n");
+        write(
+            &h.join("Library/Application Support/Claude/claude_desktop_config.json"),
+            &format!(
+                r#"{{"mcpServers":{{"x":{{"command":"{}/.nvm/versions/node/v22.16.0/bin/npx"}}}}}}"#,
+                h.display()
+            ),
+        );
+        write(
+            &h.join("Library/LaunchAgents/com.me.job.plist"),
+            "<string>/Users/me/.nvm/versions/node/v24.16.0/bin/node</string>",
+        );
+        let items = nvm(h, HeldPaths::default()).discover_in(&ScanContext::unchecked(), h);
+        assert!(items.is_empty(), "{items:?}");
+    }
+
+    #[test]
+    fn a_held_file_keeps_a_toolchain_and_rustup_home_must_be_ours() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let one = h
+            .join(RUSTUP_TOOLCHAINS)
+            .join("1.91.0-aarch64-apple-darwin");
+        let held = HeldPaths::new([(
+            one.join("lib/librustc_driver.dylib"),
+            "rust-analyzer".to_string(),
+        )]);
+        let p = rustup(h, &["1.91.0-aarch64-apple-darwin"], SETTINGS, held);
+        let ctx = ScanContext::unchecked();
+        assert!(p.discover_in(&ctx, h).is_empty());
+        assert!(ctx.take_findings().refused[&one].contains("holds a file"));
+        assert_eq!(rustup_home_in(h, None), Ok(()));
+        assert_eq!(rustup_home_in(h, Some(&h.join(".rustup"))), Ok(()));
+        assert!(rustup_home_in(h, Some(Path::new("/opt/rustup"))).is_err());
+    }
+
+    #[test]
     fn toolchain_names_and_channels() {
+        assert_eq!(
+            rust_channel("[toolchain]\nchannel = \"1.79.0\" # solana\n"),
+            Some("1.79.0".into())
+        );
+        assert_eq!(
+            settings_toolchains(
+                "default_toolchain = \"stable-x\" # main\n[overrides]\n\"/a=b\" = \"1.70.0-x\"\n"
+            ),
+            ["stable-x", "1.70.0-x"]
+        );
         assert!(is_version_toolchain("1.91.0-aarch64-apple-darwin"));
         assert!(is_version_toolchain(
             "nightly-2025-01-01-x86_64-apple-darwin"

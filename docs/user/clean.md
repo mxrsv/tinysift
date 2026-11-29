@@ -122,15 +122,19 @@ along. Those overlapping selections are retained and explained in the final repo
   ([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)).
 - `dev-tool-caches` offers only the cache folder of each tool, never the folder of settings and installs
   around it: `~/.pub-cache/hosted` and `git` (Dart and Flutter), `~/.bundle/cache` (Bundler), `~/.composer/cache`,
-  `~/.terraform.d/plugin-cache`, NuGet's `~/.nuget/packages` and `~/.local/share/NuGet` caches, and Bazel's
-  repository cache. `conda-cache` runs `conda clean --all --yes`, which keeps what an environment uses
+  and NuGet's `~/.nuget/packages` and `~/.local/share/NuGet` caches. Terraform's plugin cache and Bazel's
+  repository cache are not offered: projects link into them. `conda-cache` runs `conda clean --all --yes`,
+  which removes unused packages and tarballs; conda keeps what a hard-linked environment uses
   ([`dev_tool_caches.rs`](../../crates/tiny-core/src/clean/providers/dev_tool_caches.rs)).
 - `nvm-versions` offers a Node version in `~/.nvm/versions/node` that neither nvm's `default` alias,
-  `~/.nvm/current`, a `.nvmrc` or `.node-version` in your projects, nor a running process uses, with the npm
-  packages installed in it; a project file naming a version it cannot resolve keeps them all.
+  `~/.nvm/current`, a `.nvmrc` or `.node-version` in your home or projects, an MCP config of Claude Desktop,
+  Cursor or Codex or a launch agent naming its path, nor a running process uses, with the npm packages
+  installed in it; a project file naming a version it cannot resolve, or a folder or file that cannot be
+  read, keeps them all. Another tool's config naming a version's full path is not looked at.
   `rustup-toolchains` offers a toolchain pinned to a version (`1.91.0-…`, a dated nightly) that neither rustup's
-  default or overrides, a `rust-toolchain(.toml)` in your projects, nor a running process (rust-analyzer) uses,
-  and removes it with `rustup toolchain uninstall`; `stable`, `beta` and `nightly` are never offered
+  default or overrides, a `rust-toolchain(.toml)` in your home or projects, nor a running process
+  (rust-analyzer) uses or holds a file in, and removes it with `rustup toolchain uninstall`, for good in either
+  mode; `stable`, `beta` and `nightly` are never offered, and nothing is while `RUSTUP_HOME` names another rustup
   ([`toolchains.rs`](../../crates/tiny-core/src/clean/providers/toolchains.rs)).
 - `xcode-devicesupport` lists each OS version's folder in the iOS, watchOS, tvOS and visionOS DeviceSupport
   folders and keeps every folder of each OS's newest version; `xcode-caches` offers Xcode's `DocumentationCache`
@@ -145,7 +149,10 @@ along. Those overlapping selections are retained and explained in the final repo
   `<session>/` folder) or a Codex day of sessions (`~/.codex/sessions/<year>/<month>/<day>`) only once nothing
   in it changed for 30 days, never a project Claude Code runs in, and never `memory/`, settings, `CLAUDE.md`,
   skills, plugins or hooks. A transcript is the only copy of a conversation, so the desktop app always moves
-  it to the Trash ([`agent_transcripts.rs`](../../crates/tiny-core/src/clean/providers/agent_transcripts.rs)).
+  it to the Trash and `sift` refuses to hard delete one
+  ([`agent_transcripts.rs`](../../crates/tiny-core/src/clean/providers/agent_transcripts.rs)). `agent-logs`
+  offers Claude Code's debug logs and shell snapshots after seven days, except those since the oldest running
+  session started: a session reads its snapshot for every command.
 - `user-logs` lists every entry of `~/Library/Logs` except the `DiagnosticReports` folder: `crash-reports`
   lists the reports inside it, and the folder itself stays for macOS to save the next one
   ([`user_logs.rs`](../../crates/tiny-core/src/clean/providers/user_logs.rs)).
