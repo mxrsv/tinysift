@@ -113,6 +113,14 @@ files (no Command Line Tools), the folder is not offered either, and `FfiCleanCa
 says why with git's first stderr line. A git repository nested inside `node_modules` is not
 detected ([`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs)).
 
+A name does not prove a folder rebuildable: `anchor build` and `cargo build-sbf` write
+`target/deploy/<program>-keypair.json` once and reuse it as the program's on-chain id, git
+ignores `target/`, and `BuildOutput` is deleted for good in Permanent mode. `keypair_refusal`,
+shared by discovery (`assess_build_output`, before any git call) and `refuse_tracked`, refuses a
+folder whose `deploy` is a real directory (`symlink_metadata`) holding a name ending
+`-keypair.json`, or one that cannot be listed; both are noted as refused with the reason. A
+`deploy` that is a symlink or a file passes, since removal never follows it.
+
 A scan can be days old when Clean runs, and `npm install` keeps a folder's inode, so the
 fingerprint does not notice a project back in use. Right before acting on build output offered
 as Safe, or on a virtualenv, the desktop executor asks `recheck_idle`, which judges the project
@@ -189,13 +197,14 @@ the account's home folder (`FfiError::UntrustedHome`).
 
 **The delete mode is frozen in the preview.** `removal_for` in
 [`trash_plan.rs`](../../crates/tiny-core/src/clean/trash_plan.rs) turns the mode, the item and
-what it covers into a `Removal`; changing the mode means building a new preview. Merging never
+what it covers into a `Removal`, per item from its evidence too (`FfiPreviewItem.permanent`), so one
+category can go both ways; changing the mode means building a new preview. Merging never
 widens: a cache folder that holds a path which only goes to the Trash goes to the Trash with it.
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always; `huggingface` and `lmstudio-models` always (`trash_in_every_mode`: an imported model does not download again); a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
-| `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
+| `MoveToTrash` | Trash mode; Your files always; `huggingface` and `lmstudio-models` always (`trash_in_every_mode`: an imported model does not download again); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |
 | `RunTool(Remove)` | Homebrew, Docker, simulator devices, both modes (no Trash route), tool found | `brew cleanup --prune=30`, `docker … prune --filter until=168h`, `simctl delete <udid>` |
@@ -280,6 +289,13 @@ link or clone family only when it lies wholly inside an item, so an inode split 
 counts in neither. Discovery therefore keeps those `SharedBlocks` (`retain_completable` drops what
 no selection could complete), and `freed_together` adds back the blocks that items share only with
 each other.
+
+A size walk ([`walk_files`](../../crates/tiny-core/src/clean/fs_safe.rs): the sizes providers
+measure on disk, the Trash row, uninstall's sizes and the measures around a removal) never enters a
+folder on another device than its root, since `Delete` never enters one either: a volume mounted
+inside an item frees nothing. Two routes still cross volumes: the project walk can find build output
+on a volume mounted inside a dev root, and the CLI's `--hard` (`remove_recursive_safe`) deletes
+through one, so its size leaves out bytes it deletes.
 
 **Figures count only what surely goes.** The preview's `bytes_to_free` leaves out prunes: neither
 `uv cache prune` (uv 0.8.16: only `--ci`) nor `pnpm store prune` (pnpm 12.18.0: only `-y`) has a dry
@@ -453,8 +469,8 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
 1. `uninstall_list_apps` lists the installed apps under opaque app IDs (name, bundle id, path for
    display, size, last-used days, and a `blocked_reason` for a system app or Homebrew cask). It
    replaces the previous listing and any preview.
-2. `uninstall_preview(app_id)` reads the app's identity again, builds core's `Plan` with the fresh
-   installed-app inventory (the O5 twin check), freezes it with `build_checked_plan` (trusted home,
+2. `uninstall_preview(app_id)` reads the app's identity again, builds core's `Plan` with a fresh
+   inventory for the O5 twin check, freezes it with `build_checked_plan` (trusted home,
    `/Applications`, the bundle's `CFBundleExecutable`) and stores it under a single-use preview ID
    that expires after 15 minutes. It reports the bundle id it used and whether leftovers were
    searched (`leftovers_searched`; with a missing or invalid id, O1, only the app is listed and
@@ -462,7 +478,13 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
    cache, data, report-only or uncertain with its reason) and `selectable`. A path held by a
    saved "always keep" rule, by Tiny's own storage or by an undecidable rule check shows `held_by`
    and is not selectable, like Clean. The reply also says whether the app is running now
-   (`Running`, `NotRunning` or `Unknown`). A new preview replaces the old one.
+   (`Running`, `NotRunning` or `Unknown`). A new preview replaces the old one. The O5 inventory
+   is wider than the listing ([`twin_inventory`](../../crates/tiny-ffi/src/uninstall/catalog.rs)):
+   the top level of `/Applications`, the bundles one level inside its folders that are not
+   bundles (`Utilities`, a vendor's suite; real folders only) and the top level of
+   `~/Applications`, since a copy there shares every leftover. A symlink that resolves to the app
+   being removed is that app, not a twin (`same_entry`). The CLI's `sift uninstall` still checks
+   the top level of `/Applications` only.
 3. `uninstall_execute(preview_id, item_ids, token, progress)` takes the exclusive rules lease
    (`Busy` or `ProtectionUnavailable` spend nothing), then refuses with `InvalidInput`, still
    without spending the preview, for an unknown item ID, an empty selection, a report-only,

@@ -253,6 +253,79 @@ fn a_second_copy_installed_after_the_preview_refuses_leftovers() {
     assert!(trash.moved_names().is_empty());
 }
 
+/// O5 looks past the listing: a copy with the same bundle id in a folder
+/// inside `/Applications` or in `~/Applications` makes every leftover
+/// report-only, though neither copy is listed.
+#[test]
+fn a_copy_outside_the_listing_makes_leftovers_report_only() {
+    for in_user_apps in [false, true] {
+        let world = World::new();
+        let twin = if in_user_apps {
+            app_entry(&world.home.join("Applications"), APP, Some(ID))
+        } else {
+            app_entry(&world.catalog.root.join("Suite"), APP, Some(ID))
+        };
+        let place = if in_user_apps {
+            &world.catalog.user
+        } else {
+            &world.catalog.nested
+        };
+        place.lock().unwrap().push(twin);
+        assert_eq!(world.list().len(), 2, "the listing stays the same");
+        let preview = world.preview();
+        let selectable: Vec<_> = preview.items.iter().filter(|i| i.selectable).collect();
+        assert_eq!(selectable.len(), 1, "user apps: {in_user_apps}");
+        assert_eq!(selectable[0].kind, FfiUninstallItemKind::AppBundle);
+        assert!(matches!(
+            item(&preview, "Caches/com.example.Fixture").ownership,
+            FfiUninstallOwnership::ReportOnly { .. }
+        ));
+    }
+}
+
+/// A copy found outside the listing after the preview refuses leftovers.
+#[test]
+fn a_second_copy_outside_the_listing_after_the_preview_refuses_leftovers() {
+    for in_user_apps in [false, true] {
+        let world = World::new();
+        let trash = FakeTrash::default();
+        let preview = world.preview();
+        let twin = app_entry(&world.root.join("elsewhere"), "Fixture Copy", Some(ID));
+        let place = if in_user_apps {
+            &world.catalog.user
+        } else {
+            &world.catalog.nested
+        };
+        place.lock().unwrap().push(twin);
+        let run = world.run(&trash, &preview, &[BUNDLE, "Caches/com.example.Fixture"]);
+        assert_eq!(
+            expect_refusal(run.unwrap_err()),
+            FfiUninstallRefusal::DuplicateBundleId,
+            "user apps: {in_user_apps}"
+        );
+        assert!(trash.moved_names().is_empty());
+    }
+}
+
+/// A link in `~/Applications` to the app itself is that app: its leftovers
+/// stay owned, and the run goes ahead.
+#[test]
+fn a_link_to_the_app_itself_does_not_block_its_leftovers() {
+    let world = World::new();
+    let user_apps = world.home.join("Applications");
+    std::fs::create_dir_all(&user_apps).unwrap();
+    let link = user_apps.join(BUNDLE);
+    std::os::unix::fs::symlink(world.catalog.root.join(BUNDLE), &link).unwrap();
+    let mut entry = app_entry(&user_apps, APP, Some(ID));
+    entry.path = link;
+    world.catalog.user.lock().unwrap().push(entry);
+    let trash = FakeTrash::default();
+    let preview = world.preview();
+    assert!(item(&preview, "Caches/com.example.Fixture").selectable);
+    let report = world.run(&trash, &preview, &[BUNDLE, "Caches/com.example.Fixture"]);
+    assert_eq!(report.unwrap().moved_count, 2);
+}
+
 #[test]
 fn a_bundle_only_run_ignores_a_new_second_copy() {
     let world = World::new();

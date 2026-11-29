@@ -1,12 +1,16 @@
-//! Apps in a folder other than `/Applications`, for the question "is this
-//! catalogue app already on the Mac".
+//! Apps outside the top level of `/Applications`, for two questions: "is this
+//! catalogue app already on the Mac", and Uninstall's "does another copy share
+//! this app's bundle id" (O5).
 //!
 //! The Uninstall listing reads only the top level of `/Applications`, and
-//! Uninstall must stay that way. A cask installs into `/Applications`, but the
-//! same app can be in `~/Applications` (Homebrew's `--appdir`, or dragged
-//! there), and `brew install` would put a second copy beside it. This reads
-//! the top level of one more folder, with the same `AppEntry` shape, without
-//! touching what Uninstall lists. Subfolders are not searched.
+//! the listing must stay that way. A cask installs into `/Applications`, but
+//! the same app can be in `~/Applications` (Homebrew's `--appdir`, or dragged
+//! there), and `brew install` would put a second copy beside it. A copy can
+//! also sit in a folder inside `/Applications` (`Utilities`, a vendor's
+//! suite), and an uninstall must not take the data it shares. These read the
+//! top level of one more folder (`list_apps_in`), or the folders inside one
+//! (`list_apps_one_level_in`), with the same `AppEntry` shape, without
+//! touching what Uninstall lists.
 
 use std::fs;
 use std::path::Path;
@@ -47,6 +51,24 @@ pub fn list_apps_in(dir: &Path, runner: &dyn CommandRunner) -> Vec<AppEntry> {
                 last_used_days: None,
             }
         })
+        .collect();
+    apps.sort_by(|a, b| a.path.cmp(&b.path));
+    apps
+}
+
+/// The `.app` bundles directly inside each folder of `dir` that is not a
+/// bundle itself (`/Applications/Utilities/Foo.app`), as `list_apps_in` lists
+/// them. Only real folders are entered, never a link to one; deeper levels
+/// are not searched, and a folder that cannot be read has none.
+pub fn list_apps_one_level_in(dir: &Path, runner: &dyn CommandRunner) -> Vec<AppEntry> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut apps: Vec<AppEntry> = entries
+        .flatten()
+        .filter(|entry| !entry.path().extension().is_some_and(|e| e == "app"))
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .flat_map(|entry| list_apps_in(&entry.path(), runner))
         .collect();
     apps.sort_by(|a, b| a.path.cmp(&b.path));
     apps
@@ -111,6 +133,50 @@ mod tests {
             "no files, no subfolders' bundles"
         );
         assert_eq!(apps[1].path, dir.path().join("Ghostty.app"));
+    }
+
+    /// O5 reads one level into `/Applications`: bundles inside folders that
+    /// are not bundles, never a bundle's own contents, a linked folder or a
+    /// deeper level.
+    #[test]
+    fn bundles_one_level_inside_plain_folders_are_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let apps_dir = dir.path().join("Applications");
+        for rel in [
+            "Top.app/Contents/Helper.app",
+            "Utilities/Tool.app",
+            "Suite/Editor.app",
+            "Suite/Deeper/Hidden.app",
+            "Linked/Far.app",
+        ] {
+            fs::create_dir_all(apps_dir.join(rel)).unwrap();
+        }
+        fs::rename(apps_dir.join("Linked"), dir.path().join("Linked")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("Linked"), apps_dir.join("Linked")).unwrap();
+        let runner = defaults_reply(
+            MockRunner::new(),
+            &apps_dir.join("Utilities/Tool.app"),
+            0,
+            "com.example.tool\n",
+        );
+        let apps = list_apps_one_level_in(&apps_dir, &runner);
+        let seen: Vec<_> = apps
+            .iter()
+            .map(|a| {
+                (
+                    a.path.strip_prefix(&apps_dir).unwrap(),
+                    a.bundle_id.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (Path::new("Suite/Editor.app"), None),
+                (Path::new("Utilities/Tool.app"), Some("com.example.tool")),
+            ]
+        );
+        assert!(list_apps_one_level_in(&dir.path().join("missing"), &MockRunner::new()).is_empty());
     }
 
     #[test]

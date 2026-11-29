@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use tiny_core::clean::elevated_delete::{ElevatedDelete, ElevatedError};
 use tiny_core::clean::finder_trash::{Trash, TrashError};
 use tiny_core::clean::fs_safe::{dir_size_checked, list_children, Delete};
-use tiny_core::clean::types::{ExecAction, ExecReport, RiskLevel};
+use tiny_core::clean::types::{Evidence, ExecAction, ExecReport, RiskLevel};
 use tiny_core::error::Result as CoreResult;
 
 use super::*;
@@ -81,6 +81,8 @@ pub(super) struct Fixture {
     pub(super) extra: Vec<PathBuf>,
     /// Like `trash`: the app may empty it when it asks for the row.
     pub(super) empties_trash: bool,
+    /// What discovery says about every item.
+    pub(super) evidence: Vec<Evidence>,
 }
 
 impl Fixture {
@@ -93,6 +95,7 @@ impl Fixture {
             app: None,
             extra: Vec::new(),
             empties_trash: false,
+            evidence: Vec::new(),
         }
     }
 }
@@ -128,7 +131,7 @@ impl CleanProvider for Fixture {
                 size: dir_size_checked(&path, ctx),
                 path,
                 risk: self.risk,
-                evidence: Vec::new(),
+                evidence: self.evidence.clone(),
             })
             .collect())
     }

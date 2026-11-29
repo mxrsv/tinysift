@@ -48,6 +48,10 @@ impl AppProbe for FakeProbe {
 pub(super) struct FakeCatalog {
     pub(super) root: PathBuf,
     pub(super) apps: Mutex<Vec<AppEntry>>,
+    /// Apps inside `/Applications` subfolders and in `~/Applications`,
+    /// which only O5 reads.
+    pub(super) nested: Mutex<Vec<AppEntry>>,
+    pub(super) user: Mutex<Vec<AppEntry>>,
     pub(super) unreadable: AtomicBool,
     /// `None` makes the process name unknown.
     pub(super) executable: Mutex<Option<String>>,
@@ -70,6 +74,12 @@ impl AppCatalog for FakeCatalog {
     }
     fn executable(&self, _app: &Path) -> Option<String> {
         self.executable.lock().unwrap().clone()
+    }
+    fn user_identities(&self, _home: &Path) -> Vec<AppEntry> {
+        self.user.lock().unwrap().clone()
+    }
+    fn nested_identities(&self) -> Vec<AppEntry> {
+        self.nested.lock().unwrap().clone()
     }
 }
 
@@ -174,6 +184,8 @@ impl World {
             catalog: FakeCatalog {
                 root: apps,
                 apps: Mutex::new(installed),
+                nested: Mutex::new(Vec::new()),
+                user: Mutex::new(Vec::new()),
                 unreadable: AtomicBool::new(false),
                 executable: Mutex::new(Some(EXE.into())),
             },
