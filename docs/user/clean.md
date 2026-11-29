@@ -236,8 +236,9 @@ private-looking downloads and never ticks them for you.
 - **`ollama-models` is report only.** It lists each model with the bytes only that model
   uses; layers several models share are counted in none. Remove one with `ollama rm`.
 - **`app-orphans` is report only.** It lists Application Support folders that match no
-  installed app, but a folder name does not prove the app is gone, so `sift` never moves
-  them. Check them in Finder.
+  installed app's bundle id, file name or executable (letter case, spaces and punctuation
+  ignored, so `Code` is Visual Studio Code's), but a folder name does not prove the app is
+  gone, so `sift` never moves them. Check them in Finder.
 - **Symlinks are never followed**, so nothing outside the listed paths can be removed.
 - **Always keep rules from the [desktop app](https://tinysift.app/docs)
   apply here too.** A kept path, or a folder that holds one, is reported as kept and left in

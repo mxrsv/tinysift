@@ -3,8 +3,11 @@
 //!
 //! Approach: build a set of installed bundle IDs via Spotlight
 //! (`mdfind -attr kMDItemCFBundleIdentifier` over every application
-//! bundle), then flag any direct child of `Application Support/` whose name doesn't
-//! match. Risk is **always Review** — false positives are inevitable
+//! bundle), then flag any direct child of `Application Support/` whose name
+//! matches neither an id nor, normalised (`normalise`), an installed app's
+//! name: its bundle's file name or an executable in `Contents/MacOS`. Most
+//! apps (Electron ones above all: `Claude`, `Cursor`, `Code`) name their
+//! folder after themselves, not their bundle id. Risk is **always Review** — false positives are inevitable
 //! because some apps store their data under a different key than their
 //! bundle ID.
 //!
@@ -63,15 +66,23 @@ impl AppOrphans {
     /// (or times out) is an error: skipping one app would make its support
     /// dir look orphaned.
     fn installed_bundle_ids(&self) -> Result<HashSet<String>> {
+        self.installed_apps().map(|apps| apps.ids)
+    }
+
+    /// Every installed app's bundle id, and its names normalised: the
+    /// bundle's file name and the executables in `Contents/MacOS` (listed,
+    /// never run).
+    fn installed_apps(&self) -> Result<Installed> {
         let out = run_tool(
             self.runner.as_ref(),
             "mdfind",
             &["-attr", BUNDLE_ID_ATTR, MDFIND_QUERY],
         )?;
         if !out.success() {
-            return Ok(HashSet::new());
+            return Ok(Installed::default());
         }
         let mut ids: HashSet<String> = HashSet::new();
+        let mut names: HashSet<String> = HashSet::new();
         for line in out.stdout.lines() {
             let (app_path, id) = match line.rsplit_once(ATTR_SEPARATOR) {
                 Some((path, id)) => (path.trim(), id.trim()),
@@ -80,13 +91,14 @@ impl AppOrphans {
             if app_path.is_empty() {
                 continue;
             }
+            names.extend(app_names(std::path::Path::new(app_path)));
             if !id.is_empty() && id != ATTR_NULL {
                 ids.insert(id.to_string());
             } else if let Some(id) = self.bundle_id_from_plist(app_path)? {
                 ids.insert(id);
             }
         }
-        Ok(ids)
+        Ok(Installed { ids, names })
     }
 
     /// `defaults read <app>/Contents/Info CFBundleIdentifier` (no .plist
@@ -108,6 +120,51 @@ impl Default for AppOrphans {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// What Spotlight says is installed.
+#[derive(Debug, Default)]
+struct Installed {
+    ids: HashSet<String>,
+    /// `normalise`d app names.
+    names: HashSet<String>,
+}
+
+/// `Visual Studio Code`, `visual-studio_code` → `visualstudiocode`.
+fn normalise(name: &str) -> String {
+    name.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+/// The names an app bundle goes by, normalised: its file name without
+/// `.app` and each entry of `Contents/MacOS` (`Code` for Visual Studio
+/// Code). An unreadable bundle gives its file name only.
+fn app_names(app: &std::path::Path) -> Vec<String> {
+    let stem = app.file_stem().and_then(|s| s.to_str()).map(normalise);
+    let executables = std::fs::read_dir(app.join("Contents/MacOS"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(normalise));
+    stem.into_iter()
+        .chain(executables)
+        .filter(|n| !n.is_empty())
+        .collect()
+}
+
+/// Keeps only entries whose name, normalised, is no installed app's name.
+fn without_named(candidates: Vec<CleanItem>, names: &HashSet<String>) -> Vec<CleanItem> {
+    candidates
+        .into_iter()
+        .filter(|item| {
+            item.path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| !names.contains(&normalise(n)))
+        })
+        .collect()
 }
 
 /// Keeps only entries whose dir name doesn't match any installed bundle id.
@@ -145,15 +202,16 @@ impl CleanProvider for AppOrphans {
             Some(h) => h,
             None => return Ok(Vec::new()),
         };
-        let installed = self.installed_bundle_ids()?;
-        if installed.is_empty() {
+        let installed = self.installed_apps()?;
+        if installed.ids.is_empty() {
             // Spotlight off / not indexed yet → refuse rather than flag everything.
 
             return Ok(Vec::new());
         }
         let support_dir = h.join(APP_SUPPORT);
         let candidates = top_level_entries(ctx, &support_dir, ID, LABEL, RiskLevel::Review);
-        Ok(without_installed(candidates, &installed))
+        let unclaimed = without_installed(candidates, &installed.ids);
+        Ok(without_named(unclaimed, &installed.names))
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         refuse_every_item(items, action, ID, REPORT_ONLY)
@@ -364,6 +422,66 @@ mod tests {
             .installed_bundle_ids()
             .unwrap();
         assert_eq!(ids, HashSet::from(["com.example.bare".to_string()]));
+    }
+
+    /// CE-A12: an installed app's folder named after the app, not its id,
+    /// is not listed.
+    #[test]
+    fn a_folder_named_after_an_installed_app_is_not_listed() {
+        let apps = tempfile::tempdir().unwrap();
+        let bundle = |name: &str, exe: &str| {
+            let app = apps.path().join(name);
+            std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+            std::fs::write(app.join("Contents/MacOS").join(exe), b"bin").unwrap();
+            app.display().to_string()
+        };
+        let lines = [
+            (
+                bundle("Claude.app", "Claude"),
+                "com.anthropic.claudefordesktop",
+            ),
+            (
+                bundle("Cursor.app", "Cursor"),
+                "com.todesktop.230313mzl4w4u92",
+            ),
+            (bundle("Notion.app", "Notion"), "notion.id"),
+            (
+                bundle("Visual Studio Code.app", "Code"),
+                "com.microsoft.VSCode",
+            ),
+            (
+                bundle("Wispr Flow.app", "Wispr Flow"),
+                "com.electron.wispr-flow",
+            ),
+        ];
+        let stdout: String = lines
+            .iter()
+            .map(|(app, id)| format!("{app}   kMDItemCFBundleIdentifier = {id}\n"))
+            .collect();
+        let runner = Arc::new(MockRunner::new().with_exit("mdfind", &ATTR_ARGS, 0, &stdout));
+        let installed = AppOrphans::with_runner(runner).installed_apps().unwrap();
+        let candidates = [
+            "Claude",
+            "Cursor",
+            "Notion",
+            "Code",
+            "wispr-flow",
+            "Claude-3p",
+            "ZaloData",
+            "notion.id",
+        ]
+        .map(item)
+        .to_vec();
+        let kept = without_named(
+            without_installed(candidates, &installed.ids),
+            &installed.names,
+        );
+        let names: Vec<_> = kept
+            .iter()
+            .map(|i| i.path.file_name().unwrap().to_str().unwrap())
+            .collect();
+        assert_eq!(names, ["Claude-3p", "ZaloData"]);
+        assert_eq!(normalise("Visual Studio Code"), "visualstudiocode");
     }
 
     #[test]
