@@ -45,6 +45,8 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("codex-runtimes", None),
     ("codex-releases", None),
     ("agent-releases", None),
+    ("agent-transcripts", None),
+    ("agent-logs", None),
     ("node-modules", None),
     ("python-caches", None),
     ("rust-targets", None),
@@ -294,6 +296,9 @@ const SECTIONS: &[(&str, Section)] = &[
     ("codex-runtimes", Section::Rebuilt),
     ("codex-releases", Section::Rebuilt),
     ("agent-releases", Section::Rebuilt),
+    // A conversation is the only copy: Trash in every mode (I1).
+    ("agent-transcripts", Section::YourFiles),
+    ("agent-logs", Section::Rebuilt),
     ("node-modules", Section::BuildOutput),
     // Keeps its idle rule on the desktop too (`all_build_output` does not
     // reach it), so it is not listed per project like build output.

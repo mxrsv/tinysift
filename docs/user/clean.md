@@ -19,12 +19,12 @@ Run `--dry-run` first on a new machine.
 
 ## Categories
 
-50 categories in three families. Each has a risk level that decides whether you see it by
+52 categories in three families. Each has a risk level that decides whether you see it by
 default.
 
 **Dev caches** — `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `bun-cache`, `pip-cache`, `puppeteer`,
 `huggingface`, `lmstudio-models`, `ollama-models`, `codex-runtimes`, `codex-releases`,
-`agent-releases`, `node-modules`, `python-caches`,
+`agent-releases`, `agent-transcripts`, `agent-logs`, `node-modules`, `python-caches`,
 `rust-targets`, `build-folders`, `gradle-maven`, `jetbrains`, `vscode`, `ios-simulators`,
 `simulator-devices`, `system-simulator-caches`, `simulator-runtimes`,
 `simulator-runtime-images`, `android-sdk`, `go-cache`, `homebrew`, `docker`, `docker-volumes`,
@@ -38,7 +38,7 @@ default.
 
 | Risk        | Shown                        | Categories                                                                                      |
 | ----------- | ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| Safe        | always, already ticked       | `user-logs`, `crash-reports`, `font-quicklook-caches`, `xcode-derived`, `xcode-previews`, `puppeteer` |
+| Safe        | always, already ticked       | `user-logs`, `crash-reports`, `font-quicklook-caches`, `xcode-derived`, `xcode-previews`, `puppeteer`, `agent-logs` |
 | Review      | with `--include-review`      | everything else                                                                                 |
 | Destructive | with `--include-destructive` | `trash`, `time-machine-local`, `docker-volumes`                                                 |
 
@@ -115,6 +115,11 @@ along. Those overlapping selections are retained and explained in the final repo
   …). Any other folder goes to the Trash in every mode. It never offers `ms-playwright-mcp`, where Playwright
   MCP keeps browser profiles with their cookies and logins.
 - `npm` offers only npm's package cache (`_cacache`), never `_npx`, where the packages `npx` runs live.
+- `agent-transcripts` offers a Claude Code session (`~/.claude/projects/<project>/<session>.jsonl` and its
+  `<session>/` folder) or a Codex day of sessions (`~/.codex/sessions/<year>/<month>/<day>`) only once nothing
+  in it changed for 30 days, never a project Claude Code runs in, and never `memory/`, settings, `CLAUDE.md`,
+  skills, plugins or hooks. A transcript is the only copy of a conversation, so the desktop app always moves
+  it to the Trash ([`agent_transcripts.rs`](../../crates/tiny-core/src/clean/providers/agent_transcripts.rs)).
 - `user-logs` lists every entry of `~/Library/Logs` except the `DiagnosticReports` folder: `crash-reports`
   lists the reports inside it, and the folder itself stays for macOS to save the next one
   ([`user_logs.rs`](../../crates/tiny-core/src/clean/providers/user_logs.rs)).

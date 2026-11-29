@@ -12,6 +12,7 @@ use super::types::{CleanItem, ComesBack, ExecAction, ExecReport, RiskLevel};
 pub use tool_command::DesktopTool;
 
 pub mod agent_releases;
+pub mod agent_transcripts;
 pub mod ai_models;
 pub mod android_sdk;
 pub mod app_orphans;
@@ -90,7 +91,7 @@ pub fn category_family(category_id: &str) -> Family {
         // Dev family
         "cargo" | "npm" | "pnpm" | "yarn" | "uv" | "bun-cache" | "pip-cache" => Family::Dev,
         "puppeteer" | "huggingface" | "codex-runtimes" | "codex-releases" => Family::Dev,
-        "agent-releases" => Family::Dev,
+        "agent-releases" | "agent-transcripts" | "agent-logs" => Family::Dev,
         "lmstudio-models" | "ollama-models" => Family::Dev,
         "node-modules" | "python-caches" | "rust-targets" | "build-folders" => Family::Dev,
         "gradle-maven" | "jetbrains" | "vscode" => Family::Dev,
@@ -126,6 +127,9 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "uv" | "bun-cache" | "pip-cache" => Some(ComesBack::Redownload),
         "huggingface" | "codex-runtimes" | "codex-releases" => Some(ComesBack::Redownload),
         "agent-releases" => Some(ComesBack::Redownload),
+        "agent-logs" => Some(ComesBack::AppRecreates),
+        // Only the Trash gives back a conversation (I1).
+        "agent-transcripts" => Some(ComesBack::TrashOnly),
         "lmstudio-models" | "ollama-models" => Some(ComesBack::Redownload),
         "simulator-runtimes" | "simulator-runtime-images" => Some(ComesBack::Redownload),
         "puppeteer" => rebuild("npx puppeteer browsers install"),
@@ -408,6 +412,8 @@ pub fn all_providers_with(
         Box::new(dot_cache::CodexRuntimes),
         Box::new(codex_releases::CodexReleases),
         Box::new(agent_releases::AgentReleases::new()),
+        Box::new(agent_transcripts::AgentTranscripts),
+        Box::new(agent_transcripts::AgentLogs),
         Box::new(node_modules::NodeModules::with_options(
             opts,
             runner.clone(),
@@ -492,6 +498,8 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "codex-runtimes",
         "codex-releases",
         "agent-releases",
+        "agent-transcripts",
+        "agent-logs",
         "node-modules",
         "python-caches",
         "rust-targets",

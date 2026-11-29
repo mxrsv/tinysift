@@ -95,6 +95,15 @@ Claude Desktop's own `claude-code/<version>` and `claude-code-vm/<version>` foll
 with `claude-code-vm/.sdk-version` naming the current one (as Mole reads it): a marker naming a version
 missing from either folder keeps all, and nothing of them is offered while `Claude` runs (`item_apps`).
 
+`agent-transcripts` ([`agent_transcripts.rs`](../../crates/tiny-core/src/clean/providers/agent_transcripts.rs)) is
+Review in Your files (I1): a session is `<uuid>.jsonl` plus the `<uuid>/` folder beside it, judged together by the
+newest file in either (`idle_for`, which fails closed on anything it cannot read), and offered after
+`TRANSCRIPT_IDLE_DAYS`; Codex is judged per day folder. A project is in use when a `~/.claude/sessions/<pid>.json`
+whose process is alive names its folder (`project_folder_name`: every non-alphanumeric character of the `cwd`
+becomes `-`); a record that cannot be read refuses every project. Claude Code deletes its own transcripts after
+`cleanupPeriodDays` (30 by default), so at 30 days mostly Codex's are found. `agent-logs` offers entries of
+`~/.claude/debug` and `shell-snapshots` after `LOG_IDLE_DAYS`, as Safe.
+
 ## Project build output
 
 The project providers (`node-modules`, `rust-targets`, `python-caches`, `build-folders`) share one
