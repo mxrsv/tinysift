@@ -382,6 +382,11 @@ parts keep the vendor folder's gate plus their browser's process names, and the 
 each part ([`browser_caches.rs`](../../crates/tiny-core/src/clean/providers/browser_caches.rs),
 [`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs)).
 
+`browser-profiles` ([`browser_profiles.rs`](../../crates/tiny-core/src/clean/providers/browser_profiles.rs)) takes the
+same allow-list in every Chrome, Brave, Edge, Arc and Vivaldi profile `discover` reads, less `browser-caches`' own
+`Code Cache` and `GPUCache`, and at each data root (`GrShaderCache`, `GraphiteDawnCache`, `Crashpad/completed`, …),
+gated on the browser's process names and on its data root's `SingletonLock`, at scan and before removal.
+
 **Electron app caches.** `electron-app-caches`
 ([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)) takes only the names in
 `allowed()` directly inside `~/Library/Application Support/<App>`, each a real folder through real folders, and

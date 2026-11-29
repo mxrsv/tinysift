@@ -18,6 +18,7 @@ pub mod android_sdk;
 pub mod app_orphans;
 pub mod browser_caches;
 pub mod browser_offline_data;
+pub mod browser_profiles;
 pub mod build_folders;
 pub mod chat_caches;
 pub mod codex_releases;
@@ -107,7 +108,7 @@ pub fn category_family(category_id: &str) -> Family {
         // UserStorage family
         "downloads-old" | "screenshots-old" | "mail-attachments" => Family::UserStorage,
         "streaming-caches" | "chat-caches" | "browser-caches" => Family::UserStorage,
-        "browser-offline-data" => Family::UserStorage,
+        "browser-offline-data" | "browser-profiles" => Family::UserStorage,
         // System family
         "user-logs" | "user-caches" | "trash" => Family::System,
         "electron-app-caches" => Family::System,
@@ -148,6 +149,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "xcode-devicesupport" | "browser-caches" | "quarantine" | "crash-reports" => {
             Some(ComesBack::AppRecreates)
         }
+        "browser-profiles" => Some(ComesBack::AppRecreates),
         "font-quicklook-caches" | "system-simulator-caches" | "xcode-previews" => {
             Some(ComesBack::AppRecreates)
         }
@@ -466,6 +468,7 @@ pub fn all_providers_with(
         Box::new(chat_caches::ChatCaches::new()),
         Box::new(browser_caches::BrowserCaches::new()),
         Box::new(browser_offline_data::BrowserOfflineData),
+        Box::new(browser_profiles::BrowserProfiles),
         Box::new(quarantine::Quarantine),
         Box::new(crash_reports::CrashReports),
         Box::new(app_orphans::AppOrphans::with_runner(runner.clone())),
@@ -529,6 +532,7 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "chat-caches",
         "browser-caches",
         "browser-offline-data",
+        "browser-profiles",
         "quarantine",
         "crash-reports",
         "app-orphans",

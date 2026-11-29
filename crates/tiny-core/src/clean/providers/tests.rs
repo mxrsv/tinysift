@@ -87,6 +87,7 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("chat-caches", None),
     ("browser-caches", None),
     ("browser-offline-data", None),
+    ("browser-profiles", None),
     ("quarantine", None),
     ("crash-reports", None),
     // Folder names are matched against bundle IDs, so live data such as
@@ -328,6 +329,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("browser-caches", Section::Rebuilt),
     // Can hold files saved for offline reading, which nothing recreates.
     ("browser-offline-data", Section::YourFiles),
+    ("browser-profiles", Section::Rebuilt),
     ("quarantine", Section::Rebuilt),
     ("crash-reports", Section::Rebuilt),
     ("app-orphans", Section::YourFiles),

@@ -19,7 +19,7 @@ Run `--dry-run` first on a new machine.
 
 ## Categories
 
-53 categories in three families. Each has a risk level that decides whether you see it by
+54 categories in three families. Each has a risk level that decides whether you see it by
 default.
 
 **Dev caches** — `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `bun-cache`, `pip-cache`, `puppeteer`,
@@ -31,7 +31,7 @@ default.
 `xcode-derived`, `xcode-archives`, `xcode-devicesupport`, `xcode-previews`.
 
 **User storage** — `downloads-old`, `screenshots-old`, `mail-attachments`,
-`streaming-caches`, `chat-caches`, `browser-caches`, `browser-offline-data`.
+`streaming-caches`, `chat-caches`, `browser-caches`, `browser-offline-data`, `browser-profiles`.
 
 **System leftovers** — `user-logs`, `user-caches`, `electron-app-caches`, `trash`, `quarantine`, `crash-reports`,
 `app-orphans`, `time-machine-local`, `font-quicklook-caches`.
