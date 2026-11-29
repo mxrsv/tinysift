@@ -119,7 +119,13 @@ ignores `target/`, and `BuildOutput` is deleted for good in Permanent mode. `key
 shared by discovery (`assess_build_output`, before any git call) and `refuse_tracked`, refuses a
 folder whose `deploy` is a real directory (`symlink_metadata`) holding a name ending
 `-keypair.json`, or one that cannot be listed; both are noted as refused with the reason. A
-`deploy` that is a symlink or a file passes, since removal never follows it.
+`deploy` that is a symlink or a file passes, since removal never follows it. A folder named
+`deploy` is looked into itself as well, so the guard refuses it even though nothing offers it.
+`rust-targets` does not drop such a project: `around_program_keypair` offers the real folders
+beside a `deploy/` that holds a keypair (`debug`, `release`, `sbf-solana-solana`, `idl`, `types`)
+one by one, each through `assess_build_output`, and notes `deploy/` as refused; loose files stay.
+`recheck_idle` judges such a part by the manifest beside its `target/` (`manifest_of`). A
+`deploy/` that cannot be listed still refuses `target/` whole.
 
 A scan can be days old when Clean runs, and `npm install` keeps a folder's inode, so the
 fingerprint does not notice a project back in use. Right before acting on build output offered

@@ -308,32 +308,85 @@ fn unlisted(detail: &str) -> String {
 /// A `deploy` that is absent, a symlink or a file passes: removal never
 /// follows a symlink. Nothing here follows one either. A `folder` replaced
 /// by a file has no `deploy` either; the fingerprint check reports the change.
+/// A folder named `deploy` is itself looked into too, so the guard refuses
+/// it although no provider offers it (`around_program_keypair`).
 fn keypair_refusal(folder: &Path) -> Option<String> {
+    let own = (folder.file_name() == Some(DEPLOY.as_ref())).then(|| deploy_keypair(folder));
+    match own.unwrap_or(Keypair::Absent) {
+        Keypair::Absent => deploy_keypair(&folder.join(DEPLOY)).refusal(),
+        held => held.refusal(),
+    }
+}
+
+/// Whether a `deploy` folder holds a program keypair.
+#[derive(Debug, PartialEq)]
+enum Keypair {
+    /// Absent, a symlink, a file, or a real folder without one.
+    Absent,
+    Held,
+    /// It could not be listed; the error says why.
+    Unreadable(String),
+}
+
+impl Keypair {
+    fn refusal(self) -> Option<String> {
+        match self {
+            Keypair::Absent => None,
+            Keypair::Held => Some(HOLDS_KEYPAIR.into()),
+            Keypair::Unreadable(e) => Some(format!("{DEPLOY_UNREADABLE} ({e})")),
+        }
+    }
+}
+
+/// Reads `deploy` itself (only a real directory) for `<program>-keypair.json`.
+fn deploy_keypair(deploy: &Path) -> Keypair {
     use std::io::ErrorKind::{NotADirectory, NotFound};
-    let deploy = folder.join(DEPLOY);
-    let unreadable = |e: std::io::Error| Some(format!("{DEPLOY_UNREADABLE} ({e})"));
-    let meta = match std::fs::symlink_metadata(&deploy) {
+    let unreadable = |e: std::io::Error| Keypair::Unreadable(e.to_string());
+    let meta = match std::fs::symlink_metadata(deploy) {
         Ok(meta) => meta,
-        Err(e) if matches!(e.kind(), NotFound | NotADirectory) => return None,
+        Err(e) if matches!(e.kind(), NotFound | NotADirectory) => return Keypair::Absent,
         Err(e) => return unreadable(e),
     };
     if !meta.file_type().is_dir() {
-        return None;
+        return Keypair::Absent;
     }
-    let entries = match std::fs::read_dir(&deploy) {
+    let entries = match std::fs::read_dir(deploy) {
         Ok(entries) => entries,
         Err(e) => return unreadable(e),
     };
     for entry in entries {
         match entry {
             Ok(entry) if entry.file_name().as_bytes().ends_with(KEYPAIR_SUFFIX) => {
-                return Some(HOLDS_KEYPAIR.into());
+                return Keypair::Held;
             }
             Ok(_) => {}
             Err(e) => return unreadable(e),
         }
     }
-    None
+    Keypair::Absent
+}
+
+/// F1: when build output `folder`'s `deploy/` holds a program keypair, the
+/// real folders beside `deploy/` (`debug`, `release`, `sbf-solana-solana`,
+/// `idl`, `types`, ...), to offer instead of `folder` whole; `deploy/` is
+/// noted as refused, with why. `None` when `deploy/` holds none, or cannot
+/// be listed: `assess_build_output` then judges or refuses `folder` whole.
+/// Loose files (`.rustc_info.json`, `CACHEDIR.TAG`) are not offered.
+pub(crate) fn around_program_keypair(
+    folder: &Path,
+    ctx: &ScanContext<'_>,
+) -> Option<Vec<std::path::PathBuf>> {
+    let deploy = folder.join(DEPLOY);
+    if deploy_keypair(&deploy) != Keypair::Held {
+        return None;
+    }
+    ctx.note_refused(&deploy, HOLDS_KEYPAIR.into());
+    let parts = super::super::fs_safe::list_children(folder, ctx)
+        .into_iter()
+        .filter(|child| child.file_name() != Some(DEPLOY.as_ref()))
+        .filter(|child| std::fs::symlink_metadata(child).is_ok_and(|m| m.file_type().is_dir()))
+        .collect();
+    Some(parts)
 }
 
 /// `check_item` for build output: refuses a folder that holds a program

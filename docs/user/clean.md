@@ -95,7 +95,9 @@ along. Those overlapping selections are retained and explained in the final repo
   Command Line Tools). Nor is one whose `deploy/` folder holds a Solana program keypair
   (`<program>-keypair.json`, which `anchor build` makes once and keeps as the program's id), or
   cannot be read to check for one
-  ([`keypair_refusal`](../../crates/tiny-core/src/clean/providers/project_activity.rs)).
+  ([`keypair_refusal`](../../crates/tiny-core/src/clean/providers/project_activity.rs)). In a
+  Rust project `rust-targets` then lists the other folders of `target/` (`debug`, `release`, …)
+  one by one and keeps `deploy/`.
 - Some categories are skipped while their app is open, and `sift` tells you which app to quit:
   the Xcode categories (Xcode; `xcode-derived` also `xcodebuild`), `ios-simulators`, `simulator-devices` and
   `simulator-runtimes` (Xcode, Simulator or `xcodebuild`), `cargo` (cargo or rustc), `gradle-maven` (a Gradle daemon,
