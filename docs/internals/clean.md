@@ -395,7 +395,9 @@ gated on the browser's process names and on its data root's `SingletonLock`, at 
 ([`toolchains.rs`](../../crates/tiny-core/src/clean/providers/toolchains.rs)) keep what anything names: nvm's
 `default` alias resolved as nvm does (`resolve_node`: a number prefix takes the newest installed match, an alias
 follows its file under `~/.nvm/alias`, anything else it cannot resolve keeps every version), rustup's
-`default_toolchain` and `[overrides]`, and the `.nvmrc`, `.node-version` and `rust-toolchain(.toml)` files of the
+`default_toolchain` and `[overrides]`, the `rust-version` of every `Cargo.toml`'s `[package]` or
+`[workspace.package]` (`same_version`: `1.91` keeps `1.91.0-…`), and the `.nvmrc`, `.node-version` and
+`rust-toolchain(.toml)` files of the
 dev roots and of the home folder, found in one `PinWalk` both providers of a scan share (the checks before
 removals share a walk at most `FRESH_FOR` old), and for nvm the paths MCP configs and launch agents name
 (`named_by_configs`). The walk fails closed: a folder or pin file it cannot read keeps everything. Only

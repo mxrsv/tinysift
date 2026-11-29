@@ -132,7 +132,8 @@ along. Those overlapping selections are retained and explained in the final repo
   installed in it; a project file naming a version it cannot resolve, or a folder or file that cannot be
   read, keeps them all. Another tool's config naming a version's full path is not looked at.
   `rustup-toolchains` offers a toolchain pinned to a version (`1.91.0-…`, a dated nightly) that neither rustup's
-  default or overrides, a `rust-toolchain(.toml)` in your home or projects, nor a running process
+  default or overrides, a `rust-toolchain(.toml)` or a `Cargo.toml` `rust-version` in your home or projects, nor
+  a running process
   (rust-analyzer) uses or holds a file in, and removes it with `rustup toolchain uninstall`, for good in either
   mode; `stable`, `beta` and `nightly` are never offered, and nothing is while `RUSTUP_HOME` names another rustup
   ([`toolchains.rs`](../../crates/tiny-core/src/clean/providers/toolchains.rs)).

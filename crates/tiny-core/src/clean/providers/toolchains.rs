@@ -43,6 +43,9 @@ const RUSTUP_TOOLCHAINS: &str = ".rustup/toolchains";
 const RUSTUP_SETTINGS: &str = ".rustup/settings.toml";
 const NODE_PINS: &[&str] = &[".nvmrc", ".node-version"];
 const RUST_PINS: &[&str] = &["rust-toolchain", "rust-toolchain.toml"];
+/// A crate's manifest, whose `rust-version` (its minimum Rust) also keeps
+/// the toolchain of that version (owner, 2026-11-29).
+const CARGO_MANIFEST: &str = "Cargo.toml";
 /// Folders the pin walk never enters: dependencies, build output, git.
 const SKIP: &[&str] = &[
     "node_modules",
@@ -90,7 +93,12 @@ impl PinWalk {
     /// old. `Err` when a folder or pin file could not be read: a pin there
     /// cannot be ruled out.
     fn pins(&self, ctx: &ScanContext<'_>, names: &[&str], fresh: bool) -> Walked {
-        let all: Vec<&str> = NODE_PINS.iter().chain(RUST_PINS).copied().collect();
+        let all: Vec<&str> = NODE_PINS
+            .iter()
+            .chain(RUST_PINS)
+            .chain(&[CARGO_MANIFEST])
+            .copied()
+            .collect();
         let found = if fresh {
             let mut cached = self.fresh.lock().unwrap_or_else(|e| e.into_inner());
             match cached.as_ref() {
@@ -551,11 +559,14 @@ impl RustupToolchains {
         let mut files = self.pins.pins(ctx, RUST_PINS, fresh)?;
         files.extend(home_pins(home, RUST_PINS));
         named.extend(read_pins(&files, rust_channel)?);
+        let manifests = self.pins.pins(ctx, &[CARGO_MANIFEST], fresh)?;
+        let minimums = read_pins(&manifests, rust_version)?;
         Ok(pinned
             .into_iter()
             .filter(|p| {
                 let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
                 !named.iter().any(|channel| names_toolchain(channel, name))
+                    && !minimums.iter().any(|min| same_version(min, name))
             })
             .collect())
     }
@@ -643,6 +654,45 @@ fn is_version_toolchain(name: &str) -> bool {
         })
     });
     numbered || dated
+}
+
+/// The `rust-version` of a manifest's `[package]` or `[workspace.package]`
+/// (`1.91`); `None` for one that inherits it (`rust-version.workspace`)
+/// or has none.
+fn rust_version(text: &str) -> Option<String> {
+    let mut section = "";
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            section = line;
+            continue;
+        }
+        if !matches!(section, "[package]" | "[workspace.package]") {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() == "rust-version" {
+            return first_quoted(value).map(str::to_string);
+        }
+    }
+    None
+}
+
+/// Whether a minimum Rust version (`1.91`) and toolchain `name`
+/// (`1.91.0-aarch64-apple-darwin`) are one version: either's numbers
+/// start the other's.
+fn same_version(minimum: &str, name: &str) -> bool {
+    let numbers = |text: &str| -> Vec<u64> {
+        text.chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.')
+            .collect::<String>()
+            .split('.')
+            .filter_map(|n| n.parse().ok())
+            .collect()
+    };
+    let (min, have) = (numbers(minimum), numbers(name));
+    !min.is_empty() && !have.is_empty() && (have.starts_with(&min) || min.starts_with(&have))
 }
 
 /// Whether a channel a pin or rustup names is toolchain `name`.
@@ -996,6 +1046,68 @@ mod tests {
         assert_eq!(rustup_home_in(h, None), Ok(()));
         assert_eq!(rustup_home_in(h, Some(&h.join(".rustup"))), Ok(()));
         assert!(rustup_home_in(h, Some(Path::new("/opt/rustup"))).is_err());
+    }
+
+    /// Owner, 2026-11-29: a crate's minimum Rust keeps its toolchain, as
+    /// on the owner's Mac (tinysift-core's `rust-version = "1.91"`).
+    #[test]
+    fn a_manifests_rust_version_keeps_its_toolchain() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        write(
+            &h.join("Code/core/Cargo.toml"),
+            "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.package]\nrust-version = \"1.91\" # MSRV\n",
+        );
+        write(
+            &h.join("Code/core/crates/a/Cargo.toml"),
+            "[package]\nname = \"a\"\nrust-version.workspace = true\n",
+        );
+        write(&h.join("Code/lib/Cargo.toml"), "[package]\nname = \"lib\"\nrust-version = \"1.70.0\"\n[dependencies]\nx = { version = \"1\" }\n");
+        write(
+            &h.join("Code/other/Cargo.toml"),
+            "[dependencies.y]\nrust-version = \"1.85\"\n",
+        );
+        let toolchains = [
+            "1.91.0-aarch64-apple-darwin",
+            "1.99.0-aarch64-apple-darwin",
+            "1.70.0-aarch64-apple-darwin",
+            "1.85-aarch64-apple-darwin",
+        ];
+        let settings = "default_toolchain = \"stable-aarch64-apple-darwin\"\n";
+        let p = rustup(h, &toolchains, settings, HeldPaths::default());
+        let items = p.discover_in(&ScanContext::unchecked(), h);
+        assert_eq!(
+            names(&items),
+            ["1.85-aarch64-apple-darwin", "1.99.0-aarch64-apple-darwin"]
+        );
+        assert!(same_version("1.91", "1.91.0-aarch64-apple-darwin"));
+        assert!(!same_version("1.9", "1.91.0-aarch64-apple-darwin"));
+    }
+
+    #[test]
+    fn a_manifest_that_cannot_be_read_keeps_every_toolchain() {
+        use std::os::unix::fs::PermissionsExt;
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let manifest = h.join("Code/locked/Cargo.toml");
+        write(&manifest, "[package]\nrust-version = \"1.91\"\n");
+        fs::set_permissions(&manifest, fs::Permissions::from_mode(0o000)).unwrap();
+        let p = rustup(
+            h,
+            &["1.99.0-aarch64-apple-darwin"],
+            "",
+            HeldPaths::default(),
+        );
+        let ctx = ScanContext::unchecked();
+        let items = p.discover_in(&ctx, h);
+        fs::set_permissions(&manifest, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(items.is_empty(), "{items:?}");
+        assert!(
+            ctx.take_findings().refused[&h.join(RUSTUP_TOOLCHAINS)].contains("could not be read")
+        );
     }
 
     #[test]
