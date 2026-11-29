@@ -1,10 +1,11 @@
 //! `electron-app-caches`: the cache folders a Chromium-based app (Electron,
 //! CEF) keeps directly in its `~/Library/Application Support/<App>/`, by name
-//! only ([`ALLOWED`]): GPU, shader and V8 code caches, finished crash
+//! only: GPU, shader and V8 code caches, finished crash
 //! reports, and the HTTP cache (`Cache`, `CachedData`) only beside one of the
 //! GPU or code caches, which proves the folder is Chromium's. Never
 //! `globalStorage`, `Local Storage`, `IndexedDB`, cookies, history or a login
-//! store: nothing outside [`ALLOWED`] is ever offered.
+//! store: nothing outside `CHROMIUM_CACHES`, `CRASHPAD_COMPLETED` and
+//! `HTTP_CACHES` is ever offered.
 //!
 //! An app is left alone while it runs (D4): its `SingletonLock` link
 //! (`<host>-<pid>`) names a live process, another Mac, or cannot be read; a
@@ -45,15 +46,6 @@ pub(crate) const CHROMIUM_CACHES: &[&str] = &[
 pub(crate) const CRASHPAD_COMPLETED: &str = "Crashpad/completed";
 /// The HTTP caches, offered only beside one of `CHROMIUM_CACHES`.
 pub(crate) const HTTP_CACHES: &[&str] = &["Cache", "CachedData"];
-
-/// Every name this category may offer inside an app's folder.
-pub(crate) fn allowed() -> impl Iterator<Item = &'static str> {
-    CHROMIUM_CACHES
-        .iter()
-        .copied()
-        .chain([CRASHPAD_COMPLETED])
-        .chain(HTTP_CACHES.iter().copied())
-}
 
 pub struct ElectronAppCaches {
     open_files: Arc<dyn OpenFiles + Send + Sync>,
