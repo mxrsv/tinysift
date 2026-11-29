@@ -102,7 +102,8 @@ newest file in either (`idle_for`, which fails closed on anything it cannot read
 whose process is alive names its folder (`project_folder_name`: every UTF-16 unit of the `cwd` that is no ASCII
 letter or digit becomes `-`); a record that cannot be read refuses every project. Its `execute` refuses
 `HardDelete`, so the CLI's `--hard` never deletes one either. Claude Code deletes its own transcripts after
-`cleanupPeriodDays` (30 by default), so at 30 days mostly Codex's are found. `agent-logs` offers entries of
+`cleanupPeriodDays` (30 by default), so `TRANSCRIPT_IDLE_DAYS` is 14 (owner, 2026-11-29): at 30 almost only
+Codex's were found. `agent-logs` offers entries of
 `~/.claude/debug` and `shell-snapshots` after `LOG_IDLE_DAYS`, as Safe, except anything since the oldest live
 session's `startedAt` (`oldest_live_start`, less an hour): a snapshot is written once at a session's start and
 read for every command, so its age says nothing about use.

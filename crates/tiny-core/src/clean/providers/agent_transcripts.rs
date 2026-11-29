@@ -32,8 +32,9 @@ const LOGS_LABEL: &str = "Coding agent logs";
 
 /// Why a transcript is never deleted for good.
 const TRASH_ONLY: &str = "a transcript only goes to the Trash: choose Move to Trash";
-/// A transcript is offered once nothing in it changed for this long (I1).
-pub(crate) const TRANSCRIPT_IDLE_DAYS: u64 = 30;
+/// A transcript is offered once nothing in it changed for this long (I1,
+/// owner 2026-11-29: 14 days, since Claude Code deletes its own after 30).
+pub(crate) const TRANSCRIPT_IDLE_DAYS: u64 = 14;
 /// A debug log or shell snapshot is offered once this old.
 pub(crate) const LOG_IDLE_DAYS: u64 = 7;
 
@@ -639,6 +640,18 @@ mod tests {
         assert!(report.removed_paths.is_empty());
         assert_eq!(report.failed[0].1, TRASH_ONLY);
         assert!(path.exists());
+    }
+
+    /// I1: two weeks without a change, never less.
+    #[test]
+    fn a_session_is_offered_after_fourteen_idle_days() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        file(h, &format!("{PROJECT}/{S1}.jsonl"), 15);
+        file(h, &format!("{PROJECT}/{S2}.jsonl"), 13);
+        let items = transcripts(&ScanContext::unchecked(), h);
+        assert_eq!(names(&items), [format!("{S1}.jsonl")]);
+        assert_eq!(TRANSCRIPT_IDLE_DAYS, 14);
     }
 
     #[test]
