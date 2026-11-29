@@ -537,3 +537,34 @@ fn a_home_reached_through_a_symlink_keeps_its_roots() {
         [tmp.path().join("scratch")]
     );
 }
+
+#[test]
+fn a_folder_scan_builds_only_the_build_output_providers_walking_that_folder() {
+    use crate::options::CleanOptions;
+    let runner: Arc<dyn CommandRunner> = Arc::new(crate::runner::test_support::MockRunner::new());
+    let folder = std::env::temp_dir().join("tiny-folder-scope-root");
+    let opts = CleanOptions {
+        root: Some(folder.clone()),
+        ..CleanOptions::default()
+    };
+    let ids: Vec<&str> = all_providers_with(&opts, runner.clone())
+        .iter()
+        .map(|p| p.id())
+        .collect();
+    assert_eq!(ids, FOLDER_CATEGORY_IDS);
+    assert_eq!(search_roots(&opts), vec![folder]);
+    // Every folder category is a known one, in the canonical order.
+    let known: Vec<&str> = known_category_ids()
+        .iter()
+        .copied()
+        .filter(|id| FOLDER_CATEGORY_IDS.contains(id))
+        .collect();
+    assert_eq!(known, FOLDER_CATEGORY_IDS);
+    // Without a folder nothing changes: every provider, the home's project folders.
+    let whole = CleanOptions::default();
+    assert_eq!(
+        all_providers_with(&whole, runner).len(),
+        known_category_ids().len()
+    );
+    assert_eq!(search_roots(&whole), dev_search_roots());
+}

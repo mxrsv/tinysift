@@ -28,6 +28,35 @@ pub(crate) fn lossy(path: &std::path::Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// The folder a scan of part of the home looks in, in the home's own
+/// spelling (a walk's paths start with `home` as given): `root` absolute,
+/// resolved, an existing folder, and `home` itself or inside it. Anything
+/// else is `InvalidInput`, `outside` naming the tool when it is outside. Large
+/// Files and Smart Clean both check a folder here (FS2), so neither ever
+/// looks outside the home.
+pub(crate) fn folder_in_home(
+    home: &std::path::Path,
+    root: &std::path::Path,
+    outside: &str,
+) -> Result<std::path::PathBuf, FfiError> {
+    let invalid = |detail: &str| FfiError::InvalidInput {
+        detail: detail.into(),
+    };
+    if !root.is_absolute() {
+        return Err(invalid("the folder must be an absolute path"));
+    }
+    let real =
+        std::fs::canonicalize(root).map_err(|_| invalid("that folder could not be found"))?;
+    if !std::fs::metadata(&real).is_ok_and(|meta| meta.is_dir()) {
+        return Err(invalid("that is not a folder"));
+    }
+    let real_home = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
+    let inside = real
+        .strip_prefix(&real_home)
+        .map_err(|_| invalid(outside))?;
+    Ok(home.join(inside))
+}
+
 /// Whole seconds since the epoch; `i64::MAX` for a time before it or past
 /// `i64`.
 pub(crate) fn unix_seconds(time: std::time::SystemTime) -> i64 {

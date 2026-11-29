@@ -7,14 +7,14 @@ use super::project_activity::{
     assess_build_output, refuse_if_used_since, refuse_tracked, BUILD_OUTPUT_SAFE_DAYS,
 };
 use super::project_walk::{project_walk, Walker};
-use super::{dev_search_roots, execute_per_item, is_idle, CleanProvider};
+use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
 use crate::clean::fs_safe::dir_size_checked;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
 use crate::options::CleanOptions;
 use crate::runner::{CommandRunner, RealRunner};
 
-const ID: &str = "rust-targets";
+pub(crate) const ID: &str = "rust-targets";
 const LABEL: &str = "Rust target/ (idle)";
 /// The desktop lists every project, idle or not.
 const ALL_PROJECTS_LABEL: &str = "Rust target/";
@@ -49,6 +49,7 @@ impl RustTargets {
         Self {
             all_projects: opts.all_build_output,
             safe_days: opts.build_output_safe_days,
+            search_roots: search_roots(opts),
             ..Self::with_runner(opts.idle_days, runner)
         }
     }

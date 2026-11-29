@@ -135,7 +135,8 @@ fn a_filter_under_the_floor_or_a_root_outside_the_home_scans_nothing() {
         matches!(outside, Err(FfiError::InvalidInput { .. })),
         "{outside:?}"
     );
-    assert!(world.session.large_files_state().scan.is_none());
+    let state = world.session.large_files_state();
+    assert!(state.home.scan.is_none() && state.folder.scan.is_none());
 }
 
 #[test]

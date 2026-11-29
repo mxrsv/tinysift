@@ -74,7 +74,7 @@ fn kept_paths_are_skipped_with_a_typed_reason_and_never_trashed() {
     // Defense in depth: previews already hold these paths back, so forge a
     // preview authorized against the new rules, as if a bug let them through.
     let rules = session.store().load().unwrap();
-    session.clean_state().preview.as_mut().unwrap().policy = rules;
+    session.clean_state().home.preview.as_mut().unwrap().policy = rules;
     let trash = FakeTrash::default();
     let report = run(&session, &preview.preview_id, &dir, &trash).unwrap();
     assert_eq!(outcome_of(&report, "/a"), FfiItemOutcome::MovedToTrash);

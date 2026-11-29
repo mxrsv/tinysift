@@ -15,6 +15,7 @@ use super::*;
 mod accumulation;
 mod build_output;
 mod execute_protection;
+mod folder;
 mod places;
 mod protection;
 mod protection_picked_path;
@@ -396,6 +397,7 @@ fn a_preview_expires_by_wall_clock_even_if_the_mac_slept() {
     // Sleep stops `Instant`; only the wall-clock deadline has passed.
     session
         .clean_state()
+        .home
         .preview
         .as_mut()
         .unwrap()

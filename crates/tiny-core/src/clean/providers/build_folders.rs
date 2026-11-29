@@ -15,14 +15,14 @@ use crate::error::Result;
 
 use super::project_activity::{assess_build_output, refuse_if_used_since, refuse_tracked};
 use super::project_walk::{project_walk, Walker};
-use super::{dev_search_roots, execute_per_item, is_idle, CleanProvider};
+use super::{execute_per_item, is_idle, search_roots, CleanProvider};
 use crate::clean::fs_safe::dir_size_checked;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
 use crate::options::CleanOptions;
 use crate::runner::CommandRunner;
 
-const ID: &str = "build-folders";
+pub(crate) const ID: &str = "build-folders";
 const LABEL: &str = "Build folders (idle)";
 /// The desktop lists every project, idle or not.
 const ALL_PROJECTS_LABEL: &str = "Build folders";
@@ -51,7 +51,7 @@ impl BuildFolders {
             idle_days: opts.idle_days,
             all_projects: opts.all_build_output,
             safe_days: opts.build_output_safe_days,
-            search_roots: dev_search_roots(),
+            search_roots: search_roots(opts),
             runner,
         }
     }

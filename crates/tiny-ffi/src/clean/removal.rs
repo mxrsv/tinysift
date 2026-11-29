@@ -25,7 +25,7 @@ use tiny_core::options::CleanOptions;
 use super::protection::protection_error;
 use super::{
     app_runner, covers_unselected_review, unselected_review, FfiExecReport, FfiItemResult,
-    ProviderFactory, StoredCandidate,
+    ProviderFactory, Slot, StoredCandidate,
 };
 use crate::session::CancellationToken;
 use crate::{FfiError, ProgressListener, TinySession};
@@ -247,10 +247,13 @@ impl TinySession {
             detail: detail.into(),
         };
         let mut state = self.clean_state();
-        let state = &mut *state;
-        let discovery = state.discovery.as_ref();
-        let preview = state
-            .preview
+        let scope = state.scope_of_preview(preview_id);
+        let Slot {
+            discovery,
+            preview: stored,
+        } = state.slot_mut(scope);
+        let discovery = discovery.as_ref();
+        let preview = stored
             .as_mut()
             .filter(|p| p.id == preview_id)
             .ok_or_else(|| invalid("unknown or replaced preview"))?;
@@ -310,7 +313,7 @@ impl TinySession {
             return Err(invalid("an item would move an unselected review item"));
         }
         if preview.policy != *policy {
-            state.preview = None;
+            *stored = None;
             return Err(FfiError::ProtectionChanged);
         }
         preview.consumed = true;

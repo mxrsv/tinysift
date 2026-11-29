@@ -173,6 +173,27 @@ from that, and each part is a trap if it slips:
   never overlap: a run is a write, and the [gate](../../crates/tiny-ffi/src/session.rs) refuses
   a write while any feature's scan runs, and every scan while a write runs.
 
+## A scan of one folder
+
+`clean_discover_in(root, options, …)` is Smart Clean's folder scan ([`clean.rs`](../../crates/tiny-ffi/src/clean.rs)).
+`root` is checked first by the helper Large Files uses ([`folder_in_home`](../../crates/tiny-ffi/src/lib.rs)): absolute,
+an existing folder, inside the home once resolved, and for Clean not a link itself (`clean_folder_root`); anything else is
+`InvalidInput` and nothing is scanned. Core then sets `CleanOptions::root`, and
+[`all_providers_with`](../../crates/tiny-core/src/clean/providers/mod.rs) builds only the build-output providers
+(`FOLDER_CATEGORY_IDS`: `node-modules`, `python-caches`, `rust-targets`, `build-folders`), each walking from that folder
+instead of the home's project folders with every rule it applies there.
+
+- **Two slots, never merged.** The session keeps the home's discovery and, apart from it, the folder's (`Scope::Home`,
+  `Scope::Folder`), each with its own preview. A folder scan replaces only the previous folder scan; the home's
+  candidates, IDs and preview stay valid. IDs come from one counter, so a candidate or preview ID names its slot:
+  `clean_preview*` takes every ID from one slot (a mix is `PreviewInvalid`), and `clean_remove`/`clean_execute` find
+  the slot by the preview ID. Removal is unchanged: a candidate keeps its options, `root` included, so
+  `providers_scanned_with` rebuilds the folder's providers.
+- **Rules per slot.** `clean_protection` and `clean_unkeep` answer about the home's candidates, `clean_folder_protection`
+  and `clean_folder_unkeep` about the folder's; `clean_keep` answers about its candidate's slot. A rule write drops
+  both slots' previews.
+- `clean_discard_folder` forgets the folder slot (the app's way back to the whole home); nothing is scanned.
+
 ## The desktop's checked removal
 
 The app never calls `CleanProvider::execute`. `clean_discover` keeps each candidate's path,
@@ -501,8 +522,9 @@ every move goes through `Trash` (the app passes `NativeTrash`). Nothing here del
 | `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 500 MB. |
 | `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) and `groups_3_4_min_bytes` (default 500 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
 | `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (500 MB), so the app types none of them. |
-| `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home, else `InvalidInput` before anything is scanned. |
-| `large_files_preview(file_ids)` | none | Builds the one preview from IDs of the current scan. Unknown IDs and an empty list are refused; a file a saved "always keep" rule holds is returned in `held_ids` and left out. Unreadable rules fail it (`ProtectionUnavailable`). Replaces any earlier preview. |
+| `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home (`folder_in_home`), else `InvalidInput` before anything is scanned. The list goes to the folder slot: it replaces only the previous folder scan and its preview, and the home's list, preview and Undo stay as they were. |
+| `large_files_discard_folder()` | none | Forgets the folder slot's list, preview and Undo (the app's way back to the whole home). |
+| `large_files_preview(file_ids)` | none | Builds the preview of the slot the IDs belong to (the home's scan or the folder's, each with one preview, one move's Undo, and IDs from one counter) from IDs of its current scan. Unknown IDs and an empty list are refused; a file a saved "always keep" rule holds is returned in `held_ids` and left out. Unreadable rules fail it (`ProtectionUnavailable`). Replaces any earlier preview. |
 | `large_files_move(preview_id, token, progress)` | takes it | Spends the preview, then moves. Returns one result per item (`FfiItemOutcome`, `FfiFailureCause`, `bytes_moved`, `trashed_path`) and a `move_id`. |
 | `large_files_undo(move_id)` | takes it | Puts the move's files back. One outcome per file. |
 
