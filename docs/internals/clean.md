@@ -382,6 +382,15 @@ parts keep the vendor folder's gate plus their browser's process names, and the 
 each part ([`browser_caches.rs`](../../crates/tiny-core/src/clean/providers/browser_caches.rs),
 [`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs)).
 
+**Electron app caches.** `electron-app-caches`
+([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)) takes only the names in
+`allowed()` directly inside `~/Library/Application Support/<App>`, each a real folder through real folders, and
+`Cache`/`CachedData` only beside one of `CHROMIUM_CACHES` (Crashpad alone proves nothing). An app is in use, at scan
+and in `check_item`, when its `SingletonLock` names a live pid, another host or cannot be read
+(`singleton_lock_in_use`), when `OpenFiles::holder_inside` names a holder in its folder (many Electron apps write no
+`SingletonLock`), or when a process has the folder's name (`item_apps`). Browser data roots, and the paths
+`chat-caches`, `vscode` and `streaming-caches` list, are left to them.
+
 **Re-check before a move (SF2).** `validate` skips an item whose owning app runs (`AppRunning`, cause
 `InUse`) and one whose fingerprint differs (`Changed`, cause `ChangedSinceScan`): a file's size or
 mtime, a folder's identity. A folder's contents are not compared, since caches churn between scan and

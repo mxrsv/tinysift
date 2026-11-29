@@ -26,6 +26,7 @@ pub mod dev_caches;
 pub mod docker;
 pub mod dot_cache;
 pub mod downloads_old;
+pub mod electron_app_caches;
 pub mod font_quicklook_caches;
 pub mod go_cache;
 pub mod gradle_maven;
@@ -109,6 +110,7 @@ pub fn category_family(category_id: &str) -> Family {
         "browser-offline-data" => Family::UserStorage,
         // System family
         "user-logs" | "user-caches" | "trash" => Family::System,
+        "electron-app-caches" => Family::System,
         "quarantine" | "crash-reports" | "font-quicklook-caches" => Family::System,
         "app-orphans" | "time-machine-local" => Family::System,
         other => panic!("unknown category id: {}", other),
@@ -142,6 +144,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "user-logs" | "user-caches" | "jetbrains" | "vscode" | "ios-simulators" => {
             Some(ComesBack::AppRecreates)
         }
+        "electron-app-caches" => Some(ComesBack::AppRecreates),
         "xcode-devicesupport" | "browser-caches" | "quarantine" | "crash-reports" => {
             Some(ComesBack::AppRecreates)
         }
@@ -395,6 +398,7 @@ pub fn all_providers_with(
         Box::new(user_logs::UserLogs),
         Box::new(xcode::XcodeDerivedData),
         Box::new(user_caches::UserCaches::with_runner(runner.clone())),
+        Box::new(electron_app_caches::ElectronAppCaches::new()),
         Box::new(xcode::XcodeArchives),
         Box::new(xcode::XcodeDeviceSupport),
         Box::new(xcode::XcodePreviews),
@@ -481,6 +485,7 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "user-logs",
         "xcode-derived",
         "user-caches",
+        "electron-app-caches",
         "xcode-archives",
         "xcode-devicesupport",
         "xcode-previews",
@@ -601,6 +606,16 @@ fn dev_search_roots_in(home: &Path) -> Vec<std::path::PathBuf> {
         })
         .map(|rel| home.join(rel))
         .collect()
+}
+
+/// Whether process `pid` exists; one of another user's counts too.
+pub(crate) fn pid_alive(pid: i32) -> bool {
+    if pid <= 0 {
+        return false;
+    }
+    // SAFETY: signal 0 only asks whether the process exists.
+    let found = unsafe { libc::kill(pid, 0) } == 0;
+    found || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
 /// True for a directory named `node_modules`. Walks for other ecosystems stop

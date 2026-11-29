@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::{execute_per_item, home, root_as_item, CleanProvider};
+use super::{execute_per_item, home, pid_alive, root_as_item, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
@@ -274,7 +274,7 @@ fn running_projects(home: &Path) -> std::result::Result<HashSet<String>, String>
         else {
             continue;
         };
-        if !alive(pid) {
+        if !pid_alive(pid) {
             continue;
         }
         let text = std::fs::read_to_string(&path).map_err(|e| unreadable(&e))?;
@@ -294,16 +294,6 @@ pub(crate) fn project_folder_name(cwd: &str) -> String {
     cwd.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect()
-}
-
-/// Whether process `pid` exists (one of another user's counts too).
-fn alive(pid: i32) -> bool {
-    if pid <= 0 {
-        return false;
-    }
-    // SAFETY: signal 0 only asks whether the process exists.
-    let found = unsafe { libc::kill(pid, 0) } == 0;
-    found || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
 /// Right before acting: `path` is still an idle session of a project no
