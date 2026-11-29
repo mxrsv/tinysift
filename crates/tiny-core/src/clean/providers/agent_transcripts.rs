@@ -555,7 +555,7 @@ mod tests {
         let items = transcripts(&ScanContext::unchecked(), h);
         let paths: Vec<_> = items.iter().map(|i| i.path.clone()).collect();
         let day = h.join(".codex/sessions/2026/03/31");
-        assert_eq!(paths, [day.clone()]);
+        assert_eq!(paths, std::slice::from_ref(&day));
         assert_eq!(check_transcript(h, &day), Ok(()));
         assert!(check_transcript(h, &h.join(".codex/sessions/2026/04/02")).is_err());
         assert!(check_transcript(h, &h.join(".codex/sessions/notes")).is_err());

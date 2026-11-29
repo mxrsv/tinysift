@@ -58,20 +58,20 @@ impl AppOrphans {
         Self { runner }
     }
 
-    /// Builds the set of `CFBundleIdentifier` values for every `.app`
-    /// bundle Spotlight knows about. Empty result → caller must refuse
-    /// to flag anything.
-    /// One `mdfind -attr` call returns every ID; only apps Spotlight has no
-    /// ID for fall back to a `defaults read` each. A tool that cannot run
-    /// (or times out) is an error: skipping one app would make its support
-    /// dir look orphaned.
+    /// The bundle ids of `installed_apps` alone.
+    #[cfg(test)]
     fn installed_bundle_ids(&self) -> Result<HashSet<String>> {
         self.installed_apps().map(|apps| apps.ids)
     }
 
-    /// Every installed app's bundle id, and its names normalised: the
-    /// bundle's file name and the executables in `Contents/MacOS` (listed,
-    /// never run).
+    /// The `CFBundleIdentifier` of every `.app` bundle Spotlight knows
+    /// about, and each app's names normalised: the bundle's file name and
+    /// the executables in `Contents/MacOS` (listed, never run). No ids →
+    /// the caller must refuse to flag anything.
+    /// One `mdfind -attr` call returns every ID; only apps Spotlight has no
+    /// ID for fall back to a `defaults read` each. A tool that cannot run
+    /// (or times out) is an error: skipping one app would make its support
+    /// dir look orphaned.
     fn installed_apps(&self) -> Result<Installed> {
         let out = run_tool(
             self.runner.as_ref(),

@@ -280,7 +280,7 @@ mod tests {
         let p = MacosInstallers::in_folder(a.to_path_buf());
         let items = p.discover_in(&ScanContext::unchecked());
         let paths: Vec<_> = items.iter().map(|i| i.path.clone()).collect();
-        assert_eq!(paths, [sequoia.clone()]);
+        assert_eq!(paths, std::slice::from_ref(&sequoia));
         assert!(items[0].size > 0);
         assert_eq!(p.check_item(&sequoia), Ok(()));
         assert!(p.check_item(&a.join("Xcode.app")).is_err());

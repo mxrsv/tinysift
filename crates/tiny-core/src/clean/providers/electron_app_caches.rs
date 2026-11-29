@@ -388,7 +388,7 @@ mod tests {
         let apps: Vec<_> = items.iter().map(|i| app_of(h, &i.path).unwrap()).collect();
         assert_eq!(
             apps,
-            [stale.clone()],
+            std::slice::from_ref(&stale),
             "only the app whose lock's process ended"
         );
         let refused = ctx.take_findings().refused;
