@@ -84,6 +84,14 @@ path: each build folder names its browser (`item_apps`), and an unrecognised pat
 every browser. `codex-releases` and `codex-runtimes` gate on the Codex processes and on ChatGPT
 (which installs the runtime).
 
+`agent-releases` ([`agent_releases.rs`](../../crates/tiny-core/src/clean/providers/agent_releases.rs))
+has no app gate, because an agent's other sessions run all day: it keeps, per agent (`AGENTS`: Claude
+Code, Cursor Agent, Copilot CLI), the release its launcher link in `~/.local/bin` resolves to, the one
+before it by version number, every newer one (an updater downloads the next release before it moves
+the link) and any release `running_from` does not answer `Nobody` for, at scan and again in
+`check_item`. A launcher that is missing, not a link, broken or resolving outside the versions folder
+offers nothing. Claude Code's `<version>.backup.<stamp>` files go once `BACKUP_IDLE_DAYS` old.
+
 ## Project build output
 
 The project providers (`node-modules`, `rust-targets`, `python-caches`, `build-folders`) share one

@@ -19,12 +19,12 @@ Run `--dry-run` first on a new machine.
 
 ## Categories
 
-49 categories in three families. Each has a risk level that decides whether you see it by
+50 categories in three families. Each has a risk level that decides whether you see it by
 default.
 
 **Dev caches** — `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `bun-cache`, `pip-cache`, `puppeteer`,
 `huggingface`, `lmstudio-models`, `ollama-models`, `codex-runtimes`, `codex-releases`,
-`node-modules`, `python-caches`,
+`agent-releases`, `node-modules`, `python-caches`,
 `rust-targets`, `build-folders`, `gradle-maven`, `jetbrains`, `vscode`, `ios-simulators`,
 `simulator-devices`, `system-simulator-caches`, `simulator-runtimes`,
 `simulator-runtime-images`, `android-sdk`, `go-cache`, `homebrew`, `docker`, `docker-volumes`,

@@ -44,6 +44,7 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("ollama-models", Some(ReportOnly::NotPerPathTrash)),
     ("codex-runtimes", None),
     ("codex-releases", None),
+    ("agent-releases", None),
     ("node-modules", None),
     ("python-caches", None),
     ("rust-targets", None),
@@ -292,6 +293,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("ollama-models", Section::Rebuilt),
     ("codex-runtimes", Section::Rebuilt),
     ("codex-releases", Section::Rebuilt),
+    ("agent-releases", Section::Rebuilt),
     ("node-modules", Section::BuildOutput),
     // Keeps its idle rule on the desktop too (`all_build_output` does not
     // reach it), so it is not listed per project like build output.
