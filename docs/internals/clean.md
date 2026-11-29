@@ -113,6 +113,14 @@ files (no Command Line Tools), the folder is not offered either, and `FfiCleanCa
 says why with git's first stderr line. A git repository nested inside `node_modules` is not
 detected ([`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs)).
 
+A name does not prove a folder rebuildable: `anchor build` and `cargo build-sbf` write
+`target/deploy/<program>-keypair.json` once and reuse it as the program's on-chain id, git
+ignores `target/`, and `BuildOutput` is deleted for good in Permanent mode. `keypair_refusal`,
+shared by discovery (`assess_build_output`, before any git call) and `refuse_tracked`, refuses a
+folder whose `deploy` is a real directory (`symlink_metadata`) holding a name ending
+`-keypair.json`, or one that cannot be listed; both are noted as refused with the reason. A
+`deploy` that is a symlink or a file passes, since removal never follows it.
+
 A scan can be days old when Clean runs, and `npm install` keeps a folder's inode, so the
 fingerprint does not notice a project back in use. Right before acting on build output offered
 as Safe, or on a virtualenv, the desktop executor asks `recheck_idle`, which judges the project
@@ -189,13 +197,14 @@ the account's home folder (`FfiError::UntrustedHome`).
 
 **The delete mode is frozen in the preview.** `removal_for` in
 [`trash_plan.rs`](../../crates/tiny-core/src/clean/trash_plan.rs) turns the mode, the item and
-what it covers into a `Removal`; changing the mode means building a new preview. Merging never
+what it covers into a `Removal`, per item from its evidence too (`FfiPreviewItem.permanent`), so one
+category can go both ways; changing the mode means building a new preview. Merging never
 widens: a cache folder that holds a path which only goes to the Trash goes to the Trash with it.
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always; `huggingface` and `lmstudio-models` always (`trash_in_every_mode`: an imported model does not download again); a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
-| `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
+| `MoveToTrash` | Trash mode; Your files always; `huggingface` and `lmstudio-models` always (`trash_in_every_mode`: an imported model does not download again); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |
 | `RunTool(Remove)` | Homebrew, Docker, simulator devices, both modes (no Trash route), tool found | `brew cleanup --prune=30`, `docker … prune --filter until=168h`, `simctl delete <udid>` |
@@ -280,6 +289,13 @@ link or clone family only when it lies wholly inside an item, so an inode split 
 counts in neither. Discovery therefore keeps those `SharedBlocks` (`retain_completable` drops what
 no selection could complete), and `freed_together` adds back the blocks that items share only with
 each other.
+
+A size walk ([`walk_files`](../../crates/tiny-core/src/clean/fs_safe.rs): the sizes providers
+measure on disk, the Trash row, uninstall's sizes and the measures around a removal) never enters a
+folder on another device than its root, since `Delete` never enters one either: a volume mounted
+inside an item frees nothing. Two routes still cross volumes: the project walk can find build output
+on a volume mounted inside a dev root, and the CLI's `--hard` (`remove_recursive_safe`) deletes
+through one, so its size leaves out bytes it deletes.
 
 **Figures count only what surely goes.** The preview's `bytes_to_free` leaves out prunes: neither
 `uv cache prune` (uv 0.8.16: only `--ci`) nor `pnpm store prune` (pnpm 12.18.0: only `-y`) has a dry

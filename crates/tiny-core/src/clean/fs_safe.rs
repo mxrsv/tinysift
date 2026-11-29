@@ -268,7 +268,12 @@ pub(crate) fn finish_freed(root: &Path, ctx: &ScanContext<'_>, freed: FreedBytes
     bytes
 }
 
-/// Calls `file` for `root` itself or for every regular file under it.
+/// Calls `file` for `root` itself or for every regular file under it on
+/// `root`'s device. A folder on another device (a volume mounted inside
+/// `root`) is not entered, as the app's and uninstall's deletion
+/// (`remove_recursive_one_device`) never enters one, so no size counts bytes
+/// they leave. The CLI's `--hard` (`remove_recursive_safe`) does not stop
+/// there yet.
 pub(crate) fn walk_files(
     root: &Path,
     ctx: &ScanContext<'_>,
@@ -285,13 +290,16 @@ pub(crate) fn walk_files(
     if ft.is_file() {
         file(root, &meta);
     } else if ft.is_dir() {
-        visit_files(root, root, ctx, file);
+        visit_files(root, root, meta.dev(), ctx, file);
     }
 }
 
+/// `walk_files` below `dir`, entering only folders on `device`. The entries'
+/// metadata is an `lstat`, so a mount point shows the mounted volume's.
 fn visit_files(
     walk_root: &Path,
     dir: &Path,
+    device: u64,
     ctx: &ScanContext<'_>,
     file: &mut dyn FnMut(&Path, &fs::Metadata),
 ) {
@@ -305,8 +313,8 @@ fn visit_files(
         }
         if ft.is_file() {
             file(&path, &meta);
-        } else if ft.is_dir() {
-            visit_files(walk_root, &path, ctx, file);
+        } else if ft.is_dir() && meta.dev() == device {
+            visit_files(walk_root, &path, device, ctx, file);
         }
     }
 }
@@ -413,6 +421,39 @@ mod tests {
         let (a, b) = (on_disk(&dir.join("a")), on_disk(&dir.join("sub/b")));
         assert!(a > 0 && b > 0);
         assert_eq!(dir_size_safe(&dir), a + b);
+        let _ = remove_recursive_safe(&dir);
+    }
+
+    /// A folder on another device than the walk's (a volume mounted inside
+    /// it) is not entered, as `remove_recursive_one_device` never enters
+    /// one. Mounting needs root, so the walk is told another device: every
+    /// subfolder then reads as a mount, and only the files beside them count.
+    #[test]
+    fn the_size_walk_never_enters_another_device() {
+        let dir = tempdir("one-device");
+        write_file(&dir.join("a"), b"hello");
+        fs::create_dir_all(dir.join("mounted/deeper")).unwrap();
+        write_file(&dir.join("mounted/b"), b"world");
+        write_file(&dir.join("mounted/deeper/c"), b"again");
+        let device = fs::symlink_metadata(&dir).unwrap().dev();
+        let walk = |device| {
+            let mut seen = Vec::new();
+            let ctx = ScanContext::unchecked();
+            visit_files(&dir, &dir, device, &ctx, &mut |path, _| {
+                seen.push(path.strip_prefix(&dir).unwrap().to_path_buf())
+            });
+            seen.sort();
+            seen
+        };
+        let all = ["a", "mounted/b", "mounted/deeper/c"].map(PathBuf::from);
+        assert_eq!(walk(device), all);
+        assert_eq!(walk(device + 1), [PathBuf::from("a")]);
+        let on_root_device = dir_size_safe(&dir);
+        assert_eq!(
+            on_root_device,
+            all.iter().map(|rel| on_disk(&dir.join(rel))).sum::<u64>(),
+            "one device: the walk counts everything"
+        );
         let _ = remove_recursive_safe(&dir);
     }
 
