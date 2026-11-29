@@ -12,7 +12,7 @@ const LABEL: &str = "Streaming app caches";
 
 /// (rel_path_under_home, app_name_locking_it). Skip path when its app is
 /// running — Spotify especially keeps PersistentCache locked while open.
-const STREAMING_PATHS: &[(&str, &str)] = &[
+pub(super) const STREAMING_PATHS: &[(&str, &str)] = &[
     ("Library/Caches/com.spotify.client", "Spotify"),
     (
         "Library/Application Support/Spotify/PersistentCache",

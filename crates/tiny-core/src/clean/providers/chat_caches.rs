@@ -11,7 +11,7 @@ use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
 const ID: &str = "chat-caches";
 const LABEL: &str = "Chat app caches";
 
-const CHAT_PATHS: &[(&str, &str)] = &[
+pub(super) const CHAT_PATHS: &[(&str, &str)] = &[
     ("Library/Application Support/Slack/Cache", "Slack"),
     (
         "Library/Application Support/Slack/Service Worker/CacheStorage",

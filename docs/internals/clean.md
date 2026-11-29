@@ -84,6 +84,30 @@ path: each build folder names its browser (`item_apps`), and an unrecognised pat
 every browser. `codex-releases` and `codex-runtimes` gate on the Codex processes and on ChatGPT
 (which installs the runtime).
 
+`agent-releases` ([`agent_releases.rs`](../../crates/tiny-core/src/clean/providers/agent_releases.rs))
+has no app gate, because an agent's other sessions run all day: it keeps, per agent (`AGENTS`: Claude
+Code, Cursor Agent, Copilot CLI), the release its launcher link in `~/.local/bin` resolves to, the one
+before it by version number, every newer one (an updater downloads the next release before it moves
+the link) and any release `running_from` does not answer `Nobody` for, at scan and again in
+`check_item`. A launcher that is missing, not a link, broken or resolving outside the versions folder
+offers nothing. Claude Code's `<version>.backup.<stamp>` files go once `BACKUP_IDLE_DAYS` old.
+Claude Desktop's own `claude-code/<version>` and `claude-code-vm/<version>` follow the same keep rule
+with `claude-code-vm/.sdk-version` naming the current one (as Mole reads it): a marker naming a version
+missing from either folder keeps all, and nothing of them is offered while `Claude` runs (`item_apps`).
+
+`agent-transcripts` ([`agent_transcripts.rs`](../../crates/tiny-core/src/clean/providers/agent_transcripts.rs)) is
+Review in Your files (I1): a session is `<uuid>.jsonl` plus the `<uuid>/` folder beside it, judged together by the
+newest file in either (`idle_for`, which fails closed on anything it cannot read), and offered after
+`TRANSCRIPT_IDLE_DAYS`; Codex is judged per day folder. A project is in use when a `~/.claude/sessions/<pid>.json`
+whose process is alive names its folder (`project_folder_name`: every UTF-16 unit of the `cwd` that is no ASCII
+letter or digit becomes `-`); a record that cannot be read refuses every project. Its `execute` refuses
+`HardDelete`, so the CLI's `--hard` never deletes one either. Claude Code deletes its own transcripts after
+`cleanupPeriodDays` (30 by default), so `TRANSCRIPT_IDLE_DAYS` is 14 (owner, 2026-11-29): at 30 almost only
+Codex's were found. `agent-logs` offers entries of
+`~/.claude/debug` and `shell-snapshots` after `LOG_IDLE_DAYS`, as Safe, except anything since the oldest live
+session's `startedAt` (`oldest_live_start`, less an hour): a snapshot is written once at a session's start and
+read for every command, so its age says nothing about use.
+
 ## Project build output
 
 The project providers (`node-modules`, `rust-targets`, `python-caches`, `build-folders`) share one
@@ -119,7 +143,13 @@ ignores `target/`, and `BuildOutput` is deleted for good in Permanent mode. `key
 shared by discovery (`assess_build_output`, before any git call) and `refuse_tracked`, refuses a
 folder whose `deploy` is a real directory (`symlink_metadata`) holding a name ending
 `-keypair.json`, or one that cannot be listed; both are noted as refused with the reason. A
-`deploy` that is a symlink or a file passes, since removal never follows it.
+`deploy` that is a symlink or a file passes, since removal never follows it. A folder named
+`deploy` is looked into itself as well, so the guard refuses it even though nothing offers it.
+`rust-targets` does not drop such a project: `around_program_keypair` offers the real folders
+beside a `deploy/` that holds a keypair (`debug`, `release`, `sbf-solana-solana`, `idl`, `types`)
+one by one, each through `assess_build_output`, and notes `deploy/` as refused; loose files stay.
+`recheck_idle` judges such a part by the manifest beside its `target/` (`manifest_of`). A
+`deploy/` that cannot be listed still refuses `target/` whole.
 
 A scan can be days old when Clean runs, and `npm install` keeps a folder's inode, so the
 fingerprint does not notice a project back in use. Right before acting on build output offered
@@ -203,7 +233,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always; `huggingface` and `lmstudio-models` always (`trash_in_every_mode`: an imported model does not download again); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `MoveToTrash` | Trash mode; Your files always; `huggingface` and `lmstudio-models` always (`trash_in_every_mode`: an imported model does not download again); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |
@@ -334,9 +364,13 @@ skipped instead of emptying files the user never saw.
 
 **User data in cache-looking places (SF1).** `user-caches`, `npm` and `yarn` skip the entries of
 [`never_cache.rs`](../../crates/tiny-core/src/clean/providers/never_cache.rs) (Spotify, Cypress,
-Playwright, Camoufox, Buzz, llama.cpp, Kitty, Poetry virtualenvs, renv, pnpm `dlx`, `npx`, Yarn Berry), and a folder that holds
+Playwright, Playwright MCP's browser profiles, Camoufox, Buzz, llama.cpp, Kitty, Poetry virtualenvs, renv, pnpm `dlx`, `npx`, Yarn Berry), and a folder that holds
 one is not offered whole (`npm` offers its other children). A category that names a place on purpose
-(`puppeteer`, `huggingface`) is not a broad sweep and does not use the list.
+(`puppeteer`, `huggingface`) is not a broad sweep and does not use the list. `user-caches` names the owner of a
+folder a known tool fills with downloads and builds only (`KNOWN_TOOLS` in
+[`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs): Homebrew, Yarn, SwiftPM, pip, Deno, …)
+without asking Spotlight, and gates it on the tool's processes; those checks run after the list above and
+`TOOL_STATE`, so a tool folder holding state is still never offered.
 
 **Browser folders (SF1).** `browser-caches` and `browser-offline-data` take their folders from
 [`browsers::discover`](../../crates/tiny-core/src/browsers/discovery.rs), one item per folder per profile, tagged
@@ -351,6 +385,34 @@ profile's folder or another app's cache in a vendor folder is still offered and 
 parts keep the vendor folder's gate plus their browser's process names, and the IDE Local History check applies to
 each part ([`browser_caches.rs`](../../crates/tiny-core/src/clean/providers/browser_caches.rs),
 [`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs)).
+
+`browser-profiles` ([`browser_profiles.rs`](../../crates/tiny-core/src/clean/providers/browser_profiles.rs)) takes the
+same allow-list in every Chrome, Brave, Edge, Arc and Vivaldi profile `discover` reads, less `browser-caches`' own
+`Code Cache` and `GPUCache`, and at each data root (`GrShaderCache`, `GraphiteDawnCache`, `Crashpad/completed`, …),
+gated on the browser's process names and on its data root's `SingletonLock`, at scan and before removal.
+
+**Toolchains (I3).** `nvm-versions` and `rustup-toolchains`
+([`toolchains.rs`](../../crates/tiny-core/src/clean/providers/toolchains.rs)) keep what anything names: nvm's
+`default` alias resolved as nvm does (`resolve_node`: a number prefix takes the newest installed match, an alias
+follows its file under `~/.nvm/alias`, anything else it cannot resolve keeps every version), rustup's
+`default_toolchain` and `[overrides]`, the `rust-version` of every `Cargo.toml`'s `[package]` or
+`[workspace.package]` (`same_version`: `1.91` keeps `1.91.0-…`), and the `.nvmrc`, `.node-version` and
+`rust-toolchain(.toml)` files of the
+dev roots and of the home folder, found in one `PinWalk` both providers of a scan share (the checks before
+removals share a walk at most `FRESH_FOR` old), and for nvm the paths MCP configs and launch agents name
+(`named_by_configs`). The walk fails closed: a folder or pin file it cannot read keeps everything. Only
+version-pinned rustup toolchains are candidates, never while `RUSTUP_HOME` names another rustup, and `rustup
+toolchain uninstall` (`DesktopTool::Remove`) removes them; any toolchain or version `running_from` does not answer
+`Nobody` for, or that a process holds a file in (the executor's own open-file check skips tool removals), stays.
+
+**Electron app caches.** `electron-app-caches`
+([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)) takes only the names in
+`CHROMIUM_CACHES`, `CRASHPAD_COMPLETED` and `HTTP_CACHES` directly inside `~/Library/Application Support/<App>`, each a real folder through real folders, and
+`Cache`/`CachedData` only beside one of `CHROMIUM_CACHES` (Crashpad alone proves nothing). An app is in use, at scan
+and in `check_item`, when its `SingletonLock` names a live pid, another host or cannot be read
+(`singleton_lock_in_use`), when `OpenFiles::holder_inside` names a holder in its folder (many Electron apps write no
+`SingletonLock`), or when a process has the folder's name (`item_apps`). Browser data roots, and the paths
+`chat-caches`, `vscode` and `streaming-caches` list, are left to them.
 
 **Re-check before a move (SF2).** `validate` skips an item whose owning app runs (`AppRunning`, cause
 `InUse`) and one whose fingerprint differs (`Changed`, cause `ChangedSinceScan`): a file's size or
@@ -672,8 +734,10 @@ library (UTM), a folder holding a `.vbox` file (VirtualBox), and a `.sparsebundl
 folder of `~/Library/Application Support/MobileSync/Backup` (Finder, named by `Info.plist`'s `Device Name` when the plist
 is XML); and every visible, local (not `SF_DATALESS`) file of `Limits::cloud_min_bytes` (500 MB, not moved by the size
 filter) under `~/Library/CloudStorage/<App>-<account>` (Dropbox, Google Drive, OneDrive, Box by the folder's first word,
-else that word), skipping git work trees. The paths follow each app's documented layout and were not read on a real Mac;
-tests use fixtures. A location that exists but cannot be listed (device backups without Full Disk Access) is added to
+else that word), skipping git work trees; and each `*.bundle` holding `rootfs.img` in
+`~/Library/Application Support/Claude/vm_bundles` (Claude Desktop's VM, read on the owner's Mac on 2026-11-29: 11 GB),
+which TinySift never removes and `agent-releases` never offers. The other paths follow each app's documented layout and
+were not read on a real Mac; tests use fixtures. A location that exists but cannot be listed (device backups without Full Disk Access) is added to
 `unreadable_folders`. Items on another volume are not listed. (2) FN1: every large file whose private bytes are 0. The
 installer scan hands over installer-type files of 100 MB or more in Downloads, Desktop and Documents whatever their name,
 the home walk any file of the groups 3 and 4 minimum or more, both before the age and name tests; a path found twice counts once,
