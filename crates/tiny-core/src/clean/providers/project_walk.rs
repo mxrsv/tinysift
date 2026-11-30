@@ -18,6 +18,7 @@ use super::build_folders::manifest_of;
 use super::is_node_modules;
 use super::python_caches::{is_named_venv, python_manifest};
 use crate::clean::fs_safe::read_entries;
+use crate::clean::large_files::package_dir::is_package;
 use crate::clean::scan_context::{ScanContext, ScanFindings};
 
 /// The project walkers, one bit each in a folder's set of active walkers.
@@ -132,6 +133,10 @@ impl ProjectWalk {
                 return;
             }
             if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                continue;
+            }
+            // A folder scan steps over an app or another package (FS15).
+            if ctx.skips_packages() && is_package(&path) {
                 continue;
             }
             let next = self.visit(active, &path, root);

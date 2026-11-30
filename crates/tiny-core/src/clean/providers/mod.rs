@@ -627,29 +627,29 @@ const AGENT_ROOTS: &[&str] = &[
 ];
 
 /// Whether a scan of one folder (`CleanOptions::root`) may start at
-/// `inside`, the folder's path from the home (FS15, the owner's decision of
-/// 2026-11-30): never in `Library` or a hidden folder of the home. Those
-/// hold apps' and tools' own files (an editor's extensions, a language's
-/// packages), whose `dist`, `node_modules` and `__pycache__` the project
-/// rules would offer as build output that comes back; an installed
-/// extension's code does not. The agents' hidden worktree folders
-/// (`AGENT_ROOTS`), which the whole-home scan walks, stay open. Compared
-/// without case, as the home's volume usually is.
-pub fn folder_scan_allowed(inside: &Path) -> bool {
-    let Some(first) = inside.components().next() else {
-        return true;
-    };
-    let first = first.as_os_str().to_string_lossy();
-    if first.eq_ignore_ascii_case("Library") {
+/// `folder`, inside `home` (FS15, the owner's decision of 2026-11-30): never
+/// in `Library` or a hidden folder of the home, at any depth, and never in or
+/// at a macOS package such as an `.app`. Those hold apps' and tools' own files
+/// (an editor's extensions, a language's packages), whose `dist`,
+/// `node_modules` and `__pycache__` the project rules would offer as build
+/// output that comes back; an installed extension's code does not. The
+/// whole-home scan keeps its own roots. `Library` is compared without case,
+/// as the home's volume usually is.
+pub fn folder_scan_allowed(home: &std::path::Path, folder: &std::path::Path) -> bool {
+    let Ok(inside) = folder.strip_prefix(home) else {
         return false;
+    };
+    if let Some(first) = inside.components().next() {
+        let first = first.as_os_str().to_string_lossy();
+        if first.eq_ignore_ascii_case("Library") || first.starts_with('.') {
+            return false;
+        }
     }
-    if !first.starts_with('.') {
-        return true;
-    }
-    let inside = inside.to_string_lossy().to_lowercase();
-    AGENT_ROOTS
-        .iter()
-        .any(|agent| std::path::Path::new(&inside).starts_with(agent.to_lowercase()))
+    let mut at = home.to_path_buf();
+    !inside.components().any(|part| {
+        at.push(part);
+        crate::clean::large_files::package_dir::is_package(&at)
+    })
 }
 
 /// `execute` of a provider that removes nothing itself: every item is

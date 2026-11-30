@@ -598,18 +598,20 @@ fn a_folder_scan_builds_only_the_build_output_providers_walking_that_folder() {
 }
 
 #[test]
-fn a_folder_scan_stays_out_of_library_and_hidden_folders_but_not_agent_worktrees() {
+fn a_folder_scan_stays_out_of_library_hidden_folders_and_packages() {
     use std::path::Path;
+    let home = Path::new("/Users/alice");
     for open in [
         "",
         "clients/acme",
         "Documents/web",
         "LibraryProjects/app",
-        ".codex/worktrees/app",
-        ".superset/worktrees/x",
         "scratch/try",
     ] {
-        assert!(folder_scan_allowed(Path::new(open)), "{open} was refused");
+        assert!(
+            folder_scan_allowed(home, &home.join(open)),
+            "{open} was refused"
+        );
     }
     for refused in [
         "Library",
@@ -617,13 +619,22 @@ fn a_folder_scan_stays_out_of_library_and_hidden_folders_but_not_agent_worktrees
         "library/Application Support",
         ".vscode/extensions",
         ".cursor",
-        ".codex",
-        ".codex/sessions",
-        ".cache/uv",
+        ".codex/worktrees/app",
+        ".x/y/z",
     ] {
         assert!(
-            !folder_scan_allowed(Path::new(refused)),
+            !folder_scan_allowed(home, &home.join(refused)),
             "{refused} was taken"
         );
     }
+    assert!(!folder_scan_allowed(home, Path::new("/Applications")));
+
+    // A package, as macOS sees one: the folder itself or one above it.
+    let real = std::env::temp_dir().join(format!("tiny-folder-scan-{}", std::process::id()));
+    let inside_app = real.join("tools/Tool.app/Contents/Resources");
+    std::fs::create_dir_all(&inside_app).unwrap();
+    assert!(folder_scan_allowed(&real, &real.join("tools")));
+    assert!(!folder_scan_allowed(&real, &real.join("tools/Tool.app")));
+    assert!(!folder_scan_allowed(&real, &inside_app));
+    std::fs::remove_dir_all(&real).unwrap();
 }

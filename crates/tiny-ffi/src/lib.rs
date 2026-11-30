@@ -88,6 +88,11 @@ pub enum FfiError {
     /// A cleanup preview is unknown, expired, consumed or no longer matches disk.
     #[error("preview is no longer valid: {detail}")]
     PreviewInvalid { detail: String },
+    /// A Smart Clean folder scan was refused because the folder holds apps'
+    /// or tools' own files, not projects: `Library`, a hidden folder of the
+    /// home or a macOS package such as an `.app` (FS15). Nothing was scanned.
+    #[error("not a project folder: {detail}")]
+    NotProjectFolder { detail: String },
     /// `HOME` is unset, relative, `/` or differs from the account home, so
     /// cleanup neither scans nor moves anything.
     #[error("untrusted home folder: {detail}")]

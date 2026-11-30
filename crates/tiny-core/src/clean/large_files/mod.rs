@@ -20,7 +20,7 @@ mod mkv_guard;
 pub mod move_run;
 mod name_match;
 pub mod owned;
-mod package_dir;
+pub(crate) mod package_dir;
 mod row_words;
 pub mod undo;
 pub mod video_facts;

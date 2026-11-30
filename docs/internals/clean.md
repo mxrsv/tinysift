@@ -215,11 +215,13 @@ from that, and each part is a trap if it slips:
 
 `clean_discover_in(root, options, …)` is Smart Clean's folder scan ([`clean.rs`](../../crates/tiny-ffi/src/clean.rs)).
 `root` is checked first by the helper Large Files uses ([`folder_in_home`](../../crates/tiny-ffi/src/lib.rs)): absolute,
-an existing folder, inside the home once resolved, and for Clean not a link itself and not in `Library` or a hidden folder
-of the home other than the agents' worktree folders (`clean_folder_root`, `providers::folder_scan_allowed`): those hold apps'
-and tools' own files, an editor's extension or a language's packages, whose `dist`, `node_modules` and `__pycache__` the
-project rules would offer as build output that comes back, and an installed extension's code does not. Anything else is
-`InvalidInput` and nothing is scanned. Core then sets `CleanOptions::root`, and
+an existing folder, inside the home once resolved, and for Clean not a link itself; anything else is `InvalidInput`. Clean
+also refuses, as `NotProjectFolder`, a folder in `Library`, in a hidden folder of the home at any depth, or in or at a macOS
+package such as an `.app` (`clean_folder_root`, `providers::folder_scan_allowed`): those hold apps' and tools' own files, an
+editor's extension or a language's packages, whose `dist`, `node_modules` and `__pycache__` the project rules would offer as
+build output that comes back, and an installed extension's code does not. Either way nothing is scanned. The walk of a folder
+scan also steps over every package inside the folder (`ScanContext::skipping_packages`, `package_dir::is_package`); the
+whole-home scan walks as before. Core then sets `CleanOptions::root`, and
 [`all_providers_with`](../../crates/tiny-core/src/clean/providers/mod.rs) builds only the build-output providers
 (`FOLDER_CATEGORY_IDS`: `node-modules`, `python-caches`, `rust-targets`, `build-folders`), each walking from that folder
 instead of the home's project folders with every rule it applies there.

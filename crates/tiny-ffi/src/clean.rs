@@ -518,7 +518,10 @@ impl TinySession {
         let home = self.clean_home()?;
         let _gate = self.begin_scan(ScanSlot::Clean)?;
         let report = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
-        let ctx = ScanContext::new(Some(token.flag()), probe).refusing_protected_paths(home);
+        // A folder scan steps over apps and other packages (FS15).
+        let ctx = ScanContext::new(Some(token.flag()), probe)
+            .refusing_protected_paths(home)
+            .skipping_packages(options.root.is_some());
         // Nothing is stored until the scan completes: a cancelled scan leaves
         // every category as it was.
         // The found figure counts only what a Clean surely frees (FG1).
@@ -853,8 +856,8 @@ fn unselected_review(
 /// The folder a Smart Clean folder scan walks (FS2): Large Files' check
 /// (`folder_in_home`), never a link, since the walk and the removal both
 /// refuse to go through one (`project_walk`, `checked_execute::same_file`),
-/// and never `Library` or a hidden folder of the home that holds tools' own
-/// files (`folder_scan_allowed`, FS15).
+/// and never `Library`, a hidden folder of the home or a package, which hold
+/// tools' and apps' own files (`folder_scan_allowed`, FS15: `NotProjectFolder`).
 pub(crate) fn clean_folder_root(home: &Path, root: &Path) -> Result<PathBuf, FfiError> {
     if std::fs::symlink_metadata(root).is_ok_and(|meta| meta.file_type().is_symlink()) {
         return Err(FfiError::InvalidInput {
@@ -862,10 +865,10 @@ pub(crate) fn clean_folder_root(home: &Path, root: &Path) -> Result<PathBuf, Ffi
         });
     }
     let folder = folder_in_home(home, root, "Smart Clean looks only inside your home folder")?;
-    let inside = folder.strip_prefix(home).unwrap_or(Path::new(""));
-    if !folder_scan_allowed(inside) {
-        return Err(FfiError::InvalidInput {
-            detail: "Smart Clean looks in project folders, not in Library or hidden folders".into(),
+    if !folder_scan_allowed(home, &folder) {
+        return Err(FfiError::NotProjectFolder {
+            detail: "Smart Clean looks in project folders, not in Library, hidden folders or apps"
+                .into(),
         });
     }
     Ok(folder)

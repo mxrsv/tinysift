@@ -83,6 +83,9 @@ pub struct ScanContext<'a> {
     findings: RefCell<ScanFindings>,
     /// Each dev root walked once for every project provider of this scan.
     project_walks: RefCell<BTreeMap<PathBuf, Arc<ProjectWalk>>>,
+    /// A scan of one folder (FS15): the project walk never goes into a
+    /// macOS package, whose contents are an app's or a document's own.
+    skips_packages: bool,
     /// What git said about each project manifest this scan, per idle days.
     activities: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
     /// The same about each git work tree, by its root.
@@ -99,6 +102,7 @@ impl<'a> ScanContext<'a> {
             protected_home: None,
             findings: RefCell::new(ScanFindings::default()),
             project_walks: RefCell::default(),
+            skips_packages: false,
             activities: RefCell::default(),
             repositories: RefCell::default(),
         }
@@ -112,6 +116,20 @@ impl<'a> ScanContext<'a> {
             protected_home: Some(home),
             ..self
         }
+    }
+
+    /// A scan of one folder (`CleanOptions::root`, FS15): the project walk
+    /// steps over macOS packages (an `.app`, a Logic project), as Finder
+    /// shows them as one file. The whole-home scan never sets this.
+    pub fn skipping_packages(self, skips: bool) -> Self {
+        Self {
+            skips_packages: skips,
+            ..self
+        }
+    }
+
+    pub(crate) fn skips_packages(&self) -> bool {
+        self.skips_packages
     }
 
     pub fn protected_home(&self) -> Option<&Path> {
