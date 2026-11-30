@@ -98,7 +98,8 @@ missing from either folder keeps all, and nothing of them is offered while `Clau
 `agent-transcripts` ([`agent_transcripts.rs`](../../crates/tiny-core/src/clean/providers/agent_transcripts.rs)) is
 Review in Your files (I1): a session is `<uuid>.jsonl` plus the `<uuid>/` folder beside it, judged together by the
 newest file in either (`idle_for`, which fails closed on anything it cannot read), and offered after
-`TRANSCRIPT_IDLE_DAYS`; Codex is judged per day folder. A project is in use when a `~/.claude/sessions/<pid>.json`
+`TRANSCRIPT_IDLE_DAYS`; Codex is judged per day folder, which also stays while a Codex process holds a file in it
+(`OpenFiles::held_by`: a session resumed there) or would not list its open files (`CannotTell`, fail closed). A project is in use when a `~/.claude/sessions/<pid>.json`
 whose process is alive names its folder (`project_folder_name`: every UTF-16 unit of the `cwd` that is no ASCII
 letter or digit becomes `-`); a record that cannot be read refuses every project. Its `execute` refuses
 `HardDelete`, so the CLI's `--hard` never deletes one either. Claude Code deletes its own transcripts after
@@ -433,8 +434,10 @@ done, and names the holder on every candidate a removal would ask about
 instead of offering it and skipping it again after the next scan. The removal still asks for itself:
 the scan's answer is as old as the scan. A category that prunes with its tool in the delete mode is
 marked too, since its items are moved in the Trash mode. `running_from` asks the same pass a narrower question, whether
-a process runs a file at or inside a path, and is the only answer with a third state: a live process
-that will not name its file makes it `CannotTell`, which a caller that must not guess treats as held.
+a process runs a file at or inside a path, and has a third state: a live process
+that will not name its file makes it `CannotTell`, which a caller that must not guess treats as held. `held_by` asks
+whether a process of given names holds a file at or inside a path, and is `CannotTell` while one of them would not list
+its descriptors (`files_unread`) or a live process would not name itself.
 
 **Placeholders.** A simulator runtime has no path: its item is `<simulator-runtime:UUID>` with
 `Evidence::SimulatorRuntime`. Homebrew's cleanup (`<homebrew:cleanup>`) and Docker's kinds

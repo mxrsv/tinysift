@@ -435,7 +435,7 @@ pub fn all_providers_with(
         Box::new(dot_cache::CodexRuntimes),
         Box::new(codex_releases::CodexReleases),
         Box::new(agent_releases::AgentReleases::new()),
-        Box::new(agent_transcripts::AgentTranscripts),
+        Box::new(agent_transcripts::AgentTranscripts::new()),
         Box::new(agent_transcripts::AgentLogs),
         Box::new(node_modules::NodeModules::with_options(
             opts,

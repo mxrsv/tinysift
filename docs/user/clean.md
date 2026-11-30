@@ -149,7 +149,7 @@ along. Those overlapping selections are retained and explained in the final repo
   ([`device_updates.rs`](../../crates/tiny-core/src/clean/providers/device_updates.rs)).
 - `agent-transcripts` offers a Claude Code session (`~/.claude/projects/<project>/<session>.jsonl` and its
   `<session>/` folder) or a Codex day of sessions (`~/.codex/sessions/<year>/<month>/<day>`) only once nothing
-  in it changed for 14 days, never a project Claude Code runs in, and never `memory/`, settings, `CLAUDE.md`,
+  in it changed for 14 days, never a project Claude Code runs in or a day Codex has a session open in, and never `memory/`, settings, `CLAUDE.md`,
   skills, plugins or hooks. A transcript is the only copy of a conversation, so the desktop app always moves
   it to the Trash and `sift` refuses to hard delete one
   ([`agent_transcripts.rs`](../../crates/tiny-core/src/clean/providers/agent_transcripts.rs)). `agent-logs`
