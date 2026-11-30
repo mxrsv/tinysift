@@ -103,7 +103,10 @@ newest file in either (`idle_for`, which fails closed on anything it cannot read
 `TRANSCRIPT_IDLE_DAYS`; Codex is judged per day folder, which also stays while a Codex process holds a file in it
 (`OpenFiles::held_by`: a session resumed there) or would not list its open files (`CannotTell`, fail closed). A project is in use when a `~/.claude/sessions/<pid>.json`
 whose process is alive names its folder (`project_folder_name`: every UTF-16 unit of the `cwd` that is no ASCII
-letter or digit becomes `-`); a record that cannot be read refuses every project. Its `execute` refuses
+letter or digit becomes `-`); a record that cannot be read refuses every project. A session's items carry
+`Evidence::AgentProject` with the project folder's last component, traced back by `project_of`: a walk down from `/`
+through real folders whose encoded names match, absent when no folder or more than one matches (the folder is gone,
+or `a-b` and `a/b` both exist). Codex day folders carry none. Its `execute` refuses
 `HardDelete`, so the CLI's `--hard` never deletes one either. Claude Code deletes its own transcripts after
 `cleanupPeriodDays` (30 by default), so `TRANSCRIPT_IDLE_DAYS` is 14 (owner, 2026-11-29): at 30 almost only
 Codex's were found. `agent-logs` offers entries of

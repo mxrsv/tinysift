@@ -79,6 +79,7 @@ pub fn facts(evidence: &[Evidence], read_at: i64) -> Vec<(String, String)> {
                     ..
                 } => ("Profile".into(), format!("{browser} · {profile_name}")),
                 Evidence::ModelTags { names } => ("Tags".into(), names.join(", ")),
+                Evidence::AgentProject { name } => ("Project".into(), name.clone()),
                 Evidence::TrashEntry { .. } | Evidence::TrashRest { .. } => return None,
             };
             Some((label, value))

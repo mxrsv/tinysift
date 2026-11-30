@@ -15,7 +15,7 @@
 //! `agent-logs`: entries of `~/.claude/debug` and `~/.claude/shell-snapshots`
 //! not changed for `LOG_IDLE_DAYS`, which Claude Code writes again.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -159,6 +159,7 @@ impl CleanProvider for AgentLogs {
 /// Every transcript of `home` that may go, as items.
 fn transcripts(ctx: &ScanContext<'_>, home: &Path, open_files: &dyn OpenFiles) -> Vec<CleanItem> {
     let mut out = Vec::new();
+    let mut listings = Listings::default();
     let projects = home.join(CLAUDE_PROJECTS);
     if is_dir_safe(&projects) {
         match running_projects(home) {
@@ -172,15 +173,26 @@ fn transcripts(ctx: &ScanContext<'_>, home: &Path, open_files: &dyn OpenFiles) -
                         ctx.note_refused(&project, "Claude Code runs in this project".into());
                         continue;
                     }
-                    for (path, at) in idle_sessions(ctx, &project) {
-                        out.extend(item(
+                    let sessions = idle_sessions(ctx, &project);
+                    let project_name = (!sessions.is_empty())
+                        .then(|| project_of(name, &mut listings))
+                        .flatten();
+                    for (path, at) in sessions {
+                        let mut items = item(
                             ctx,
                             &path,
                             at,
                             TRANSCRIPTS_ID,
                             TRANSCRIPTS_LABEL,
                             RiskLevel::Review,
-                        ));
+                        );
+                        if let Some(name) = &project_name {
+                            for item in &mut items {
+                                item.evidence
+                                    .push(Evidence::AgentProject { name: name.clone() });
+                            }
+                        }
+                        out.extend(items);
                     }
                 }
             }
@@ -205,6 +217,87 @@ fn transcripts(ctx: &ScanContext<'_>, home: &Path, open_files: &dyn OpenFiles) -
         ));
     }
     out
+}
+
+/// Folder listings shared by every project of one scan, each name with its
+/// encoding.
+#[derive(Default)]
+struct Listings(HashMap<PathBuf, Option<Vec<(String, String)>>>);
+
+impl Listings {
+    /// The real folders in `dir`, by name and `project_folder_name`; `None`
+    /// when it cannot be read.
+    fn of(&mut self, dir: &Path) -> Option<&Vec<(String, String)>> {
+        self.0
+            .entry(dir.to_path_buf())
+            .or_insert_with(|| {
+                let entries = std::fs::read_dir(dir).ok()?;
+                Some(
+                    entries
+                        .flatten()
+                        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                        .filter_map(|e| {
+                            let name = e.file_name().to_str()?.to_string();
+                            let encoded = project_folder_name(&name);
+                            Some((name, encoded))
+                        })
+                        .collect(),
+                )
+            })
+            .as_ref()
+    }
+}
+
+/// Folders read at most per project folder name traced back.
+const TRACE_BUDGET: usize = 64;
+
+/// The last component of the folder a Claude Code project folder `encoded`
+/// was named after (`-Users-me-Code-tiny-cli` gives `tiny-cli`), found by
+/// walking down from `/` through real folders whose names encode to the
+/// next part of it. `None` when no folder, or more than one, matches: the
+/// encoding turns `/`, `.` and `-` alike into `-`, so only the disk can
+/// tell them apart.
+fn project_of(encoded: &str, listings: &mut Listings) -> Option<String> {
+    let rest = encoded.strip_prefix('-')?;
+    let mut found = Vec::new();
+    let mut budget = TRACE_BUDGET;
+    trace(Path::new("/"), rest, listings, &mut budget, &mut found);
+    match found.as_slice() {
+        [only] => only.file_name()?.to_str().map(str::to_string),
+        _ => None,
+    }
+}
+
+fn trace(
+    dir: &Path,
+    rest: &str,
+    listings: &mut Listings,
+    budget: &mut usize,
+    found: &mut Vec<PathBuf>,
+) {
+    if found.len() > 1 || *budget == 0 {
+        return;
+    }
+    *budget -= 1;
+    let Some(entries) = listings.of(dir).cloned() else {
+        return;
+    };
+    for (name, encoded) in entries {
+        if encoded.is_empty() {
+            continue;
+        }
+        if rest == encoded {
+            found.push(dir.join(&name));
+        } else if let Some(deeper) = rest
+            .strip_prefix(encoded.as_str())
+            .and_then(|r| r.strip_prefix('-'))
+        {
+            trace(&dir.join(&name), deeper, listings, budget, found);
+        }
+        if found.len() > 1 {
+            return;
+        }
+    }
 }
 
 /// `Err` while a Codex process holds a file in `day` (a session it resumed
@@ -765,6 +858,47 @@ mod tests {
             transcripts(&ScanContext::unchecked(), h, &held_real).len(),
             1
         );
+    }
+
+    /// A session carries its project's folder name, traced back on disk
+    /// through the encoding, which cannot tell `/`, `.` and `-` apart.
+    #[test]
+    fn a_session_names_its_project_when_its_folder_can_be_traced() {
+        let home = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(home.path()).unwrap();
+        let code = real.join("Code/tiny-cli/.claude/worktrees/look-v2");
+        fs::create_dir_all(&code).unwrap();
+        let mut listings = Listings::default();
+        let encoded = project_folder_name(&code.display().to_string());
+        assert_eq!(project_of(&encoded, &mut listings), Some("look-v2".into()));
+        let tiny = project_folder_name(&real.join("Code/tiny-cli").display().to_string());
+        assert_eq!(project_of(&tiny, &mut listings), Some("tiny-cli".into()));
+        // Gone from disk, or two folders that encode alike: not told.
+        let gone = project_folder_name(&real.join("Code/removed").display().to_string());
+        assert_eq!(project_of(&gone, &mut Listings::default()), None);
+        fs::create_dir_all(real.join("Code/a-b")).unwrap();
+        fs::create_dir_all(real.join("Code/a/b")).unwrap();
+        let twins = project_folder_name(&real.join("Code/a-b").display().to_string());
+        assert_eq!(project_of(&twins, &mut Listings::default()), None);
+        // The items carry it; Codex days do not.
+        let h = &real;
+        let project = format!(".claude/projects/{tiny}");
+        file(h, &format!("{project}/{S1}.jsonl"), 20);
+        let codex = file(h, ".codex/sessions/2026/03/31/rollout-a.jsonl", 60);
+        age_dirs(h, &codex, 60);
+        let items = transcripts(&ScanContext::unchecked(), h, &NOBODY);
+        let session = items
+            .iter()
+            .find(|i| i.path.ends_with(format!("{S1}.jsonl")))
+            .unwrap();
+        assert!(session.evidence.contains(&Evidence::AgentProject {
+            name: "tiny-cli".into()
+        }));
+        let day = items.iter().find(|i| i.path.ends_with("31")).unwrap();
+        assert!(!day
+            .evidence
+            .iter()
+            .any(|e| matches!(e, Evidence::AgentProject { .. })));
     }
 
     #[test]

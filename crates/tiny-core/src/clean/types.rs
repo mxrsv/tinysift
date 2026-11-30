@@ -91,6 +91,10 @@ pub enum Evidence {
     /// the tags whose manifests name exactly the same layers, so one row
     /// stands for all of them.
     ModelTags { names: Vec<String> },
+    /// The project folder a coding agent's session ran in, by its last
+    /// component (`tiny-cli`), decoded from the agent's folder for it. Absent
+    /// when that folder's name cannot be traced back to a folder on disk.
+    AgentProject { name: String },
 }
 
 /// How a category's items come back after they are moved to the Trash.
