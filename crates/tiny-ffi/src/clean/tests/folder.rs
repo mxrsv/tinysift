@@ -171,6 +171,38 @@ fn a_folder_is_checked_before_anything_is_scanned() {
 }
 
 #[test]
+fn tool_folders_are_never_a_folder_scan_but_agent_worktrees_are() {
+    let (session, home) = session_with_home("folder-tools");
+    // An editor's extension and a language's packages: their build output
+    // never comes back once removed (FS15).
+    let extension = home.join(".vscode/extensions/gitlens");
+    project(&extension, "dist", "package.json", "node_modules", 40);
+    let packages = home.join("Library/Python/3.13/lib/python/site-packages/click/__pycache__");
+    std::fs::create_dir_all(&packages).unwrap();
+    std::fs::write(packages.join("core.pyc"), vec![0u8; 40]).unwrap();
+    for root in [
+        home.join(".vscode"),
+        extension.clone(),
+        home.join("Library"),
+        home.join("Library/Python"),
+        home.join("library/Python"),
+    ] {
+        std::fs::create_dir_all(&root).unwrap();
+        let result = scan_folder(&session, &root, Arc::new(NoTools));
+        assert!(
+            matches!(result, Err(FfiError::InvalidInput { .. })),
+            "{root:?} was taken: {result:?}"
+        );
+    }
+    assert!(session.clean_state().folder.discovery.is_none());
+    // An agent's worktree folder, which the whole-home scan walks too.
+    let worktree = home.join(".codex/worktrees/app");
+    project(&worktree, "web", "package.json", "node_modules", 40);
+    assert!(scan_folder(&session, &worktree, Arc::new(NoTools)).is_ok());
+    remove(&home);
+}
+
+#[test]
 fn a_folder_scan_keeps_the_home_results_and_their_preview() {
     let (session, home) = session_with_home("folder-keeps-home");
     let logs = home.join("Library/Logs");

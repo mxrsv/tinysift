@@ -27,7 +27,7 @@ use tiny_core::clean::protection::PolicySnapshot;
 use tiny_core::clean::protection_store::ProtectionStore;
 use tiny_core::clean::providers::{
     all_providers_with, category_family, category_section, comes_back, desktop_report_only,
-    known_category_ids, CleanProvider, DesktopTool, ReportOnly,
+    folder_scan_allowed, known_category_ids, CleanProvider, DesktopTool, ReportOnly,
 };
 use tiny_core::clean::scan_context::{ScanContext, Unreadable};
 use tiny_core::clean::trash_plan::{
@@ -849,19 +849,28 @@ fn unselected_review(
     ids
 }
 
-/// Resolves selected IDs against the stored discovery only.
 /// The folder a Smart Clean folder scan walks (FS2): Large Files' check
-/// (`folder_in_home`), and never a link, since the walk and the removal both
-/// refuse to go through one (`project_walk`, `checked_execute::same_file`).
+/// (`folder_in_home`), never a link, since the walk and the removal both
+/// refuse to go through one (`project_walk`, `checked_execute::same_file`),
+/// and never `Library` or a hidden folder of the home that holds tools' own
+/// files (`folder_scan_allowed`, FS15).
 pub(crate) fn clean_folder_root(home: &Path, root: &Path) -> Result<PathBuf, FfiError> {
     if std::fs::symlink_metadata(root).is_ok_and(|meta| meta.file_type().is_symlink()) {
         return Err(FfiError::InvalidInput {
             detail: "that is a link; choose the folder it points to".into(),
         });
     }
-    folder_in_home(home, root, "Smart Clean looks only inside your home folder")
+    let folder = folder_in_home(home, root, "Smart Clean looks only inside your home folder")?;
+    let inside = folder.strip_prefix(home).unwrap_or(Path::new(""));
+    if !folder_scan_allowed(inside) {
+        return Err(FfiError::InvalidInput {
+            detail: "Smart Clean looks in project folders, not in Library or hidden folders".into(),
+        });
+    }
+    Ok(folder)
 }
 
+/// Resolves selected IDs against the stored discovery only.
 fn plan_selection(
     discovery: &StoredDiscovery,
     candidate_ids: Vec<String>,

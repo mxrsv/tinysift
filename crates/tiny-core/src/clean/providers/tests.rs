@@ -568,3 +568,34 @@ fn a_folder_scan_builds_only_the_build_output_providers_walking_that_folder() {
     );
     assert_eq!(search_roots(&whole), dev_search_roots());
 }
+
+#[test]
+fn a_folder_scan_stays_out_of_library_and_hidden_folders_but_not_agent_worktrees() {
+    use std::path::Path;
+    for open in [
+        "",
+        "clients/acme",
+        "Documents/web",
+        "LibraryProjects/app",
+        ".codex/worktrees/app",
+        ".superset/worktrees/x",
+        "scratch/try",
+    ] {
+        assert!(folder_scan_allowed(Path::new(open)), "{open} was refused");
+    }
+    for refused in [
+        "Library",
+        "Library/Python/3.13",
+        "library/Application Support",
+        ".vscode/extensions",
+        ".cursor",
+        ".codex",
+        ".codex/sessions",
+        ".cache/uv",
+    ] {
+        assert!(
+            !folder_scan_allowed(Path::new(refused)),
+            "{refused} was taken"
+        );
+    }
+}

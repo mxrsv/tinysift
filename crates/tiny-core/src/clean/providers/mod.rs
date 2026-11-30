@@ -572,6 +572,32 @@ const AGENT_ROOTS: &[&str] = &[
     ".superset/worktrees",
 ];
 
+/// Whether a scan of one folder (`CleanOptions::root`) may start at
+/// `inside`, the folder's path from the home (FS15, the owner's decision of
+/// 2026-11-30): never in `Library` or a hidden folder of the home. Those
+/// hold apps' and tools' own files (an editor's extensions, a language's
+/// packages), whose `dist`, `node_modules` and `__pycache__` the project
+/// rules would offer as build output that comes back; an installed
+/// extension's code does not. The agents' hidden worktree folders
+/// (`AGENT_ROOTS`), which the whole-home scan walks, stay open. Compared
+/// without case, as the home's volume usually is.
+pub fn folder_scan_allowed(inside: &Path) -> bool {
+    let Some(first) = inside.components().next() else {
+        return true;
+    };
+    let first = first.as_os_str().to_string_lossy();
+    if first.eq_ignore_ascii_case("Library") {
+        return false;
+    }
+    if !first.starts_with('.') {
+        return true;
+    }
+    let inside = inside.to_string_lossy().to_lowercase();
+    AGENT_ROOTS
+        .iter()
+        .any(|agent| std::path::Path::new(&inside).starts_with(agent.to_lowercase()))
+}
+
 /// `execute` of a provider that removes nothing itself: every item is
 /// refused with `reason`, and emptying the Trash is an error.
 pub(crate) fn refuse_every_item(
