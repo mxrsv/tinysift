@@ -90,7 +90,9 @@ Code, Cursor Agent, Copilot CLI), the release its launcher link in `~/.local/bin
 before it by version number, every newer one (an updater downloads the next release before it moves
 the link) and any release `running_from` does not answer `Nobody` for, at scan and again in
 `check_item`. A launcher that is missing, not a link, broken or resolving outside the versions folder
-offers nothing. Claude Code's `<version>.backup.<stamp>` files go once `BACKUP_IDLE_DAYS` old.
+offers nothing. A superseded release is Safe, guarded by those keep rules. Claude Code's
+`<version>.backup.<stamp>` files go once `BACKUP_IDLE_DAYS` old, as Review and to the Trash in every mode
+(`item_trash_only`, which `removal_for` asks per item; the CLI refuses `--hard` for them).
 Claude Desktop's own `claude-code/<version>` and `claude-code-vm/<version>` follow the same keep rule
 with `claude-code-vm/.sdk-version` naming the current one (as Mole reads it): a marker naming a version
 missing from either folder keeps all, and nothing of them is offered while `Claude` runs (`item_apps`).
@@ -234,7 +236,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always; `huggingface`, `lmstudio-models` and `macos-installers` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `MoveToTrash` | Trash mode; Your files always; `huggingface`, `lmstudio-models` and `macos-installers` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |

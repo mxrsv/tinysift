@@ -193,6 +193,13 @@ pub fn trash_in_every_mode(category_id: &str) -> bool {
     )
 }
 
+/// Single items that go to the Trash in every mode although their category
+/// is deleted in Permanent mode: an installer's backup of a replaced agent
+/// release (owner, 2026-11-30).
+pub fn item_trash_only(item: &CleanItem) -> bool {
+    agent_releases::is_backup_item(item)
+}
+
 /// The desktop section a category sits in, by what the user can expect
 /// after cleanup. Report-only categories are grouped by their desktop
 /// decision instead.
