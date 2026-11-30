@@ -112,7 +112,8 @@ along. Those overlapping selections are retained and explained in the final repo
   Gradle's caches: Maven's `~/.m2/repository` also holds what `mvn install` put there, so it is not offered.
 - `user-caches` deletes a folder for good in Permanent mode only when it knows the owner: an app Spotlight
   finds, or a tool that fills the folder with downloads and builds only (Homebrew, Yarn, SwiftPM, pip, Deno,
-  …). Any other folder goes to the Trash in every mode. It never offers `ms-playwright-mcp`, where Playwright
+  …). Any other folder goes to the Trash in every mode. Go's `go-build` and Yarn's cache are left to `go-cache`
+  and `yarn` when those tools are installed, so one folder is never listed twice. It never offers `ms-playwright-mcp`, where Playwright
   MCP keeps browser profiles with their cookies and logins.
 - `npm` offers only npm's package cache (`_cacache`), never `_npx`, where the packages `npx` runs live.
 - `electron-app-caches` offers only Chromium's cache folders directly inside an app's
@@ -143,12 +144,13 @@ along. Those overlapping selections are retained and explained in the final repo
   `simctl` runs. Archives are only ever moved to the Trash.
 - `device-updates` offers the `.ipsw` files in `~/Library/iTunes/<device> Software Updates` not changed for a
   day; `macos-installers` offers an `Install macOS <name>.app` in `/Applications` that holds `startosinstall` and
-  that you own. One owned by another user (root, after `softwareupdate --fetch-full-installer`) needs an
+  that you own, and only ever moves it to the Trash (the desktop app in either delete mode; `sift` refuses
+  `--hard`). One owned by another user (root, after `softwareupdate --fetch-full-installer`) needs an
   administrator, so it is only reported
   ([`device_updates.rs`](../../crates/tiny-core/src/clean/providers/device_updates.rs)).
 - `agent-transcripts` offers a Claude Code session (`~/.claude/projects/<project>/<session>.jsonl` and its
   `<session>/` folder) or a Codex day of sessions (`~/.codex/sessions/<year>/<month>/<day>`) only once nothing
-  in it changed for 14 days, never a project Claude Code runs in, and never `memory/`, settings, `CLAUDE.md`,
+  in it changed for 14 days, never a project Claude Code runs in or a day Codex has a session open in, and never `memory/`, settings, `CLAUDE.md`,
   skills, plugins or hooks. A transcript is the only copy of a conversation, so the desktop app always moves
   it to the Trash and `sift` refuses to hard delete one
   ([`agent_transcripts.rs`](../../crates/tiny-core/src/clean/providers/agent_transcripts.rs)). `agent-logs`

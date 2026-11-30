@@ -41,6 +41,12 @@ pub trait OpenFiles {
     /// `holder_inside` this says when it cannot tell, so a caller that must
     /// keep what it cannot judge can.
     fn running_from(&self, path: &Path) -> Running;
+
+    /// Whether a process named one of `names` holds a file (or runs, or
+    /// works) at or inside `path`. `CannotTell` when such a process would
+    /// not list its open files, or a live process would not name itself, so
+    /// a caller that must keep what it cannot judge can.
+    fn held_by(&self, path: &Path, names: &[&str]) -> Running;
 }
 
 /// Whether a running process executes a file at or inside a path.
@@ -67,6 +73,10 @@ impl OpenFiles for NoOpenFiles {
     fn running_from(&self, _path: &Path) -> Running {
         Running::Nobody
     }
+
+    fn held_by(&self, _path: &Path, _names: &[&str]) -> Running {
+        Running::Nobody
+    }
 }
 
 /// One pass's result: each held path with the process holding it.
@@ -78,6 +88,8 @@ pub struct HeldPaths {
     /// Why `executables` may be short; `None` when every live process named
     /// its own.
     executables_unread: Option<String>,
+    /// Processes, by name, that would not list their open files.
+    files_unread: Vec<String>,
 }
 
 impl HeldPaths {
@@ -106,6 +118,38 @@ impl HeldPaths {
         Self {
             executables_unread: Some(why.into()),
             ..self
+        }
+    }
+
+    /// With processes, by name, whose open files could not be listed.
+    pub fn with_files_unread(self, names: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            files_unread: names.into_iter().collect(),
+            ..self
+        }
+    }
+
+    /// A holder named one of `names` at or inside `path` is certain; none
+    /// is only "nobody" when every such process listed its files and every
+    /// live process named itself.
+    pub fn held_by(&self, path: &Path, names: &[&str]) -> Running {
+        if let Some((_, holder)) = self
+            .held
+            .iter()
+            .find(|(held, holder)| held.starts_with(path) && names.contains(&holder.as_str()))
+        {
+            return Running::By(holder.clone());
+        }
+        if let Some(name) = self
+            .files_unread
+            .iter()
+            .find(|n| names.contains(&n.as_str()))
+        {
+            return Running::CannotTell(format!("{name} would not list its open files"));
+        }
+        match &self.executables_unread {
+            Some(why) => Running::CannotTell(why.clone()),
+            None => Running::Nobody,
         }
     }
 
@@ -159,6 +203,10 @@ impl OpenFiles for HeldPaths {
     fn running_from(&self, path: &Path) -> Running {
         HeldPaths::running_from(self, path)
     }
+
+    fn held_by(&self, path: &Path, names: &[&str]) -> Running {
+        HeldPaths::held_by(self, path, names)
+    }
 }
 
 /// The real check: reads the process list when asked, and again once the
@@ -200,6 +248,10 @@ impl OpenFiles for ProcessOpenFiles {
     fn running_from(&self, path: &Path) -> Running {
         self.ask(|held| held.running_from(path))
     }
+
+    fn held_by(&self, path: &Path, names: &[&str]) -> Running {
+        self.ask(|held| held.held_by(path, names))
+    }
 }
 
 fn is_indexer(name: &str) -> bool {
@@ -234,22 +286,34 @@ pub fn read_held_paths() -> HeldPaths {
             Some((path.to_path_buf(), process_name(*pid, executable)))
         })
         .collect();
-    let held = processes.iter().flat_map(|(pid, executable)| {
-        let name = process_name(*pid, executable);
-        if is_indexer(&name) {
-            return Vec::new();
-        }
-        libproc::working_directory(*pid)
-            .into_iter()
-            .chain(libproc::open_files(*pid))
-            .map(|path| (path, name.clone()))
-            .collect()
-    });
+    let mut files_unread = Vec::new();
+    let held: Vec<(PathBuf, String)> = processes
+        .iter()
+        .flat_map(|(pid, executable)| {
+            let name = process_name(*pid, executable);
+            if is_indexer(&name) {
+                return Vec::new();
+            }
+            let files = libproc::open_files(*pid).unwrap_or_else(|| {
+                if !matches!(executable, Executable::Gone) {
+                    files_unread.push(name.clone());
+                }
+                Vec::new()
+            });
+            libproc::working_directory(*pid)
+                .into_iter()
+                .chain(files)
+                .map(|path| (path, name.clone()))
+                .collect()
+        })
+        .collect();
     HeldPaths {
         executables_unread: list_unread.or_else(|| {
             (unnamed > 0).then(|| format!("{unnamed} running processes did not name their file"))
         }),
-        ..HeldPaths::new(held).with_executables(executables)
+        ..HeldPaths::new(held)
+            .with_executables(executables)
+            .with_files_unread(files_unread)
     }
 }
 
@@ -348,31 +412,25 @@ mod libproc {
         crate::processes::working_dir::working_directory_bytes(pid).and_then(path_from)
     }
 
-    /// The files `pid` has open as descriptors. Empty when macOS will not
-    /// list them (another user's process) or the process is gone.
-    pub(super) fn open_files(pid: u32) -> Vec<PathBuf> {
+    /// The files `pid` has open as descriptors. `None` when macOS will not
+    /// list them (another user's process) or the process is gone; a live
+    /// process always has some.
+    pub(super) fn open_files(pid: u32) -> Option<Vec<PathBuf>> {
         let Ok(pid) = libc::c_int::try_from(pid) else {
-            return Vec::new();
+            return None;
         };
         let entry = std::mem::size_of::<libc::proc_fdinfo>();
         // SAFETY: a null buffer asks only for the size of the list.
         let needed =
             unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0) };
-        let Ok(needed) = usize::try_from(needed) else {
-            return Vec::new();
-        };
-        if needed == 0 {
-            return Vec::new();
-        }
+        let needed = usize::try_from(needed).ok().filter(|&n| n > 0)?;
         let mut descriptors: Vec<libc::proc_fdinfo> = (0..needed / entry + EXTRA_DESCRIPTORS)
             .map(|_| libc::proc_fdinfo {
                 proc_fd: 0,
                 proc_fdtype: 0,
             })
             .collect();
-        let Ok(bytes) = libc::c_int::try_from(descriptors.len() * entry) else {
-            return Vec::new();
-        };
+        let bytes = libc::c_int::try_from(descriptors.len() * entry).ok()?;
         // SAFETY: `descriptors` holds `bytes` bytes of `proc_fdinfo`, which
         // the call fills.
         let filled = unsafe {
@@ -384,13 +442,15 @@ mod libproc {
                 bytes,
             )
         };
-        let filled = usize::try_from(filled).unwrap_or(0) / entry;
-        descriptors
-            .iter()
-            .take(filled)
-            .filter(|descriptor| descriptor.proc_fdtype == libc::PROX_FDTYPE_VNODE as u32)
-            .filter_map(|descriptor| vnode_path(pid, descriptor.proc_fd))
-            .collect()
+        let filled = usize::try_from(filled).ok().filter(|&n| n > 0)? / entry;
+        Some(
+            descriptors
+                .iter()
+                .take(filled)
+                .filter(|descriptor| descriptor.proc_fdtype == libc::PROX_FDTYPE_VNODE as u32)
+                .filter_map(|descriptor| vnode_path(pid, descriptor.proc_fd))
+                .collect(),
+        )
     }
 
     fn vnode_path(pid: libc::c_int, descriptor: i32) -> Option<PathBuf> {

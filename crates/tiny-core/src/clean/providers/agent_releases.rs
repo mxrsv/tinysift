@@ -227,8 +227,20 @@ impl CleanProvider for AgentReleases {
         };
         Ok(self.discover_in(ctx, &home))
     }
+    /// A backup only ever goes to the Trash, from the CLI too.
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
+        let (backups, releases): (Vec<CleanItem>, Vec<CleanItem>) = items
+            .iter()
+            .cloned()
+            .partition(|item| action == ExecAction::HardDelete && is_backup_item(item));
+        let mut report = execute_per_item(&releases, action, ID)?;
+        report.merge(super::refuse_every_item(
+            &backups,
+            action,
+            ID,
+            BACKUP_TRASH_ONLY,
+        )?);
+        Ok(report)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
@@ -264,7 +276,14 @@ impl AgentReleases {
                     ctx.note_refused(found.path(), reason);
                     continue;
                 }
-                let mut listed = root_as_item(ctx, found.path(), ID, LABEL, RiskLevel::Review);
+                // A superseded release downloads again and the keep rules
+                // guard it: Safe. A backup is the installer's copy of a
+                // replaced release: Review, and only to the Trash.
+                let risk = match found {
+                    Superseded::Release(_) => RiskLevel::Safe,
+                    Superseded::Backup(..) => RiskLevel::Review,
+                };
+                let mut listed = root_as_item(ctx, found.path(), ID, LABEL, risk);
                 if let Superseded::Backup(_, at) = found {
                     for item in &mut listed {
                         item.evidence.push(Evidence::Modified { at });
@@ -382,6 +401,15 @@ fn is_backup(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_digit()) && name.contains(BACKUP_MARK)
 }
 
+/// An item of this category that is an installer's backup: it goes to the
+/// Trash in every delete mode (`item_trash_only`).
+pub(crate) fn is_backup_item(item: &CleanItem) -> bool {
+    item.category_id == ID && file_name(&item.path).is_some_and(is_backup)
+}
+
+/// Why the CLI never deletes a backup for good.
+const BACKUP_TRASH_ONLY: &str = "a release backup only goes to the Trash: choose Move to Trash";
+
 /// The modification time of a regular file not changed for
 /// `BACKUP_IDLE_DAYS`; `None` for anything else or when it cannot be read.
 fn idle_since(path: &Path) -> Option<i64> {
@@ -466,7 +494,7 @@ mod tests {
         assert_eq!(names(&items), ["2.1.329", "2.1.330"]);
         assert!(items
             .iter()
-            .all(|i| i.risk == RiskLevel::Review && i.size > 0));
+            .all(|i| i.risk == RiskLevel::Safe && i.size > 0));
         assert!(items.iter().all(|i| i.category_id == ID));
         let p = nobody();
         assert_eq!(p.check_in(home.path(), &dir.join("2.1.329")), Ok(()));
@@ -705,6 +733,42 @@ mod tests {
         symlink(dir.join("2.1.329"), dir.join("2.1.100")).unwrap();
         let items = nobody().discover_in(&ScanContext::new(None, &IDLE), home.path());
         assert_eq!(names(&items), ["2.1.329"]);
+    }
+
+    /// Owner, 2026-11-30: a superseded release is Safe (ticked ahead, deleted
+    /// in Permanent mode); a backup is Review and goes to the Trash in every
+    /// mode, the CLI's `--hard` included.
+    #[test]
+    fn releases_are_safe_and_backups_only_go_to_the_trash() {
+        use crate::clean::trash_plan::{removal_for, DeleteMode, Removal};
+        let home = tempfile::tempdir().unwrap();
+        let dir = claude(home.path(), RELEASES, "2.1.332");
+        let backup = dir.join("2.0.75.backup.1766426061077");
+        fs::write(&backup, vec![1u8; 4096]).unwrap();
+        backdate(&backup, 40);
+        let items = nobody().discover_in(&ScanContext::new(None, &IDLE), home.path());
+        let of = |name: &str| items.iter().find(|i| i.path.ends_with(name)).unwrap();
+        let release = of("2.1.329");
+        let kept = of("2.0.75.backup.1766426061077");
+        assert_eq!(release.risk, RiskLevel::Safe);
+        assert_eq!(kept.risk, RiskLevel::Review);
+        assert_eq!(
+            removal_for(release, &[], DeleteMode::Permanent, None),
+            Removal::Delete
+        );
+        for mode in [DeleteMode::Trash, DeleteMode::Permanent] {
+            assert_eq!(
+                removal_for(kept, &[], mode, None),
+                Removal::MoveToTrash,
+                "{mode:?}"
+            );
+        }
+        let report = nobody()
+            .execute(std::slice::from_ref(kept), ExecAction::HardDelete)
+            .unwrap();
+        assert!(report.removed_paths.is_empty());
+        assert_eq!(report.failed[0].1, BACKUP_TRASH_ONLY);
+        assert!(backup.exists());
     }
 
     #[test]

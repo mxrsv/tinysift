@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use super::browser_caches::{browser_of, claimed_folders};
+use super::dev_caches::tool_path;
 use super::never_cache::holds_user_data;
 use super::purged_caches::{real_pip, PIP_FOLDER};
 use super::{execute_per_item, run_tool, CleanProvider};
@@ -123,6 +124,9 @@ const TOOL_STATE: &[(&str, &[&str])] = &[
     ("pypoetry", &["virtualenvs"]),
     ("deno", &["location_data", "origin_data"]),
 ];
+/// The commands that print where `go-cache` and `yarn` keep their caches.
+const TOOL_CACHE_QUERIES: &[(&str, &[&str])] =
+    &[("go", &["env", "GOCACHE"]), ("yarn", &["cache", "dir"])];
 /// Ids per Spotlight query, so hundreds of cache folders stay safe.
 const QUERY_CHUNK: usize = 50;
 
@@ -320,8 +324,24 @@ impl UserCaches {
         ctx: &ScanContext<'_>,
         home: &Path,
     ) -> Result<Vec<CleanItem>> {
-        let claimed = claimed_folders(ctx, home);
+        let mut claimed = claimed_folders(ctx, home);
+        claimed.extend(self.tool_claimed());
         self.list_caches_except(ctx, Some(home), &home.join(CACHES), &claimed)
+    }
+
+    /// What a tool's own category lists, as its tool prints it: Go's build
+    /// cache (`go-cache`) and Yarn's (`yarn`), both in `~/Library/Caches` by
+    /// default. Left out here, so one path is offered by one category (D4);
+    /// the rest of a folder holding one is still offered (`unclaimed`). A
+    /// tool that is missing or fails claims nothing, and its folder stays an
+    /// ordinary cache here, as pip's does without a real pip3.
+    fn tool_claimed(&self) -> Vec<PathBuf> {
+        TOOL_CACHE_QUERIES
+            .iter()
+            .filter(|(bin, _)| self.runner.which(bin))
+            .filter_map(|(bin, args)| tool_path(self.runner.as_ref(), bin, args).ok().flatten())
+            .filter(|path| path.is_absolute())
+            .collect()
     }
 
     fn list_caches_except(
@@ -967,6 +987,81 @@ mod tests {
             .unwrap();
         assert_eq!(names(&items), vec!["Homebrew"], "Xcode resolves packages");
         cleanup(&root);
+    }
+
+    /// D4: a path `go-cache` or `yarn` lists is not offered here too, and
+    /// the rest of Yarn's folder still is. Fails when a `user-caches` item is,
+    /// holds or lies in another category's item.
+    #[test]
+    fn no_item_overlaps_a_tool_categorys_path() {
+        use crate::clean::providers::dev_caches::YarnCache;
+        use crate::clean::providers::go_cache::GoCache;
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let caches = h.join(CACHES);
+        for dir in [
+            "go-build/00",
+            "Yarn/v6/npm-x",
+            "Yarn/other",
+            "Homebrew/downloads",
+        ] {
+            std::fs::create_dir_all(caches.join(dir)).unwrap();
+            std::fs::write(caches.join(dir).join("blob"), [1u8; 64]).unwrap();
+        }
+        std::fs::create_dir_all(h.join("go/pkg/mod")).unwrap();
+        let printed = |rel: &str| format!("{}\n", h.join(rel).display());
+        let runner = Arc::new(
+            MockRunner::new()
+                .with_which("go")
+                .with_which("yarn")
+                .with_exit(
+                    "go",
+                    &["env", "GOCACHE"],
+                    0,
+                    &printed("Library/Caches/go-build"),
+                )
+                .with_exit("go", &["env", "GOMODCACHE"], 0, &printed("go/pkg/mod"))
+                .with_exit(
+                    "yarn",
+                    &["cache", "dir"],
+                    0,
+                    &printed("Library/Caches/Yarn/v6"),
+                ),
+        );
+        let m = MockChecker::none();
+        let ctx = ScanContext::new(None, &m);
+        let ours = UserCaches::with_runner(runner.clone())
+            .list_home_caches(&ctx, h)
+            .unwrap();
+        let mut theirs = GoCache::with_runner(runner.clone()).discover(&ctx).unwrap();
+        theirs.extend(
+            YarnCache::with_runner(runner.clone())
+                .discover(&ctx)
+                .unwrap(),
+        );
+        assert_eq!(theirs.len(), 3, "{theirs:?}");
+        for mine in &ours {
+            for other in &theirs {
+                assert!(
+                    !mine.path.starts_with(&other.path) && !other.path.starts_with(&mine.path),
+                    "{} overlaps {}'s {}",
+                    mine.path.display(),
+                    other.category_id,
+                    other.path.display()
+                );
+            }
+        }
+        let mut offered: Vec<_> = ours
+            .iter()
+            .map(|i| i.path.strip_prefix(&caches).unwrap().display().to_string())
+            .collect();
+        offered.sort();
+        assert_eq!(offered, ["Homebrew", "Yarn/other"]);
+        // Without the tools, nobody else lists them: they stay ordinary caches.
+        let alone = UserCaches::with_runner(Arc::new(MockRunner::new()))
+            .list_home_caches(&ctx, h)
+            .unwrap();
+        assert_eq!(names(&alone).len(), 3, "{:?}", names(&alone));
     }
 
     #[test]

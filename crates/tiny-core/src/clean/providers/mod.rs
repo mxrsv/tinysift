@@ -182,13 +182,22 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
 
 /// Categories that go to the Trash in Permanent mode too, although a
 /// download brings most of their items back: a model imported or built on
-/// this Mac does not download again (AM5). Single items go there too when no
-/// app claims them (`Evidence::OwningAppUnknown`, in `removal_for`).
+/// this Mac does not download again (AM5), and a macOS installer takes hours
+/// to download again, so a mistaken Clean must stay one Put Back away. Single
+/// items go there too when no app claims them (`Evidence::OwningAppUnknown`,
+/// in `removal_for`).
 pub fn trash_in_every_mode(category_id: &str) -> bool {
     matches!(
         category_id,
-        ai_models::HUGGING_FACE_ID | ai_models::LM_STUDIO_ID
+        ai_models::HUGGING_FACE_ID | ai_models::LM_STUDIO_ID | device_updates::INSTALLERS_ID
     )
+}
+
+/// Single items that go to the Trash in every mode although their category
+/// is deleted in Permanent mode: an installer's backup of a replaced agent
+/// release (owner, 2026-11-30).
+pub fn item_trash_only(item: &CleanItem) -> bool {
+    agent_releases::is_backup_item(item)
 }
 
 /// The desktop section a category sits in, by what the user can expect
@@ -433,7 +442,7 @@ pub fn all_providers_with(
         Box::new(dot_cache::CodexRuntimes),
         Box::new(codex_releases::CodexReleases),
         Box::new(agent_releases::AgentReleases::new()),
-        Box::new(agent_transcripts::AgentTranscripts),
+        Box::new(agent_transcripts::AgentTranscripts::new()),
         Box::new(agent_transcripts::AgentLogs),
         Box::new(node_modules::NodeModules::with_options(
             opts,

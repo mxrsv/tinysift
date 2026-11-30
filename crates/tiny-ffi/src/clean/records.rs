@@ -225,6 +225,11 @@ pub enum FfiEvidence {
     ModelTags {
         names: Vec<String>,
     },
+    /// The project folder an agent transcript's session ran in, by its last
+    /// component; absent when it cannot be told.
+    AgentProject {
+        name: String,
+    },
 }
 
 /// How a category's items come back after a move to Trash.
@@ -552,6 +557,7 @@ impl From<Evidence> for FfiEvidence {
                 profile_name,
             },
             Evidence::ModelTags { names } => Self::ModelTags { names },
+            Evidence::AgentProject { name } => Self::AgentProject { name },
         }
     }
 }
