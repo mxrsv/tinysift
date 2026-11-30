@@ -382,7 +382,9 @@ for offline reading; the app leaves it out of its ticked-ahead set. A Chromium b
 `discover` cannot read (a `DiscoveryIssue`, or no `profiles.ini`) gets no folders. `user-caches` offers
 `~/Library/Caches` around `claimed_folders`, the same list `browser-caches` offers: a child with no claimed folder
 in it is offered whole, one with claimed folders inside is listed child by child (`unclaimed`), so a deleted
-profile's folder or another app's cache in a vendor folder is still offered and no path is offered by both. Those
+profile's folder or another app's cache in a vendor folder is still offered and no path is offered by both. The
+same split leaves out what `go-cache` and `yarn` list (`tool_claimed`: `go env GOCACHE`, `yarn cache dir`, when the
+tool is found), so `go-build` and `Yarn/v6` are theirs alone (D4) and the rest of `Yarn` stays here. Those
 parts keep the vendor folder's gate plus their browser's process names, and the IDE Local History check applies to
 each part ([`browser_caches.rs`](../../crates/tiny-core/src/clean/providers/browser_caches.rs),
 [`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs)).
