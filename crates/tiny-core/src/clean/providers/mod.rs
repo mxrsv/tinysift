@@ -417,6 +417,9 @@ pub fn all_providers_with(
     opts: &crate::options::CleanOptions,
     runner: Arc<dyn CommandRunner>,
 ) -> Vec<Box<dyn CleanProvider>> {
+    if opts.root.is_some() {
+        return folder_providers(opts, runner);
+    }
     // One walk of the dev roots for the pin files both toolchain categories read.
     let pins = toolchains::PinWalk::new(dev_search_roots());
     vec![
@@ -448,8 +451,8 @@ pub fn all_providers_with(
             opts,
             runner.clone(),
         )),
-        Box::new(python_caches::PythonCaches::with_runner(
-            opts.idle_days,
+        Box::new(python_caches::PythonCaches::with_options(
+            opts,
             runner.clone(),
         )),
         Box::new(rust_targets::RustTargets::with_options(
@@ -512,6 +515,41 @@ pub fn all_providers_with(
             runner,
         )),
         Box::new(trash::TrashProvider),
+    ]
+}
+
+/// The categories a scan of one folder runs (`CleanOptions::root`), in
+/// canonical order: the build output inside projects, which their providers
+/// find by walking from the folder. Every other category looks in fixed
+/// places a folder says nothing about.
+pub const FOLDER_CATEGORY_IDS: &[&str] = &[
+    node_modules::ID,
+    python_caches::ID,
+    rust_targets::ID,
+    build_folders::ID,
+];
+
+/// `all_providers_with` for a scan of `opts.root`: only the build-output
+/// providers, each walking from the folder with every rule it applies to the
+/// home's project folders.
+fn folder_providers(
+    opts: &crate::options::CleanOptions,
+    runner: Arc<dyn CommandRunner>,
+) -> Vec<Box<dyn CleanProvider>> {
+    vec![
+        Box::new(node_modules::NodeModules::with_options(
+            opts,
+            runner.clone(),
+        )),
+        Box::new(python_caches::PythonCaches::with_options(
+            opts,
+            runner.clone(),
+        )),
+        Box::new(rust_targets::RustTargets::with_options(
+            opts,
+            runner.clone(),
+        )),
+        Box::new(build_folders::BuildFolders::with_options(opts, runner)),
     ]
 }
 
@@ -597,6 +635,32 @@ const AGENT_ROOTS: &[&str] = &[
     ".superset/worktrees",
 ];
 
+/// Whether a scan of one folder (`CleanOptions::root`) may start at
+/// `folder`, inside `home` (FS15, the owner's decision of 2026-11-30): never
+/// in `Library` or a hidden folder of the home, at any depth, and never in or
+/// at a macOS package such as an `.app`. Those hold apps' and tools' own files
+/// (an editor's extensions, a language's packages), whose `dist`,
+/// `node_modules` and `__pycache__` the project rules would offer as build
+/// output that comes back; an installed extension's code does not. The
+/// whole-home scan keeps its own roots. `Library` is compared without case,
+/// as the home's volume usually is.
+pub fn folder_scan_allowed(home: &std::path::Path, folder: &std::path::Path) -> bool {
+    let Ok(inside) = folder.strip_prefix(home) else {
+        return false;
+    };
+    if let Some(first) = inside.components().next() {
+        let first = first.as_os_str().to_string_lossy();
+        if first.eq_ignore_ascii_case("Library") || first.starts_with('.') {
+            return false;
+        }
+    }
+    let mut at = home.to_path_buf();
+    !inside.components().any(|part| {
+        at.push(part);
+        crate::clean::large_files::package_dir::is_package(&at)
+    })
+}
+
 /// `execute` of a provider that removes nothing itself: every item is
 /// refused with `reason`, and emptying the Trash is an error.
 pub(crate) fn refuse_every_item(
@@ -623,6 +687,15 @@ pub(crate) fn refuse_every_item(
 /// deterministic.
 pub(crate) fn dev_search_roots() -> Vec<std::path::PathBuf> {
     home().map_or_else(Vec::new, |h| dev_search_roots_in(&h))
+}
+
+/// Where the walking providers search with `opts`: the one folder it names
+/// (`CleanOptions::root`), else the home's project folders.
+pub(crate) fn search_roots(opts: &crate::options::CleanOptions) -> Vec<std::path::PathBuf> {
+    match &opts.root {
+        Some(root) => vec![root.clone()],
+        None => dev_search_roots(),
+    }
 }
 
 /// The user's home folder from `HOME`, as every provider resolves it.

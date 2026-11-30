@@ -39,9 +39,9 @@ use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
 use tiny_core::clean::process::{AppProbe, RunnerProbe};
 use tiny_core::clean::protection::{Matcher, PolicySnapshot};
 
-use crate::clean::{app_runner, protection_error, FfiItemOutcome, PREVIEW_TTL};
+use crate::clean::{app_runner, protection_error, FfiItemOutcome, Scope, PREVIEW_TTL};
 use crate::session::{CancellationToken, ScanSlot};
-use crate::{FfiError, ProgressListener, TinySession};
+use crate::{folder_in_home, FfiError, ProgressListener, TinySession};
 
 mod records;
 #[cfg(test)]
@@ -50,22 +50,69 @@ mod tests;
 pub use records::*;
 use records::{cause, file_record};
 
-/// Session-held Large Files state.
+/// Session-held Large Files state: the home's scan and, apart from it, the
+/// scan of one folder (`large_files_scan_in`, FS10), each with its own
+/// preview and Undo, so a folder scan or move never replaces the home's list
+/// or the home's Undo. Every ID comes from one counter, so a file, preview or
+/// move ID names its scan.
 #[derive(Default)]
 pub(crate) struct LargeFilesState {
     next_id: u64,
+    home: LargeFilesSlot,
+    folder: LargeFilesSlot,
+    /// Test override for `PREVIEW_TTL`.
+    ttl: Option<Duration>,
+}
+
+/// One scan's list, the preview built on it and its latest move.
+#[derive(Default)]
+pub(crate) struct LargeFilesSlot {
     scan: Option<StoredScan>,
     preview: Option<StoredPreview>,
     /// What Undo takes: the latest move's items that are in the Trash.
     undo: Option<StoredMove>,
-    /// Test override for `PREVIEW_TTL`.
-    ttl: Option<Duration>,
 }
 
 impl LargeFilesState {
     fn next_id(&mut self) -> u64 {
         self.next_id += 1;
         self.next_id
+    }
+
+    fn slot(&self, scope: Scope) -> &LargeFilesSlot {
+        match scope {
+            Scope::Home => &self.home,
+            Scope::Folder => &self.folder,
+        }
+    }
+
+    fn slot_mut(&mut self, scope: Scope) -> &mut LargeFilesSlot {
+        match scope {
+            Scope::Home => &mut self.home,
+            Scope::Folder => &mut self.folder,
+        }
+    }
+
+    /// The scan whose slot `held` finds in; the home's when the folder's does
+    /// not, so an unknown ID fails as it always has.
+    fn scope_where(&self, held: impl Fn(&LargeFilesSlot) -> bool) -> Scope {
+        if held(&self.folder) {
+            Scope::Folder
+        } else {
+            Scope::Home
+        }
+    }
+
+    fn scope_of_file(&self, id: &str) -> Scope {
+        self.scope_where(|slot| slot.scan.as_ref().is_some_and(|s| s.files.contains_key(id)))
+    }
+
+    fn scope_of_preview(&self, id: &str) -> Scope {
+        self.scope_where(|slot| slot.preview.as_ref().is_some_and(|p| p.id == id))
+    }
+
+    fn scope_of_move(&self, id: &str) -> Scope {
+        self.scope_where(|slot| slot.undo.as_ref().is_some_and(|m| m.id == id))
     }
 }
 
@@ -152,7 +199,9 @@ impl TinySession {
     /// is still found wherever its pair lives), listing only what lies
     /// inside `root`, and a later move reaches only those files. `root` must
     /// be an existing folder inside the home; anything else is
-    /// `InvalidInput`, and nothing is scanned.
+    /// `InvalidInput`, and nothing is scanned. The list is kept apart from
+    /// the home's (FS10): it replaces only the previous folder scan and its
+    /// preview, and leaves the home's list, preview and Undo as they were.
     pub fn large_files_scan_in(
         &self,
         root: String,
@@ -199,15 +248,24 @@ impl TinySession {
         )
     }
 
+    /// Forgets the folder scan, its preview and its Undo (the app's way back
+    /// to the whole home). The home's list and Undo are untouched; nothing
+    /// is scanned or moved.
+    pub fn large_files_discard_folder(&self) {
+        self.large_files_state().folder = LargeFilesSlot::default();
+    }
+
     /// Puts the files of a move back where they were. Nothing is replaced:
     /// an item whose original path is taken, whose folder is gone or that is
     /// no longer in the Trash stays put and says why. What was restored goes
     /// back into the scan's list; what was not can be tried again.
     pub fn large_files_undo(&self, move_id: String) -> Result<FfiLargeFilesUndoReport, FfiError> {
         let _gate = self.begin()?;
+        let scope = self.large_files_state().scope_of_move(&move_id);
         let (items, scan_id) = {
             let state = self.large_files_state();
             let moved = state
+                .slot(scope)
                 .undo
                 .as_ref()
                 .filter(|m| m.id == move_id)
@@ -234,6 +292,7 @@ impl TinySession {
         let undo_items: Vec<UndoItem> = items.iter().map(|(_, _, u)| u.clone()).collect();
         let outcomes = undo_moves(&undo_items);
         let mut state = self.large_files_state();
+        let state = state.slot_mut(scope);
         let mut restored = 0u64;
         let mut results = Vec::with_capacity(items.len());
         for ((file_id, file, _), outcome) in items.into_iter().zip(outcomes) {
@@ -282,26 +341,11 @@ pub(crate) struct HomeSettings<'a> {
     pub probe: &'a dyn AppProbe,
 }
 
-/// The folder a scan of part of the home lists, in the home's own spelling
-/// (the walk's paths start with `home` as given): `root` resolved, an
-/// existing folder, and `home` itself or inside it. Large Files never lists
-/// anything outside the home (NL1), so another root is refused.
+/// The folder a scan of part of the home lists (`folder_in_home`). Large
+/// Files never lists anything outside the home (NL1), so another root is
+/// refused.
 pub(crate) fn large_files_root(home: &Path, root: &Path) -> Result<PathBuf, FfiError> {
-    let invalid = |detail: &str| FfiError::InvalidInput {
-        detail: detail.into(),
-    };
-    if !root.is_absolute() {
-        return Err(invalid("the folder must be an absolute path"));
-    }
-    let real = fs::canonicalize(root).map_err(|_| invalid("that folder could not be found"))?;
-    if !fs::metadata(&real).is_ok_and(|meta| meta.is_dir()) {
-        return Err(invalid("that is not a folder"));
-    }
-    let real_home = fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
-    let inside = real
-        .strip_prefix(&real_home)
-        .map_err(|_| invalid("Large Files looks only inside your home folder"))?;
-    Ok(home.join(inside))
+    folder_in_home(home, root, "Large Files looks only inside your home folder")
 }
 
 impl TinySession {
@@ -435,6 +479,10 @@ impl TinySession {
         }
         let mut state = self.large_files_state();
         let id = state.next_id();
+        let scope = match within {
+            Some(_) => Scope::Folder,
+            None => Scope::Home,
+        };
         let mut files = HashMap::new();
         let mut records = Vec::with_capacity(found.files.len());
         for (index, file) in found.files.into_iter().enumerate() {
@@ -442,12 +490,13 @@ impl TinySession {
             records.push(file_record(&file_id, &file));
             files.insert(file_id, file);
         }
-        state.scan = Some(StoredScan {
+        let slot = state.slot_mut(scope);
+        slot.scan = Some(StoredScan {
             id,
             roots: scanned_roots,
             files,
         });
-        state.preview = None;
+        slot.preview = None;
         progress.on_progress(progress_event("scan", 1, "Done"));
         Ok(FfiLargeFilesScan {
             scan_id: format!("l{id}"),
@@ -477,7 +526,9 @@ impl TinySession {
         let matcher = Matcher::new();
         let mut state = self.large_files_state();
         let state = &mut *state;
+        let scope = state.scope_of_file(&file_ids[0]);
         let scan = state
+            .slot(scope)
             .scan
             .as_ref()
             .ok_or_else(|| invalid("no current scan; scan again"))?;
@@ -542,7 +593,7 @@ impl TinySession {
             .iter()
             .fold(0u64, |s, i| s.saturating_add(i.frees_bytes));
         let frees_is_exact = items.iter().all(|i| i.frees_is_exact);
-        state.preview = Some(StoredPreview {
+        state.slot_mut(scope).preview = Some(StoredPreview {
             id: preview_id.clone(),
             scan_id,
             items: plan,
@@ -593,8 +644,9 @@ impl TinySession {
         let policy = store.lease().map_err(protection_error)?;
         self.remember_policy(policy.snapshot())
             .map_err(protection_error)?;
+        let scope = self.large_files_state().scope_of_preview(preview_id);
         let (items, scan_id, roots, files) =
-            self.consume_large_files_preview(preview_id, policy.snapshot())?;
+            self.consume_large_files_preview(scope, preview_id, policy.snapshot())?;
         let plan: Vec<PlannedMove> = items.iter().map(|(_, p)| p.clone()).collect();
         let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         let ctx = MoveContext {
@@ -607,13 +659,14 @@ impl TinySession {
             policy: &policy,
         };
         let executed = move_to_trash(&plan, &ctx);
-        Ok(self.record_move(scan_id, &items, &files, executed))
+        Ok(self.record_move(scope, scan_id, &items, &files, executed))
     }
 
     /// Marks the preview consumed, under the lock, before any mutation.
     #[allow(clippy::type_complexity)]
     fn consume_large_files_preview(
         &self,
+        scope: Scope,
         preview_id: &str,
         policy: &PolicySnapshot,
     ) -> Result<
@@ -629,7 +682,7 @@ impl TinySession {
             detail: detail.into(),
         };
         let mut state = self.large_files_state();
-        let state = &mut *state;
+        let state = state.slot_mut(scope);
         let scan = state.scan.as_ref();
         let preview = state
             .preview
@@ -667,6 +720,7 @@ impl TinySession {
     /// Undo (replacing an earlier move's).
     fn record_move(
         &self,
+        scope: Scope,
         scan_id: u64,
         items: &[(String, PlannedMove)],
         files: &HashMap<String, LargeFile>,
@@ -710,7 +764,9 @@ impl TinySession {
                 trashed_path: trashed_path.map(|p| p.to_string_lossy().into_owned()),
             });
         }
-        let mut state = self.large_files_state();
+        let mut guard = self.large_files_state();
+        let move_id = (!moved.is_empty()).then(|| format!("lm{}", guard.next_id()));
+        let state = guard.slot_mut(scope);
         // Whatever moved is gone from the list, whether Undo can find it or not.
         if let Some(scan) = state.scan.as_mut().filter(|s| s.id == scan_id) {
             for ((id, _), result) in items.iter().zip(&executed.results) {
@@ -719,7 +775,6 @@ impl TinySession {
                 }
             }
         }
-        let move_id = (!moved.is_empty()).then(|| format!("lm{}", state.next_id()));
         // A run that moved nothing leaves the previous move's Undo as it was.
         if let Some(id) = &move_id {
             state.undo = Some(StoredMove {

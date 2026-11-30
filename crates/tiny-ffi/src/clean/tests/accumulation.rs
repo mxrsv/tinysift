@@ -397,7 +397,7 @@ fn a_rescan_that_empties_a_category_drops_the_blocks_it_completed() {
     scan(&session, &["rust-targets"], targets).unwrap();
     let shares = || {
         let state = session.clean_state();
-        let discovery = state.discovery.as_ref().unwrap();
+        let discovery = state.home.discovery.as_ref().unwrap();
         !discovery.candidates[logs_id.as_str()].shared.is_empty()
     };
     assert!(shares(), "targets can complete the linked block");
@@ -521,7 +521,7 @@ fn a_preview_on_the_latest_scan_skips_the_stale_pass() {
     // A selected candidate no scan ever stored: only the stale pass sees it.
     let forge = |preview_id: &str| {
         let mut state = session.clean_state();
-        let preview = state.preview.as_mut().unwrap();
+        let preview = state.home.preview.as_mut().unwrap();
         assert_eq!(preview.id, preview_id);
         preview.selected.insert("d0-gone".into());
     };

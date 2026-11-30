@@ -506,6 +506,8 @@ impl From<FfiCleanOptions> for CleanOptions {
             build_output_safe_days: options.build_output_safe_days,
             include_trash: options.include_trash,
             tool_commands: options.tool_commands,
+            // Only `clean_discover_in` sets a folder, once it checked it.
+            root: None,
         }
     }
 }

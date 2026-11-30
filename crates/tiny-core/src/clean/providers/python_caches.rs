@@ -5,13 +5,14 @@ use crate::error::Result;
 
 use super::project_activity::{assess, refuse_if_used_since};
 use super::project_walk::{project_walk, Walker};
-use super::{dev_search_roots, execute_per_item, is_idle, CleanProvider};
+use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
 use crate::clean::fs_safe::dir_size_checked;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::options::CleanOptions;
 use crate::runner::{CommandRunner, RealRunner};
 
-const ID: &str = "python-caches";
+pub(crate) const ID: &str = "python-caches";
 const LABEL: &str = "Python __pycache__ / venv (idle)";
 
 const VENV_NAMES: &[&str] = &["venv", ".venv", "env"];
@@ -31,6 +32,16 @@ impl PythonCaches {
         Self {
             idle_days,
             search_roots: dev_search_roots(),
+            runner,
+        }
+    }
+
+    /// The provider `opts` asks for: its idle days, walking `opts.root` when
+    /// it names a folder.
+    pub fn with_options(opts: &CleanOptions, runner: Arc<dyn CommandRunner>) -> Self {
+        Self {
+            idle_days: opts.idle_days,
+            search_roots: search_roots(opts),
             runner,
         }
     }

@@ -11,7 +11,7 @@ use tiny_core::runner::{CommandError, CommandOutcome, CommandOutput};
 use super::*;
 
 /// The fixtures sit outside any git work tree, so no tool may run.
-struct NoTools;
+pub(super) struct NoTools;
 
 impl CommandRunner for NoTools {
     fn which(&self, bin: &str) -> bool {
@@ -28,13 +28,13 @@ impl CommandRunner for NoTools {
 /// `/usr/bin/git` for fixtures under a `.git` folder: every project's last
 /// commit is 30 days old, every work tree clean, and `ls-files` answers
 /// `ls_files`.
-struct Git {
+pub(super) struct Git {
     ls_files: CommandOutcome,
 }
 
 impl Git {
     /// `ls-files` lists nothing: no tracked file inside the build output.
-    fn untracked() -> Self {
+    pub(super) fn untracked() -> Self {
         Self {
             ls_files: answer(String::new()),
         }
@@ -153,7 +153,7 @@ fn every_category_carries_its_desktop_section() {
 }
 
 /// `<root>/<name>/<manifest>`, `days` old, beside `<output>/file`.
-fn project(root: &Path, name: &str, manifest: &str, output: &str, days: u64) -> PathBuf {
+pub(super) fn project(root: &Path, name: &str, manifest: &str, output: &str, days: u64) -> PathBuf {
     let dir = root.join(name);
     std::fs::create_dir_all(dir.join(output)).unwrap();
     std::fs::write(dir.join(output).join("file"), b"x").unwrap();
@@ -180,7 +180,7 @@ fn build_output(
     vec![Box::new(node_modules), Box::new(rust_targets)]
 }
 
-fn candidate<'a>(discovery: &'a FfiDiscovery, path: &Path) -> &'a FfiCleanCandidate {
+pub(super) fn candidate<'a>(discovery: &'a FfiDiscovery, path: &Path) -> &'a FfiCleanCandidate {
     let path = path.to_string_lossy();
     discovery
         .categories

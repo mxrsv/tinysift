@@ -11,6 +11,7 @@ fn opts() -> CleanOpts {
         build_output_safe_days: 7,
         include_trash: false,
         tool_commands: false,
+        root: None,
     }
 }
 

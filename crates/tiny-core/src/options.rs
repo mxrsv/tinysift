@@ -56,6 +56,14 @@ pub struct CleanOptions {
     /// never sets it.
     #[serde(default)]
     pub tool_commands: bool,
+
+    /// One folder to look in instead of the home's project folders: only the
+    /// build-output categories (`providers::FOLDER_CATEGORY_IDS`) run, and
+    /// their project walk starts here (FS1). Every rule they apply stays. The
+    /// desktop sets it through `clean_discover_in`, which checks the folder
+    /// is inside the home first; the CLI never sets it.
+    #[serde(default)]
+    pub root: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -90,6 +98,7 @@ impl Default for CleanOptions {
             build_output_safe_days: BUILD_OUTPUT_SAFE_DAYS,
             include_trash: false,
             tool_commands: false,
+            root: None,
         }
     }
 }
