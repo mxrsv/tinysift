@@ -40,6 +40,8 @@ const INSTALLER_APPS: &[&str] = &[
     "startosinstall",
 ];
 const NEEDS_ADMIN: &str = "it belongs to another user, so removing it needs an administrator";
+/// Why the CLI never deletes an installer for good.
+const INSTALLER_TRASH_ONLY: &str = "a macOS installer only goes to the Trash: choose Move to Trash";
 
 pub struct DeviceUpdates;
 
@@ -217,7 +219,12 @@ impl CleanProvider for MacosInstallers {
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         Ok(self.discover_in(ctx))
     }
+    /// An installer only ever goes to the Trash, from the CLI too
+    /// (`trash_in_every_mode` covers the desktop).
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
+        if action == ExecAction::HardDelete {
+            return super::refuse_every_item(items, action, INSTALLERS_ID, INSTALLER_TRASH_ONLY);
+        }
         execute_per_item(items, action, INSTALLERS_ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
@@ -289,6 +296,35 @@ mod tests {
         assert_eq!(p.check_item(&sequoia), Ok(()));
         assert!(p.check_item(&a.join("Xcode.app")).is_err());
         assert_eq!(p.quit_apps(), INSTALLER_APPS);
+    }
+
+    /// A multi-GB installer is never deleted for good: the desktop moves
+    /// it to the Trash in either mode, and the CLI refuses `--hard`.
+    #[test]
+    fn an_installer_goes_to_the_trash_in_every_mode() {
+        use crate::clean::trash_plan::{removal_for, DeleteMode, Removal};
+        let apps = tempfile::tempdir().unwrap();
+        let sequoia = installer(apps.path(), "Install macOS Sequoia.app", true);
+        let item = CleanItem {
+            category_id: INSTALLERS_ID.into(),
+            category_label: INSTALLERS_LABEL.into(),
+            path: sequoia.clone(),
+            size: 1,
+            risk: RiskLevel::Review,
+            evidence: Vec::new(),
+        };
+        for mode in [DeleteMode::Trash, DeleteMode::Permanent] {
+            assert_eq!(
+                removal_for(&item, &[], mode, None),
+                Removal::MoveToTrash,
+                "{mode:?}"
+            );
+        }
+        let p = MacosInstallers::in_folder(apps.path().to_path_buf());
+        let report = p.execute(&[item], ExecAction::HardDelete).unwrap();
+        assert!(report.removed_paths.is_empty());
+        assert_eq!(report.failed[0].1, INSTALLER_TRASH_ONLY);
+        assert!(sequoia.join(STARTOSINSTALL).exists());
     }
 
     /// A root-owned installer (`softwareupdate --fetch-full-installer`)

@@ -143,7 +143,8 @@ along. Those overlapping selections are retained and explained in the final repo
   `simctl` runs. Archives are only ever moved to the Trash.
 - `device-updates` offers the `.ipsw` files in `~/Library/iTunes/<device> Software Updates` not changed for a
   day; `macos-installers` offers an `Install macOS <name>.app` in `/Applications` that holds `startosinstall` and
-  that you own. One owned by another user (root, after `softwareupdate --fetch-full-installer`) needs an
+  that you own, and only ever moves it to the Trash (the desktop app in either delete mode; `sift` refuses
+  `--hard`). One owned by another user (root, after `softwareupdate --fetch-full-installer`) needs an
   administrator, so it is only reported
   ([`device_updates.rs`](../../crates/tiny-core/src/clean/providers/device_updates.rs)).
 - `agent-transcripts` offers a Claude Code session (`~/.claude/projects/<project>/<session>.jsonl` and its
