@@ -255,6 +255,10 @@ walk to its target. There is no pathname fallback. Clean's `Delete` is best effo
 (`remove_recursive_one_device_each`, `Delete::delete_each`): an entry that fails (locked, denied,
 replaced, on another device) stays, is recorded with its error, and its siblings are still removed;
 the folders holding it then stay with `ENOTEMPTY`, which is not recorded as a second failure.
+A folder its owner left read-only (`0555`, as Go's module cache does) cannot have entries
+unlinked, so the walker gives the owner write and search access on the folder's open descriptor
+first (what `go clean -modcache` does) and puts the mode back if the folder stays; a folder
+`fchmod` refuses (a lock, a system flag) fails with its own error.
 Failures at the item's ancestors or the item itself leave everything, and the walk starts only
 from the device and inode discovery fingerprinted (`FileIdentity`, compared on the
 descriptor-relative stat), so a root replaced after the last check is refused whole. A child gone
