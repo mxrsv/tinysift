@@ -15,12 +15,14 @@
 //! `agent-logs`: entries of `~/.claude/debug` and `~/.claude/shell-snapshots`
 //! not changed for `LOG_IDLE_DAYS`, which Claude Code writes again.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::{execute_per_item, home, pid_alive, root_as_item, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
+use crate::clean::open_files::{OpenFiles, ProcessOpenFiles, Running};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
 use crate::error::Result;
@@ -44,7 +46,31 @@ const CODEX_SESSIONS: &str = ".codex/sessions";
 const CLAUDE_LOGS: &[&str] = &[".claude/debug", ".claude/shell-snapshots"];
 const TRANSCRIPT: &str = "jsonl";
 
-pub struct AgentTranscripts;
+/// Codex's processes: the CLI and app server (`codex`), the desktop app and
+/// its code-mode host. One holding a file in a day folder has a session open
+/// there.
+const CODEX_PROCESSES: &[&str] = &["codex", "Codex", "codex-code-mode-host"];
+
+pub struct AgentTranscripts {
+    open_files: Arc<dyn OpenFiles + Send + Sync>,
+}
+
+impl AgentTranscripts {
+    /// Asks the real process list which day folder Codex has open.
+    pub fn new() -> Self {
+        Self::with_open_files(Arc::new(ProcessOpenFiles::new()))
+    }
+
+    pub fn with_open_files(open_files: Arc<dyn OpenFiles + Send + Sync>) -> Self {
+        Self { open_files }
+    }
+}
+
+impl Default for AgentTranscripts {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl CleanProvider for AgentTranscripts {
     fn id(&self) -> &'static str {
@@ -68,7 +94,9 @@ impl CleanProvider for AgentTranscripts {
         })
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
-        Ok(home().map(|h| transcripts(ctx, &h)).unwrap_or_default())
+        Ok(home()
+            .map(|h| transcripts(ctx, &h, self.open_files.as_ref()))
+            .unwrap_or_default())
     }
     /// A conversation only ever goes to the Trash (I1), from the CLI too.
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
@@ -79,7 +107,7 @@ impl CleanProvider for AgentTranscripts {
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
-        check_transcript(&home, path)
+        check_transcript(&home, path, self.open_files.as_ref())
     }
 }
 
@@ -129,8 +157,9 @@ impl CleanProvider for AgentLogs {
 }
 
 /// Every transcript of `home` that may go, as items.
-fn transcripts(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
+fn transcripts(ctx: &ScanContext<'_>, home: &Path, open_files: &dyn OpenFiles) -> Vec<CleanItem> {
     let mut out = Vec::new();
+    let mut listings = Listings::default();
     let projects = home.join(CLAUDE_PROJECTS);
     if is_dir_safe(&projects) {
         match running_projects(home) {
@@ -144,8 +173,26 @@ fn transcripts(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
                         ctx.note_refused(&project, "Claude Code runs in this project".into());
                         continue;
                     }
-                    for (path, at) in idle_sessions(ctx, &project) {
-                        out.extend(item(ctx, &path, at, &AgentTranscripts));
+                    let sessions = idle_sessions(ctx, &project);
+                    let project_name = (!sessions.is_empty())
+                        .then(|| project_of(name, &mut listings))
+                        .flatten();
+                    for (path, at) in sessions {
+                        let mut items = item(
+                            ctx,
+                            &path,
+                            at,
+                            TRANSCRIPTS_ID,
+                            TRANSCRIPTS_LABEL,
+                            RiskLevel::Review,
+                        );
+                        if let Some(name) = &project_name {
+                            for item in &mut items {
+                                item.evidence
+                                    .push(Evidence::AgentProject { name: name.clone() });
+                            }
+                        }
+                        out.extend(items);
                     }
                 }
             }
@@ -153,21 +200,138 @@ fn transcripts(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
         }
     }
     for day in codex_days(ctx, &home.join(CODEX_SESSIONS)) {
-        if let Some(at) = idle_for(&day, TRANSCRIPT_IDLE_DAYS) {
-            out.extend(item(ctx, &day, at, &AgentTranscripts));
+        let Some(at) = idle_for(&day, TRANSCRIPT_IDLE_DAYS) else {
+            continue;
+        };
+        if let Err(why) = codex_not_in(open_files, &day) {
+            ctx.note_refused(&day, why);
+            continue;
         }
+        out.extend(item(
+            ctx,
+            &day,
+            at,
+            TRANSCRIPTS_ID,
+            TRANSCRIPTS_LABEL,
+            RiskLevel::Review,
+        ));
     }
     out
 }
 
-/// `path` as one item of `provider`, with when it last changed.
+/// Folder listings shared by every project of one scan, each name with its
+/// encoding.
+#[derive(Default)]
+struct Listings(HashMap<PathBuf, Option<Vec<(String, String)>>>);
+
+impl Listings {
+    /// The real folders in `dir`, by name and `project_folder_name`; `None`
+    /// when it cannot be read.
+    fn of(&mut self, dir: &Path) -> Option<&Vec<(String, String)>> {
+        self.0
+            .entry(dir.to_path_buf())
+            .or_insert_with(|| {
+                let entries = std::fs::read_dir(dir).ok()?;
+                Some(
+                    entries
+                        .flatten()
+                        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                        .filter_map(|e| {
+                            let name = e.file_name().to_str()?.to_string();
+                            let encoded = project_folder_name(&name);
+                            Some((name, encoded))
+                        })
+                        .collect(),
+                )
+            })
+            .as_ref()
+    }
+}
+
+/// Folders read at most per project folder name traced back.
+const TRACE_BUDGET: usize = 64;
+
+/// The last component of the folder a Claude Code project folder `encoded`
+/// was named after (`-Users-me-Code-tiny-cli` gives `tiny-cli`), found by
+/// walking down from `/` through real folders whose names encode to the
+/// next part of it. `None` when no folder, or more than one, matches: the
+/// encoding turns `/`, `.` and `-` alike into `-`, so only the disk can
+/// tell them apart.
+fn project_of(encoded: &str, listings: &mut Listings) -> Option<String> {
+    let rest = encoded.strip_prefix('-')?;
+    let mut found = Vec::new();
+    let mut budget = TRACE_BUDGET;
+    trace(Path::new("/"), rest, listings, &mut budget, &mut found);
+    match found.as_slice() {
+        [only] => only.file_name()?.to_str().map(str::to_string),
+        _ => None,
+    }
+}
+
+fn trace(
+    dir: &Path,
+    rest: &str,
+    listings: &mut Listings,
+    budget: &mut usize,
+    found: &mut Vec<PathBuf>,
+) {
+    if found.len() > 1 || *budget == 0 {
+        return;
+    }
+    *budget -= 1;
+    let Some(entries) = listings.of(dir).cloned() else {
+        return;
+    };
+    for (name, encoded) in entries {
+        if encoded.is_empty() {
+            continue;
+        }
+        if rest == encoded {
+            found.push(dir.join(&name));
+        } else if let Some(deeper) = rest
+            .strip_prefix(encoded.as_str())
+            .and_then(|r| r.strip_prefix('-'))
+        {
+            trace(&dir.join(&name), deeper, listings, budget, found);
+        }
+        if found.len() > 1 {
+            return;
+        }
+    }
+}
+
+/// `Err` while a Codex process holds a file in `day` (a session it resumed
+/// there is open), or when that cannot be told: a Codex process would not
+/// list its open files. Asked for the folder as spelled and at its real
+/// location, as the process list names real paths.
+fn codex_not_in(open_files: &dyn OpenFiles, day: &Path) -> std::result::Result<(), String> {
+    let real = std::fs::canonicalize(day).ok().filter(|r| r != day);
+    let answers = std::iter::once(open_files.held_by(day, CODEX_PROCESSES))
+        .chain(real.map(|r| open_files.held_by(&r, CODEX_PROCESSES)));
+    for answer in answers {
+        match answer {
+            Running::Nobody => {}
+            Running::By(process) => {
+                return Err(format!("Codex has a session open in it ({process})"))
+            }
+            Running::CannotTell(why) => {
+                return Err(format!("cannot tell whether Codex uses it ({why})"))
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `path` as one item of a category, with when it last changed.
 fn item(
     ctx: &ScanContext<'_>,
     path: &Path,
     at: i64,
-    provider: &dyn CleanProvider,
+    id: &str,
+    label: &str,
+    risk: RiskLevel,
 ) -> Vec<CleanItem> {
-    let mut items = root_as_item(ctx, path, provider.id(), provider.label(), provider.risk());
+    let mut items = root_as_item(ctx, path, id, label, risk);
     for item in &mut items {
         item.evidence.push(Evidence::Modified { at });
     }
@@ -327,7 +491,11 @@ pub(crate) fn project_folder_name(cwd: &str) -> String {
 
 /// Right before acting: `path` is still an idle session of a project no
 /// agent runs in, or an idle Codex day folder.
-fn check_transcript(home: &Path, path: &Path) -> std::result::Result<(), String> {
+fn check_transcript(
+    home: &Path,
+    path: &Path,
+    open_files: &dyn OpenFiles,
+) -> std::result::Result<(), String> {
     let projects = home.join(CLAUDE_PROJECTS);
     let project = path
         .parent()
@@ -351,9 +519,8 @@ fn check_transcript(home: &Path, path: &Path) -> std::result::Result<(), String>
     let ctx = ScanContext::unchecked();
     match day {
         Some(day) if codex_days(&ctx, &codex).iter().any(|d| d == day) => {
-            idle_for(day, TRANSCRIPT_IDLE_DAYS)
-                .map(|_| ())
-                .ok_or_else(|| "a session in it changed since the scan".into())
+            idle_for(day, TRANSCRIPT_IDLE_DAYS).ok_or("a session in it changed since the scan")?;
+            codex_not_in(open_files, day)
         }
         _ => Err("not an agent transcript".into()),
     }
@@ -391,7 +558,7 @@ fn logs(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
                 );
                 continue;
             }
-            out.extend(item(ctx, &path, at, &AgentLogs));
+            out.extend(item(ctx, &path, at, LOGS_ID, LOGS_LABEL, RiskLevel::Safe));
         }
     }
     out
@@ -463,7 +630,11 @@ fn newest_change(path: &Path) -> Option<SystemTime> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clean::open_files::HeldPaths;
     use std::fs;
+
+    /// Nothing holds anything: the tests not about the Codex gate.
+    static NOBODY: crate::clean::open_files::NoOpenFiles = crate::clean::open_files::NoOpenFiles;
 
     const S1: &str = "1a1e181d-c53d-4b26-8e28-3c7478cbd80a";
     const S2: &str = "96d6530a-69c7-4a65-977a-e211aa616634";
@@ -535,23 +706,23 @@ mod tests {
         ] {
             file(h, &format!(".claude/{rel}"), 90);
         }
-        let items = transcripts(&ScanContext::unchecked(), h);
+        let items = transcripts(&ScanContext::unchecked(), h, &NOBODY);
         assert_eq!(names(&items), [S1.to_string(), format!("{S1}.jsonl")]);
         assert!(items.iter().all(|i| i.risk == RiskLevel::Review));
         assert!(items
             .iter()
             .all(|i| matches!(i.evidence[..], [Evidence::Modified { .. }])));
-        assert_eq!(check_transcript(h, &old), Ok(()));
+        assert_eq!(check_transcript(h, &old, &NOBODY), Ok(()));
         assert_eq!(
-            check_transcript(h, &old.with_extension("")),
+            check_transcript(h, &old.with_extension(""), &NOBODY),
             Ok(()),
             "its folder"
         );
-        assert!(check_transcript(h, &h.join(format!("{PROJECT}/{S2}.jsonl"))).is_err());
-        assert!(check_transcript(h, &h.join(format!("{PROJECT}/memory"))).is_err());
+        assert!(check_transcript(h, &h.join(format!("{PROJECT}/{S2}.jsonl")), &NOBODY).is_err());
+        assert!(check_transcript(h, &h.join(format!("{PROJECT}/memory")), &NOBODY).is_err());
         // A session that changes before the run is refused.
         age(&old, 0);
-        assert!(check_transcript(h, &old).is_err());
+        assert!(check_transcript(h, &old, &NOBODY).is_err());
     }
 
     #[test]
@@ -577,15 +748,15 @@ mod tests {
         .unwrap();
         fs::write(sessions.join(format!("{me}.abc.key")), "{}").unwrap();
         let ctx = ScanContext::unchecked();
-        let items = transcripts(&ctx, h);
+        let items = transcripts(&ctx, h, &NOBODY);
         assert_eq!(names(&items), [format!("{S2}.jsonl")]);
         let project = old.parent().unwrap().to_path_buf();
         assert!(ctx.take_findings().refused[&project].contains("runs in this project"));
-        assert!(check_transcript(h, &old).is_err());
+        assert!(check_transcript(h, &old, &NOBODY).is_err());
         // A record that cannot be read could be a running session.
         fs::write(sessions.join(format!("{}.json", 1)), "not json").unwrap();
         let ctx = ScanContext::unchecked();
-        assert!(transcripts(&ctx, h).is_empty());
+        assert!(transcripts(&ctx, h, &NOBODY).is_empty());
         assert!(ctx.take_findings().refused[&h.join(CLAUDE_PROJECTS)].contains("could not be read"));
     }
 
@@ -634,7 +805,7 @@ mod tests {
             risk: RiskLevel::Review,
             evidence: Vec::new(),
         };
-        let report = AgentTranscripts
+        let report = AgentTranscripts::with_open_files(Arc::new(HeldPaths::default()))
             .execute(&[item], ExecAction::HardDelete)
             .unwrap();
         assert!(report.removed_paths.is_empty());
@@ -649,9 +820,85 @@ mod tests {
         let h = home.path();
         file(h, &format!("{PROJECT}/{S1}.jsonl"), 15);
         file(h, &format!("{PROJECT}/{S2}.jsonl"), 13);
-        let items = transcripts(&ScanContext::unchecked(), h);
+        let items = transcripts(&ScanContext::unchecked(), h, &NOBODY);
         assert_eq!(names(&items), [format!("{S1}.jsonl")]);
         assert_eq!(TRANSCRIPT_IDLE_DAYS, 14);
+    }
+
+    /// A day folder Codex holds a file in (a session resumed there) stays,
+    /// and so does every day while a Codex process would not list its files.
+    #[test]
+    fn a_codex_day_with_a_session_open_stays() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let open = file(h, ".codex/sessions/2026/03/31/rollout-a.jsonl", 60);
+        age_dirs(h, &open, 60);
+        let idle = file(h, ".codex/sessions/2026/04/02/rollout-b.jsonl", 60);
+        age_dirs(h, &idle, 60);
+        let day = |d: &str| h.join(".codex/sessions/2026").join(d);
+        let held = HeldPaths::new([(open.clone(), "codex".to_string())]);
+        let ctx = ScanContext::unchecked();
+        let items = transcripts(&ctx, h, &held);
+        let paths: Vec<_> = items.iter().map(|i| i.path.clone()).collect();
+        assert_eq!(paths, [day("04/02")]);
+        assert!(ctx.take_findings().refused[&day("03/31")].contains("session open"));
+        assert!(check_transcript(h, &day("03/31"), &held).is_err());
+        assert_eq!(check_transcript(h, &day("04/02"), &held), Ok(()));
+        // Another program's file there is not Codex's session.
+        let other = HeldPaths::new([(open.clone(), "mdworker_shared".to_string())]);
+        assert_eq!(transcripts(&ScanContext::unchecked(), h, &other).len(), 2);
+        // Fail closed: Codex would not list its open files.
+        let unknown = HeldPaths::default().with_files_unread(["codex".to_string()]);
+        assert!(transcripts(&ScanContext::unchecked(), h, &unknown).is_empty());
+        assert!(check_transcript(h, &day("04/02"), &unknown).is_err());
+        // The real path, as the process list names it, counts too.
+        let real = std::fs::canonicalize(&open).unwrap();
+        let held_real = HeldPaths::new([(real, "codex".to_string())]);
+        assert_eq!(
+            transcripts(&ScanContext::unchecked(), h, &held_real).len(),
+            1
+        );
+    }
+
+    /// A session carries its project's folder name, traced back on disk
+    /// through the encoding, which cannot tell `/`, `.` and `-` apart.
+    #[test]
+    fn a_session_names_its_project_when_its_folder_can_be_traced() {
+        let home = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(home.path()).unwrap();
+        let code = real.join("Code/tiny-cli/.claude/worktrees/look-v2");
+        fs::create_dir_all(&code).unwrap();
+        let mut listings = Listings::default();
+        let encoded = project_folder_name(&code.display().to_string());
+        assert_eq!(project_of(&encoded, &mut listings), Some("look-v2".into()));
+        let tiny = project_folder_name(&real.join("Code/tiny-cli").display().to_string());
+        assert_eq!(project_of(&tiny, &mut listings), Some("tiny-cli".into()));
+        // Gone from disk, or two folders that encode alike: not told.
+        let gone = project_folder_name(&real.join("Code/removed").display().to_string());
+        assert_eq!(project_of(&gone, &mut Listings::default()), None);
+        fs::create_dir_all(real.join("Code/a-b")).unwrap();
+        fs::create_dir_all(real.join("Code/a/b")).unwrap();
+        let twins = project_folder_name(&real.join("Code/a-b").display().to_string());
+        assert_eq!(project_of(&twins, &mut Listings::default()), None);
+        // The items carry it; Codex days do not.
+        let h = &real;
+        let project = format!(".claude/projects/{tiny}");
+        file(h, &format!("{project}/{S1}.jsonl"), 20);
+        let codex = file(h, ".codex/sessions/2026/03/31/rollout-a.jsonl", 60);
+        age_dirs(h, &codex, 60);
+        let items = transcripts(&ScanContext::unchecked(), h, &NOBODY);
+        let session = items
+            .iter()
+            .find(|i| i.path.ends_with(format!("{S1}.jsonl")))
+            .unwrap();
+        assert!(session.evidence.contains(&Evidence::AgentProject {
+            name: "tiny-cli".into()
+        }));
+        let day = items.iter().find(|i| i.path.ends_with("31")).unwrap();
+        assert!(!day
+            .evidence
+            .iter()
+            .any(|e| matches!(e, Evidence::AgentProject { .. })));
     }
 
     #[test]
@@ -706,14 +953,14 @@ mod tests {
         );
         file(h, ".codex/sessions/notes/x.jsonl", 90);
         file(h, ".codex/history.jsonl", 90);
-        let items = transcripts(&ScanContext::unchecked(), h);
+        let items = transcripts(&ScanContext::unchecked(), h, &NOBODY);
         let paths: Vec<_> = items.iter().map(|i| i.path.clone()).collect();
         let day = h.join(".codex/sessions/2026/03/31");
         assert_eq!(paths, std::slice::from_ref(&day));
-        assert_eq!(check_transcript(h, &day), Ok(()));
-        assert!(check_transcript(h, &h.join(".codex/sessions/2026/04/02")).is_err());
-        assert!(check_transcript(h, &h.join(".codex/sessions/notes")).is_err());
-        assert!(check_transcript(h, &h.join(".codex/sessions/2026/03")).is_err());
+        assert_eq!(check_transcript(h, &day, &NOBODY), Ok(()));
+        assert!(check_transcript(h, &h.join(".codex/sessions/2026/04/02"), &NOBODY).is_err());
+        assert!(check_transcript(h, &h.join(".codex/sessions/notes"), &NOBODY).is_err());
+        assert!(check_transcript(h, &h.join(".codex/sessions/2026/03"), &NOBODY).is_err());
     }
 
     #[test]

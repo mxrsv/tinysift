@@ -90,7 +90,9 @@ Code, Cursor Agent, Copilot CLI), the release its launcher link in `~/.local/bin
 before it by version number, every newer one (an updater downloads the next release before it moves
 the link) and any release `running_from` does not answer `Nobody` for, at scan and again in
 `check_item`. A launcher that is missing, not a link, broken or resolving outside the versions folder
-offers nothing. Claude Code's `<version>.backup.<stamp>` files go once `BACKUP_IDLE_DAYS` old.
+offers nothing. A superseded release is Safe, guarded by those keep rules. Claude Code's
+`<version>.backup.<stamp>` files go once `BACKUP_IDLE_DAYS` old, as Review and to the Trash in every mode
+(`item_trash_only`, which `removal_for` asks per item; the CLI refuses `--hard` for them).
 Claude Desktop's own `claude-code/<version>` and `claude-code-vm/<version>` follow the same keep rule
 with `claude-code-vm/.sdk-version` naming the current one (as Mole reads it): a marker naming a version
 missing from either folder keeps all, and nothing of them is offered while `Claude` runs (`item_apps`).
@@ -98,9 +100,13 @@ missing from either folder keeps all, and nothing of them is offered while `Clau
 `agent-transcripts` ([`agent_transcripts.rs`](../../crates/tiny-core/src/clean/providers/agent_transcripts.rs)) is
 Review in Your files (I1): a session is `<uuid>.jsonl` plus the `<uuid>/` folder beside it, judged together by the
 newest file in either (`idle_for`, which fails closed on anything it cannot read), and offered after
-`TRANSCRIPT_IDLE_DAYS`; Codex is judged per day folder. A project is in use when a `~/.claude/sessions/<pid>.json`
+`TRANSCRIPT_IDLE_DAYS`; Codex is judged per day folder, which also stays while a Codex process holds a file in it
+(`OpenFiles::held_by`: a session resumed there) or would not list its open files (`CannotTell`, fail closed). A project is in use when a `~/.claude/sessions/<pid>.json`
 whose process is alive names its folder (`project_folder_name`: every UTF-16 unit of the `cwd` that is no ASCII
-letter or digit becomes `-`); a record that cannot be read refuses every project. Its `execute` refuses
+letter or digit becomes `-`); a record that cannot be read refuses every project. A session's items carry
+`Evidence::AgentProject` with the project folder's last component, traced back by `project_of`: a walk down from `/`
+through real folders whose encoded names match, absent when no folder or more than one matches (the folder is gone,
+or `a-b` and `a/b` both exist). Codex day folders carry none. Its `execute` refuses
 `HardDelete`, so the CLI's `--hard` never deletes one either. Claude Code deletes its own transcripts after
 `cleanupPeriodDays` (30 by default), so `TRANSCRIPT_IDLE_DAYS` is 14 (owner, 2026-11-29): at 30 almost only
 Codex's were found. `agent-logs` offers entries of
@@ -259,7 +265,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always; `huggingface` and `lmstudio-models` always (`trash_in_every_mode`: an imported model does not download again); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `MoveToTrash` | Trash mode; Your files always; `huggingface`, `lmstudio-models` and `macos-installers` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |
@@ -275,6 +281,10 @@ walk to its target. There is no pathname fallback. Clean's `Delete` is best effo
 (`remove_recursive_one_device_each`, `Delete::delete_each`): an entry that fails (locked, denied,
 replaced, on another device) stays, is recorded with its error, and its siblings are still removed;
 the folders holding it then stay with `ENOTEMPTY`, which is not recorded as a second failure.
+A folder its owner left read-only (`0555`, as Go's module cache does) cannot have entries
+unlinked, so the walker gives the owner write and search access on the folder's open descriptor
+first (what `go clean -modcache` does) and puts the mode back if the folder stays; a folder
+`fchmod` refuses (a lock, a system flag) fails with its own error.
 Failures at the item's ancestors or the item itself leave everything, and the walk starts only
 from the device and inode discovery fingerprinted (`FileIdentity`, compared on the
 descriptor-relative stat), so a root replaced after the last check is refused whole. A child gone
@@ -407,7 +417,9 @@ for offline reading; the app leaves it out of its ticked-ahead set. A Chromium b
 `discover` cannot read (a `DiscoveryIssue`, or no `profiles.ini`) gets no folders. `user-caches` offers
 `~/Library/Caches` around `claimed_folders`, the same list `browser-caches` offers: a child with no claimed folder
 in it is offered whole, one with claimed folders inside is listed child by child (`unclaimed`), so a deleted
-profile's folder or another app's cache in a vendor folder is still offered and no path is offered by both. Those
+profile's folder or another app's cache in a vendor folder is still offered and no path is offered by both. The
+same split leaves out what `go-cache` and `yarn` list (`tool_claimed`: `go env GOCACHE`, `yarn cache dir`, when the
+tool is found), so `go-build` and `Yarn/v6` are theirs alone (D4) and the rest of `Yarn` stays here. Those
 parts keep the vendor folder's gate plus their browser's process names, and the IDE Local History check applies to
 each part ([`browser_caches.rs`](../../crates/tiny-core/src/clean/providers/browser_caches.rs),
 [`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs)).
@@ -459,8 +471,10 @@ done, and names the holder on every candidate a removal would ask about
 instead of offering it and skipping it again after the next scan. The removal still asks for itself:
 the scan's answer is as old as the scan. A category that prunes with its tool in the delete mode is
 marked too, since its items are moved in the Trash mode. `running_from` asks the same pass a narrower question, whether
-a process runs a file at or inside a path, and is the only answer with a third state: a live process
-that will not name its file makes it `CannotTell`, which a caller that must not guess treats as held.
+a process runs a file at or inside a path, and has a third state: a live process
+that will not name its file makes it `CannotTell`, which a caller that must not guess treats as held. `held_by` asks
+whether a process of given names holds a file at or inside a path, and is `CannotTell` while one of them would not list
+its descriptors (`files_unread`) or a live process would not name itself.
 
 **Placeholders.** A simulator runtime has no path: its item is `<simulator-runtime:UUID>` with
 `Evidence::SimulatorRuntime`. Homebrew's cleanup (`<homebrew:cleanup>`) and Docker's kinds
@@ -787,6 +801,11 @@ scan slot and returns `FfiBrowsersReport`: a `generation` and each installed bro
 `avatar`, `highlight_color`), each profile's `space`, privacy counts (`FfiProfilePrivacy`) and extensions. A refused or
 broken file never fails the call: it is an `FfiBrowserIssue` on the browser, the profile's privacy or its extensions,
 and `PermissionDenied` is the app's cue for its Full Disk Access guide.
+
+`browsers_discover()` answers before any scan: the browsers [discovery](../../crates/tiny-core/src/browsers/discovery.rs)
+finds under the same home, as `FfiDiscoveredBrowser` (`kind`, `name`, `bundle_id`), in the order a scan lists them. It
+reads `Local State` and `profiles.ini` only, never a profile's database, ends no Undo, stores nothing and holds no slot
+of the gate, so the page can draw the browsers it will scan while a scan or a write runs.
 
 **Space (B12).** `FfiProfileSpace` holds the bytes of the profile's folders that `browser-caches` and
 `browser-offline-data` offer, listed by the same

@@ -327,6 +327,7 @@ fn remove_entry(
         ));
     }
     let failed_before = sink.removal.failed_entries;
+    let mut opened_up = None;
     let mut opened_stream = None;
     if directory {
         observer(Stage::BeforeDirectoryOpen, shown);
@@ -345,6 +346,7 @@ fn remove_entry(
             return Err(changed());
         }
         check_device(device, &opened)?;
+        opened_up = OpenedUp::new(&fd, &opened);
         observer(Stage::AfterDirectoryOpen, shown);
         let mut stream = Directory::new(fd)?;
         loop {
@@ -404,6 +406,9 @@ fn remove_entry(
         if let Some(file) = counted {
             sink.freed.add(file);
         }
+        if let Some(opened_up) = opened_up {
+            opened_up.removed();
+        }
         return match opened_stream {
             Some(stream) => stream.close(),
             None => Ok(()),
@@ -416,6 +421,58 @@ fn remove_entry(
         // Kept only because a recorded entry inside it stayed.
         Some(libc::ENOTEMPTY) if left_inside => Ok(()),
         _ => Err(error),
+    }
+}
+
+/// A folder its owner left read-only (Go's module cache is: files `0444`,
+/// folders `0555`) cannot have its entries unlinked, by TinySift or anyone
+/// else. The removal gives the owner write and search access on the open
+/// descriptor, as `go clean -modcache` and `chmod -R u+w` do, and puts the
+/// mode back if the folder stays. Dropping this without [`removed`] is that
+/// restore, so every way out of the removal (a recorded failure, a
+/// fail-fast error) leaves a folder that stays as it was found.
+///
+/// [`removed`]: OpenedUp::removed
+struct OpenedUp {
+    /// A duplicate: the folder's own descriptor goes to its `Directory`.
+    fd: OwnedFd,
+    /// The mode the folder had; `None` once it is gone.
+    mode: Option<libc::mode_t>,
+}
+
+impl OpenedUp {
+    /// `None` for a folder that needs nothing (already writable and
+    /// searchable, or someone else's) and for one `fchmod` refuses (a lock or
+    /// a system flag): the unlink then fails with its own error.
+    fn new(fd: &OwnedFd, opened: &libc::stat) -> Option<Self> {
+        const OWNER_WX: libc::mode_t = libc::S_IWUSR | libc::S_IXUSR;
+        // SAFETY: geteuid has no preconditions and cannot fail.
+        let owner = unsafe { libc::geteuid() };
+        if opened.st_uid != owner || opened.st_mode & OWNER_WX == OWNER_WX {
+            return None;
+        }
+        let original = opened.st_mode & 0o7777;
+        let held = fd.try_clone().ok()?;
+        // SAFETY: fd is a live directory descriptor.
+        let changed = unsafe { libc::fchmod(fd.as_raw_fd(), original | OWNER_WX) } == 0;
+        changed.then_some(Self {
+            fd: held,
+            mode: Some(original),
+        })
+    }
+
+    /// The folder was unlinked: nothing to put back.
+    fn removed(mut self) {
+        self.mode = None;
+    }
+}
+
+impl Drop for OpenedUp {
+    fn drop(&mut self) {
+        if let Some(mode) = self.mode {
+            // SAFETY: this duplicate is live until the drop ends.
+            unsafe { libc::fchmod(self.fd.as_raw_fd(), mode) };
+        }
     }
 }
 

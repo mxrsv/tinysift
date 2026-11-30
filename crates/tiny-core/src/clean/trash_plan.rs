@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 
 use super::freed_size::{union_bytes, SharedBlocks};
 use super::fs_safe::PathFingerprint;
-use super::providers::{category_section, trash_in_every_mode, DesktopTool, Section};
+use super::providers::{
+    category_section, item_trash_only, trash_in_every_mode, DesktopTool, Section,
+};
 use super::types::{CleanItem, Evidence};
 
 /// One selected path with the trusted discovery-time data execution checks
@@ -64,7 +66,8 @@ pub enum DeleteMode {
 /// carry along, sits in Rebuilt automatically or Project build output;
 /// otherwise `MoveToTrash`, so Your files and unregistered categories always
 /// go to the Trash (OC1, OC2), and so do the categories `trash_in_every_mode`
-/// names and any item whose owning app is unknown
+/// names, the single items `item_trash_only` names and any item whose owning
+/// app is unknown
 /// (`Evidence::OwningAppUnknown`): nothing says an app recreates it, so only
 /// the Trash can give it back. Merging never widens: a cache folder holding
 /// a path that only goes to the Trash goes to the Trash with it. A category
@@ -84,6 +87,7 @@ pub fn removal_for(
             category_section(&item.category_id),
             Some(Section::Rebuilt | Section::BuildOutput)
         ) && !trash_in_every_mode(&item.category_id)
+            && !item_trash_only(item)
             && !item.evidence.contains(&Evidence::OwningAppUnknown)
     };
     match tool {
