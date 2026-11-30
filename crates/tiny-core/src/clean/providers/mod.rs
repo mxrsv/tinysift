@@ -11,19 +11,25 @@ use super::types::{CleanItem, ComesBack, ExecAction, ExecReport, RiskLevel};
 
 pub use tool_command::DesktopTool;
 
+pub mod agent_releases;
+pub mod agent_transcripts;
 pub mod ai_models;
 pub mod android_sdk;
 pub mod app_orphans;
 pub mod browser_caches;
 pub mod browser_offline_data;
+pub mod browser_profiles;
 pub mod build_folders;
 pub mod chat_caches;
 pub mod codex_releases;
 pub mod crash_reports;
 pub mod dev_caches;
+pub mod dev_tool_caches;
+pub mod device_updates;
 pub mod docker;
 pub mod dot_cache;
 pub mod downloads_old;
+pub mod electron_app_caches;
 pub mod font_quicklook_caches;
 pub mod go_cache;
 pub mod gradle_maven;
@@ -48,6 +54,7 @@ pub mod streaming_caches;
 pub mod system_simulator_caches;
 pub mod time_machine_local;
 pub mod tool_command;
+pub mod toolchains;
 pub mod trash;
 pub mod user_caches;
 pub mod user_logs;
@@ -89,6 +96,7 @@ pub fn category_family(category_id: &str) -> Family {
         // Dev family
         "cargo" | "npm" | "pnpm" | "yarn" | "uv" | "bun-cache" | "pip-cache" => Family::Dev,
         "puppeteer" | "huggingface" | "codex-runtimes" | "codex-releases" => Family::Dev,
+        "agent-releases" | "agent-transcripts" | "agent-logs" => Family::Dev,
         "lmstudio-models" | "ollama-models" => Family::Dev,
         "node-modules" | "python-caches" | "rust-targets" | "build-folders" => Family::Dev,
         "gradle-maven" | "jetbrains" | "vscode" => Family::Dev,
@@ -97,17 +105,23 @@ pub fn category_family(category_id: &str) -> Family {
             Family::Dev
         }
         "go-cache" | "homebrew" | "docker" | "docker-volumes" => Family::Dev,
+        "dev-tool-caches" | "conda-cache" => Family::Dev,
+        "nvm-versions" | "rustup-toolchains" => Family::Dev,
         "xcode-derived" | "xcode-archives" | "xcode-devicesupport" | "xcode-previews" => {
             Family::Dev
         }
+        "xcode-caches" => Family::Dev,
         // UserStorage family
         "downloads-old" | "screenshots-old" | "mail-attachments" => Family::UserStorage,
+        "device-updates" => Family::UserStorage,
         "streaming-caches" | "chat-caches" | "browser-caches" => Family::UserStorage,
-        "browser-offline-data" => Family::UserStorage,
+        "browser-offline-data" | "browser-profiles" => Family::UserStorage,
         // System family
         "user-logs" | "user-caches" | "trash" => Family::System,
+        "electron-app-caches" => Family::System,
         "quarantine" | "crash-reports" | "font-quicklook-caches" => Family::System,
         "app-orphans" | "time-machine-local" => Family::System,
+        "macos-installers" => Family::System,
         other => panic!("unknown category id: {}", other),
     }
 }
@@ -122,9 +136,16 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         | "homebrew" => Some(ComesBack::Redownload),
         "streaming-caches" | "chat-caches" => Some(ComesBack::Redownload),
         "uv" | "bun-cache" | "pip-cache" => Some(ComesBack::Redownload),
+        "dev-tool-caches" | "conda-cache" => Some(ComesBack::Redownload),
+        "nvm-versions" | "rustup-toolchains" => Some(ComesBack::Redownload),
         "huggingface" | "codex-runtimes" | "codex-releases" => Some(ComesBack::Redownload),
+        "agent-releases" => Some(ComesBack::Redownload),
+        "agent-logs" => Some(ComesBack::AppRecreates),
+        // Only the Trash gives back a conversation (I1).
+        "agent-transcripts" => Some(ComesBack::TrashOnly),
         "lmstudio-models" | "ollama-models" => Some(ComesBack::Redownload),
         "simulator-runtimes" | "simulator-runtime-images" => Some(ComesBack::Redownload),
+        "device-updates" | "macos-installers" => Some(ComesBack::Redownload),
         "puppeteer" => rebuild("npx puppeteer browsers install"),
         "node-modules" => rebuild("npm, pnpm or yarn install"),
         "python-caches" => rebuild("python -m venv, then pip install"),
@@ -135,12 +156,15 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "user-logs" | "user-caches" | "jetbrains" | "vscode" | "ios-simulators" => {
             Some(ComesBack::AppRecreates)
         }
+        "electron-app-caches" => Some(ComesBack::AppRecreates),
         "xcode-devicesupport" | "browser-caches" | "quarantine" | "crash-reports" => {
             Some(ComesBack::AppRecreates)
         }
+        "browser-profiles" => Some(ComesBack::AppRecreates),
         "font-quicklook-caches" | "system-simulator-caches" | "xcode-previews" => {
             Some(ComesBack::AppRecreates)
         }
+        "xcode-caches" => Some(ComesBack::AppRecreates),
         // A device that cannot boot; Xcode creates devices for an installed
         // runtime again.
         "simulator-devices" => Some(ComesBack::AppRecreates),
@@ -158,7 +182,8 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
 
 /// Categories that go to the Trash in Permanent mode too, although a
 /// download brings most of their items back: a model imported or built on
-/// this Mac does not download again (AM5).
+/// this Mac does not download again (AM5). Single items go there too when no
+/// app claims them (`Evidence::OwningAppUnknown`, in `removal_for`).
 pub fn trash_in_every_mode(category_id: &str) -> bool {
     matches!(
         category_id,
@@ -386,13 +411,17 @@ pub fn all_providers_with(
     if opts.root.is_some() {
         return folder_providers(opts, runner);
     }
+    // One walk of the dev roots for the pin files both toolchain categories read.
+    let pins = toolchains::PinWalk::new(dev_search_roots());
     vec![
         Box::new(user_logs::UserLogs),
         Box::new(xcode::XcodeDerivedData),
         Box::new(user_caches::UserCaches::with_runner(runner.clone())),
+        Box::new(electron_app_caches::ElectronAppCaches::new()),
         Box::new(xcode::XcodeArchives),
         Box::new(xcode::XcodeDeviceSupport),
         Box::new(xcode::XcodePreviews),
+        Box::new(xcode::XcodeCaches),
         Box::new(dev_caches::CargoCache),
         Box::new(dev_caches::NpmCache::with_runner(runner.clone())),
         Box::new(dev_caches::PnpmStore::with_runner(runner.clone())),
@@ -406,6 +435,9 @@ pub fn all_providers_with(
         Box::new(ollama_models::OllamaModels),
         Box::new(dot_cache::CodexRuntimes),
         Box::new(codex_releases::CodexReleases),
+        Box::new(agent_releases::AgentReleases::new()),
+        Box::new(agent_transcripts::AgentTranscripts),
+        Box::new(agent_transcripts::AgentLogs),
         Box::new(node_modules::NodeModules::with_options(
             opts,
             runner.clone(),
@@ -438,6 +470,13 @@ pub fn all_providers_with(
         Box::new(simulator_runtime_images::SimulatorRuntimeImages::with_runner(runner.clone())),
         Box::new(android_sdk::AndroidSdk::new(opts.idle_days)),
         Box::new(go_cache::GoCache::with_runner(runner.clone())),
+        Box::new(dev_tool_caches::DevToolCaches),
+        Box::new(dev_tool_caches::CondaCache::with_runner(runner.clone())),
+        Box::new(toolchains::NvmVersions::new(pins.clone())),
+        Box::new(toolchains::RustupToolchains::with_runner(
+            runner.clone(),
+            pins,
+        )),
         Box::new(homebrew::Homebrew::with_runner(runner.clone())),
         Box::new(docker::Docker::with_runner(runner.clone())),
         Box::new(docker::DockerVolumes::with_runner(runner.clone())),
@@ -450,10 +489,13 @@ pub fn all_providers_with(
             runner.clone(),
         )),
         Box::new(mail_attachments::MailAttachments),
+        Box::new(device_updates::DeviceUpdates),
+        Box::new(device_updates::MacosInstallers::new()),
         Box::new(streaming_caches::StreamingCaches::new()),
         Box::new(chat_caches::ChatCaches::new()),
         Box::new(browser_caches::BrowserCaches::new()),
         Box::new(browser_offline_data::BrowserOfflineData),
+        Box::new(browser_profiles::BrowserProfiles),
         Box::new(quarantine::Quarantine),
         Box::new(crash_reports::CrashReports),
         Box::new(app_orphans::AppOrphans::with_runner(runner.clone())),
@@ -508,9 +550,11 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "user-logs",
         "xcode-derived",
         "user-caches",
+        "electron-app-caches",
         "xcode-archives",
         "xcode-devicesupport",
         "xcode-previews",
+        "xcode-caches",
         "cargo",
         "npm",
         "pnpm",
@@ -524,6 +568,9 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "ollama-models",
         "codex-runtimes",
         "codex-releases",
+        "agent-releases",
+        "agent-transcripts",
+        "agent-logs",
         "node-modules",
         "python-caches",
         "rust-targets",
@@ -538,16 +585,23 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "simulator-runtime-images",
         "android-sdk",
         "go-cache",
+        "dev-tool-caches",
+        "conda-cache",
+        "nvm-versions",
+        "rustup-toolchains",
         "homebrew",
         "docker",
         "docker-volumes",
         "downloads-old",
         "screenshots-old",
         "mail-attachments",
+        "device-updates",
+        "macos-installers",
         "streaming-caches",
         "chat-caches",
         "browser-caches",
         "browser-offline-data",
+        "browser-profiles",
         "quarantine",
         "crash-reports",
         "app-orphans",
@@ -662,6 +716,33 @@ fn dev_search_roots_in(home: &Path) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
+/// Whether a process runs from `path`, asked for it as spelled and at its
+/// real location, since the process list names files by their real path
+/// (a symlinked home or `~/.local` would hide the runner otherwise).
+pub(crate) fn running_from_either(
+    open_files: &dyn crate::clean::open_files::OpenFiles,
+    path: &Path,
+) -> crate::clean::open_files::Running {
+    use crate::clean::open_files::Running;
+    match open_files.running_from(path) {
+        Running::Nobody => match std::fs::canonicalize(path) {
+            Ok(real) if real != path => open_files.running_from(&real),
+            _ => Running::Nobody,
+        },
+        known => known,
+    }
+}
+
+/// Whether process `pid` exists; one of another user's counts too.
+pub(crate) fn pid_alive(pid: i32) -> bool {
+    if pid <= 0 {
+        return false;
+    }
+    // SAFETY: signal 0 only asks whether the process exists.
+    let found = unsafe { libc::kill(pid, 0) } == 0;
+    found || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
 /// True for a directory named `node_modules`. Walks for other ecosystems stop
 /// there: it holds most of a dev folder's entries and the node-modules
 /// provider already lists it whole.
@@ -734,6 +815,31 @@ pub(crate) fn root_as_item(
         risk,
         evidence: Vec::new(),
     }]
+}
+
+/// `root` as one item when every entry under it could be read. One that
+/// could not (macOS refuses another app's folder without Full Disk Access)
+/// is not offered, since what it holds cannot be told, and is noted as
+/// refused rather than as a partial read, so the rest of the scan stands.
+pub(crate) fn fully_read_item(
+    ctx: &ScanContext<'_>,
+    root: &Path,
+    category_id: &str,
+    category_label: &str,
+    risk: RiskLevel,
+) -> Vec<CleanItem> {
+    let local = ScanContext::worker(ctx.cancel_flag());
+    let items = root_as_item(&local, root, category_id, category_label, risk);
+    let findings = local.take_findings();
+    if let Some(unreadable) = findings.unreadable.values().next() {
+        ctx.note_refused(
+            root,
+            format!("it could not be read ({})", unreadable.first_error),
+        );
+        return Vec::new();
+    }
+    ctx.absorb(findings);
+    items
 }
 
 /// Runs a discovery tool through the bounded runner. A missing tool, spawn

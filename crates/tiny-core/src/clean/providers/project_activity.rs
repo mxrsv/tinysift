@@ -1,8 +1,9 @@
 //! Whether a project folder is still in use: its git activity alongside
 //! the manifest mtime. Shared by the idle providers (`node-modules`,
 //! `rust-targets`, `python-caches`); the build output ones also never offer
-//! a folder holding files git tracks.
+//! a folder holding files git tracks or a program keypair.
 
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -61,6 +62,15 @@ pub const BUILD_OUTPUT_SAFE_DAYS: u64 = 7;
 const UNLISTED: &str = "git could not tell whether it holds tracked files";
 /// Why an item offered as idle is refused at run time.
 const USED_SINCE: &str = "its project was used since the scan; scan again";
+/// The folder `anchor build` and `cargo build-sbf` write program keypairs to.
+const DEPLOY: &str = "deploy";
+/// A Solana program keypair's file name ends so (`<program>-keypair.json`).
+const KEYPAIR_SUFFIX: &[u8] = b"-keypair.json";
+/// Why build output holding a program keypair is never offered.
+const HOLDS_KEYPAIR: &str =
+    "deploy/ holds a program keypair, which is the program's id; a rebuild makes a new one";
+/// Why build output whose `deploy/` cannot be listed is never offered.
+const DEPLOY_UNREADABLE: &str = "deploy/ could not be read to check it for a program keypair";
 /// Bound on the git error quoted in that reason.
 const DETAIL_CHARS: usize = 200;
 
@@ -213,7 +223,9 @@ fn repository_activity_now(
 /// it idle for more than `safe_days` with every fact checked, Review when
 /// active, outside git, or when that cannot be told. Either way a folder
 /// holding a file git tracks is never offered, nor one whose tracked files
-/// git cannot list; that one is noted as refused, with why.
+/// git cannot list, nor one holding a program keypair (`keypair_refusal`);
+/// the last two are noted as refused, with why. The keypair is looked for
+/// first, so such a project runs no git.
 pub(crate) fn assess_build_output(
     runner: &dyn CommandRunner,
     folder: &Path,
@@ -222,6 +234,10 @@ pub(crate) fn assess_build_output(
     safe_days: u64,
     ctx: &ScanContext<'_>,
 ) -> Result<Option<(RiskLevel, Vec<Evidence>)>> {
+    if let Some(reason) = keypair_refusal(folder) {
+        ctx.note_refused(folder, reason);
+        return Ok(None);
+    }
     let offered = match idle_days {
         Some(days) => assess(runner, manifest, days, ctx)?.map(|e| (RiskLevel::Review, e)),
         None => {
@@ -284,15 +300,108 @@ fn unlisted(detail: &str) -> String {
     format!("{UNLISTED} ({detail})")
 }
 
-/// `check_item` for build output: refuses a folder that holds a file git
-/// tracks, or whose tracked files git cannot list, right before it is acted
-/// on. A folder that cannot be stat'ed passes: the path checks report it.
+/// Why build output `folder` must stay: its `deploy/` is a real directory
+/// holding a program keypair, or one that cannot be listed (fail closed).
+/// `anchor build` and `cargo build-sbf` write `<program>-keypair.json` there
+/// once and reuse it as the program's on-chain id, and git ignores `target/`,
+/// so neither a rebuild nor the tracked-files test would bring it back.
+/// A `deploy` that is absent, a symlink or a file passes: removal never
+/// follows a symlink. Nothing here follows one either. A `folder` replaced
+/// by a file has no `deploy` either; the fingerprint check reports the change.
+/// A folder named `deploy` is itself looked into too, so the guard refuses
+/// it although no provider offers it (`around_program_keypair`).
+fn keypair_refusal(folder: &Path) -> Option<String> {
+    let own = (folder.file_name() == Some(DEPLOY.as_ref())).then(|| deploy_keypair(folder));
+    match own.unwrap_or(Keypair::Absent) {
+        Keypair::Absent => deploy_keypair(&folder.join(DEPLOY)).refusal(),
+        held => held.refusal(),
+    }
+}
+
+/// Whether a `deploy` folder holds a program keypair.
+#[derive(Debug, PartialEq)]
+enum Keypair {
+    /// Absent, a symlink, a file, or a real folder without one.
+    Absent,
+    Held,
+    /// It could not be listed; the error says why.
+    Unreadable(String),
+}
+
+impl Keypair {
+    fn refusal(self) -> Option<String> {
+        match self {
+            Keypair::Absent => None,
+            Keypair::Held => Some(HOLDS_KEYPAIR.into()),
+            Keypair::Unreadable(e) => Some(format!("{DEPLOY_UNREADABLE} ({e})")),
+        }
+    }
+}
+
+/// Reads `deploy` itself (only a real directory) for `<program>-keypair.json`.
+fn deploy_keypair(deploy: &Path) -> Keypair {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    let unreadable = |e: std::io::Error| Keypair::Unreadable(e.to_string());
+    let meta = match std::fs::symlink_metadata(deploy) {
+        Ok(meta) => meta,
+        Err(e) if matches!(e.kind(), NotFound | NotADirectory) => return Keypair::Absent,
+        Err(e) => return unreadable(e),
+    };
+    if !meta.file_type().is_dir() {
+        return Keypair::Absent;
+    }
+    let entries = match std::fs::read_dir(deploy) {
+        Ok(entries) => entries,
+        Err(e) => return unreadable(e),
+    };
+    for entry in entries {
+        match entry {
+            Ok(entry) if entry.file_name().as_bytes().ends_with(KEYPAIR_SUFFIX) => {
+                return Keypair::Held;
+            }
+            Ok(_) => {}
+            Err(e) => return unreadable(e),
+        }
+    }
+    Keypair::Absent
+}
+
+/// F1: when build output `folder`'s `deploy/` holds a program keypair, the
+/// real folders beside `deploy/` (`debug`, `release`, `sbf-solana-solana`,
+/// `idl`, `types`, ...), to offer instead of `folder` whole; `deploy/` is
+/// noted as refused, with why. `None` when `deploy/` holds none, or cannot
+/// be listed: `assess_build_output` then judges or refuses `folder` whole.
+/// Loose files (`.rustc_info.json`, `CACHEDIR.TAG`) are not offered.
+pub(crate) fn around_program_keypair(
+    folder: &Path,
+    ctx: &ScanContext<'_>,
+) -> Option<Vec<std::path::PathBuf>> {
+    let deploy = folder.join(DEPLOY);
+    if deploy_keypair(&deploy) != Keypair::Held {
+        return None;
+    }
+    ctx.note_refused(&deploy, HOLDS_KEYPAIR.into());
+    let parts = super::super::fs_safe::list_children(folder, ctx)
+        .into_iter()
+        .filter(|child| child.file_name() != Some(DEPLOY.as_ref()))
+        .filter(|child| std::fs::symlink_metadata(child).is_ok_and(|m| m.file_type().is_dir()))
+        .collect();
+    Some(parts)
+}
+
+/// `check_item` for build output: refuses a folder that holds a program
+/// keypair (`keypair_refusal`) or a file git tracks, or whose tracked files
+/// git cannot list, right before it is acted on. A folder that cannot be
+/// stat'ed passes: the path checks report it.
 pub(crate) fn refuse_tracked(
     runner: &dyn CommandRunner,
     folder: &Path,
 ) -> std::result::Result<(), String> {
     if std::fs::symlink_metadata(folder).is_err() {
         return Ok(());
+    }
+    if let Some(reason) = keypair_refusal(folder) {
+        return Err(reason);
     }
     match tracked_files(runner, folder) {
         Ok(Tracked::No) => Ok(()),
@@ -1637,5 +1746,136 @@ mod tests {
             .contains("git is unavailable"));
         // A missing folder is left to the path checks, which report it.
         assert!(refuse_tracked(&MockRunner::new(), &root.join("gone")).is_ok());
+    }
+
+    /// `<folder>/deploy/<program>-keypair.json`, as `anchor build` leaves it.
+    fn add_keypair(folder: &Path) -> PathBuf {
+        let deploy = folder.join(DEPLOY);
+        fs::create_dir_all(&deploy).unwrap();
+        fs::write(deploy.join("my_program.so"), b"elf").unwrap();
+        let keypair = deploy.join("my_program-keypair.json");
+        fs::write(&keypair, b"[1,2,3]").unwrap();
+        keypair
+    }
+
+    /// An idle project in git that would be Safe, but its `target/deploy`
+    /// holds the program's keypair: never offered, noted as refused, and no
+    /// git is asked.
+    #[test]
+    fn build_output_holding_a_program_keypair_is_never_offered() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_path_buf();
+        mark_repo(&root);
+        let project = rust_project(&root, 40);
+        add_keypair(&project.0);
+        let runner = MockRunner::new();
+        for idle_days in [None, Some(IDLE_DAYS)] {
+            let ctx = ScanContext::unchecked();
+            let listed = assess_build_output(
+                &runner,
+                &project.0,
+                &project.1,
+                idle_days,
+                BUILD_OUTPUT_SAFE_DAYS,
+                &ctx,
+            )
+            .unwrap();
+            assert_eq!(listed, None, "never offered ({idle_days:?})");
+            assert_eq!(ctx.take_findings().refused[&project.0], HOLDS_KEYPAIR);
+        }
+        assert!(runner.output_calls.lock().unwrap().is_empty(), "no git");
+    }
+
+    /// Every build output provider (`check_item`) refuses a folder holding
+    /// a program keypair right before acting, even one git says is clean.
+    #[test]
+    fn the_guard_refuses_build_output_holding_a_program_keypair() {
+        let projects = [
+            ("Cargo.toml", "target"),
+            ("package.json", "node_modules"),
+            ("package.json", ".next"),
+        ];
+        for (manifest, folder) in projects {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path().to_path_buf();
+            mark_repo(&root);
+            let (folder, _) = build_project(&root, manifest, folder, 40);
+            let runner = Arc::new(ls_files(MockRunner::new(), &folder, 0, ""));
+            let opts = crate::options::CleanOptions::default();
+            let provider: Box<dyn CleanProvider> = match manifest {
+                "Cargo.toml" => Box::new(RustTargets::with_options(&opts, runner)),
+                _ if folder.ends_with("node_modules") => {
+                    Box::new(NodeModules::with_options(&opts, runner))
+                }
+                _ => Box::new(BuildFolders::with_options(&opts, runner)),
+            };
+            assert_eq!(provider.check_item(&folder), Ok(()), "{}", provider.id());
+            let keypair = add_keypair(&folder);
+            assert_eq!(
+                provider.check_item(&folder),
+                Err(HOLDS_KEYPAIR.into()),
+                "{}",
+                provider.id()
+            );
+            assert!(keypair.exists(), "a check removes nothing");
+        }
+    }
+
+    /// Only a real `deploy` directory is read: a symlink or a file named
+    /// `deploy` is removed as itself, never followed. A keypair-like name
+    /// elsewhere in the folder does not count.
+    #[test]
+    fn only_a_real_deploy_directory_is_looked_into() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_path_buf();
+        let (folder, _) = rust_project(&root, 40);
+        let outside = root.join("keys");
+        add_keypair(&outside);
+        std::os::unix::fs::symlink(outside.join(DEPLOY), folder.join(DEPLOY)).unwrap();
+        fs::write(folder.join("other-keypair.json"), b"[]").unwrap();
+        assert_eq!(keypair_refusal(&folder), None, "a symlinked deploy");
+        fs::remove_file(folder.join(DEPLOY)).unwrap();
+        fs::write(folder.join(DEPLOY), b"not a folder").unwrap();
+        assert_eq!(keypair_refusal(&folder), None, "a file named deploy");
+        fs::remove_file(folder.join(DEPLOY)).unwrap();
+        fs::create_dir(folder.join(DEPLOY)).unwrap();
+        fs::write(folder.join("deploy/my_program.so"), b"elf").unwrap();
+        assert_eq!(keypair_refusal(&folder), None, "no keypair in deploy");
+        assert!(refuse_tracked(&MockRunner::new(), &folder).is_ok());
+        // A build folder replaced by a file is the fingerprint's to report.
+        let replaced = root.join("replaced");
+        fs::write(&replaced, b"a file now").unwrap();
+        assert_eq!(keypair_refusal(&replaced), None, "not a directory");
+    }
+
+    /// Fail closed: a `deploy` that cannot be listed may hold a keypair.
+    #[test]
+    fn build_output_whose_deploy_cannot_be_listed_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        if unsafe { libc::geteuid() } == 0 {
+            eprintln!("skipped: root lists every folder");
+            return;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_path_buf();
+        let project = rust_project(&root, 40);
+        let deploy = add_keypair(&project.0).parent().unwrap().to_path_buf();
+        fs::set_permissions(&deploy, fs::Permissions::from_mode(0o000)).unwrap();
+        let ctx = ScanContext::unchecked();
+        let runner = MockRunner::new();
+        let listed = assess_build_output(
+            &runner,
+            &project.0,
+            &project.1,
+            None,
+            BUILD_OUTPUT_SAFE_DAYS,
+            &ctx,
+        );
+        let guarded = refuse_tracked(&runner, &project.0);
+        fs::set_permissions(&deploy, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(listed.unwrap(), None);
+        let reason = &ctx.take_findings().refused[&project.0];
+        assert!(reason.starts_with(DEPLOY_UNREADABLE), "{reason}");
+        assert!(guarded.unwrap_err().starts_with(DEPLOY_UNREADABLE));
     }
 }

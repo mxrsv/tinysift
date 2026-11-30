@@ -119,7 +119,8 @@ Canonical engine, CLI and FFI vocabulary. Native presentation vocabulary belongs
   its own, built from an app ID (see **Uninstall preview**).
 - **Delete mode** (`DeleteMode`, `FfiDeleteMode`) — The client's choice for Rebuilt automatically
   and Project build output: `Trash` (move them) or `Permanent` (delete them, or prune a tool's
-  cache). Your files always go to the Trash. Fixed when the preview is built.
+  cache). Your files, models and cache folders no app claims (`OwningAppUnknown`) always go to the
+  Trash. Fixed when the preview is built.
 - **Removal** (`Removal`) — How the app removes one planned path: `MoveToTrash`, `Delete`,
   `EmptyTrash`, `RunTool` (a prune, a request or a removal) or `DeleteAsAdministrator`, chosen by
   `removal_for` ([routing](clean.md#the-desktops-checked-removal)). Not: clean action, exec action.
@@ -159,7 +160,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation vocabulary belongs
   It comes from the file or its owner, never from the group. Not: kind (group 5's own words).
 - **Known location** (`KNOWN_LOCATIONS`) — A place the walk skips (`~/Library`, a dot-folder)
   that group 5 still reads to measure an item and name the app that owns it: Docker's disk,
-  Colima, device backups, `CloudStorage`.
+  Colima, device backups, `CloudStorage`, Claude Desktop's VM bundles.
 - **Unpacked copy** (`Extracted`) — The folder or file beside a `.zip` that holds every file it
   lists at the same size; it makes the archive a Copies row.
 

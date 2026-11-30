@@ -38,6 +38,77 @@ const VENDOR_APPS: &[(&str, &str)] = &[
     ("Google", "Google Chrome"),
     ("BraveSoftware", "Brave Browser"),
 ];
+/// A `~/Library/Caches` folder that a known tool fills only with what it
+/// downloads or builds again. The tool is its owner without asking
+/// Spotlight, so Permanent mode deletes it (`Evidence::OwningApp`); a folder
+/// no table and no app claims goes to the Trash in every mode.
+pub(super) struct KnownTool {
+    /// The folder's name, compared without case.
+    pub folder: &'static str,
+    /// The tool's name, shown as the owner.
+    pub owner: &'static str,
+    /// Process names that must not run while the folder is acted on.
+    pub processes: &'static [&'static str],
+}
+
+const fn tool(
+    folder: &'static str,
+    owner: &'static str,
+    processes: &'static [&'static str],
+) -> KnownTool {
+    KnownTool {
+        folder,
+        owner,
+        processes,
+    }
+}
+
+/// SwiftPM's commands, and Xcode, which resolves packages into the same
+/// repository cache.
+const SWIFTPM: &[&str] = &[
+    "swift-package",
+    "swift-build",
+    "swift-test",
+    "swift-run",
+    "xcodebuild",
+    "Xcode",
+];
+
+/// Every entry holds caches only: state a tool keeps beside its cache is
+/// left out by `TOOL_STATE` and `never_cache`, which run first. Not here:
+/// Coursier, whose `arc` folder holds the JDKs `cs java --setup` points
+/// `JAVA_HOME` at.
+pub(super) const KNOWN_TOOLS: &[KnownTool] = &[
+    tool("Homebrew", "Homebrew", &["brew"]),
+    tool("Yarn", "Yarn", &["yarn"]),
+    tool("pnpm", "pnpm", &["pnpm"]),
+    tool("bun", "Bun", &["bun"]),
+    tool("deno", "Deno", &["deno"]),
+    tool("node-gyp", "node-gyp", &["node-gyp"]),
+    tool("pip", "pip", &["pip", "pip3"]),
+    tool("pipenv", "Pipenv", &["pipenv"]),
+    tool("pypoetry", "Poetry", &["poetry"]),
+    tool("org.swift.swiftpm", "Swift Package Manager", SWIFTPM),
+    tool("swift-package", "Swift Package Manager", SWIFTPM),
+    tool("swift-build", "Swift Package Manager", SWIFTPM),
+    tool("CocoaPods", "CocoaPods", &["pod"]),
+    tool("ccache", "ccache", &["ccache"]),
+    tool("Mozilla.sccache", "sccache", &["sccache"]),
+    tool("zig", "Zig", &["zig"]),
+    tool("gopls", "gopls", &["gopls"]),
+    tool("golangci-lint", "golangci-lint", &["golangci-lint"]),
+    tool("claude-cli-nodejs", "Claude Code", &["claude"]),
+    tool("composer", "Composer", &["composer"]),
+    tool("bazelisk", "Bazel", &["bazel", "bazelisk"]),
+];
+
+/// The known tool whose cache folder is `name`.
+fn known_tool(name: &str) -> Option<&'static KnownTool> {
+    KNOWN_TOOLS
+        .iter()
+        .find(|t| t.folder.eq_ignore_ascii_case(name))
+}
+
 /// Where a JetBrains-platform IDE keeps the user's edit history, inside its
 /// system directory: `<vendor>/<product><version>`, or `<product><version>`
 /// alone for older IDEs.
@@ -202,6 +273,9 @@ impl UserCaches {
     /// parent, and the guess alone when nothing resolved, so the gate is
     /// never empty.
     fn gate_apps(&self, name: &str) -> Vec<String> {
+        if let Some(tool) = known_tool(name) {
+            return tool.processes.iter().map(|p| (*p).to_string()).collect();
+        }
         let guess = guess_app(name).map(String::from);
         match self.owner(name) {
             Some(Owner {
@@ -284,7 +358,7 @@ impl UserCaches {
         let ids: Vec<&str> = paths
             .iter()
             .map(|(_, name)| name.as_str())
-            .filter(|name| is_bundle_id(name))
+            .filter(|name| is_bundle_id(name) && known_tool(name).is_none())
             .collect();
         self.resolve(&ids);
         let mut out = Vec::new();
@@ -296,10 +370,12 @@ impl UserCaches {
             {
                 continue;
             }
-            let evidence = match self.owner(&name) {
-                Some(owner) => Evidence::OwningApp {
-                    name: owner.executable,
-                },
+            let owner = match known_tool(&name) {
+                Some(tool) => Some(tool.owner.to_string()),
+                None => self.owner(&name).map(|owner| owner.executable),
+            };
+            let evidence = match owner {
+                Some(name) => Evidence::OwningApp { name },
                 None => Evidence::OwningAppUnknown,
             };
             let size = dir_size_checked(&path, ctx);
@@ -706,7 +782,11 @@ mod tests {
             caches.item_apps(Path::new("/c/com.microsoft.VSCode")),
             vec!["Code"]
         );
-        assert_eq!(caches.item_apps(Path::new("/c/Homebrew")), vec!["Homebrew"]);
+        assert_eq!(caches.item_apps(Path::new("/c/Homebrew")), vec!["brew"]);
+        assert_eq!(
+            caches.item_apps(Path::new("/c/Sparkle_generate_appcast")),
+            vec!["Sparkle_generate_appcast"]
+        );
         assert_eq!(
             caches.item_apps(Path::new("/c/com.apple.Safari")),
             vec!["Safari"]
@@ -821,6 +901,72 @@ mod tests {
         for bad in ["Homebrew", "a'b.c", "x.y z", "a.b') || ('1", "ünï.code", ""] {
             assert!(!is_bundle_id(bad), "{bad}");
         }
+    }
+
+    /// F2: a folder a known tool owns names the tool, asks Spotlight
+    /// nothing and is deleted in Permanent mode; one no table and no app
+    /// claims still goes to the Trash in every mode (#32).
+    #[test]
+    fn a_known_tools_cache_has_an_owner_and_is_deleted_in_permanent_mode() {
+        use crate::clean::trash_plan::{removal_for, DeleteMode, Removal};
+        let mut names: Vec<&str> = KNOWN_TOOLS.iter().map(|t| t.folder).collect();
+        names.extend(["tinysift-release", "Sparkle_generate_appcast"]);
+        let root = fixture("known-tools", &names);
+        let runner = Arc::new(MockRunner::new());
+        let caches = UserCaches::with_runner(runner.clone());
+        let m = MockChecker::none();
+        let ctx = ScanContext::new(None, &m);
+        let items = caches.list_caches(&ctx, &root).unwrap();
+        let route = |item: &CleanItem| removal_for(item, &[], DeleteMode::Permanent, None);
+        for tool in KNOWN_TOOLS {
+            let item = items
+                .iter()
+                .find(|i| i.path.ends_with(tool.folder))
+                .unwrap_or_else(|| panic!("{} not offered", tool.folder));
+            assert_eq!(
+                item.evidence,
+                vec![Evidence::OwningApp {
+                    name: tool.owner.into()
+                }],
+                "{}",
+                tool.folder
+            );
+            assert_eq!(route(item), Removal::Delete, "{}", tool.folder);
+            assert!(!tool.processes.is_empty(), "{} is never gated", tool.folder);
+            assert_eq!(
+                caches.item_apps(&item.path),
+                tool.processes.to_vec(),
+                "{}",
+                tool.folder
+            );
+        }
+        for unknown in ["tinysift-release", "Sparkle_generate_appcast"] {
+            let item = items.iter().find(|i| i.path.ends_with(unknown)).unwrap();
+            assert_eq!(item.evidence, vec![Evidence::OwningAppUnknown]);
+            for mode in [DeleteMode::Trash, DeleteMode::Permanent] {
+                assert_eq!(
+                    removal_for(item, &[], mode, None),
+                    Removal::MoveToTrash,
+                    "{unknown}"
+                );
+            }
+        }
+        // `org.swift.swiftpm` looks like a bundle id, but the table answers.
+        let calls = runner.output_calls.lock().unwrap().clone();
+        assert!(calls.iter().all(|c| !c.contains("swiftpm")), "{calls:?}");
+        cleanup(&root);
+    }
+
+    #[test]
+    fn a_known_tools_cache_is_left_out_while_the_tool_runs() {
+        let root = fixture("known-tool-running", &["org.swift.swiftpm", "Homebrew"]);
+        let xcode = MockChecker::with_running(["Xcode"]);
+        let ctx = ScanContext::new(None, &xcode);
+        let items = provider(MockRunner::new())
+            .list_caches(&ctx, &root)
+            .unwrap();
+        assert_eq!(names(&items), vec!["Homebrew"], "Xcode resolves packages");
+        cleanup(&root);
     }
 
     #[test]

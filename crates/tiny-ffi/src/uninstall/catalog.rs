@@ -1,10 +1,12 @@
 //! Where the installed-app inventory comes from. Production reads
 //! `/Applications` through core (`defaults`, `mdls`); tests inject fixtures so
-//! they never depend on what is installed or on macOS tools.
+//! they never depend on what is installed or on macOS tools. Uninstall lists
+//! only the top level of `/Applications`; its duplicate-bundle-id check (O5)
+//! looks wider (`twin_inventory`).
 
 use std::path::Path;
 
-use tiny_core::cask::list_apps_in;
+use tiny_core::cask::{list_apps_in, list_apps_one_level_in};
 use tiny_core::uninstall::{
     list_app_identities, list_applications, read_bundle_executable, AppEntry, APPLICATIONS_DIR,
 };
@@ -17,17 +19,32 @@ pub(crate) trait AppCatalog {
     fn applications_root(&self) -> &Path;
     /// Every installed app with size and last use.
     fn list(&self) -> Result<Vec<AppEntry>, FfiError>;
-    /// Every installed app with only its name, path and bundle identifier;
-    /// the cheap list the duplicate-bundle-id check (O5) needs.
+    /// Every app `list` shows with only its name, path and bundle identifier.
     fn identities(&self) -> Result<Vec<AppEntry>, FfiError>;
     /// The app's process name (`CFBundleExecutable`), if it can be read.
     fn executable(&self, app: &Path) -> Option<String>;
     /// The apps directly inside `~/Applications`, for the cask code, which asks
-    /// whether an app is on the Mac wherever the user keeps it. Uninstall never
-    /// calls it and keeps listing `/Applications` alone, so a fake inventory
-    /// need not have any.
+    /// whether an app is on the Mac wherever the user keeps it, and for O5
+    /// (`twin_inventory`). The Uninstall listing never shows them.
     fn user_identities(&self, _home: &Path) -> Vec<AppEntry> {
         Vec::new()
+    }
+    /// The apps one level inside the folders of `/Applications` that are not
+    /// bundles (`Utilities`, a vendor's suite), for O5 only.
+    fn nested_identities(&self) -> Vec<AppEntry> {
+        Vec::new()
+    }
+    /// Every copy that could share a bundle id with an app being removed,
+    /// for the duplicate-bundle-id check (O5): `identities`, then
+    /// `nested_identities` and `user_identities`. Wider than the listing on
+    /// purpose: a second copy in any of them keeps the leftovers it shares. `Err`
+    /// only when `identities` fails; the other two have no apps when their
+    /// folder cannot be read.
+    fn twin_inventory(&self, home: &Path) -> Result<Vec<AppEntry>, FfiError> {
+        let mut apps = self.identities()?;
+        apps.extend(self.nested_identities());
+        apps.extend(self.user_identities(home));
+        Ok(apps)
     }
 }
 
@@ -53,5 +70,9 @@ impl AppCatalog for SystemCatalog {
 
     fn user_identities(&self, home: &Path) -> Vec<AppEntry> {
         list_apps_in(&home.join("Applications"), app_runner().as_ref())
+    }
+
+    fn nested_identities(&self) -> Vec<AppEntry> {
+        list_apps_one_level_in(Path::new(APPLICATIONS_DIR), app_runner().as_ref())
     }
 }

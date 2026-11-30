@@ -184,6 +184,43 @@ fn permanent_mode_moves_models_to_the_trash() {
     remove(&dir);
 }
 
+/// A `user-caches` folder no app claims goes to the Trash in Permanent mode
+/// too, and the preview says so per item, beside a Rebuilt item it deletes.
+/// A known owner's cache is still deleted (`trash_plan` tests).
+#[test]
+fn permanent_mode_moves_a_cache_no_app_claims_to_the_trash() {
+    use tiny_core::clean::types::Evidence;
+    let dir = fixture_dir("unknown-owner", &[], 0);
+    for folder in ["unknown", "known"] {
+        fs::create_dir(dir.join(folder)).unwrap();
+        fs::write(dir.join(folder).join("c"), b"1234").unwrap();
+    }
+    let user_caches = |folder: &str, evidence| Fixture {
+        evidence,
+        ..Fixture::new("user-caches", &dir.join(folder))
+    };
+    let providers: Vec<Box<dyn CleanProvider>> = vec![
+        Box::new(user_caches("unknown", vec![Evidence::OwningAppUnknown])),
+        Box::new(Fixture::new("user-logs", &dir.join("known"))),
+    ];
+    let session = TestSession::new();
+    let discovery = discover(&session, &providers).unwrap();
+    let row = discovery.categories.iter().find(|c| c.id == "user-caches");
+    assert_eq!(row.unwrap().section, Some(FfiCleanSection::Rebuilt));
+    let preview = session
+        .clean_preview_with_mode(movable(&discovery), FfiDeleteMode::Permanent)
+        .unwrap();
+    let mut decided = permanent(&preview);
+    decided.sort();
+    assert_eq!(decided, [("user-caches", false), ("user-logs", true)]);
+    let unclaimed = preview
+        .items
+        .iter()
+        .find(|i| i.category_id == "user-caches");
+    assert_eq!(preview.bytes_to_trash, unclaimed.unwrap().size_bytes);
+    remove(&dir);
+}
+
 #[test]
 fn permanent_mode_deletes_what_comes_back_and_trashes_your_files() {
     let dir = layout("permanent");

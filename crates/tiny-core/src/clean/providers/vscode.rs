@@ -11,7 +11,7 @@ const LABEL: &str = "VS Code caches";
 /// Process name of the running editor (`pgrep -x`), not the bundle name.
 const APP: &str = "Code";
 
-const VSCODE_SUBDIRS: &[&str] = &[
+pub(super) const VSCODE_SUBDIRS: &[&str] = &[
     "Library/Application Support/Code/Cache",
     "Library/Application Support/Code/CachedData",
     "Library/Application Support/Code/logs",

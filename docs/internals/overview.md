@@ -39,8 +39,8 @@ what it will do, asks, then acts.
   through [`remove_recursive_safe`](../../crates/tiny-core/src/clean/fs_safe.rs), bottom-up and never
   following a symlink; tool-backed categories run their tool instead. In the app, the client's
   delete mode decides: Permanent deletes Rebuilt automatically and Project build output through
-  `SafeDelete` (never entering another volume) and prunes uv, pnpm, Bun and pip caches with their
-  tool. Some removals are permanent in either mode: Finder's Empty Trash for the Trash row, a
+  `SafeDelete` (never entering another volume), except models and cache folders no app claims,
+  which go to the Trash, and prunes uv, pnpm, Bun and pip caches with their tool. Some removals are permanent in either mode: Finder's Empty Trash for the Trash row, a
   simulator runtime's `simctl` removal, and the tool removals of Homebrew, Docker and unavailable
   simulator devices ([routing](clean.md#the-desktops-checked-removal)). Root-owned simulator caches
   are report only: macOS denies their deletion even as administrator

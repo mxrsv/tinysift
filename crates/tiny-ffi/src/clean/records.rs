@@ -81,7 +81,8 @@ pub enum FfiCategoryStatus {
 pub enum FfiDesktopAction {
     /// The app may act on the candidates: a preview moves them to the Trash
     /// or, with `FfiDeleteMode::Permanent`, deletes Rebuilt automatically
-    /// and Project build output for good, or has a cache's own tool prune it
+    /// and Project build output for good (not a model or a cache folder no
+    /// app claims, `OwningAppUnknown`), or has a cache's own tool prune it
     /// (uv, pnpm, Bun, pip with `tool_commands`).
     MoveToTrash,
     /// The Trash row (`include_trash` only): a selected row is emptied for
@@ -268,7 +269,8 @@ pub struct FfiCleanCategory {
     pub unreadable: Vec<FfiUnreadablePath>,
     /// Paths the provider found but that are never offered: the root, the
     /// home folder or its ancestors, tool output outside the home folder, or
-    /// build output whose tracked files git could not list.
+    /// build output whose tracked files git could not list, or whose
+    /// `deploy/` holds a program keypair or could not be read.
     pub refused: Vec<FfiRefusedPath>,
     /// `None` for an unregistered ID.
     pub comes_back: Option<FfiComesBack>,

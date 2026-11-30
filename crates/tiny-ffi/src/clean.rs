@@ -260,8 +260,9 @@ impl TinySession {
 
     /// `clean_preview` for the app's delete mode: with `Permanent`, items in
     /// Rebuilt automatically and Project build output are deleted for good,
-    /// unless they would carry along a path that only goes to the Trash, and
-    /// a uv or pnpm cache is pruned by its tool. Your files always go to the
+    /// unless they are, or would carry along, a path that only goes to the
+    /// Trash (a model, a cache folder no app claims), and a uv or pnpm cache
+    /// is pruned by its tool. Each item's route is `FfiPreviewItem.permanent`. Your files always go to the
     /// Trash; a simulator runtime's removal is requested in either mode. Run
     /// it with `clean_remove`.
     pub fn clean_preview_with_mode(

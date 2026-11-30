@@ -63,7 +63,11 @@ fn tab_glyph(page: PageId) -> char {
 /// The glyph for an engine category ID (`known_category_ids` in core).
 fn category_glyph(id: &str) -> char {
     match id {
-        "xcode-derived" | "xcode-archives" | "xcode-devicesupport" | "xcode-previews" => {
+        "xcode-derived"
+        | "xcode-archives"
+        | "xcode-devicesupport"
+        | "xcode-previews"
+        | "xcode-caches" => {
             '\u{F0035}' // nf-md-apple
         }
         "ios-simulators"
