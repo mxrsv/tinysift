@@ -24,9 +24,11 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("user-logs", None),
     ("xcode-derived", None),
     ("user-caches", None),
+    ("electron-app-caches", None),
     ("xcode-archives", None),
     ("xcode-devicesupport", None),
     ("xcode-previews", None),
+    ("xcode-caches", None),
     ("cargo", None),
     ("npm", None),
     // Runs `pnpm store prune`, not a per-path move.
@@ -44,6 +46,9 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("ollama-models", Some(ReportOnly::NotPerPathTrash)),
     ("codex-runtimes", None),
     ("codex-releases", None),
+    ("agent-releases", None),
+    ("agent-transcripts", None),
+    ("agent-logs", None),
     ("node-modules", None),
     ("python-caches", None),
     ("rust-targets", None),
@@ -70,6 +75,12 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ),
     ("android-sdk", None),
     ("go-cache", None),
+    ("dev-tool-caches", None),
+    // Runs `conda clean --all --yes`, not a per-path move.
+    ("conda-cache", Some(ReportOnly::NotPerPathTrash)),
+    ("nvm-versions", None),
+    // Runs `rustup toolchain uninstall <name>`, not a per-path move.
+    ("rustup-toolchains", Some(ReportOnly::NotPerPathTrash)),
     // Runs `brew cleanup --prune=30`, not a per-path move.
     ("homebrew", Some(ReportOnly::NotPerPathTrash)),
     // Runs `docker image prune` / `docker builder prune`, not a per-path move.
@@ -79,10 +90,13 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("downloads-old", None),
     ("screenshots-old", None),
     ("mail-attachments", None),
+    ("device-updates", None),
+    ("macos-installers", None),
     ("streaming-caches", None),
     ("chat-caches", None),
     ("browser-caches", None),
     ("browser-offline-data", None),
+    ("browser-profiles", None),
     ("quarantine", None),
     ("crash-reports", None),
     // Folder names are matched against bundle IDs, so live data such as
@@ -276,9 +290,11 @@ const SECTIONS: &[(&str, Section)] = &[
     ("user-logs", Section::Rebuilt),
     ("xcode-derived", Section::Rebuilt),
     ("user-caches", Section::Rebuilt),
+    ("electron-app-caches", Section::Rebuilt),
     ("xcode-archives", Section::YourFiles),
     ("xcode-devicesupport", Section::Rebuilt),
     ("xcode-previews", Section::Rebuilt),
+    ("xcode-caches", Section::Rebuilt),
     ("cargo", Section::Rebuilt),
     ("npm", Section::Rebuilt),
     ("pnpm", Section::Rebuilt),
@@ -292,6 +308,10 @@ const SECTIONS: &[(&str, Section)] = &[
     ("ollama-models", Section::Rebuilt),
     ("codex-runtimes", Section::Rebuilt),
     ("codex-releases", Section::Rebuilt),
+    ("agent-releases", Section::Rebuilt),
+    // A conversation is the only copy: Trash in every mode (I1).
+    ("agent-transcripts", Section::YourFiles),
+    ("agent-logs", Section::Rebuilt),
     ("node-modules", Section::BuildOutput),
     // Keeps its idle rule on the desktop too (`all_build_output` does not
     // reach it), so it is not listed per project like build output.
@@ -308,17 +328,25 @@ const SECTIONS: &[(&str, Section)] = &[
     ("simulator-runtime-images", Section::Rebuilt),
     ("android-sdk", Section::Rebuilt),
     ("go-cache", Section::Rebuilt),
+    ("dev-tool-caches", Section::Rebuilt),
+    ("conda-cache", Section::Rebuilt),
+    ("nvm-versions", Section::Rebuilt),
+    ("rustup-toolchains", Section::Rebuilt),
     ("homebrew", Section::Rebuilt),
     ("docker", Section::Rebuilt),
     ("docker-volumes", Section::YourFiles),
     ("downloads-old", Section::YourFiles),
     ("screenshots-old", Section::YourFiles),
     ("mail-attachments", Section::YourFiles),
+    // Finder and the App Store download them again.
+    ("device-updates", Section::Rebuilt),
+    ("macos-installers", Section::Rebuilt),
     ("streaming-caches", Section::Rebuilt),
     ("chat-caches", Section::Rebuilt),
     ("browser-caches", Section::Rebuilt),
     // Can hold files saved for offline reading, which nothing recreates.
     ("browser-offline-data", Section::YourFiles),
+    ("browser-profiles", Section::Rebuilt),
     ("quarantine", Section::Rebuilt),
     ("crash-reports", Section::Rebuilt),
     ("app-orphans", Section::YourFiles),
@@ -536,4 +564,77 @@ fn a_home_reached_through_a_symlink_keeps_its_roots() {
         dev_search_roots_in(tmp.path()),
         [tmp.path().join("scratch")]
     );
+}
+
+#[test]
+fn a_folder_scan_builds_only_the_build_output_providers_walking_that_folder() {
+    use crate::options::CleanOptions;
+    let runner: Arc<dyn CommandRunner> = Arc::new(crate::runner::test_support::MockRunner::new());
+    let folder = std::env::temp_dir().join("tiny-folder-scope-root");
+    let opts = CleanOptions {
+        root: Some(folder.clone()),
+        ..CleanOptions::default()
+    };
+    let ids: Vec<&str> = all_providers_with(&opts, runner.clone())
+        .iter()
+        .map(|p| p.id())
+        .collect();
+    assert_eq!(ids, FOLDER_CATEGORY_IDS);
+    assert_eq!(search_roots(&opts), vec![folder]);
+    // Every folder category is a known one, in the canonical order.
+    let known: Vec<&str> = known_category_ids()
+        .iter()
+        .copied()
+        .filter(|id| FOLDER_CATEGORY_IDS.contains(id))
+        .collect();
+    assert_eq!(known, FOLDER_CATEGORY_IDS);
+    // Without a folder nothing changes: every provider, the home's project folders.
+    let whole = CleanOptions::default();
+    assert_eq!(
+        all_providers_with(&whole, runner).len(),
+        known_category_ids().len()
+    );
+    assert_eq!(search_roots(&whole), dev_search_roots());
+}
+
+#[test]
+fn a_folder_scan_stays_out_of_library_hidden_folders_and_packages() {
+    use std::path::Path;
+    let home = Path::new("/Users/alice");
+    for open in [
+        "",
+        "clients/acme",
+        "Documents/web",
+        "LibraryProjects/app",
+        "scratch/try",
+    ] {
+        assert!(
+            folder_scan_allowed(home, &home.join(open)),
+            "{open} was refused"
+        );
+    }
+    for refused in [
+        "Library",
+        "Library/Python/3.13",
+        "library/Application Support",
+        ".vscode/extensions",
+        ".cursor",
+        ".codex/worktrees/app",
+        ".x/y/z",
+    ] {
+        assert!(
+            !folder_scan_allowed(home, &home.join(refused)),
+            "{refused} was taken"
+        );
+    }
+    assert!(!folder_scan_allowed(home, Path::new("/Applications")));
+
+    // A package, as macOS sees one: the folder itself or one above it.
+    let real = std::env::temp_dir().join(format!("tiny-folder-scan-{}", std::process::id()));
+    let inside_app = real.join("tools/Tool.app/Contents/Resources");
+    std::fs::create_dir_all(&inside_app).unwrap();
+    assert!(folder_scan_allowed(&real, &real.join("tools")));
+    assert!(!folder_scan_allowed(&real, &real.join("tools/Tool.app")));
+    assert!(!folder_scan_allowed(&real, &inside_app));
+    std::fs::remove_dir_all(&real).unwrap();
 }

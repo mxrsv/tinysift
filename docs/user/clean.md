@@ -19,26 +19,26 @@ Run `--dry-run` first on a new machine.
 
 ## Categories
 
-49 categories in three families. Each has a risk level that decides whether you see it by
+61 categories in three families. Each has a risk level that decides whether you see it by
 default.
 
 **Dev caches** — `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `bun-cache`, `pip-cache`, `puppeteer`,
 `huggingface`, `lmstudio-models`, `ollama-models`, `codex-runtimes`, `codex-releases`,
-`node-modules`, `python-caches`,
+`agent-releases`, `agent-transcripts`, `agent-logs`, `node-modules`, `python-caches`,
 `rust-targets`, `build-folders`, `gradle-maven`, `jetbrains`, `vscode`, `ios-simulators`,
 `simulator-devices`, `system-simulator-caches`, `simulator-runtimes`,
-`simulator-runtime-images`, `android-sdk`, `go-cache`, `homebrew`, `docker`, `docker-volumes`,
-`xcode-derived`, `xcode-archives`, `xcode-devicesupport`, `xcode-previews`.
+`simulator-runtime-images`, `android-sdk`, `go-cache`, `dev-tool-caches`, `conda-cache`, `nvm-versions`, `rustup-toolchains`, `homebrew`, `docker`, `docker-volumes`,
+`xcode-derived`, `xcode-archives`, `xcode-devicesupport`, `xcode-previews`, `xcode-caches`.
 
-**User storage** — `downloads-old`, `screenshots-old`, `mail-attachments`,
-`streaming-caches`, `chat-caches`, `browser-caches`, `browser-offline-data`.
+**User storage** — `downloads-old`, `screenshots-old`, `mail-attachments`, `device-updates`,
+`streaming-caches`, `chat-caches`, `browser-caches`, `browser-offline-data`, `browser-profiles`.
 
-**System leftovers** — `user-logs`, `user-caches`, `trash`, `quarantine`, `crash-reports`,
-`app-orphans`, `time-machine-local`, `font-quicklook-caches`.
+**System leftovers** — `user-logs`, `user-caches`, `electron-app-caches`, `trash`, `quarantine`, `crash-reports`,
+`app-orphans`, `time-machine-local`, `font-quicklook-caches`, `macos-installers`.
 
 | Risk        | Shown                        | Categories                                                                                      |
 | ----------- | ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| Safe        | always, already ticked       | `user-logs`, `crash-reports`, `font-quicklook-caches`, `xcode-derived`, `xcode-previews`, `puppeteer` |
+| Safe        | always, already ticked       | `user-logs`, `crash-reports`, `font-quicklook-caches`, `xcode-derived`, `xcode-previews`, `puppeteer`, `agent-logs` |
 | Review      | with `--include-review`      | everything else                                                                                 |
 | Destructive | with `--include-destructive` | `trash`, `time-machine-local`, `docker-volumes`                                                 |
 
@@ -97,7 +97,12 @@ along. Those overlapping selections are retained and explained in the final repo
   there.
 - A `node_modules`, `target/` or build folder that holds a file git tracks is never listed or
   removed, and neither is one whose tracked files git cannot list (for example without the
-  Command Line Tools).
+  Command Line Tools). Nor is one whose `deploy/` folder holds a Solana program keypair
+  (`<program>-keypair.json`, which `anchor build` makes once and keeps as the program's id), or
+  cannot be read to check for one
+  ([`keypair_refusal`](../../crates/tiny-core/src/clean/providers/project_activity.rs)). In a
+  Rust project `rust-targets` then lists the other folders of `target/` (`debug`, `release`, …)
+  one by one and keeps `deploy/`.
 - Some categories are skipped while their app is open, and `sift` tells you which app to quit:
   the Xcode categories (Xcode; `xcode-derived` also `xcodebuild`), `ios-simulators`, `simulator-devices` and
   `simulator-runtimes` (Xcode, Simulator or `xcodebuild`), `cargo` (cargo or rustc), `gradle-maven` (a Gradle daemon,
@@ -110,7 +115,52 @@ along. Those overlapping selections are retained and explained in the final repo
   Poetry's `virtualenvs`, or `deno` while it holds Deno's `location_data` (localStorage and Deno KV)
   ([`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs)). `gradle-maven` lists only
   Gradle's caches: Maven's `~/.m2/repository` also holds what `mvn install` put there, so it is not offered.
+- `user-caches` deletes a folder for good in Permanent mode only when it knows the owner: an app Spotlight
+  finds, or a tool that fills the folder with downloads and builds only (Homebrew, Yarn, SwiftPM, pip, Deno,
+  …). Any other folder goes to the Trash in every mode. Go's `go-build` and Yarn's cache are left to `go-cache`
+  and `yarn` when those tools are installed, so one folder is never listed twice. It never offers `ms-playwright-mcp`, where Playwright
+  MCP keeps browser profiles with their cookies and logins.
 - `npm` offers only npm's package cache (`_cacache`), never `_npx`, where the packages `npx` runs live.
+- `electron-app-caches` offers only Chromium's cache folders directly inside an app's
+  `~/Library/Application Support/<App>/` (`Code Cache`, `GPUCache`, the Dawn and shader caches, `Crashpad/completed`,
+  and `Cache` or `CachedData` beside one of the first), never its storage, cookies or settings, and never while the
+  app runs: a live `SingletonLock`, a process holding a file in the folder, or a process of the folder's name
+  ([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)).
+- `dev-tool-caches` offers only the cache folder of each tool, never the folder of settings and installs
+  around it: `~/.pub-cache/hosted` and `git` (Dart and Flutter), `~/.bundle/cache` (Bundler), `~/.composer/cache`,
+  and NuGet's `~/.nuget/packages` and `~/.local/share/NuGet` caches. Terraform's plugin cache and Bazel's
+  repository cache are not offered: projects link into them. `conda-cache` runs `conda clean --all --yes`,
+  which removes unused packages and tarballs; conda keeps what a hard-linked environment uses
+  ([`dev_tool_caches.rs`](../../crates/tiny-core/src/clean/providers/dev_tool_caches.rs)).
+- `nvm-versions` offers a Node version in `~/.nvm/versions/node` that neither nvm's `default` alias,
+  `~/.nvm/current`, a `.nvmrc` or `.node-version` in your home or projects, an MCP config of Claude Desktop,
+  Cursor or Codex or a launch agent naming its path, nor a running process uses, with the npm packages
+  installed in it; a project file naming a version it cannot resolve, or a folder or file that cannot be
+  read, keeps them all. Another tool's config naming a version's full path is not looked at.
+  `rustup-toolchains` offers a toolchain pinned to a version (`1.91.0-…`, a dated nightly) that neither rustup's
+  default or overrides, a `rust-toolchain(.toml)` or a `Cargo.toml` `rust-version` in your home or projects, nor
+  a running process
+  (rust-analyzer) uses or holds a file in, and removes it with `rustup toolchain uninstall`, for good in either
+  mode; `stable`, `beta` and `nightly` are never offered, and nothing is while `RUSTUP_HOME` names another rustup
+  ([`toolchains.rs`](../../crates/tiny-core/src/clean/providers/toolchains.rs)).
+- `xcode-devicesupport` lists each OS version's folder in the iOS, watchOS, tvOS and visionOS DeviceSupport
+  folders and keeps every folder of each OS's newest version; `xcode-caches` offers Xcode's `DocumentationCache`
+  and the test simulators in `~/Library/Developer/XCTestDevices`, never while Xcode, `xcodebuild`, Simulator or
+  `simctl` runs. Archives are only ever moved to the Trash.
+- `device-updates` offers the `.ipsw` files in `~/Library/iTunes/<device> Software Updates` not changed for a
+  day; `macos-installers` offers an `Install macOS <name>.app` in `/Applications` that holds `startosinstall` and
+  that you own, and only ever moves it to the Trash (the desktop app in either delete mode; `sift` refuses
+  `--hard`). One owned by another user (root, after `softwareupdate --fetch-full-installer`) needs an
+  administrator, so it is only reported
+  ([`device_updates.rs`](../../crates/tiny-core/src/clean/providers/device_updates.rs)).
+- `agent-transcripts` offers a Claude Code session (`~/.claude/projects/<project>/<session>.jsonl` and its
+  `<session>/` folder) or a Codex day of sessions (`~/.codex/sessions/<year>/<month>/<day>`) only once nothing
+  in it changed for 14 days, never a project Claude Code runs in or a day Codex has a session open in, and never `memory/`, settings, `CLAUDE.md`,
+  skills, plugins or hooks. A transcript is the only copy of a conversation, so the desktop app always moves
+  it to the Trash and `sift` refuses to hard delete one
+  ([`agent_transcripts.rs`](../../crates/tiny-core/src/clean/providers/agent_transcripts.rs)). `agent-logs`
+  offers Claude Code's debug logs and shell snapshots after seven days, except those since the oldest running
+  session started: a session reads its snapshot for every command.
 - `user-logs` lists every entry of `~/Library/Logs` except the `DiagnosticReports` folder: `crash-reports`
   lists the reports inside it, and the folder itself stays for macOS to save the next one
   ([`user_logs.rs`](../../crates/tiny-core/src/clean/providers/user_logs.rs)).
@@ -201,8 +251,9 @@ private-looking downloads and never ticks them for you.
 - **`ollama-models` is report only.** It lists each model with the bytes only that model
   uses; layers several models share are counted in none. Remove one with `ollama rm`.
 - **`app-orphans` is report only.** It lists Application Support folders that match no
-  installed app, but a folder name does not prove the app is gone, so `sift` never moves
-  them. Check them in Finder.
+  installed app's bundle id, file name or executable (letter case, spaces and punctuation
+  ignored, so `Code` is Visual Studio Code's), but a folder name does not prove the app is
+  gone, so `sift` never moves them. Check them in Finder.
 - **Symlinks are never followed**, so nothing outside the listed paths can be removed.
 - **Always keep rules from the [desktop app](https://tinysift.app/docs)
   apply here too.** A kept path, or a folder that holds one, is reported as kept and left in

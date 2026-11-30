@@ -248,6 +248,8 @@ impl From<&CleanOpts> for tiny_core::options::CleanOptions {
                 tiny_core::clean::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS,
             include_trash: false,
             tool_commands: false,
+            // The CLI has no folder flag yet; it scans the home's project folders.
+            root: None,
         }
     }
 }

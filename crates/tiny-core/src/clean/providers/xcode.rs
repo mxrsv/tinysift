@@ -99,7 +99,16 @@ impl CleanProvider for XcodeArchives {
 pub struct XcodeDeviceSupport;
 
 const DS_ID: &str = "xcode-devicesupport";
-const DS_LABEL: &str = "Xcode iOS DeviceSupport";
+const DS_LABEL: &str = "Xcode DeviceSupport";
+/// Where Xcode keeps the symbols it copies from each OS version a device
+/// ran, one folder per OS (`xrOS` is visionOS's early name).
+const DEVICE_SUPPORT_ROOTS: &[&str] = &[
+    "Library/Developer/Xcode/iOS DeviceSupport",
+    "Library/Developer/Xcode/watchOS DeviceSupport",
+    "Library/Developer/Xcode/tvOS DeviceSupport",
+    "Library/Developer/Xcode/visionOS DeviceSupport",
+    "Library/Developer/Xcode/xrOS DeviceSupport",
+];
 
 impl CleanProvider for XcodeDeviceSupport {
     fn id(&self) -> &'static str {
@@ -109,7 +118,7 @@ impl CleanProvider for XcodeDeviceSupport {
         DS_LABEL
     }
     fn inclusion_reason(&self) -> String {
-        "Device support files Xcode re-downloads when a device connects".into()
+        "Device support files for older OS versions, which Xcode copies again when such a device connects; the newest per OS is kept".into()
     }
     fn risk(&self) -> RiskLevel {
         RiskLevel::Review
@@ -125,12 +134,117 @@ impl CleanProvider for XcodeDeviceSupport {
             Some(h) => h,
             None => return Ok(Vec::new()),
         };
-        let root = h.join("Library/Developer/Xcode/iOS DeviceSupport");
-        Ok(root_as_item(ctx, &root, DS_ID, DS_LABEL, RiskLevel::Review))
+        Ok(device_support(ctx, &h)
+            .iter()
+            .flat_map(|path| root_as_item(ctx, path, DS_ID, DS_LABEL, RiskLevel::Review))
+            .collect())
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, DS_ID)
     }
+    fn check_item(&self, path: &std::path::Path) -> std::result::Result<(), String> {
+        let h = home().ok_or("HOME is not set")?;
+        if device_support(&ScanContext::unchecked(), &h)
+            .iter()
+            .any(|p| p == path)
+        {
+            Ok(())
+        } else {
+            Err("it is the newest device support of its OS, or no longer there".into())
+        }
+    }
+}
+
+/// Every device support folder of `home` except, per OS, those of its
+/// newest version. A folder whose name holds no version is kept.
+fn device_support(ctx: &ScanContext<'_>, home: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for root in DEVICE_SUPPORT_ROOTS {
+        let versions: Vec<(std::path::PathBuf, Vec<u64>)> =
+            crate::clean::fs_safe::list_children(&home.join(root), ctx)
+                .into_iter()
+                .filter(|p| crate::clean::fs_safe::is_dir_safe(p))
+                .filter_map(|p| {
+                    let key = os_version(p.file_name()?.to_str()?)?;
+                    Some((p, key))
+                })
+                .collect();
+        let Some(newest) = versions.iter().map(|(_, key)| key).max().cloned() else {
+            continue;
+        };
+        out.extend(
+            versions
+                .into_iter()
+                .filter(|(_, key)| *key != newest)
+                .map(|(path, _)| path),
+        );
+    }
+    out
+}
+
+/// The OS version a device support folder is named for: its first word
+/// made of digits and dots (`17.0` in `iPhone15,2 17.0 (21A329)` or
+/// `17.0 (21A329) arm64e`), as numbers.
+fn os_version(name: &str) -> Option<Vec<u64>> {
+    name.split_whitespace()
+        .find(|word| {
+            word.starts_with(|c: char| c.is_ascii_digit())
+                && word.chars().all(|c| c.is_ascii_digit() || c == '.')
+        })
+        .map(|word| word.split('.').filter_map(|n| n.parse().ok()).collect())
+}
+
+pub struct XcodeCaches;
+
+const CACHES_ID: &str = "xcode-caches";
+const CACHES_LABEL: &str = "Xcode documentation and test devices";
+/// Xcode's downloaded documentation index, and the simulator clones
+/// `xcodebuild` makes to run tests in parallel and leaves behind.
+const XCODE_CACHES: &[&str] = &[
+    "Library/Developer/Xcode/DocumentationCache",
+    "Library/Developer/XCTestDevices",
+];
+const CACHES_TOOLS: &[&str] = &[APP, "xcodebuild", "Simulator", "simctl"];
+
+impl CleanProvider for XcodeCaches {
+    fn id(&self) -> &'static str {
+        CACHES_ID
+    }
+    fn label(&self) -> &'static str {
+        CACHES_LABEL
+    }
+    fn inclusion_reason(&self) -> String {
+        "Xcode's documentation cache and the test simulators xcodebuild leaves behind; Xcode makes them again".into()
+    }
+    fn risk(&self) -> RiskLevel {
+        RiskLevel::Review
+    }
+    fn desktop_trash_paths(&self) -> bool {
+        true
+    }
+    fn quit_apps(&self) -> Vec<&'static str> {
+        CACHES_TOOLS.to_vec()
+    }
+    fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
+        let Some(h) = home() else {
+            return Ok(Vec::new());
+        };
+        Ok(xcode_caches(ctx, &h))
+    }
+    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
+        execute_per_item(items, action, CACHES_ID)
+    }
+}
+
+/// Each of `XCODE_CACHES` that is a real folder holding something.
+fn xcode_caches(ctx: &ScanContext<'_>, home: &std::path::Path) -> Vec<CleanItem> {
+    XCODE_CACHES
+        .iter()
+        .map(|rel| home.join(rel))
+        .filter(|root| crate::clean::fs_safe::is_dir_safe(root))
+        .flat_map(|root| root_as_item(ctx, &root, CACHES_ID, CACHES_LABEL, RiskLevel::Review))
+        .filter(|item| item.size > 0)
+        .collect()
 }
 
 pub struct XcodePreviews;
@@ -202,6 +316,81 @@ mod tests {
         assert_eq!(items[0].risk, RiskLevel::Safe);
         assert!(XcodePreviews.desktop_trash_paths());
         assert_eq!(XcodePreviews.desktop_tool(), None);
+    }
+
+    fn support(home: &std::path::Path, os: &str, names: &[&str]) {
+        for name in names {
+            let dir = home
+                .join(format!("Library/Developer/Xcode/{os} DeviceSupport"))
+                .join(name);
+            std::fs::create_dir_all(dir.join("Symbols")).unwrap();
+            std::fs::write(dir.join("Symbols/dyld"), vec![1u8; 4096]).unwrap();
+        }
+    }
+
+    #[test]
+    fn device_support_keeps_the_newest_version_of_each_os() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        support(
+            h,
+            "iOS",
+            &[
+                "16.4 (20E247)",
+                "iPhone15,2 17.0 (21A329)",
+                "iPhone16,1 17.10.1 (21H1)",
+                "17.2 (21C62) arm64e",
+                "iPad14,1 17.10.1 (21H1)",
+            ],
+        );
+        support(
+            h,
+            "watchOS",
+            &["Watch6,1 10.0 (21R356)", "Watch7,1 11.1 (22R1)"],
+        );
+        support(h, "tvOS", &["18.0 (22J357)"]);
+        support(h, "visionOS", &["1.0 (21N305)", "2.1 (22N1)"]);
+        support(h, "iOS", &["unknown-device"]);
+        let mut names: Vec<String> = device_support(&ScanContext::unchecked(), h)
+            .iter()
+            .map(|p| {
+                p.strip_prefix(h.join("Library/Developer/Xcode"))
+                    .unwrap()
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "iOS DeviceSupport/16.4 (20E247)",
+                "iOS DeviceSupport/17.2 (21C62) arm64e",
+                "iOS DeviceSupport/iPhone15,2 17.0 (21A329)",
+                "visionOS DeviceSupport/1.0 (21N305)",
+                "watchOS DeviceSupport/Watch6,1 10.0 (21R356)",
+            ]
+        );
+        assert_eq!(
+            os_version("iPhone16,1 17.10.1 (21H1)"),
+            Some(vec![17, 10, 1])
+        );
+        assert_eq!(os_version("unknown-device"), None);
+    }
+
+    #[test]
+    fn documentation_cache_and_test_devices_are_offered_when_they_hold_something() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        assert!(xcode_caches(&ScanContext::unchecked(), h).is_empty());
+        let docs = h.join("Library/Developer/Xcode/DocumentationCache/v257");
+        std::fs::create_dir_all(&docs).unwrap();
+        std::fs::write(docs.join("index"), vec![1u8; 4096]).unwrap();
+        std::fs::create_dir_all(h.join("Library/Developer/XCTestDevices")).unwrap();
+        let items = xcode_caches(&ScanContext::unchecked(), h);
+        assert_eq!(items.len(), 1, "an empty XCTestDevices is not a row");
+        assert!(items[0].path.ends_with("DocumentationCache"));
+        assert_eq!(XcodeCaches.quit_apps(), CACHES_TOOLS);
     }
 
     /// RP-06: a build outside Xcode writes DerivedData too.

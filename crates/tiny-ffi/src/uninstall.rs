@@ -192,8 +192,9 @@ impl TinySession {
         let home = self.clean_home()?;
         let _gate = self.begin()?;
         let (listing_id, listed) = self.listed_app(app_id)?;
-        // Identity is read again: the listing may be old.
-        let inventory = catalog.identities().ok();
+        // Identity is read again: the listing may be old. O5 looks past the
+        // listing, at every copy that could share the app's leftovers.
+        let inventory = catalog.twin_inventory(&home).ok();
         let app = current_entry(listed, inventory.as_deref())?;
         let opts = UninstallOptions {
             shallow: false,
@@ -275,7 +276,7 @@ impl TinySession {
                 .cloned()
                 .unwrap_or_else(|| index.to_string())
         };
-        recheck_twin(&run, seams.catalog)?;
+        recheck_twin(&run, seams.catalog, &home)?;
         let report = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         let ctx = UninstallContext {
             home: &home,
@@ -393,11 +394,11 @@ fn resolve_selection(
     Ok(selection)
 }
 
-/// O5 again, with a fresh inventory: leftovers were classified as owned when
-/// no other copy of the app existed. Another copy installed since (or an
-/// unreadable inventory) refuses the run. A bundle-only run touches nothing
-/// the copies share, so it is not rechecked.
-fn recheck_twin(run: &Run, catalog: &dyn AppCatalog) -> Result<(), FfiError> {
+/// O5 again, with a fresh inventory (`twin_inventory`): leftovers were
+/// classified as owned when no other copy of the app existed. Another copy
+/// installed since (or an unreadable inventory) refuses the run. A
+/// bundle-only run touches nothing the copies share, so it is not rechecked.
+fn recheck_twin(run: &Run, catalog: &dyn AppCatalog, home: &Path) -> Result<(), FfiError> {
     let leftover_selected = run
         .selection
         .iter()
@@ -405,7 +406,7 @@ fn recheck_twin(run: &Run, catalog: &dyn AppCatalog) -> Result<(), FfiError> {
     let Some(id) = run.app.bundle_id.as_deref().filter(|_| leftover_selected) else {
         return Ok(());
     };
-    let inventory = catalog.identities().ok();
+    let inventory = catalog.twin_inventory(home).ok();
     match doubt_reason(&run.app.path, id, inventory.as_deref()) {
         None => Ok(()),
         Some(_) if inventory.is_none() => Err(refused(FfiUninstallRefusal::InventoryUnavailable)),

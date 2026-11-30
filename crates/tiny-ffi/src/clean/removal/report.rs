@@ -13,8 +13,9 @@ use super::super::records::skip_reason;
 use super::super::{FfiSkipReason, FfiStopReason};
 
 /// What a Clean action does with Rebuilt automatically and Project build
-/// output, the app's Settings switch (OC1). Your files always go to the
-/// Trash and a selected Trash row is always emptied.
+/// output, the app's Settings switch (OC1). Your files, models and cache
+/// folders no app claims always go to the Trash, and a selected Trash row is
+/// always emptied.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum FfiDeleteMode {
     /// Move them to the Trash, as `clean_preview` does.

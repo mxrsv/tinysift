@@ -187,6 +187,7 @@ fn execute_refuses_a_preview_that_would_move_an_unselected_review_item() {
     // Forge the stored selection, as a future bug might.
     session
         .clean_state()
+        .home
         .preview
         .as_mut()
         .unwrap()

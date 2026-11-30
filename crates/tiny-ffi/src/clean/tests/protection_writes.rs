@@ -244,7 +244,7 @@ fn a_rule_write_drops_the_stored_preview_and_a_failed_validation_keeps_it() {
     let rejected = session.clean_keep("d9-9".into(), 0);
     assert!(rejected.is_err());
     assert!(
-        session.clean_state().preview.is_some(),
+        session.clean_state().home.preview.is_some(),
         "an unknown ID writes nothing"
     );
 

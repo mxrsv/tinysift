@@ -164,6 +164,7 @@ fn providers() -> Vec<Box<dyn CleanProvider>> {
     };
     vec![
         Box::new(fixture("user-logs")),
+        Box::new(fixture("user-caches")),
         Box::new(rust),
         Box::new(fixture("downloads-old")),
         Box::new(trash),
@@ -471,6 +472,42 @@ fn the_executor_refuses_a_removal_the_category_does_not_allow() {
         ]
     );
     assert!(sinks.log().is_empty(), "{:?}", sinks.log());
+    let _ = remove_recursive_safe(&root);
+}
+
+/// The run derives the removal again from the trusted plan: a folder no app
+/// claims, alone or carried along, is never deleted, whatever the plan says.
+#[test]
+fn the_executor_never_deletes_a_folder_no_app_claims() {
+    use crate::clean::types::Evidence;
+    let root = fixture_root("unknown-owner", &["a", "b", "c", "d"]);
+    let owner = |name: &str| Evidence::OwningApp { name: name.into() };
+    let mut alone = planned("user-caches", &root, "a", Removal::Delete);
+    alone.item.evidence = vec![Evidence::OwningAppUnknown];
+    let mut carried = plan("user-caches", &root, "c").item;
+    carried.evidence = vec![Evidence::OwningAppUnknown];
+    let mut carrying = planned("user-caches", &root, "b", Removal::Delete);
+    carrying.item.evidence = vec![owner("Known")];
+    carrying.covers = vec![carried];
+    let mut known = planned("user-caches", &root, "d", Removal::Delete);
+    known.item.evidence = vec![owner("Known")];
+    let sinks = Sinks::default();
+    let report = run_sinks(
+        &TempStore::new(),
+        &[alone, carrying, known],
+        &MockChecker::none(),
+        &sinks,
+    );
+    let only_trash = || {
+        ItemOutcome::Skipped(SkipReason::ProviderGuard(
+            "only the Trash may take it".into(),
+        ))
+    };
+    assert_eq!(
+        outcomes(&report),
+        vec![only_trash(), only_trash(), ItemOutcome::Deleted]
+    );
+    assert_eq!(sinks.log(), ["delete d"]);
     let _ = remove_recursive_safe(&root);
 }
 

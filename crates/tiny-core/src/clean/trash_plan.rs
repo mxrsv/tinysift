@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 
 use super::freed_size::{union_bytes, SharedBlocks};
 use super::fs_safe::PathFingerprint;
-use super::providers::{category_section, trash_in_every_mode, DesktopTool, Section};
-use super::types::CleanItem;
+use super::providers::{
+    category_section, item_trash_only, trash_in_every_mode, DesktopTool, Section,
+};
+use super::types::{CleanItem, Evidence};
 
 /// One selected path with the trusted discovery-time data execution checks
 /// it against.
@@ -64,7 +66,10 @@ pub enum DeleteMode {
 /// carry along, sits in Rebuilt automatically or Project build output;
 /// otherwise `MoveToTrash`, so Your files and unregistered categories always
 /// go to the Trash (OC1, OC2), and so do the categories `trash_in_every_mode`
-/// names. Merging never widens: a cache folder holding
+/// names, the single items `item_trash_only` names and any item whose owning
+/// app is unknown
+/// (`Evidence::OwningAppUnknown`): nothing says an app recreates it, so only
+/// the Trash can give it back. Merging never widens: a cache folder holding
 /// a path that only goes to the Trash goes to the Trash with it. A category
 /// with a `tool` runs it instead of deleting: a prune in Permanent mode only,
 /// a requested or tool removal in both, since they have no Trash route. The Trash
@@ -82,6 +87,8 @@ pub fn removal_for(
             category_section(&item.category_id),
             Some(Section::Rebuilt | Section::BuildOutput)
         ) && !trash_in_every_mode(&item.category_id)
+            && !item_trash_only(item)
+            && !item.evidence.contains(&Evidence::OwningAppUnknown)
     };
     match tool {
         Some(tool @ (DesktopTool::Request | DesktopTool::Remove { .. })) => Removal::RunTool(tool),
@@ -316,6 +323,45 @@ mod tests {
                 None
             ),
             Removal::MoveToTrash
+        );
+    }
+
+    /// `user-caches` offers every non-Apple folder of `~/Library/Caches`
+    /// and keeps only a short denylist, so a folder no app claims may be an
+    /// app's only copy of its data: the Trash takes it in Permanent mode
+    /// too, and takes a folder carrying one.
+    #[test]
+    fn an_item_no_app_claims_goes_to_the_trash_in_permanent_mode_too() {
+        let item = |name: &str, evidence| CleanItem {
+            category_id: "user-caches".into(),
+            category_label: String::new(),
+            path: PathBuf::from("/c").join(name),
+            size: 1,
+            risk: crate::clean::types::RiskLevel::Review,
+            evidence,
+        };
+        let unknown = item("com.example.unknown", vec![Evidence::OwningAppUnknown]);
+        let owned = item(
+            "com.example.known",
+            vec![Evidence::OwningApp {
+                name: "Known".into(),
+            }],
+        );
+        for mode in [DeleteMode::Trash, DeleteMode::Permanent] {
+            assert_eq!(
+                removal_for(&unknown, &[], mode, None),
+                Removal::MoveToTrash,
+                "{mode:?}"
+            );
+        }
+        assert_eq!(
+            removal_for(&owned, &[], DeleteMode::Permanent, None),
+            Removal::Delete
+        );
+        assert_eq!(
+            removal_for(&owned, &[unknown], DeleteMode::Permanent, None),
+            Removal::MoveToTrash,
+            "carrying a folder no app claims"
         );
     }
 

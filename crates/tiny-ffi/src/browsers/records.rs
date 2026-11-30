@@ -29,6 +29,16 @@ pub struct FfiBrowsersReport {
     pub browsers: Vec<FfiBrowser>,
 }
 
+/// One browser discovery finds, before any scan: what a Browsers scan of
+/// the same home lists, in its order, without its profiles.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDiscoveredBrowser {
+    pub kind: FfiBrowserKind,
+    /// The name the browser calls itself ("Google Chrome").
+    pub name: String,
+    pub bundle_id: String,
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FfiBrowser {
     pub kind: FfiBrowserKind,

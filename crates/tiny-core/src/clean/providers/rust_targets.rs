@@ -4,17 +4,18 @@ use std::sync::Arc;
 use crate::error::Result;
 
 use super::project_activity::{
-    assess_build_output, refuse_if_used_since, refuse_tracked, BUILD_OUTPUT_SAFE_DAYS,
+    around_program_keypair, assess_build_output, refuse_if_used_since, refuse_tracked,
+    BUILD_OUTPUT_SAFE_DAYS,
 };
 use super::project_walk::{project_walk, Walker};
-use super::{dev_search_roots, execute_per_item, is_idle, CleanProvider};
+use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
 use crate::clean::fs_safe::dir_size_checked;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
 use crate::options::CleanOptions;
 use crate::runner::{CommandRunner, RealRunner};
 
-const ID: &str = "rust-targets";
+pub(crate) const ID: &str = "rust-targets";
 const LABEL: &str = "Rust target/ (idle)";
 /// The desktop lists every project, idle or not.
 const ALL_PROJECTS_LABEL: &str = "Rust target/";
@@ -49,6 +50,7 @@ impl RustTargets {
         Self {
             all_projects: opts.all_build_output,
             safe_days: opts.build_output_safe_days,
+            search_roots: search_roots(opts),
             ..Self::with_runner(opts.idle_days, runner)
         }
     }
@@ -96,8 +98,7 @@ impl CleanProvider for RustTargets {
         if item.risk != RiskLevel::Safe {
             return Ok(());
         }
-        let manifest = item.path.with_file_name("Cargo.toml");
-        refuse_if_used_since(&*self.runner, &manifest, self.safe_days, run)
+        refuse_if_used_since(&*self.runner, &manifest_of(&item.path), self.safe_days, run)
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         let mut items = Vec::new();
@@ -106,33 +107,50 @@ impl CleanProvider for RustTargets {
                 if ctx.is_cancelled() {
                     return Ok(Vec::new());
                 }
-                let manifest = found.with_file_name("Cargo.toml");
-                let Some((risk, evidence)) = assess_build_output(
-                    &*self.runner,
-                    &found,
-                    &manifest,
-                    self.idle_filter(),
-                    self.safe_days,
-                    ctx,
-                )?
-                else {
-                    continue;
-                };
-                let size = dir_size_checked(&found, ctx);
-                items.push(CleanItem {
-                    category_id: ID.to_string(),
-                    category_label: self.label().to_string(),
-                    path: found,
-                    size,
-                    risk,
-                    evidence,
-                });
+                let manifest = found.with_file_name(MANIFEST);
+                // A program keypair in `target/deploy` keeps `deploy/`; the rest goes.
+                let parts = around_program_keypair(&found, ctx).unwrap_or_else(|| vec![found]);
+                for part in parts {
+                    let Some((risk, evidence)) = assess_build_output(
+                        &*self.runner,
+                        &part,
+                        &manifest,
+                        self.idle_filter(),
+                        self.safe_days,
+                        ctx,
+                    )?
+                    else {
+                        continue;
+                    };
+                    let size = dir_size_checked(&part, ctx);
+                    items.push(CleanItem {
+                        category_id: ID.to_string(),
+                        category_label: self.label().to_string(),
+                        path: part,
+                        size,
+                        risk,
+                        evidence,
+                    });
+                }
             }
         }
         Ok(items)
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, ID)
+    }
+}
+
+const MANIFEST: &str = "Cargo.toml";
+
+/// The manifest an item is judged by: beside a `target` folder, or beside
+/// the `target` that holds an item offered around a program keypair.
+fn manifest_of(item: &Path) -> PathBuf {
+    match item.parent() {
+        Some(target) if item.file_name() != Some("target".as_ref()) => {
+            target.with_file_name(MANIFEST)
+        }
+        _ => item.with_file_name(MANIFEST),
     }
 }
 
@@ -288,6 +306,89 @@ mod tests {
         fs::write(&manifest, b"[package]\nname = \"x\"\n").unwrap();
         backdate(&manifest, days);
         proj.join("target")
+    }
+
+    /// `target/` as `anchor build` leaves it: `deploy/` with the program's
+    /// keypair beside generated folders and loose files.
+    fn anchor_target(target: &Path, keypair: bool) {
+        for dir in [
+            "debug",
+            "release",
+            "sbf-solana-solana/release",
+            "idl",
+            "types",
+            "deploy",
+        ] {
+            fs::create_dir_all(target.join(dir)).unwrap();
+        }
+        fs::write(target.join("debug/build.bin"), [1u8; 4096]).unwrap();
+        fs::write(target.join("deploy/my_program.so"), b"elf").unwrap();
+        fs::write(target.join(".rustc_info.json"), b"{}").unwrap();
+        if keypair {
+            fs::write(target.join("deploy/my_program-keypair.json"), b"[1,2]").unwrap();
+        }
+    }
+
+    /// F1: a program keypair in `target/deploy` keeps `deploy/` only; the
+    /// other folders of `target/` are offered one by one, each guarded as
+    /// build output and judged by the project's manifest. Without a keypair
+    /// `target/` is one item, as before.
+    #[test]
+    fn a_program_keypair_keeps_deploy_and_offers_its_siblings() {
+        let root = tempdir("keypair-split");
+        let target = project(&root, "anchor", 40);
+        anchor_target(&target, true);
+        let plain = project(&root, "plain", 40);
+        anchor_target(&plain, false);
+        let provider = provider(&root, MockRunner::new());
+        let ctx = ScanContext::unchecked();
+        let items = provider.discover(&ctx).unwrap();
+        let mut paths: Vec<_> = items.iter().map(|i| i.path.clone()).collect();
+        paths.sort();
+        let parts = ["debug", "idl", "release", "sbf-solana-solana", "types"];
+        let mut expected: Vec<_> = parts.iter().map(|p| target.join(p)).collect();
+        expected.push(plain.clone());
+        expected.sort();
+        assert_eq!(paths, expected);
+        assert!(items.iter().all(|i| !i.path.ends_with("deploy")));
+        let debug = items.iter().find(|i| i.path.ends_with("debug")).unwrap();
+        assert!(debug.size > 0, "each part is sized");
+        assert_eq!(debug.evidence.last(), Some(&Evidence::NotGitRepo));
+        let refused = ctx.take_findings().refused;
+        assert!(refused[&target.join("deploy")].contains("program keypair"));
+        // The guard before removal: `deploy/` itself is refused, its siblings pass.
+        assert!(provider.check_item(&target.join("deploy")).is_err());
+        assert!(provider.check_item(&target).is_err());
+        assert_eq!(provider.check_item(&target.join("debug")), Ok(()));
+        // A part is judged again by the project's manifest, not `target/Cargo.toml`.
+        assert_eq!(
+            manifest_of(&target.join("debug")),
+            root.join("anchor/Cargo.toml")
+        );
+        assert_eq!(manifest_of(&plain), root.join("plain/Cargo.toml"));
+        assert!(target.join("deploy/my_program-keypair.json").exists());
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    /// Fail closed: a `deploy/` that cannot be listed is not split around;
+    /// `target/` is refused whole, as before.
+    #[test]
+    fn an_unreadable_deploy_refuses_target_whole() {
+        use std::os::unix::fs::PermissionsExt;
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let root = tempdir("keypair-unreadable");
+        let target = project(&root, "anchor", 40);
+        anchor_target(&target, true);
+        let deploy = target.join("deploy");
+        fs::set_permissions(&deploy, fs::Permissions::from_mode(0o000)).unwrap();
+        let ctx = ScanContext::unchecked();
+        let items = provider(&root, MockRunner::new()).discover(&ctx).unwrap();
+        fs::set_permissions(&deploy, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(items.is_empty(), "{items:?}");
+        assert!(ctx.take_findings().refused[&target].contains("could not be read"));
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
     }
 
     #[test]

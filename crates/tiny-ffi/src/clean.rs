@@ -27,7 +27,7 @@ use tiny_core::clean::protection::PolicySnapshot;
 use tiny_core::clean::protection_store::ProtectionStore;
 use tiny_core::clean::providers::{
     all_providers_with, category_family, category_section, comes_back, desktop_report_only,
-    known_category_ids, CleanProvider, DesktopTool, ReportOnly,
+    folder_scan_allowed, known_category_ids, CleanProvider, DesktopTool, ReportOnly,
 };
 use tiny_core::clean::scan_context::{ScanContext, Unreadable};
 use tiny_core::clean::trash_plan::{
@@ -39,7 +39,7 @@ use tiny_core::options::CleanOptions;
 use tiny_core::runner::{CommandRunner, ToolLookup, ToolRunner};
 
 use crate::session::{CancellationToken, ScanSlot};
-use crate::{FfiError, ProgressListener, TinySession};
+use crate::{folder_in_home, FfiError, ProgressListener, TinySession};
 
 mod discovery_store;
 mod protection;
@@ -60,13 +60,31 @@ use protection::{candidate_scope, split_protected};
 /// How long a confirmed preview stays executable.
 pub const PREVIEW_TTL: Duration = Duration::from_secs(15 * 60);
 
+/// Which of the session's two Clean scans a call is about (FS10): the whole
+/// home, or the one folder the app shows (`clean_discover_in`). Each keeps
+/// its own discovery and preview, so a folder scan never replaces, clears or
+/// merges into the home's results, and both stay previewable. Every ID comes
+/// from one counter, so a candidate or preview ID names its scan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scope {
+    Home,
+    Folder,
+}
+
+/// One scan's results and the preview built on them.
+#[derive(Default)]
+pub(crate) struct Slot {
+    discovery: Option<StoredDiscovery>,
+    preview: Option<StoredPreview>,
+}
+
 /// Session-held cleanup state. Never locked across provider work, Trash
 /// calls or progress callbacks.
 #[derive(Default)]
 pub(crate) struct CleanState {
     next_id: u64,
-    discovery: Option<StoredDiscovery>,
-    preview: Option<StoredPreview>,
+    home: Slot,
+    folder: Slot,
     /// Test override for `PREVIEW_TTL`.
     ttl: Option<Duration>,
     /// Test override for (`HOME`, the account home) fed to `trusted_home`.
@@ -110,6 +128,44 @@ impl CleanState {
         self.next_id += 1;
         self.next_id
     }
+
+    pub(crate) fn slot(&self, scope: Scope) -> &Slot {
+        match scope {
+            Scope::Home => &self.home,
+            Scope::Folder => &self.folder,
+        }
+    }
+
+    pub(crate) fn slot_mut(&mut self, scope: Scope) -> &mut Slot {
+        match scope {
+            Scope::Home => &mut self.home,
+            Scope::Folder => &mut self.folder,
+        }
+    }
+
+    /// The scan whose discovery holds candidate `id`; the home's when the
+    /// folder's does not, so an unknown ID fails as it always has.
+    pub(crate) fn scope_of_candidate(&self, id: &str) -> Scope {
+        let held = |slot: &Slot| {
+            slot.discovery
+                .as_ref()
+                .is_some_and(|d| d.candidates.contains_key(id))
+        };
+        if held(&self.folder) {
+            Scope::Folder
+        } else {
+            Scope::Home
+        }
+    }
+
+    /// The scan whose preview is `id`; the home's when the folder's is not.
+    pub(crate) fn scope_of_preview(&self, id: &str) -> Scope {
+        if self.folder.preview.as_ref().is_some_and(|p| p.id == id) {
+            Scope::Folder
+        } else {
+            Scope::Home
+        }
+    }
 }
 
 #[uniffi::export]
@@ -143,6 +199,40 @@ impl TinySession {
         )
     }
 
+    /// `clean_discover` of one folder of the home (Smart Clean's folder
+    /// scan, FS1): only the build-output categories, their project walk
+    /// starting at `root`, every rule unchanged. `root` must be an existing
+    /// folder inside the home and not a link (`clean_folder_root`); anything
+    /// else is `InvalidInput`, and nothing is scanned. The result is kept
+    /// apart from the home's (FS10): it replaces only the previous folder
+    /// scan, and its candidates go through the same preview and removal.
+    pub fn clean_discover_in(
+        &self,
+        root: String,
+        options: FfiCleanOptions,
+        token: Arc<CancellationToken>,
+        progress: Arc<dyn ProgressListener>,
+    ) -> Result<FfiDiscovery, FfiError> {
+        let runner = app_runner();
+        let probe = RunnerProbe(runner.as_ref());
+        self.discover_clean_in_holding(
+            &root,
+            options.into(),
+            runner.clone(),
+            &probe,
+            &ProcessOpenFiles::new(),
+            &token,
+            progress.as_ref(),
+        )
+    }
+
+    /// Forgets the folder scan and its preview (the app's way back to the
+    /// whole home). The home's results are untouched; nothing is scanned.
+    pub fn clean_discard_folder(&self) {
+        let mut state = self.clean_state();
+        state.folder = Slot::default();
+    }
+
     /// The categories `clean_discover` would scan with these options, in scan
     /// order, without scanning or taking the operation gate. A scan may omit
     /// one whose tool or folder is absent on this Mac, so this is the most it
@@ -170,8 +260,9 @@ impl TinySession {
 
     /// `clean_preview` for the app's delete mode: with `Permanent`, items in
     /// Rebuilt automatically and Project build output are deleted for good,
-    /// unless they would carry along a path that only goes to the Trash, and
-    /// a uv or pnpm cache is pruned by its tool. Your files always go to the
+    /// unless they are, or would carry along, a path that only goes to the
+    /// Trash (a model, a cache folder no app claims), and a uv or pnpm cache
+    /// is pruned by its tool. Each item's route is `FfiPreviewItem.permanent`. Your files always go to the
     /// Trash; a simulator runtime's removal is requested in either mode. Run
     /// it with `clean_remove`.
     pub fn clean_preview_with_mode(
@@ -217,13 +308,14 @@ impl TinySession {
         mode: DeleteMode,
     ) -> Result<FfiPreview, FfiError> {
         let selected: BTreeSet<String> = candidate_ids.iter().cloned().collect();
-        let (scan_id, resolved) = self.resolve_selection(candidate_ids)?;
+        let (scope, scan_id, resolved) = self.resolve_selection(candidate_ids)?;
         // Rules and path comparison run without the state lock (lock order).
         let policy = self.load_policy()?;
         let (allowed, mut excluded) = split_protected(&policy, resolved);
         let mut state = self.clean_state();
         let ttl = state.ttl.unwrap_or(PREVIEW_TTL);
         let discovery = state
+            .slot(scope)
             .discovery
             .as_ref()
             // A scan that finished while the rules were read, whichever
@@ -321,7 +413,7 @@ impl TinySession {
             bytes_needing_admin: total_size(plans().filter(with(as_admin)).map(|p| &p.item)),
             bytes_prune_up_to: total_size(plans().filter(up_to).map(|p| &p.item)),
         };
-        state.preview = Some(StoredPreview {
+        state.slot_mut(scope).preview = Some(StoredPreview {
             id: preview_id,
             discovery_id,
             covered,
@@ -340,6 +432,9 @@ impl TinySession {
 pub(crate) fn app_runner() -> Arc<dyn CommandRunner> {
     Arc::new(ToolRunner::new(ToolLookup::app()))
 }
+
+/// What `resolve_selection` finds: the scan, its discovery's ID and the plan.
+type ResolvedSelection = (Scope, u64, Vec<(String, PlannedItem)>);
 
 type ProviderFactory<'a> = &'a dyn Fn(&CleanOptions) -> Vec<Box<dyn CleanProvider>>;
 
@@ -362,20 +457,27 @@ impl TinySession {
         self.clean.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The current discovery's ID and the plan for `candidate_ids`, from the
-    /// stored candidates only. Short lock.
-    fn resolve_selection(
-        &self,
-        candidate_ids: Vec<String>,
-    ) -> Result<(u64, Vec<(String, PlannedItem)>), FfiError> {
+    /// The scan `candidate_ids` belong to, its discovery's ID and the plan
+    /// for them, from the stored candidates only: every ID must be one of
+    /// that scan's. Short lock.
+    fn resolve_selection(&self, candidate_ids: Vec<String>) -> Result<ResolvedSelection, FfiError> {
         let state = self.clean_state();
-        let discovery = state
-            .discovery
-            .as_ref()
-            .ok_or_else(|| FfiError::PreviewInvalid {
-                detail: "no current discovery; scan again".into(),
-            })?;
-        Ok((discovery.id, plan_selection(discovery, candidate_ids)?))
+        let scope = candidate_ids
+            .first()
+            .map_or(Scope::Home, |id| state.scope_of_candidate(id));
+        let discovery =
+            state
+                .slot(scope)
+                .discovery
+                .as_ref()
+                .ok_or_else(|| FfiError::PreviewInvalid {
+                    detail: "no current discovery; scan again".into(),
+                })?;
+        Ok((
+            scope,
+            discovery.id,
+            plan_selection(discovery, candidate_ids)?,
+        ))
     }
 
     /// `clean_discover` with injected providers and probe, and no process
@@ -416,7 +518,10 @@ impl TinySession {
         let home = self.clean_home()?;
         let _gate = self.begin_scan(ScanSlot::Clean)?;
         let report = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
-        let ctx = ScanContext::new(Some(token.flag()), probe).refusing_protected_paths(home);
+        // A folder scan steps over apps and other packages (FS15).
+        let ctx = ScanContext::new(Some(token.flag()), probe)
+            .refusing_protected_paths(home)
+            .skipping_packages(options.root.is_some());
         // Nothing is stored until the scan completes: a cancelled scan leaves
         // every category as it was.
         // The found figure counts only what a Clean surely frees (FG1).
@@ -436,7 +541,14 @@ impl TinySession {
         if checked.cancelled {
             return Err(FfiError::Cancelled);
         }
-        let covers = (!options.category.is_empty()).then(|| options.category.clone());
+        // A folder scan is that folder's whole picture: it replaces the last
+        // one and never touches the home's results.
+        let scope = match options.root {
+            Some(_) => Scope::Folder,
+            None => Scope::Home,
+        };
+        let covers = (scope == Scope::Home && !options.category.is_empty())
+            .then(|| options.category.clone());
         let options = Arc::new(options);
         let mut state = self.clean_state();
         let id = state.next_id();
@@ -457,7 +569,11 @@ impl TinySession {
                 )
             })
             .collect();
-        let discovery = state.discovery.get_or_insert_with(Default::default);
+        let slot = state.slot_mut(scope);
+        if scope == Scope::Folder {
+            slot.discovery = None;
+        }
+        let discovery = slot.discovery.get_or_insert_with(Default::default);
         discovery.merge(Scan {
             id,
             covers,
@@ -465,6 +581,25 @@ impl TinySession {
             candidates,
         });
         Ok(discovery.record())
+    }
+
+    /// `clean_discover_in` with an injected runner, probe and open files
+    /// (the test seam): the folder is checked before any provider is built.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn discover_clean_in_holding(
+        &self,
+        root: &str,
+        mut options: CleanOptions,
+        runner: Arc<dyn CommandRunner>,
+        probe: &dyn AppProbe,
+        open_files: &dyn OpenFiles,
+        token: &CancellationToken,
+        progress: &dyn ProgressListener,
+    ) -> Result<FfiDiscovery, FfiError> {
+        let home = self.clean_home()?;
+        options.root = Some(clean_folder_root(&home, Path::new(root))?);
+        let providers = select_providers_with(&options, runner);
+        self.discover_clean_holding(options, &providers, probe, open_files, token, progress)
     }
 
     /// `HOME` checked against the account home before any scan or move.
@@ -716,6 +851,27 @@ fn unselected_review(
         .collect();
     ids.sort();
     ids
+}
+
+/// The folder a Smart Clean folder scan walks (FS2): Large Files' check
+/// (`folder_in_home`), never a link, since the walk and the removal both
+/// refuse to go through one (`project_walk`, `checked_execute::same_file`),
+/// and never `Library`, a hidden folder of the home or a package, which hold
+/// tools' and apps' own files (`folder_scan_allowed`, FS15: `NotProjectFolder`).
+pub(crate) fn clean_folder_root(home: &Path, root: &Path) -> Result<PathBuf, FfiError> {
+    if std::fs::symlink_metadata(root).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err(FfiError::InvalidInput {
+            detail: "that is a link; choose the folder it points to".into(),
+        });
+    }
+    let folder = folder_in_home(home, root, "Smart Clean looks only inside your home folder")?;
+    if !folder_scan_allowed(home, &folder) {
+        return Err(FfiError::NotProjectFolder {
+            detail: "Smart Clean looks in project folders, not in Library, hidden folders or apps"
+                .into(),
+        });
+    }
+    Ok(folder)
 }
 
 /// Resolves selected IDs against the stored discovery only.

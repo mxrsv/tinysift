@@ -280,6 +280,89 @@ fn best_effort_records_an_unreadable_folder_and_removes_its_siblings() {
     assert_eq!(fs::read(item.join("sub/file")).unwrap(), b"selected");
 }
 
+/// Gives the folders their write bit back on drop, so a failed assert never
+/// leaves a read-only folder that `TempDir` cannot clean up.
+struct ReadOnly(Vec<PathBuf>);
+
+impl ReadOnly {
+    /// `item/sub` and `item/sub/deep` as Go leaves its module cache: files
+    /// `0444`, folders `0555`.
+    fn go_style(item: &Path) -> Self {
+        let deep = item.join("sub/deep");
+        fs::create_dir(&deep).unwrap();
+        fs::write(deep.join("leaf"), b"leaf").unwrap();
+        for file in [item.join("sub/file"), deep.join("leaf")] {
+            fs::set_permissions(file, fs::Permissions::from_mode(0o444)).unwrap();
+        }
+        let folders = vec![item.join("sub"), deep];
+        for folder in folders.iter().rev() {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o555)).unwrap();
+        }
+        Self(folders)
+    }
+}
+
+impl Drop for ReadOnly {
+    fn drop(&mut self) {
+        for folder in &self.0 {
+            let _ = fs::set_permissions(folder, fs::Permissions::from_mode(0o755));
+        }
+    }
+}
+
+#[test]
+fn best_effort_removes_a_read_only_folder_its_owner_holds() {
+    if unsafe { libc::geteuid() } == 0 {
+        return; // root ignores the mode
+    }
+    let (_temp, base) = fixture();
+    let item = base.join("item");
+    let _read_only = ReadOnly::go_style(&item);
+
+    let removal = remove_each(&item, true, None);
+
+    assert!(removal.is_complete(), "{removal:?}");
+    assert!(!item.exists());
+    assert_eq!(fs::read(base.join("outside/precious")).unwrap(), b"keep");
+}
+
+#[test]
+fn fail_fast_removes_a_read_only_folder_its_owner_holds() {
+    if unsafe { libc::geteuid() } == 0 {
+        return; // root ignores the mode
+    }
+    let (_temp, base) = fixture();
+    let item = base.join("item");
+    let _read_only = ReadOnly::go_style(&item);
+
+    let result = remove(&item, true);
+
+    assert!(result.is_ok(), "{result:?}");
+    assert!(!item.exists());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_read_only_folder_that_stays_keeps_the_mode_it_had() {
+    if unsafe { libc::geteuid() } == 0 {
+        return; // root ignores the mode
+    }
+    let (_temp, base) = fixture();
+    let item = base.join("item");
+    let _read_only = ReadOnly::go_style(&item);
+    // Dropped first: the flag is cleared before the folders are made writable.
+    let _lock = Locked::new(item.join("sub/deep/leaf"));
+
+    let removal = remove_each(&item, true, None);
+
+    assert_eq!(removal.failed_entries, 1, "{removal:?}");
+    assert_eq!(removal.failures[0].path, item.join("sub/deep/leaf"));
+    assert!(!item.join("sub/file").exists(), "its sibling still goes");
+    let mode = |path: PathBuf| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(item.join("sub/deep")), 0o555, "not left writable");
+    assert_eq!(mode(item.join("sub")), 0o555, "not left writable");
+}
+
 #[test]
 fn best_effort_keeps_every_guard_for_the_entry_that_fails() {
     let (_temp, base) = fixture();

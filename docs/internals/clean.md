@@ -84,6 +84,36 @@ path: each build folder names its browser (`item_apps`), and an unrecognised pat
 every browser. `codex-releases` and `codex-runtimes` gate on the Codex processes and on ChatGPT
 (which installs the runtime).
 
+`agent-releases` ([`agent_releases.rs`](../../crates/tiny-core/src/clean/providers/agent_releases.rs))
+has no app gate, because an agent's other sessions run all day: it keeps, per agent (`AGENTS`: Claude
+Code, Cursor Agent, Copilot CLI), the release its launcher link in `~/.local/bin` resolves to, the one
+before it by version number, every newer one (an updater downloads the next release before it moves
+the link) and any release `running_from` does not answer `Nobody` for, at scan and again in
+`check_item`. A launcher that is missing, not a link, broken or resolving outside the versions folder
+offers nothing. A superseded release is Safe, guarded by those keep rules. Claude Code's
+`<version>.backup.<stamp>` files go once `BACKUP_IDLE_DAYS` old, as Review and to the Trash in every mode
+(`item_trash_only`, which `removal_for` asks per item; the CLI refuses `--hard` for them).
+Claude Desktop's own `claude-code/<version>` and `claude-code-vm/<version>` follow the same keep rule
+with `claude-code-vm/.sdk-version` naming the current one (as Mole reads it): a marker naming a version
+missing from either folder keeps all, and nothing of them is offered while `Claude` runs (`item_apps`).
+
+`agent-transcripts` ([`agent_transcripts.rs`](../../crates/tiny-core/src/clean/providers/agent_transcripts.rs)) is
+Review in Your files (I1): a session is `<uuid>.jsonl` plus the `<uuid>/` folder beside it, judged together by the
+newest file in either (`idle_for`, which fails closed on anything it cannot read), and offered after
+`TRANSCRIPT_IDLE_DAYS`; Codex is judged per day folder, which also stays while a Codex process holds a file in it
+(`OpenFiles::held_by`: a session resumed there) or would not list its open files (`CannotTell`, fail closed). A project is in use when a `~/.claude/sessions/<pid>.json`
+whose process is alive names its folder (`project_folder_name`: every UTF-16 unit of the `cwd` that is no ASCII
+letter or digit becomes `-`); a record that cannot be read refuses every project. A session's items carry
+`Evidence::AgentProject` with the project folder's last component, traced back by `project_of`: a walk down from `/`
+through real folders whose encoded names match, absent when no folder or more than one matches (the folder is gone,
+or `a-b` and `a/b` both exist). Codex day folders carry none. Its `execute` refuses
+`HardDelete`, so the CLI's `--hard` never deletes one either. Claude Code deletes its own transcripts after
+`cleanupPeriodDays` (30 by default), so `TRANSCRIPT_IDLE_DAYS` is 14 (owner, 2026-11-29): at 30 almost only
+Codex's were found. `agent-logs` offers entries of
+`~/.claude/debug` and `shell-snapshots` after `LOG_IDLE_DAYS`, as Safe, except anything since the oldest live
+session's `startedAt` (`oldest_live_start`, less an hour): a snapshot is written once at a session's start and
+read for every command, so its age says nothing about use.
+
 ## Project build output
 
 The project providers (`node-modules`, `rust-targets`, `python-caches`, `build-folders`) share one
@@ -112,6 +142,20 @@ A folder that holds a file git tracks is never offered, and `check_item` repeats
 files (no Command Line Tools), the folder is not offered either, and `FfiCleanCategory.refused`
 says why with git's first stderr line. A git repository nested inside `node_modules` is not
 detected ([`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs)).
+
+A name does not prove a folder rebuildable: `anchor build` and `cargo build-sbf` write
+`target/deploy/<program>-keypair.json` once and reuse it as the program's on-chain id, git
+ignores `target/`, and `BuildOutput` is deleted for good in Permanent mode. `keypair_refusal`,
+shared by discovery (`assess_build_output`, before any git call) and `refuse_tracked`, refuses a
+folder whose `deploy` is a real directory (`symlink_metadata`) holding a name ending
+`-keypair.json`, or one that cannot be listed; both are noted as refused with the reason. A
+`deploy` that is a symlink or a file passes, since removal never follows it. A folder named
+`deploy` is looked into itself as well, so the guard refuses it even though nothing offers it.
+`rust-targets` does not drop such a project: `around_program_keypair` offers the real folders
+beside a `deploy/` that holds a keypair (`debug`, `release`, `sbf-solana-solana`, `idl`, `types`)
+one by one, each through `assess_build_output`, and notes `deploy/` as refused; loose files stay.
+`recheck_idle` judges such a part by the manifest beside its `target/` (`manifest_of`). A
+`deploy/` that cannot be listed still refuses `target/` whole.
 
 A scan can be days old when Clean runs, and `npm install` keeps a folder's inode, so the
 fingerprint does not notice a project back in use. Right before acting on build output offered
@@ -173,6 +217,32 @@ from that, and each part is a trap if it slips:
   never overlap: a run is a write, and the [gate](../../crates/tiny-ffi/src/session.rs) refuses
   a write while any feature's scan runs, and every scan while a write runs.
 
+## A scan of one folder
+
+`clean_discover_in(root, options, …)` is Smart Clean's folder scan ([`clean.rs`](../../crates/tiny-ffi/src/clean.rs)).
+`root` is checked first by the helper Large Files uses ([`folder_in_home`](../../crates/tiny-ffi/src/lib.rs)): absolute,
+an existing folder, inside the home once resolved, and for Clean not a link itself; anything else is `InvalidInput`. Clean
+also refuses, as `NotProjectFolder`, a folder in `Library`, in a hidden folder of the home at any depth, or in or at a macOS
+package such as an `.app` (`clean_folder_root`, `providers::folder_scan_allowed`): those hold apps' and tools' own files, an
+editor's extension or a language's packages, whose `dist`, `node_modules` and `__pycache__` the project rules would offer as
+build output that comes back, and an installed extension's code does not. Either way nothing is scanned. The walk of a folder
+scan also steps over every package inside the folder (`ScanContext::skipping_packages`, `package_dir::is_package`); the
+whole-home scan walks as before. Core then sets `CleanOptions::root`, and
+[`all_providers_with`](../../crates/tiny-core/src/clean/providers/mod.rs) builds only the build-output providers
+(`FOLDER_CATEGORY_IDS`: `node-modules`, `python-caches`, `rust-targets`, `build-folders`), each walking from that folder
+instead of the home's project folders with every rule it applies there.
+
+- **Two slots, never merged.** The session keeps the home's discovery and, apart from it, the folder's (`Scope::Home`,
+  `Scope::Folder`), each with its own preview. A folder scan replaces only the previous folder scan; the home's
+  candidates, IDs and preview stay valid. IDs come from one counter, so a candidate or preview ID names its slot:
+  `clean_preview*` takes every ID from one slot (a mix is `PreviewInvalid`), and `clean_remove`/`clean_execute` find
+  the slot by the preview ID. Removal is unchanged: a candidate keeps its options, `root` included, so
+  `providers_scanned_with` rebuilds the folder's providers.
+- **Rules per slot.** `clean_protection` and `clean_unkeep` answer about the home's candidates, `clean_folder_protection`
+  and `clean_folder_unkeep` about the folder's; `clean_keep` answers about its candidate's slot. A rule write drops
+  both slots' previews.
+- `clean_discard_folder` forgets the folder slot (the app's way back to the whole home); nothing is scanned.
+
 ## The desktop's checked removal
 
 The app never calls `CleanProvider::execute`. `clean_discover` keeps each candidate's path,
@@ -189,13 +259,14 @@ the account's home folder (`FfiError::UntrustedHome`).
 
 **The delete mode is frozen in the preview.** `removal_for` in
 [`trash_plan.rs`](../../crates/tiny-core/src/clean/trash_plan.rs) turns the mode, the item and
-what it covers into a `Removal`; changing the mode means building a new preview. Merging never
+what it covers into a `Removal`, per item from its evidence too (`FfiPreviewItem.permanent`), so one
+category can go both ways; changing the mode means building a new preview. Merging never
 widens: a cache folder that holds a path which only goes to the Trash goes to the Trash with it.
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always; `huggingface` and `lmstudio-models` always (`trash_in_every_mode`: an imported model does not download again); a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
-| `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
+| `MoveToTrash` | Trash mode; Your files always; `huggingface`, `lmstudio-models` and `macos-installers` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |
 | `RunTool(Remove)` | Homebrew, Docker, simulator devices, both modes (no Trash route), tool found | `brew cleanup --prune=30`, `docker … prune --filter until=168h`, `simctl delete <udid>` |
@@ -210,6 +281,10 @@ walk to its target. There is no pathname fallback. Clean's `Delete` is best effo
 (`remove_recursive_one_device_each`, `Delete::delete_each`): an entry that fails (locked, denied,
 replaced, on another device) stays, is recorded with its error, and its siblings are still removed;
 the folders holding it then stay with `ENOTEMPTY`, which is not recorded as a second failure.
+A folder its owner left read-only (`0555`, as Go's module cache does) cannot have entries
+unlinked, so the walker gives the owner write and search access on the folder's open descriptor
+first (what `go clean -modcache` does) and puts the mode back if the folder stays; a folder
+`fchmod` refuses (a lock, a system flag) fails with its own error.
 Failures at the item's ancestors or the item itself leave everything, and the walk starts only
 from the device and inode discovery fingerprinted (`FileIdentity`, compared on the
 descriptor-relative stat), so a root replaced after the last check is refused whole. A child gone
@@ -281,6 +356,13 @@ counts in neither. Discovery therefore keeps those `SharedBlocks` (`retain_compl
 no selection could complete), and `freed_together` adds back the blocks that items share only with
 each other.
 
+A size walk ([`walk_files`](../../crates/tiny-core/src/clean/fs_safe.rs): the sizes providers
+measure on disk, the Trash row, uninstall's sizes and the measures around a removal) never enters a
+folder on another device than its root, since `Delete` never enters one either: a volume mounted
+inside an item frees nothing. Two routes still cross volumes: the project walk can find build output
+on a volume mounted inside a dev root, and the CLI's `--hard` (`remove_recursive_safe`) deletes
+through one, so its size leaves out bytes it deletes.
+
 **Figures count only what surely goes.** The preview's `bytes_to_free` leaves out prunes: neither
 `uv cache prune` (uv 0.8.16: only `--ci`) nor `pnpm store prune` (pnpm 12.18.0: only `-y`) has a dry
 run, so a prune has no estimate, and its cache's size is `bytes_prune_up_to`, a ceiling the client
@@ -318,9 +400,13 @@ skipped instead of emptying files the user never saw.
 
 **User data in cache-looking places (SF1).** `user-caches`, `npm` and `yarn` skip the entries of
 [`never_cache.rs`](../../crates/tiny-core/src/clean/providers/never_cache.rs) (Spotify, Cypress,
-Playwright, Camoufox, Buzz, llama.cpp, Kitty, Poetry virtualenvs, renv, pnpm `dlx`, `npx`, Yarn Berry), and a folder that holds
+Playwright, Playwright MCP's browser profiles, Camoufox, Buzz, llama.cpp, Kitty, Poetry virtualenvs, renv, pnpm `dlx`, `npx`, Yarn Berry), and a folder that holds
 one is not offered whole (`npm` offers its other children). A category that names a place on purpose
-(`puppeteer`, `huggingface`) is not a broad sweep and does not use the list.
+(`puppeteer`, `huggingface`) is not a broad sweep and does not use the list. `user-caches` names the owner of a
+folder a known tool fills with downloads and builds only (`KNOWN_TOOLS` in
+[`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs): Homebrew, Yarn, SwiftPM, pip, Deno, …)
+without asking Spotlight, and gates it on the tool's processes; those checks run after the list above and
+`TOOL_STATE`, so a tool folder holding state is still never offered.
 
 **Browser folders (SF1).** `browser-caches` and `browser-offline-data` take their folders from
 [`browsers::discover`](../../crates/tiny-core/src/browsers/discovery.rs), one item per folder per profile, tagged
@@ -331,10 +417,40 @@ for offline reading; the app leaves it out of its ticked-ahead set. A Chromium b
 `discover` cannot read (a `DiscoveryIssue`, or no `profiles.ini`) gets no folders. `user-caches` offers
 `~/Library/Caches` around `claimed_folders`, the same list `browser-caches` offers: a child with no claimed folder
 in it is offered whole, one with claimed folders inside is listed child by child (`unclaimed`), so a deleted
-profile's folder or another app's cache in a vendor folder is still offered and no path is offered by both. Those
+profile's folder or another app's cache in a vendor folder is still offered and no path is offered by both. The
+same split leaves out what `go-cache` and `yarn` list (`tool_claimed`: `go env GOCACHE`, `yarn cache dir`, when the
+tool is found), so `go-build` and `Yarn/v6` are theirs alone (D4) and the rest of `Yarn` stays here. Those
 parts keep the vendor folder's gate plus their browser's process names, and the IDE Local History check applies to
 each part ([`browser_caches.rs`](../../crates/tiny-core/src/clean/providers/browser_caches.rs),
 [`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs)).
+
+`browser-profiles` ([`browser_profiles.rs`](../../crates/tiny-core/src/clean/providers/browser_profiles.rs)) takes the
+same allow-list in every Chrome, Brave, Edge, Arc and Vivaldi profile `discover` reads, less `browser-caches`' own
+`Code Cache` and `GPUCache`, and at each data root (`GrShaderCache`, `GraphiteDawnCache`, `Crashpad/completed`, …),
+gated on the browser's process names and on its data root's `SingletonLock`, at scan and before removal.
+
+**Toolchains (I3).** `nvm-versions` and `rustup-toolchains`
+([`toolchains.rs`](../../crates/tiny-core/src/clean/providers/toolchains.rs)) keep what anything names: nvm's
+`default` alias resolved as nvm does (`resolve_node`: a number prefix takes the newest installed match, an alias
+follows its file under `~/.nvm/alias`, anything else it cannot resolve keeps every version), rustup's
+`default_toolchain` and `[overrides]`, the `rust-version` of every `Cargo.toml`'s `[package]` or
+`[workspace.package]` (`same_version`: `1.91` keeps `1.91.0-…`), and the `.nvmrc`, `.node-version` and
+`rust-toolchain(.toml)` files of the
+dev roots and of the home folder, found in one `PinWalk` both providers of a scan share (the checks before
+removals share a walk at most `FRESH_FOR` old), and for nvm the paths MCP configs and launch agents name
+(`named_by_configs`). The walk fails closed: a folder or pin file it cannot read keeps everything. Only
+version-pinned rustup toolchains are candidates, never while `RUSTUP_HOME` names another rustup, and `rustup
+toolchain uninstall` (`DesktopTool::Remove`) removes them; any toolchain or version `running_from` does not answer
+`Nobody` for, or that a process holds a file in (the executor's own open-file check skips tool removals), stays.
+
+**Electron app caches.** `electron-app-caches`
+([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)) takes only the names in
+`CHROMIUM_CACHES`, `CRASHPAD_COMPLETED` and `HTTP_CACHES` directly inside `~/Library/Application Support/<App>`, each a real folder through real folders, and
+`Cache`/`CachedData` only beside one of `CHROMIUM_CACHES` (Crashpad alone proves nothing). An app is in use, at scan
+and in `check_item`, when its `SingletonLock` names a live pid, another host or cannot be read
+(`singleton_lock_in_use`), when `OpenFiles::holder_inside` names a holder in its folder (many Electron apps write no
+`SingletonLock`), or when a process has the folder's name (`item_apps`). Browser data roots, and the paths
+`chat-caches`, `vscode` and `streaming-caches` list, are left to them.
 
 **Re-check before a move (SF2).** `validate` skips an item whose owning app runs (`AppRunning`, cause
 `InUse`) and one whose fingerprint differs (`Changed`, cause `ChangedSinceScan`): a file's size or
@@ -355,8 +471,10 @@ done, and names the holder on every candidate a removal would ask about
 instead of offering it and skipping it again after the next scan. The removal still asks for itself:
 the scan's answer is as old as the scan. A category that prunes with its tool in the delete mode is
 marked too, since its items are moved in the Trash mode. `running_from` asks the same pass a narrower question, whether
-a process runs a file at or inside a path, and is the only answer with a third state: a live process
-that will not name its file makes it `CannotTell`, which a caller that must not guess treats as held.
+a process runs a file at or inside a path, and has a third state: a live process
+that will not name its file makes it `CannotTell`, which a caller that must not guess treats as held. `held_by` asks
+whether a process of given names holds a file at or inside a path, and is `CannotTell` while one of them would not list
+its descriptors (`files_unread`) or a live process would not name itself.
 
 **Placeholders.** A simulator runtime has no path: its item is `<simulator-runtime:UUID>` with
 `Evidence::SimulatorRuntime`. Homebrew's cleanup (`<homebrew:cleanup>`) and Docker's kinds
@@ -453,8 +571,8 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
 1. `uninstall_list_apps` lists the installed apps under opaque app IDs (name, bundle id, path for
    display, size, last-used days, and a `blocked_reason` for a system app or Homebrew cask). It
    replaces the previous listing and any preview.
-2. `uninstall_preview(app_id)` reads the app's identity again, builds core's `Plan` with the fresh
-   installed-app inventory (the O5 twin check), freezes it with `build_checked_plan` (trusted home,
+2. `uninstall_preview(app_id)` reads the app's identity again, builds core's `Plan` with a fresh
+   inventory for the O5 twin check, freezes it with `build_checked_plan` (trusted home,
    `/Applications`, the bundle's `CFBundleExecutable`) and stores it under a single-use preview ID
    that expires after 15 minutes. It reports the bundle id it used and whether leftovers were
    searched (`leftovers_searched`; with a missing or invalid id, O1, only the app is listed and
@@ -462,7 +580,13 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
    cache, data, report-only or uncertain with its reason) and `selectable`. A path held by a
    saved "always keep" rule, by Tiny's own storage or by an undecidable rule check shows `held_by`
    and is not selectable, like Clean. The reply also says whether the app is running now
-   (`Running`, `NotRunning` or `Unknown`). A new preview replaces the old one.
+   (`Running`, `NotRunning` or `Unknown`). A new preview replaces the old one. The O5 inventory
+   is wider than the listing ([`twin_inventory`](../../crates/tiny-ffi/src/uninstall/catalog.rs)):
+   the top level of `/Applications`, the bundles one level inside its folders that are not
+   bundles (`Utilities`, a vendor's suite; real folders only) and the top level of
+   `~/Applications`, since a copy there shares every leftover. A symlink that resolves to the app
+   being removed is that app, not a twin (`same_entry`). The CLI's `sift uninstall` still checks
+   the top level of `/Applications` only.
 3. `uninstall_execute(preview_id, item_ids, token, progress)` takes the exclusive rules lease
    (`Busy` or `ProtectionUnavailable` spend nothing), then refuses with `InvalidInput`, still
    without spending the preview, for an unknown item ID, an empty selection, a report-only,
@@ -501,8 +625,9 @@ every move goes through `Trash` (the app passes `NativeTrash`). Nothing here del
 | `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 500 MB. |
 | `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) and `groups_3_4_min_bytes` (default 500 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
 | `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (500 MB), so the app types none of them. |
-| `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home, else `InvalidInput` before anything is scanned. |
-| `large_files_preview(file_ids)` | none | Builds the one preview from IDs of the current scan. Unknown IDs and an empty list are refused; a file a saved "always keep" rule holds is returned in `held_ids` and left out. Unreadable rules fail it (`ProtectionUnavailable`). Replaces any earlier preview. |
+| `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home (`folder_in_home`), else `InvalidInput` before anything is scanned. The list goes to the folder slot: it replaces only the previous folder scan and its preview, and the home's list, preview and Undo stay as they were. |
+| `large_files_discard_folder()` | none | Forgets the folder slot's list, preview and Undo (the app's way back to the whole home). |
+| `large_files_preview(file_ids)` | none | Builds the preview of the slot the IDs belong to (the home's scan or the folder's, each with one preview, one move's Undo, and IDs from one counter) from IDs of its current scan. Unknown IDs and an empty list are refused; a file a saved "always keep" rule holds is returned in `held_ids` and left out. Unreadable rules fail it (`ProtectionUnavailable`). Replaces any earlier preview. |
 | `large_files_move(preview_id, token, progress)` | takes it | Spends the preview, then moves. Returns one result per item (`FfiItemOutcome`, `FfiFailureCause`, `bytes_moved`, `trashed_path`) and a `move_id`. |
 | `large_files_undo(move_id)` | takes it | Puts the move's files back. One outcome per file. |
 
@@ -650,8 +775,10 @@ library (UTM), a folder holding a `.vbox` file (VirtualBox), and a `.sparsebundl
 folder of `~/Library/Application Support/MobileSync/Backup` (Finder, named by `Info.plist`'s `Device Name` when the plist
 is XML); and every visible, local (not `SF_DATALESS`) file of `Limits::cloud_min_bytes` (500 MB, not moved by the size
 filter) under `~/Library/CloudStorage/<App>-<account>` (Dropbox, Google Drive, OneDrive, Box by the folder's first word,
-else that word), skipping git work trees. The paths follow each app's documented layout and were not read on a real Mac;
-tests use fixtures. A location that exists but cannot be listed (device backups without Full Disk Access) is added to
+else that word), skipping git work trees; and each `*.bundle` holding `rootfs.img` in
+`~/Library/Application Support/Claude/vm_bundles` (Claude Desktop's VM, read on the owner's Mac on 2026-11-29: 11 GB),
+which TinySift never removes and `agent-releases` never offers. The other paths follow each app's documented layout and
+were not read on a real Mac; tests use fixtures. A location that exists but cannot be listed (device backups without Full Disk Access) is added to
 `unreadable_folders`. Items on another volume are not listed. (2) FN1: every large file whose private bytes are 0. The
 installer scan hands over installer-type files of 100 MB or more in Downloads, Desktop and Documents whatever their name,
 the home walk any file of the groups 3 and 4 minimum or more, both before the age and name tests; a path found twice counts once,
@@ -674,6 +801,11 @@ scan slot and returns `FfiBrowsersReport`: a `generation` and each installed bro
 `avatar`, `highlight_color`), each profile's `space`, privacy counts (`FfiProfilePrivacy`) and extensions. A refused or
 broken file never fails the call: it is an `FfiBrowserIssue` on the browser, the profile's privacy or its extensions,
 and `PermissionDenied` is the app's cue for its Full Disk Access guide.
+
+`browsers_discover()` answers before any scan: the browsers [discovery](../../crates/tiny-core/src/browsers/discovery.rs)
+finds under the same home, as `FfiDiscoveredBrowser` (`kind`, `name`, `bundle_id`), in the order a scan lists them. It
+reads `Local State` and `profiles.ini` only, never a profile's database, ends no Undo, stores nothing and holds no slot
+of the gate, so the page can draw the browsers it will scan while a scan or a write runs.
 
 **Space (B12).** `FfiProfileSpace` holds the bytes of the profile's folders that `browser-caches` and
 `browser-offline-data` offer, listed by the same

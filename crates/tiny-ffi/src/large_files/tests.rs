@@ -846,6 +846,67 @@ mod home_walk {
     }
 
     #[test]
+    fn a_folder_scan_and_its_move_leave_the_home_list_preview_and_undo_working() {
+        let world = World::new();
+        let doc = old_file(&world, "Documents/deep/backup.zip", 200);
+        let movie = old_file(&world, "Movies/old.zip", 200);
+        let music = old_file(&world, "Music/set.zip", 200);
+        let id_of = |scan: &FfiLargeFilesScan, path: &Path| {
+            let path = path.to_string_lossy();
+            scan.files
+                .iter()
+                .find(|f| f.path == path)
+                .unwrap()
+                .id
+                .clone()
+        };
+        let home = scan(&world);
+        // A move from the home's list, kept for Undo, and a preview not run yet.
+        let first = world
+            .session
+            .preview_large_files(&[id_of(&home, &music)])
+            .unwrap();
+        let home_move = world.run(&first.preview_id, &world.trash()).unwrap();
+        let home_move_id = home_move.move_id.unwrap();
+        let waiting = world
+            .session
+            .preview_large_files(&[id_of(&home, &movie)])
+            .unwrap();
+
+        // A folder is scanned, and one of its files moved.
+        let folder = scan_within(&world, Some(&world.home.join("Documents")));
+        assert_eq!(ids(&folder), vec![id_of(&folder, &doc)]);
+        let picked = world.session.preview_large_files(&ids(&folder)).unwrap();
+        let folder_move = world.run(&picked.preview_id, &world.trash()).unwrap();
+        assert_eq!(folder_move.moved_count, 1);
+        assert!(!doc.exists());
+
+        // The home's Undo and its waiting preview are as they were.
+        let undo = world.session.large_files_undo(home_move_id).unwrap();
+        assert_eq!(undo.restored_count, 1);
+        assert!(music.exists());
+        let report = world.run(&waiting.preview_id, &world.trash()).unwrap();
+        assert_eq!(report.moved_count, 1, "{report:?}");
+        assert!(!movie.exists());
+        // What Undo restored is back in the home's list.
+        assert!(world
+            .session
+            .preview_large_files(&[id_of(&home, &music)])
+            .is_ok());
+
+        // Back to the whole home: the folder's list and Undo go.
+        world.session.large_files_discard_folder();
+        assert!(matches!(
+            world.session.preview_large_files(&ids(&folder)),
+            Err(FfiError::PreviewInvalid { .. })
+        ));
+        assert!(matches!(
+            world.session.large_files_undo(folder_move.move_id.unwrap()),
+            Err(FfiError::PreviewInvalid { .. })
+        ));
+    }
+
+    #[test]
     fn a_scan_in_a_folder_names_each_file_as_the_whole_scan_does() {
         let world = World::new();
         // The copy's pair lives outside the folder asked for: it is still a copy, not the only one.

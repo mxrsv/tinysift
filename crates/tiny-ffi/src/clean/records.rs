@@ -81,7 +81,8 @@ pub enum FfiCategoryStatus {
 pub enum FfiDesktopAction {
     /// The app may act on the candidates: a preview moves them to the Trash
     /// or, with `FfiDeleteMode::Permanent`, deletes Rebuilt automatically
-    /// and Project build output for good, or has a cache's own tool prune it
+    /// and Project build output for good (not a model or a cache folder no
+    /// app claims, `OwningAppUnknown`), or has a cache's own tool prune it
     /// (uv, pnpm, Bun, pip with `tool_commands`).
     MoveToTrash,
     /// The Trash row (`include_trash` only): a selected row is emptied for
@@ -224,6 +225,11 @@ pub enum FfiEvidence {
     ModelTags {
         names: Vec<String>,
     },
+    /// The project folder an agent transcript's session ran in, by its last
+    /// component; absent when it cannot be told.
+    AgentProject {
+        name: String,
+    },
 }
 
 /// How a category's items come back after a move to Trash.
@@ -268,7 +274,8 @@ pub struct FfiCleanCategory {
     pub unreadable: Vec<FfiUnreadablePath>,
     /// Paths the provider found but that are never offered: the root, the
     /// home folder or its ancestors, tool output outside the home folder, or
-    /// build output whose tracked files git could not list.
+    /// build output whose tracked files git could not list, or whose
+    /// `deploy/` holds a program keypair or could not be read.
     pub refused: Vec<FfiRefusedPath>,
     /// `None` for an unregistered ID.
     pub comes_back: Option<FfiComesBack>,
@@ -499,6 +506,8 @@ impl From<FfiCleanOptions> for CleanOptions {
             build_output_safe_days: options.build_output_safe_days,
             include_trash: options.include_trash,
             tool_commands: options.tool_commands,
+            // Only `clean_discover_in` sets a folder, once it checked it.
+            root: None,
         }
     }
 }
@@ -550,6 +559,7 @@ impl From<Evidence> for FfiEvidence {
                 profile_name,
             },
             Evidence::ModelTags { names } => Self::ModelTags { names },
+            Evidence::AgentProject { name } => Self::AgentProject { name },
         }
     }
 }
