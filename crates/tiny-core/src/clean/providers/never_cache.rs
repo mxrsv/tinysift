@@ -2,8 +2,8 @@
 //! downloaded test browsers, models, installed dependencies, a live
 //! terminal's data. Broad cache sweeps (`user-caches`, the package-manager
 //! caches whose folder a tool prints) skip every entry here (SF1). A category
-//! that names one deliberately (`puppeteer`, `huggingface`) is not a broad
-//! sweep and does not use this list.
+//! that names one deliberately (`puppeteer`, `playwright`, `cypress`,
+//! `huggingface`) is not a broad sweep and does not use this list.
 
 use std::path::{Component, Path};
 

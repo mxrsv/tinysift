@@ -19,11 +19,11 @@ Run `--dry-run` first on a new machine.
 
 ## Categories
 
-61 categories in three families. Each has a risk level that decides whether you see it by
+63 categories in three families. Each has a risk level that decides whether you see it by
 default.
 
 **Dev caches** — `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `bun-cache`, `pip-cache`, `puppeteer`,
-`huggingface`, `lmstudio-models`, `ollama-models`, `codex-runtimes`, `codex-releases`,
+`playwright`, `cypress`, `huggingface`, `lmstudio-models`, `ollama-models`, `codex-runtimes`, `codex-releases`,
 `agent-releases`, `agent-transcripts`, `agent-logs`, `node-modules`, `python-caches`,
 `rust-targets`, `build-folders`, `gradle-maven`, `jetbrains`, `vscode`, `ios-simulators`,
 `simulator-devices`, `system-simulator-caches`, `simulator-runtimes`,
@@ -38,7 +38,7 @@ default.
 
 | Risk        | Shown                        | Categories                                                                                      |
 | ----------- | ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| Safe        | always, already ticked       | `user-logs`, `crash-reports`, `font-quicklook-caches`, `xcode-derived`, `xcode-previews`, `puppeteer`, `agent-logs` |
+| Safe        | always, already ticked       | `user-logs`, `crash-reports`, `font-quicklook-caches`, `xcode-derived`, `xcode-previews`, `puppeteer`, `playwright`, `cypress`, `agent-logs` |
 | Review      | with `--include-review`      | everything else                                                                                 |
 | Destructive | with `--include-destructive` | `trash`, `time-machine-local`, `docker-volumes`                                                 |
 
@@ -166,6 +166,14 @@ along. Those overlapping selections are retained and explained in the final repo
   ([`user_logs.rs`](../../crates/tiny-core/src/clean/providers/user_logs.rs)).
 - `puppeteer` leaves out just the builds of a browser that is running (Chrome for Testing or
   `chrome-headless-shell`), without a message.
+- `playwright` lists the browser builds in `~/Library/Caches/ms-playwright` (`chromium-1200`,
+  `firefox-1497`, `webkit-2227`, `ffmpeg-1011`, ...), never its `b` session records or `.links`, and leaves
+  out a build whose browser is running. Playwright's Firefox runs as `firefox`, so its builds also wait
+  while Firefox runs. `npx playwright install` downloads them again.
+- `cypress` lists each version folder in `~/Library/Caches/Cypress` that holds `Cypress.app`, and
+  nothing while Cypress runs. `npx cypress install` downloads the version a project uses again.
+- Both read the default folders only: a custom `PLAYWRIGHT_BROWSERS_PATH` or `CYPRESS_CACHE_FOLDER`
+  is not looked at.
 - `browser-caches`, `browser-offline-data`, `chat-caches`, `streaming-caches` and `user-caches` instead leave out
   just the folders of apps that are running, without a message. Quit the app and run again
   to see them.

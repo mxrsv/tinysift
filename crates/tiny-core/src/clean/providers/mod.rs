@@ -52,6 +52,7 @@ pub mod simulator_runtime_images;
 pub mod simulator_runtimes;
 pub mod streaming_caches;
 pub mod system_simulator_caches;
+pub mod test_browsers;
 pub mod time_machine_local;
 pub mod tool_command;
 pub mod toolchains;
@@ -96,6 +97,7 @@ pub fn category_family(category_id: &str) -> Family {
         // Dev family
         "cargo" | "npm" | "pnpm" | "yarn" | "uv" | "bun-cache" | "pip-cache" => Family::Dev,
         "puppeteer" | "huggingface" | "codex-runtimes" | "codex-releases" => Family::Dev,
+        "playwright" | "cypress" => Family::Dev,
         "agent-releases" | "agent-transcripts" | "agent-logs" => Family::Dev,
         "lmstudio-models" | "ollama-models" => Family::Dev,
         "node-modules" | "python-caches" | "rust-targets" | "build-folders" => Family::Dev,
@@ -147,6 +149,8 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "simulator-runtimes" | "simulator-runtime-images" => Some(ComesBack::Redownload),
         "device-updates" | "macos-installers" => Some(ComesBack::Redownload),
         "puppeteer" => rebuild("npx puppeteer browsers install"),
+        "playwright" => rebuild("npx playwright install"),
+        "cypress" => rebuild("npx cypress install"),
         "node-modules" => rebuild("npm, pnpm or yarn install"),
         "python-caches" => rebuild("python -m venv, then pip install"),
         "rust-targets" => rebuild("cargo build"),
@@ -439,6 +443,8 @@ pub fn all_providers_with(
         Box::new(purged_caches::BunCache::with_runner(runner.clone())),
         Box::new(purged_caches::PipCache::with_runner(runner.clone())),
         Box::new(dot_cache::Puppeteer),
+        Box::new(test_browsers::Playwright),
+        Box::new(test_browsers::Cypress),
         Box::new(ai_models::HuggingFace),
         Box::new(ai_models::LmStudio),
         Box::new(ollama_models::OllamaModels),
@@ -572,6 +578,8 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "bun-cache",
         "pip-cache",
         "puppeteer",
+        "playwright",
+        "cypress",
         "huggingface",
         "lmstudio-models",
         "ollama-models",

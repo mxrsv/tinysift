@@ -81,7 +81,8 @@ unavailable or refuses the move, while per-path discovery keeps the path for tha
 it. Its `check_item` also asks `command_line_running`, a `pgrep -f` on the command line anchored
 on a path component, so `pnpm-lock.yaml` and the store path do not match. `puppeteer` gates per
 path: each build folder names its browser (`item_apps`), and an unrecognised path is gated on
-every browser. `codex-releases` and `codex-runtimes` gate on the Codex processes and on ChatGPT
+every browser. `playwright` gates the same way, per build; `cypress` gates on the Cypress
+process. `codex-releases` and `codex-runtimes` gate on the Codex processes and on ChatGPT
 (which installs the runtime).
 
 `agent-releases` ([`agent_releases.rs`](../../crates/tiny-core/src/clean/providers/agent_releases.rs))
@@ -402,7 +403,7 @@ skipped instead of emptying files the user never saw.
 [`never_cache.rs`](../../crates/tiny-core/src/clean/providers/never_cache.rs) (Spotify, Cypress,
 Playwright, Playwright MCP's browser profiles, Camoufox, Buzz, llama.cpp, Kitty, Poetry virtualenvs, renv, pnpm `dlx`, `npx`, Yarn Berry), and a folder that holds
 one is not offered whole (`npm` offers its other children). A category that names a place on purpose
-(`puppeteer`, `huggingface`) is not a broad sweep and does not use the list. `user-caches` names the owner of a
+(`puppeteer`, `playwright`, `cypress`, `huggingface`) is not a broad sweep and does not use the list. `user-caches` names the owner of a
 folder a known tool fills with downloads and builds only (`KNOWN_TOOLS` in
 [`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs): Homebrew, Yarn, SwiftPM, pip, Deno, …)
 without asking Spotlight, and gates it on the tool's processes; those checks run after the list above and
