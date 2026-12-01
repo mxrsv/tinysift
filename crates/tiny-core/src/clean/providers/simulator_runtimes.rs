@@ -25,8 +25,8 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::engine_error;
 use crate::error::Result;
@@ -50,6 +50,12 @@ const TESTING_ARGS: &[&str] = &["simctl", "--set", "testing", "list", "devices",
 /// How long an unused runtime must have been installed before its removal is
 /// ticked ahead.
 pub(super) const TICK_AFTER: Duration = Duration::from_secs(90 * 24 * 60 * 60);
+/// How long `check_item` reuses its last join, so one delete of several
+/// runtimes runs the four simctl listings once, not once per runtime.
+const RECHECK_FRESH: Duration = Duration::from_secs(30);
+/// simctl's answer when a device set's folder does not exist (Xcode creates
+/// the Previews and parallel-testing folders only when they are first used).
+const NO_SET: &str = "Provided set path does not exist";
 /// System-wide CoreSimulator data; without it no runtime is installed and
 /// `xcrun` is never spawned.
 pub(super) const CORESIMULATOR: &str = "/Library/Developer/CoreSimulator";
@@ -73,8 +79,10 @@ pub(super) fn placeholder_uuid(path: &Path) -> Option<&str> {
         .filter(|uuid| is_udid(uuid))
 }
 
-/// One image of `simctl runtime list -j`. Optional fields that are missing
-/// keep the image from being offered.
+/// One image of `simctl runtime list -j`. A missing `state` or `deletable`
+/// keeps the image from being offered; a missing `path` only keeps it from
+/// being ticked ahead (Review), and a missing `last_used_at` means no use
+/// was recorded.
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RuntimeImage {
@@ -84,13 +92,13 @@ struct RuntimeImage {
     size_bytes: Option<u64>,
     deletable: Option<bool>,
     state: Option<String>,
-    /// The disk image; its creation or status-change time, whichever is
-    /// later, is when the runtime was installed.
+    /// The disk image; dates the install (see [`installed`]).
     path: Option<String>,
-    /// Any value means a device of the image booted: on Xcode 27.2
-    /// (2026-12-01) booting a throwaway tvOS device wrote it, and it stayed
-    /// after that device was deleted, so it also covers devices a CI tool or
-    /// a cleaned Previews set no longer lists.
+    /// When a device of the image last booted: on Xcode 27.2 (2026-12-01)
+    /// booting a throwaway tvOS device wrote it, and it stayed after that
+    /// device was deleted, so it also covers devices a CI tool or a cleaned
+    /// Previews set no longer lists. A use within [`TICK_AFTER`], or a value
+    /// that is not a readable date, keeps the image.
     last_used_at: Option<serde_json::Value>,
 }
 
@@ -115,8 +123,8 @@ struct DeviceEntry {
     /// throwaway tvOS device booted headless had it; Xcode's never-booted
     /// default devices do not).
     last_used_at: Option<serde_json::Value>,
-    /// The same fact under the name earlier Xcode releases are documented to
-    /// use; not seen on Xcode 27.2, kept so either name counts.
+    /// Not seen on Xcode 27.2; an unconfirmed guess at the name other Xcode
+    /// releases may use, kept only so either name counts as used.
     last_booted_at: Option<serde_json::Value>,
     state: Option<String>,
     data_path_size: Option<u64>,
@@ -128,14 +136,16 @@ const SEEDED_DATA_MAX: u64 = 64 * 1024 * 1024;
 
 impl DeviceEntry {
     /// Fails closed: a missing state, a state other than Shutdown, a boot
-    /// date or more data than a fresh device holds all count as used.
+    /// date or more data than a fresh device holds all count as used. A
+    /// missing `dataPathSize` (not every Xcode reports it) leaves the
+    /// decision to the other signals.
     fn ever_used(&self) -> bool {
         self.last_used_at.is_some()
             || self.last_booted_at.is_some()
             || self.state.as_deref() != Some("Shutdown")
             || self
                 .data_path_size
-                .is_none_or(|size| size > SEEDED_DATA_MAX)
+                .is_some_and(|size| size > SEEDED_DATA_MAX)
     }
 }
 
@@ -165,6 +175,7 @@ impl DeviceSets {
 fn orphans(
     runtimes: BTreeMap<String, RuntimeImage>,
     devices: &DeviceSets,
+    now: SystemTime,
 ) -> Vec<(String, RuntimeImage)> {
     let mut images_per_runtime: BTreeMap<String, usize> = BTreeMap::new();
     for image in runtimes.values() {
@@ -174,7 +185,7 @@ fn orphans(
     }
     let unused = |image: &RuntimeImage| {
         images_per_runtime.get(&image.runtime_identifier) == Some(&1)
-            && image.last_used_at.is_none()
+            && no_recent_use(image.last_used_at.as_ref(), now)
             && !devices.uses(&image.runtime_identifier)
     };
     runtimes
@@ -188,6 +199,41 @@ fn orphans(
         .collect()
 }
 
+/// No recorded use, or one more than [`TICK_AFTER`] ago. An unreadable or
+/// future date counts as recent.
+fn no_recent_use(last_used: Option<&serde_json::Value>, now: SystemTime) -> bool {
+    match last_used {
+        None => true,
+        Some(value) => used_at(value)
+            .and_then(|at| now.duration_since(at).ok())
+            .is_some_and(|age| age > TICK_AFTER),
+    }
+}
+
+/// `YYYY-MM-DDTHH:MM:SS` (fraction and a `Z` allowed, UTC), as simctl
+/// writes `lastUsedAt`; anything else is `None`.
+fn used_at(value: &serde_json::Value) -> Option<SystemTime> {
+    let text = value.as_str()?;
+    let text = text.strip_suffix('Z').unwrap_or(text);
+    let (date, time) = text.split_once('T')?;
+    let time = time.split('.').next()?;
+    let mut d = date.splitn(3, '-').map(str::parse::<i64>);
+    let (y, m, day) = (d.next()?.ok()?, d.next()?.ok()?, d.next()?.ok()?);
+    let mut t = time.splitn(3, ':').map(str::parse::<u64>);
+    let (h, min, sec) = (t.next()?.ok()?, t.next()?.ok()?, t.next()?.ok()?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&day) || h > 23 || min > 59 || sec > 60 {
+        return None;
+    }
+    // Days since 1970-01-01 in the proleptic Gregorian calendar.
+    let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * m + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = u64::try_from(era * 146_097 + doe - 719_468).ok()?;
+    Some(SystemTime::UNIX_EPOCH + Duration::from_secs(days * 86_400 + h * 3600 + min * 60 + sec))
+}
+
 /// Safe once the image is older than [`TICK_AFTER`]; Review when younger or
 /// when its date cannot be read.
 fn risk_by_age(installed: Option<SystemTime>, now: SystemTime) -> RiskLevel {
@@ -198,15 +244,21 @@ fn risk_by_age(installed: Option<SystemTime>, now: SystemTime) -> RiskLevel {
 }
 
 /// The later of the disk image's creation and status-change times: a file
-/// moved or cloned into place keeps an older creation time, but its
-/// status-change time is when it arrived.
+/// moved or cloned into place keeps an older creation time, and its
+/// status-change time is when it arrived. Any later metadata change also
+/// moves the status-change time, so a touched image can look newer than it
+/// is; that only delays its tick, never brings it early.
 fn installed(path: &Path) -> Option<SystemTime> {
     use std::os::unix::fs::MetadataExt;
     let meta = std::fs::symlink_metadata(path).ok()?;
     let changed = u64::try_from(meta.ctime())
         .ok()
         .map(|secs| SystemTime::UNIX_EPOCH + Duration::from_secs(secs));
-    meta.created().ok().max(changed)
+    later(meta.created().ok(), changed)
+}
+
+fn later(a: Option<SystemTime>, b: Option<SystemTime>) -> Option<SystemTime> {
+    a.max(b)
 }
 
 pub struct SimulatorRuntimes {
@@ -214,6 +266,8 @@ pub struct SimulatorRuntimes {
     coresimulator: PathBuf,
     installed_at: fn(&Path) -> Option<SystemTime>,
     now: fn() -> SystemTime,
+    /// `check_item`'s last join: when it ran and the unused image UUIDs.
+    recheck: Mutex<Option<(Instant, Vec<String>)>>,
 }
 
 impl SimulatorRuntimes {
@@ -223,6 +277,7 @@ impl SimulatorRuntimes {
             coresimulator: PathBuf::from(CORESIMULATOR),
             installed_at: installed,
             now: SystemTime::now,
+            recheck: Mutex::new(None),
         }
     }
 
@@ -230,9 +285,19 @@ impl SimulatorRuntimes {
         let default = self.simctl_json(LIST_ARGS)?;
         let in_use = [PREVIEWS_ARGS, TESTING_ARGS]
             .iter()
-            .map(|args| self.simctl_json::<DeviceList>(args).ok())
+            .map(|args| self.optional_set(args))
             .collect();
         Ok(DeviceSets { default, in_use })
+    }
+
+    /// A Previews or testing set: empty when its folder does not exist yet,
+    /// `None` when it could not be read.
+    fn optional_set(&self, args: &[&str]) -> Option<DeviceList> {
+        let out = run_tool(self.runner.as_ref(), XCRUN, args).ok()?;
+        if !out.success() {
+            return out.stderr.contains(NO_SET).then(DeviceList::default);
+        }
+        serde_json::from_str(&out.stdout).ok()
     }
 
     fn simctl_json<T: serde::de::DeserializeOwned>(&self, args: &[&str]) -> Result<T> {
@@ -253,7 +318,8 @@ impl SimulatorRuntimes {
     fn unused_runtimes(&self) -> Result<(Vec<(String, RuntimeImage)>, bool)> {
         let runtimes = self.simctl_json(RUNTIME_ARGS)?;
         let sets = self.device_sets()?;
-        Ok((orphans(runtimes, &sets), sets.in_use.is_some()))
+        let now = (self.now)();
+        Ok((orphans(runtimes, &sets, now), sets.in_use.is_some()))
     }
 }
 
@@ -291,10 +357,13 @@ impl CleanProvider for SimulatorRuntimes {
             let path = placeholder(&uuid);
             // simctl's figure, not the blocks deleting would free.
             ctx.note_size_upper_bound(&path);
-            let installed = image
-                .path
-                .as_deref()
-                .and_then(|p| (self.installed_at)(Path::new(p)));
+            let installed = later(
+                image
+                    .path
+                    .as_deref()
+                    .and_then(|p| (self.installed_at)(Path::new(p))),
+                image.last_used_at.as_ref().and_then(used_at),
+            );
             items.push(CleanItem {
                 category_id: ID.to_string(),
                 category_label: LABEL.to_string(),
@@ -315,13 +384,27 @@ impl CleanProvider for SimulatorRuntimes {
         Ok(items)
     }
     /// The join again, right before the delete: a device created since the
-    /// scan keeps its runtime.
+    /// scan keeps its runtime. One join serves every runtime checked within
+    /// [`RECHECK_FRESH`].
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let uuid = placeholder_uuid(path).ok_or(NOT_A_RUNTIME)?;
-        let (unused, _) = self
-            .unused_runtimes()
-            .map_err(|e| format!("could not check simulator runtimes again: {e}"))?;
-        if unused.iter().any(|(image, _)| image == uuid) {
+        let mut recheck = self.recheck.lock().unwrap_or_else(|e| e.into_inner());
+        let fresh = recheck
+            .as_ref()
+            .filter(|(at, _)| at.elapsed() < RECHECK_FRESH)
+            .map(|(_, unused)| unused.clone());
+        let unused = match fresh {
+            Some(unused) => unused,
+            None => {
+                let (unused, _) = self
+                    .unused_runtimes()
+                    .map_err(|e| format!("could not check simulator runtimes again: {e}"))?;
+                let unused: Vec<String> = unused.into_iter().map(|(image, _)| image).collect();
+                *recheck = Some((Instant::now(), unused.clone()));
+                unused
+            }
+        };
+        if unused.iter().any(|image| image == uuid) {
             Ok(())
         } else {
             Err("no longer an unused simulator runtime".into())
@@ -471,7 +554,7 @@ mod tests {
             default: serde_json::from_str(&devices_json()).unwrap(),
             in_use: None,
         };
-        let unused: Vec<String> = orphans(runtimes, &devices)
+        let unused: Vec<String> = orphans(runtimes, &devices, SystemTime::now())
             .into_iter()
             .map(|(uuid, _)| uuid)
             .collect();
@@ -762,7 +845,6 @@ mod tests {
             r#""state": "Booted", "dataPathSize": 18337792}],"#,
             r#""state": "Shutdown", "dataPathSize": 900000000}],"#,
             r#""dataPathSize": 18337792}],"#,
-            r#""state": "Shutdown"}],"#,
             r#""state": "Shutdown", "dataPathSize": 18337792, "lastUsedAt": "2026-12-01T10:04:42Z"}],"#,
             r#""state": "Shutdown", "dataPathSize": 18337792, "lastBootedAt": "2026-12-01T10:04:42Z"}],"#,
         ] {
@@ -780,11 +862,15 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_image_with_a_recorded_use_is_kept() {
+    fn december_first() -> SystemTime {
+        used_at(&serde_json::json!("2026-12-01T00:00:00Z")).unwrap()
+    }
+
+    /// ORPHAN (the first image of the listing, no devices) with `lastUsedAt`.
+    fn orphan_used_at(when: &str) -> Vec<CleanItem> {
         let used = runtime_json().replacen(
             r#""sizeBytes": 8000000000"#,
-            r#""lastUsedAt": "2026-11-01T10:00:00Z", "sizeBytes": 8000000000"#,
+            &format!(r#""lastUsedAt": {when}, "sizeBytes": 8000000000"#),
             1,
         );
         let runner = MockRunner::new()
@@ -792,8 +878,130 @@ mod tests {
             .with_exit(XCRUN, LIST_ARGS, 0, &never_booted_devices_json())
             .with_exit(XCRUN, PREVIEWS_ARGS, 0, EMPTY_SET)
             .with_exit(XCRUN, TESTING_ARGS, 0, EMPTY_SET);
-        // The first image in the listing is ORPHAN.
-        assert!(!offered(runner).contains(&placeholder(ORPHAN)));
+        let (mut p, _) = provider(runner);
+        p.now = december_first;
+        p.discover(&ScanContext::unchecked()).unwrap()
+    }
+
+    #[test]
+    fn an_image_used_recently_or_at_an_unreadable_date_is_kept() {
+        for when in [
+            r#""2026-11-01T10:00:00Z""#,
+            r#""yesterday""#,
+            "12345",
+            r#""2027-01-01T00:00:00Z""#,
+        ] {
+            let items = orphan_used_at(when);
+            assert!(
+                !items.iter().any(|i| i.path == placeholder(ORPHAN)),
+                "{when}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_image_last_used_long_ago_is_offered_and_dated_from_that_use() {
+        let items = orphan_used_at(r#""2024-03-05T08:00:00Z""#);
+        let orphan = items
+            .iter()
+            .find(|i| i.path == placeholder(ORPHAN))
+            .unwrap();
+        assert_eq!(orphan.risk, RiskLevel::Safe, "used 2024, no install date");
+        let items = orphan_used_at(r#""2026-08-01T00:00:00.123Z""#);
+        let orphan = items
+            .iter()
+            .find(|i| i.path == placeholder(ORPHAN))
+            .unwrap();
+        assert_eq!(orphan.risk, RiskLevel::Safe, "used 122 days ago");
+    }
+
+    #[test]
+    fn simctl_dates_parse_as_utc() {
+        let at = |s: &str| used_at(&serde_json::json!(s));
+        let secs = |s: &str| {
+            at(s)
+                .unwrap()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+        };
+        assert_eq!(secs("1970-01-01T00:00:00Z"), 0);
+        assert_eq!(secs("2026-12-01T10:04:43Z"), 1_796_119_483);
+        assert_eq!(secs("2024-02-29T23:59:59.5Z"), 1_709_251_199);
+        for bad in [
+            "",
+            "2026-13-01T00:00:00Z",
+            "2026-12-01",
+            "2026-12-01T25:00:00Z",
+            "x-y-zT1:2:3",
+        ] {
+            assert_eq!(at(bad), None, "{bad}");
+        }
+        assert_eq!(used_at(&serde_json::json!(1_796_119_483)), None);
+    }
+
+    #[test]
+    fn a_device_set_whose_folder_does_not_exist_is_empty_not_unread() {
+        let runner = MockRunner::new()
+            .with_exit(XCRUN, RUNTIME_ARGS, 0, &runtime_json())
+            .with_exit(XCRUN, LIST_ARGS, 0, &never_booted_devices_json())
+            .with_output(
+                XCRUN,
+                PREVIEWS_ARGS,
+                Ok(crate::runner::CommandOutcome {
+                    status: Some(1),
+                    stdout: String::new(),
+                    stderr: "Provided set path does not exist: /Users/x/Library/Developer/Xcode/UserData/Previews/Simulator Devices\n".into(),
+                }),
+            )
+            .with_exit(XCRUN, TESTING_ARGS, 0, EMPTY_SET);
+        let (p, _) = provider(runner);
+        let paths: Vec<_> = p
+            .discover(&ScanContext::unchecked())
+            .unwrap()
+            .into_iter()
+            .map(|i| i.path)
+            .collect();
+        assert!(
+            paths.contains(&placeholder(WITH_DEVICES)),
+            "new rule still applies"
+        );
+    }
+
+    #[test]
+    fn a_default_device_without_a_data_size_is_judged_by_the_other_signals() {
+        let devices = never_booted_devices_json().replacen(
+            r#""state": "Shutdown", "dataPathSize": 18337792}],"#,
+            r#""state": "Shutdown"}],"#,
+            1,
+        );
+        let runner = MockRunner::new()
+            .with_exit(XCRUN, RUNTIME_ARGS, 0, &runtime_json())
+            .with_exit(XCRUN, LIST_ARGS, 0, &devices)
+            .with_exit(XCRUN, PREVIEWS_ARGS, 0, EMPTY_SET)
+            .with_exit(XCRUN, TESTING_ARGS, 0, EMPTY_SET);
+        assert!(offered(runner).contains(&placeholder(WITH_DEVICES)));
+    }
+
+    #[test]
+    fn the_later_of_creation_and_status_change_dates_the_install() {
+        let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+        let new = SystemTime::UNIX_EPOCH + Duration::from_secs(9_000);
+        assert_eq!(later(Some(old), Some(new)), Some(new), "moved into place");
+        assert_eq!(later(Some(new), Some(old)), Some(new));
+        assert_eq!(later(Some(old), None), Some(old));
+        assert_eq!(later(None, None), None);
+    }
+
+    #[test]
+    fn one_join_serves_the_checks_of_one_delete() {
+        let (p, runner) = provider(with_sets(Some(EMPTY_SET), Some(EMPTY_SET)));
+        assert!(p.check_item(&placeholder(ORPHAN)).is_ok());
+        let after_first = runner.output_calls.lock().unwrap().len();
+        assert!(after_first >= 4);
+        assert!(p.check_item(&placeholder(WITH_DEVICES)).is_ok());
+        assert!(p.check_item(&placeholder(POINT_RELEASE)).is_err());
+        assert_eq!(runner.output_calls.lock().unwrap().len(), after_first);
     }
 
     #[test]
