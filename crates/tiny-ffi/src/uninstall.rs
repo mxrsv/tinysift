@@ -21,7 +21,8 @@ use tiny_core::clean::protection::{Matcher, PolicySnapshot};
 use tiny_core::options::UninstallOptions;
 use tiny_core::uninstall::{
     blocked_reason, build_checked_plan, build_plan_in, doubt_reason, execute_checked_uninstall,
-    valid_bundle_id, AppEntry, CheckedPlan, Consent, ItemKind, UninstallContext, UninstallReport,
+    valid_bundle_id, AppArch, AppEntry, CheckedPlan, Consent, ItemKind, UninstallContext,
+    UninstallReport,
 };
 
 use crate::clean::{app_runner, guards, protection_error, FfiProtectionGuard, PREVIEW_TTL};
@@ -52,6 +53,9 @@ pub(crate) struct UninstallState {
 struct StoredListing {
     id: u64,
     apps: HashMap<String, AppEntry>,
+    /// App ids whose size has been read; a names-first listing fills it as
+    /// `uninstall_app_details` runs.
+    measured: BTreeSet<String>,
 }
 
 struct StoredPreview {
@@ -96,6 +100,23 @@ impl TinySession {
     /// it. Replaces the previous listing and any preview.
     pub fn uninstall_list_apps(&self) -> Result<Vec<FfiInstalledApp>, FfiError> {
         self.list_installed_apps(&SystemCatalog)
+    }
+
+    /// Lists the installed apps by name only: every size is 0 and every last
+    /// use `None` until `uninstall_app_details` reads them. Holds the Apps scan
+    /// slot only while it reads the folder and the bundle identifiers, so a
+    /// preview can open while the details are still being read. Like
+    /// `uninstall_list_apps`, it replaces the previous listing and any preview.
+    pub fn uninstall_list_app_names(&self) -> Result<Vec<FfiInstalledApp>, FfiError> {
+        self.list_app_names(&SystemCatalog)
+    }
+
+    /// Reads the size, last use and architecture of one app of the current
+    /// listing. Read-only and outside the operation gate; it never replaces
+    /// the listing or a preview, so the app ids stay valid. A preview built
+    /// afterwards uses the size read here.
+    pub fn uninstall_app_details(&self, app_id: String) -> Result<FfiAppDetails, FfiError> {
+        self.app_details(&app_id, &SystemCatalog)
     }
 
     /// Builds a preview for one app of the current listing: the bundle and
@@ -163,7 +184,62 @@ impl TinySession {
         {
             self.uninstall_state().preview = None;
         }
-        let mut apps = catalog.list()?;
+        let apps = catalog.list()?;
+        Ok(self.store_listing(apps, true))
+    }
+
+    /// `uninstall_list_app_names` with an injected inventory (the test seam).
+    pub(crate) fn list_app_names(
+        &self,
+        catalog: &dyn AppCatalog,
+    ) -> Result<Vec<FfiInstalledApp>, FfiError> {
+        let _gate = self.begin_scan(ScanSlot::Apps)?;
+        {
+            self.uninstall_state().preview = None;
+        }
+        let apps = catalog
+            .identities()?
+            .into_iter()
+            .map(|app| AppEntry {
+                size: 0,
+                last_used_days: None,
+                ..app
+            })
+            .collect();
+        Ok(self.store_listing(apps, false))
+    }
+
+    /// `uninstall_app_details` with an injected inventory (the test seam).
+    pub(crate) fn app_details(
+        &self,
+        app_id: &str,
+        catalog: &dyn AppCatalog,
+    ) -> Result<FfiAppDetails, FfiError> {
+        let (listing_id, app) = self.listed_app(app_id)?;
+        let details = catalog.details(&app.path);
+        let mut state = self.uninstall_state();
+        if let Some(listing) = state.listing.as_mut().filter(|l| l.id == listing_id) {
+            if let Some(entry) = listing.apps.get_mut(app_id) {
+                entry.size = details.size;
+            }
+            listing.measured.insert(app_id.to_string());
+        }
+        Ok(FfiAppDetails {
+            app_id: app_id.to_string(),
+            size_bytes: details.size,
+            last_used_at: details.last_used_unix,
+            kind: match details.arch {
+                AppArch::AppleSilicon => FfiAppKind::AppleSilicon,
+                AppArch::Universal => FfiAppKind::Universal,
+                AppArch::Intel => FfiAppKind::Intel,
+                AppArch::Other => FfiAppKind::Other,
+            },
+        })
+    }
+
+    /// Stores a listing under fresh app ids. `sized`: every entry already
+    /// carries its size (`uninstall_list_apps`).
+    fn store_listing(&self, mut apps: Vec<AppEntry>, sized: bool) -> Vec<FfiInstalledApp> {
         apps.sort_by_key(|app| (app.name.to_lowercase(), app.path.clone()));
         let mut state = self.uninstall_state();
         let id = state.next_id();
@@ -178,8 +254,17 @@ impl TinySession {
                 record
             })
             .collect();
-        state.listing = Some(StoredListing { id, apps: stored });
-        Ok(listed)
+        let measured = if sized {
+            stored.keys().cloned().collect()
+        } else {
+            BTreeSet::new()
+        };
+        state.listing = Some(StoredListing {
+            id,
+            apps: stored,
+            measured,
+        });
+        listed
     }
 
     /// `uninstall_preview` with an injected inventory and probe (the test seam).
@@ -191,7 +276,11 @@ impl TinySession {
     ) -> Result<FfiUninstallPreview, FfiError> {
         let home = self.clean_home()?;
         let _gate = self.begin()?;
-        let (listing_id, listed) = self.listed_app(app_id)?;
+        let (listing_id, mut listed) = self.listed_app(app_id)?;
+        if !self.listed_app_measured(app_id) {
+            // A names-first listing whose details have not arrived yet.
+            listed.size = catalog.details(&listed.path).size;
+        }
         // Identity is read again: the listing may be old. O5 looks past the
         // listing, at every copy that could share the app's leftovers.
         let inventory = catalog.twin_inventory(&home).ok();
@@ -292,6 +381,14 @@ impl TinySession {
     }
 
     /// The current listing's ID and the app stored under `app_id`.
+    fn listed_app_measured(&self, app_id: &str) -> bool {
+        let state = self.uninstall_state();
+        state
+            .listing
+            .as_ref()
+            .is_some_and(|listing| listing.measured.contains(app_id))
+    }
+
     fn listed_app(&self, app_id: &str) -> Result<(u64, AppEntry), FfiError> {
         let state = self.uninstall_state();
         let listing = state
