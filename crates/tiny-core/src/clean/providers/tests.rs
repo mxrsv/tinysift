@@ -40,6 +40,8 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("bun-cache", Some(ReportOnly::NotPerPathTrash)),
     ("pip-cache", Some(ReportOnly::NotPerPathTrash)),
     ("puppeteer", None),
+    ("playwright", None),
+    ("cypress", None),
     ("huggingface", None),
     ("lmstudio-models", None),
     // Removal is `ollama rm`, which asks the local server (AM6).
@@ -303,6 +305,8 @@ const SECTIONS: &[(&str, Section)] = &[
     ("bun-cache", Section::Rebuilt),
     ("pip-cache", Section::Rebuilt),
     ("puppeteer", Section::Rebuilt),
+    ("playwright", Section::Rebuilt),
+    ("cypress", Section::Rebuilt),
     ("huggingface", Section::Rebuilt),
     ("lmstudio-models", Section::Rebuilt),
     ("ollama-models", Section::Rebuilt),
