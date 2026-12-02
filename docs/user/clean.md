@@ -169,9 +169,12 @@ along. Those overlapping selections are retained and explained in the final repo
 - `playwright` lists the browser builds in `~/Library/Caches/ms-playwright` (`chromium-1200`,
   `firefox-1497`, `webkit-2227`, `ffmpeg-1011`, ...), never its `b` session records or `.links`, and leaves
   out a build whose browser is running. Playwright's Firefox runs as `firefox`, so its builds also wait
-  while Firefox runs. `npx playwright install` downloads them again.
-- `cypress` lists each version folder in `~/Library/Caches/Cypress` that holds `Cypress.app`, and
-  nothing while Cypress runs. `npx cypress install` downloads the version a project uses again.
+  while Firefox runs. A build still being unpacked (no `INSTALLATION_COMPLETE` file yet) is never
+  listed, and nothing is listed or moved while `npx playwright install` runs. `npx playwright install`
+  downloads them again.
+- `cypress` lists each version folder in `~/Library/Caches/Cypress` whose `Cypress.app` is fully
+  unpacked, and nothing while Cypress runs or while `ditto`, which `npx cypress install` unpacks
+  with, runs. `npx cypress install` downloads the version a project uses again.
 - Both read the default folders only: a custom `PLAYWRIGHT_BROWSERS_PATH` or `CYPRESS_CACHE_FOLDER`
   is not looked at.
 - `browser-caches`, `browser-offline-data`, `chat-caches`, `streaming-caches` and `user-caches` instead leave out

@@ -81,8 +81,12 @@ unavailable or refuses the move, while per-path discovery keeps the path for tha
 it. Its `check_item` also asks `command_line_running`, a `pgrep -f` on the command line anchored
 on a path component, so `pnpm-lock.yaml` and the store path do not match. `puppeteer` gates per
 path: each build folder names its browser (`item_apps`), and an unrecognised path is gated on
-every browser. `playwright` gates the same way, per build; `cypress` gates on the Cypress
-process. `codex-releases` and `codex-runtimes` gate on the Codex processes and on ChatGPT
+every browser. `playwright` gates the same way, per build, and offers only builds holding
+Playwright's `INSTALLATION_COMPLETE` marker; while `ms-playwright/__dirlock` was touched in the last
+minute (an install holds it and touches it every 5 s) it offers nothing, and `check_item` refuses
+([`test_browsers.rs`](../../crates/tiny-core/src/clean/providers/test_browsers.rs)). `cypress`
+gates on the Cypress process; its discovery also waits while `ditto` (Cypress's unzip) runs, a check
+`item_apps` does not repeat, since the app would ask the user to quit a system tool. `codex-releases` and `codex-runtimes` gate on the Codex processes and on ChatGPT
 (which installs the runtime).
 
 `agent-releases` ([`agent_releases.rs`](../../crates/tiny-core/src/clean/providers/agent_releases.rs))

@@ -2,14 +2,18 @@
 //! `~/Library/Caches`, each offered only where the tool's own layout shows a
 //! downloaded build.
 //!
-//! `playwright` offers `ms-playwright/<browser>-<revision>`; never the
-//! `b/` session records Playwright 1.66 writes there, nor `.links`, which
-//! tells Playwright which installs still use a build. `cypress` offers
-//! `Cypress/<version>` folders that hold `Cypress.app`. Both folders are on
-//! the never-cache list, so `user-caches` never offers them (SF1).
+//! `playwright` offers `ms-playwright/<browser>-<revision>` once Playwright
+//! wrote its `INSTALLATION_COMPLETE` marker, and nothing while an install
+//! holds `__dirlock`; never the `b/` session records Playwright 1.66 writes
+//! there, nor `.links`, which tells Playwright which installs still use a
+//! build. `cypress` offers `Cypress/<version>` folders whose `Cypress.app`
+//! holds the package file Cypress reads to call a version installed, and
+//! nothing while `ditto` (its macOS unzip) runs. Both folders are on the
+//! never-cache list, so `user-caches` never offers them (SF1).
 //! A custom `PLAYWRIGHT_BROWSERS_PATH` or `CYPRESS_CACHE_FOLDER` is not read.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use super::{execute_per_item, home, root_as_item, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
@@ -55,6 +59,31 @@ fn playwright_root(home: &Path) -> PathBuf {
     home.join(CACHES).join(PLAYWRIGHT_DIR)
 }
 
+/// The file Playwright writes into a build's folder once it is unpacked.
+const PLAYWRIGHT_MARKER: &str = "INSTALLATION_COMPLETE";
+/// The lock `npx playwright install` holds on `ms-playwright` while it runs.
+const PLAYWRIGHT_LOCK: &str = "__dirlock";
+/// Playwright's lock library touches the lock every 5 s and calls it
+/// abandoned after 10 s; a minute leaves room for a slow disk.
+const PLAYWRIGHT_LOCK_LIVE: Duration = Duration::from_secs(60);
+
+/// True while an install holds the lock: it exists and was touched within
+/// `PLAYWRIGHT_LOCK_LIVE`, or its age cannot be read.
+fn playwright_installing(home: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(playwright_root(home).join(PLAYWRIGHT_LOCK)) else {
+        return false;
+    };
+    match meta.modified().map(|m| SystemTime::now().duration_since(m)) {
+        Ok(Ok(age)) => age < PLAYWRIGHT_LOCK_LIVE,
+        // Unreadable, or touched in the future: an install may hold it.
+        _ => true,
+    }
+}
+
+fn is_plain_file(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file())
+}
+
 /// The processes of the build `name` names, if it is `<known>-<revision>`.
 fn playwright_build_apps(name: &str) -> Option<&'static [&'static str]> {
     let (build, revision) = name.rsplit_once('-')?;
@@ -67,15 +96,33 @@ fn playwright_build_apps(name: &str) -> Option<&'static [&'static str]> {
         .map(|(_, apps)| *apps)
 }
 
-/// `~/Library/Caches/ms-playwright/<known build>-<revision>`, a real folder.
+/// `~/Library/Caches/ms-playwright/<known build>-<revision>`, a real folder
+/// Playwright finished unpacking.
 fn is_playwright_build(home: &Path, path: &Path) -> bool {
     path.parent() == Some(playwright_root(home).as_path())
         && file_name(path).and_then(playwright_build_apps).is_some()
         && is_dir_safe(path)
+        && is_plain_file(&path.join(PLAYWRIGHT_MARKER))
 }
 
-/// Downloaded builds, except one whose browser runs.
+/// The guard re-checked right before a build moves: an install may have
+/// started since the scan.
+fn playwright_check(home: &Path, path: &Path) -> std::result::Result<(), String> {
+    if playwright_installing(home) {
+        Err("Playwright is installing browsers".into())
+    } else if is_playwright_build(home, path) {
+        Ok(())
+    } else {
+        Err("not a browser Playwright downloaded".into())
+    }
+}
+
+/// Finished builds, except one whose browser runs; none while an install
+/// runs.
 fn playwright_builds(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
+    if playwright_installing(home) {
+        return Vec::new();
+    }
     let mut items = Vec::new();
     for path in list_children(&playwright_root(home), ctx) {
         let Some(apps) = file_name(&path).and_then(playwright_build_apps) else {
@@ -144,8 +191,8 @@ impl CleanProvider for Playwright {
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         match home() {
-            Some(h) if is_playwright_build(&h, path) => Ok(()),
-            _ => Err("not a browser Playwright downloaded".into()),
+            Some(h) => playwright_check(&h, path),
+            None => Err("not a browser Playwright downloaded".into()),
         }
     }
 }
@@ -157,6 +204,10 @@ const CYPRESS_LABEL: &str = "Cypress app versions";
 const CYPRESS_DIR: &str = "Cypress";
 const CYPRESS_APP: &str = "Cypress.app";
 const CYPRESS_PROCESS: &str = "Cypress";
+/// `npx cypress install` unpacks `Cypress.app` with `ditto` on macOS.
+const CYPRESS_UNZIP: &str = "ditto";
+/// The file Cypress reads to call a version installed.
+const CYPRESS_PACKAGE: &str = "Contents/Resources/app/package.json";
 
 fn cypress_root(home: &Path) -> PathBuf {
     home.join(CACHES).join(CYPRESS_DIR)
@@ -173,17 +224,19 @@ fn is_cypress_version(name: &str) -> bool {
 }
 
 /// `~/Library/Caches/Cypress/<version>`, a real folder holding a real
-/// `Cypress.app`.
+/// `Cypress.app` with its package file.
 fn is_cypress_version_folder(home: &Path, path: &Path) -> bool {
     path.parent() == Some(cypress_root(home).as_path())
         && file_name(path).is_some_and(is_cypress_version)
         && is_dir_safe(path)
         && is_dir_safe(&path.join(CYPRESS_APP))
+        && is_plain_file(&path.join(CYPRESS_APP).join(CYPRESS_PACKAGE))
 }
 
-/// Downloaded versions, none while Cypress runs.
+/// Installed versions; none while Cypress runs or an unzip may be
+/// unpacking one.
 fn cypress_versions(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
-    if ctx.known_running(CYPRESS_PROCESS) {
+    if ctx.known_running(CYPRESS_PROCESS) || ctx.known_running(CYPRESS_UNZIP) {
         return Vec::new();
     }
     let mut items = Vec::new();
@@ -225,6 +278,7 @@ impl CleanProvider for Cypress {
         home().is_some_and(|h| is_dir_safe(&cypress_root(&h)))
     }
     fn item_apps(&self, _path: &Path) -> Vec<String> {
+        // Not `ditto`: the app would ask the user to quit a system tool.
         vec![CYPRESS_PROCESS.to_string()]
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
@@ -261,29 +315,46 @@ mod tests {
         path
     }
 
+    /// A Playwright build folder that finished unpacking.
+    fn build(path: PathBuf) -> PathBuf {
+        let path = dir(path);
+        fs::write(path.join(PLAYWRIGHT_MARKER), b"").unwrap();
+        path
+    }
+
+    /// A Cypress version folder whose `Cypress.app` is fully unpacked.
+    fn version(path: PathBuf) -> PathBuf {
+        let package = path.join(CYPRESS_APP).join(CYPRESS_PACKAGE);
+        dir(package.parent().unwrap().to_path_buf());
+        fs::write(package, b"{}").unwrap();
+        path
+    }
+
     #[test]
     fn playwright_offers_only_downloaded_builds() {
         let home = tempfile::tempdir().unwrap();
         let root = playwright_root(home.path());
-        let chromium = dir(root.join("chromium-1200"));
-        let shell = dir(root.join("chromium_headless_shell-1200"));
-        let tip = dir(root.join("chromium_tip_of_tree-1401"));
-        let beta = dir(root.join("firefox_beta-1504"));
-        let firefox = dir(root.join("firefox-1497"));
-        let webkit = dir(root.join("webkit-2227"));
-        let ffmpeg = dir(root.join("ffmpeg-1011"));
+        let chromium = build(root.join("chromium-1200"));
+        let shell = build(root.join("chromium_headless_shell-1200"));
+        let tip = build(root.join("chromium_tip_of_tree-1401"));
+        let beta = build(root.join("firefox_beta-1504"));
+        let firefox = build(root.join("firefox-1497"));
+        let webkit = build(root.join("webkit-2227"));
+        let ffmpeg = build(root.join("ffmpeg-1011"));
         // Session records, install links and anything else stay.
         dir(root.join("b"));
         fs::write(root.join("b/browser@02f77b3e"), b"{}").unwrap();
         dir(root.join(".links"));
-        dir(root.join("chromium-"));
-        dir(root.join("chromium-12a"));
+        build(root.join("chromium-"));
+        build(root.join("chromium-12a"));
         // The browser name with dashes is not a folder Playwright makes.
-        dir(root.join("chromium-tip-of-tree-1401"));
-        dir(root.join("opera-100"));
+        build(root.join("chromium-tip-of-tree-1401"));
+        build(root.join("opera-100"));
         dir(root.join("notes"));
         fs::write(root.join("webkit-1"), b"file").unwrap();
         std::os::unix::fs::symlink(&chromium, root.join("chromium-1199")).unwrap();
+        // Still unpacking: no marker yet.
+        dir(root.join("webkit-2228"));
         let items = playwright_builds(&ScanContext::unchecked(), home.path());
         let mut want = vec![chromium, shell, tip, beta, firefox, webkit, ffmpeg];
         want.sort();
@@ -292,7 +363,8 @@ mod tests {
         assert!(items.iter().all(|i| i.category_id == PLAYWRIGHT_ID));
         assert!(!is_playwright_build(home.path(), &root.join("b")));
         assert!(!is_playwright_build(home.path(), &root));
-        let outside = dir(home.path().join("other/chromium-1200"));
+        assert!(!is_playwright_build(home.path(), &root.join("webkit-2228")));
+        let outside = build(home.path().join("other/chromium-1200"));
         assert!(!is_playwright_build(home.path(), &outside));
     }
 
@@ -300,8 +372,8 @@ mod tests {
     fn playwright_skips_a_build_while_its_browser_runs() {
         let home = tempfile::tempdir().unwrap();
         let root = playwright_root(home.path());
-        let chromium = dir(root.join("chromium-1200"));
-        let firefox = dir(root.join("firefox-1497"));
+        let chromium = build(root.join("chromium-1200"));
+        let firefox = build(root.join("firefox-1497"));
         let checker = MockChecker::with_running(["firefox"]);
         let items = playwright_builds(&ScanContext::new(None, &checker), home.path());
         assert_eq!(paths(&items), vec![chromium.clone()]);
@@ -321,19 +393,40 @@ mod tests {
     }
 
     #[test]
+    fn playwright_offers_nothing_while_an_install_holds_the_lock() {
+        let home = tempfile::tempdir().unwrap();
+        let root = playwright_root(home.path());
+        let chromium = build(root.join("chromium-1200"));
+        let lock = dir(root.join(PLAYWRIGHT_LOCK));
+        assert!(playwright_builds(&ScanContext::unchecked(), home.path()).is_empty());
+        assert_eq!(
+            playwright_check(home.path(), &chromium),
+            Err("Playwright is installing browsers".into())
+        );
+        // A lock nobody touched for longer than an install would: abandoned.
+        let old = SystemTime::now() - PLAYWRIGHT_LOCK_LIVE - Duration::from_secs(5);
+        fs::File::open(&lock).unwrap().set_modified(old).unwrap();
+        assert_eq!(playwright_check(home.path(), &chromium), Ok(()));
+        assert_eq!(
+            paths(&playwright_builds(&ScanContext::unchecked(), home.path())),
+            vec![chromium]
+        );
+    }
+
+    #[test]
     fn cypress_offers_only_version_folders_with_the_app() {
         let home = tempfile::tempdir().unwrap();
         let root = cypress_root(home.path());
-        let v13 = dir(root.join("13.6.0/Cypress.app/Contents"));
-        let v13 = v13.parent().unwrap().parent().unwrap().to_path_buf();
-        let beta = dir(root.join("14.0.0-beta.1/Cypress.app"));
-        let beta = beta.parent().unwrap().to_path_buf();
-        // No app inside, not a version, or a link: stays.
+        let v13 = version(root.join("13.6.0"));
+        let beta = version(root.join("14.0.0-beta.1"));
+        // No app inside, an app still unpacking, not a version, or a link:
+        // stays.
         dir(root.join("12.0.0/other"));
-        dir(root.join("13.6/Cypress.app"));
-        dir(root.join("latest/Cypress.app"));
-        let linked = dir(home.path().join("elsewhere/Cypress.app"));
-        std::os::unix::fs::symlink(linked.parent().unwrap(), root.join("11.0.0")).unwrap();
+        dir(root.join("12.1.0/Cypress.app/Contents/MacOS"));
+        version(root.join("13.6"));
+        version(root.join("latest"));
+        let linked = version(home.path().join("elsewhere"));
+        std::os::unix::fs::symlink(&linked, root.join("11.0.0")).unwrap();
         let items = cypress_versions(&ScanContext::unchecked(), home.path());
         let mut want = vec![v13.clone(), beta];
         want.sort();
@@ -347,11 +440,16 @@ mod tests {
     }
 
     #[test]
-    fn cypress_offers_nothing_while_it_runs() {
+    fn cypress_offers_nothing_while_it_runs_or_unzips() {
         let home = tempfile::tempdir().unwrap();
-        dir(cypress_root(home.path()).join("13.6.0/Cypress.app"));
-        let checker = MockChecker::with_running(["Cypress"]);
-        assert!(cypress_versions(&ScanContext::new(None, &checker), home.path()).is_empty());
+        version(cypress_root(home.path()).join("13.6.0"));
+        for running in ["Cypress", "ditto"] {
+            let checker = MockChecker::with_running([running]);
+            assert!(
+                cypress_versions(&ScanContext::new(None, &checker), home.path()).is_empty(),
+                "{running}"
+            );
+        }
         assert_eq!(Cypress.item_apps(Path::new("/x")), ["Cypress"]);
     }
 
