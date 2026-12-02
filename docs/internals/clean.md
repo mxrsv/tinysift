@@ -575,7 +575,12 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
 
 1. `uninstall_list_apps` lists the installed apps under opaque app IDs (name, bundle id, path for
    display, size, last-used days, and a `blocked_reason` for a system app or Homebrew cask). It
-   replaces the previous listing and any preview.
+   replaces the previous listing and any preview. `uninstall_list_app_names` is the names-first
+   form for the Apps table: same records with size 0 and no last use, holding the Apps scan slot
+   only while it reads names and bundle ids. `uninstall_app_details(app_id)` then reads one app's
+   size, last-used date (seconds since 1970) and architecture (`FfiAppKind`, from the executable's
+   Mach-O header) outside the gate; it never replaces the listing or a preview, and a preview of an
+   app whose details have not arrived measures the bundle itself.
 2. `uninstall_preview(app_id)` reads the app's identity again, builds core's `Plan` with a fresh
    inventory for the O5 twin check, freezes it with `build_checked_plan` (trusted home,
    `/Applications`, the bundle's `CFBundleExecutable`) and stores it under a single-use preview ID

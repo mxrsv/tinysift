@@ -723,3 +723,56 @@ fn an_app_starting_mid_run_stops_the_rest() {
     assert_eq!((report.moved_count, report.not_attempted_count), (1, 1));
     assert_eq!(trash.moved_names(), [BUNDLE]);
 }
+
+#[test]
+fn a_names_first_listing_shows_names_then_details_fill_in() {
+    let world = World::new();
+    let named = world.session.list_app_names(&world.catalog).unwrap();
+    assert_eq!(named.len(), 2);
+    assert_eq!(named[0].name, APP);
+    assert_eq!(named[0].size_bytes, 0, "sizes arrive with the details");
+    assert_eq!(named[0].last_used_days, None);
+    assert!(
+        !world.session.is_busy(),
+        "the gate is free once names are in"
+    );
+    let details = world
+        .session
+        .app_details(&named[0].app_id, &world.catalog)
+        .unwrap();
+    assert_eq!(details.app_id, named[0].app_id);
+    assert_eq!(details.size_bytes, 4);
+    assert_eq!(details.last_used_at, Some(FIXTURE_LAST_USED));
+    assert_eq!(details.kind, FfiAppKind::Universal);
+    assert!(matches!(
+        world.session.app_details("a999-0", &world.catalog),
+        Err(FfiError::PreviewInvalid { .. })
+    ));
+}
+
+#[test]
+fn a_preview_opens_before_the_details_and_survives_them() {
+    let world = World::new();
+    let named = world.session.list_app_names(&world.catalog).unwrap();
+    let app_id = named.iter().find(|a| a.name == APP).unwrap().app_id.clone();
+    let preview = world
+        .session
+        .preview_uninstall(&app_id, &world.catalog, &world.probe)
+        .unwrap();
+    let bundle = preview
+        .items
+        .iter()
+        .find(|i| i.kind == FfiUninstallItemKind::AppBundle)
+        .unwrap();
+    assert_eq!(
+        bundle.size_bytes, 4,
+        "the preview measures an unmeasured app"
+    );
+    world.session.app_details(&app_id, &world.catalog).unwrap();
+    let state = world.session.uninstall_state();
+    assert_eq!(
+        state.preview.as_ref().map(|p| p.id.clone()),
+        Some(preview.preview_id),
+        "details never drop the preview"
+    );
+}
