@@ -153,15 +153,14 @@ pub enum AppArch {
     Other,
 }
 
-/// The slow facts of one listed app: its size, when it was last used and its
-/// architecture. A listing that shows names first reads them one app at a time.
+/// The slow facts of one listed app: its size and when it was last used. A
+/// listing that shows names first reads them one app at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AppDetails {
     pub size: u64,
     /// Seconds since 1970 (Spotlight's `kMDItemLastUsedDate`); `None` when
     /// Spotlight has no date.
     pub last_used_unix: Option<i64>,
-    pub arch: AppArch,
 }
 
 /// Reads one app's `AppDetails`. Read-only; a fact that cannot be read is
@@ -170,11 +169,13 @@ pub fn read_app_details(app_path: &Path) -> AppDetails {
     AppDetails {
         size: dir_size(app_path),
         last_used_unix: read_last_used_unix(app_path),
-        arch: read_app_arch(app_path),
     }
 }
 
-fn read_app_arch(app_path: &Path) -> AppArch {
+/// The architectures the app's executable (`CFBundleExecutable` in
+/// `Contents/MacOS`) is built for, from its Mach-O header. Read-only and
+/// fast: one Info.plist key and the first 512 bytes. `Other` when unreadable.
+pub fn read_app_arch(app_path: &Path) -> AppArch {
     let Some(name) = read_bundle_executable(app_path) else {
         return AppArch::Other;
     };
@@ -640,6 +641,37 @@ mod tests {
         );
         assert_eq!(mach_o_arch(b"#!/bin/sh\n"), AppArch::Other);
         assert_eq!(mach_o_arch(&[]), AppArch::Other);
+    }
+
+    #[test]
+    fn read_app_arch_reads_the_bundle_executable() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("Fixture.app");
+        fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+        fs::write(
+            app.join("Contents/Info.plist"),
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>Fixture</string></dict></plist>"#,
+        )
+        .unwrap();
+        assert_eq!(read_app_arch(&app), AppArch::Other, "no executable yet");
+        fs::write(
+            app.join("Contents/MacOS/Fixture"),
+            fat(&[CPU_TYPE_X86_64, CPU_TYPE_ARM64]),
+        )
+        .unwrap();
+        assert_eq!(read_app_arch(&app), AppArch::Universal);
+        fs::write(
+            app.join("Contents/MacOS/Fixture"),
+            [0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00, 0x00, 0x01],
+        )
+        .unwrap();
+        assert_eq!(read_app_arch(&app), AppArch::AppleSilicon);
+        assert!(
+            read_app_details(&app).size > 0,
+            "the bundle's files are counted"
+        );
     }
 
     #[test]

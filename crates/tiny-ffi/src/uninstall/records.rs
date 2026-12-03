@@ -29,6 +29,14 @@ pub enum FfiAppKind {
     Other,
 }
 
+/// One app of `uninstall_list_app_names`: the listed record (size 0, no last
+/// use) and its kind, read with the names.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FfiNamedApp {
+    pub app: FfiInstalledApp,
+    pub kind: FfiAppKind,
+}
+
 /// The slow facts of one app from `uninstall_list_app_names`, read by
 /// `uninstall_app_details`.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -38,7 +46,6 @@ pub struct FfiAppDetails {
     /// When the app was last used, in seconds since 1970; `None` when
     /// Spotlight has no date.
     pub last_used_at: Option<i64>,
-    pub kind: FfiAppKind,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

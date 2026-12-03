@@ -77,7 +77,7 @@ impl AppCatalog for FakeCatalog {
     fn executable(&self, _app: &Path) -> Option<String> {
         self.executable.lock().unwrap().clone()
     }
-    /// The listed size, a fixed date and Universal.
+    /// The listed size and a fixed date.
     fn details(&self, app: &Path) -> AppDetails {
         let size = self
             .apps
@@ -89,8 +89,10 @@ impl AppCatalog for FakeCatalog {
         AppDetails {
             size,
             last_used_unix: Some(FIXTURE_LAST_USED),
-            arch: AppArch::Universal,
         }
+    }
+    fn arch(&self, _app: &Path) -> AppArch {
+        AppArch::Universal
     }
     fn user_identities(&self, _home: &Path) -> Vec<AppEntry> {
         self.user.lock().unwrap().clone()

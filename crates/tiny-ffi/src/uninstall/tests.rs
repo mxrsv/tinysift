@@ -729,21 +729,29 @@ fn a_names_first_listing_shows_names_then_details_fill_in() {
     let world = World::new();
     let named = world.session.list_app_names(&world.catalog).unwrap();
     assert_eq!(named.len(), 2);
-    assert_eq!(named[0].name, APP);
-    assert_eq!(named[0].size_bytes, 0, "sizes arrive with the details");
-    assert_eq!(named[0].last_used_days, None);
+    let first = &named[0];
+    assert_eq!(first.app.name, APP);
+    assert_eq!(
+        first.kind,
+        FfiAppKind::Universal,
+        "the kind comes with the names"
+    );
+    assert_eq!(first.app.size_bytes, 0, "sizes arrive with the details");
+    assert_eq!(first.app.last_used_days, None);
     assert!(
         !world.session.is_busy(),
         "the gate is free once names are in"
     );
     let details = world
         .session
-        .app_details(&named[0].app_id, &world.catalog)
+        .app_details(&first.app.app_id, &world.catalog)
         .unwrap();
-    assert_eq!(details.app_id, named[0].app_id);
+    assert_eq!(
+        details.app_id, first.app.app_id,
+        "the app id holds across the size phase"
+    );
     assert_eq!(details.size_bytes, 4);
     assert_eq!(details.last_used_at, Some(FIXTURE_LAST_USED));
-    assert_eq!(details.kind, FfiAppKind::Universal);
     assert!(matches!(
         world.session.app_details("a999-0", &world.catalog),
         Err(FfiError::PreviewInvalid { .. })
@@ -754,7 +762,13 @@ fn a_names_first_listing_shows_names_then_details_fill_in() {
 fn a_preview_opens_before_the_details_and_survives_them() {
     let world = World::new();
     let named = world.session.list_app_names(&world.catalog).unwrap();
-    let app_id = named.iter().find(|a| a.name == APP).unwrap().app_id.clone();
+    let app_id = named
+        .iter()
+        .find(|a| a.app.name == APP)
+        .unwrap()
+        .app
+        .app_id
+        .clone();
     let preview = world
         .session
         .preview_uninstall(&app_id, &world.catalog, &world.probe)
