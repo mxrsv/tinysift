@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "cleanScreens": [
+    {
+      "id": "cachesLogs",
+      "name": "Caches & Logs",
+      "ids": [
+        "user-caches",
+        "electron-app-caches",
+        "browser-caches",
+        "browser-profiles",
+        "chat-caches",
+        "streaming-caches",
+        "user-logs",
+        "crash-reports",
+        "agent-logs",
+        "font-quicklook-caches",
+        "quarantine"
+      ]
+    },
+    {
+      "id": "developer",
+      "name": "Developer",
+      "ids": [
+        "cargo",
+        "npm",
+        "pnpm",
+        "yarn",
+        "uv",
+        "bun-cache",
+        "pip-cache",
+        "go-cache",
+        "gradle-maven",
+        "conda-cache",
+        "dev-tool-caches",
+        "node-modules",
+        "rust-targets",
+        "build-folders",
+        "python-caches",
+        "vscode",
+        "jetbrains",
+        "xcode-derived",
+        "xcode-archives",
+        "xcode-devicesupport",
+        "xcode-caches",
+        "ios-simulators",
+        "simulator-devices",
+        "system-simulator-caches",
+        "simulator-runtimes",
+        "simulator-runtime-images",
+        "xcode-previews",
+        "homebrew",
+        "huggingface",
+        "lmstudio-models",
+        "ollama-models",
+        "codex-runtimes",
+        "codex-releases",
+        "agent-releases",
+        "puppeteer",
+        "nvm-versions",
+        "rustup-toolchains",
+        "android-sdk",
+        "docker"
+      ]
+    },
+    {
+      "id": "filesTrash",
+      "name": "Files & Trash",
+      "ids": [
+        "downloads-old",
+        "screenshots-old",
+        "mail-attachments",
+        "browser-offline-data",
+        "agent-transcripts",
+        "device-updates",
+        "macos-installers",
+        "trash"
+      ]
+    }
+  ],
+  "detectedAgents": [
+    {
+      "id": "claudeCode",
+      "name": "Claude Code",
+      "command": "claude"
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "command": "codex"
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "command": "agy"
+    },
+    {
+      "id": "openCode",
+      "name": "OpenCode",
+      "command": "opencode"
+    }
+  ]
+}

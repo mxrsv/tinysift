@@ -1,0 +1,226 @@
+import AppKit
+import Observation
+import TinyEngine
+
+/// What the background record needs from core: a whole-machine reading and the startup disk, neither of which walks processes.
+protocol MachineEngine: Sendable {
+    func machineUsage() async -> FfiSystemUsage
+    /// nil means no trustworthy sample, never zero bytes.
+    func diskCapacity() async -> FfiDiskCapacity?
+}
+
+extension Engine: MachineEngine {}
+
+/// Keeps `MachineRecord` and the startup disk's state current for as long as the app runs, window open or not. It reads
+/// about every `MachineRecord.sampleInterval` seconds and stops while the Mac sleeps; opening a window or the popover adds
+/// its own reads and never changes these.
+@MainActor @Observable
+final class MachineRecorder {
+    /// Disk capacity changes slowly, so it is read on every sixth tick instead of every one.
+    static let diskEvery = 6
+
+    private(set) var record = MachineRecord()
+    /// The newest reading, for the popover to show on opening without waiting for a sample of its own.
+    private(set) var latest: FfiSystemUsage?
+    private(set) var disk: FfiDiskCapacity?
+    /// The startup disk across Quit, for Overview's 24 hour change (DA3). Empty, and never written, while the Overview region is off.
+    private(set) var diskRecord = DiskRecord()
+    /// The new look's 24 hours across Quit (`LookDayRecord`): a minute at a time from `record`. Empty, and never written, while the new
+    /// look is off (a release).
+    private(set) var dayRecord = LookDayRecord()
+    /// Mac asleep: no reads, and the stretch shows as a gap.
+    private(set) var asleep = false
+    /// The newest battery answer, for the popover to show on opening without a read of its own. `nil` before the first tick.
+    private(set) var battery: BatteryAvailability?
+    @ObservationIgnored private let engine: any MachineEngine
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let readBattery: () -> BatteryAvailability
+    /// The stats pages whose stores this recorder fills: swap for RAM, disk samples for Overview. Empty in a release, which keeps
+    /// the record and the files it had before the pages (AC-S11).
+    @ObservationIgnored private let regions: Set<StatsRegion>
+    @ObservationIgnored private let diskStore: DiskRecordStore?
+    @ObservationIgnored private let dayStore: LookDayRecordStore?
+    /// The last write of the day file: the next waits for it, so an older minute never lands after a newer one.
+    @ObservationIgnored private var daySave: Task<Void, Never>?
+    @ObservationIgnored private var ticks = 0
+    /// Told after each reading that landed: the alerts look at it then (AL6), so they need no timer of their own.
+    @ObservationIgnored var onSample: @MainActor () -> Void = {}
+    /// The first read after waking is thrown away: it averages the whole sleep.
+    @ObservationIgnored private var discardNext = false
+    /// One whole-machine call made by the menu bar's source, with the time it covers: since the previous call from anyone, because core
+    /// keeps one sampler per session and every rate is measured since the previous call.
+    private struct MenuRead {
+        let usage: FfiSystemUsage
+        let span: TimeInterval
+    }
+    /// The menu bar's source is sampling: the tick then takes the average of its reads (`averagedMenuUsage`) in place of a call of its own,
+    /// which would only measure the stretch since the last menu read.
+    @ObservationIgnored private(set) var isFedByMenuBar = false
+    @ObservationIgnored private var menuReads: [MenuRead] = []
+    /// The read just made, not yet kept by `keepMenuRead`.
+    @ObservationIgnored private var unkeptRead: MenuRead?
+    /// When core was last called, by this recorder or by the menu bar's reads.
+    @ObservationIgnored private var lastCallAt: Date?
+
+    /// `diskStore` replaces the app's file for a check; it is used only while `regions` holds Overview. `dayStore` is the new look's
+    /// file: the app passes `LookDayRecordStore.standard()`; checks and scenes pass their own or none, so they write nothing.
+    init(engine: any MachineEngine, now: @escaping () -> Date = Date.init, battery: @escaping () -> BatteryAvailability = BatteryReader.read,
+         regions: Set<StatsRegion> = StatsPagesSwitch.built, diskStore: DiskRecordStore? = nil,
+         dayStore: LookDayRecordStore? = nil) {
+        self.engine = engine
+        self.now = now
+        readBattery = battery
+        self.regions = regions
+        self.diskStore = regions.contains(.overview) ? diskStore ?? DiskRecordStore.standard() : nil
+        if let store = self.diskStore { diskRecord = store.load(now: now()) }
+        self.dayStore = dayStore
+        if let dayStore { dayRecord = dayStore.load(now: now()) }
+    }
+
+    /// Disk is almost full: the startup disk is at or above `Severity.diskCritical`. A missing reading is never a warning.
+    var diskAlmostFull: Bool {
+        guard let disk, let used = StorageState.usedBytes(disk) else { return false }
+        return Severity.disk(usedBytes: used, totalBytes: disk.totalBytes) == .critical
+    }
+
+    /// One whole-machine reading that joins no record: what the menu bar's readings take at `Update readings every` while a number style
+    /// shows CPU, RAM or Network (BR3). It is the same cheap call a tick makes, without a process walk.
+    func readUsageNow() async -> FfiSystemUsage {
+        let usage = await engine.machineUsage()
+        let at = now()
+        // A clock that stands still or goes back counts as a very short read, never a negative weight.
+        let span = lastCallAt.map { max(at.timeIntervalSince($0), Self.minimumSpan) } ?? MachineRecord.sampleInterval
+        lastCallAt = at
+        unkeptRead = MenuRead(usage: usage, span: span)
+        return usage
+    }
+
+    /// The read just made is one the menu bar kept (not thrown away after waking): the next tick averages it with the others.
+    func keepMenuRead() {
+        guard let read = unkeptRead else { return }
+        unkeptRead = nil
+        guard isFedByMenuBar else { return }
+        menuReads.append(read)
+    }
+
+    /// The menu bar's source starts or stops reading on its own. While it does, the tick makes no call of its own (`averagedMenuUsage`);
+    /// when it stops the tick goes back to its own call.
+    func feedFromMenuBar(_ on: Bool) {
+        guard on != isFedByMenuBar else { return }
+        isFedByMenuBar = on
+        menuReads = []
+        unkeptRead = nil
+    }
+
+    private static let minimumSpan: TimeInterval = 0.001
+
+    /// The reading a tick records while the menu bar reads: the time-weighted average of the reads since the last tick. CPU is each
+    /// read's percent weighted by the time it covers; network is the total bytes over the total time; memory, swap and the rest are the
+    /// newest read's. `nil` without a read, when the tick makes its own call.
+    private func averagedMenuUsage() -> FfiSystemUsage? {
+        guard isFedByMenuBar, let newest = menuReads.last else { return nil }
+        var average = newest.usage
+        let cpu = menuReads.filter { !$0.usage.cpuWarmingUp && $0.usage.cpuPercent != nil }
+        let cpuTime = cpu.reduce(0) { $0 + $1.span }
+        if cpuTime > 0 {
+            average.cpuPercent = Float(cpu.reduce(0) { $0 + Double($1.usage.cpuPercent ?? 0) * $1.span } / cpuTime)
+            average.cpuWarmingUp = false
+        }
+        let network = menuReads.filter { !$0.usage.networkWarmingUp && $0.usage.network != nil }
+        let networkTime = network.reduce(0) { $0 + $1.span }
+        if networkTime > 0 {
+            let received = network.reduce(0) { $0 + Double($1.usage.network?.receivedBytesPerSecond ?? 0) * $1.span }
+            let sent = network.reduce(0) { $0 + Double($1.usage.network?.sentBytesPerSecond ?? 0) * $1.span }
+            average.network = FfiNetworkThroughput(receivedBytesPerSecond: UInt64((received / networkTime).rounded()),
+                                                   sentBytesPerSecond: UInt64((sent / networkTime).rounded()))
+            average.networkWarmingUp = false
+        }
+        return average
+    }
+
+    func sleep() { asleep = true }
+
+    func wake() {
+        guard asleep else { return }
+        asleep = false
+        discardNext = true
+    }
+
+    /// One tick: a whole-machine read and the battery level, plus the disk on every `diskEvery`th. Does nothing while asleep. A
+    /// Mac found to have no battery is never asked again (R9).
+    func sampleOnce() async {
+        guard !asleep else { return }
+        let usage: FfiSystemUsage
+        if let averaged = averagedMenuUsage() {
+            usage = averaged
+        } else {
+            usage = await engine.machineUsage()
+            lastCallAt = now()
+        }
+        menuReads = []
+        let readDisk = ticks % Self.diskEvery == 0
+        ticks += 1
+        if readDisk { disk = await engine.diskCapacity() }
+        // A sleep that began during the read makes this reading average the sleep too.
+        guard !asleep else { return }
+        if readDisk { recordDiskSample() }
+        if battery != .absent { battery = readBattery() }
+        if discardNext { discardNext = false; return }
+        latest = usage
+        let power = Self.power(battery)
+        let network = usage.networkWarmingUp ? nil : usage.network
+        record.append(MachineSample(at: now(), cpu: usage.cpuWarmingUp ? nil : usage.cpuPercent.map(Double.init),
+                                    memoryUsed: usage.memoryUsedBytes, batteryPercent: power.percent, onBattery: power.onBattery,
+                                    networkReceived: network.map { Double($0.receivedBytesPerSecond) }, networkSent: network.map { Double($0.sentBytesPerSecond) },
+                                    swapUsed: regions.contains(.ram) ? usage.swapUsedBytes : nil))
+        recordMinute()
+        onSample()
+    }
+
+    /// A minute has passed: its mean joins the day record, and the file is written off the main actor (NL-F02, DS80).
+    private func recordMinute() {
+        guard let dayStore, dayRecord.roll(record, now: now()) else { return }
+        let snapshot = dayRecord, previous = daySave
+        daySave = Task.detached(priority: .utility) {
+            await previous?.value
+            dayStore.save(snapshot)
+        }
+    }
+
+    /// The disk read just made becomes a sample when ten minutes have passed since the last and Overview is on; no read of its own.
+    private func recordDiskSample() {
+        guard regions.contains(.overview), let disk, StorageState.usedBytes(disk) != nil else { return }
+        let sample = DiskSample(at: now(), free: disk.availableBytes, total: disk.totalBytes)
+        guard diskRecord.append(sample) else { return }
+        diskStore?.save(diskRecord)
+    }
+
+    private static func power(_ battery: BatteryAvailability?) -> (percent: Double?, onBattery: Bool?) {
+        guard case .reading(let reading)? = battery else { return (nil, nil) }
+        let onBattery: Bool? = switch reading.state {
+        case .onBattery?, .low?: true
+        case .charging?, .pluggedNotCharging?: false
+        case nil: nil
+        }
+        return (reading.percent.map(Double.init), onBattery)
+    }
+
+    /// Reads at once, then every ten seconds with room for the system to batch the wake-ups, until cancelled.
+    func run() async {
+        let center = NSWorkspace.shared.notificationCenter
+        let observers = [
+            center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.sleep() }
+            },
+            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.wake() }
+            },
+        ]
+        defer { observers.forEach(center.removeObserver) }
+        while !Task.isCancelled {
+            await sampleOnce()
+            // `Task.sleep` throws only on cancellation, which ends the loop.
+            guard (try? await Task.sleep(for: .seconds(MachineRecord.sampleInterval), tolerance: .seconds(2))) != nil else { return }
+        }
+    }
+}

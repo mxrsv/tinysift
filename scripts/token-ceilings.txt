@@ -1,0 +1,35 @@
+# Ceilings for scripts/check-token-values.py (WL-U05). A number only goes down.
+# `clean <glob>`: a file whose name matches must hold none of the four kinds.
+colour-literal 32
+system-colour 19
+numeric-radius 37
+numeric-opacity 34
+unsplit-token 2
+clean Look*.swift
+clean NewLook*.swift
+clean MenuBarPopoverFrame*.swift
+clean SettingsRows.swift
+# Look v2 blocks A: files task 07 part A touched, holding no typed value
+clean ActionToast.swift
+clean ProcessesView.swift
+clean SidebarSections.swift
+clean AppState.swift
+# Look v2 06b: files whose symbol site takes a Glyph, holding no typed value
+clean BroomGlyph.swift
+clean SymbolGlyph.swift
+clean SearchResultRows.swift
+# Look v2 region cpu-memory-network: non-Look files task 11 touched, holding no typed value
+clean NetworkStatsScreen.swift
+clean NewLookPageSnapshot.swift
+# End of look v2 region cpu-memory-network
+# Look v2 region large-files: non-Look files task 10 touched, holding no typed value
+clean LargeFilesFilter.swift
+clean LargeFilesPageStatus.swift
+clean LargeFilesState.swift
+clean LargeFilesModel.swift
+clean LargeFilesDetailsModel.swift
+clean LargeFilesCopies.swift
+clean LargeFilesElsewhere.swift
+# End of look v2 region large-files
+# Look v2 region browsers: the page's logic files, holding no typed value
+clean Browsers*.swift

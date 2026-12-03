@@ -1,0 +1,142 @@
+import Foundation
+import TinyEngine
+
+/// Phase 2's categories in Smart Clean (PH1–PH8, AC-H14) against the fake engine: their
+/// cards, the start selection (HC13), what counts in the round button (FG1: a dry run's estimate counts, a tool without one is only
+/// "up to"), and how a tool placeholder reads. Core's tests cover each command, its dry run and its measurement; nothing is removed.
+@MainActor enum SmartCleanPhase2Tests {
+    private typealias T = CleanTests
+
+    static func run() async throws {
+        try await newCategoriesSitOnTheirCards()
+        try await theStartSelectionFollowsHC13()
+        try await theButtonAddsUpTheSelectedCards()
+        try await trashModeTicksNothingWithoutATrashRoute()
+        try await theReleaseScreensFullScanLeavesDockerUnticked()
+        try await theReleaseScreenCountsDockerOnlyAsUpTo()
+        try placeholdersReadAsTheirTool()
+        print("PASS: 7 SmartCleanPhase2 checks (release full scan leaves Docker unticked, release figures keep Docker as up to, Homebrew and Previews cards, Bun/pip/build folders/devices in their groups, HC13 start selection, the button adds up the selected cards with up-to ones as up to, no Trash route unticked in Trash mode, tool placeholders named)")
+    }
+
+    private static func item(_ id: String, _ size: UInt64, _ path: String, risk: FfiRisk = .safe) -> FfiCleanCandidate {
+        T.candidate(id, risk: risk, size: size, path: path)
+    }
+
+    /// What core reports for Phase 2 with `tool_commands` on this kind of Mac.
+    private static func universe() -> [FfiCleanCategory] {
+        [
+            T.category("homebrew", risk: .review, desktop: .removeWithTool, candidates: [item("brew", 327, "<homebrew:cleanup>", risk: .review)],
+                       comesBack: .redownload),
+            T.category("xcode-previews", candidates: [item("previews", 200, "/u/Library/Developer/Xcode/UserData/Previews")]),
+            T.category("bun-cache", risk: .review, candidates: [item("bun", 314, "/u/.bun/install/cache", risk: .review)],
+                       comesBack: .redownload, prunes: true),
+            T.category("pip-cache", risk: .review, candidates: [item("pip", 40, "/u/Library/Caches/pip", risk: .review)],
+                       comesBack: .redownload, prunes: true),
+            T.category("build-folders", risk: .review, candidates: [item("next-idle", 400, "/p/old/.next"),
+                                                                   item("dist-active", 600, "/p/new/dist", risk: .review)]),
+            T.category("simulator-devices", risk: .review, desktop: .removeWithTool,
+                       candidates: [item("device", 80, "/u/Library/Developer/CoreSimulator/Devices/01DADBA3-1A21-4914-A093-29B4D0D7B9C8", risk: .review)]),
+            T.category("docker", risk: .review, desktop: .removeWithTool, candidates: [item("docker", 5000, "<docker:images>", risk: .review)],
+                       comesBack: .redownload, prunes: true),
+        ]
+    }
+
+    private static func scanned(trashMode: Bool = false) async -> (CleanState, () -> Void) {
+        let (clean, engine, _, cleanup) = T.make()
+        if trashMode { clean.setTrashesRebuilt(true) }
+        await engine.useCategories(universe())
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        return (clean, cleanup)
+    }
+
+    private static func results(_ clean: CleanState) -> SmartCleanResults {
+        SmartCleanResults.make(clean: clean, basis: clean.headroomBasis, disk: SmartCleanDisk(capacity: 100_000, free: 10_000), xcode: .absent)
+    }
+
+    private static func newCategoriesSitOnTheirCards() async throws {
+        let (clean, cleanup) = await scanned()
+        defer { cleanup() }
+        let cards = Dictionary(uniqueKeysWithValues: results(clean).cards.map { ($0.id, $0) })
+        try check(cards["homebrew"]?.name == "Homebrew" && cards["homebrew"]?.family == .developer, "PH1: Homebrew's own Developer card")
+        try check(cards["xcode-previews"]?.name == "Xcode Previews" && cards["xcode-previews"]?.family == .developer, "PH2: Xcode Previews' own card")
+        try check(cards["pkg"]?.categoryIDs.contains("bun-cache") == true && cards["pkg"]?.categoryIDs.contains("pip-cache") == true, "PH3: Package Caches")
+        try check(cards["out"]?.categoryIDs.contains("build-folders") == true, "PH4: Project Output")
+        try check(cards["xc"]?.categoryIDs.contains("simulator-devices") == true, "PH5: Xcode & Simulators")
+        try check(cards["docker"]?.family == .developer, "PH6: Docker's own Developer card, no longer in the manual section")
+        try check(results(clean).manual.isEmpty, "nothing here is for the manual section")
+    }
+
+    private static func theStartSelectionFollowsHC13() async throws {
+        let (clean, cleanup) = await scanned()
+        defer { cleanup() }
+        let ticked: Set<String> = ["brew", "previews", "bun", "pip", "next-idle", "device"]
+        try check(ticked.isSubset(of: clean.selection), "HC13: what comes back on its own starts selected: \(clean.selection)")
+        try check(clean.selection.contains("dist-active"), "owner 2026-12-02: an active project's build folder starts selected too")
+        try check(!clean.selection.contains("docker"), "PH6: Docker starts unselected")
+        let marks = Dictionary(uniqueKeysWithValues: results(clean).cards.map { ($0.id, $0.mark) })
+        try check(marks["out"] == .on && marks["recent"] == .on && marks["docker"] == .off && marks["homebrew"] == .on,
+                  "the cards say so, the active project's folder on Recent Projects (HC29): \(marks)")
+    }
+
+    private static func theButtonAddsUpTheSelectedCards() async throws {
+        let (clean, cleanup) = await scanned()
+        defer { cleanup() }
+        // HC32: Homebrew (its dry run), Previews, the idle build folder and the device are sure; Package Caches holds only Bun and pip,
+        // which have no dry run, so that card reads "up to" and the button, its sum, reads "up to".
+        let sure: UInt64 = 327 + 200 + 400 + 600 + 80
+        try check(results(clean).button == .clean(CleanFigure(bytes: sure + 314 + 40, mark: .upTo)), "the selected cards added up: \(results(clean).button)")
+        clean.toggle(card: "docker")
+        try check(results(clean).button == .clean(CleanFigure(bytes: sure + 314 + 40 + 5_000, mark: .upTo)),
+                  "Docker's Reclaimable is a ceiling: it adds as an up to: \(results(clean).button)")
+    }
+
+    private static func trashModeTicksNothingWithoutATrashRoute() async throws {
+        let (clean, cleanup) = await scanned(trashMode: true)
+        defer { cleanup() }
+        try check(!clean.selection.contains("brew") && !clean.selection.contains("device"),
+                  "with the Trash switch on, tool removals with no Trash route start unticked: \(clean.selection)")
+        try check(clean.selection.contains("previews") && clean.selection.contains("bun"), "paths that can go to the Trash still start ticked")
+    }
+
+    /// The release screen's Scan this Mac names no category, so its start is `preselected`, not `startsSelected` (HC13 still holds).
+    private static func theReleaseScreensFullScanLeavesDockerUnticked() async throws {
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        await engine.useCategories(universe())
+        await clean.scan()?.value
+        try check(!clean.selection.contains("docker"), "a full scan never ticks Docker: \(clean.selection)")
+        try check(clean.selection.isSuperset(of: ["brew", "previews", "device", "next-idle"]), "and still ticks what rebuilds itself")
+    }
+
+    /// The release screen's hero and confirmation read `CleanSplit`: Docker's Reclaimable is "up to" in either mode, before and after
+    /// a preview, never part of what surely goes (FG1, PH6).
+    private static func theReleaseScreenCountsDockerOnlyAsUpTo() async throws {
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        await engine.useCategories(universe())
+        await clean.scan()?.value
+        let docker = clean.categories.first { $0.id == "docker" }?.candidates ?? []
+        for mode in [FfiDeleteMode.permanent, .trash] {
+            let split = HeroFigures.CleanSplit(selecting: docker, categories: clean.categories, mode: mode)
+            try check(split.toFree == 0 && split.toPrune == 5000 && split.total == 0 && split.toTrash == 0,
+                      "\(mode): before a preview, Docker is only up to: \(split)")
+        }
+        let preview = try await engine.cleanPreview(["docker"], mode: .permanent)
+        let split = HeroFigures.CleanSplit(preview, categories: clean.categories)
+        try check(split.toFree == 0 && split.toPrune == 5000 && split.removesForGood, "after the preview too: \(split)")
+        let withBrew = try await engine.cleanPreview(["docker", "brew"], mode: .permanent)
+        let both = HeroFigures.CleanSplit(withBrew, categories: clean.categories)
+        try check(both.toFree == 327 && both.toPrune == 5000, "Homebrew's dry run stays sure beside it: \(both)")
+    }
+
+    private static func placeholdersReadAsTheirTool() throws {
+        let brew = T.candidate("brew", path: "<homebrew:cleanup>")
+        try check(CleanCopy.runtimeName(brew) == "Old versions and downloads" && CleanCopy.placeholderKind(path: brew.path) == "Homebrew",
+                  "Homebrew's placeholder shows a name and its tool, never `<homebrew:cleanup>`")
+        try check(CleanCopy.runtimeName(T.candidate("d", path: "<docker:build-cache>")) == "Build cache"
+                  && CleanCopy.placeholderKind(path: "<docker:images>") == "Docker", "Docker's kinds likewise")
+        try check(CleanCopy.placeholderKind(path: "<simulator-runtime:1>") == CleanCopy.runtimeKind, "a runtime keeps its kind")
+        try check(CleanState.isPermanentByNature(T.category("homebrew", desktop: .removeWithTool)), "a tool removal has no Trash route")
+        try check(CleanCopy.route(T.category("homebrew", desktop: .removeWithTool), permanent: true) == "Removed for good by its tool", "its route")
+    }
+}

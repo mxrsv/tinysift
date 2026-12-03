@@ -1,0 +1,37 @@
+import Foundation
+
+extension AppState {
+    /// The modal is on screen: search is on in this build and ⌘F or the sidebar's field opened it (SB1, SR1). Off, nothing draws and
+    /// nothing is read (AC-S11).
+    var searchIsShowing: Bool { shows(.search) && statsSearchOpen }
+
+    /// What the modal searches, taken from what the last samples already hold: no read starts here.
+    func searchSources(locked: Bool = false) -> SearchSources {
+        var ports: [PortRow] = []
+        // A port lands on Network's list (`SearchLanding.page`), so ports are searched only while the build lists Network: none since
+        // 2026-11-28 (HN1).
+        if NavigationSections.listed.contains(.network), case .rows(let rows, _) = self.ports { ports = rows }
+        return SearchSources(
+            groups: groups, sessions: readsAgents ? agentSessions : [], ports: ports,
+            pages: listedScreens.map { (screen: $0, title: title(of: $0)) }, sessionsLocked: locked)
+    }
+
+    func closeSearch() { statsSearchOpen = false }
+
+    /// The live target of a result's subject, looked up again when an action runs: an app asks `AppQuit`, a lone process, a session's
+    /// root or one of its processes goes to its PID and start time. `nil` once it is gone, so nothing is sent (PO5).
+    func searchTarget(of subject: SearchSubject) -> ResourceTarget? {
+        switch subject {
+        case .group(let id):
+            guard let group = groups.first(where: { $0.id == id }) else { return nil }
+            if group.isApplication { return .app(group) }
+            return group.members.min { ($0.startTime, $0.pid) < ($1.startTime, $1.pid) }.map(ResourceTarget.process)
+        case .session(let id):
+            return agentSessions.first { $0.id == id }?.rootProcess.map(ResourceTarget.process)
+        case .process(let identity):
+            return processes.first { $0.identity == identity }.map(ResourceTarget.process)
+        case .none:
+            return nil
+        }
+    }
+}

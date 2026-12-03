@@ -1,0 +1,33 @@
+import SwiftUI
+
+extension AppState {
+    /// Large Files' Empty Trash, on today's page and the new look's (`LookLargeFilesPage`): the Trash row's own preview and red
+    /// confirmation (FG3); `finished` runs when it ran.
+    /// `refused`: the run stopped because macOS refused TinySift's control of Finder; the move's notice then stays and says so
+    /// instead of closing as `finished` does.
+    func emptyTrashAfterLargeFilesMove(refused: @escaping @MainActor () -> Void = {}, _ finished: @escaping @MainActor () -> Void) {
+        // Only this run's report counts: a run that never started leaves an earlier one readable.
+        let earlier = clean.reportRun
+        LargeFilesTrash.empty(clean: clean, navigation: cleanNavigation,
+                              finished: {
+                                  if self.clean.reportRun != earlier, LargeFilesTrash.finderRefused(self.clean.report) {
+                                      self.permissions.noteAutomationDenied()
+                                      refused()
+                                  } else {
+                                      finished()
+                                  }
+                                  // The sidebar's disk reading and dot follow what was just freed.
+                                  _ = self.storage.refreshCapacity()
+                              })
+    }
+}
+
+private struct FindLargeFilesKey: EnvironmentKey { static let defaultValue: (@MainActor () -> Void)? = nil }
+
+extension EnvironmentValues {
+    /// Opens the Large Files page from Storage Explorer's capacity card; nil where the page is not offered.
+    var findLargeFiles: (@MainActor () -> Void)? {
+        get { self[FindLargeFilesKey.self] }
+        set { self[FindLargeFilesKey.self] = newValue }
+    }
+}

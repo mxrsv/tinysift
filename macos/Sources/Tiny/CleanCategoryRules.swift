@@ -1,0 +1,183 @@
+import Foundation
+import TinyEngine
+
+/// What a category is to the app, decided from Rust's description alone: whether it can be acted on or ticked, how it is grouped, what a
+/// scan ticks for you. Nothing here reads the state of a scan.
+extension CleanState {
+    /// What the app acts on: moves to the Trash (or deletes or prunes in the delete mode), empties the Trash, requests a
+    /// runtime's removal, or deletes as administrator. Report-only categories are shown, never acted on.
+    nonisolated static func isActionable(_ category: FfiCleanCategory) -> Bool {
+        switch category.desktopAction {
+        case .moveToTrash, .emptyTrash, .requestRemoval, .removeWithTool, .deleteAsAdministrator: return true
+        case .reportOnly: return false
+        }
+    }
+
+    /// Only the Trash row may be Destructive: it is emptied after an explicit tick and never preselected.
+    nonisolated static func isSelectable(_ category: FfiCleanCategory) -> Bool {
+        isActionable(category) && category.status == .found && !category.candidates.isEmpty
+            && (category.risk != .destructive || category.desktopAction == .emptyTrash)
+    }
+
+    /// The category's risk pill asks for review. Build output is a Review category of Safe idle projects, so it asks only
+    /// when some project is active or its activity is unknown.
+    nonisolated static func asksForReview(_ category: FfiCleanCategory) -> Bool {
+        category.section == .buildOutput ? category.candidates.contains { $0.risk != .safe } : category.risk != .safe
+    }
+
+    /// Removed for good in either delete mode: no Trash route exists for them.
+    nonisolated static func isPermanentByNature(_ category: FfiCleanCategory) -> Bool {
+        switch category.desktopAction {
+        case .emptyTrash, .requestRemoval, .removeWithTool, .deleteAsAdministrator: return true
+        case .moveToTrash, .reportOnly: return false
+        }
+    }
+
+    /// Before a preview: whether cleaning the category removes its items for good in `mode`. Rust decides per item; it
+    /// keeps a rebuilt folder on the Trash route when it carries one of your files along.
+    nonisolated static func isPermanent(_ category: FfiCleanCategory, mode: FfiDeleteMode) -> Bool {
+        if isPermanentByNature(category) { return true }
+        guard mode == .permanent, category.desktopAction == .moveToTrash else { return false }
+        // A model goes to the Trash in either mode, as core's `trash_in_every_mode` says (AM5), and so does a macOS installer.
+        return [.rebuilt, .buildOutput].contains(group(of: category)) && !CleanModelNames.categories.contains(category.id)
+            && !CleanCatalog.trashInEveryMode.contains(category.id)
+    }
+
+    /// Before a preview, for one item: as its category says, except a cache no app claims (`owningAppUnknown`), which core sends to
+    /// the Trash in every mode (tinysift-core `trash_plan::removal_for`, mxrsv/tinysift#32): nothing says an app makes it again, so
+    /// only the Trash can give it back. A route with no Trash at all (a tool, a request, Empty Trash) stays permanent.
+    nonisolated static func isPermanent(_ candidate: FfiCleanCandidate, in category: FfiCleanCategory, mode: FfiDeleteMode) -> Bool {
+        isPermanentByNature(category) || (isPermanent(category, mode: mode) && !isUnclaimed(candidate) && !isTrashOnly(candidate, in: category))
+    }
+
+    /// A single item core sends to the Trash in every mode although its category is deleted for good (`item_trash_only`,
+    /// mxrsv/tinysift#35): an installer's backup of a replaced agent release, `<version>.backup.<stamp>`.
+    nonisolated static func isTrashOnly(_ candidate: FfiCleanCandidate, in category: FfiCleanCategory) -> Bool {
+        guard category.id == "agent-releases" else { return false }
+        let name = (candidate.path as NSString).lastPathComponent
+        return name.first?.isASCII == true && name.first?.isNumber == true && name.contains(".backup.")
+    }
+
+    /// No installed app claims the item (`FfiEvidence.owningAppUnknown`): core moves it to the Trash in either delete mode.
+    nonisolated static func isUnclaimed(_ candidate: FfiCleanCandidate) -> Bool {
+        candidate.evidence.contains(.owningAppUnknown)
+    }
+
+    /// Called idle on a manifest's age alone, outside git (`notGitRepo`): its activity is unknown, so a scan never ticks
+    /// it, as it never ticks unknown-activity build output (Fable review 2026-11-10, SC24).
+    nonisolated static func isIdleUnproven(_ candidate: FfiCleanCandidate) -> Bool {
+        candidate.evidence.contains(.notGitRepo)
+    }
+
+    /// Looks private (recovery codes, keys, ...): never selected by a category-level action.
+    static func isSensitive(_ candidate: FfiCleanCandidate) -> Bool {
+        candidate.evidence.contains { if case .sensitive = $0 { return true } else { return false } }
+    }
+
+    /// A running process held the item when the scan ended (`FfiCleanCandidate.inUseBy`): a Clean would skip it, so no scan and no
+    /// category-level action ticks it, and no figure counts it. A tick by hand stands, and the run asks again.
+    nonisolated static func isHeldByProcess(_ candidate: FfiCleanCandidate) -> Bool { candidate.inUseBy != nil }
+
+    /// What a scan ticks for you. Rebuilt automatically: every item, Safe or Review, because apps and tools make them
+    /// again (OC23), except a virtualenv outside git (`isIdleUnproven`) and a Review item of `CleanCatalog.ticksSafeItemsOnly`. Project build output: every
+    /// item, idle projects and Recent Projects alike (preselected by default). Your files and the Trash row: nothing. Private-looking items, items a rule holds and items a running
+    /// process holds (`isHeldByProcess`) are never ticked.
+    /// Deletion as administrator is never preselected, so a default Clean asks for no password; `includingAdministrator`
+    /// adds it for what a click on its category ticks, and `includingYourFiles` adds the Safe items of Your files for the
+    /// same click. With the Settings switch on (`.trash`), what else has no Trash route (runtimes) is not preselected
+    /// either, so the default selection only moves to the Trash.
+    /// Core leaves out a path that would carry an unselected Review or private-looking item (the same path or an ancestor
+    /// of one), so such a path is not preselected. One pass is enough: dropping a Review item only blocks paths that are
+    /// already ancestors of the item that dropped it.
+    static func preselected(_ discovery: FfiDiscovery, held: Set<String> = [], mode: FfiDeleteMode = .permanent,
+                            includingAdministrator: Bool = false, includingYourFiles: Bool = false) -> Set<String> {
+        let eligible = discovery.categories.filter { isSelectable($0) && $0.desktopAction != .emptyTrash
+                && (includingAdministrator || $0.desktopAction != .deleteAsAdministrator)
+                && !(mode == .trash && isPermanentByNature($0)) }
+            .flatMap { category in
+                category.candidates.filter { candidate in
+                    guard !isSensitive(candidate), !held.contains(candidate.id), !isIdleUnproven(candidate), !isHeldByProcess(candidate) else { return false }
+                    switch group(of: category) {
+                    // A model downloads again only when asked, or never when imported: a scan never ticks one (AM4).
+                    case .rebuilt: return !CleanModelNames.categories.contains(category.id)
+                        && (candidate.risk == .safe || !CleanCatalog.ticksSafeItemsOnly.contains(category.id))
+                    case .buildOutput: return true
+                    case .yourFiles: return includingYourFiles && candidate.risk == .safe
+                    case .reportOnly: return false
+                    }
+                }
+            }
+        let ticked = Set(eligible.map(\.id))
+        let consent = CleanConsentIndex(discovery.categories.flatMap(\.candidates))
+        return Set(eligible.filter { !consent.blocks($0.path, unless: ticked) }.map(\.id))
+    }
+
+    // MARK: Groups
+
+    /// How the Clean screen sections its tiles, by what the user can expect after cleanup. Display order.
+    enum Group: CaseIterable { case rebuilt, buildOutput, yourFiles, reportOnly }
+
+    struct GroupSection: Identifiable {
+        let group: Group
+        let categories: [FfiCleanCategory]
+        var id: Group { group }
+    }
+
+    struct Layout {
+        /// Non-empty groups in display order.
+        var sections: [GroupSection]
+        /// Scanned, movable categories with nothing to offer: one line, no tiles.
+        var checkedEmpty: [FfiCleanCategory]
+    }
+
+    /// Rust's section decides; an unregistered category (no section) is never described as rebuilt, so it lands under
+    /// "Your files".
+    nonisolated static func group(of category: FfiCleanCategory) -> Group {
+        guard isActionable(category) else { return .reportOnly }
+        switch category.section {
+        case .rebuilt?: return .rebuilt
+        case .buildOutput?: return .buildOutput
+        case .yourFiles?, nil: return .yourFiles
+        }
+    }
+
+    /// Categories with another status (app running, unavailable, failed), unreadable
+    /// entries or refused paths keep their tile: they tell the user what was skipped and why.
+    static func layout(_ categories: [FfiCleanCategory]) -> Layout {
+        let empty = { (category: FfiCleanCategory) in
+            isActionable(category) && category.status == .found && category.candidates.isEmpty
+                && category.unreadable.isEmpty && category.refused.isEmpty
+        }
+        let shown = categories.filter { !empty($0) }
+        let sections = Group.allCases.map { group in GroupSection(group: group, categories: shown.filter { self.group(of: $0) == group }) }
+        return Layout(sections: sections.filter { !$0.categories.isEmpty }, checkedEmpty: categories.filter(empty))
+    }
+
+    /// Whether moving `ancestor` moves `path`: the same path or one inside it, per component as Rust's
+    /// `Path::starts_with` (so "/a/b/" and "/a//b" are "/a/b").
+    nonisolated static func contains(_ ancestor: String, _ path: String) -> Bool {
+        CleanReviewPresentation.contains(ancestor, path)
+    }
+
+    /// Duplicates and paths inside another item removed, so each path counts once (as Rust's preview does).
+    static func withoutOverlaps(_ candidates: [FfiCleanCandidate]) -> [FfiCleanCandidate] {
+        // Component order, as Rust's `partition_overlaps`, puts every descendant
+        // right after its ancestor; plain string order would put "com.x.y" first.
+        let sorted = candidates
+            .map { (candidate: $0, components: $0.path.split(separator: "/")) }
+            .sorted { $0.components.lexicographicallyPrecedes($1.components) }
+        // The components are already split for the sort: `contains` on the paths would split them again per item.
+        var kept: [(candidate: FfiCleanCandidate, components: [Substring])] = []
+        for entry in sorted {
+            if let last = kept.last, entry.components.starts(with: last.components) { continue }
+            kept.append(entry)
+        }
+        return kept.map(\.candidate)
+    }
+
+    /// The scan finished and found nothing to move, nothing report-only and no provider that failed or was skipped. A
+    /// category with an unreadable or refused path keeps its tile, since it tells what was skipped.
+    nonisolated static func foundNothing(_ categories: [FfiCleanCategory]) -> Bool {
+        categories.allSatisfy { $0.status == .found && $0.candidates.isEmpty && $0.unreadable.isEmpty && $0.refused.isEmpty }
+    }
+}

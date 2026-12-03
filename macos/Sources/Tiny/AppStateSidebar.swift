@@ -1,0 +1,58 @@
+import Foundation
+import TinyEngine
+
+extension AppState {
+    /// A sidebar row's name: Applications and Storage Explorer for Apps and Storage.
+    func title(of screen: Screen) -> String {
+        // `[I 3]`: the new look's page is `Memory`, so its sidebar item is too, while the new look routes it.
+        if newLookPage(for: screen) == .memory { return NewLookPage.memoryTitle }
+        return screen.navigationTitle
+    }
+
+    /// The short reading beside a sidebar row of the menu bar release. `nil` while the sample is not current, and for a row
+    /// that carries none, so a row never shows a stale or invented figure.
+    func sidebarValue(of screen: Screen) -> String? {
+        // The level comes from the background record, not the process sample, so it stays when the sample is not current.
+        if screen == .battery { return batteryHeadline?.percentText }
+        // What the Browsers page's Clean would take now; nothing while either scan runs or when it takes nothing (mock `sidebar`).
+        if screen == .browsers { return browsers.sidebarFigure }
+        guard snapshotIsCurrent else { return nil }
+        switch screen {
+        case .agents:
+            guard readsAgents else { return nil }
+            // NL-F15 `[I 26]`: the item counts what Overview's Active Agents card counts, the sessions at work, and says so.
+            return "\(workingAgentCount) working"
+        case .cpu:
+            guard let usage = systemUsage, !usage.cpuWarmingUp, let percent = usage.cpuPercent, percent.isFinite else { return nil }
+            return ResourceFormat.percent(Double(percent))
+        case .memory:
+            guard let pressure = systemUsage?.memoryPressure else { return nil }
+            // A Mac that refuses the used and total reads leaves the page at `Unavailable` (`LookMemoryModel.reading`), so the
+            // row says nothing rather than a pressure the page does not show.
+            if let usage = systemUsage, usage.memoryUsedBytes == nil || (usage.memoryTotalBytes ?? 0) <= 0 { return nil }
+            switch pressure {
+            case .normal: return "Normal"
+            case .warning: return "Warning"
+            case .critical: return "Critical"
+            }
+        case .network:
+            guard let usage = systemUsage, !usage.networkWarmingUp, let network = usage.network else { return nil }
+            return ResourceFormat.rate(Double(network.receivedBytesPerSecond + network.sentBytesPerSecond), unit: settings.networkUnit)
+        case .overview, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers:
+            return nil
+        }
+    }
+
+    /// The agent sessions at work (`AgentIdleTracker.isWorking`): Overview's Active Agents count and, with the new look, the sidebar's.
+    var workingAgentCount: Int { workingAgentIDs.count }
+
+    /// The ids of the sessions at work: Active Agents counts them per tool and adds the rows up for its title.
+    var workingAgentIDs: Set<String> { Set(agentSessions.filter { statsFacts.idle.isWorking($0) }.map(\.id)) }
+
+    /// What the sidebar and the search list now: Battery only on a Mac whose battery has answered (R9, criterion 18; no build lists it
+    /// since HN1), and not the pages the user switched off (MO3). A hidden page still opens from anywhere else.
+    var listedScreens: [Screen] {
+        let hidden = settings.hiddenSidebarPages
+        return NavigationSections.listed.filter { ($0 != .battery || batteryListed) && !hidden.contains($0) }
+    }
+}

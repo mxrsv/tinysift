@@ -1,6 +1,6 @@
-name: Validate TinySift Core
-# The app's release gate (scripts/release-policy.py in the app repository) reads only a green push run on main for the
-# pinned commit, so a tag or branch push would repeat a check nothing reads. Branches are checked through their pull request.
+name: Validate TinySift
+# Push runs on main are read by scripts/release-policy.py when preparing a release.
+# Branches are checked through their pull request. Never use pull_request_target: this repo is public.
 on:
   push:
     branches: [main]
@@ -8,19 +8,58 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# A newer commit supersedes a pull request's run. Runs on main are never cancelled: the app may pin any commit there.
+# A newer commit supersedes a pull request's run. Runs on main are never cancelled: releases check commits there.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  macos:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      macos: ${{ steps.filter.outputs.macos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect native macOS changes
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
+          # Single source of truth for scripts/release-policy.py's native_check_paths().
+          NATIVE_PATHS: "crates/** Cargo.toml Cargo.lock macos/** scripts/** docs/app-metadata.json .github/workflows/**"
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT" = "pull_request" ]; then
+            CHANGED="$(git diff --name-only "$PR_BASE" "$PR_HEAD")"
+          elif git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            CHANGED="$(git diff --name-only "$PUSH_BEFORE" "$PUSH_AFTER")"
+          else
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if printf '%s\n' "$CHANGED" | grep -qE '^(crates/|Cargo\.toml$|Cargo\.lock$|macos/|scripts/|docs/app-metadata\.json$|\.github/workflows/)'; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "macos=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  rust:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The toolchain the app's CI and release build with, so a new stable Rust cannot fail an unchanged commit.
+      # Pinned Rust toolchain so a new stable release cannot break an unchanged commit.
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
         with:
           toolchain: "1.99.0"
@@ -30,3 +69,57 @@ jobs:
       # Clippy first: it fails in seconds, the tests take a minute.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --all-targets --locked
+
+  macos:
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: "1.99.0"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: node scripts/export-site-metadata.mjs --check
+      - run: scripts/build-tiny-ffi.sh
+      - run: scripts/test-native.sh
+
+  ci-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [changes, rust, macos]
+    if: always()
+    steps:
+      - name: Verify required jobs
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          MACOS_EXPECTED: ${{ needs.changes.outputs.macos }}
+          RUST_RESULT: ${{ needs.rust.result }}
+          MACOS_RESULT: ${{ needs.macos.result }}
+        run: |
+          echo "changes=$CHANGES_RESULT macos_expected=$MACOS_EXPECTED rust=$RUST_RESULT macos=$MACOS_RESULT"
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "changes job did not succeed ($CHANGES_RESULT)" >&2
+            exit 1
+          fi
+          if [ "$RUST_RESULT" != "success" ]; then
+            echo "rust job did not succeed ($RUST_RESULT)" >&2
+            exit 1
+          fi
+          if [ "$MACOS_EXPECTED" = "true" ]; then
+            if [ "$MACOS_RESULT" != "success" ]; then
+              echo "macos job was expected and did not succeed ($MACOS_RESULT)" >&2
+              exit 1
+            fi
+          elif [ "$MACOS_EXPECTED" = "false" ]; then
+            if [ "$MACOS_RESULT" != "skipped" ] && [ "$MACOS_RESULT" != "success" ]; then
+              echo "macos job failed unexpectedly ($MACOS_RESULT)" >&2
+              exit 1
+            fi
+          else
+            echo "changes job produced invalid macos output ($MACOS_EXPECTED)" >&2
+            exit 1
+          fi

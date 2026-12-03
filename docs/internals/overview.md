@@ -2,10 +2,11 @@
 
 > For maintainers. Using the CLI? See [user guides](../user/).
 
-The [workspace](../../Cargo.toml) keeps three responsibilities together: operations in
+The [workspace](../../Cargo.toml) keeps three Rust responsibilities together: operations in
 [tiny-core](../../crates/tiny-core/src/lib.rs), CLI parsing/presentation in
 [sift](../../crates/tiny/src/main.rs), and native consent/session enforcement in
-[tiny-ffi](../../crates/tiny-ffi/src/lib.rs). Native UI is a separate client.
+[tiny-ffi](../../crates/tiny-ffi/src/lib.rs). The native SwiftUI app lives alongside them in
+[`macos/`](../../macos/Package.swift).
 
 ## Adding a command
 
@@ -20,7 +21,7 @@ returning `Ffi*` records, claim the [session gate](../../crates/tiny-ffi/src/ses
 `begin()` if it writes, `begin_scan(slot)` if it is a read-only scan that replaces only its own
 feature's result (a process signal, [`process_terminate`](../../crates/tiny-ffi/src/processes.rs),
 takes neither), regenerate
-the bindings with [`build-ffi.sh`](../../scripts/build-ffi.sh), and consume the matching generated interface in the native client.
+the bindings with [`build-tiny-ffi.sh`](../../scripts/build-tiny-ffi.sh), and consume the matching generated interface in [`macos/`](../../macos/Sources/TinyEngine/Engine.swift).
 
 ## Read-only versus destructive
 

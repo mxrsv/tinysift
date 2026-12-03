@@ -1,0 +1,342 @@
+import Foundation
+import IOKit.ps
+import Observation
+
+/// `Scan automatically` (CA2): how often TinySift reads the Mac for space to clean.
+enum ScanSchedule: String, CaseIterable, Sendable {
+    case off, weekly, monthly
+
+    var title: String {
+        switch self {
+        case .off: "Off"
+        case .weekly: "Every week"
+        case .monthly: "Every month"
+        }
+    }
+
+    /// The step's name where `title` does not fit: Smart Clean's card in a narrow column.
+    var shortTitle: String {
+        switch self {
+        case .off: "Off"
+        case .weekly: "Weekly"
+        case .monthly: "Monthly"
+        }
+    }
+
+    /// How long after the last finished scan the next one is due; `nil` for Off.
+    var interval: TimeInterval? {
+        switch self {
+        case .off: nil
+        case .weekly: 7 * 24 * 60 * 60
+        case .monthly: 30 * 24 * 60 * 60
+        }
+    }
+}
+
+/// Where the Mac gets its power from (CA2: a scheduled scan runs on mains power only), behind a protocol so checks fake it.
+@MainActor protocol PowerSource {
+    /// Mains power. A Mac without a battery always has it, whatever the system says; a Mac with one whose power cannot be read counts as
+    /// not on mains.
+    var isOnMains: Bool { get }
+}
+
+/// The system's own answer: the type of the power source now providing power.
+struct SystemPowerSource: PowerSource {
+    var hasBattery = NavigationSections.macHasBattery
+
+    var isOnMains: Bool {
+        let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue()
+        let providing = info.flatMap { IOPSGetProvidingPowerSourceType($0)?.takeUnretainedValue() as String? }
+        return Self.isOnMains(providing: providing, hasBattery: hasBattery)
+    }
+
+    /// A desktop Mac is on mains even when its power source cannot be read; a Mac with a battery is when the source providing power says so.
+    static func isOnMains(providing: String?, hasBattery: Bool) -> Bool {
+        !hasBattery || providing == kIOPSACPowerValue
+    }
+}
+
+/// What the schedule remembers across launches: when its own scan last finished and whether its alert's episode is still going. Facts
+/// and not settings, so Reset leaves them.
+struct ScheduledScanStore {
+    static let lastRunKey = "scheduledScan.lastRunAt"
+    static let alertFiredKey = "scheduledScan.alertFired"
+    static let lastAttemptKey = "scheduledScan.lastAttemptAt"
+    let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    var lastRunAt: Date? {
+        get { (defaults.object(forKey: Self.lastRunKey) as? Double).map(Date.init(timeIntervalSince1970:)) }
+        nonmutating set {
+            if let newValue { defaults.set(newValue.timeIntervalSince1970, forKey: Self.lastRunKey) } else { defaults.removeObject(forKey: Self.lastRunKey) }
+        }
+    }
+
+    /// When the schedule last started a scan, kept across launches so a failed scan waits `retryAfter` even after a restart (CA2).
+    var lastAttemptAt: Date? {
+        get { (defaults.object(forKey: Self.lastAttemptKey) as? Double).map(Date.init(timeIntervalSince1970:)) }
+        nonmutating set {
+            if let newValue { defaults.set(newValue.timeIntervalSince1970, forKey: Self.lastAttemptKey) } else { defaults.removeObject(forKey: Self.lastAttemptKey) }
+        }
+    }
+
+    var alertFired: Bool {
+        get { defaults.bool(forKey: Self.alertFiredKey) }
+        nonmutating set { defaults.set(newValue, forKey: Self.alertFiredKey) }
+    }
+}
+
+/// When a scheduled scan may start (CA2). Pure: the caller hands it the clock, the power and the quiet.
+enum ScheduledScanRule {
+    enum Verdict: Equatable { case off, notDue, onBattery, busy, start }
+
+    /// Due 7 or 30 days after the last finished scan, by hand or scheduled; never scanned is due. A last scan dated in the future (the
+    /// clock was set back) cannot be trusted and counts as due. With an hour (`Time`, R3)
+    /// it falls due at that hour of the due day; once that moment has passed it stays due (a missed hour runs at the first chance, SA4).
+    /// Then it needs mains power, unless `Only on power` is off, and a quiet app.
+    static func verdict(schedule: ScanSchedule, lastFinished: Date?, now: Date, onMains: Bool, quiet: Bool, hour: Int? = nil,
+                        needsPower: Bool = true, calendar: Calendar = .current) -> Verdict {
+        guard schedule.interval != nil else { return .off }
+        if let due = dueMoment(schedule: schedule, lastFinished: lastFinished, now: now, hour: hour, calendar: calendar), now < due { return .notDue }
+        guard onMains || !needsPower else { return .onBattery }
+        return quiet ? .start : .busy
+    }
+
+    /// The moment the period's scan falls due: the last finished scan plus 7 or 30 days, moved to `hour` o'clock of that day when an hour
+    /// is set. `nil` when it is due whatever the clock says: never scanned, or the last scan dated in the future. `nil` for Off as well.
+    static func dueMoment(schedule: ScanSchedule, lastFinished: Date?, now: Date, hour: Int?, calendar: Calendar = .current) -> Date? {
+        guard let interval = schedule.interval, let lastFinished, lastFinished <= now else { return nil }
+        guard let hour else { return lastFinished.addingTimeInterval(interval) }
+        // Calendar days, so a daylight-saving change between the two scans keeps the due day the card names.
+        let days = schedule == .weekly ? 7 : 30
+        let day = calendar.date(byAdding: .day, value: days, to: lastFinished) ?? lastFinished.addingTimeInterval(interval)
+        return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? day
+    }
+
+    /// When the next scheduled scan falls due, for Smart Clean's `Scan automatically` card (
+    /// R4): `dueMoment`, or now when that has passed or there is none (the same cases `verdict` counts as due); a failed attempt pushes it
+    /// to `retryAfter` after that attempt, as `ScheduledScan.check` waits. `nil` for Off.
+    static func nextDue(schedule: ScanSchedule, lastFinished: Date?, lastAttempt: Date? = nil, now: Date, hour: Int? = nil,
+                        calendar: Calendar = .current) -> Date? {
+        guard schedule.interval != nil else { return nil }
+        var due = max(now, dueMoment(schedule: schedule, lastFinished: lastFinished, now: now, hour: hour, calendar: calendar) ?? now)
+        if let lastAttempt, lastAttempt <= now { due = max(due, lastAttempt.addingTimeInterval(ScheduledScan.retryAfter)) }
+        return due
+    }
+}
+
+/// CA2 at work: now and then it asks the rule whether a scan is due, and when it is starts the read-only Clean scan the user's own
+/// button starts (`AppState.startScheduledCleanScan`). It holds no engine and sends no preview or clean request: the only thing it can
+/// start is `CleanState`'s scan. A missed scan needs no rule of its own: the app was not running, so the last scan is still old and the
+/// first check after the next start finds it due.
+@MainActor final class ScheduledScan {
+    /// How long a scan that failed waits before the next try. A scan the user stops is not retried: it counts as this period's run.
+    nonisolated static let retryAfter: TimeInterval = 24 * 60 * 60
+    /// The app is given a moment after launch before the first check, and then looks this often.
+    static let firstCheck: Duration = .seconds(30)
+    static let checkEvery: Duration = .seconds(10 * 60)
+
+    private let settings: AppSettings
+    private let state: AppState
+    private let power: any PowerSource
+    private let store: ScheduledScanStore
+    private let now: () -> Date
+    private var running: Task<Void, Never>?
+    /// The running scan was stopped by the schedule itself (it was switched Off), not by the user: it counts for nothing and says nothing.
+    private var stoppedBySchedule = false
+    private var timer: Task<Void, Never>?
+    /// What the app does with a finished scan's figure: the scan alert.
+    var onFinished: @MainActor (_ found: CleanLastScan) async -> Void = { _ in }
+
+    init(settings: AppSettings, state: AppState, power: any PowerSource, store: ScheduledScanStore,
+         now: @escaping () -> Date = Date.init) {
+        self.settings = settings
+        self.state = state
+        self.power = power
+        self.store = store
+        self.now = now
+    }
+
+    /// The last finished scan, by hand (Clean's kept result) or scheduled.
+    var lastFinished: Date? { Self.lastFinished(lastScan: state.clean.lastScan?.finishedAt, store: store) }
+
+    /// The later of Clean's kept result and the schedule's own last run; Smart Clean's card reads it the same way.
+    static func lastFinished(lastScan: Date?, store: ScheduledScanStore) -> Date? {
+        [lastScan, store.lastRunAt].compactMap { $0 }.max()
+    }
+
+    func verdict() -> ScheduledScanRule.Verdict {
+        ScheduledScanRule.verdict(schedule: settings.scanSchedule, lastFinished: lastFinished, now: now(),
+                                  onMains: power.isOnMains, quiet: state.isQuietForScheduledScan,
+                                  hour: settings.scanHour, needsPower: settings.scanNeedsPower)
+    }
+
+    /// Starts the scan when it is due on mains power with nothing running. The returned task ends when the scan and its record have.
+    @discardableResult
+    func check() -> Task<Void, Never>? {
+        guard running == nil, verdict() == .start else { return nil }
+        if let lastAttempt = store.lastAttemptAt, lastAttempt <= now(), now().timeIntervalSince(lastAttempt) < Self.retryAfter { return nil }
+        guard let scan = state.startScheduledCleanScan() else { return nil }
+        let started = now()
+        store.lastAttemptAt = started
+        stoppedBySchedule = false
+        let task = Task { [weak self] in
+            await scan.value
+            await self?.finish(startedAt: started)
+        }
+        running = task
+        return task
+    }
+
+    /// A scan that finished is the last scan the app shows (`CleanState.lastScan`). One the user stopped counts as this period's run (no
+    /// retry until the next is due) and reports nothing; one that failed leaves no new scan and is tried again after `retryAfter`. One
+    /// stopped because the schedule went Off counts for nothing.
+    private func finish(startedAt started: Date) async {
+        running = nil
+        let byUser = !stoppedBySchedule
+        stoppedBySchedule = false
+        guard let found = state.clean.lastScan, found.finishedAt >= started else {
+            if byUser, state.clean.scanCancelled { store.lastRunAt = now() }
+            return
+        }
+        store.lastRunAt = found.finishedAt
+        state.showDeferredStartIfOpen()
+        if byUser, settings.scanSchedule != .off { await onFinished(found) }
+    }
+
+    /// Switching the schedule Off while its scan runs stops that scan (never the user's own: a scan they queued behind it still runs).
+    private func stopRunningScan() {
+        guard running != nil else { return }
+        stoppedBySchedule = true
+        state.clean.cancelKeepingQueue()
+    }
+
+    /// Looks shortly after launch (a missed scan runs at this start), then regularly, and at once when the schedule is changed.
+    func start() {
+        timer?.cancel()
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: Self.firstCheck)
+            while !Task.isCancelled {
+                self?.check()
+                try? await Task.sleep(for: Self.checkEvery)
+            }
+        }
+        observeSchedule()
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    private func observeSchedule() {
+        withObservationTracking {
+            _ = settings.scanSchedule
+            // A new hour or power rule can make the scan due now (R3, R4).
+            _ = settings.scanHour
+            _ = settings.scanNeedsPower
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                // Off ends the period: a failure's wait does not carry into the schedule the user turns on next.
+                if self?.settings.scanSchedule == .off { self?.stopRunningScan(); self?.store.lastAttemptAt = nil }
+                self?.check()
+                self?.observeSchedule()
+            }
+        }
+    }
+}
+
+extension AppState {
+    /// CA2: nothing is running that a scan could disturb, and the user is not in the middle of anything. No scan of any page, no write (a
+    /// clean, an uninstall, Homebrew, a worktree move, a Kept-paths edit) and no action; no review, preview or ticks held in Clean or
+    /// Smart Clean and no run result line still showing; no Clean, Smart Clean or Large Files page on a visible window; and the Mac awake
+    /// (a dark wake is not the user's time). Not quiet now means the next check tries again.
+    var isQuietForScheduledScan: Bool {
+        runningScans.isEmpty && runningWrite(besides: .storage) == nil && !actions.isRunning
+            && clean.preview == nil && !clean.previewLoading && !clean.reviewing && clean.pendingConfirmation == nil && !uninstall.isOpen
+            && clean.selection.isEmpty && !clean.showsResult
+            && !(windowReads && (screen.isCleanSurface || screen == .largeFiles))
+            && !asleep
+    }
+
+    /// A scheduled scan just finished with a Clean page on a visible window: nothing is waiting for a first open, so tick now what a hand
+    /// scan would have (`CleanState.applyDeferredStart`).
+    func showDeferredStartIfOpen() {
+        if windowReads, screen.isCleanSurface { clean.applyDeferredStart() }
+    }
+
+    /// The scan the user's own button starts (Overview's `Find space to clean`) without opening a page: Smart Clean's one scan of every
+    /// category by ID. Core reads it only; the scan is `CleanState`'s `cleanDiscover`,
+    /// which finds and lists, and `nil` is returned where it did not start. CA2: it ticks nothing (`selecting: false`); its figure is still what a
+    /// hand scan's start selection would free, so the last scan the app shows is the same.
+    func startScheduledCleanScan() -> Task<Void, Never>? {
+        clean.scan(categoryIDs: SmartCleanPlaces.scanIDs, selecting: false)
+    }
+}
+
+/// One entry of `Scan automatically`'s status block (R7, R8): what happened or will
+/// happen, then its figure or condition on a row of its own, so a long figure or an hour never cuts the date.
+struct ScanScheduleLine: Equatable {
+    /// The entry's mark: the last scan's green check, the next scan's clock, a missed hour, orange for waiting on power or a failed try,
+    /// the spinner while the schedule's scan runs.
+    enum Mark: Equatable { case done, next, missed, waitsPower, failed, running }
+    let mark: Mark
+    let what: String
+    var detail = ""
+}
+
+/// The card's two entries, from the schedule's facts. Pure: the card hands it the clock, the store, the power and whether Clean scans.
+enum ScanScheduleLines {
+    /// The quiet rule holds a due scan back while a Clean page is on a visible window (`isQuietForScheduledScan`), and the card is only
+    /// seen on Smart Clean: the scan runs once the person leaves it.
+    static let afterLeaving = "after you leave this page"
+    static let waitsForPower = "waits for power"
+    /// A due hour counts as missed once a check has had its chance at it (`ScheduledScan.checkEvery`).
+    static let missedAfter: TimeInterval = 10 * 60
+
+    /// R7: `Last scan Nov 25` over what it found (with its bound), `nothing found`, or `stopped` when the latest run is a scheduled scan the
+    /// person stopped (it moved `lastRunAt`, so the next date counts from it, and kept no figure). Nil when nothing was ever scanned.
+    static func last(lastScan: CleanLastScan?, lastRunAt: Date?, timeZone: TimeZone = .current) -> ScanScheduleLine? {
+        guard let date = [lastScan?.finishedAt, lastRunAt].compactMap({ $0 }).max() else { return nil }
+        // No kept figure (never kept, or forgotten when the idle days changed) says nothing rather than guess `stopped`.
+        let detail = lastScan.map { kept in date > kept.finishedAt ? "stopped" : kept.words.map { "\($0) found" } ?? "nothing found" } ?? ""
+        return ScanScheduleLine(mark: .done, what: "Last scan \(day(date, weekday: false, timeZone: timeZone))", detail: detail)
+    }
+
+    /// R8: the schedule's next step. Nil when Off.
+    static func next(schedule: ScanSchedule, hour: Int?, needsPower: Bool, hasBattery: Bool, lastFinished: Date?, lastAttempt: Date?,
+                     scanning: Bool, onMains: Bool, now: Date, calendar: Calendar = .current) -> ScanScheduleLine? {
+        guard schedule.interval != nil else { return nil }
+        let waitsOnPower = needsPower && hasBattery
+        // A scan running now, the schedule's or one pressed by hand, is this period's scan: when it ends the next date counts from it.
+        if scanning { return ScanScheduleLine(mark: .running, what: "Scanning now") }
+        if let lastAttempt, lastAttempt > (lastFinished ?? .distantPast), lastAttempt <= now {
+            let retry = lastAttempt.addingTimeInterval(ScheduledScan.retryAfter)
+            if now < retry {
+                return ScanScheduleLine(mark: .failed, what: "Last try failed", detail: "retries \(day(retry, timeZone: calendar.timeZone))")
+            }
+        }
+        guard let due = ScheduledScanRule.nextDue(schedule: schedule, lastFinished: lastFinished, lastAttempt: lastAttempt, now: now,
+                                                   hour: hour, calendar: calendar) else { return nil }
+        if due > now {
+            let parts = [hour.map { "after \(clock($0))" }, waitsOnPower ? "on power" : nil].compactMap { $0 }
+            return ScanScheduleLine(mark: .next, what: "Next scan \(day(due, timeZone: calendar.timeZone))", detail: parts.joined(separator: " · "))
+        }
+        let moment = ScheduledScanRule.dueMoment(schedule: schedule, lastFinished: lastFinished, now: now, hour: hour, calendar: calendar)
+        let missed = hour != nil && moment.map { now >= $0.addingTimeInterval(missedAfter) } == true
+        let power = waitsOnPower && !onMains
+        let what = missed ? "Missed \(clock(hour ?? 0))" : "Due now"
+        return ScanScheduleLine(mark: missed ? .missed : power ? .waitsPower : .next, what: what, detail: power ? waitsForPower : afterLeaving)
+    }
+
+    /// `12:00`: the hour in 24-hour form, whatever the Mac's region, like the card's English dates.
+    static func clock(_ hour: Int) -> String { String(format: "%02d:00", hour) }
+
+    /// `Wed, Dec 2`, or `Nov 25` without the weekday; English whatever the Mac's region, like Clean's other dates.
+    static func day(_ date: Date, weekday: Bool = true, timeZone: TimeZone = .current) -> String {
+        var style = Date.FormatStyle(locale: Locale(identifier: "en_US_POSIX"), timeZone: timeZone).month(.abbreviated).day()
+        if weekday { style = style.weekday(.abbreviated) }
+        return date.formatted(style)
+    }
+}

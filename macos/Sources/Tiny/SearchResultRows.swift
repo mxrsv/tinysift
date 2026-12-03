@@ -1,0 +1,100 @@
+import SwiftUI
+
+/// The pieces a search result is drawn from (SR1, mock `search.html`): a group header, a row, and the key caps that name a key.
+struct SearchGroupHeader: View {
+    let title: String
+
+    var body: some View {
+        Text(verbatim: title).font(.scaled(.caption, weight: .semibold)).foregroundStyle(Theme.textMuted)
+            .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, Theme.Space.s1)
+            .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A key written as a small cap: `↵`, `⌘`, `K`.
+struct SearchKeyCap: View {
+    let key: String
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.row)
+        Text(verbatim: key).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary)
+            .padding(.horizontal, 5).frame(minWidth: 20, minHeight: 20)
+            .background(Theme.Soft.quiet, in: shape).overlay(shape.strokeBorder(Theme.Hairline.border))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The mark in front of a result: a tool's logo for a session, a symbol for the rest.
+struct SearchResultMark: View {
+    let mark: SearchMark
+    var size: CGFloat = 16
+
+    var body: some View {
+        switch mark {
+        case .tool(let tool): ToolLogo(tool: tool, size: size)
+        case .process: glyph(.symbol("cpu"))
+        case .app(let path): ItemIcon(source: .app(bundlePath: path), size: CGSize(width: size, height: size))
+        case .port: glyph(.symbol("arrow.up.arrow.down"))
+        case .page(let screen): glyph(screen.glyph)
+        }
+    }
+
+    private func glyph(_ glyph: Glyph) -> some View {
+        GlyphImage(glyph, icon: .medium).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
+    }
+}
+
+/// `text` with the part the query matched drawn bold in `matched`, the rest in `base`.
+struct SearchHighlight {
+    static func attributed(_ text: String, query: String, step: TypeScale.Step, base: Color, matched: Color) -> AttributedString {
+        var result = AttributedString(text)
+        result.font = .scaled(step)
+        result.foregroundColor = base
+        guard let range = SearchIndex.matchRange(in: text, query: query) else { return result }
+        let start = result.index(result.startIndex, offsetByCharacters: text.distance(from: text.startIndex, to: range.lowerBound))
+        let end = result.index(start, offsetByCharacters: text.distance(from: range.lowerBound, to: range.upperBound))
+        result[start..<end].font = .scaled(step, .title)
+        result[start..<end].foregroundColor = matched
+        return result
+    }
+}
+
+/// One result: mark, title, a muted line (`PID 59953`, a port's owner), the reading at the end, and `↵` on the chosen one.
+struct SearchResultRow: View {
+    let item: SearchItem
+    let query: String
+    let selected: Bool
+    let choose: () -> Void
+    let point: () -> Void
+
+    /// Muted grey falls under 4.5:1 on the selection fill, so the selected row lifts its detail and value one step.
+    private var quiet: Color { selected ? Theme.textSecondary : Theme.textMuted }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
+        HStack(spacing: 10) {
+            SearchResultMark(mark: item.mark).frame(width: 20)
+            Text(SearchHighlight.attributed(item.title, query: query, step: .body, base: Theme.text, matched: Theme.text))
+                .lineLimit(1).truncationMode(.tail)
+            if let detail = item.detail {
+                Text(SearchHighlight.attributed(detail, query: query, step: .caption, base: quiet, matched: Theme.text))
+                    .lineLimit(1).truncationMode(.tail).layoutPriority(1)
+            }
+            Spacer(minLength: 0)
+            if let value = item.value {
+                Text(verbatim: value).font(.scaled(.caption)).monospacedDigit().foregroundStyle(quiet).lineLimit(1)
+            }
+            if selected { SearchKeyCap(key: "↵") }
+        }
+        .padding(.horizontal, 10).frame(height: 36)
+        .background(selected ? Theme.Selection.pickRow : .clear, in: shape)
+        .padding(.horizontal, Theme.Space.s2)
+        .contentShape(shape).handCursor()
+        .onTapGesture(perform: choose)
+        .onContinuousHover { phase in if case .active = phase { point() } }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel([item.title, item.detail, item.value].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, choose)
+    }
+}

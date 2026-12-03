@@ -1,0 +1,164 @@
+import Foundation
+import Observation
+
+/// Settings › Alerts at work (AL1–AL8, with
+/// UG-A1, UG-A6, UG-A7): it reads the switches and levels from the settings store, keeps the episodes, asks macOS for permission only
+/// when the user acts (AL5) and posts through its `Notifier`. The app makes one, behind `AlertsSwitch`, and feeds it the record's
+/// readings on every tick, window open or not (AL6).
+@MainActor @Observable
+final class AlertMonitor {
+    let settings: AppSettings
+    /// What macOS last said; read at start, when Settings shows, and before a notification goes out.
+    private(set) var permission = NotificationPermission.notAsked
+    /// AL5: alerts that start on and fired while macOS had not been asked. Their warning in the app offers `Turn on notifications`
+    /// while this holds any and macOS still has not been asked (`needsTurnOn`).
+    private(set) var firedUnasked: Set<AlertKind> = []
+    /// The run-out episodes that have fired and not ended, posted or not (UG-A3): the Agents dot is amber while one holds (FU71).
+    private(set) var runOutsFired: [RunOutEpisode] = []
+    @ObservationIgnored let notifier: any Notifier
+    @ObservationIgnored private var episodes = AlertEpisodes()
+    /// Where fired run-out episodes outlive a relaunch; `nil` keeps them in memory only (checks and scenes).
+    @ObservationIgnored private let runOutStore: RunOutEpisodeStore?
+    @ObservationIgnored private var restored = false
+    /// Where the scan alert's episode outlives a relaunch (CA2); `nil` keeps it in memory only.
+    @ObservationIgnored private let scanStore: ScheduledScanStore?
+    @ObservationIgnored private var scanRestored = false
+    /// Clean's phase when `followCleanResults` last looked.
+    @ObservationIgnored private var cleanPhase = CleanState.Phase.idle
+    /// Told when any `Notify` switch changes, so the background reads follow the switches (UG-A4, UG-A5).
+    @ObservationIgnored var onSwitchesChange: @MainActor () -> Void = {}
+    /// Told the alert of a clicked notification; the app opens the window on its page (UG-A7).
+    @ObservationIgnored var onOpen: @MainActor (AlertKind) -> Void = { _ in }
+
+    init(settings: AppSettings, notifier: any Notifier, runOutStore: RunOutEpisodeStore? = nil, scanStore: ScheduledScanStore? = nil) {
+        self.settings = settings
+        self.notifier = notifier
+        self.runOutStore = runOutStore
+        self.scanStore = scanStore
+        notifier.onOpen = { [weak self] kind in self?.onOpen(kind) }
+        observeSwitches()
+    }
+
+    /// The `Turn on notifications` button belongs beside a warning (AL5, FU73): an alert that starts on has fired unseen.
+    var needsTurnOn: Bool { permission == .notAsked && !firedUnasked.isEmpty }
+
+    func notifies(_ kind: AlertKind) -> Bool { settings.alertsNotifying.contains(kind) }
+
+    func level(_ kind: AlertKind) -> Int? { settings.alertLevels[kind] }
+
+    func refreshPermission() async { permission = await notifier.permission() }
+
+    /// AL5: turning a `Notify` switch on asks macOS then, if it has not been asked; turning it off never asks.
+    func setNotifies(_ kind: AlertKind, _ on: Bool) async {
+        let current = settings.alertsNotifying
+        settings.alertsNotifying = on ? current.union([kind]) : current.subtracting([kind])
+        if !on, kind == .scheduledScan {
+            restoreScanEpisode()
+            episodes.forgetScan()
+            scanStore?.alertFired = false
+        }
+        guard on else { return }
+        await refreshPermission()
+        if permission == .notAsked { await turnOnNotifications() }
+    }
+
+    func setLevel(_ kind: AlertKind, _ value: Int) {
+        guard let spec = kind.level else { return }
+        var levels = settings.alertLevels
+        levels[kind] = spec.clamped(value)
+        settings.alertLevels = levels
+    }
+
+    /// AL5's `Turn on notifications`: macOS shows its prompt on this press only.
+    func turnOnNotifications() async {
+        permission = await notifier.requestPermission()
+        if permission != .notAsked { firedUnasked = [] }
+    }
+
+    func openSystemSettings() { notifier.openSystemSettings() }
+
+    /// One tick of the record: the episodes move, and each notice they call for is posted if macOS allows it (AL3, AL4). Without
+    /// permission nothing is posted, the episode still counts, and an alert that starts on is remembered for `Turn on notifications`.
+    func evaluate(_ readings: AlertReadings, at now: Date) async {
+        if !restored {
+            restored = true
+            episodes.restore(runOutStore?.load(at: now) ?? [], at: now)
+        }
+        let notices = episodes.evaluate(readings, on: settings.alertsNotifying, levels: settings.alertLevels, at: now)
+        let fired = episodes.runOutsFired
+        if fired != runOutsFired {
+            runOutsFired = fired
+            runOutStore?.save(fired)
+        }
+        await deliver(notices)
+    }
+
+    /// CA2: a scheduled scan finished and found `bytes`. Once per episode at the alert's level (AL3), through the same permission rules
+    /// as every alert (AL5); the click opens Smart Clean (AL1).
+    func scheduledScanFinished(bytes: UInt64, isLowerBound: Bool) async {
+        restoreScanEpisode()
+        let kind = AlertKind.scheduledScan
+        let level = settings.alertLevels[kind] ?? kind.level?.standard ?? 0
+        let notice = episodes.scanFinished(bytes: bytes, isLowerBound: isLowerBound, on: settings.alertsNotifying.contains(kind), levelGB: level)
+        scanStore?.alertFired = episodes.scanFired
+        await deliver(notice.map { [$0] } ?? [])
+    }
+
+    /// AL1, AL3: a scan or a clean by hand left `bytes` as the figure the app shows. It can end the scan alert's episode (under the level),
+    /// never fire it: only a scheduled scan notifies, so a hand scan at the level says nothing.
+    func scanFigureSeen(bytes: UInt64, isLowerBound: Bool) {
+        restoreScanEpisode()
+        let kind = AlertKind.scheduledScan
+        let level = settings.alertLevels[kind] ?? kind.level?.standard ?? 0
+        _ = episodes.scanFinished(bytes: bytes, isLowerBound: isLowerBound, on: settings.alertsNotifying.contains(kind), levelGB: level, mayFire: false)
+        scanStore?.alertFired = episodes.scanFired
+    }
+
+    /// Feeds the scan alert's episode from Clean's own scans and cleans: each time one ends, the figure the app then shows is seen
+    /// (`scanFigureSeen`). A scheduled scan ends the same way and its figure agrees with what it reports itself.
+    func followCleanResults(of clean: CleanState) {
+        cleanPhase = clean.phase
+        withObservationTracking {
+            _ = clean.phase
+        } onChange: { [weak self, weak clean] in
+            Task { @MainActor in
+                guard let self, let clean else { return }
+                let now = clean.phase
+                let busy: Set<CleanState.Phase> = [.scanning, .executing]
+                if busy.contains(self.cleanPhase), !busy.contains(now), let found = clean.lastScan, found.isUpperBound != true {
+                    self.scanFigureSeen(bytes: found.bytes, isLowerBound: found.isLowerBound)
+                }
+                self.followCleanResults(of: clean)
+            }
+        }
+    }
+
+    private func restoreScanEpisode() {
+        guard !scanRestored else { return }
+        scanRestored = true
+        episodes.restoreScan(fired: scanStore?.alertFired ?? false)
+    }
+
+    /// Posts what the episodes called for if macOS allows it. Without permission nothing is posted, the episode still counts, and an
+    /// alert that starts on is remembered for `Turn on notifications` (AL5).
+    private func deliver(_ notices: [AlertNotice]) async {
+        guard !notices.isEmpty else { return }
+        await refreshPermission()
+        switch permission {
+        case .allowed: notices.forEach(notifier.post)
+        case .notAsked: firedUnasked.formUnion(notices.map(\.kind).filter(\.notifiesByDefault))
+        case .turnedOff: break
+        }
+    }
+
+    private func observeSwitches() {
+        withObservationTracking {
+            _ = settings.alertsNotifying
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.onSwitchesChange()
+                self?.observeSwitches()
+            }
+        }
+    }
+}

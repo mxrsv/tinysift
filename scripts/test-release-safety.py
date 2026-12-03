@@ -1,0 +1,516 @@
+#!/usr/bin/env python3
+"""Release policy and real shell orchestration, with external commands replaced by tripwires."""
+import base64
+import json
+import os
+import plistlib
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SHA = 'a' * 64
+COMMIT = 'b' * 40
+DMG_BYTES = b'fixture bytes'
+ED_SIG = base64.b64encode(bytes(range(64))).decode('ascii')
+ZERO_SIG = base64.b64encode(bytes(64)).decode('ascii')
+OTHER_SIG = base64.b64encode(bytes(reversed(range(64)))).decode('ascii')
+
+
+def feed(version='0.1.3', build=3, signature=ED_SIG, length=len(DMG_BYTES)):
+    sig_attr = f' sparkle:edSignature="{signature}"' if signature is not None else ''
+    len_attr = f' length="{length}"' if length is not None else ''
+    return (f'<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>'
+            f'<sparkle:version>{build}</sparkle:version><sparkle:shortVersionString>{version}</sparkle:shortVersionString>'
+            f'<enclosure url="https://github.com/mxrsv/tinysift/releases/download/app-v{version}/TinySift-{version}.dmg"'
+            f'{len_attr}{sig_attr}/>'
+            '</item></channel></rss>')
+
+
+def releases_json(version='0.1.3'):
+    return json.dumps([{'version': version}])
+
+
+# No fallback to the real executable: an unexpected action always fails the fixture.
+FAKE = r'''#!/usr/bin/env python3
+import base64,json,os,pathlib,sys
+s=pathlib.Path(os.environ['RELEASE_FIXTURE']); name=pathlib.Path(sys.argv[0]).name; a=sys.argv[1:]
+state=json.loads((s/'state.json').read_text())
+def fail():
+ print('UNEXPECTED EXTERNAL ACTION: '+name+' '+repr(a),file=sys.stderr);sys.exit(97)
+def save(): (s/'state.json').write_text(json.dumps(state))
+def write(kind):
+ with (s/'writes').open('a') as f:f.write(kind+'\n')
+if name=='git':
+ target=''
+ if a[:1]==['-C']:target=a[1]; a=a[2:]
+ if a[0]=='fetch':pass
+ elif a[0]=='merge-base':
+  if state.get('not_on_main'):sys.exit(1)
+ elif a[0]=='rev-parse':
+  if '--show-toplevel' in a:print(target or str(s/'site'))
+  elif '--show-prefix' in a:print('site/')
+  else:print(state.get('head','b'*40))
+ elif a[0]=='status':
+  print(state.get('dirty',''),end='')
+ elif a[0]=='worktree':
+  if a[1]=='add':
+   dest=pathlib.Path(a[3])
+   dest.mkdir(parents=True,exist_ok=True)
+   write('worktree-add')
+  elif a[1] in ('remove','prune'):pass
+  else:fail()
+ elif a[0]=='show':
+  if a[1].endswith('releases.json'):
+   if state.get('releases_json') is None:sys.exit(1)
+   print(state['releases_json'])
+  else:
+   print(state['feed'])
+ elif a[0]=='read-tree':
+  if a[1]!=state.get('head','b'*40):fail()
+ elif a[0] in ['update-index','checkout','config','commit']:pass
+ elif a[0]=='hash-object':print('blob')
+ elif a[0]=='write-tree':print('tree')
+ elif a[0]=='commit-tree':
+  if a[a.index('-p')+1]!=state.get('head','b'*40):fail()
+  print(state.get('head','b'*40))
+ elif a[0]=='push':
+  write('feed')
+  if state.get('race'):
+   state['feed']=state.pop('race');save();sys.exit(1)
+  state['feed']=(s/'candidate.xml').read_text()
+  state['releases_json']=json.dumps([{'version':'0.1.4'}])
+  if state.get('cask_race'):state['cask_version']=state['cask_race']
+  save()
+ else:fail()
+elif name=='gh':
+ if a[:2]==['run','list']:
+  if '--json' in a and a[a.index('--json')+1]=='conclusion':print(state['ci'])
+  else:print(json.dumps([{'headSha':state.get('ci_commit','b'*40),'status':'completed','conclusion':state['ci'],'databaseId':1}]))
+ elif a[:2]==['release','view']:
+  if not state.get('released'):sys.exit(1)
+  if '--json' in a:print('sha256:'+state.get('sha','a'*64))
+ elif a[:2]==['release','create']:
+  if '--prerelease' in a:fail()
+  notes_path=pathlib.Path(a[a.index('--notes-file')+1])
+  (s/'published-notes.md').write_text(notes_path.read_text())
+  write('release');state['released']=True;save()
+ elif a[:1]==['api']:
+  if '-X' in a:
+   if state.get('cask_cas_fail'):write('cask-conflict');sys.exit(1)
+   body=json.loads(pathlib.Path(a[a.index('--input')+1]).read_text())
+   if body['sha']!='casksha':fail()
+   write('cask');sys.exit(0)
+  endpoint=a[1]
+  if '/releases/tags/' in endpoint:
+   if not state.get('released'):
+    print('gh: Not Found (HTTP 404)',file=sys.stderr);sys.exit(1)
+   print(json.dumps({
+    'tag_name':'app-v0.1.4',
+    'draft':state.get('draft',False),
+    'prerelease':state.get('prerelease',False),
+    'assets':[{'name':'TinySift-0.1.4.dmg','digest':'sha256:'+state.get('sha','a'*64)}],
+   }))
+  elif endpoint.endswith('/releases/latest'):
+   if not state.get('released'):
+    print('gh: Not Found (HTTP 404)',file=sys.stderr);sys.exit(1)
+   print(json.dumps({
+    'tag_name':state.get('latest_tag','app-v0.1.4'),
+    'draft':state.get('draft',False),
+    'prerelease':state.get('prerelease',False),
+    'assets':[{'name':'TinySift-0.1.4.dmg','digest':'sha256:'+state.get('sha','a'*64)}],
+   }))
+  elif '/git/ref/tags/' in endpoint:
+   if not state.get('released') and not state.get('tag_exists'):
+    print('gh: Not Found (HTTP 404)',file=sys.stderr);sys.exit(1)
+   print(json.dumps({'object':{'type':'commit','sha':state.get('tag_commit',state.get('head','b'*40))}}))
+  elif '/contents/' in endpoint:
+   text='cask "tinysift" do\n  version "'+state.get('cask_version','0.1.3')+'"\n  sha256 "'+state.get('cask_sha','c'*64)+'"\nend\n'
+   data={'content':base64.b64encode(text.encode()).decode(),'sha':'casksha'}
+   if '--jq' in a:print(data[a[a.index('--jq')+1][1:]])
+   else:print(json.dumps(data))
+  else:fail()
+ else:fail()
+elif name=='node':
+ out=os.environ.get('RELEASES_OUT')
+ if not out or state.get('sync_fail'):sys.exit(1)
+ ver=state.get('sync_version','0.1.4')
+ pathlib.Path(out).write_text(json.dumps([{'version':ver}]))
+elif name=='security':sys.exit(1)
+elif name=='curl':
+ if any('POST' in v or v in ['-d','--data'] for v in a):fail()
+ print(state['feed'])
+elif name=='generate_appcast':
+ # Publisher must ask for the policy's phased rollout, or a new build reaches every Mac at once.
+ if '--phased-rollout-interval' not in a or a[a.index('--phased-rollout-interval')+1]!='86400':fail()
+ pathlib.Path(a[a.index('-o')+1]).write_text((s/'candidate.xml').read_text())
+elif name=='swift':fail()
+else:fail()
+'''
+
+
+class ReleaseSafetyTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='tinysift-release-policy-')
+        self.addCleanup(self.temp.cleanup)
+        self.dir = Path(self.temp.name)
+        self.app = self.dir / 'app'
+        self.site = self.dir / 'site'
+        (self.site / 'scripts').mkdir(parents=True)
+        (self.site / 'scripts/sync-releases.mjs').write_text('// fixture\n')
+        (self.app / 'scripts').mkdir(parents=True)
+        for name in ['release-app.sh', 'release-policy.py']:
+            source = ROOT / 'scripts' / name
+            if source.exists():
+                shutil.copy2(source, self.app / 'scripts' / name)
+        self.bin = self.dir / 'bin'
+        self.bin.mkdir()
+        for name in ['git', 'gh', 'node', 'security', 'curl', 'generate_appcast', 'swift', 'codesign', 'xcrun', 'hdiutil', 'spctl', 'sleep']:
+            path = self.bin / name
+            path.write_text(FAKE)
+            path.chmod(0o755)
+        self.state = {'feed': feed(), 'releases_json': releases_json('0.1.3'), 'ci': 'success', 'released': False, 'head': COMMIT}
+        (self.dir / 'candidate.xml').write_text(feed('0.1.4', 4))
+        self.work = self.dir / 'work' / '0.1.4'
+        tool = self.work / 'src/macos/.build/artifacts/sparkle/Sparkle/bin'
+        tool.mkdir(parents=True)
+        shutil.copy2(self.bin / 'generate_appcast', tool / 'generate_appcast')
+        (self.work / 'commit').write_text(COMMIT + '\n')
+        (self.work / 'notes.md').write_text('Release notes')
+        (self.work / 'TinySift-0.1.4.dmg').write_bytes(DMG_BYTES)
+        # An allowlisted PATH excludes every real network/signing command.
+        for name in ['dirname', 'cat', 'grep', 'sed', 'sort', 'tail', 'base64', 'diff', 'rm', 'mkdir', 'cp', 'mktemp', 'rmdir', 'seq', 'wc', 'tr']:
+            os.symlink(shutil.which(name), self.bin / name)
+        os.symlink(shutil.which('python3'), self.bin / 'python3')
+        self.env = {**os.environ, 'PATH': str(self.bin), 'RELEASE_FIXTURE': str(self.dir), 'TINY_SITE_PATH': str(self.site)}
+        self.env.pop('RELEASE_GIT_REMOTE', None)
+
+    def run_shell(self, command='publish', extra='', args=''):
+        (self.dir / 'writes').unlink(missing_ok=True)
+        (self.work / 'TinySift-0.1.4.dmg').write_bytes(DMG_BYTES)
+        (self.dir / 'state.json').write_text(json.dumps(self.state))
+        definitions = (self.app / 'scripts/release-app.sh').read_text().rsplit('\ncase "${1:-}" in', 1)[0]
+        # Signing/archive operations are fake fixtures; policy, caller sequencing and writes stay real.
+        harness = self.app / 'scripts/harness.sh'
+        harness.write_text(definitions + f'''
+ROOT='{self.app}'
+SITE_DIR='{self.site}'
+WORK_ROOT='{self.dir / "work"}'
+export_commit() {{ :; }}
+verify_dmg() {{ DMG_VERSION=0.1.4; DMG_BUILD=4; DMG_COMMIT={COMMIT}; DMG_SHA={SHA}; }}
+preflight() {{ :; }}
+{extra}
+cmd_{command} 0.1.4 {args}
+''')
+        return subprocess.run(['/bin/bash', str(harness)], env=self.env, text=True, capture_output=True)
+
+    def writes(self):
+        path = self.dir / 'writes'
+        return path.read_text().splitlines() if path.exists() else []
+
+    def assert_blocked(self, result):
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.writes(), [], result.stderr)
+        self.assertNotIn('UNEXPECTED EXTERNAL ACTION', result.stderr)
+
+    def test_stale_prepared_version_is_rejected_before_any_write(self):
+        self.state['feed'] = feed('0.1.5', 5)
+        self.assert_blocked(self.run_shell())
+
+    def test_newer_version_with_duplicate_build_is_rejected(self):
+        self.state['feed'] = feed('0.1.3', 4)
+        self.assert_blocked(self.run_shell())
+
+    def test_non_green_ci_blocks_prepare_and_publish(self):
+        for command in ['prepare', 'publish']:
+            with self.subTest(command=command):
+                self.state['ci'] = 'failure'
+                self.state['dirty'] = ' M Cargo.toml\n'
+                self.assert_blocked(self.run_shell(command))
+
+    def test_local_rust_checks_stand_in_for_ci(self):
+        self.state['ci'] = 'failure'
+        record = self.dir / 'work' / 'core-checks' / COMMIT
+        record.parent.mkdir(parents=True)
+        record.write_text('')
+        result = self.run_shell()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), ['release', 'feed', 'cask'])
+        record.unlink()
+        self.state['dirty'] = ' M Cargo.toml\n'
+        self.assert_blocked(self.run_shell())
+
+    def test_valid_newer_release_writes_full_release_with_corresponding_source(self):
+        result = self.run_shell()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), ['release', 'feed', 'cask'])
+        notes = (self.dir / 'published-notes.md').read_text()
+        self.assertIn(f'Corresponding source (GPL-3.0-only): https://github.com/mxrsv/tinysift/tree/app-v0.1.4 (commit `{COMMIT}`)', notes)
+        self.assertIn(f'SHA-256: `{SHA}`', notes)
+
+    def test_exact_current_rerun_does_not_rewrite_release_feed_or_cask(self):
+        self.state.update(feed=feed('0.1.4', 4), releases_json=releases_json('0.1.4'), released=True, cask_version='0.1.4', cask_sha=SHA)
+        result = self.run_shell()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), [])
+
+    def test_unsigned_zeroed_mismatched_sig_or_wrong_length_feed_is_rejected(self):
+        for bad in [
+            feed('0.1.4', 4, signature=None),
+            feed('0.1.4', 4, signature=ZERO_SIG),
+            feed('0.1.4', 4, length=999),
+        ]:
+            (self.dir / 'candidate.xml').write_text(bad)
+            self.assert_blocked(self.run_shell())
+        (self.dir / 'candidate.xml').write_text(feed('0.1.4', 4))
+        for bad_remote in [
+            feed('0.1.4', 4, signature=None),
+            feed('0.1.4', 4, signature=ZERO_SIG),
+            feed('0.1.4', 4, signature=OTHER_SIG),
+            feed('0.1.4', 4, length=999),
+        ]:
+            self.state.update(feed=bad_remote, releases_json=releases_json('0.1.4'), released=True)
+            self.assert_blocked(self.run_shell())
+
+    def test_existing_orphan_tag_prerelease_or_off_main_commit_is_rejected_before_any_write(self):
+        # Orphan remote tag pointing elsewhere must block BEFORE gh release create.
+        self.state.update(released=False, tag_exists=True, tag_commit='e' * 40)
+        self.assert_blocked(self.run_shell())
+        self.state.update(tag_exists=False, released=True, prerelease=True, tag_commit=COMMIT)
+        self.assert_blocked(self.run_shell())
+        self.state.update(prerelease=False, tag_commit='e' * 40)
+        self.assert_blocked(self.run_shell())
+        self.state.update(tag_commit=COMMIT, released=False, not_on_main=True)
+        self.assert_blocked(self.run_shell())
+
+    def test_stale_or_missing_releases_json_triggers_repair_and_missing_sync_script_blocks(self):
+        # Stale releases.json on retry triggers repair push before cask update.
+        self.state.update(feed=feed('0.1.4', 4), releases_json=releases_json('0.1.3'), released=True)
+        result = self.run_shell()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), ['feed', 'cask'])
+        # Missing remote releases.json also triggers repair rather than passing as current.
+        self.state.update(feed=feed('0.1.4', 4), releases_json=None, released=True, cask_version='0.1.3')
+        result = self.run_shell()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), ['feed', 'cask'])
+        # Missing local sync-releases.mjs blocks before pushing site feed.
+        (self.site / 'scripts/sync-releases.mjs').unlink()
+        self.state.update(feed=feed('0.1.4', 4), releases_json=releases_json('0.1.3'), released=True)
+        self.assert_blocked(self.run_shell())
+
+    def test_unknown_publish_flag_is_rejected(self):
+        self.assert_blocked(self.run_shell('publish', args='--dryrun'))
+        self.assert_blocked(self.run_shell('publish', args='--dry-run --extra'))
+
+    def test_feed_push_race_stops_before_retry_or_cask_downgrade(self):
+        self.state['race'] = feed('0.1.5', 5)
+        result = self.run_shell()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.writes(), ['release', 'feed'])
+        self.assertNotIn('UNEXPECTED EXTERNAL ACTION', result.stderr)
+
+    def test_newer_cask_blocks_all_writes(self):
+        self.state['cask_version'] = '0.1.5'
+        self.assert_blocked(self.run_shell())
+
+    def test_prepare_builds_on_this_mac_with_supported_flags(self):
+        mac = 'prepare_on_mac() {{ echo "mac $*" >> \'{}\'; }}'.format(self.dir / 'writes')
+        for args in ['', '--local', '--full', '--skip-checks']:
+            with self.subTest(args=args):
+                result = self.run_shell('prepare', extra=mac, args=args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(len(self.writes()), 1, self.writes())
+                self.assertTrue(self.writes()[0].startswith('mac 0.1.4 4 '), self.writes())
+                if args in ('--full', '--skip-checks'):
+                    self.assertTrue(self.writes()[0].endswith(f' {args}'), self.writes())
+        self.assertNotEqual(self.run_shell('prepare', extra=mac, args='--bogus').returncode, 0)
+
+    def test_app_ci_requires_passed_macos_job_and_tracks_all_native_inputs(self):
+        repo = self.dir / 'repo'
+        repo.mkdir()
+
+        def git(*args):
+            return subprocess.run(
+                ['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@t', *args],
+                check=True, text=True, capture_output=True,
+            ).stdout.strip()
+
+        git('init', '-q')
+
+        def commit(path, text=None):
+            file_path = repo / path
+            file_path.parent.mkdir(parents=True, exist_ok=True)
+            file_path.write_text(text if text is not None else path + str(len(list(repo.rglob('*')))))
+            git('add', '-A')
+            git('commit', '-q', '-m', path)
+            return git('rev-parse', 'HEAD')
+
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        commit('.github/workflows/ci.yml', workflow)
+        checked = commit('macos/Sources/a.swift')
+        docs = commit('docs/notes.md')
+        readme = commit('README.md')
+        swift = commit('macos/Sources/b.swift')
+        rust = commit('crates/tiny-core/src/lib.rs')
+        script = commit('scripts/x.sh')
+        metadata = commit('docs/app-metadata.json', '{"schemaVersion": 1}\n')
+        other_flow = commit('.github/workflows/commit-messages.yml', 'name: Commit\n')
+        flow = commit('.github/workflows/ci.yml', workflow + '\n')
+
+        policy_bin = self.dir / 'policy-bin'
+        policy_bin.mkdir()
+        os.symlink(shutil.which('git'), policy_bin / 'git')
+        (policy_bin / 'gh').write_text(
+            '#!/bin/bash\n'
+            'if [ "$1" = "run" ]; then\n'
+            '  want="run list -R mxrsv/tinysift --workflow ci.yml --branch main --event push --status success -L 30 --json headSha,databaseId"\n'
+            '  [ "$*" = "$want" ] || { echo "UNEXPECTED gh $*" >&2; exit 97; }\n'
+            '  [ -z "$GH_FAIL" ] || exit 1\n'
+            '  printf \'%s\' "$GH_RUNS"\n'
+            'elif [ "$1" = "api" ]; then\n'
+            '  id="${2##*runs/}"; id="${id%%/jobs}"\n'
+            '  if [ "$id" = "99" ]; then\n'
+            '    printf \'{"jobs":[{"name":"rust","status":"completed","conclusion":"success"},{"name":"macos","status":"completed","conclusion":"skipped"}]}\'\n'
+            '  else\n'
+            '    printf \'{"jobs":[{"name":"rust","status":"completed","conclusion":"success"},{"name":"macos","status":"completed","conclusion":"success"}]}\'\n'
+            '  fi\n'
+            'else\n'
+            '  echo "UNEXPECTED gh $*" >&2; exit 97\n'
+            'fi\n'
+        )
+        (policy_bin / 'gh').chmod(0o755)
+
+        def app_ci(runs, target, fail=''):
+            payload = [r if isinstance(r, dict) else {'headSha': r, 'databaseId': 1} for r in runs]
+            env = {**os.environ, 'PATH': str(policy_bin), 'GH_RUNS': json.dumps(payload), 'GH_FAIL': fail}
+            return subprocess.run(
+                [shutil.which('python3'), str(ROOT / 'scripts/release-policy.py'), 'app-ci', str(repo), target],
+                env=env, text=True, capture_output=True,
+            )
+
+        for target in [checked, docs, readme]:
+            with self.subTest(target=target):
+                result = app_ci([checked], target)
+                self.assertEqual((result.returncode, result.stdout.strip()), (0, checked), result.stderr)
+        # A green run where macos was skipped (run id 99) must NOT waive native checks.
+        self.assertNotEqual(app_ci([{'headSha': docs, 'databaseId': 99}], docs).returncode, 0)
+        # Falls through past skipped run 99 to the earlier run that actually ran and passed macos.
+        self.assertEqual(app_ci([{'headSha': docs, 'databaseId': 99}, {'headSha': checked, 'databaseId': 1}], docs).stdout.strip(), checked)
+        for target in [swift, rust, script, metadata, other_flow, flow]:
+            with self.subTest(target=target):
+                self.assertNotEqual(app_ci([checked], target).returncode, 0)
+        self.assertEqual(app_ci(['f' * 40, flow], flow).stdout.strip(), flow)
+        self.assertNotEqual(app_ci([], docs).returncode, 0)
+        self.assertNotEqual(app_ci([checked], docs, fail='1').returncode, 0)
+
+    def test_ship_stops_on_notes_placeholders_and_otherwise_only_previews(self):
+        (self.work / 'notes.md').write_text('<One sentence naming the release>')
+        result = self.run_shell('ship')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Finish the placeholders', result.stdout)
+        self.assertEqual(self.writes(), [])
+        (self.work / 'notes.md').write_text('Release notes')
+        result = self.run_shell('ship')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Nothing is published yet', result.stdout)
+        self.assertEqual(self.writes(), [])
+
+    def test_wrong_commit_or_pending_ci_is_rejected(self):
+        for updates in [{'ci_commit': 'c' * 40}, {'ci': 'in_progress'}]:
+            with self.subTest(updates=updates):
+                self.state.update(updates)
+                self.state['dirty'] = ' M Cargo.toml\n'
+                self.assert_blocked(self.run_shell())
+
+    def test_same_latest_version_with_different_archive_is_rejected(self):
+        self.state.update(feed=feed('0.1.4', 4), releases_json=releases_json('0.1.4'), released=True, sha='d' * 64)
+        self.assert_blocked(self.run_shell())
+
+    def test_cask_is_reloaded_after_feed_publication(self):
+        self.state['cask_race'] = '0.1.5'
+        result = self.run_shell()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.writes(), ['release', 'feed'])
+
+    def test_cask_cas_conflict_fails_without_retry_or_announcement(self):
+        self.state['cask_cas_fail'] = True
+        result = self.run_shell()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.writes(), ['release', 'feed', 'cask-conflict'])
+
+    def test_same_cask_version_with_different_bytes_is_rejected(self):
+        self.state.update(cask_version='0.1.4', cask_sha='d' * 64)
+        self.assert_blocked(self.run_shell())
+
+    def test_malformed_remote_feed_is_rejected(self):
+        self.state['feed'] = '<rss><channel><item></rss>'
+        self.assert_blocked(self.run_shell())
+
+    OVERRIDES = ['TINY_UPDATE_FEED_URL', 'TINY_UPDATE_PUBLIC_KEY', 'TINY_CORE_PATH']
+
+    def test_a_mac_build_never_takes_feed_key_or_core_path_from_the_shell(self):
+        src = self.work / 'src'
+        (src / 'scripts').mkdir(parents=True, exist_ok=True)
+
+        def write_script(path, body):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('#!/bin/bash\n' + body)
+            path.chmod(0o755)
+
+        names = ' '.join(self.OVERRIDES)
+        write_script(src / 'scripts/build-native-app.sh', 'for n in ' + names + '; do echo "$n=${!n-unset}"; done >> "$WRITES"\n')
+        write_script(src / 'macos/.build/TinySift.app/Contents/MacOS/Tiny', '')
+        write_script(src / 'scripts/package-dmg.sh', 'mkdir -p macos/.build/dmg && : > macos/.build/dmg/TinySift-0.1.4.dmg\n')
+        os.symlink(shutil.which('head'), self.bin / 'head')
+        for name in self.OVERRIDES:
+            self.env[name] = 'https://test.invalid/' + name
+        self.env['WRITES'] = str(self.dir / 'writes')
+        stubs = f"""app_ci_covering() {{ echo {COMMIT}; }}
+security() {{ echo '  1) ABC "Developer ID Application: Fixture"'; }}
+xcrun() {{ :; }}
+prepare_on_mac 0.1.4 4 '{src}' '{self.work}' {COMMIT} ''; exit $?"""
+        result = self.run_shell('prepare', extra=stubs)
+        log = (self.work / 'build.log').read_text() if (self.work / 'build.log').exists() else ''
+        self.assertEqual(result.returncode, 0, result.stderr + log)
+        self.assertEqual(self.writes(), [f'{name}=unset' for name in self.OVERRIDES])
+
+    def test_the_dmg_must_carry_the_feed_and_key_of_its_commit(self):
+        src = self.dir / 'export'
+        (src / 'macos/Resources').mkdir(parents=True)
+        feed_url = 'https://tinysift.app/updates/appcast.xml'
+        (src / 'macos/Resources/Updates.plist').write_bytes(plistlib.dumps({'SUFeedURL': feed_url, 'SUPublicEDKey': 'KEY'}))
+        expected = {'SUFeedURL': feed_url, 'SUPublicEDKey': 'KEY'}
+        plist = self.dir / 'Info.plist'
+
+        def matches(bundle):
+            plist.write_bytes(plistlib.dumps(bundle))
+            extra = f'[ "$(bundle_settings \'{plist}\')" = "$(commit_settings \'{src}\')" ]; exit $?'
+            return self.run_shell('prepare', extra=extra).returncode == 0
+
+        self.assertTrue(matches(expected))
+        self.assertFalse(matches({**expected, 'SUFeedURL': 'https://test.invalid/feed'}))
+        self.assertFalse(matches({**expected, 'SUPublicEDKey': 'WRONG'}))
+        self.assertFalse(matches({'SUFeedURL': feed_url}))
+
+    def test_export_commit_uses_detached_worktree_when_missing_or_dirty(self):
+        src = self.dir / 'fresh-worktree'
+        # Use real export_commit from release-app.sh (do not stub it).
+        definitions = (self.app / 'scripts/release-app.sh').read_text().rsplit('\ncase "${1:-}" in', 1)[0]
+        harness = self.app / 'scripts/export-harness.sh'
+        (self.dir / 'state.json').write_text(json.dumps(self.state))
+        harness.write_text(definitions + f'''
+ROOT='{self.app}'
+SITE_DIR='{self.site}'
+sparkle_bin() {{ printf '%s' '{self.bin}'; }}
+export_commit {COMMIT} '{src}'
+''')
+        result = subprocess.run(['/bin/bash', str(harness)], env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), ['worktree-add'])
+
+
+if __name__ == '__main__':
+    unittest.main()

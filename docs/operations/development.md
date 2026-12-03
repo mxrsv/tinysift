@@ -1,24 +1,42 @@
 # Development
 
-> For maintainers. Using the CLI? See [getting started](../user/getting-started.md).
+> For maintainers and contributors. Using TinySift? See the [desktop guide](../user/desktop.md) or
+> [CLI getting started](../user/getting-started.md).
 
-Use Rust 1.91 or newer: the [lockfile](../../Cargo.lock) includes dependencies requiring it.
-The [workspace](../../Cargo.toml) contains engine, CLI and FFI; update their contracts together.
+Use Rust 1.91 or newer (the [lockfile](../../Cargo.lock) includes dependencies requiring it),
+Swift 6.2 or newer (Xcode Command Line Tools), and Node.js 20+ on macOS 14+ (Apple silicon).
+The [Rust workspace](../../Cargo.toml) contains engine, CLI and FFI, and [`macos/`](../../macos/Package.swift)
+holds the native SwiftUI app; update their contracts together.
 
 ## Verification
 
+### Rust engine, CLI and FFI
+
 ```bash
 cargo fmt --all --check
-cargo test --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --all-targets --locked
 ```
 
-[CI](../../.github/workflows/ci.yml) runs these gates on macOS only, the one platform TinySift
-ships on; nothing checks that the workspace builds or passes its tests elsewhere. It runs on pushes
-to `main`, on pull requests and when started by hand, never on tags or other branch pushes, with
-Rust 1.99.0, the toolchain the app builds with; move both together when updating Rust.
+### Native macOS app
+
+```bash
+node scripts/export-site-metadata.mjs --check
+scripts/build-tiny-ffi.sh
+scripts/test-native.sh
+```
+
+Use `scripts/test-native.sh --quick` during iteration to skip the packaged app smoke check and
+off-screen snapshot renders (~2 min instead of ~6 min). Run the full suite before opening a PR.
+
+[CI](../../.github/workflows/ci.yml) runs on macOS only, the one platform TinySift ships on, on
+pushes to `main`, pull requests and manual dispatch (never `pull_request_target`, with zero
+signing secrets). Rust checks run with Rust 1.99.0; the `macos` job runs whenever Rust, Swift,
+scripts or the workflow change, and `ci-gate` aggregates the required status.
+
 The [CLI smoke tests](../../crates/tiny/tests/) use dry runs and owned disposable processes;
-tests must never delete real user data. A real home-directory discovery can take several minutes.
+native tests use [`FakeCleanEngine`](../../macos/Tests/TinyTests/FakeCleanEngine.swift). Tests
+must never delete real user data. A real home-directory discovery can take several minutes.
 
 Deletion as administrator is tested without ever asking for it. The path checks run alone, and
 the constant script runs through the real `/usr/bin/osascript` only with its administrator clause
@@ -27,35 +45,60 @@ removed, on temporary folders the tests create
 built in a test, and `clean_remove`, the only place that builds it, panics under `cfg!(test)`: run
 the FFI path through `remove_clean` with fake sinks.
 
-## Native clients
-
-Run [build-ffi.sh](../../scripts/build-ffi.sh) with an absolute output directory:
+## Building the native app locally
 
 ```bash
-scripts/build-ffi.sh /absolute/client/macos/Generated
+scripts/build-native-app.sh
+open "macos/.build/TinySift Dev.app"
+```
+
+For fast incremental Swift rebuilds (~30 s) when FFI types have not changed:
+
+```bash
+swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS
+cp "$(swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS --show-bin-path)/Tiny" \
+  "macos/.build/TinySift Dev.app/Contents/MacOS/Tiny"
+```
+
+Run `scripts/create-dev-signing-identity.sh` once if you want macOS Full Disk Access and Automation
+grants for `TinySift Dev.app` to persist across rebuilds instead of re-signing ad-hoc.
+
+## FFI bridge
+
+Run [build-tiny-ffi.sh](../../scripts/build-tiny-ffi.sh) (which wraps
+[build-ffi.sh](../../scripts/build-ffi.sh)) whenever `crates/tiny-ffi` changes:
+
+```bash
+scripts/build-tiny-ffi.sh
 ```
 
 The builder uses the native Rust host target and this repository's `target/`, ignoring
 `CARGO_TARGET_DIR`/`CARGO_BUILD_TARGET` overrides. It first builds the static archive without
-`bindgen` or `test-hooks`, then generates bindings from that archive. The output contains
-`libtiny_ffi.a`, `tiny_ffi.swift`, `tiny_ffiFFI.h` and `module.modulemap`.
-The client must consume these outputs together and regenerate them after an FFI change; the app
-owns copying the generated bindings into its Swift target.
+`bindgen` or `test-hooks`, then generates bindings from that archive into `macos/Generated/`
+(`libtiny_ffi.a`, `tiny_ffi.swift`, `tiny_ffiFFI.h`, `module.modulemap`, `core-revision`) and
+copies `tiny_ffi.swift` into `macos/Sources/TinyEngine/tiny_ffi.swift`. Distribution builds
+(`TINY_DISTRIBUTION=1`) require a clean working tree before and after compilation.
 
 New record fields and options come with defaults, but a new enum case breaks an exhaustive Swift
-`switch`. Regenerate the bindings and handle every case when a client moves to a new revision.
+`switch`. Regenerate the bindings and handle every case when extending the interface.
 
 Rust tests cover the [session](../../crates/tiny-ffi/src/session.rs) and
-[cleanup boundary](../../crates/tiny-ffi/src/clean.rs). Native UI/actor tests and packaging are
-owned by the app repository, and remain necessary before shipping an app against a new core pin.
-Read the [native safety contract](../internals/clean.md) and [architecture](../internals/overview.md)
+[cleanup boundary](../../crates/tiny-ffi/src/clean.rs). Read the
+[native safety contract](../internals/clean.md) and [architecture](../internals/overview.md)
 before extending the interface.
+
+## Site metadata
+
+[`scripts/export-site-metadata.mjs`](../../scripts/export-site-metadata.mjs) reads
+[`CleanCatalog.swift`](../../macos/Sources/Tiny/CleanCatalog.swift) and
+[`AgentSessions.swift`](../../macos/Sources/Tiny/AgentSessions.swift) and writes
+[`docs/app-metadata.json`](../app-metadata.json). Run it whenever Clean categories or detected
+agent tools change; CI verifies it with `--check`.
 
 ## Repository names
 
-This Rust workspace is the public GitHub repository `mxrsv/tinysift`, matching the TinySift
-brand. Its [GitHub Releases](https://github.com/mxrsv/tinysift/releases) host the signed app
-DMGs; the [release guide](release.md) holds the rules.
-The private SwiftUI app and website belong to `mxrsv/tinycore`, so neither is part of this repository.
-Local directories remain `tinysift-core` for Rust and `tiny-cli` for the app;
-the [native builder](../../scripts/build-ffi.sh) does not depend on GitHub naming.
+This public monorepo is `mxrsv/tinysift` and holds the Rust engine, `sift` CLI, `tiny-ffi` bridge,
+native macOS app, and GitHub Releases for both the app DMG and CLI archives.
+The marketing website (`tinysift.app`, including the Sparkle `appcast.xml` feed and `releases.json`)
+lives in a separate private site repository (`../tiny-cli/site` locally, configurable
+via `TINY_SITE_PATH` in [`release-app.sh`](../../scripts/release-app.sh)).
