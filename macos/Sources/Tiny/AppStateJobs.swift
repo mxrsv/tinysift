@@ -28,7 +28,8 @@ extension AppState {
             if browsers.cleaning { jobs.append(.writing) }
         }
         if screen == .apps {
-            if uninstall.isListing { jobs.append(.reading) }
+            // A names-first list reads on after its names are in, until every size is.
+            if uninstall.isReplacingListing || uninstall.sizing != nil { jobs.append(.reading) }
             if cask.isLoadingLists { jobs.append(.reading) }
             if uninstall.phase == .executing { jobs.append(.writing) }
             if cask.isExecuting { jobs.append(.writing) }
@@ -109,6 +110,16 @@ extension AppState {
     /// The row's mark: the page that is open counts as seen. With the background check, Applications counts only in a visible window,
     /// so a check that ends while the window is hidden still shows its mark (UP5).
     func sidebarMark(of screen: Screen) -> SidebarMark? {
+        // Storage carries the Applications marks too:
+        // its update count and its uninstall or update running, beside Storage's own; Applications counts as seen on its level only.
+        if screen == .storage {
+            let apps = sidebarOutcome(of: .apps)
+            let appsSeen = (showsApplications && (visible || !appUpdatesOn)) || apps?.id == seenOutcomes[.apps]
+            let own = sidebarOutcome(of: .storage)
+            let ownSeen = self.screen == .storage || own?.id == seenOutcomes[.storage]
+            return SidebarMark.merged(.make(jobs: sidebarJobs(of: .apps), outcome: apps, seen: appsSeen),
+                                      .make(jobs: sidebarJobs(of: .storage), outcome: own, seen: ownSeen))
+        }
         let outcome = sidebarOutcome(of: screen)
         let shown = self.screen == screen && (visible || !appUpdatesOn || screen != .apps)
         let seen = shown || outcome?.id == seenOutcomes[screen]

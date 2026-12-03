@@ -188,6 +188,11 @@ extension Main {
         // End of look v2 region cpu-memory-network
         // Look v2 region applications (task 13): the outdated list's states, `NewLookAppsSnapshot.swift`.
         case newLookStorageSearch = "new-look-storage-search", newLookStorageSearchWorst = "new-look-storage-search-worst"
+        // Storage's Applications level, `AppsTableSnapshot.swift`.
+        case appsTable = "apps-table", appsTableCalc = "apps-table-calc", appsTableIdle = "apps-table-idle",
+             appsTablePick = "apps-table-pick", appsTableUpdate = "apps-table-update", appsTableWaiting = "apps-table-waiting",
+             appsTableMeasuring = "apps-table-measuring", appsTableQuit = "apps-table-quit", appsTableRefuse = "apps-table-refuse",
+             appsTableFail = "apps-table-fail", appsTableUpdating = "apps-table-updating", appsTableNoBrew = "apps-table-nobrew"
         case newLookAppsFilter = "new-look-apps-filter", newLookAppsFilterNone = "new-look-apps-filter-none",
              newLookAppsFilterFollow = "new-look-apps-filter-follow"
         case newLookAppsUpdatesNames = "new-look-apps-updates-names", newLookAppsUpdatesEmpty = "new-look-apps-updates-empty",
@@ -252,7 +257,12 @@ extension Main {
         // End of look v2 region storage
         // Why the disk is full: Storage Explorer's first level, `DiskBreakdownSnapshot.swift`.
         case storageDiskNever = "storage-disk-never", storageDiskMeasuring = "storage-disk-measuring", storageDisk = "storage-disk",
-             storageDiskSystem = "storage-disk-system", storageDiskFailed = "storage-disk-failed", storageDiskWorst = "storage-disk-worst"
+             storageDiskSystem = "storage-disk-system", storageDiskFailed = "storage-disk-failed", storageDiskWorst = "storage-disk-worst",
+             storageDiskSaved = "storage-disk-saved"
+        // Applications joins Storage: back from Applications with its row lit, and each
+        // level below the breakdown, `DiskBreakdownSnapshot.swift`. `-min` renders the window at its least size.
+        case storageDiskBack = "storage-disk-back", storageLevelApplications = "storage-level-applications", storageLevelGroup = "storage-level-group",
+             storageLevelGap = "storage-level-gap", storageLevelFolder = "storage-level-folder"
         // Look v2 region settings (task 15): Settings with every pane listed, `PermissionSnapshot.swift`.
         case settingsPanes = "settings-panes", settingsGeneralApproval = "settings-general-approval"
         // End of look v2 region settings
@@ -409,6 +419,10 @@ extension Main {
             try await renderNewLookPage(scene, to: url)
             return
         }
+        if appsTableScenes.contains(scene) {
+            try await renderAppsTable(scene, long: long, markers: markers, to: url)
+            return
+        }
         if newLookAppsScenes.contains(scene) {
             try await renderNewLookApps(scene, markers: markers, to: url)
             return
@@ -492,7 +506,7 @@ extension Main {
             return
         }
         if diskBreakdownScenes.contains(scene) {
-            try await renderDiskBreakdown(scene, markers: markers, to: url)
+            try await renderDiskBreakdown(scene, minimum: minimum, markers: markers, to: url)
             return
         }
         if newLookStorageScenes.contains(scene) {

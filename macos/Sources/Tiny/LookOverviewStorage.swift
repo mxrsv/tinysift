@@ -20,7 +20,7 @@ struct LookOverviewStorage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.Space.s2) {
-                Image(systemName: "internaldrive").font(.icon(.medium)).foregroundStyle(Theme.Look.ink2).accessibilityHidden(true)
+                LookCategoryMark(disk: "/")
                 Text("Storage").font(.scaled(.groupTitle, .title)).lineLimit(1)
                 LookStateIcon(severity: severity)
                 Spacer(minLength: 0)

@@ -200,7 +200,7 @@ extension Main {
             size = NSSize(width: ProcessesView.defaultWidth - AppState.defaultSidebarWidth, height: 700)
             let state = AppState(storageEngine: DeniedStorageEngine(), markerDirectory: markers, cleanDefaults: cleanDefaults)
             await state.storage.scan(NSHomeDirectory())?.value
-            try await render(LookStoragePage(state: state).environment(\.permissions, permissions), size: size, to: url)
+            try await render(LookStorageMergedPage(state: state).environment(\.permissions, permissions), size: size, to: url)
         case .permissionsReview:
             size = CleanReviewSheet.defaultSize
             let clean = CleanState(engine: DisplayCleanEngine(protection: .rules(ReviewFixture.rules())), actions: actions, defaults: cleanDefaults)

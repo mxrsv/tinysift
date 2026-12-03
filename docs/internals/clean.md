@@ -626,7 +626,7 @@ or callback. Tests inject the inventory (`AppCatalog`), probe and Trash, so none
 
 ## Large Files
 
-[`tiny-ffi/src/large_files.rs`](../../crates/tiny-ffi/src/large_files.rs) is the app's Large Files tab (Storage Explorer),
+[`tiny-ffi/src/large_files.rs`](../../crates/tiny-ffi/src/large_files.rs) is the app's Large Files page,
 built on [`tiny-core/src/clean/large_files/`](../../crates/tiny-core/src/clean/large_files/mod.rs). It follows Clean's
 consent contract and adds no second removal path: Swift names file, preview and move IDs, never a path to act on, and
 every move goes through `Trash` (the app passes `NativeTrash`). Nothing here deletes for good.

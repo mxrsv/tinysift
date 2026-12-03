@@ -18,6 +18,11 @@ STATS_PAGES_SCENES=(stats-pages-verdict stats-pages-verdict-calm stats-pages-log
 NEW_LOOK_SCENES=(new-look-blocks new-look-blocks-waiting new-look-table new-look-toast new-look-overview new-look-overview-hot new-look-memory new-look-cpu new-look-cleanup new-look-overview-real new-look-memory-real new-look-cpu-real new-look-apps new-look-apps-free new-look-apps-names new-look-apps-updates new-look-apps-updating new-look-apps-loading new-look-apps-failed new-look-apps-empty new-look-apps-no-brew)
 # Storage in the new look (NewLookStorageSnapshot.swift): the page at three sizes and each state.
 NEW_LOOK_SCENES+=(new-look-storage new-look-storage-1024 new-look-storage-1440 new-look-storage-idle new-look-storage-scanning new-look-storage-opening new-look-storage-cancelled new-look-storage-failed new-look-storage-unavailable new-look-storage-partial new-look-storage-other new-look-storage-file new-look-storage-full)
+# Storage breakdown and its Applications and folder levels, including the first run, saved figures, Back and a scrolling table.
+NEW_LOOK_SCENES+=(storage-disk storage-disk-never storage-disk-saved storage-disk-measuring storage-disk-back storage-disk-worst
+  storage-level-applications storage-level-applications-min storage-level-group storage-level-gap storage-level-folder
+  apps-table apps-table-calc apps-table-pick apps-table-update apps-table-waiting apps-table-measuring apps-table-refuse
+  apps-table-nobrew apps-table-long)
 # Large Files in the new look (NewLookLargeFilesSnapshot.swift): the list, picked, the details panel, after a move, and each stage.
 NEW_LOOK_SCENES+=(new-look-large-files new-look-large-files-idle new-look-large-files-scanning new-look-large-files-picked new-look-large-files-panel new-look-large-files-moved new-look-large-files-none new-look-large-files-unreadable new-look-large-files-moving new-look-large-files-move-stopped)
 # The first-run look picker (WelcomeLookSnapshot.swift): Default picked, and Liquid Glass picked (`-glass`).

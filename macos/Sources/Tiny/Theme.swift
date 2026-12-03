@@ -76,6 +76,9 @@ enum Theme {
         /// height and its dot.
         static let pageTab: CGFloat = 84, detailLogo: CGFloat = 56, cardButton: CGFloat = 30, cardFilledButton: CGFloat = 32, factLabel: CGFloat = 96
         static let appsSize: CGFloat = 66, storageSize: CGFloat = 92, appsLast: CGFloat = 98, updateVersions: CGFloat = 220, chevron: CGFloat = 13
+        /// The Applications table's Kind, Last Used and Size columns and the hover icons' reserved slot; below `appsTableWide` the table drops Last Used and narrows Kind to `appsTableKindNarrow`.
+        static let appsTableKind: CGFloat = 150, appsTableKindNarrow: CGFloat = 96, appsTableLast: CGFloat = 100, appsTableSize: CGFloat = 104
+        static let appsTableActions: CGFloat = 56, appsTableWide: CGFloat = 640
         static let rowChipsFrom: CGFloat = 480, swatch: CGFloat = 9, legendName: CGFloat = 110, runChip: CGFloat = 18, runDot: CGFloat = 6
         /// Smart Clean board's ConfirmDialog in its list form (R9, mock `.cd`, `.cr`): the card's
         /// width, so five rows fit the 1024 × 640 window, and a row's height.

@@ -13,7 +13,16 @@ extension AppState {
         if NavigationSections.listed.contains(.network), case .rows(let rows, _) = self.ports { ports = rows }
         return SearchSources(
             groups: groups, sessions: readsAgents ? agentSessions : [], ports: ports,
-            pages: listedScreens.map { (screen: $0, title: title(of: $0)) }, sessionsLocked: locked)
+            pages: searchPages, sessionsLocked: locked)
+    }
+
+    /// Search lists Applications after Storage and opens it inside that page.
+    var searchPages: [(screen: Screen, title: String)] {
+        var pages = listedScreens.map { (screen: $0, title: title(of: $0)) }
+        if let at = pages.firstIndex(where: { $0.screen == .storage }) {
+            pages.insert((screen: .apps, title: AppState.Screen.apps.navigationTitle), at: at + 1)
+        }
+        return pages
     }
 
     func closeSearch() { statsSearchOpen = false }

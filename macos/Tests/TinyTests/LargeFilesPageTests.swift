@@ -33,12 +33,12 @@ import TinyEngine
         let page = AppState.Screen.largeFiles
         try check(page.title == "Large Files" && page.icon == "doc.text.magnifyingglass" && page.hasOwnDetail, "the page keeps the tab's name and symbol")
         let clean = state.listedScreens.filter(NavigationSections.sections[1].screens.contains)
-        try check(clean == [.smartClean, .largeFiles, .browsers, .apps, .storage], "the sidebar lists it after Smart Clean")
+        try check(clean == [.smartClean, .largeFiles, .browsers, .storage], "the sidebar lists it after Smart Clean")
         let found = state.searchSources(locked: false).pages.contains { $0.screen == .largeFiles && $0.title == "Large Files" }
         try check(found, "search lists the page under the sidebar's name")
 
-        state.settings.hiddenSidebarPages = [.storage]
-        try check(state.listedScreens.contains(.largeFiles) && !state.listedScreens.contains(.storage), "hiding Storage Explorer leaves Large Files")
+        state.settings.hiddenSidebarPages = NavigationSections.hidden([], setting: .storage, listed: false)
+        try check(state.listedScreens.contains(.largeFiles) && !state.listedScreens.contains(.storage), "hiding Storage leaves Large Files")
         state.settings.hiddenSidebarPages = [.largeFiles]
         try check(state.listedScreens.contains(.storage) && !state.listedScreens.contains(.largeFiles), "its own switch hides it and nothing else")
         try check(AppSettings(defaults: defaults).hiddenSidebarPages == [.largeFiles], "the choice is read back from the saved name")

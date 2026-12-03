@@ -32,19 +32,19 @@ import TinyEngine
         try check(sections.map(\.title) == ["MONITOR", "CLEAN"] && NavigationSections.monitorTitle == "MONITOR"
                   && NavigationSections.cleanTitle == "CLEAN", "two section headers, Monitor then Clean")
         try check(sections[0].screens == [.overview, .cpu, .memory, .agents], "HN1: Monitor lists Overview, CPU, RAM, Agents; no Network, no Battery")
-        try check(sections[1].screens == [.smartClean, .largeFiles, .browsers, .apps, .storage],
-                  "SL1, LF1, browser-page R1: Clean lists Smart Clean, Large Files, Browsers, Applications, Storage Explorer")
+        try check(sections[1].screens == [.smartClean, .largeFiles, .browsers, .storage],
+                  "SL1, LF1, browser-page R1: Clean lists Smart Clean, Large Files, Browsers and Storage")
         try check(!sections.flatMap(\.screens).contains(where: { cardScreens.contains($0) }), "SL1: the card screens are compiled but never listed")
         try check(NavigationSections.listed == sections.flatMap(\.screens), "the list is the sections in order")
         try check(!NavigationSections.listed.contains(.clean), "the Clean screen is never listed")
         try check(cardScreens.map(\.rawValue) == ["Caches & Logs", "Developer", "Files & Trash"], "the card screens' labels")
-        try check(AppState.Screen.apps.navigationTitle == "Applications" && AppState.Screen.storage.navigationTitle == "Storage Explorer",
-                  "NV3: Applications and Storage Explorer")
+        try check(AppState.Screen.apps.navigationTitle == "Applications" && AppState.Screen.storage.navigationTitle == "Storage",
+                  "the Applications level and Storage use their visible names")
         try check(AppState.Screen.allCases.filter { ![.apps, .storage].contains($0) }.allSatisfy { $0.navigationTitle == $0.rawValue },
                   "every other screen keeps its name")
         let (state, _, cleanup) = make("titles")
         defer { cleanup() }
-        try check(state.title(of: .apps) == "Applications" && state.title(of: .storage) == "Storage Explorer", "the sidebar renames them")
+        try check(state.title(of: .apps) == "Applications" && state.title(of: .storage) == "Storage", "the sidebar renames them")
     }
 
     private static func cardScreensAreWiredLikeTheOthers() throws {

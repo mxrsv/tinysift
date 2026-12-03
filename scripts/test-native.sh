@@ -119,6 +119,7 @@ echo "PASS: every font size is a type token; only the listed frame-fitted sizes 
 python3 "$ROOT/scripts/check-spacing.py"
 # Colours, radii and opacities come from tokens (WL-U05); the count of typed values only goes down.
 python3 "$ROOT/scripts/check-token-values.py"
+python3 "$ROOT/scripts/check-scroll-views.py"
 # A surface names its role: a page, card, control or floating fill painted
 # with a surface token instead of `lookSurface` (LookSurface.swift) is one the Liquid Glass look cannot switch. The count only goes down.
 # It counts a surface token right after the call, and a `Theme.Look`, `Soft`, `Selection` or `Track` surface token anywhere on a
@@ -459,7 +460,10 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/StorageRows.swift"
   "$ROOT/macos/Sources/Tiny/LookStorageModel.swift"
   "$ROOT/macos/Sources/Tiny/DiskBreakdownState.swift"
+  "$ROOT/macos/Sources/Tiny/DiskBreakdownStore.swift"
   "$ROOT/macos/Sources/Tiny/LookDiskBreakdown.swift"
+  "$ROOT/macos/Sources/Tiny/StorageLevels.swift"
+  "$ROOT/macos/Sources/Tiny/AppStateStorageLevels.swift"
   "$ROOT/macos/Sources/Tiny/ListKitModel.swift"
   "$ROOT/macos/Sources/Tiny/StatsTableModel.swift"
   "$ROOT/macos/Sources/Tiny/ResourceTable.swift"
@@ -467,6 +471,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/MachineChartModel.swift"
   "$ROOT/macos/Sources/Tiny/UninstallCopy.swift"
   "$ROOT/macos/Sources/Tiny/UninstallState.swift"
+  "$ROOT/macos/Sources/Tiny/AppsTableModel.swift"
   "$ROOT/macos/Sources/Tiny/AppBundleScan.swift"
   "$ROOT/macos/Sources/Tiny/HeroFigures.swift"
   # Look v2 blocks B: the stepped bar's parts, the ring hub's states, and the arc that
@@ -594,6 +599,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/StorageRowsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookStorageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DiskBreakdownTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/StorageMergeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesDetailsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesElsewhereTests.swift" \
@@ -678,6 +684,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/FirstRunLookTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProblemReportTests.swift" \
   "$ROOT/macos/Tests/TinyTests/UninstallTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/AppsTableTests.swift" \
   -o "$BIN/native-checks"
 "$BIN/native-checks"
 # Exercise real Sparkle startup with a bundle, without checking a feed or touching the dev app.

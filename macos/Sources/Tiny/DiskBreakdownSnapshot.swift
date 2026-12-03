@@ -3,32 +3,43 @@ import AppKit
 import SwiftUI
 import TinyEngine
 
-/// Why the disk is full: Storage
-/// Explorer's first level in the real window, over a fixed breakdown shaped like the owner's Mac on 2026-11-24 (494.4 GB, 424.9 GB used,
+/// The Storage breakdown in the window, over a fixed breakdown shaped like the owner's Mac on 2026-11-24 (494.4 GB, 424.9 GB used,
 /// 101.2 GB not measured without Full Disk Access). Nothing reads the disk. Each scene is a render, not the running app.
 ///
-/// `storage-disk-never`: no result, `Measure Disk` in the toolbar. `storage-disk-measuring`: a walk held at 1.3M of 9.5M files.
+/// `storage-disk-never`: no result and none saved, the first-run intro (A17). `storage-disk-saved`: a relaunch over a measurement saved two
+/// days ago (A16), read back through `DiskBreakdownStore`. `storage-disk-measuring`: a walk held at 1.3M of 9.5M files.
 /// `storage-disk`: done without Full Disk Access, `Not measured` picked. `storage-disk-system`: measured with access, System Data picked,
 /// containers folded into their apps. `storage-disk-failed`: a failure with no result. `storage-disk-worst`: a 4,000 GB disk with long names.
 extension Main {
-    static let diskBreakdownScenes: Set<SnapshotScene> = [.storageDiskNever, .storageDiskMeasuring, .storageDisk, .storageDiskSystem,
-                                                          .storageDiskFailed, .storageDiskWorst]
+    static let diskBreakdownScenes: Set<SnapshotScene> = [.storageDiskNever, .storageDiskSaved, .storageDiskMeasuring, .storageDisk, .storageDiskSystem,
+                                                          .storageDiskFailed, .storageDiskWorst, .storageDiskBack, .storageLevelApplications,
+                                                          .storageLevelGroup, .storageLevelGap, .storageLevelFolder]
 
-    @MainActor static func renderDiskBreakdown(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
+    @MainActor static func renderDiskBreakdown(_ scene: SnapshotScene, minimum: Bool = false, markers: URL, to url: URL) async throws {
         let worst = scene == .storageDiskWorst
         let report = worst ? DisplayDiskEngine.worst : DisplayDiskEngine.report(access: scene == .storageDiskSystem)
+        // In the restored scene the live sample differs from the saved report.
+        let liveFree = scene == .storageDiskSaved ? report.availableBytes / 2 : report.availableBytes
         var engine = DisplayDiskEngine(capacity: FfiDiskCapacity(name: "Macintosh HD - Data", mountPoint: "/System/Volumes/Data",
-                                                                 totalBytes: report.containerBytes, availableBytes: report.availableBytes))
+                                                                 totalBytes: report.containerBytes, availableBytes: liveFree))
         engine.report = report
         engine.holds = scene == .storageDiskMeasuring
         engine.error = scene == .storageDiskFailed ? .Io(detail: "failed to read /System/Volumes/Data: Input/output error (os error 5)") : nil
-        let state = AppState(storageEngine: engine, markerDirectory: markers, cleanDefaults: cleanDefaults)
+        let state = AppState(storageEngine: engine, uninstallEngine: DisplayUninstallEngine(listing: .apps), markerDirectory: markers,
+                             cleanDefaults: cleanDefaults)
         state.screen = .storage
         state.sidebarWidth = AppState.clampSidebar(ProcessInfo.processInfo.environment["TINY_SNAPSHOT_SIDEBAR_WIDTH"].flatMap(Double.init) ?? 200)
         await state.storage.refreshCapacity().value
         var held: Task<Void, Never>?
         switch scene {
         case .storageDiskNever: break
+        case .storageDiskSaved:
+            // The app's launch path: a file written by an earlier run, loaded before the page draws. It lives in a folder of its own.
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("storage-disk-saved-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let store = DiskBreakdownStore(file: folder.appendingPathComponent(DiskBreakdownStore.fileName))
+            store.save(DiskBreakdownState.Result(report: report, at: Date().addingTimeInterval(-2 * 86_400 - 3_600)))
+            state.breakdown.keep(in: store)
         case .storageDiskMeasuring:
             held = state.breakdown.measure()
             try await Task.sleep(for: .milliseconds(300))
@@ -36,10 +47,38 @@ extension Main {
             await state.breakdown.measure()?.value
         }
         if scene == .storageDiskSystem { state.breakdown.showsDisk = true }
-        try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url)
+        try await openLevel(scene, in: state)
+        let size = minimum ? NSSize(width: WindowLayout.minimumWidth, height: WindowLayout.minimumHeight) : NSSize(width: 1180, height: 760)
+        try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: size, to: url)
         state.breakdown.cancel()
         await held?.value
         print("Rendered \(scene.rawValue) on the fixture breakdown to \(url.path)")
+    }
+}
+
+extension Main {
+    /// The level a `storage-level-*` scene shows, opened through the same actions as a click.
+    @MainActor static func openLevel(_ scene: SnapshotScene, in state: AppState) async throws {
+        switch scene {
+        case .storageDiskBack:
+            // Back from Applications: the row is lit for about a second; the render is taken inside it.
+            state.openStorageLevel(.applications)
+            state.storageBack()
+        case .storageLevelApplications:
+            state.screen = .apps
+            await state.uninstall.list()?.value
+        case .storageLevelGroup:
+            state.openStorageLevel(.group(.developer))
+        case .storageLevelGap:
+            state.openStorageLevel(.notMeasured)
+        case .storageLevelFolder:
+            state.openStorageLevel(.group(.documents))
+            state.openStorageFolder(NSHomeDirectory() + "/Downloads")
+            while state.storage.isScanning { try await Task.sleep(for: .milliseconds(50)) }
+            state.storageFolderSettled()
+        default:
+            break
+        }
     }
 }
 

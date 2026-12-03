@@ -129,12 +129,13 @@ import TinyEngine
         let worktrees = FakeWorktreeEngine(list: AgentWorktreesTests.list, sizes: [])
         let state = AppState(processEngine: ScriptedProcessEngine(), cleanEngine: clean, worktreeEngine: worktrees)
         defer { state.stop() }
-        let expected: [(PopoverCleanItem, AppState.Screen)] = [(.smartClean, state.cleanRow), (.largeFiles, .largeFiles), (.applications, .apps),
+        let expected: [(PopoverCleanItem, AppState.Screen)] = [(.smartClean, state.cleanRow), (.largeFiles, .largeFiles), (.applications, .storage),
                                                                (.worktrees, .agents)]
         for (item, screen) in expected {
             state.screen = .overview
             state.openFromCleanRail(item)
             try check(state.screen == screen, "\(item.title) opens \(screen.rawValue)")
+            if item == .applications { try check(state.showsApplications, "the Applications shortcut opens the table inside Storage") }
         }
         try check(state.agentsOpening == .limits, "Worktrees opens Agents as Open Agents does")
         let calls = await clean.callLog, executed = await clean.executed

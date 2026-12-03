@@ -13,7 +13,7 @@ locally) and syncs app metadata from [`docs/app-metadata.json`](docs/app-metadat
 
 - Repos: this public monorepo holds the Rust engine, the `sift` CLI, the FFI, the native macOS SwiftUI app, app/CLI release scripts, and public Releases; the marketing website (`site/`) lives in a separate private site repository.
 - Code: [`tiny-core`](crates/tiny-core/src/) runs every operation; [`tiny`](crates/tiny/src/) (`sift`) parses, prints and draws the [TUI](crates/tiny/src/tui/); [`tiny-ffi`](crates/tiny-ffi/src/) owns records, consent and the session gate; [`macos/`](macos/Package.swift) holds the native SwiftUI app; [`scripts/`](scripts/) builds bindings, dev/distribution apps, and CLI archives.
-- New command or FFI method → [adding a command](docs/internals/overview.md#adding-a-command), then [native clients](docs/operations/development.md#native-clients) for bindings.
+- New command or FFI method → [adding a command](docs/internals/overview.md#adding-a-command), then [native macOS app](docs/operations/development.md#native-macos-app) for bindings.
 - Clean or uninstall (paths, categories, Trash/delete routes, consent) → [clean contract](docs/internals/clean.md) and [deletion traps](docs/internals/traps.md#deletion) first.
 - `scan`, Storage, disk or process readings → [traps](docs/internals/traps.md#storage-scan) and [platform](docs/internals/overview.md#platform) (thread pools, macOS tools).
 - CLI flags, output, TUI or `--json` keys → the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), same commit.

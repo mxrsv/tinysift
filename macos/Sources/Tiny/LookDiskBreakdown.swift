@@ -92,7 +92,7 @@ struct LookDiskRow: Identifiable, Equatable {
 enum LookDiskRows {
     static let gapID = "gap"
 
-    /// The groups with any bytes by size, then `Not measured`. While measuring (no report) every group waits in WF3's order.
+    /// The nonempty groups and the Applications entry, followed by `Not measured`. While measuring (no report) every group waits in WF3's order.
     /// `measuredWithAccess`: privacy refusals in a result measured with Full Disk Access are not the warning state (WF12).
     static func rows(_ report: FfiDiskBreakdown?, measuring: Bool, measuredWithAccess: Bool = false) -> [LookDiskRow] {
         guard let report, !measuring else {
@@ -100,7 +100,7 @@ enum LookDiskRows {
                 + [LookDiskRow(kind: .gap, bytes: nil, share: 0, rank: nil, warning: false)]
         }
         let used = Double(max(report.usedBytes, 1))
-        let groups = report.groups.filter { $0.bytes > 0 }
+        let groups = report.groups.filter { $0.bytes > 0 || $0.group == .applications }
             .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : LookDiskGroups.name($0.group) < LookDiskGroups.name($1.group) }
         let rows = groups.enumerated().map { index, group in
             LookDiskRow(kind: .group(group.group), bytes: group.bytes, share: Double(group.bytes) / used, rank: index, warning: false)
@@ -306,10 +306,16 @@ struct LookDiskGap: Equatable {
 enum LookDiskBar {
     static let gapName = "Not measured"
 
+    /// A finished report carries the capacity from its own measurement. Live capacity is for the intro or an active walk.
+    static func capacity(_ report: FfiDiskBreakdown?, fallback: StorageState.Capacity) -> StorageState.Capacity {
+        guard let report else { return fallback }
+        return .available(FfiDiskCapacity(name: "", mountPoint: "/", totalBytes: report.containerBytes, availableBytes: report.availableBytes))
+    }
+
     static func bar(_ report: FfiDiskBreakdown?, measuring: Bool, capacity: LookCapacity) -> LookFolderBar {
         guard let report, !measuring else { return LookFolderBar(capacity) }
         var parts = LookDiskRows.rows(report, measuring: false).compactMap { row -> LookFolderBar.Part? in
-            guard case .group = row.kind, let bytes = row.bytes else { return nil }
+            guard case .group = row.kind, let bytes = row.bytes, bytes > 0 else { return nil }
             return LookFolderBar.Part(name: row.name, size: ResourceFormat.fileBytes(bytes), weight: Double(bytes),
                                       color: LookFolderHues.color(rank: row.rank) ?? Theme.Look.idle, hatched: false, isFolder: true, members: [row.id])
         }

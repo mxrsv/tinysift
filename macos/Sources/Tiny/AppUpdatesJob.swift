@@ -57,12 +57,7 @@ final class AppUpdatesJob {
 
     /// The Installed list, read once; while a write holds the gate it stays Waiting and is asked again until it loads or fails.
     func listInstalled() -> Task<Void, Never> {
-        Task { [weak self] in
-            while let self {
-                await self.uninstall.list()?.value
-                guard self.uninstall.isWaitingToList, (try? await Task.sleep(for: self.installedRetry)) != nil else { return }
-            }
-        }
+        uninstall.loadAutomatically(retryAfter: installedRetry)
     }
 
     /// One check. A launch always reads the outdated list (no network: `brew outdated` is local); a tick reads it only after a

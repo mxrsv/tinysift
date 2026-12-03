@@ -313,7 +313,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   number it acts on: Clean… (Move to Trash… when everything selected goes to the Trash) on the old Clean screen, naming
   the selected amount (**Clean 8 KB…**) and staying there after a run. A screen's rescan is not a forward button: it is one text
   button at the header's right (**Scan again**, **Refresh** on Applications; the Smart Clean `ghost` style, ⌘R), the same on Smart
-  Clean, Storage Explorer, Large Files and Applications. CPU and Memory have a **Refresh** icon button (`arrow.clockwise`, ⌘R) that reads
+  Clean, Storage and Large Files. CPU and Memory have a **Refresh** icon button (`arrow.clockwise`, ⌘R) that reads
   the process list again at once; the list's age is its tooltip, never a line on the page
   ([`LookRefreshButton`](macos/Sources/Tiny/LookRefreshButton.swift)). Empty states keep the forward button centred, and sheets keep it bottom-right.
 
@@ -480,7 +480,9 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   Quit asks through `ConfirmDialog` anyway. The words of a Quit that quits another app come from one rule
   ([`AppQuitLabel`](macos/Sources/Tiny/AppQuitControl.swift)): `Quit` where a sentence beside it names the app, `Quit <app>` everywhere
   else (the detail panel's action bar and `⋯`, the popover, a row's menu, an app's card); the click is one shared control
-  ([`AppQuitControl`](macos/Sources/Tiny/AppQuitControl.swift)) with one confirmation and one refusal path.
+  ([`AppQuitControl`](macos/Sources/Tiny/AppQuitControl.swift)) with one confirmation and one refusal path. One exception asks
+  nothing: Storage's Applications table's red `Uninstall…` on a running app (`AppQuitControl.quitWithoutAsking`), where the press quits it and the
+  next press opens the uninstall review, including after a failed quit.
   The panel's lead figure on CPU reads `% of one core`, with the same app's share of the whole Mac beside it (`12,5% of this Mac`), so
   the panel and the processes table read together ([`CPUScale`](macos/Sources/Tiny/CPUScale.swift)). `Drop to quit`, drawn while a tile or line is dragged, is one line of `Look.ink` on
   `Look.quiet`: a drop that asks has red dashes and a red `power`, `Can't quit <target>` grey dashes and `nosign`; the reason stays in the panel.
@@ -491,9 +493,13 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   narrows the rows by name as the user types. The table's name carries the count and its noun (`182 processes (by CPU)`), never a
   bare figure beside it; while the field stands in the name's place its placeholder carries them (`Filter 182 processes`).
   Escape clears the field only while it holds text, so an empty field lets a detail panel's Escape through; its hover and focus tint is
-  never hit-testable. Applications' Installed table has the same field at the end of its name row and the same scroll; with nothing
-  picked its detail card follows the first row the filter leaves (a match for nothing leaves no card), a pick survives a query that
-  hides its row, and the card of TinySift's own bundle offers no Quit.
+  never hit-testable. Storage's Applications table has a toolbar filter. Its selection clears when the filter hides that row.
+- **Every list of rows scrolls through one shared scroll (2026-12-03).** A list that scrolls uses `LookTable(scrolls: true)`, or
+  `.lookTableScroll(on:target:)` on rows it draws itself ([`LookTable.swift`](macos/Sources/Tiny/LookTable.swift)), never a `ScrollView`
+  of its own, and its scene has 60 rows or more. Why: tables that wrote their own scroll lost the shared one's fixes (Up and Down scrolling
+  the row into view, lazy rows), and their 16-row scenes never scrolled, so nothing showed it. A page that scrolls as a whole may keep its
+  own, listed in [`scroll-view-sites.txt`](scripts/scroll-view-sites.txt) with the maintainer's yes.
+  [`check-scroll-views.py`](scripts/check-scroll-views.py) checks the first part; the 60-row scene is doc only.
 - **Smart Clean's sidebar figure and page lines (2026-11-23).** The sidebar's Smart Clean row shows the scan's figure rounded until it
   fits beside the name, never cut by an ellipsis: whole MB, whole GB, one decimal in TB, in decimal units, with the bound kept (`3 GB+`, `up to 20 GB`)
   and the rounding never breaking it (a floor rounds down, `3,9 GB+` reads `3 GB+`; a ceiling rounds up, `up to 19,4 GB` reads
@@ -509,13 +515,11 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   (Large Files and Storage say it the same way); the table is not pushed. In the Review panel the box says first, as a warning
   fact, when Clean deletes the card's items for good; a row shows `Always keep…` (a `lock` icon button beside its folder button on hover and
   keyboard focus, and in its context menu), which opens the `Always keep this path?` dialog.
-- **Applications' card, Large Files and Storage Explorer (2026-11-23).** The Installed card has no `Review Leftovers…` (it opened the same
-  review as `Uninstall…`); a running app offers `Quit <app>` where `Open` stands for one that is not. Large Files' chip row starts with `All`
-  (pressed only while no kind filters; a kind chip presses instead; `All` clears it) and ends with the size control, not an item of the `⋯`
-  menu ([`LookKindChips`](macos/Sources/Tiny/LookKindChips.swift)). While files move to the Trash the floating notice says so with a running
-  mark and `Stop` until the move's own notice replaces it; `Stop` ends the move before the next file, what already moved stays in the Trash
-  and Undo covers exactly those files ([`LookFloatingNotice`](macos/Sources/Tiny/LookFloatingNotice.swift)). Opening `Search Folders` on
-  Storage Explorer keeps the breadcrumb; the field stands at the trailing end of the same line.
+- **Storage and Applications.** Storage gives the breakdown and each level its own full-width list. The toolbar keeps Back
+  and the path in the same place. The Applications toolbar keeps Uninstall and Update All visible, and each row reserves
+  space for app actions on hover. [Storage](macos/Sources/Tiny/LookStorageMerged.swift)
+- **Large Files.** The chip row starts with `All` and ends with the size control. While files move to Trash the floating
+  notice shows progress and Stop. [Floating notice](macos/Sources/Tiny/LookFloatingNotice.swift)
 - **Settings, the sidebar's foot and the popover (2026-11-23).** The sidebar's foot has a Settings button (`gearshape`, ⌘,) after the
   logo's rail items ([`SidebarRail`](macos/Sources/Tiny/SidebarRail.swift)); the redrawn popover's footer has an icon-only one at its
   trailing end and no Quit (FU65). Settings › Alerts' level is a `−` field `+` control at the full control height
@@ -600,6 +604,22 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   bright tile has none. A process with no icon wears a filled symbol by kind, never a tile: a gear for a macOS service, a command
   line for a tool and anything else. Why: logos at 14 pt, glyphs 15 by 12 pt and tiles at 14.4 pt sat in one column, and the
   owner read them as large and small icons. `Theme.LookSize.logo` (18 pt) stays for logos outside these rows.
+- **macOS category icons are System Settings tiles (2026-12-03).** An icon that stands for a macOS place or category at the
+  head of a row or card is drawn as System Settings › Storage draws it: a white `.fill` SF Symbol on a grey rounded tile, at
+  the row-mark size above ([`LookCategoryTile`](macos/Sources/Tiny/StorageLevelNav.swift)). The sites: Storage's groups,
+  Overview's Cleanup rows (Smart Clean's categories, [`SmartCleanGroupSymbol.tiles`](macos/Sources/Tiny/SmartCleanGroupSymbol.swift)),
+  Smart Clean's category list, where the tile replaces the segment's dot and the row's bar keeps the segment's tone, and Done's
+  `Not cleaned` card, which had no mark before ([`LookSmartCleanRow`](macos/Sources/Tiny/LookSmartCleanResults.swift)), and
+  every mark of the startup disk or a volume (Overview's Storage card, the popover's Disk card, Storage's header, summary and
+  volume rows; a volume with no mount path of its own takes the `internaldrive.fill` tile, never the startup disk's icon).
+  A macOS item with its own icon shows that icon, read on the user's Mac (`NSWorkspace.icon(forFile:)`,
+  [`LookCategoryMark`](macos/Sources/Tiny/LookCategoryMark.swift)): iCloud Drive, Mail Attachments (Mail's icon), the disk
+  (the icon of `/`); never an Apple image file shipped in the app, and a tile when the icon cannot be read. The CLEAN rows
+  of the sidebar wear the same tile in their page's identity tone, as System Settings' own sidebar tiles each item (owner,
+  2026-12-03). Not tiles: buttons, toolbar and navigation icons, Large Files' kind chips (controls), a process with no icon
+  (its plain filled gear stays, so a macOS service never reads as System Settings' own icon), third-party apps (their
+  logo), and state icons (their colour, no tile). Why: the owner wants TinySift's macOS categories to read like the system's
+  own, and the tile is the one permanent box the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
 
 ### Clean screens
 
@@ -687,7 +707,7 @@ The Charcoal surfaces apply to every screen.
   removed and leaves the unremoved arcs at the dimmed strength. Hover on the Clean face previews 8% of the level; press scales
   to 0.96; Reduce Motion has no wave, a stepped level and a brightness hover. At rest nothing on it animates.
 - **The sidebar has sections, not tools.** Two small, non-clickable headers, MONITOR (Overview, CPU, RAM, Network, Battery on a Mac that has one, Agents)
-  and CLEAN (Smart Clean, Applications, Storage Explorer). Every row has one style
+  and CLEAN (Smart Clean, Large Files, Browsers, Storage). Every row has one style
   and no badge; no capsule or card, and a row's reading is one short value (Smart Clean's is rounded to fit, above)
   ([`NavigationSections`](macos/Sources/Tiny/NavigationSections.swift)).
 
@@ -713,9 +733,9 @@ keeps its own blue.
 - Colour appears in a few meaningful moments per surface: data in system Blue and a reading that
   is not fine in orange or red. Everything else is neutral.
 - A CLEAN page has one identity tone (`Theme.Look.navSmartClean`, `navLargeFiles`, `navBrowsers`, `navApplications`,
-  `navStorage`): one lightness and chroma, clear of the data ramps, the state colours and the action blue. It sits on the page's
-  sidebar icon and, before and during a scan, on its hub's hero (Clean screens), and adds no hue of its own. It says which page
-  this is, never a state: a finished state's ring and mark take the neutral and state colours alone.
+  `navStorage`): one lightness and chroma, clear of the data ramps, the state colours and the action blue. It fills the page's
+  sidebar tile (a white `.fill` glyph on the tone, since 2026-12-03) and sits, before and during a scan, on its hub's hero
+  (Clean screens), and adds no hue of its own. It says which page this is, never a state: a finished state's ring and mark take the neutral and state colours alone.
 - The landing hero (dark since 2026-10-19) leads with Monitor and Clean since
   2026-11-08: a two-line headline, a one-line lede and Download, then the app's window drawn in code
   as glass over a blurred glow of the page's tones. The window plays five jobs on sample

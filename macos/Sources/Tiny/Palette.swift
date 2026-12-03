@@ -534,6 +534,13 @@ extension Theme {
         static let pickRowLeading = pickFill
         static let pickRowTrailing = pickFill
         // End look v2 controls.
+        /// Highlights the row just left when returning to a parent level.
+        static let litRow = Color(hex: actionHex).opacity(0.28)
+        static let litRowEdge = Color(hex: actionHex).opacity(0.75)
+        /// A macOS category's tile (A10, DESIGN.md "macOS category icons are System Settings tiles"): System Settings › Storage's grey,
+        /// top to bottom, from the surface steps already here (`restBar` over `well`); the glyph is `onFill`.
+        static let categoryTileTop = restBar
+        static let categoryTileBottom = well
 
         // State: a state icon, a figure in a state, the pressure word
         static let ok = Color(hex: 0x4CC38A)
@@ -604,6 +611,9 @@ extension Theme.Look {
     static let navBrowsers = Color(hex: 0x6FB8F5)
     static let navApplications = Color(hex: 0xD697D9)
     static let navStorage = Ramp.storage(.main)
+    /// The shade over the lower part of a CLEAN row's tile in its tone, so the white
+    /// glyph keeps its edge on the lighter tones, as System Settings' sidebar tiles darken toward the bottom.
+    static let navTileShade = Color.black.opacity(0.22)
 
     /// A page's hub in its identity tone before and during a scan: the sidebar icon's tone on the mark and on what turns,
     /// and its two strengths on the page, mixed in OKLab with no new hue.

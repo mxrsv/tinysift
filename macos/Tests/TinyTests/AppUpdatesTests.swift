@@ -170,7 +170,7 @@ import TinyEngine
         try await waitFor("Installed to wait") { rig.state.uninstall.isWaitingToList }
         await rig.uninstall.failList(with: nil)
         try await waitFor("Installed to load") { rig.state.uninstall.apps.count == 2 }
-        try check(rig.state.screen != .apps, "Applications never opened")
+        try check(!rig.state.showsApplications, "Applications never opened")
         let before = await rig.uninstall.calls.filter { $0 == "list" }.count
         await rig.state.cask.openUpdate(["ghostty"])?.value
         await rig.state.cask.update()?.value

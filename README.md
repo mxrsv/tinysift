@@ -48,8 +48,8 @@ DMG from [tinysift.app](https://tinysift.app) or the
 | **Menu bar** | The same readings in a popover; right-click for Smart Clean, Settings and updates. |
 | **Smart Clean** | Developer caches, logs and leftovers: Xcode DerivedData, simulators, `node_modules`, npm, pnpm, cargo and [more](docs/user/clean.md#categories). |
 | **Browsers** | Per-profile browser cache cleanup and open tab inspection. |
-| **Large Files and Storage Explorer** | What fills the disk, folder by folder (it only reads, [scan](docs/user/scan.md)), and the large files worth removing; only the ones you pick move to the Trash ([contract](docs/internals/clean.md#large-files)). |
-| **Applications** | Installed apps by size, Homebrew updates, and Uninstall moving an app and its leftovers to the Trash ([uninstall contract](docs/internals/clean.md#the-desktops-checked-uninstall)). |
+| **Large Files** | Review the large files taking space. Only the ones you pick move to the Trash ([contract](docs/internals/clean.md#large-files)). |
+| **Storage** | Measure the startup disk, explore its folders and open the Applications table for Homebrew updates or reviewed uninstalls ([desktop guide](docs/user/desktop.md#storage)). |
 
 ## Safe by design
 

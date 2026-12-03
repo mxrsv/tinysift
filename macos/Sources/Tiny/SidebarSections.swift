@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// One sidebar row: the screen's symbol and name, a short reading when it has one, a dot when its reading is not normal. A
@@ -63,8 +64,9 @@ struct SidebarRowFace: View {
     var tone: Color?
     @Environment(\.lookMaterial) private var material
 
-    /// Mock `.nnav`, mock diff S8: a 15 pt icon column, the name in the `base` step Regular (Medium picked), the figure in
-    /// quiet `second`; the name keeps its room and the figure gives way; a picked row takes the neutral fill and the 2 pt bar.
+    /// Mock `.nnav`, mock diff S8: an icon column at the row-mark size (15 pt until 2026-12-03), the name in the `base` step
+    /// Regular (Medium picked), the figure in quiet `second`; the name keeps its room and the figure gives way; a picked row takes
+    /// the neutral fill and the 2 pt bar.
     private var resultFigure: Bool { if case .result = mark { true } else { false } }
 
     var body: some View {
@@ -73,8 +75,16 @@ struct SidebarRowFace: View {
         let quiet = material == .glass ? Theme.Look.ink2 : Theme.Look.ink3
         let state = LookPageStatus.severity(severity, "").mark
         return HStack(spacing: 9) {
-            GlyphImage(glyph, icon: .medium, weight: selected ? .medium : .regular).frame(width: 15)
-                .foregroundStyle(tone ?? (selected ? Theme.Look.ink : Theme.Look.ink2))
+            // A CLEAN row's icon is a tile in its page's tone, as System Settings' sidebar draws its items; the other rows keep their plain glyph in the same column, so every name lines up.
+            Group {
+                if let tone {
+                    LookCategoryTile(glyph: Self.filled(glyph), tone: tone)
+                } else {
+                    GlyphImage(glyph, icon: .medium, weight: selected ? .medium : .regular)
+                        .foregroundStyle(selected ? Theme.Look.ink : Theme.Look.ink2)
+                }
+            }
+            .frame(width: Theme.LookSize.rowMark)
             // The mock's grid gap (9) between the name and the figure, and no more.
             HStack(spacing: 0) {
                 Text(title).lineLimit(1).layoutPriority(1)
@@ -167,6 +177,16 @@ struct SidebarSearchFace: View {
         .padding(.horizontal, 11).frame(height: LookToolbarLayout.control)
         .lookSurface(.control(.flat), in: shape)
         .contentShape(shape)
+    }
+}
+
+extension SidebarRowFace {
+    /// A tile draws a symbol's `.fill` form where SF Symbols has one (DESIGN.md "macOS category icons are System Settings tiles"):
+    /// `internaldrive.fill`, `plus.app.fill`; `globe` and `doc.text.magnifyingglass` have none and stay as they are.
+    static func filled(_ glyph: Glyph) -> Glyph {
+        guard case .symbol(let name) = glyph, !name.hasSuffix(".fill") else { return glyph }
+        let fill = name + ".fill"
+        return NSImage(systemSymbolName: fill, accessibilityDescription: nil) == nil ? glyph : .symbol(fill)
     }
 }
 

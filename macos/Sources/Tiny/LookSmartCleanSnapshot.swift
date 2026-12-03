@@ -113,7 +113,7 @@ extension Main {
 
     @MainActor private static func row(_ words: String, selected: Bool) -> some View {
         SidebarRowFace(glyph: AppState.Screen.smartClean.glyph, title: "Smart Clean", value: nil, mark: .result(words), severity: .normal,
-                       selected: selected)
+                       selected: selected, tone: AppState.Screen.smartClean.navTone)
     }
 }
 

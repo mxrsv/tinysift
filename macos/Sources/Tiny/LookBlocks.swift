@@ -307,13 +307,15 @@ struct LookButton: View {
     var font: TypeScale.Step?
     /// A text button with no fill (mock `.nc.bare`, index.html:251): `Pick all`, `Show N more`.
     var bare = false
+    /// The title's and symbols' colour in place of `ink` while the button can act: the Applications table's red `Uninstall…` (A7).
+    var ink: Color?
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
     @State private var focusLit = false
 
     var body: some View {
         // `lively`: the hover step every control has (DESIGN.md "Hover lifts the face"); the face ignores it while it cannot act.
-        LookButtonFace(filled: kind == .filled, bare: bare, lively: true, lit: focusLit, height: height, width: width, fills: fills, font: font) {
+        LookButtonFace(filled: kind == .filled, bare: bare, ink: ink, lively: true, lit: focusLit, height: height, width: width, fills: fills, font: font) {
             HStack(spacing: Theme.Space.s2) {
                 if let leading { Image(systemName: leading).font(.icon(.small)).foregroundStyle(leadingTint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.foreground)) }
                 // An empty title leaves the symbols alone, centred (Smart Clean's narrow `Not cleaned`).

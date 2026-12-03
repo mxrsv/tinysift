@@ -41,6 +41,15 @@ enum SidebarMark: Equatable, Sendable {
         return nil
     }
 
+    /// Two features on one row (Storage with Applications): an unseen failure of either, then their jobs counted together, then the
+    /// first one's result.
+    static func merged(_ first: SidebarMark?, _ second: SidebarMark?) -> SidebarMark? {
+        if first == .failed || second == .failed { return .failed }
+        let running = [first, second].reduce(0) { total, mark in if case .running(let count)? = mark { total + count } else { total } }
+        if running > 0 { return .running(count: running) }
+        return first ?? second
+    }
+
     /// What VoiceOver adds after the row's name.
     var spoken: String {
         switch self {

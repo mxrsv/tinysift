@@ -17,7 +17,7 @@ struct MonitorSettingsView: View {
             SettingsGroup("Sidebar pages") {
                 ForEach(NavigationSections.switchable(hasBattery: NavigationSections.macHasBattery), id: \.self) { screen in
                     SettingsSwitchRow(title: screen.title, isOn: Binding(
-                        get: { !settings.hiddenSidebarPages.contains(screen) }, set: { setListed(screen, $0) }),
+                        get: { !NavigationSections.effectiveHidden(settings.hiddenSidebarPages).contains(screen) }, set: { setListed(screen, $0) }),
                         icon: .screen(screen))
                 }
             }
@@ -25,8 +25,6 @@ struct MonitorSettingsView: View {
     }
 
     private func setListed(_ screen: AppState.Screen, _ listed: Bool) {
-        var hidden = settings.hiddenSidebarPages
-        if listed { hidden.remove(screen) } else { hidden.insert(screen) }
-        settings.hiddenSidebarPages = hidden
+        settings.hiddenSidebarPages = NavigationSections.hidden(settings.hiddenSidebarPages, setting: screen, listed: listed)
     }
 }

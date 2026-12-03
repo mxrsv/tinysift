@@ -421,8 +421,9 @@ private struct LookTableRowView: View {
     }
 }
 
-/// A list that scrolls inside its card (NL-U42), or whole rows as they are. Up and Down bring the row they move to into view.
-private struct LookTableScroll: ViewModifier {
+/// A list that scrolls inside its card (NL-U42), or whole rows as they are. Up and Down bring the row they move to into view. The one
+/// scroll every list of rows uses (`.lookTableScroll`, enforced by scripts/check-scroll-views.py).
+struct LookTableScroll: ViewModifier {
     let on: Bool
     let target: String?
 
@@ -557,4 +558,10 @@ struct LookTableFooter: View {
     }
 
     static let height: CGFloat = 38.4
+}
+
+extension View {
+    /// Scrolls a list of rows the way `LookTable(scrolls: true)` does, for a list that draws its own rows; `target` is the row id to bring
+    /// into view (Up and Down).
+    func lookTableScroll(on: Bool = true, target: String? = nil) -> some View { modifier(LookTableScroll(on: on, target: target)) }
 }

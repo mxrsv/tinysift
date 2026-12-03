@@ -225,6 +225,7 @@ import TinyEngine
         // RM4: the app's own runs write their report; checks and scenes build their own states and write none.
         state.clean.runRecorder.store = CleanRunReportStore.standard()
         state.largeFiles.runRecorder.store = CleanRunReportStore.standard()
+        if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }
         // The total cleaned on tinysift.app: release builds only, while the Clean setting is on.
         let cleanedTotal = CleanStatsReporter(isOn: { [settings = state.settings] in settings.addsToCleanedTotal })
         state.clean.runFreed = { cleanedTotal.report(freedBytes: $0, isUpperBound: $1) }

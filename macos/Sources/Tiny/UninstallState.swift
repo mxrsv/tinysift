@@ -5,12 +5,21 @@ import TinyEngine
 /// The uninstall calls the Apps screen needs; `Engine` in the app, a fake in checks.
 protocol UninstallEngine: Sendable {
     func uninstallListApps() async throws -> [FfiInstalledApp]
+    /// The names-first listing (sizes 0, each app's kind) and one app's size and last use; the Applications table reads them.
+    func uninstallListAppNames() async throws -> [FfiNamedApp]
+    func uninstallAppDetails(_ appId: String) async throws -> FfiAppDetails
     func uninstallPreview(_ appId: String) async throws -> FfiUninstallPreview
     func uninstallExecute(_ previewId: String, itemIds: [String], token: CancellationToken,
                           progress: any ProgressListener) async throws -> FfiUninstallReport
 }
 
 extension Engine: UninstallEngine {}
+
+/// Fakes that predate the names-first listing list with sizes and have no details; `UninstallState` then keeps the listed size.
+extension UninstallEngine {
+    func uninstallListAppNames() async throws -> [FfiNamedApp] { try await uninstallListApps().map { FfiNamedApp(app: $0, kind: .other) } }
+    func uninstallAppDetails(_ appId: String) async throws -> FfiAppDetails { throw FfiError.Io(detail: "no app details") }
+}
 
 extension FfiUninstallReport {
     /// The run moved the app itself, not only some of its leftovers.
@@ -63,6 +72,19 @@ final class UninstallState {
     private(set) var pendingConfirmation: String?
     /// One listing at a time; `.loading` alone cannot say so, because a retry keeps `.waiting`.
     private var listingInFlight = false
+    /// During a quiet refresh the rows still carry the previous listing's IDs.
+    private var replacingRows = false
+    /// The Applications table shows these rows while details are still being read. `listing` stays
+    /// `.loading` until every row has its size, so every other reader (Overview, the menu bar) sees what it saw before.
+    private(set) var sizing: [FfiInstalledApp]?
+    /// Each listed app's kind, by bundle path, read with the names.
+    private(set) var kinds: [String: FfiAppKind] = [:]
+    /// Each listed app's size and last use, by bundle path (a path outlives the app ids of one listing), from the names-first
+    /// listing. A row whose read failed keeps its listed size and has no entry in `details`; `detailsFailed` names it.
+    private(set) var details: [String: FfiAppDetails] = [:]
+    private(set) var detailsFailed: Set<String> = []
+    @ObservationIgnored private var sizingTask: Task<Void, Never>?
+    @ObservationIgnored private var automaticListing: Task<Void, Never>?
     @ObservationIgnored private var previewRequest: UUID?
     @ObservationIgnored private var operation: UUID?
     @ObservationIgnored private var token: CancellationToken?
@@ -86,6 +108,7 @@ final class UninstallState {
     var isWaitingToList: Bool { if case .waiting = listing { true } else { false } }
     /// The list read holds core's Apps scan slot: a first load, a refresh, and a retry that still reads Waiting.
     var isListing: Bool { listingInFlight }
+    var isReplacingListing: Bool { listingInFlight || replacingRows }
     var isOpen: Bool { phase != .closed }
     var items: [FfiUninstallItem] { preview?.items ?? [] }
     var selectedItems: [FfiUninstallItem] { items.filter { selection.contains($0.itemId) } }
@@ -94,32 +117,110 @@ final class UninstallState {
 
     // MARK: Listing
 
-    /// Lists once when the screen first opens, and again while it waits for another operation (`UninstallView` asks each
-    /// second); later lists are explicit (Refresh) or follow a Homebrew run. An uninstall drops its own row instead (`close`).
+    /// A consumer can request the initial listing or retry while core reports Busy.
     @discardableResult
     func listIfNeeded() -> Task<Void, Never>? { listing == .idle || isWaitingToList ? list() : nil }
+
+    /// The launch job and the review host join one automatic read, including any retry while core is busy.
+    func loadAutomatically(retryAfter delay: Duration = .seconds(1)) -> Task<Void, Never> {
+        if let automaticListing { return automaticListing }
+        let task = Task { [weak self] in
+            defer { self?.automaticListing = nil }
+            while let self, !Task.isCancelled {
+                await self.listIfNeeded()?.value
+                guard self.isWaitingToList, (try? await Task.sleep(for: delay)) != nil else { return }
+            }
+        }
+        automaticListing = task
+        return task
+    }
 
     /// Read-only, but core drops any preview when it lists, so it never runs while a review is open.
     /// `keepingRows` reads in the background: a loaded list stays on screen until the new one replaces it, and a failed
     /// read leaves it there. Refresh and Try Again show the loading arc instead.
     @discardableResult
     func list(keepingRows: Bool = false) -> Task<Void, Never>? {
-        guard phase == .closed, !listingInFlight else { return nil }
-        listingInFlight = true
+        guard phase == .closed, !isReplacingListing else { return nil }
         let quiet = keepingRows && !apps.isEmpty
-        // A retry keeps the waiting line up; the arc under it is the same either way.
+        listingInFlight = true
+        replacingRows = quiet
+        sizingTask?.cancel()
+        sizingTask = nil
+        sizing = nil
         if !quiet && !isWaitingToList { listing = .loading }
-        let engine = engine
         return Task {
-            defer { listingInFlight = false }
+            defer { if quiet { replacingRows = false } }
+            let named: [FfiNamedApp]
             do {
-                listing = .loaded(try await engine.uninstallListApps())
+                named = try await engine.uninstallListAppNames()
             } catch FfiError.Busy {
+                listingInFlight = false
                 if !quiet { listing = .waiting(otherOperation()) }
+                return
             } catch {
+                listingInFlight = false
                 if !quiet { listing = .failed(UninstallCopy.listError(error)) }
+                return
+            }
+            let names = named.map(\.app)
+            let newKinds = Dictionary(named.map { ($0.app.path, $0.kind) }, uniquingKeysWith: { first, _ in first })
+            // Core releases the Apps slot after reading names. Reviews can use the new IDs while details arrive.
+            listingInFlight = false
+            if !quiet {
+                listing = .loading
+                kinds = newKinds
+                details = [:]
+                detailsFailed = []
+                sizing = names
+            }
+            let task = Task { await readDetails(of: names, kinds: newKinds, quiet: quiet) }
+            sizingTask = task
+            await task.value
+        }
+    }
+
+    /// Four reads at a time. Quiet refreshes publish one complete set, so their old rows keep their figures until then.
+    private func readDetails(of names: [FfiInstalledApp], kinds newKinds: [String: FfiAppKind], quiet: Bool) async {
+        let engine = engine
+        var newDetails: [String: FfiAppDetails] = [:]
+        var failures: Set<String> = []
+        await withTaskGroup(of: (String, FfiAppDetails?).self) { group in
+            var pending = names[...]
+            func next() {
+                guard let app = pending.popFirst() else { return }
+                group.addTask { (app.path, try? await engine.uninstallAppDetails(app.appId)) }
+            }
+            for _ in 0..<4 { next() }
+            while let (path, read) = await group.next() {
+                guard !Task.isCancelled else { group.cancelAll(); return }
+                if let read {
+                    newDetails[path] = read
+                    if !quiet { details[path] = read }
+                } else {
+                    failures.insert(path)
+                    if !quiet { detailsFailed.insert(path) }
+                }
+                next()
             }
         }
+        guard !Task.isCancelled else { return }
+        let rows = quiet ? names : (sizing ?? [])
+        let paths = Set(rows.map(\.path))
+        kinds = newKinds.filter { paths.contains($0.key) }
+        details = newDetails.filter { paths.contains($0.key) }
+        detailsFailed = failures.intersection(paths)
+        sizing = nil
+        sizingTask = nil
+        listing = .loaded(rows.map(sized))
+    }
+
+    /// The row with the size and last use its details read; a failed read keeps the listed row.
+    private func sized(_ row: FfiInstalledApp) -> FfiInstalledApp {
+        guard let read = details[row.path] else { return row }
+        var row = row
+        row.sizeBytes = read.sizeBytes
+        row.lastUsedDays = read.lastUsedAt.map { UInt64(max(0, (now().timeIntervalSince1970 - Double($0)) / 86_400)) }
+        return row
     }
 
     // MARK: Review
@@ -128,7 +229,8 @@ final class UninstallState {
     @discardableResult
     func openReview(_ app: FfiInstalledApp) -> Task<Void, Never>? {
         // A background read in flight would drop the preview when it lands (core replaces it on every list).
-        guard phase == .closed, !listingInFlight, apps.contains(app), app.blockedReason == nil, scanElsewhere() == nil else { return nil }
+        let listed = apps.contains(app) || sizing?.contains { $0.appId == app.appId } == true
+        guard phase == .closed, !isReplacingListing, listed, app.blockedReason == nil, scanElsewhere() == nil else { return nil }
         self.app = app
         phase = .reviewing
         payoff = nil
@@ -255,6 +357,7 @@ final class UninstallState {
         if result.bundleMoved, case .loaded(let current) = listing {
             listing = .loaded(current.filter { $0.appId != closing.appId })
         }
+        if result.bundleMoved { sizing = sizing?.filter { $0.appId != closing.appId } }
         return nil
     }
 

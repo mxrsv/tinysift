@@ -14,13 +14,19 @@ struct LookOpenSummary<Bar: View, Legend: View>: View {
     var figureInk = Theme.Look.ink
     /// The bar and legend under the figure; Updates' summary (mock `.sum` with no `.pbar`) draws none.
     var hasBar = true
+    /// Storage Explorer's caption leads with the startup disk's own icon in place of `symbol`, at the caption's height.
+    var disk = false
     @ViewBuilder var bar: Bar
     @ViewBuilder var legend: Legend
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.LookSize.captionGap) {
-                Image(systemName: symbol).font(.icon(.small)).accessibilityHidden(true)
+                if disk {
+                    LookCategoryMark(disk: "/", size: Theme.LookSize.summaryCaption)
+                } else {
+                    Image(systemName: symbol).font(.icon(.small)).accessibilityHidden(true)
+                }
                 Text(caption).lineLimit(1)
             }
             .font(.scaled(.second)).foregroundStyle(Theme.Look.ink3)

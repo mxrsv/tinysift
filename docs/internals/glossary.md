@@ -147,6 +147,13 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)). Not: execute
   (the CLI's provider path).
 
+## Storage
+
+- **Storage level** — A screen inside Storage, opened from its breakdown or a parent level. The levels include Applications,
+  a measured group, Not measured and a folder. [Level stack](../../macos/Sources/Tiny/StorageLevels.swift)
+- **Saved disk measurement** — The last finished startup disk report. Storage loads it across launches and uses its capacity
+  and measured figures together. Opening Storage does not start a walk. [Store](../../macos/Sources/Tiny/DiskBreakdownStore.swift)
+
 ## Large Files
 
 - **Large Files group** (`Group`) — One of the five lists of the app's Large Files page, by how

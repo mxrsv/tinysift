@@ -76,6 +76,8 @@ final class StorageState {
     @ObservationIgnored private var token: CancellationToken?
     /// The previous scan's call may still be unwinding in Rust after cancel; the next one waits so it is not refused as busy.
     @ObservationIgnored private var inFlight: Task<Void, Never>?
+    private var inFlightScan: Int?
+    var holdsSlot: Bool { inFlightScan != nil }
     /// A write on another screen (a Clean, a Kept rule, a Large Files move, an uninstall, a Homebrew run) holds core's gate alone
     /// and refuses this scan as busy. Another feature's scan does not (PR8). Set by `AppState`.
     @ObservationIgnored var writeElsewhere: () -> Bool = { false }
@@ -85,6 +87,7 @@ final class StorageState {
     @ObservationIgnored var heldBy: () -> String? = { nil }
     /// A folder is asked for (a scan starts, or a kept scan opens): look v2's Storage Explorer leaves the disk's level for it. Set by `AppState`.
     @ObservationIgnored var onFolder: () -> Void = {}
+    @ObservationIgnored var onScanSettled: () -> Void = {}
     /// A held Scan says why in its tooltip (SR6).
     var scanHeldReason: String? { heldBy().map(RunningScan.waitFor) }
     @ObservationIgnored private var capacityGeneration = 0
@@ -256,8 +259,10 @@ final class StorageState {
         let previous = inFlight
         let engine = engine
         let relay = ProgressRelay { update in Task { @MainActor [weak self] in self?.receive(update, for: id) } }
+        inFlightScan = id
         let task = Task {
             await previous?.value
+            defer { if inFlightScan == id { inFlightScan = nil } }
             guard generation == id else { return }
             do {
                 let report = try await engine.storageScan(path, token: token, progress: relay)
@@ -285,6 +290,7 @@ final class StorageState {
         } else {
             phase = .cancelled
         }
+        onScanSettled()
     }
 
     /// Invalidates whatever is running: its late answer can no longer apply.
@@ -310,6 +316,7 @@ final class StorageState {
         updateVolumeComparison()
         token = nil
         progress = nil
+        onScanSettled()
     }
 
     private func receive(_ update: FfiProgress, for id: Int) {

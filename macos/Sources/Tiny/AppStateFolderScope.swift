@@ -194,6 +194,12 @@ extension AppState {
         leaveSmartCleanFolder()
         storagePick = folder.path
         screen = .storage
-        return storage.scanAgain()
+        // Storage's folder level shows the cleaned folder's place again, its row lit briefly (A11).
+        if storageLevels.current != .folder { storageLevels.reset(to: .folder) }
+        storageLevels.light(folder.path)
+        if let requested = storage.lastRequestedPath, StorageState.contains(requested, folder.path) {
+            return storage.scanAgain()
+        }
+        return storage.scan(folder.path)
     }
 }

@@ -1,0 +1,25 @@
+# Sites allowed to write their own ScrollView, for scripts/check-scroll-views.py. A count only goes down.
+# A list of rows scrolls through the shared one in LookTable.swift (`LookTable(scrolls: true)`, or `.lookTableScroll` for rows of its
+# own), which carries every fix a scrolling table has had. A new line here is a page, panel or rail that scrolls as a whole, never a
+# list of rows, and needs the owner's yes in its pull request.
+LookTable.swift 1  # the shared scroll itself
+# Pages, panels and rails that scroll as a whole
+LookAgentsPage.swift 1
+LookDetailCard.swift 2
+LookDetailPage.swift 1
+LookLanePage.swift 1
+LookNetworkPage.swift 1
+LookOverviewContent.swift 1
+LookSettingsPaneBar.swift 1
+LookSmartCleanBoard.swift 1
+LookSmartCleanBoardPanels.swift 1
+LookSmartCleanHub.swift 1
+LookSmartCleanRail.swift 1
+MenuBarPopoverContent.swift 1
+StatsList.swift 1
+AgentsSessionsPanel.swift 1
+AgentWorktreesCard.swift 1
+# Lists of rows that predate the rule: each moves onto the shared scroll, then its line goes
+LookStorageMerged.swift 1
+LookStorageGroupLevel.swift 2
+LookStorageFolderLevel.swift 1

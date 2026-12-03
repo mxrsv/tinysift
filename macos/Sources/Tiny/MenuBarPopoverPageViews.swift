@@ -204,7 +204,7 @@ struct PopoverDiskPage: View {
 
     var body: some View {
         let severity = readings.diskSeverity
-        PopoverHeroCard(symbol: "internaldrive", label: "Disk", word: PopoverWords.state(severity, on: .storage)) {
+        PopoverHeroCard(symbol: "internaldrive", label: "Disk", word: PopoverWords.state(severity, on: .storage), disk: true) {
             HStack(alignment: .top) {
                 PopoverFigure(figure: readings.diskFreeFigure.map { "\($0) GB" }, unit: "free", second: readings.diskLine, color: severity.lookInk)
                 Spacer(minLength: 0)

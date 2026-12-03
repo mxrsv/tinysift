@@ -3,9 +3,10 @@ import SwiftUI
 // Smart Clean's Results (LV-S2, LV-S3, LV-C3, LV-I3; owner items 21 to 23). Look v2 mock
 // `page=smart`, `nSmart`: the hero (`.sum.mk`: the
 // broom on its faint tile, `Ready to clean`, what Clean takes with `n of m categories`, the stepped bar, its legend and `Free now`), the
-// table (`.scr`: tick, the segment's dot, Category, Kind, Size with a bar, a chevron; the footer `N of M selected · figure` with
-// `Review Selected…`) and the held line (`.note`). The bar, the dots and the row bars read one ticked set (`LookSmartCleanHero`, A5);
-// a row click opens Review and ticks nothing, only the tick box ticks (SC-F30), both through the model's intents.
+// table (`.scr`: tick, the category's tile (MT10), Category, Kind, Size with a bar in its segment's tone, a chevron; the footer `N of M
+// selected · figure` with `Review Selected…`) and the held line (`.note`). The bar, the legend's dots and the row bars read one ticked set
+// (`LookSmartCleanHero`, A5); a row click opens Review and ticks nothing, only the tick box ticks (SC-F30), both through the model's
+// intents.
 
 struct LookSmartCleanResults: View {
     let results: SmartCleanRefreshResults
@@ -139,7 +140,7 @@ struct LookSmartCleanCountUp: View, Animatable {
 
 // MARK: Table
 
-/// The table's sizes (mock `.scrh.dt`, `.scr.dt`): the dot, Kind's and Size's columns, the row bar, the chevron.
+/// The table's sizes (mock `.scrh.dt`, `.scr.dt`): the category's tile, Kind's and Size's columns, the row bar, the chevron.
 enum LookSmartCleanTableLayout {
     static let kindWidth: CGFloat = 84
     /// Bar and figure columns together (the `Size` header's width). The figure column is what is left after the bar and its gap.
@@ -152,10 +153,10 @@ enum LookSmartCleanTableLayout {
     /// The names keep at least this much room; a table narrower than the columns and this moves Kind under the name (the Review panel
     /// beside the table in the 1024 pt window), so a name is never cut to dots and Kind is never cut.
     static let minimumNameWidth: CGFloat = 120
-    /// The table's width below which Kind moves under the name: the card's and the rows' padding, the tick, the dot, the columns and their gaps.
+    /// The table's width below which Kind moves under the name: the card's and the rows' padding, the tick, the tile, the columns and their gaps.
     static var narrowBelow: CGFloat {
         let gaps = LookTableLayout.columnGap * 6
-        return Theme.Space.s2 * 4 + LookTickBox.side + LookLegend.dot + kindWidth + sizeWidth + chevronWidth + gaps + minimumNameWidth
+        return Theme.Space.s2 * 4 + LookTickBox.side + Theme.LookSize.rowMark + kindWidth + sizeWidth + chevronWidth + gaps + minimumNameWidth
     }
     static let chevronWidth: CGFloat = 28
     /// 38 (mock `.scr`, index.html:386).
@@ -202,7 +203,7 @@ struct LookSmartCleanTable: View {
             SmartCleanRefreshTick(check: results.allCheck, label: "Select all categories", locked: locked || results.rows.isEmpty) {
                 results.tickAll(in: clean)
             }
-            Color.clear.frame(width: LookLegend.dot, height: 0)
+            Color.clear.frame(width: Theme.LookSize.rowMark, height: 0)
             title(Self.categoryTitle, .name).frame(maxWidth: .infinity, alignment: .leading)
             if !narrow { Text(Self.kindTitle).frame(width: LookSmartCleanTableLayout.kindWidth, alignment: .leading) }
             title(Self.sizeTitle, .size).frame(width: LookSmartCleanTableLayout.sizeWidth(narrow: narrow), alignment: .trailing)
@@ -272,10 +273,10 @@ struct LookSmartCleanFooter: View {
     }
 }
 
-/// One category (owner item 21): tick, the dot of its segment (none when unticked), its name with the amber `in use by <app>` line under
+/// One category (owner item 21): tick, its tile, its name with the amber `in use by <app>` line under
 /// it when a run left part of it, Kind, its bar in its segment's tone (`idle` when unticked) and figure (`x of y` when part-ticked), and
-/// a chevron as a hint. `N items` and the catalogue's caption are its tooltip. `compact` (Done's `Not cleaned` card): Kind under the
-/// name, no dot, no bar.
+/// a chevron as a hint. The bar's tone ties the row to its segment of the summary bar. `N items` and the catalogue's caption are its
+/// tooltip. `compact` (Done's `Not cleaned` card): Kind under the name, no bar.
 struct LookSmartCleanRow: View {
     let row: SmartCleanResultRow
     var tone: Color?
@@ -285,7 +286,7 @@ struct LookSmartCleanRow: View {
     var striped = false
     var locked = false
     var compact = false
-    /// The table is too narrow for a Kind column: Kind sits under the name, as in `compact`, with the dot and the bar kept.
+    /// The table is too narrow for a Kind column: Kind sits under the name, as in `compact`, with the bar kept.
     var narrow = false
     let review: () -> Void
     let tick: () -> Void
@@ -296,10 +297,7 @@ struct LookSmartCleanRow: View {
     var body: some View {
         HStack(spacing: LookTableLayout.columnGap) {
             SmartCleanRefreshTick(check: row.check, label: "Include \(row.name)", locked: locked, action: tick)
-            if !compact {
-                Group { if let tone { LookSwatch(color: tone, form: .dot) } else { Color.clear } }
-                    .frame(width: LookLegend.dot, height: LookLegend.dot)
-            }
+            LookCategoryMark(category: row.id)
             VStack(alignment: .leading, spacing: 0) {
                 Text(row.name).font(.scaled(.base)).lineLimit(1).truncationMode(.tail)
                 if case .inUse(let text) = row.line {
