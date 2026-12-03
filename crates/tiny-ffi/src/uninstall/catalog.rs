@@ -8,7 +8,8 @@ use std::path::Path;
 
 use tiny_core::cask::{list_apps_in, list_apps_one_level_in};
 use tiny_core::uninstall::{
-    list_app_identities, list_applications, read_bundle_executable, AppEntry, APPLICATIONS_DIR,
+    list_app_identities, list_applications, read_app_arch, read_app_details,
+    read_bundle_executable, AppArch, AppDetails, AppEntry, APPLICATIONS_DIR,
 };
 
 use crate::clean::app_runner;
@@ -23,6 +24,19 @@ pub(crate) trait AppCatalog {
     fn identities(&self) -> Result<Vec<AppEntry>, FfiError>;
     /// The app's process name (`CFBundleExecutable`), if it can be read.
     fn executable(&self, app: &Path) -> Option<String>;
+    /// The app's size and last use (`uninstall_app_details`). Inventories
+    /// that never back a names-first listing read nothing.
+    fn details(&self, _app: &Path) -> AppDetails {
+        AppDetails {
+            size: 0,
+            last_used_unix: None,
+        }
+    }
+    /// The architectures the app's executable runs on, for the names-first
+    /// listing's kind.
+    fn arch(&self, _app: &Path) -> AppArch {
+        AppArch::Other
+    }
     /// The apps directly inside `~/Applications`, for the cask code, which asks
     /// whether an app is on the Mac wherever the user keeps it, and for O5
     /// (`twin_inventory`). The Uninstall listing never shows them.
@@ -66,6 +80,14 @@ impl AppCatalog for SystemCatalog {
 
     fn executable(&self, app: &Path) -> Option<String> {
         read_bundle_executable(app)
+    }
+
+    fn details(&self, app: &Path) -> AppDetails {
+        read_app_details(app)
+    }
+
+    fn arch(&self, app: &Path) -> AppArch {
+        read_app_arch(app)
     }
 
     fn user_identities(&self, home: &Path) -> Vec<AppEntry> {

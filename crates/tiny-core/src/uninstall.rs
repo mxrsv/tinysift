@@ -142,6 +142,102 @@ pub fn list_app_identities() -> Result<Vec<AppEntry>> {
         .collect())
 }
 
+/// The CPU architectures an app's executable is built for, the way Finder's
+/// "Kind" names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppArch {
+    AppleSilicon,
+    Universal,
+    Intel,
+    /// No readable Mach-O executable, or one for neither arm64 nor x86_64.
+    Other,
+}
+
+/// The slow facts of one listed app: its size and when it was last used. A
+/// listing that shows names first reads them one app at a time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppDetails {
+    pub size: u64,
+    /// Seconds since 1970 (Spotlight's `kMDItemLastUsedDate`); `None` when
+    /// Spotlight has no date.
+    pub last_used_unix: Option<i64>,
+}
+
+/// Reads one app's `AppDetails`. Read-only; a fact that cannot be read is
+/// zero, `None` or `Other`.
+pub fn read_app_details(app_path: &Path) -> AppDetails {
+    AppDetails {
+        size: dir_size(app_path),
+        last_used_unix: read_last_used_unix(app_path),
+    }
+}
+
+/// The architectures the app's executable (`CFBundleExecutable` in
+/// `Contents/MacOS`) is built for, from its Mach-O header. Read-only and
+/// fast: one Info.plist key and the first 512 bytes. `Other` when unreadable.
+pub fn read_app_arch(app_path: &Path) -> AppArch {
+    let Some(name) = read_bundle_executable(app_path) else {
+        return AppArch::Other;
+    };
+    // The name comes from the bundle's Info.plist: keep only its last part.
+    let Some(file) = Path::new(&name).file_name() else {
+        return AppArch::Other;
+    };
+    let exe = app_path.join("Contents/MacOS").join(file);
+    match fs::symlink_metadata(&exe) {
+        Ok(meta) if meta.file_type().is_file() => {}
+        _ => return AppArch::Other,
+    }
+    let mut head = [0u8; 512];
+    let read = fs::File::open(&exe)
+        .and_then(|mut f| std::io::Read::read(&mut f, &mut head))
+        .unwrap_or(0);
+    mach_o_arch(&head[..read])
+}
+
+const CPU_TYPE_X86_64: u32 = 0x0100_0007;
+const CPU_TYPE_ARM64: u32 = 0x0100_000C;
+
+/// The architecture of a Mach-O file from its first bytes: a thin binary in
+/// either byte order, or a fat (universal) one with up to 16 slices.
+fn mach_o_arch(head: &[u8]) -> AppArch {
+    let word = |at: usize, big: bool| -> Option<u32> {
+        let b: [u8; 4] = head.get(at..at + 4)?.try_into().ok()?;
+        Some(if big {
+            u32::from_be_bytes(b)
+        } else {
+            u32::from_le_bytes(b)
+        })
+    };
+    let Some(magic) = word(0, true) else {
+        return AppArch::Other;
+    };
+    let mut cpus = Vec::new();
+    match magic {
+        0xCAFE_BABE | 0xCAFE_BABF => {
+            let entry = if magic == 0xCAFE_BABE { 20 } else { 32 };
+            let count = word(4, true).unwrap_or(0) as usize;
+            // Java class files share 0xCAFEBABE; their version field is large.
+            if count == 0 || count > 16 {
+                return AppArch::Other;
+            }
+            cpus.extend((0..count).filter_map(|i| word(8 + i * entry, true)));
+        }
+        0xFEED_FACE | 0xFEED_FACF => cpus.extend(word(4, true)),
+        0xCEFA_EDFE | 0xCFFA_EDFE => cpus.extend(word(4, false)),
+        _ => {}
+    }
+    match (
+        cpus.contains(&CPU_TYPE_ARM64),
+        cpus.contains(&CPU_TYPE_X86_64),
+    ) {
+        (true, true) => AppArch::Universal,
+        (true, false) => AppArch::AppleSilicon,
+        (false, true) => AppArch::Intel,
+        (false, false) => AppArch::Other,
+    }
+}
+
 fn app_paths() -> Result<Vec<PathBuf>> {
     let entries = fs::read_dir(APPLICATIONS_DIR)
         .with_context(|| format!("failed to read {}", APPLICATIONS_DIR))?;
@@ -231,6 +327,43 @@ fn read_last_used_days(app_path: &Path) -> Option<u64> {
     }
     let raw = String::from_utf8(output.stdout).ok()?.trim().to_string();
     parse_mdls_days_ago(&raw)
+}
+
+fn read_last_used_unix(app_path: &Path) -> Option<i64> {
+    let output = Command::new("mdls")
+        .args(["-name", "kMDItemLastUsedDate", "-raw", app_path.to_str()?])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_mdls_unix(String::from_utf8(output.stdout).ok()?.trim())
+}
+
+/// `2026-04-15 09:12:33 +0000` as seconds since 1970.
+fn parse_mdls_unix(raw: &str) -> Option<i64> {
+    let mut words = raw.split_whitespace();
+    let (date, time, zone) = (
+        words.next()?,
+        words.next()?,
+        words.next().unwrap_or("+0000"),
+    );
+    let mut d = date.split('-').map(str::parse::<i64>);
+    let day = days_from_civil(d.next()?.ok()?, d.next()?.ok()?, d.next()?.ok()?)?;
+    let mut t = time.split(':').map(str::parse::<i64>);
+    let (h, m, sec) = (t.next()?.ok()?, t.next()?.ok()?, t.next()?.ok()?);
+    if !(0..24).contains(&h) || !(0..60).contains(&m) || !(0..61).contains(&sec) {
+        return None;
+    }
+    let sign = match zone.as_bytes().first()? {
+        b'+' => 1,
+        b'-' => -1,
+        _ => return None,
+    };
+    let digits = zone.get(1..5)?;
+    let offset =
+        digits.get(0..2)?.parse::<i64>().ok()? * 3600 + digits.get(2..4)?.parse::<i64>().ok()? * 60;
+    Some(day * 86_400 + h * 3600 + m * 60 + sec - sign * offset)
 }
 
 fn parse_mdls_days_ago(raw: &str) -> Option<u64> {
@@ -467,6 +600,79 @@ pub fn execute_plan(plan: &Plan, hard: bool, consent: Consent) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_mdls_unix_reads_date_time_and_zone() {
+        assert_eq!(parse_mdls_unix("1970-01-02 00:00:00 +0000"), Some(86_400));
+        assert_eq!(
+            parse_mdls_unix("2026-12-02 16:28:05 +0000"),
+            Some(1_796_228_885)
+        );
+        assert_eq!(parse_mdls_unix("1970-01-01 07:00:00 +0700"), Some(0));
+        assert_eq!(parse_mdls_unix("(null)"), None);
+        assert_eq!(parse_mdls_unix(""), None);
+    }
+
+    fn fat(cpus: &[u32]) -> Vec<u8> {
+        let mut head = vec![0xCA, 0xFE, 0xBA, 0xBE];
+        head.extend((cpus.len() as u32).to_be_bytes());
+        for cpu in cpus {
+            head.extend(cpu.to_be_bytes());
+            head.extend([0u8; 16]);
+        }
+        head
+    }
+
+    #[test]
+    fn mach_o_arch_names_thin_fat_and_foreign_files() {
+        let thin_arm = [0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00, 0x00, 0x01];
+        let thin_intel = [0xCF, 0xFA, 0xED, 0xFE, 0x07, 0x00, 0x00, 0x01];
+        assert_eq!(mach_o_arch(&thin_arm), AppArch::AppleSilicon);
+        assert_eq!(mach_o_arch(&thin_intel), AppArch::Intel);
+        assert_eq!(
+            mach_o_arch(&fat(&[CPU_TYPE_X86_64, CPU_TYPE_ARM64])),
+            AppArch::Universal
+        );
+        assert_eq!(mach_o_arch(&fat(&[CPU_TYPE_ARM64])), AppArch::AppleSilicon);
+        // A Java class file: same magic, a version where the slice count sits.
+        assert_eq!(
+            mach_o_arch(&[0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 52]),
+            AppArch::Other
+        );
+        assert_eq!(mach_o_arch(b"#!/bin/sh\n"), AppArch::Other);
+        assert_eq!(mach_o_arch(&[]), AppArch::Other);
+    }
+
+    #[test]
+    fn read_app_arch_reads_the_bundle_executable() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("Fixture.app");
+        fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+        fs::write(
+            app.join("Contents/Info.plist"),
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>Fixture</string></dict></plist>"#,
+        )
+        .unwrap();
+        assert_eq!(read_app_arch(&app), AppArch::Other, "no executable yet");
+        fs::write(
+            app.join("Contents/MacOS/Fixture"),
+            fat(&[CPU_TYPE_X86_64, CPU_TYPE_ARM64]),
+        )
+        .unwrap();
+        assert_eq!(read_app_arch(&app), AppArch::Universal);
+        fs::write(
+            app.join("Contents/MacOS/Fixture"),
+            [0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00, 0x00, 0x01],
+        )
+        .unwrap();
+        assert_eq!(read_app_arch(&app), AppArch::AppleSilicon);
+        assert!(
+            read_app_details(&app).size > 0,
+            "the bundle's files are counted"
+        );
+    }
 
     #[test]
     fn parse_mdls_handles_null_and_empty() {

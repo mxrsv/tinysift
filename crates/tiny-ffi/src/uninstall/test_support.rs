@@ -11,6 +11,7 @@ use std::sync::Mutex;
 use tiny_core::clean::finder_trash::TrashError;
 use tiny_core::clean::protection::RuleScope;
 use tiny_core::clean::protection_store::ProtectionStore;
+use tiny_core::uninstall::AppDetails;
 
 use super::*;
 use crate::clean::FfiItemOutcome;
@@ -19,6 +20,7 @@ use crate::FfiProgress;
 pub(super) const ID: &str = "com.example.Fixture";
 pub(super) const EXE: &str = "FixtureExec";
 pub(super) const APP: &str = "Fixture App";
+pub(super) const FIXTURE_LAST_USED: i64 = 1_796_228_885;
 
 #[derive(Default)]
 pub(super) struct Listener(pub(super) Mutex<Vec<FfiProgress>>);
@@ -74,6 +76,23 @@ impl AppCatalog for FakeCatalog {
     }
     fn executable(&self, _app: &Path) -> Option<String> {
         self.executable.lock().unwrap().clone()
+    }
+    /// The listed size and a fixed date.
+    fn details(&self, app: &Path) -> AppDetails {
+        let size = self
+            .apps
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|e| e.path == app)
+            .map_or(0, |e| e.size);
+        AppDetails {
+            size,
+            last_used_unix: Some(FIXTURE_LAST_USED),
+        }
+    }
+    fn arch(&self, _app: &Path) -> AppArch {
+        AppArch::Universal
     }
     fn user_identities(&self, _home: &Path) -> Vec<AppEntry> {
         self.user.lock().unwrap().clone()
