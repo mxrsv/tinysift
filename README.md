@@ -8,7 +8,7 @@
 
 See which app or AI agent session is slowing your Mac and what fills its disk,
 then clean only what you pick.<br>
-This repository is the open-source engine behind the TinySift app, and the free `sift` command-line tool.
+This repository is the complete open-source TinySift Mac app, Rust engine, and `sift` command-line tool under GPL-3.0-only.
 
 [![Latest app release](https://img.shields.io/github/v/release/mxrsv/tinysift?label=app&filter=app-v*)](https://github.com/mxrsv/tinysift/releases/latest)
 [![Latest CLI release](https://img.shields.io/github/v/release/mxrsv/tinysift?label=cli&filter=cli-v*)](https://github.com/mxrsv/tinysift/releases?q=cli-v)
@@ -16,7 +16,7 @@ This repository is the open-source engine behind the TinySift app, and the free 
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 [![macOS 14+ on Apple silicon](https://img.shields.io/badge/macOS_14+-Apple_silicon-black?logo=apple)](https://tinysift.app)
 
-[Website](https://tinysift.app) · [Download](https://github.com/mxrsv/tinysift/releases/latest) · [Setup guide](https://tinysift.app/docs) · [Discussions](https://github.com/mxrsv/tinysift/discussions) · [Privacy](https://tinysift.app/privacy)
+[Website](https://tinysift.app) · [Download](https://github.com/mxrsv/tinysift/releases/latest) · [Desktop guide](docs/user/desktop.md) · [Discussions](https://github.com/mxrsv/tinysift/discussions) · [Privacy](https://tinysift.app/privacy)
 
 <img src=".github/readme/app-overview.png" width="860" alt="TinySift Overview on sample data: CPU, memory, disk and network, the processes using the most, storage, what can be cleaned and active AI agent sessions">
 
@@ -27,8 +27,8 @@ This repository is the open-source engine behind the TinySift app, and the free 
 | | Mac app | Command line |
 | --- | --- | --- |
 | **Install** | `brew install --cask mxrsv/tap/tinysift` | `brew install --cask mxrsv/tap/tinysift-cli` |
-| **First run** | Open TinySift, then grant Full Disk Access ([setup guide](https://tinysift.app/docs)) | `sift clean --dry-run` lists what it would clean and changes nothing |
-| **Price** | Monitor is free. Clean and Uninstall are free for 14 days, then a [$15 Lifetime license](https://tinysift.app) for one Mac | Free |
+| **First run** | Open TinySift, then grant Full Disk Access ([desktop guide](docs/user/desktop.md#permissions)) | `sift clean --dry-run` lists what it would clean and changes nothing |
+| **License** | Free & open source ([GPL-3.0-only](LICENSE)) | Free & open source ([GPL-3.0-only](LICENSE)) |
 
 Both need Apple silicon and macOS 14 or later. Every download is Developer ID signed and
 notarized by Apple ([release guide](docs/operations/release.md)). You can also download the app
@@ -43,18 +43,18 @@ DMG from [tinysift.app](https://tinysift.app) or the
 | Screen | What you get |
 | --- | --- |
 | **Overview** | CPU, memory, disk and network at a glance, the processes using the most, and what can be cleaned. |
-| **CPU and Memory** | Every app and background process ranked by what it uses, with Quit and Force Quit ([processes](https://tinysift.app/docs#processes)). |
-| **Network and Battery** | Live readings; Battery ranks the apps that use it most. |
-| **Agents** | Every Claude Code and Codex session, grouped by repository, with its CPU and memory. |
+| **CPU and Memory** | Every app and background process ranked by what it uses, with Quit and Force Quit ([desktop guide](docs/user/desktop.md#cpu-and-ram)). |
+| **Agents** | Every Claude Code, Codex, Antigravity and OpenCode session, grouped by repository, with CPU, memory, limits and worktrees. |
 | **Menu bar** | The same readings in a popover; right-click for Smart Clean, Settings and updates. |
 | **Smart Clean** | Developer caches, logs and leftovers: Xcode DerivedData, simulators, `node_modules`, npm, pnpm, cargo and [more](docs/user/clean.md#categories). |
+| **Browsers** | Per-profile browser cache cleanup and open tab inspection. |
 | **Large Files and Storage Explorer** | What fills the disk, folder by folder (it only reads, [scan](docs/user/scan.md)), and the large files worth removing; only the ones you pick move to the Trash ([contract](docs/internals/clean.md#large-files)). |
-| **Applications** | Installed apps by size. Uninstall moves an app and the files it left to the Trash ([uninstall contract](docs/internals/clean.md#the-desktops-checked-uninstall)). |
+| **Applications** | Installed apps by size, Homebrew updates, and Uninstall moving an app and its leftovers to the Trash ([uninstall contract](docs/internals/clean.md#the-desktops-checked-uninstall)). |
 
 ## Safe by design
 
-The rules that decide what may change on disk live in this repository's Rust engine, under the
-app's screens, so you can read and test them.
+The rules that decide what may change on disk live in this repository's Rust engine (`crates/tiny-core`
+and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can read and test every path.
 
 - **Scanning only reads.** Nothing on disk changes until you open the review, see every path and
   confirm. The review is single-use and expires ([clean contract](docs/internals/clean.md#the-desktops-checked-removal)).
@@ -67,10 +67,34 @@ app's screens, so you can read and test them.
 - **Every path is checked again just before anything happens to it**
   ([`checked_execute.rs`](crates/tiny-core/src/clean/checked_execute.rs)), and a permanent deletion
   never follows a symlink or crosses to another volume ([`fs_safe.rs`](crates/tiny-core/src/clean/fs_safe.rs)).
-- **Your data stays on your Mac.** No account and no analytics; the app goes online only to check
-  for updates and your license, and sends no system profile ([privacy](https://tinysift.app/privacy)).
+- **Privacy & network.** No account and no analytics. Release builds make only two optional requests:
+  Sparkle update checks (with `SUSendProfileInfo=false`, no system profile sent) and an optional
+  anonymous cleaned-bytes counter ([`CleanStatsReporter.swift`](macos/Sources/Tiny/CleanStatsReporter.swift))
+  that sends a single number (bytes freed for good in a Clean run, with no identifiers, paths, or
+  device info) to `tinysift.app`. You can turn it off in **Settings → Clean → Add to the total cleaned
+  on tinysift.app**; development builds never send it ([privacy](https://tinysift.app/privacy)).
 
 Found a way around one of these rules? Report it privately: see the [security policy](SECURITY.md).
+
+## Build from source
+
+Everything builds from a single clone on macOS 14+ (Apple silicon) with Rust 1.91+ and Swift 6.2+
+(Xcode Command Line Tools):
+
+```bash
+git clone https://github.com/mxrsv/tinysift.git
+cd tinysift
+
+# Build and open the Mac app (builds the Rust FFI bridge + SwiftUI app)
+scripts/build-native-app.sh
+open "macos/.build/TinySift Dev.app"
+
+# Run the CLI directly without installing
+cargo run -p tinysift -- clean --dry-run
+```
+
+See the [development guide](docs/operations/development.md) for fast incremental rebuilds, verification
+gates, and FFI details.
 
 ## Command line
 
@@ -107,9 +131,6 @@ prints the help as before.
 
 <img src=".github/readme/cli-tui.png" width="860" alt="The sift full-screen view on sample data: the Clean tab with Xcode DerivedData, crash reports and user logs ticked, and the highlighted category's details on the right">
 
-> The full-screen view is on `main` and ships with the next CLI release. `sift` 0.1.0 has the
-> commands below; to try the view now, [build from source](docs/user/getting-started.md#install).
-
 ### Commands
 
 | Command | What it does | Guide |
@@ -127,8 +148,8 @@ prints the help as before.
   adds AI agent sessions and cleaning in the same app. If you only want graphs, Stats is free and
   open source.
 - **CleanMyMac** covers more than developer files. TinySift focuses on developer caches and app
-  leftovers, and its removal rules are open source in this repository, so you can read what it
-  will touch.
+  leftovers, and both the app and its removal rules are open source in this repository, so you can
+  read and build what it runs.
 - **[DevCleaner for Xcode](https://github.com/vashpan/xcode-dev-cleaner)** cleans Xcode only.
   TinySift also covers `node_modules`, npm, pnpm, cargo, logs and app leftovers.
 
@@ -141,25 +162,27 @@ Found a bug, or a folder TinySift missed?
 [Open an issue](https://github.com/mxrsv/tinysift/issues/new/choose). Questions and ideas go to
 [Discussions](https://github.com/mxrsv/tinysift/discussions).
 
-Pull requests are welcome. Read [CONTRIBUTING](CONTRIBUTING.md) first, and run the same gates as CI:
+Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first (including the CLA notice
+for external contributions), and run the same gates as CI:
 
 ```bash
 cargo fmt --all --check
-cargo test --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --all-targets --locked
+node scripts/export-site-metadata.mjs --check
+scripts/test-native.sh
 ```
 
-The [documentation index](docs/README.md) leads to the architecture, the native safety contract and
-the [development guide](docs/operations/development.md), including how a native client builds the
-FFI library and its Swift bindings.
+The [documentation index](docs/README.md) leads to the desktop guide, architecture, native safety
+contract, [design language](DESIGN.md) and [development guide](docs/operations/development.md).
 
 ## License
 
-[GPL-3.0-only](LICENSE). The code is open source; the TinySift name and logo are not, see the
+[GPL-3.0-only](LICENSE). The code is open source; the TinySift name and logo are not — see the
 [trademark policy](TRADEMARK.md).
 
-The source became public on 2026-10-14 under the earlier MIT declaration, so copies obtained
-before the relicense on 2026-10-17 remain under MIT. Each command-line archive carries the notices
-of the packages it is built from, generated at
-[release](docs/operations/release.md#the-command-line-tool); notices for the app DMG are still
-pending.
+The Rust engine became public on 2026-10-14 under the earlier MIT declaration, so copies of those
+commits obtained before the relicense on 2026-10-17 remain under MIT. Historical `app-v0.4.0`
+through `app-v0.11.1` release tags are core-only snapshots from before the native macOS app source
+merged into this repository. Every command-line archive and app DMG carries `LICENSE` and
+`THIRD-PARTY-NOTICES.md`, generated at [release](docs/operations/release.md).

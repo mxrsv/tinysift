@@ -1,0 +1,153 @@
+#!/bin/bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# --smoke-hooks compiles development-only checks (SmokeHooks.swift); the default build excludes them.
+# Development builds also compile the --snapshot scenes and fixtures; --distribution leaves them out.
+SMOKE_FLAGS=()
+DISTRIBUTION=0
+if [ "$#" -gt 1 ]; then printf 'Pass only one build mode.\n' >&2; exit 2; fi
+case "${1:-}" in
+  "") ;;
+  --smoke-hooks) SMOKE_FLAGS=(-Xswiftc -DTINY_SMOKE_HOOKS) ;;
+  --distribution) DISTRIBUTION=1 ;;
+  *) printf 'Usage: %s [--smoke-hooks|--distribution]\n' "$0" >&2; exit 2 ;;
+esac
+SNAPSHOT_FLAGS=(-Xswiftc -DTINY_SNAPSHOTS)
+if [ "$DISTRIBUTION" -eq 1 ]; then SNAPSHOT_FLAGS=(); fi
+if [ "$DISTRIBUTION" -eq 1 ]; then
+  UPDATE_CONFIG="$ROOT/macos/Resources/Updates.plist"
+  export TINY_UPDATE_FEED_URL="${TINY_UPDATE_FEED_URL-$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$UPDATE_CONFIG")}"
+  export TINY_UPDATE_PUBLIC_KEY="${TINY_UPDATE_PUBLIC_KEY-$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$UPDATE_CONFIG")}"
+fi
+# Validate before building or touching an existing bundle. Only the public EdDSA key is embedded.
+export TINY_DISTRIBUTION="$DISTRIBUTION"
+python3 - <<'PY'
+import base64, binascii, os, re, sys
+from urllib.parse import urlsplit
+
+def fail(message):
+    sys.exit("Build configuration: " + message)
+
+def plain_https(raw):
+    url = urlsplit(raw)
+    return (url.scheme == "https" and url.hostname and url.username is None
+            and url.password is None and not url.fragment and not any(c.isspace() for c in raw))
+
+feed = os.environ.get("TINY_UPDATE_FEED_URL", "")
+key = os.environ.get("TINY_UPDATE_PUBLIC_KEY", "")
+if bool(feed) != bool(key):
+    fail("provide both TINY_UPDATE_FEED_URL and TINY_UPDATE_PUBLIC_KEY, or neither")
+if feed:
+    if not plain_https(feed):
+        fail("TINY_UPDATE_FEED_URL must be an HTTPS URL without credentials or a fragment")
+    try:
+        valid_key = len(base64.b64decode(key, validate=True)) == 32
+    except (ValueError, binascii.Error):
+        valid_key = False
+    if not valid_key:
+        fail("TINY_UPDATE_PUBLIC_KEY must be a base64-encoded 32-byte EdDSA public key")
+for name, default in [("TINY_VERSION", "0.1.0"), ("TINY_BUILD_NUMBER", "1")]:
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", os.environ.get(name, default)):
+        fail(name + " must contain one to three numeric components")
+if os.environ["TINY_DISTRIBUTION"] == "1":
+    for name in ["TINY_UPDATE_FEED_URL", "TINY_UPDATE_PUBLIC_KEY", "TINY_VERSION", "TINY_BUILD_NUMBER"]:
+        if not os.environ.get(name):
+            fail(name + " is required for --distribution")
+    if not os.environ.get("TINY_SIGN_IDENTITY", "").startswith("Developer ID Application:"):
+        fail("TINY_SIGN_IDENTITY must name a Developer ID Application certificate")
+PY
+"$ROOT/scripts/build-tiny-ffi.sh"
+swift build --package-path "$ROOT/macos" -c release ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${SNAPSHOT_FLAGS[@]+"${SNAPSHOT_FLAGS[@]}"}
+BIN="$(swift build --package-path "$ROOT/macos" -c release ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${SNAPSHOT_FLAGS[@]+"${SNAPSHOT_FLAGS[@]}"} --show-bin-path)"
+APP="$ROOT/macos/.build/TinySift Dev.app"
+if [ "$DISTRIBUTION" -eq 1 ]; then APP="$ROOT/macos/.build/TinySift.app"; fi
+# Test hooks must never reach the app (T5d). Check the binary before any bundle is signed.
+if grep -qi 'debugpanic' "$ROOT/macos/Sources/TinyEngine/tiny_ffi.swift" || LC_ALL=C grep -aqi 'debug_panic' "$BIN/Tiny"; then
+  printf 'Debug test hooks found in the bridge or binary: %s\n' "$BIN/Tiny" >&2
+  exit 1
+fi
+# The flag name is a short inline Swift string, so check a long hook-only message instead.
+if [ ${#SMOKE_FLAGS[@]} -eq 0 ] && LC_ALL=C grep -aq 'only an instance launched here may be quit' "$BIN/Tiny"; then
+  printf 'Default build must not contain smoke hooks: %s\n' "$BIN/Tiny" >&2
+  exit 1
+fi
+# A shipped app renders no snapshot scenes (a long scene-only message stands in for the flag).
+if [ "$DISTRIBUTION" -eq 1 ] && LC_ALL=C grep -aq 'Rendered Clean before scanning to' "$BIN/Tiny"; then
+  printf 'Distribution build must not contain snapshot scenes: %s\n' "$BIN/Tiny" >&2
+  exit 1
+fi
+# Updates is in every build since its cut-over (2026-11-08); Get apps stays hidden, and with it the install-count request, which is
+# why the address is in the binary but never reached. scripts/test-native.sh checks that `AppsTab.shown` leaves Get apps out.
+# Start from an empty bundle: files left by an earlier build (or a failed one) must not ship.
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+cp "$BIN/Tiny" "$APP/Contents/MacOS/Tiny"
+cp "$ROOT/macos/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+cp "$ROOT/macos/Generated/core-revision" "$APP/Contents/Resources/core-revision"
+SPARKLE="$ROOT/macos/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
+# ditto preserves the framework's symlinks, helpers and executable permissions.
+ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
+cat > "$APP/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.mxrsv.tiny.dev</string>
+<key>CFBundleName</key><string>TinySift Dev</string>
+<key>CFBundleDisplayName</key><string>TinySift Dev</string>
+<key>CFBundleExecutable</key><string>Tiny</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>NSAppleEventsUsageDescription</key><string>TinySift asks Finder to empty the Trash when you choose that, and to move an uninstalled app’s files to the Trash. TinySift lists and closes browser tabs only when you ask on the Browsers page.</string>
+</dict></plist>
+PLIST
+python3 - "$APP/Contents/Info.plist" <<'PY'
+import os, plistlib, sys
+path = sys.argv[1]
+with open(path, "rb") as file:
+    info = plistlib.load(file)
+info.update(CFBundleShortVersionString=os.environ.get("TINY_VERSION", "0.1.0"),
+            CFBundleVersion=os.environ.get("TINY_BUILD_NUMBER", "1"))
+if os.environ["TINY_DISTRIBUTION"] == "1":
+    info.update(CFBundleIdentifier="com.mxrsv.tinysift", CFBundleName="TinySift",
+                CFBundleDisplayName="TinySift")
+if os.environ.get("TINY_UPDATE_FEED_URL"):
+    info.update(SUFeedURL=os.environ["TINY_UPDATE_FEED_URL"],
+                SUPublicEDKey=os.environ["TINY_UPDATE_PUBLIC_KEY"],
+                SUAllowsAutomaticUpdates=False, SUSendProfileInfo=False,
+                SUVerifyUpdateBeforeExtraction=True)
+with open(path, "wb") as file:
+    plistlib.dump(info, file)
+PY
+# The app's own icon (NSApp.applicationIconImage) is cached by the bundle's modification date,
+# which rewriting files inside Contents never changes; without this a rebuilt app keeps the
+# generic icon cached before AppIcon.icns existed.
+touch "$APP"
+if [ "$DISTRIBUTION" -eq 1 ]; then
+  SIGN=(codesign --force --sign "$TINY_SIGN_IDENTITY" --timestamp --options runtime)
+  FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
+  # Sign nested code from the inside out; never use --deep to sign.
+  for COMPONENT in Autoupdate Updater.app XPCServices/Downloader.xpc XPCServices/Installer.xpc; do
+    "${SIGN[@]}" --preserve-metadata=entitlements "$FRAMEWORK/Versions/B/$COMPONENT"
+  done
+  "${SIGN[@]}" "$FRAMEWORK"
+  "${SIGN[@]}" --entitlements "$ROOT/macos/Resources/Tiny.entitlements" "$APP"
+else
+  # A development build signed with the local identity keeps its macOS permission grants across rebuilds;
+  # an ad-hoc signature's requirement is the cdhash, which changes with every build.
+  DEV_IDENTITY="$(security find-identity -p codesigning | awk -v name="\"${TINY_DEV_SIGN_IDENTITY:-TinySift Dev Signing}\"" 'index($0, name) {print $2; exit}')"
+  if [ -n "$DEV_IDENTITY" ]; then
+    codesign --force --sign "$DEV_IDENTITY" "$APP"
+  else
+    printf 'Signed ad-hoc: permission grants will not survive a rebuild. Run scripts/create-dev-signing-identity.sh once.\n' >&2
+    codesign --force --sign - "$APP"
+  fi
+fi
+codesign --verify --deep --strict "$APP"
+# Finder and browser-tab consent are required in both development and distribution bundles.
+/usr/libexec/PlistBuddy -c 'Print :NSAppleEventsUsageDescription' "$APP/Contents/Info.plist" >/dev/null
+printf 'Built and verified: %s\n' "$APP"

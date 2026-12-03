@@ -2,7 +2,7 @@
 
 > For maintainers. Using the CLI? See [user guides](../user/).
 
-Canonical engine, CLI and FFI vocabulary. Native presentation vocabulary belongs to its client.
+Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DESIGN.md](../../DESIGN.md) and [desktop.md](../user/desktop.md).
 
 ## Product
 

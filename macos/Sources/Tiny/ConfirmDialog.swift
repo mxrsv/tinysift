@@ -1,0 +1,216 @@
+import AppKit
+import SwiftUI
+
+/// What a confirmation names: the target, the consequence and the action. `detail` is one selectable line under the
+/// message (the URL a failed navigation could not open).
+struct ConfirmationCopy: Equatable {
+    let title: String
+    let message: String
+    let confirmLabel: String
+    let isDestructive: Bool
+    var cancelLabel = "Cancel"
+    var detail: String?
+    /// Smart Clean's board: the short list `ConfirmDialogCard` draws in place of the icon and message (R9, D14).
+    var list: SmartCleanBoardConfirmation.List?
+}
+
+extension ActionRequest {
+    var copy: ConfirmationCopy {
+        ConfirmationCopy(title: title, message: message, confirmLabel: confirmLabel, isDestructive: isDestructive)
+    }
+}
+
+enum ConfirmResponse: Equatable { case cancel, confirm }
+
+/// Tiny's own confirmation, in place of `NSAlert`: `ConfirmDialogCard` centred over the scrim in a panel that covers the
+/// window or sheet it belongs to. Cancel comes first and takes both Return and Escape; the action has no key equivalent,
+/// and a click on the scrim does nothing.
+@MainActor enum ConfirmDialog {
+    /// The dialog on screen, held here until it answers: nothing else keeps a panel alive, and one at a time is the rule.
+    private(set) static var current: ConfirmDialogPanel?
+    /// The app's settings store, whose `Look` each panel draws in: the app delegate hands over its one store at launch, so a switch
+    /// in Settings reaches an open dialog at once. Until then, a store over the standard defaults.
+    static var settings = AppSettings()
+
+    @discardableResult
+    static func finish(_ response: ConfirmResponse, request: ActionRequest, actions: ActionState) -> Task<Void, Never>? {
+        guard response == .confirm else { actions.cancel(); return nil }
+        return actions.confirm(request)
+    }
+
+    /// Shows the dialog for a captured request; `finish` maps the response exactly once.
+    static func present(_ request: ActionRequest, on window: NSWindow, actions: ActionState) {
+        present(request.copy, on: window) { finish($0, request: request, actions: actions) }
+    }
+
+    /// Covers `window`, or stands alone in the middle of the screen when there is none. `completion` runs exactly once.
+    @discardableResult
+    static func present(_ copy: ConfirmationCopy, on window: NSWindow?,
+                        completion: @escaping @MainActor (ConfirmResponse) -> Void) -> ConfirmDialogPanel {
+        let panel = ConfirmDialogPanel(host: window) { response in
+            current = nil
+            completion(response)
+        }
+        current = panel
+        // A panel is an AppKit root of its own: it takes the Look from the app's store, as the windows do.
+        panel.contentView = NSHostingView(rootView: ConfirmDialogScene(copy: copy, covers: window != nil) { [weak panel] in
+            panel?.resolve($0)
+        }.lookMaterialRoot(settings))
+        panel.show()
+        return panel
+    }
+
+    /// Stands alone just above `anchor` (the menu bar popover), centred on it, never its child: the popover closing cannot take the
+    /// question with it, and the panel is one level over the popover's window, so the popover never covers it (UG-PO8). It takes the
+    /// keys without bringing the app forward, and stays on screen when another app takes focus. With no anchor it stands in the middle
+    /// of the screen. `completion` runs exactly once.
+    @discardableResult
+    static func present(_ copy: ConfirmationCopy, above anchor: NSWindow?,
+                        completion: @escaping @MainActor (ConfirmResponse) -> Void) -> ConfirmDialogPanel {
+        let panel = ConfirmDialogPanel(above: anchor) { response in
+            current = nil
+            completion(response)
+        }
+        current = panel
+        panel.contentView = NSHostingView(rootView: ConfirmDialogScene(copy: copy, covers: false) { [weak panel] in panel?.resolve($0) }
+            .lookMaterialRoot(settings))
+        panel.show()
+        return panel
+    }
+
+    /// No other confirmation is on screen: one at a time is the rule.
+    static var isFree: Bool { current == nil }
+
+    /// The last step of a review sheet (Clean, Uninstall): one confirmation, mapped once. With no window to hold it
+    /// nothing runs, and `unavailable` says why.
+    static func confirmMove(_ copy: ConfirmationCopy, unavailable: @MainActor () -> Void,
+                            finish: @escaping @MainActor (Bool) -> Void) {
+        guard let window = hostWindow() else { unavailable(); return }
+        present(copy, on: window) { finish($0 == .confirm) }
+    }
+
+    /// The window a confirmation can cover, or nil when none can take one now.
+    static func hostWindow() -> NSWindow? {
+        // A popover (the Ports list) can be the key window, but it is too small to hold a dialog; use the app's own window.
+        // While the Clean review sheet is open it is the key window and the main window is occupied by it, so a
+        // sheet is accepted too: the confirmation covers the review sheet, never the busy window.
+        guard let window = [NSApp.keyWindow, NSApp.mainWindow].compactMap({ $0 }).first(where: { $0.isSheet || $0.canBecomeMain }),
+              window.attachedSheet == nil, current == nil else { return nil }
+        return window
+    }
+}
+
+/// The borderless panel that holds one dialog. Over a host it takes the host's frame and follows its size; closing the
+/// host cancels. Every way out (a button, Return, Escape, the host closing) goes through `resolve`, which answers once.
+final class ConfirmDialogPanel: NSPanel {
+    /// Return, keypad Enter and Escape, the keys that pick Cancel wherever focus is.
+    static let cancelKeyCodes: Set<UInt16> = [36, 76, 53]
+
+    private weak var host: NSWindow?
+    /// The window a standing panel sits above (the popover's); never a parent.
+    private weak var anchor: NSWindow?
+    private var completion: (@MainActor (ConfirmResponse) -> Void)?
+    private var observers: [NSObjectProtocol] = []
+
+    init(host: NSWindow?, completion: @escaping @MainActor (ConfirmResponse) -> Void) {
+        self.host = host
+        self.completion = completion
+        super.init(contentRect: host?.frame ?? .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        configure()
+    }
+
+    /// A panel standing above `anchor` (`ConfirmDialog.present(_:above:)`): non-activating when there is one, so it takes the keys
+    /// without bringing the app's windows forward.
+    init(above anchor: NSWindow?, completion: @escaping @MainActor (ConfirmResponse) -> Void) {
+        self.anchor = anchor
+        self.completion = completion
+        super.init(contentRect: .zero, styleMask: anchor == nil ? [.borderless] : [.borderless, .nonactivatingPanel], backing: .buffered,
+                   defer: false)
+        configure()
+        collectionBehavior = Self.standingBehavior
+    }
+
+    /// A standing panel shows on the Space the user is on, over a full-screen app too, where the menu bar's popover opens: without it
+    /// the question can land on another Space while the popover stays up waiting for it. A panel over a host follows its host instead.
+    static let standingBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+
+    private func configure() {
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        // Above the popover, the popover's dark look (`lookAppearance`), as the window's own dialog takes the window's.
+        appearance = host?.appearance ?? (anchor == nil ? nil : NSAppearance(named: .darkAqua))
+    }
+
+    /// Where a standing panel of `size` goes over `anchor`: centred on it, one level above it and never under a modal panel's level.
+    static func standing(_ size: CGSize, over anchor: CGRect, level: NSWindow.Level) -> (frame: CGRect, level: NSWindow.Level) {
+        let origin = CGPoint(x: (anchor.midX - size.width / 2).rounded(), y: (anchor.midY - size.height / 2).rounded())
+        return (CGRect(origin: origin, size: size), NSWindow.Level(rawValue: max(NSWindow.Level.modalPanel.rawValue, level.rawValue + 1)))
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    static func cancels(_ event: NSEvent) -> Bool { event.type == .keyDown && cancelKeyCodes.contains(event.keyCode) }
+
+    override func sendEvent(_ event: NSEvent) {
+        if Self.cancels(event) { resolve(.cancel) } else { super.sendEvent(event) }
+    }
+
+    override func cancelOperation(_ sender: Any?) { resolve(.cancel) }
+
+    var isResolved: Bool { completion == nil }
+
+    func show() {
+        if let host {
+            setFrame(host.frame, display: false)
+            host.addChildWindow(self, ordered: .above)
+            let center = NotificationCenter.default
+            observers = [
+                center.addObserver(forName: NSWindow.didResizeNotification, object: host, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.followHost() }
+                },
+                center.addObserver(forName: NSWindow.willCloseNotification, object: host, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.resolve(.cancel) }
+                },
+            ]
+            // A SwiftUI sheet can end without closing its window; its parent then posts that the sheet ended.
+            if let parent = host.sheetParent {
+                observers.append(center.addObserver(forName: NSWindow.didEndSheetNotification, object: parent, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.resolve(.cancel) }
+                })
+            }
+        } else if let anchor {
+            setContentSize(contentView?.fittingSize ?? .zero)
+            let placed = Self.standing(frame.size, over: anchor.frame, level: anchor.level)
+            setFrame(placed.frame, display: false)
+            level = placed.level
+        } else {
+            setContentSize(contentView?.fittingSize ?? .zero)
+            center()
+            level = .modalPanel
+            NSApp.activate()
+        }
+        alphaValue = 0
+        makeKeyAndOrderFront(nil)
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.15; animator().alphaValue = 1 }
+    }
+
+    func resolve(_ response: ConfirmResponse) {
+        guard let completion else { return }
+        self.completion = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        host?.removeChildWindow(self)
+        orderOut(nil)
+        host?.makeKey()
+        completion(response)
+    }
+
+    private func followHost() {
+        guard let host else { return }
+        setFrame(host.frame, display: true)
+    }
+}

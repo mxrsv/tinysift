@@ -1,0 +1,64 @@
+// swift format lint config, run by scripts/test-native.sh. Rules were enabled only where
+// the tree had no findings or a few hand fixes (measured 2026-10-24 with swift format 6.3.0).
+// Layout findings (indentation, line breaks, spacing, trailing commas) come from the pretty
+// printer, which no rule switch turns off; test-native.sh drops them rather than reformat.
+{
+  "version": 1,
+  "indentation": { "spaces": 4 },
+  // The 99th percentile of current lines, so `swift format` stays close to the tree.
+  "lineLength": 150,
+  "maximumBlankLines": 1,
+  "rules": {
+    // Off: public TinyEngine members are self-describing (pid, init, list()).
+    "AllPublicDeclarationsHaveDocumentation": false,
+    "AlwaysUseLiteralForEmptyCollectionInit": true,
+    "AlwaysUseLowerCamelCase": true,
+    "AmbiguousTrailingClosureOverload": true,
+    "AvoidRetroactiveConformances": true,
+    // Off: 229 doc comments open with a full sentence, not a one-line summary.
+    "BeginDocumentationCommentWithOneLineSummary": false,
+    // Off: 67 deliberate one-line `a; b` statements.
+    "DoNotUseSemicolons": false,
+    "DontRepeatTypeInStaticProperties": true,
+    "FileScopedDeclarationPrivacy": true,
+    "FullyIndirectEnum": true,
+    "GroupNumericLiterals": true,
+    "IdentifiersMustBeASCII": true,
+    // Off: 31 force unwraps, mostly in the checks and fixtures.
+    "NeverForceUnwrap": false,
+    "NeverUseForceTry": true,
+    "NeverUseImplicitlyUnwrappedOptionals": true,
+    "NoAccessLevelOnExtensionDeclaration": true,
+    "NoAssignmentInExpressions": true,
+    "NoBlockComments": true,
+    "NoCasesWithOnlyFallthrough": true,
+    "NoEmptyLinesOpeningClosingBraces": true,
+    "NoEmptyTrailingClosureParentheses": true,
+    "NoLabelsInCasePatterns": true,
+    "NoLeadingUnderscores": true,
+    "NoParensAroundConditions": true,
+    "NoPlaygroundLiterals": true,
+    "NoVoidReturnOnFunctionSignature": true,
+    "OmitExplicitReturns": true,
+    // Off: 72 enums list related cases on one line by design.
+    "OneCasePerLine": false,
+    // Off: 28 paired declarations such as `let shown = icon != nil, still = shown`.
+    "OneVariableDeclarationPerLine": false,
+    "OnlyOneTrailingClosureArgument": true,
+    "OrderedImports": true,
+    "ReplaceForEachWithForLoop": true,
+    "ReturnVoidInsteadOfEmptyTuple": true,
+    "TypeNamesShouldBeCapitalized": true,
+    // Off: both hits sit in Clean selection logic; a guard rewrite is not worth the risk.
+    "UseEarlyExits": false,
+    "UseExplicitNilCheckInConditions": true,
+    // Off: 23 patterns use the `case let .x(a, b)` form.
+    "UseLetInEveryBoundCaseVariable": false,
+    "UseShorthandTypeNames": true,
+    "UseSingleLinePropertyGetter": true,
+    "UseSynthesizedInitializer": true,
+    "UseTripleSlashForDocumentationComments": true,
+    "UseWhereClausesInForLoops": true,
+    "ValidateDocumentationComments": true
+  }
+}

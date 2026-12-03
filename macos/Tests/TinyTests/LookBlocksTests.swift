@@ -1,0 +1,70 @@
+import AppKit
+import SwiftUI
+
+/// Look v2's shared blocks, part A (task 07; spec LV-B1, LV-B4, LV-G1, LV-C3, the audit's focus line):
+/// the toolbar's sizes are tokens with a 28 pt hit area, a page's status always names its state in words and colours a state icon,
+/// look v2's card is one step above the page, its focus tint reaches 3:1 without dropping ink under 4.5:1, and the filled button's
+/// steps keep white legible. The checks build the release path, so they read look v2's raw values, never the switched tokens.
+@MainActor enum LookBlocksTests {
+    static func run() throws {
+        try toolbarSizesAreTokens()
+        try statusNamesItsState()
+        try cardSitsAbovePage()
+        try focusTintReaches3To1()
+        try filledStepsKeepWhiteLegible()
+        print("PASS: 5 look v2 block checks (toolbar sizes, status marks, card step, focus tint, filled steps)")
+    }
+
+    private static func toolbarSizesAreTokens() throws {
+        try check(LookToolbarLayout.control == Theme.LookSize.cardButton && LookToolbarLayout.control >= 28,
+                  "toolbar controls are a token and at least the 28 pt hit area")
+        try check(LookToolbarLayout.height == 54 && LookToolbarLayout.drawn == 58, "the bar is the mock's 54 pt, content starts at 58")
+    }
+
+    private static func statusNamesItsState() throws {
+        try check(LookPageStatus.severity(.normal, "Normal").mark == .ok, "a fine page says so with the ok mark")
+        try check(LookPageStatus.severity(.warning, "High load").mark == .warning
+                  && LookPageStatus.severity(.critical, "Maxed out").mark == .critical, "warning and critical keep their marks")
+        for mark: LookPageStatus.Mark in [.ok, .warning, .critical] {
+            try check(mark.symbol != nil && mark.spoken != nil, "\(mark) has an icon and a spoken word, never colour alone")
+        }
+        try check(LookPageStatus.Mark.ok.color == Theme.Look.ok && LookPageStatus.Mark.warning.color == Theme.Look.warning
+                  && LookPageStatus.Mark.critical.color == Theme.Look.critical, "a state icon takes its state colour (FE-C3)")
+        try check(LookPageStatus.Mark.none.symbol == nil && LookPageStatus.Mark.symbol("arrow.down.circle").spoken == nil,
+                  "a status that is not a state draws no state icon")
+    }
+
+    private static func cardSitsAbovePage() throws {
+        let page = NSColor(Theme.Look.page), card = NSColor(Theme.Look.cardBottom)
+        try check(luminance(card) > luminance(page), "look v2's card is lighter than the page (LV-G1)")
+    }
+
+    private static func focusTintReaches3To1() throws {
+        let alpha = CGFloat(Theme.Look.focusAlpha)
+        let ink = NSColor(Theme.Look.ink)
+        for (name, surface) in [("page", Theme.Look.page), ("card", Theme.Look.cardBottom), ("card top", Theme.Look.cardTop),
+                                ("field", Theme.Look.field)] {
+            let base = NSColor(surface), focused = whitened(base, alpha)
+            try check(Theme.contrast(focused, base) >= 3, "focus on the \(name) differs by 3:1 (\(Theme.contrast(focused, base)))")
+            try check(Theme.contrast(whitened(ink, alpha), focused) >= 4.5, "ink on focus on the \(name) keeps 4.5:1")
+        }
+        try check(alpha > 0.12 * 2, "focus is unlike hover, even hover raised by Increase Contrast")
+    }
+
+    private static func filledStepsKeepWhiteLegible() throws {
+        try check(Theme.contrast(.white, NSColor(hex: Theme.Look.actionHex)) >= 4.5, "white on the action blue")
+        try check(Theme.contrast(.white, NSColor(hex: Theme.Look.actionPressedHex)) >= 4.5, "white on the pressed step")
+        try check(Theme.contrast(.white, NSColor(hex: Theme.Look.actionLitHex)) >= 4, "white on the hover step (the mock's 1.1 brightness)")
+    }
+
+    /// `color` under white at `alpha`, as the focus overlay composites it, in sRGB.
+    private static func whitened(_ color: NSColor, _ alpha: CGFloat) -> NSColor {
+        let c = color.usingColorSpace(.sRGB) ?? color
+        func over(_ v: CGFloat) -> CGFloat { v * (1 - alpha) + alpha }
+        return NSColor(srgbRed: over(c.redComponent), green: over(c.greenComponent), blue: over(c.blueComponent), alpha: 1)
+    }
+
+    private static func luminance(_ color: NSColor) -> CGFloat {
+        Theme.contrast(color, .black) - 1
+    }
+}

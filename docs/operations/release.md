@@ -1,30 +1,52 @@
 # Releases
 
-> For maintainers. Users download the app from the
+> For maintainers. Users download TinySift from the
 > [Releases page](https://github.com/mxrsv/tinysift/releases).
 
-This public repository hosts the signed TinySift Mac app DMGs and the archives of the
-[command-line tool](#the-command-line-tool). The app source, build scripts and
-signing setup live in the private app repository; the rules below are what every release must
-satisfy.
+This public repository (`mxrsv/tinysift`) hosts the source, build scripts, signed TinySift Mac app
+DMGs, and signed archives of the [command-line tool](#the-command-line-tool). All signing and
+notarization happens locally on the maintainer's signing Mac; this public repository stores zero
+signing secrets in GitHub Actions.
 
-## Naming
+> **Historical tags:** `app-v0.4.0` through `app-v0.11.1` are core-only snapshots from before the
+> native SwiftUI macOS app source merged into this public repository. Releases after that point tag
+> the full monorepo commit containing both Rust core and macOS app sources.
+
+## App release naming
 
 | Item | Rule | Example |
 | --- | --- | --- |
-| Tag | `app-v<MAJOR>.<MINOR>.<PATCH>`, on the core commit pinned by the app (`core-revision`) | `app-v0.7.2` |
-| Title | `TinySift app <version>` | `TinySift app 0.7.2` |
-| Asset | exactly one `TinySift-<version>.dmg` | `TinySift-0.7.2.dmg` |
-| Flag | a full release, not a pre-release, so the newest is GitHub's "Latest" | |
+| Tag | `app-v<MAJOR>.<MINOR>.<PATCH>`, on the exact monorepo commit of `main` built into the DMG | `app-v0.12.0` |
+| Title | `TinySift app <version>` | `TinySift app 0.12.0` |
+| Asset | exactly one `TinySift-<version>.dmg` containing `TinySift.app`, `Applications` symlink, `LICENSE`, and `THIRD-PARTY-NOTICES.md` | `TinySift-0.12.0.dmg` |
+| Flag | a full release, never a pre-release, so the newest app release is GitHub's "Latest" | |
 
 Versions follow [SemVer](https://semver.org). The app version is independent of the crate
 versions in [Cargo.toml](../../Cargo.toml); never reuse or move a published tag.
 
-## Checklist
+## App release checklist
 
-1. The pinned core commit is pushed to `main` here and CI is green on it.
-2. The app is built with its distribution script from a clean checkout at an exact core pin.
-3. The DMG is Developer ID signed, notarized and stapled. Verify before upload:
+Use [`scripts/release-app.sh`](../../scripts/release-app.sh) from a checkout of `mxrsv/tinysift`
+with `TINY_SITE_PATH` pointing to the private website checkout (default `../tiny-cli/site`):
+
+```bash
+scripts/release-app.sh doctor
+scripts/release-app.sh ship <version>
+# Review the dry-run diff and finish notes in ~/Library/Caches/tinysift-release/<version>/notes.md
+scripts/release-app.sh publish <version>
+```
+
+What the release pipeline enforces ([`release-policy.py`](../../scripts/release-policy.py)):
+
+1. **Single-repo clean provenance.** `prepare` checks out `origin/main` into a clean detached
+   worktree (`git worktree add --detach`) outside the working checkout, verifies CI (or runs the
+   Rust + native gates locally on that clean worktree), requires `cargo-about` for third-party
+   notices, and verifies the worktree stays clean before and after the build.
+2. **Signed, notarized and stapled DMG.** `build-native-app.sh --distribution` signs Sparkle
+   helpers and `TinySift.app` with hardened runtime and embeds `SUFeedURL` / `SUPublicEDKey` from
+   `macos/Resources/Updates.plist` (never from shell overrides). `package-dmg.sh` bundles
+   `TinySift.app`, `LICENSE`, and `THIRD-PARTY-NOTICES.md` (Rust FFI crates + Sparkle license),
+   signs, notarizes and staples the DMG. Verify manually if needed:
 
    ```bash
    codesign --verify --deep --strict --verbose=2 TinySift-<version>.dmg
@@ -32,19 +54,21 @@ versions in [Cargo.toml](../../Cargo.toml); never reuse or move a published tag.
    spctl --assess --type open --context context:primary-signature -v TinySift-<version>.dmg
    ```
 
-4. A real install of the DMG on a Mac other than the build machine launches without a Gatekeeper
-   warning; for an update release, an installed previous version updates to it in-app.
-5. Create the release with the DMG attached, then publish the Sparkle appcast last. Never change
-   the DMG bytes after signing or after publishing the checksum.
-
-```bash
-gh release create app-v<version> TinySift-<version>.dmg --repo mxrsv/tinysift \
-  --target <pinned-core-commit> --title "TinySift app <version>" \
-  --notes-file notes.md
-```
-
-6. Bump the Homebrew cask in [mxrsv/homebrew-tap](https://github.com/mxrsv/homebrew-tap): set
-   `version` and `sha256` in `Casks/tinysift.rb` to the uploaded DMG, then commit and push.
+3. **Mounted DMG verification.** `verify_dmg` mounts the DMG read-only and confirms `LICENSE`,
+   `THIRD-PARTY-NOTICES.md`, `CFBundleShortVersionString`, `SUFeedURL`, `SUPublicEDKey`, and
+   `TinySift.app/Contents/Resources/core-revision` match the exact prepared commit SHA.
+4. **Real install check.** Install the DMG on a Mac other than the build machine and confirm it
+   launches without a Gatekeeper warning; for an update release, verify an installed previous
+   version updates to it in-app.
+5. **Full GitHub release with Corresponding Source.** `publish` creates a full release (never
+   `--prerelease`) on `mxrsv/tinysift` targeting the exact built commit SHA, with a Corresponding
+   Source link (`https://github.com/mxrsv/tinysift/tree/app-v<version>`) and SHA-256 in the notes.
+   Never change the DMG bytes after signing or publishing the checksum.
+6. **Sparkle feed & changelog.** `publish` generates the signed Sparkle `appcast.xml` with phased
+   rollout (`86400` s), refreshes `releases.json` via `$TINY_SITE_PATH/scripts/sync-releases.mjs`,
+   and pushes both atomically to the site repository.
+7. **Homebrew cask.** `publish` updates `Casks/tinysift.rb` in
+   [mxrsv/homebrew-tap](https://github.com/mxrsv/homebrew-tap) with the new `version` and `sha256`.
    `brew livecheck --cask mxrsv/tap/tinysift` reports when the tap is behind the appcast.
 
 ## The command-line tool
@@ -81,8 +105,8 @@ from the app.
    gh release view --repo mxrsv/tinysift --json tagName   # must still print the newest app-v tag
    ```
 
-4. Notes follow [Release notes](#release-notes) with the archive's hash on the `SHA-256:` line, and
-   say once that `sift` and `tinysift` are the same tool.
+4. Notes follow [Release notes](#release-notes) with a Corresponding Source link and the archive's
+   hash on the `SHA-256:` line, and say once that `sift` and `tinysift` are the same tool.
 5. Bump `Casks/tinysift-cli.rb` in [mxrsv/homebrew-tap](https://github.com/mxrsv/homebrew-tap): set
    `version` and `sha256` to the uploaded archive, then commit and push. It is a cask, not a
    formula: Homebrew treats a formula without a bottle as a source build and demands current
@@ -97,11 +121,12 @@ is behind the newest `cli-v` tag.
 
 Write in English, in this order:
 
-1. One sentence naming the release (`TinySift 0.7.2 for Mac fixes the high CPU use that 0.7.1 introduced.`).
+1. One sentence naming the release (`TinySift 0.12.0 for Mac brings the full open-source app into mxrsv/tinysift.`).
 2. User-visible changes as short bullets. No internal refactors.
 3. Requirements: minimum macOS version and supported CPU architectures.
 4. A **What the app sends** paragraph whenever network behavior changes.
-5. A `SHA-256:` line with the hash of the uploaded DMG (`shasum -a 256 TinySift-<version>.dmg`).
+5. A Corresponding Source line (`Corresponding source (GPL-3.0-only): https://github.com/mxrsv/tinysift/tree/app-v<version>`).
+6. A `SHA-256:` line with the hash of the uploaded archive (`shasum -a 256 TinySift-<version>.dmg`).
 
 ## Problems after publishing
 

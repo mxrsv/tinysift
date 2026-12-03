@@ -1,21 +1,55 @@
 # Contributing
 
-Thanks for helping with TinySift Core. The code is [GPL-3.0-only](LICENSE); the TinySift
-name and logo are covered by the [trademark policy](TRADEMARK.md).
+Thanks for helping with TinySift. The repository contains the Rust engine (`crates/tiny-core`),
+the `sift` CLI (`crates/tiny`), the UniFFI bridge (`crates/tiny-ffi`), and the native SwiftUI
+macOS app (`macos/`). The code is [GPL-3.0-only](LICENSE); the TinySift name and logo are covered
+by the [trademark policy](TRADEMARK.md).
 
-## Before you open a PR
+## Prerequisites
+
+- macOS 14 or newer on Apple silicon
+- Rust 1.91+ (`rustfmt` and `clippy` components)
+- Swift 6.2+ (Xcode Command Line Tools or Xcode)
+- Node.js 20+ (for `scripts/export-site-metadata.mjs`)
+
+## Building and verifying locally
 
 Run the same gates as [CI](.github/workflows/ci.yml):
 
 ```bash
+# Rust engine, CLI, and FFI
 cargo fmt --all --check
-cargo test --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --all-targets --locked
+
+# Native macOS app and FFI bindings
+node scripts/export-site-metadata.mjs --check
+scripts/build-tiny-ffi.sh
+scripts/test-native.sh
 ```
 
+To build and launch the local development app bundle:
+
+```bash
+scripts/build-native-app.sh
+open "macos/.build/TinySift Dev.app"
+```
+
+If you change `CleanCatalog.swift` or `AgentSessions.swift`, regenerate `docs/app-metadata.json`
+with `node scripts/export-site-metadata.mjs` and commit the updated file.
+
 Tests must never delete real user data: use mocks, temporary directories and `--dry-run`.
-Read the [development guide](docs/operations/development.md) and the
-[native safety contract](docs/internals/clean.md) before touching cleanup, uninstall or FFI code.
+Read the [development guide](docs/operations/development.md), the
+[native safety contract](docs/internals/clean.md), and the [design language](DESIGN.md) before
+touching cleanup, uninstall, FFI, or SwiftUI code.
+
+## Contributor License Agreement (CLA)
+
+External pull requests require accepting the project's Contributor License Agreement (CLA) before
+merge. By submitting a pull request to `mxrsv/tinysift`, you confirm that you have the right to
+contribute your changes and grant the project maintainer a perpetual, worldwide, non-exclusive
+license to use, redistribute, and relicense your contribution alongside the project while the
+public repository remains available under GPL-3.0-only.
 
 ## Commits
 
@@ -34,17 +68,17 @@ check on every commit pushed to `main` or proposed in a PR, and on the PR title 
   imperative mood (`add`, not `added` or `adds`), start it with a lower-case word and end it
   without a period.
 - **Types:** `feat` (new behavior), `fix` (bug fix), `perf` (faster or lighter, same results),
-  `refactor` (no behavior change), `test`, `docs`, `build` (Cargo, build scripts), `ci`
+  `refactor` (no behavior change), `test`, `docs`, `build` (Cargo, SwiftPM, build scripts), `ci`
   (workflows), `chore` (repository upkeep).
 - **Scopes** are kebab-case and name the area changed: `clean`, `uninstall`, `processes`,
-  `storage`, `space-lens`, `ffi`, `core` for code; `docs`, `readme`, `release`, `agents`,
-  `github`, `license` for repository files.
+  `storage`, `space-lens`, `ffi`, `core`, `desktop`, `macos` for code; `docs`, `readme`,
+  `release`, `scripts`, `agents`, `github`, `license` for repository files.
 - **Body:** optional, after one blank line, wrapped at 72 characters. Explain what changed and
   why; the diff already shows how.
 - **Breaking changes** to the CLI, the FFI records or the consent contract add `!` after the
   scope (`feat(ffi)!: …`) and a `BREAKING CHANGE:` footer.
 - One commit is one complete, buildable piece of work. Do not mix unrelated changes.
-- Everything committed is English: code, comments, docs, CLI copy, commit messages, PR text
+- Everything committed is English: code, comments, docs, UI and CLI copy, commit messages, PR text
   and review comments. The check rejects Vietnamese letters, so it also rejects accented words
   such as `café`.
 - Messages git writes itself (`Merge …`, `Revert "…"`, `fixup!`, `squash!`, `amend!`) are exempt.
@@ -58,18 +92,18 @@ would take what the run moves in. The empty script now runs under
 not reported failed after AppleScript's two-minute default.
 ```
 
-Early commits predate these rules and stay as they are: release tags and the app's pinned core
-revision point at their hashes, so history is never rewritten.
+Early commits predate these rules and stay as they are: release tags point at their hashes, so
+history is never rewritten.
 
 ## Pull requests
 
 - One concern per PR, title in the same `type(scope): description` form.
 - Fill in the [template](.github/pull_request_template.md): what changed and why, and how you
   tested it.
-- CI must be green before merge.
+- CI (`ci-gate` and commit message checks) must be green before merge.
 
 ## Releases
 
-Maintainers publish the macOS app DMGs as GitHub Releases of this repository. The rules are in
-the [release guide](docs/operations/release.md); the latest build is on the
+Maintainers publish the macOS app DMGs and CLI archives as GitHub Releases of this repository.
+The rules are in the [release guide](docs/operations/release.md); the latest build is on the
 [Releases page](https://github.com/mxrsv/tinysift/releases).

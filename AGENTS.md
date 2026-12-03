@@ -1,38 +1,49 @@
 > Global standard: ~/.claude v2026-10-04.
 
-# TinySift Core
+# TinySift
 
-Rust workspace containing [`tiny-core`](crates/tiny-core/src/lib.rs), the [`sift` CLI](crates/tiny/src/main.rs)
-and the [`tiny-ffi` UniFFI boundary](crates/tiny-ffi/src/lib.rs).
-This workspace's public GitHub repository is `mxrsv/tinysift`; its local directory remains
-`tinysift-core`. The private app GitHub repository is `mxrsv/tinycore`, in the local `tiny-cli`
-directory. See the [repository names](docs/operations/development.md#repository-names) before changing remotes or links.
+Open-source monorepo (`mxrsv/tinysift`, GPL-3.0-only) containing the Rust engine
+([`tiny-core`](crates/tiny-core/src/lib.rs)), the [`sift` CLI](crates/tiny/src/main.rs),
+the [`tiny-ffi` UniFFI boundary](crates/tiny-ffi/src/lib.rs), and the native SwiftUI macOS app
+([`macos/`](macos/Package.swift)). Start with [docs](docs/README.md).
+The marketing website (`site/`) stays in a separate private site repository (`../tiny-cli/site`
+locally) and syncs app metadata from [`docs/app-metadata.json`](docs/app-metadata.json).
 
 ## Map
 
-- Repos: this repo holds the engine, the `sift` CLI, the FFI and the public Releases; the SwiftUI app, website and app release scripts are in the private app repo, checked out next to this one as `../tiny-cli` (start from its `AGENTS.md`).
-- Code: [`tiny-core`](crates/tiny-core/src/) runs every operation; [`tiny`](crates/tiny/src/) (`sift`) parses, prints and draws the [TUI](crates/tiny/src/tui/); [`tiny-ffi`](crates/tiny-ffi/src/) owns records, consent and the session gate; [`scripts/`](scripts/) builds bindings and CLI archives.
+- Repos: this public monorepo holds the Rust engine, the `sift` CLI, the FFI, the native macOS SwiftUI app, app/CLI release scripts, and public Releases; the marketing website (`site/`) lives in a separate private site repository.
+- Code: [`tiny-core`](crates/tiny-core/src/) runs every operation; [`tiny`](crates/tiny/src/) (`sift`) parses, prints and draws the [TUI](crates/tiny/src/tui/); [`tiny-ffi`](crates/tiny-ffi/src/) owns records, consent and the session gate; [`macos/`](macos/Package.swift) holds the native SwiftUI app; [`scripts/`](scripts/) builds bindings, dev/distribution apps, and CLI archives.
 - New command or FFI method → [adding a command](docs/internals/overview.md#adding-a-command), then [native clients](docs/operations/development.md#native-clients) for bindings.
 - Clean or uninstall (paths, categories, Trash/delete routes, consent) → [clean contract](docs/internals/clean.md) and [deletion traps](docs/internals/traps.md#deletion) first.
 - `scan`, Storage, disk or process readings → [traps](docs/internals/traps.md#storage-scan) and [platform](docs/internals/overview.md#platform) (thread pools, macOS tools).
 - CLI flags, output, TUI or `--json` keys → the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), same commit.
 - A term → the one [glossary](docs/internals/glossary.md). Release (app DMG or CLI archive) → [release guide](docs/operations/release.md). Commit or PR → [CONTRIBUTING](CONTRIBUTING.md#commits).
-- Done check: `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
+- Done check: `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
 - Traps: [docs/internals/traps.md](docs/internals/traps.md), before touching any area it lists.
-- Specs: none here; requirements and `## Status` of cross-repo work live in the app repo's `docs/specs/` (gitignored there, so local only unless force-added).
+- UI & visual rules: [DESIGN.md](DESIGN.md) and [desktop guide](docs/user/desktop.md).
 
 ## Common commands
 
 | Command | Purpose |
 | --- | --- |
-| `cargo fmt --all --check` | Format |
+| `cargo fmt --all --check` | Rust formatting check |
 | `cargo test --workspace --all-targets --locked` | Rust and CLI tests |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | Lint |
-| `scripts/build-ffi.sh /absolute/output` | Static library and matching Swift bindings |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | Rust lint |
 | `cargo run -p tinysift -- clean --dry-run` | Read-only cleanup discovery |
+| `scripts/build-tiny-ffi.sh` | Build static `libtiny_ffi.a` and regenerate `macos/Sources/TinyEngine/tiny_ffi.swift` |
+| `scripts/build-native-app.sh` | Build and locally sign `macos/.build/TinySift Dev.app` |
+| `open "macos/.build/TinySift Dev.app"` | Launch the dev app locally |
+| `swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS` then `cp "$(swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS --show-bin-path)/Tiny" "macos/.build/TinySift Dev.app/Contents/MacOS/Tiny"` | Fast incremental debug rebuild (~30 s) replacing only the binary inside the dev app. Quit the app first; run `scripts/build-tiny-ffi.sh` first if FFI types changed |
+| `scripts/test-native.sh [--quick]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders |
+| `node scripts/export-site-metadata.mjs [--check]` | Export or verify `docs/app-metadata.json` from `CleanCatalog.swift` and `AgentSessions.swift` |
+| `scripts/build-native-app.sh --distribution` | Developer ID signed `TinySift.app` from a clean working tree |
+| `scripts/release-app.sh doctor\|prepare\|ship\|publish <version>` | Notarized app DMG release from a clean detached worktree ([guide](docs/operations/release.md)) |
 | `scripts/release-cli.sh <version> [--no-notarize]` | Signed CLI archive in `target/dist/`; publishes nothing ([guide](docs/operations/release.md#the-command-line-tool)) |
 
-## Conventions and boundaries
+Generated bindings (`macos/Generated/`, `macos/Sources/TinyEngine/tiny_ffi.swift`) are gitignored.
+Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edit them by hand.
+
+## Rust core & FFI rules
 
 - Rust modules use `snake_case`; retain the feature layout under `crates/`. Rust unit tests
   stay with their modules; CLI smoke tests live in [`crates/tiny/tests/`](crates/tiny/tests/).
@@ -60,19 +71,64 @@ directory. See the [repository names](docs/operations/development.md#repository-
 - Tests never delete real user data. Use mocks, test-created temporary directories and CLI
   `--dry-run`; never invoke real cleanup as a smoke check. See [development](docs/operations/development.md).
 - Never enable `test-hooks` in a shipped static library. Generate bindings from the same
-  archive/revision the client links, using [build-ffi.sh](scripts/build-ffi.sh).
+  archive/revision the app links, using [build-tiny-ffi.sh](scripts/build-tiny-ffi.sh).
+
+## Native macOS rules
+
+- Swift owns presentation and macOS integration. Operations and consent/session enforcement
+  stay in the Rust workspace ([overview](docs/internals/overview.md)).
+- The [Engine actor](macos/Sources/TinyEngine/Engine.swift) serializes work off the main actor.
+  Keep PID plus start-time identity. Whole-machine usage comes from core's sampler, never
+  summed app/process values.
+- App-row Quit is [Swift-owned](macos/Sources/Tiny/AppQuit.swift), gated by core refusal;
+  per-PID Quit/Force Quit and cleanup use the FFI session. Every mutation claims the shared
+  [ActionState](macos/Sources/Tiny/ProcessActions.swift) and writes an
+  [in-flight marker](macos/Sources/Tiny/InFlightMarker.swift); nothing is replayed at launch.
+- Every Clean figure is what its control takes. On Smart Clean a card reads `CleanHeadroomBasis.ownClean(in:part:)` and its
+  click ticks exactly those IDs; the round button sums the selected cards' figures
+  ([`SmartCleanButton.sum`](macos/Sources/Tiny/SmartCleanModel.swift)).
+  Preserve both the FFI consent contract (only listed IDs move; a path covering an unselected Review item is excluded) and Swift selection enforcement.
+- Native checks use [FakeCleanEngine](macos/Tests/TinyTests/FakeCleanEngine.swift); never call real
+  cleanup to test. Scan/preview are read-only; Move to Trash changes real files.
+- [App groups](macos/Sources/Tiny/AppGroups.swift) use conservative bundle/owner ancestry;
+  nested helper metadata must not replace an outer app's identity.
+- [Packaging](scripts/build-native-app.sh) excludes debug/smoke hooks by default.
+  `--smoke-hooks` is development-only; `--snapshot` scenes are development builds only. Distribution signs Sparkle helpers, enables hardened
+  runtime and includes the [Finder Automation entitlement](macos/Resources/Tiny.entitlements).
+- `scripts/snapshot-native.sh` scenes render SwiftUI views in-process: good for iterating, but not the running app.
+  A change handed over for eye review gets a screenshot of the real app window (`screencapture -l <window id>`),
+  taken after quitting old instances so the new build is the one shown. Label a scene render as a render.
+- The app draws no focus ring: keyboard focus is a tint, and controls take focus through `statsActivatable`
+  ([DESIGN.md](DESIGN.md)).
+- Swift files use PascalCase. Native checks compile an explicit source list in
+  [test-native.sh](scripts/test-native.sh); add new tested files there.
+- Every font names a type token, never a number: `.scaled(.micro | .caption | .body | .label | .lead | .heading | .subfigure | .title | .figure | .total | .hero | .display)`
+  for text, `.icon(.micro | .small | .medium | .large)` for SF Symbols, `Theme.number(...)`
+  for rounded numerals, and `TypeScale.size(...)` to measure text outside SwiftUI. A size that follows a frame
+  goes through `Font.fitted` and its file is listed in `test-native.sh`. [`TypeScale`](macos/Sources/Tiny/TypeScale.swift) holds the tokens and the 90% factor.
+- `Theme.Look` is the app's colour set ([`Palette.swift`](macos/Sources/Tiny/Palette.swift)): new UI names its tokens and
+  the Look blocks, never a typed colour, radius or opacity. [`check-token-values.py`](scripts/check-token-values.py) enforces ceilings that only fall.
+- The app has one look (look v2). Any render shown for verification shows a current scene ([scene list](scripts/stats-block-scenes.sh)) or the real window.
+- When `CleanCatalog.swift` or `AgentSessions.swift` changes, run `node scripts/export-site-metadata.mjs` to update `docs/app-metadata.json`.
 
 ## Commits and docs
 
-Run `git config core.hooksPath .githooks` once per clone so the commit-msg check enforces the
-[commit rules](CONTRIBUTING.md#commits). Every living behavior claim links to its implementation
-or canonical local guide.
+Commit and PR rules are in [CONTRIBUTING.md](CONTRIBUTING.md); run
+`git config core.hooksPath .githooks` once per clone so the commit-msg check enforces them.
+App DMG and CLI archive releases follow the [release guide](docs/operations/release.md).
+
+## Documentation
+
+User guides live in `docs/user/`; contracts/traps in `docs/internals/`; maintainer runbooks in
+`docs/operations/`; visual rules in [DESIGN.md](DESIGN.md). Keep a single [glossary](docs/internals/glossary.md).
+Every living behavior claim links to its implementation or canonical local guide.
 
 ## Language
 
 Open-source standard: everything committed to the repository is English — docs, comments,
-CLI copy, commit messages, PR titles/bodies, issues and review comments. Commits use
+UI and CLI copy, commit messages, PR titles/bodies, issues and review comments. Commits use
 [Conventional Commits](https://www.conventionalcommits.org) with a scope, e.g.
-`fix(core): skip symlinked app bundles`. Conversation with the maintainer may stay
-Vietnamese; it never leaks into repository artifacts. Existing Vietnamese history is not
-rewritten. Follow the shared global rules, except where this section overrides their language.
+`fix(core): skip symlinked app bundles` or `fix(desktop): draw sidebar logo as vector`.
+Conversation with the maintainer may stay Vietnamese; it never leaks into repository artifacts.
+Existing Vietnamese history is not rewritten. Follow the shared global rules, except where this
+section overrides their language.
