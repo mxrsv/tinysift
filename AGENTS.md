@@ -3,11 +3,23 @@
 # TinySift Core
 
 Rust workspace containing [`tiny-core`](crates/tiny-core/src/lib.rs), the [`sift` CLI](crates/tiny/src/main.rs)
-and the [`tiny-ffi` UniFFI boundary](crates/tiny-ffi/src/lib.rs). Native presentation and the
-website live in the separate private app repository. Start with [docs](docs/README.md).
+and the [`tiny-ffi` UniFFI boundary](crates/tiny-ffi/src/lib.rs).
 This workspace's public GitHub repository is `mxrsv/tinysift`; its local directory remains
 `tinysift-core`. The private app GitHub repository is `mxrsv/tinycore`, in the local `tiny-cli`
 directory. See the [repository names](docs/operations/development.md#repository-names) before changing remotes or links.
+
+## Map
+
+- Repos: this repo holds the engine, the `sift` CLI, the FFI and the public Releases; the SwiftUI app, website and app release scripts are in the private app repo, checked out next to this one as `../tiny-cli` (start from its `AGENTS.md`).
+- Code: [`tiny-core`](crates/tiny-core/src/) runs every operation; [`tiny`](crates/tiny/src/) (`sift`) parses, prints and draws the [TUI](crates/tiny/src/tui/); [`tiny-ffi`](crates/tiny-ffi/src/) owns records, consent and the session gate; [`scripts/`](scripts/) builds bindings and CLI archives.
+- New command or FFI method → [adding a command](docs/internals/overview.md#adding-a-command), then [native clients](docs/operations/development.md#native-clients) for bindings.
+- Clean or uninstall (paths, categories, Trash/delete routes, consent) → [clean contract](docs/internals/clean.md) and [deletion traps](docs/internals/traps.md#deletion) first.
+- `scan`, Storage, disk or process readings → [traps](docs/internals/traps.md#storage-scan) and [platform](docs/internals/overview.md#platform) (thread pools, macOS tools).
+- CLI flags, output, TUI or `--json` keys → the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), same commit.
+- A term → the one [glossary](docs/internals/glossary.md). Release (app DMG or CLI archive) → [release guide](docs/operations/release.md). Commit or PR → [CONTRIBUTING](CONTRIBUTING.md#commits).
+- Done check: `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
+- Traps: [docs/internals/traps.md](docs/internals/traps.md), before touching any area it lists.
+- Specs: none here; requirements and `## Status` of cross-repo work live in the app repo's `docs/specs/` (gitignored there, so local only unless force-added).
 
 ## Common commands
 
@@ -50,18 +62,11 @@ directory. See the [repository names](docs/operations/development.md#repository-
 - Never enable `test-hooks` in a shipped static library. Generate bindings from the same
   archive/revision the client links, using [build-ffi.sh](scripts/build-ffi.sh).
 
-## Commits and releases
+## Commits and docs
 
-Commit and PR rules are in [CONTRIBUTING](CONTRIBUTING.md); run
-`git config core.hooksPath .githooks` once per clone so the commit-msg check enforces them.
-App DMG and CLI archive releases follow the [release guide](docs/operations/release.md).
-
-## Documentation
-
-CLI guides live in `docs/user/`; contracts/traps in `docs/internals/`; maintainer commands in
-`docs/operations/`. Keep a single [glossary](docs/internals/glossary.md). Specs/plans for the
-cross-repository migration stay in the owning private app repository; do not duplicate them.
-Every living behavior claim links to its implementation or canonical local guide.
+Run `git config core.hooksPath .githooks` once per clone so the commit-msg check enforces the
+[commit rules](CONTRIBUTING.md#commits). Every living behavior claim links to its implementation
+or canonical local guide.
 
 ## Language
 
