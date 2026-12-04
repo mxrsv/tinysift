@@ -3,20 +3,29 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # --quick stops after the logic checks (lint, repo rules, debug build, native-checks, Sparkle startup), about 2 min
 # instead of 6; it skips the release build and the scene renders. CI and the run before a merge use no flags.
+# --packaged-only runs only the part --quick skips (the release build, the packaged app check and the scene renders), so CI
+# runs the two halves side by side on two runners.
 # --scenes REGEX renders only the scenes whose name matches, for example --scenes 'large-files|new-look'.
 QUICK=0
+PACKAGED_ONLY=0
 SCENE_FILTER=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --quick) QUICK=1 ;;
+    --packaged-only) PACKAGED_ONLY=1 ;;
     --scenes) SCENE_FILTER="${2:?--scenes needs a pattern}"; shift ;;
-    *) echo "usage: $0 [--quick] [--scenes REGEX]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--quick | --packaged-only] [--scenes REGEX]" >&2; exit 2 ;;
   esac
   shift
 done
+[ "$QUICK$PACKAGED_ONLY" != 11 ] || { echo "usage: --quick and --packaged-only are the two halves; pass one" >&2; exit 2; }
 # One gate at a time on this Mac: this waits its turn behind a gate in another worktree or the CI runner (gate-lock.sh).
 source "$ROOT/scripts/gate-lock.sh"
 gate_lock_acquire
+UPDATER_CHECK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tinysift-updater-check.XXXXXX")"
+trap 'gate_lock_release; rm -rf "$UPDATER_CHECK_DIR"' EXIT
+# --packaged-only skips to the packaged app and the scene renders: CI runs it beside --quick on a second runner.
+if [ "$PACKAGED_ONLY" = 0 ]; then
 # Lint hand-written Swift with the toolchain's swift format; macos/.swift-format picks the rules.
 # Pretty-printer layout categories cannot be switched off in the config, so they are dropped
 # here; every other finding, parse errors included, fails the run.
@@ -685,8 +694,6 @@ SOURCES=(
   -o "$BIN/native-checks"
 "$BIN/native-checks"
 # Exercise real Sparkle startup with a bundle, without checking a feed or touching the dev app.
-UPDATER_CHECK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tinysift-updater-check.XXXXXX")"
-trap 'gate_lock_release; rm -rf "$UPDATER_CHECK_DIR"' EXIT
 CHECK_APP="$UPDATER_CHECK_DIR/Updater Check.app"
 mkdir -p "$CHECK_APP/Contents/MacOS" "$CHECK_APP/Contents/Frameworks"
 cp "$BIN/native-checks" "$CHECK_APP/Contents/MacOS/native-checks"
@@ -707,6 +714,7 @@ codesign --force --sign - "$CHECK_APP"
 if [ "$QUICK" = 1 ]; then
   echo "PASS: quick run; the packaged app and scene renders were skipped, run without --quick before the merge"
   exit 0
+fi
 fi
 # Exercise the actual app's bundle layout and linker paths, not the native-checks binary.
 TINY_UPDATE_FEED_URL= TINY_UPDATE_PUBLIC_KEY= TINY_VERSION=0.1.0 TINY_BUILD_NUMBER=1 \

@@ -31,8 +31,9 @@ off-screen snapshot renders (~2 min instead of ~6 min). Run the full suite befor
 
 [CI](../../.github/workflows/ci.yml) runs on macOS only, the one platform TinySift ships on, on
 pushes to `main`, pull requests and manual dispatch (never `pull_request_target`, with zero
-signing secrets). Rust checks run with Rust 1.99.0; the `macos` job runs whenever Rust, Swift,
-scripts or the workflow change, and `ci-gate` aggregates the required status.
+signing secrets). Rust checks run with Rust 1.99.0; the `macos` (`test-native.sh --quick`) and
+`macos-app` (`test-native.sh --packaged-only`: release build and scene renders) jobs run side by side
+whenever Rust, Swift, scripts or the workflow change, and `ci-gate` aggregates the required status.
 
 The [CLI smoke tests](../../crates/tiny/tests/) use dry runs and owned disposable processes;
 native tests use [`FakeCleanEngine`](../../macos/Tests/TinyTests/FakeCleanEngine.swift). Tests

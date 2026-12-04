@@ -85,12 +85,29 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: node scripts/export-site-metadata.mjs --check
       - run: scripts/build-tiny-ffi.sh
-      - run: scripts/test-native.sh
+      # The two halves of test-native.sh run side by side: logic checks here, release build and scene renders in macos-app.
+      - run: scripts/test-native.sh --quick
+
+  macos-app:
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: "1.99.0"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: scripts/build-tiny-ffi.sh
+      - run: scripts/test-native.sh --packaged-only
 
   ci-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [changes, rust, macos]
+    needs: [changes, rust, macos, macos-app]
     if: always()
     steps:
       - name: Verify required jobs
@@ -99,8 +116,9 @@ jobs:
           MACOS_EXPECTED: ${{ needs.changes.outputs.macos }}
           RUST_RESULT: ${{ needs.rust.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
+          MACOS_APP_RESULT: ${{ needs.macos-app.result }}
         run: |
-          echo "changes=$CHANGES_RESULT macos_expected=$MACOS_EXPECTED rust=$RUST_RESULT macos=$MACOS_RESULT"
+          echo "changes=$CHANGES_RESULT macos_expected=$MACOS_EXPECTED rust=$RUST_RESULT macos=$MACOS_RESULT macos_app=$MACOS_APP_RESULT"
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "changes job did not succeed ($CHANGES_RESULT)" >&2
             exit 1
@@ -110,15 +128,17 @@ jobs:
             exit 1
           fi
           if [ "$MACOS_EXPECTED" = "true" ]; then
-            if [ "$MACOS_RESULT" != "success" ]; then
-              echo "macos job was expected and did not succeed ($MACOS_RESULT)" >&2
+            if [ "$MACOS_RESULT" != "success" ] || [ "$MACOS_APP_RESULT" != "success" ]; then
+              echo "macos jobs were expected and did not succeed (macos=$MACOS_RESULT macos-app=$MACOS_APP_RESULT)" >&2
               exit 1
             fi
           elif [ "$MACOS_EXPECTED" = "false" ]; then
-            if [ "$MACOS_RESULT" != "skipped" ] && [ "$MACOS_RESULT" != "success" ]; then
-              echo "macos job failed unexpectedly ($MACOS_RESULT)" >&2
-              exit 1
-            fi
+            for result in "$MACOS_RESULT" "$MACOS_APP_RESULT"; do
+              if [ "$result" != "skipped" ] && [ "$result" != "success" ]; then
+                echo "macos job failed unexpectedly ($result)" >&2
+                exit 1
+              fi
+            done
           else
             echo "changes job produced invalid macos output ($MACOS_EXPECTED)" >&2
             exit 1

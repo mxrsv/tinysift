@@ -35,7 +35,7 @@ locally) and syncs app metadata from [`docs/app-metadata.json`](docs/app-metadat
 | `scripts/build-native-app.sh` | Build and locally sign `macos/.build/TinySift Dev.app` |
 | `open "macos/.build/TinySift Dev.app"` | Launch the dev app locally |
 | `swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS` then `cp "$(swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS --show-bin-path)/Tiny" "macos/.build/TinySift Dev.app/Contents/MacOS/Tiny"` | Fast incremental debug rebuild (~30 s) replacing only the binary inside the dev app. Quit the app first; run `scripts/build-tiny-ffi.sh` first if FFI types changed |
-| `scripts/test-native.sh [--quick]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders |
+| `scripts/test-native.sh [--quick \| --packaged-only]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders; `--quick` and `--packaged-only` are the two halves CI runs side by side |
 | `node scripts/export-site-metadata.mjs [--check]` | Export or verify `docs/app-metadata.json` from `CleanCatalog.swift` and `AgentSessions.swift` |
 | `scripts/build-native-app.sh --distribution` | Developer ID signed `TinySift.app` from a clean working tree |
 | `scripts/release-app.sh doctor\|prepare\|ship\|publish <version>` | Notarized app DMG release from a clean detached worktree ([guide](docs/operations/release.md)) |

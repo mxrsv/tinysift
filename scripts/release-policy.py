@@ -87,12 +87,18 @@ def native_check_paths(root):
 def run_passed_macos_job(run_id):
     data = gh_json(f'repos/{RELEASES_REPO}/actions/runs/{run_id}/jobs')
     jobs = data.get('jobs', []) if isinstance(data, dict) else []
-    return any(
-        job.get('name') == 'macos'
-        and job.get('status') == 'completed'
-        and job.get('conclusion') == 'success'
-        for job in jobs
-    )
+    def passed(name):
+        return any(
+            job.get('name') == name
+            and job.get('status') == 'completed'
+            and job.get('conclusion') == 'success'
+            for job in jobs
+        )
+
+    # Since 2026-12-04 test-native.sh runs in two halves, `macos` and `macos-app`; a run that has `macos-app` needs both.
+    # Older runs have only `macos`, which ran the whole script.
+    names = {job.get('name') for job in jobs}
+    return passed('macos') and ('macos-app' not in names or passed('macos-app'))
 
 
 def app_ci(root, commit):
