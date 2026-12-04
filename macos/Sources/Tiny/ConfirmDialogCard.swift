@@ -100,7 +100,7 @@ struct DialogButtonRow: Layout {
     }
 }
 
-/// The dialog's buttons: a 32 pt capsule that fills its half of the row (or, in the buy sheet, the whole row). `plain` has no fill.
+/// The dialog's buttons: a 32 pt capsule that fills the width its row gives it. `plain` has no fill.
 struct DialogButtonStyle: ButtonStyle {
     enum Tone { case quiet, primary, destructive, plain }
     let tone: Tone
