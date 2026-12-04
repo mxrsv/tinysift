@@ -9,3 +9,9 @@ edition = "2021"
 rust-version = "1.91"
 license = "GPL-3.0-only"
 repository = "https://github.com/mxrsv/tinysift"
+
+[profile.release]
+# Keep default panic = "unwind" (tiny-ffi enforces it) and do not strip globally
+# so uniffi-bindgen can inspect metadata in libtiny_ffi.a.
+lto = "thin"
+codegen-units = 1

@@ -94,8 +94,10 @@ pub struct HeldPaths {
 
 impl HeldPaths {
     pub fn new(held: impl IntoIterator<Item = (PathBuf, String)>) -> Self {
+        let mut held: Vec<(PathBuf, String)> = held.into_iter().collect();
+        held.sort_by(|a, b| a.0.cmp(&b.0));
         Self {
-            held: held.into_iter().collect(),
+            held,
             ..Self::default()
         }
     }
@@ -106,8 +108,11 @@ impl HeldPaths {
         executables: impl IntoIterator<Item = (PathBuf, String)>,
     ) -> Self {
         let executables: Vec<(PathBuf, String)> = executables.into_iter().collect();
+        let mut held: Vec<(PathBuf, String)> =
+            self.held.into_iter().chain(executables.clone()).collect();
+        held.sort_by(|a, b| a.0.cmp(&b.0));
         Self {
-            held: self.held.into_iter().chain(executables.clone()).collect(),
+            held,
             executables,
             ..self
         }
@@ -134,11 +139,10 @@ impl HeldPaths {
     /// live process named itself.
     pub fn held_by(&self, path: &Path, names: &[&str]) -> Running {
         if let Some((_, holder)) = self
-            .held
-            .iter()
-            .find(|(held, holder)| held.starts_with(path) && names.contains(&holder.as_str()))
+            .holders_inside(path)
+            .find(|(_, holder)| names.contains(holder))
         {
-            return Running::By(holder.clone());
+            return Running::By(holder.to_string());
         }
         if let Some(name) = self
             .files_unread
@@ -174,9 +178,12 @@ impl HeldPaths {
         &'a self,
         path: &'a Path,
     ) -> impl Iterator<Item = (&'a Path, &'a str)> + 'a {
-        self.held
+        // `self.held` is sorted component-wise (`Path::cmp`), so every path
+        // equal to or inside `path` forms a contiguous range starting here.
+        let start = self.held.partition_point(|(held, _)| held.as_path() < path);
+        self.held[start..]
             .iter()
-            .filter(move |(held, _)| held.starts_with(path))
+            .take_while(move |(held, _)| held.starts_with(path))
             .map(|(held, holder)| (held.as_path(), holder.as_str()))
     }
 

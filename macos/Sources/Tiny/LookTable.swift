@@ -60,9 +60,13 @@ struct LookTable<Footer: View>: View {
     @State private var focusedRows: Set<String> = []
     @FocusState private var focusedRow: String?
     @State private var ownSort = LookTableSort.main
-    /// A list that scrolls draws only the rows near its viewport (`LookTableStack`); these are the rows drawn now, so the pick block
-    /// is drawn only over a row that exists.
-    @State private var drawnRows: Set<String> = []
+    /// Tracks which scrolling rows are currently mounted without triggering view invalidations on every scroll frame.
+    private final class DrawnTracker {
+        var ids: Set<String> = []
+    }
+    @State private var drawn = DrawnTracker()
+    /// True only while the currently picked row is mounted in a scrolling table.
+    @State private var pickedDrawn = false
     /// The row Up or Down moved to, which a list that scrolls brings into view: a row not drawn yet cannot take focus.
     @State private var scrollTarget: String?
     /// The rows' frames, for the one pick block that travels between them (`LookPickFill`).
@@ -147,19 +151,32 @@ struct LookTable<Footer: View>: View {
                                              menu: rowMenu.map { $0(row) } ?? menu?(row) ?? [], focusShown: { focus(row.id, shown: $0) })
                                 .quitDraggable(quitPayload?(row))
                                 .transition(.opacity.animation(reduceMotion ? nil : Theme.Motion.quick))
-                                .onAppear { if scrolls { drawnRows.insert(row.id) } }
-                                .onDisappear { if scrolls { drawnRows.remove(row.id) } }
+                                .onAppear {
+                                    guard scrolls else { return }
+                                    drawn.ids.insert(row.id)
+                                    if row.id == picked, !pickedDrawn { pickedDrawn = true }
+                                }
+                                .onDisappear {
+                                    guard scrolls else { return }
+                                    drawn.ids.remove(row.id)
+                                    if row.id == picked, pickedDrawn { pickedDrawn = false }
+                                }
                         }
                     }
                     // The pick is one block under the rows: it slides from the row that was picked to the row that is, over `quick`, and
                     // stays on its row when the list reorders. Reduce Motion moves it at once.
                     .background {
                         ZStack {
-                            if let picked, shown.contains(where: { $0.id == picked }), !scrolls || drawnRows.contains(picked) {
+                            if let picked, shown.contains(where: { $0.id == picked }), !scrolls || pickedDrawn || drawn.ids.contains(picked) {
                                 LookPickFill().matchedGeometryEffect(id: picked, in: pickSpace, isSource: false)
                             }
                         }
                         .animation(reduceMotion ? nil : Theme.Motion.quick, value: picked)
+                    }
+                    .onChange(of: picked) { _, next in
+                        guard scrolls else { return }
+                        let isDrawn = next.map { drawn.ids.contains($0) } ?? false
+                        if pickedDrawn != isDrawn { pickedDrawn = isDrawn }
                     }
                     .padding(.horizontal, LookTableLayout.inset).padding(.top, Theme.Space.s1)
                     .modifier(LookTableScroll(on: scrolls, target: scrollTarget))

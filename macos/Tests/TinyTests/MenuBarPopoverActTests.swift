@@ -302,11 +302,11 @@ import TinyEngine
         try check(redrawn.topCPU?.map(\.name) == release.topCPU?.map(\.name) && redrawn.cpuList?.count == 2 && redrawn.leads != nil,
                   "switch on: the pages' lists, and the same top rows")
         let cache = PopoverListsCache()
-        let key = PopoverListsKey(generation: 4, sessions: [], usage: nil)
+        let key = PopoverListsKey(generation: 4, sessions: [])
         for _ in 0..<3 { _ = cache.lists(key) { PopoverPageLists(groups: groups, sessions: [], usage: nil) } }
         try check(cache.builds == 1, "redraws of one sample build the lists once")
-        _ = cache.lists(PopoverListsKey(generation: 5, sessions: [], usage: nil)) { PopoverPageLists(groups: groups, sessions: [], usage: nil) }
-        _ = cache.lists(PopoverListsKey(generation: 5, sessions: ["s1"], usage: nil)) { PopoverPageLists(groups: groups, sessions: [], usage: nil) }
+        _ = cache.lists(PopoverListsKey(generation: 5, sessions: [])) { PopoverPageLists(groups: groups, sessions: [], usage: nil) }
+        _ = cache.lists(PopoverListsKey(generation: 5, sessions: ["s1"])) { PopoverPageLists(groups: groups, sessions: [], usage: nil) }
         try check(cache.builds == 3, "a new sample, or new sessions with it, builds them again")
     }
 }

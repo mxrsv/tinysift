@@ -227,7 +227,14 @@ pub(super) fn scan_home_on(
             continue;
         }
         // A VirtualBox machine is one group 5 item, never its disk files.
-        if dir != walk.home {
+        // Only materialize entry names when a `.vbox` file is actually present.
+        if dir != walk.home
+            && entries.iter().any(|e| {
+                let bytes = e.file_name();
+                let bytes = bytes.as_encoded_bytes();
+                bytes.len() > 5 && bytes[bytes.len() - 5..].eq_ignore_ascii_case(b".vbox")
+            })
+        {
             let names: Vec<(String, bool)> = entries
                 .iter()
                 .map(|e| {

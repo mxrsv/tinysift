@@ -293,6 +293,45 @@ pub fn dir_size_checked(root: &Path, ctx: &ScanContext<'_>) -> u64 {
     freed_size(root, ctx, FreedBytes::default())
 }
 
+/// Sizes `paths` on a shared 4-thread pool (kept separate from Rayon's global
+/// pool) and folds each worker's findings into `ctx` in deterministic order.
+pub(crate) fn size_all_checked(paths: &[&Path], ctx: &ScanContext<'_>) -> Vec<u64> {
+    use rayon::prelude::*;
+    use std::sync::OnceLock;
+
+    if paths.len() <= 1 {
+        return paths
+            .iter()
+            .map(|path| dir_size_checked(path, ctx))
+            .collect();
+    }
+    static SIZING_POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
+    let pool = SIZING_POOL.get_or_init(|| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .thread_name(|i| format!("tiny-clean-size-{i}"))
+            .build()
+            .ok()
+    });
+    let cancel = ctx.cancel_flag();
+    let size_one = |path: &Path| {
+        let worker = ScanContext::worker(cancel);
+        let size = dir_size_checked(path, &worker);
+        (size, worker.take_findings())
+    };
+    let sized: Vec<(u64, crate::clean::scan_context::ScanFindings)> = match pool {
+        Some(pool) => pool.install(|| paths.par_iter().map(|path| size_one(path)).collect()),
+        None => paths.iter().map(|path| size_one(path)).collect(),
+    };
+    sized
+        .into_iter()
+        .map(|(size, findings)| {
+            ctx.absorb(findings);
+            size
+        })
+        .collect()
+}
+
 fn freed_size(root: &Path, ctx: &ScanContext<'_>, mut freed: FreedBytes) -> u64 {
     walk_files(root, ctx, &mut |path, meta| freed.add_file(path, meta));
     finish_freed(root, ctx, freed)

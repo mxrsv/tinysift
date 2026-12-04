@@ -795,19 +795,21 @@ pub(crate) fn top_level_entries(
     category_label: &str,
     risk: RiskLevel,
 ) -> Vec<CleanItem> {
-    let mut out = Vec::new();
-    for path in list_children(root, ctx) {
-        let size = dir_size_checked(&path, ctx);
-        out.push(CleanItem {
+    let paths = list_children(root, ctx);
+    let refs: Vec<&Path> = paths.iter().map(std::path::PathBuf::as_path).collect();
+    let sizes = crate::clean::fs_safe::size_all_checked(&refs, ctx);
+    paths
+        .into_iter()
+        .zip(sizes)
+        .map(|(path, size)| CleanItem {
             category_id: category_id.to_string(),
             category_label: category_label.to_string(),
             path,
             size,
             risk,
             evidence: Vec::new(),
-        });
-    }
-    out
+        })
+        .collect()
 }
 
 /// Treats `root` itself as a single CleanItem (used for category-rooted

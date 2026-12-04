@@ -13,7 +13,9 @@
 //! the scan's [`ScanContext`] and runs once per root per scan.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+
+use rayon::prelude::*;
 
 use super::build_folders::manifest_of;
 use super::is_node_modules;
@@ -90,6 +92,20 @@ pub(crate) struct ProjectWalk {
     findings: [ScanFindings; WALKERS.len()],
 }
 
+/// Dedicated 4-thread pool for project walks, separate from Rayon's global pool.
+fn walk_pool() -> Option<&'static rayon::ThreadPool> {
+    static POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
+    POOL.get_or_init(|| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .stack_size(8 * 1024 * 1024)
+            .thread_name(|i| format!("tiny-project-walk-{i}"))
+            .build()
+            .ok()
+    })
+    .as_ref()
+}
+
 impl ProjectWalk {
     fn walk(root: &Path, ctx: &ScanContext<'_>) -> Self {
         let mut walk = Self::default();
@@ -109,17 +125,47 @@ impl ProjectWalk {
         walk.attribute(ALL, local.take_findings());
         let active = walk.visit(ALL, root, root);
         if active != 0 {
-            walk.descend(root, root, active, ctx);
+            let cancel = ctx.cancel_flag();
+            let skips_packages = ctx.skips_packages();
+            if let Some(pool) = walk_pool() {
+                pool.install(|| walk.descend(root, root, active, cancel, skips_packages, true));
+            } else {
+                walk.descend(root, root, active, cancel, skips_packages, false);
+            }
         }
         walk
+    }
+
+    fn merge(&mut self, other: ProjectWalk) {
+        for (dst, src) in self.found.iter_mut().zip(other.found) {
+            dst.extend(src);
+        }
+        for (dst, src) in self.findings.iter_mut().zip(other.findings) {
+            dst.absorb(src);
+        }
     }
 
     /// Records `path` for the walkers of `active` that take it and returns
     /// the walkers that go on into it.
     fn visit(&mut self, active: u8, path: &Path, root: &Path) -> u8 {
         let mut descend = 0;
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        // Stat `Cargo.toml` at most once when both RustTargets and BuildFolders inspect `target`.
+        let cargo_beside = (name == "target"
+            && (active & (Walker::RustTargets.bit() | Walker::BuildFolders.bit()) != 0))
+            .then(|| path.with_file_name("Cargo.toml").is_file());
         for walker in WALKERS.into_iter().filter(|w| active & w.bit() != 0) {
-            let (record, go_on) = walker.visit(path, root);
+            let (record, go_on) = match (walker, cargo_beside) {
+                (Walker::RustTargets, Some(is_rust_target)) => (is_rust_target, false),
+                (Walker::BuildFolders, Some(is_rust_target)) => {
+                    if manifest_of(path).is_some() {
+                        (true, false)
+                    } else {
+                        (false, path == root || !is_rust_target)
+                    }
+                }
+                _ => walker.visit(path, root),
+            };
             if record {
                 self.found[walker as usize].push(path.to_path_buf());
             }
@@ -134,25 +180,55 @@ impl ProjectWalk {
     /// their directory entry records ([`read_kinds`]): the walk reads no
     /// inode of the files it passes, only of folders and of the manifests
     /// a walker checks beside a candidate.
-    fn descend(&mut self, root: &Path, dir: &Path, active: u8, ctx: &ScanContext<'_>) {
-        let local = ScanContext::worker(ctx.cancel_flag());
+    fn descend(
+        &mut self,
+        root: &Path,
+        dir: &Path,
+        active: u8,
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+        skips_packages: bool,
+        parallel: bool,
+    ) {
+        let local = ScanContext::worker(cancel);
         let entries = read_kinds(root, dir, &local);
         self.attribute(active, local.take_findings());
+        let mut children: Vec<(PathBuf, u8)> = Vec::new();
         for (path, kind) in entries {
-            if ctx.is_cancelled() {
+            if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire)) {
                 return;
             }
             if kind.is_symlink() || !kind.is_dir() {
                 continue;
             }
             // A folder scan steps over an app or another package (FS15).
-            if ctx.skips_packages() && is_package(&path) {
+            if skips_packages && is_package(&path) {
                 continue;
             }
             let next = self.visit(active, &path, root);
             if next != 0 {
-                self.descend(root, &path, next, ctx);
+                children.push((path, next));
             }
+        }
+        if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire)) {
+            return;
+        }
+        if !parallel || children.len() <= 1 {
+            for (path, next) in children {
+                self.descend(root, &path, next, cancel, skips_packages, parallel);
+            }
+            return;
+        }
+        // Indexed collect preserves listing order across parallel subtrees.
+        let sub_walks: Vec<ProjectWalk> = children
+            .par_iter()
+            .map(|(path, next)| {
+                let mut sub = ProjectWalk::default();
+                sub.descend(root, path, *next, cancel, skips_packages, true);
+                sub
+            })
+            .collect();
+        for sub in sub_walks {
+            self.merge(sub);
         }
     }
 

@@ -42,6 +42,11 @@ final class MachineRecorder {
     @ObservationIgnored private let dayStore: LookDayRecordStore?
     /// The last write of the day file: the next waits for it, so an older minute never lands after a newer one.
     @ObservationIgnored private var daySave: Task<Void, Never>?
+    /// The last write of the disk file, serialized off the main actor.
+    @ObservationIgnored private var diskSave: Task<Void, Never>?
+    /// How many rolled minutes to batch before rewriting `machine-day.json` (1 in tests, 5 in the app; flushed on sleep/quit).
+    @ObservationIgnored private let daySaveEvery: Int
+    @ObservationIgnored private var unsavedDayMinutes = 0
     @ObservationIgnored private var ticks = 0
     /// Told after each reading that landed: the alerts look at it then (AL6), so they need no timer of their own.
     @ObservationIgnored var onSample: @MainActor () -> Void = {}
@@ -66,7 +71,7 @@ final class MachineRecorder {
     /// file: the app passes `LookDayRecordStore.standard()`; checks and scenes pass their own or none, so they write nothing.
     init(engine: any MachineEngine, now: @escaping () -> Date = Date.init, battery: @escaping () -> BatteryAvailability = BatteryReader.read,
          regions: Set<StatsRegion> = StatsPagesSwitch.built, diskStore: DiskRecordStore? = nil,
-         dayStore: LookDayRecordStore? = nil) {
+         dayStore: LookDayRecordStore? = nil, daySaveEvery: Int = 1) {
         self.engine = engine
         self.now = now
         readBattery = battery
@@ -74,6 +79,7 @@ final class MachineRecorder {
         self.diskStore = regions.contains(.overview) ? diskStore ?? DiskRecordStore.standard() : nil
         if let store = self.diskStore { diskRecord = store.load(now: now()) }
         self.dayStore = dayStore
+        self.daySaveEvery = max(1, daySaveEvery)
         if let dayStore { dayRecord = dayStore.load(now: now()) }
     }
 
@@ -138,7 +144,10 @@ final class MachineRecorder {
         return average
     }
 
-    func sleep() { asleep = true }
+    func sleep() {
+        asleep = true
+        flushDayRecord()
+    }
 
     func wake() {
         guard asleep else { return }
@@ -177,9 +186,22 @@ final class MachineRecorder {
         onSample()
     }
 
-    /// A minute has passed: its mean joins the day record, and the file is written off the main actor (NL-F02, DS80).
+    /// A minute has passed: its mean joins the day record, and the file is written off the main actor every `daySaveEvery` minutes (NL-F02, DS80).
     private func recordMinute() {
         guard let dayStore, dayRecord.roll(record, now: now()) else { return }
+        unsavedDayMinutes += 1
+        guard unsavedDayMinutes >= daySaveEvery else { return }
+        saveDayRecord(to: dayStore)
+    }
+
+    /// Persists any batched minutes immediately (called on sleep and app termination so no history is lost).
+    func flushDayRecord() {
+        guard let dayStore, unsavedDayMinutes > 0 else { return }
+        saveDayRecord(to: dayStore)
+    }
+
+    private func saveDayRecord(to dayStore: LookDayRecordStore) {
+        unsavedDayMinutes = 0
         let snapshot = dayRecord, previous = daySave
         daySave = Task.detached(priority: .utility) {
             await previous?.value
@@ -191,8 +213,12 @@ final class MachineRecorder {
     private func recordDiskSample() {
         guard regions.contains(.overview), let disk, StorageState.usedBytes(disk) != nil else { return }
         let sample = DiskSample(at: now(), free: disk.availableBytes, total: disk.totalBytes)
-        guard diskRecord.append(sample) else { return }
-        diskStore?.save(diskRecord)
+        guard diskRecord.append(sample), let diskStore else { return }
+        let snapshot = diskRecord, previous = diskSave
+        diskSave = Task.detached(priority: .utility) {
+            await previous?.value
+            diskStore.save(snapshot)
+        }
     }
 
     private static func power(_ battery: BatteryAvailability?) -> (percent: Double?, onBattery: Bool?) {
@@ -215,8 +241,15 @@ final class MachineRecorder {
             center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.wake() }
             },
+            NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.flushDayRecord() }
+            },
         ]
-        defer { observers.forEach(center.removeObserver) }
+        defer {
+            center.removeObserver(observers[0])
+            center.removeObserver(observers[1])
+            NotificationCenter.default.removeObserver(observers[2])
+        }
         while !Task.isCancelled {
             await sampleOnce()
             // `Task.sleep` throws only on cancellation, which ends the loop.

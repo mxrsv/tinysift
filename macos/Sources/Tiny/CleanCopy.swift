@@ -197,14 +197,35 @@ enum CleanCopy {
         }
     }
 
+    /// Cached `DateFormatter`s keyed by time zone identifier so Review lists do not allocate ICU formatters per row.
+    private final class DateFormatterCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var formatters: [String: DateFormatter] = [:]
+
+        func format(_ date: Date, in timeZone: TimeZone) -> String {
+            lock.lock()
+            defer { lock.unlock() }
+            let key = timeZone.identifier
+            let formatter: DateFormatter
+            if let cached = formatters[key] {
+                formatter = cached
+            } else {
+                let created = DateFormatter()
+                created.locale = Locale(identifier: "en_US_POSIX")
+                created.calendar = Calendar(identifier: .gregorian)
+                created.timeZone = timeZone
+                created.dateFormat = "d MMM yyyy"
+                formatters[key] = created
+                formatter = created
+            }
+            return formatter.string(from: date)
+        }
+    }
+    private static let dateFormatters = DateFormatterCache()
+
     /// Abbreviated date without time, e.g. "4 May 2026"; fixed locale so it reads the same everywhere.
     static func date(_ unixSeconds: Int64, in timeZone: TimeZone = .current) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "d MMM yyyy"
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(unixSeconds)))
+        dateFormatters.format(Date(timeIntervalSince1970: TimeInterval(unixSeconds)), in: timeZone)
     }
 
     /// One fact as a short phrase. A `sensitive` fact is a warning, shown by `sensitiveReason`.

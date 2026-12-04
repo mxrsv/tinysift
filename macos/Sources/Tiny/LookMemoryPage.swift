@@ -19,11 +19,11 @@ struct LookMemoryPage: View {
     var body: some View {
         let sessions = sessions
         let history = LookHistory(state.machine?.record ?? MachineRecord(), day: state.machine?.dayRecord ?? LookDayRecord())
-        // The table's rows, ranked once a redraw: the table, the areas, a row's click and the detail panel read this one list.
-        let ranked = LookTableRows.ranked(groups: state.groups, sessions: sessions)
+        // Cached per process sample so 1-2 s totals ticks and filter typing do not re-rank groups or do linear row lookups.
+        let (ranked, rowIndex) = state.rankedCache.ranked(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions)
         let model = LookMemoryModel(usage: state.systemUsage, history: history, range: state.lookRange,
                                     ranked: ranked, apps: state.ramGroups, sessions: sessions)
-        lanePage(model, history: history, ranked: ranked, sessions: sessions)
+        lanePage(model, history: history, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
         .statsDetailOverlay(isOpen: selection.isOpen) {
             if let opened = selection.opened {
                 StatsDetailPanel(opened: opened, page: .memory, state: state, groups: ranked, onClose: dismiss)
@@ -42,7 +42,7 @@ struct LookMemoryPage: View {
     /// The page (mock `nMemory`, `page=memory`): the toolbar with the pressure as its status and the page `⋯`, the Memory Usage lane with the
     /// table under it, and at the right the Breakdown as a stepped bar and `Memory by Application`. The pressure word left the card's
     /// title for the status; the table's search icon is the sidebar's field and ⌘F.
-    private func lanePage(_ model: LookMemoryModel, history: LookHistory, ranked: [AppGroup], sessions: [AgentSession]) -> some View {
+    private func lanePage(_ model: LookMemoryModel, history: LookHistory, ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
         LookLanePage(title: "Memory", status: LookRegionStatus.memory(model.usage, pressure: model.pressure),
                      menu: LookLaneLayout.menu { openSettings() }, lowerShare: LookOverviewLayout.tableShare) {
             LookRefreshButton(state: state)
@@ -52,7 +52,7 @@ struct LookMemoryPage: View {
                           axis: LookLaneAxis.relative(span: history.drawnSpan(for: state.lookRange, of: .memoryUsed)),
                           chartHeight: LookLaneLayout.chartHeight)
         } table: {
-            table(model, ranked: ranked, sessions: sessions)
+            table(model, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
         } right: {
             LookBreakdownBarCard(title: "Breakdown", whole: model.whole.trimmingCharacters(in: CharacterSet(charactersIn: "()")),
                                  breakdown: model.breakdown, figure: { "\(ResourceFormat.decimal($0.value, digits: 1)) GB" }, ramp: .memory)
@@ -60,7 +60,7 @@ struct LookMemoryPage: View {
         }
     }
 
-    private func table(_ model: LookMemoryModel, ranked: [AppGroup], sessions: [AgentSession]) -> some View {
+    private func table(_ model: LookMemoryModel, ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
         let rows = tab.map { kind in model.rows.filter { $0.category == kind } } ?? model.rows
         let tabs = LookTableRows.tabs(model.rows).map { LookSegmented<StatsCategory?>.Item(id: $0, title: $0?.title ?? "All") }
         let open = { (row: LookTableRow) in self.open(row.id, ranked: ranked, sessions: sessions) }
@@ -74,10 +74,10 @@ struct LookMemoryPage: View {
         let count = state.sampledAt == nil ? nil : state.processes.count
         return LookTable(title: LookProcessTableWords.title(by: "Memory", count: count), tabs: tabs, tab: tab, columns: columns, rows: rows,
                          maxRows: rows.count, selected: picked, panelOpen: selection.isOpen, waiting: state.unsampledWords, scrolls: true,
-                         rowMenu: { LookTableActions.menu(for: $0, groups: ranked, sessions: sessions, open: open) }, pickTab: { tab = $0 },
+                         rowMenu: { rowIndex.menu(for: $0, open: open) }, pickTab: { tab = $0 },
                          filter: LookTableFilterOptions(text: $query, prompt: LookProcessTableWords.prompt(count: count)), pick: open,
                          select: { row in if selection.isOpen { open(row) } else { picked = row.id } },
-                         quitPayload: { LookTableActions.quitPayload(of: $0.id, groups: ranked, sessions: sessions) },
+                         quitPayload: { rowIndex.quitPayload(of: $0.id) },
                          footer: { EmptyView() })
     }
 

@@ -47,7 +47,7 @@ final class AppUpdatesJob {
         installed = listInstalled()
         if let tick {
             ticker = Task { [weak self] in
-                while (try? await Task.sleep(for: tick)) != nil {
+                while (try? await Task.sleep(for: tick, tolerance: .seconds(300))) != nil {
                     self?.check(launch: false)
                 }
             }

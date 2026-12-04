@@ -8,7 +8,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use tiny_core::processes::{MachineSampler, Sampler};
+use tiny_core::processes::{MachineSampler, PidSampler, Sampler};
 
 use crate::browsers::BrowsersState;
 use crate::cask::CaskState;
@@ -61,6 +61,7 @@ pub struct TinySession {
     /// `WRITE`, or one bit per held [`ScanSlot`], or zero.
     gate: AtomicU8,
     sampler: Mutex<Sampler>,
+    pid_sampler: Mutex<PidSampler>,
     machine: Mutex<MachineSampler>,
     pub(crate) clean: Mutex<CleanState>,
     pub(crate) uninstall: Mutex<UninstallState>,
@@ -130,6 +131,14 @@ impl TinySession {
     /// is recovered rather than failing every later query.
     pub(crate) fn sampler(&self) -> MutexGuard<'_, Sampler> {
         self.sampler.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Separate lock for targeted PID reads so the detail panel never queues
+    /// behind a full `process_list` walk.
+    pub(crate) fn pid_sampler(&self) -> MutexGuard<'_, PidSampler> {
+        self.pid_sampler
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The whole-machine sampler, kept apart so its reads never touch process CPU intervals.

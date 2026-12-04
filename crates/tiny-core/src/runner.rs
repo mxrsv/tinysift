@@ -18,11 +18,12 @@
 
 use std::ffi::OsString;
 use std::io::{self, Read};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::{Duration, Instant};
 
 mod child_lifecycle;
@@ -300,6 +301,12 @@ fn parse_version(text: &str) -> Option<Vec<u64>> {
 
 pub trait CommandRunner: Send + Sync {
     /// Returns true iff `which <bin>` succeeds.
+    /// True when this runner runs against the real local host, allowing callers
+    /// to read local `.plist` files in-process instead of spawning `plutil`.
+    fn reads_local_plist(&self) -> bool {
+        false
+    }
+
     fn which(&self, bin: &str) -> bool;
 
     /// Runs `bin args...`, returning `(success, stdout)`. Failures (spawn
@@ -359,6 +366,10 @@ pub trait CommandRunner: Send + Sync {
 pub struct RealRunner;
 
 impl CommandRunner for RealRunner {
+    fn reads_local_plist(&self) -> bool {
+        true
+    }
+
     fn which(&self, bin: &str) -> bool {
         ToolRunner::default().which(bin)
     }
@@ -473,6 +484,10 @@ impl CommandRunner for ToolRunner {
         })
     }
 
+    fn reads_local_plist(&self) -> bool {
+        true
+    }
+
     fn which(&self, bin: &str) -> bool {
         self.lookup.resolve(bin).is_some()
     }
@@ -508,32 +523,113 @@ impl CommandRunner for ToolRunner {
             .command(bin)
             .ok_or_else(|| CommandError::NotFound(bin.to_string()))?;
         let mut child = self.spawn(command, args).map_err(spawn_error)?;
-        // Drain both pipes before waiting so a chatty child cannot block on a
-        // full pipe buffer. Keep the leader unreaped while descendants hold them.
-        let stdout = drain(child.stdout(), u64::MAX);
-        let stderr = drain(child.stderr(), STDERR_LIMIT);
+        // Drain both pipes on this thread with `poll(2)` so fast commands pay
+        // neither 2 OS thread spawns nor a 10 ms sleep quantum.
+        let mut stdout_pipe = child.stdout();
+        let mut stderr_pipe = child.stderr();
+        if let Some(ref pipe) = stdout_pipe {
+            set_nonblocking(pipe.as_raw_fd());
+        }
+        if let Some(ref pipe) = stderr_pipe {
+            set_nonblocking(pipe.as_raw_fd());
+        }
+        let mut stdout_buf = Vec::new();
+        let mut stderr_buf = Vec::new();
+        let mut scratch = [0u8; 8192];
         let deadline = Instant::now() + timeout;
-        let status = loop {
-            if stdout.is_finished()
-                && stderr.is_finished()
-                && child.exited().map_err(spawn_error)?
-            {
-                break child.wait().map_err(spawn_error)?;
-            }
-            if Instant::now() >= deadline {
+
+        while stdout_pipe.is_some() || stderr_pipe.is_some() {
+            let now = Instant::now();
+            if now >= deadline {
                 child.kill().map_err(spawn_error)?;
-                // A descendant that deliberately left our group can still hold
-                // pipes; detach drains rather than signal processes we do not own.
                 return Err(CommandError::Timeout {
                     bin: bin.to_string(),
                     timeout_ms: timeout.as_millis() as u64,
                 });
             }
-            thread::sleep(POLL_INTERVAL);
+            let remaining = deadline.saturating_duration_since(now);
+            let wait_ms = remaining.as_millis().clamp(1, i32::MAX as u128) as libc::c_int;
+            let mut fds = [
+                libc::pollfd {
+                    fd: -1,
+                    events: libc::POLLIN,
+                    revents: 0,
+                },
+                libc::pollfd {
+                    fd: -1,
+                    events: libc::POLLIN,
+                    revents: 0,
+                },
+            ];
+            let mut count = 0usize;
+            let mut stdout_idx = None;
+            let mut stderr_idx = None;
+            if let Some(ref pipe) = stdout_pipe {
+                stdout_idx = Some(count);
+                fds[count].fd = pipe.as_raw_fd();
+                count += 1;
+            }
+            if let Some(ref pipe) = stderr_pipe {
+                stderr_idx = Some(count);
+                fds[count].fd = pipe.as_raw_fd();
+                count += 1;
+            }
+            // SAFETY: `fds` points to `count` valid `pollfd` entries.
+            let rc = unsafe { libc::poll(fds.as_mut_ptr(), count as libc::nfds_t, wait_ms) };
+            if rc < 0 {
+                let err = io::Error::last_os_error();
+                if err.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                break;
+            }
+            if let Some(idx) = stdout_idx {
+                if fds[idx].revents != 0
+                    && drain_nonblocking(
+                        stdout_pipe.as_mut().unwrap(),
+                        &mut stdout_buf,
+                        usize::MAX,
+                        &mut scratch,
+                    )
+                {
+                    stdout_pipe = None;
+                }
+            }
+            if let Some(idx) = stderr_idx {
+                if fds[idx].revents != 0
+                    && drain_nonblocking(
+                        stderr_pipe.as_mut().unwrap(),
+                        &mut stderr_buf,
+                        STDERR_LIMIT as usize,
+                        &mut scratch,
+                    )
+                {
+                    stderr_pipe = None;
+                }
+            }
+        }
+
+        // Pipes are closed; reap immediately when already exited, else wait briefly.
+        let mut backoff = Duration::from_micros(250);
+        let status = loop {
+            if child.exited().map_err(spawn_error)? {
+                break child.wait().map_err(spawn_error)?;
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                child.kill().map_err(spawn_error)?;
+                return Err(CommandError::Timeout {
+                    bin: bin.to_string(),
+                    timeout_ms: timeout.as_millis() as u64,
+                });
+            }
+            let sleep_for = backoff.min(deadline.saturating_duration_since(now));
+            thread::sleep(sleep_for);
+            backoff = (backoff * 2).min(POLL_INTERVAL);
         };
         let stdout =
-            String::from_utf8(join(stdout)).map_err(|_| CommandError::NonUtf8(bin.to_string()))?;
-        let stderr = String::from_utf8_lossy(&join(stderr)).into_owned();
+            String::from_utf8(stdout_buf).map_err(|_| CommandError::NonUtf8(bin.to_string()))?;
+        let stderr = String::from_utf8_lossy(&stderr_buf).into_owned();
         Ok(CommandOutcome {
             status: status.code(),
             stdout,
@@ -563,21 +659,39 @@ fn spawn_failure(bin: &str, error: io::Error) -> CommandError {
     }
 }
 
-/// Reads up to `limit` bytes on a background thread and discards the rest so
-/// the child never blocks on a full pipe.
-fn drain<R: Read + Send + 'static>(pipe: Option<R>, limit: u64) -> JoinHandle<Vec<u8>> {
-    thread::spawn(move || {
-        let mut kept = Vec::new();
-        if let Some(mut pipe) = pipe {
-            let _ = (&mut pipe).take(limit).read_to_end(&mut kept);
-            let _ = io::copy(&mut pipe, &mut io::sink());
+fn set_nonblocking(fd: libc::c_int) {
+    // SAFETY: `fd` is an open pipe descriptor owned by the child handle.
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        if flags >= 0 {
+            libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
         }
-        kept
-    })
+    }
 }
 
-fn join(handle: JoinHandle<Vec<u8>>) -> Vec<u8> {
-    handle.join().unwrap_or_default()
+/// Reads all available bytes from a non-blocking pipe into `kept` up to `limit`,
+/// discarding excess bytes so the child never blocks on a full pipe.
+/// Returns `true` when EOF or a terminal error is reached.
+fn drain_nonblocking<R: Read>(
+    pipe: &mut R,
+    kept: &mut Vec<u8>,
+    limit: usize,
+    scratch: &mut [u8],
+) -> bool {
+    loop {
+        match pipe.read(scratch) {
+            Ok(0) => return true,
+            Ok(n) => {
+                if kept.len() < limit {
+                    let take = n.min(limit - kept.len());
+                    kept.extend_from_slice(&scratch[..take]);
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(err) if err.kind() == io::ErrorKind::WouldBlock => return false,
+            Err(_) => return true,
+        }
+    }
 }
 
 #[cfg(test)]

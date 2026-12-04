@@ -142,30 +142,41 @@ fn delete_cookies(
         return Ok(());
     }
     if let Some(db) = find(found, Role::ChromiumCookies) {
-        let sql = format!(
+        let mut delete = conn.prepare(&format!(
             "DELETE FROM {}.cookies WHERE host_key = ?1 AND name = ?2 AND path = ?3",
             db.schema
-        );
+        ))?;
         for key in keys {
-            let rows = conn.execute(&sql, (&key.host, &key.name, &key.path))?;
+            let rows = delete.execute((&key.host, &key.name, &key.path))?;
             tally_cookie(removed, key, rows);
         }
     } else if let Some(db) = find(found, Role::FirefoxCookies) {
-        let base = format!(
+        let base_sql = format!(
             "DELETE FROM {}.moz_cookies WHERE host = ?1 AND name = ?2 AND path = ?3",
             db.schema
         );
-        let with_origin = format!("{base} AND originAttributes IS ?4");
-        for key in keys {
-            let rows = match (db.origin_attributes, &key.origin_attributes) {
-                (true, origin) => {
-                    conn.execute(&with_origin, (&key.host, &key.name, &key.path, origin))?
-                }
-                (false, None) => conn.execute(&base, (&key.host, &key.name, &key.path))?,
-                // The key names a container this table cannot hold.
-                (false, Some(_)) => 0,
-            };
-            tally_cookie(removed, key, rows);
+        if db.origin_attributes {
+            let mut with_origin =
+                conn.prepare(&format!("{base_sql} AND originAttributes IS ?4"))?;
+            for key in keys {
+                let rows = with_origin.execute((
+                    &key.host,
+                    &key.name,
+                    &key.path,
+                    &key.origin_attributes,
+                ))?;
+                tally_cookie(removed, key, rows);
+            }
+        } else {
+            let mut base = conn.prepare(&base_sql)?;
+            for key in keys {
+                let rows = match &key.origin_attributes {
+                    None => base.execute((&key.host, &key.name, &key.path))?,
+                    // The key names a container this table cannot hold.
+                    Some(_) => 0,
+                };
+                tally_cookie(removed, key, rows);
+            }
         }
     }
     Ok(())
@@ -189,71 +200,61 @@ fn delete_history(
     }
     if let Some(db) = find(found, Role::ChromiumHistory) {
         let s = &db.schema;
-        let leftovers: Vec<String> = [
+        let mut select_url = conn.prepare(&format!("SELECT url FROM {s}.urls WHERE id = ?1"))?;
+        let mut delete_visits = conn.prepare(&format!("DELETE FROM {s}.visits WHERE url = ?1"))?;
+        let mut delete_url = conn.prepare(&format!("DELETE FROM {s}.urls WHERE id = ?1"))?;
+        let mut check_kept =
+            conn.prepare(&format!("SELECT 1 FROM {s}.urls WHERE url = ?1 LIMIT 1"))?;
+        let mut leftovers = Vec::new();
+        for (role, table, column) in [
             (Role::Favicons, "icon_mapping", "page_url"),
             (Role::TopSites, "top_sites", "url"),
             (Role::Shortcuts, "omni_box_shortcuts", "url"),
-        ]
-        .into_iter()
-        .filter_map(|(role, table, column)| {
-            let db = find(found, role).filter(|f| f.tables.contains(table))?;
-            Some(format!(
-                "DELETE FROM {}.{table} WHERE {column} = ?1",
-                db.schema
-            ))
-        })
-        .collect();
+        ] {
+            if let Some(leftover_db) = find(found, role).filter(|f| f.tables.contains(table)) {
+                leftovers.push(conn.prepare(&format!(
+                    "DELETE FROM {}.{table} WHERE {column} = ?1",
+                    leftover_db.schema
+                ))?);
+            }
+        }
         for &id in ids {
-            let url: Option<Option<String>> = conn
-                .query_row(
-                    &format!("SELECT url FROM {s}.urls WHERE id = ?1"),
-                    [id],
-                    |r| r.get(0),
-                )
-                .optional()?;
+            let url: Option<Option<String>> =
+                select_url.query_row([id], |r| r.get(0)).optional()?;
             let Some(url) = url else {
                 removed.history_gone.push(id);
                 continue;
             };
-            conn.execute(&format!("DELETE FROM {s}.visits WHERE url = ?1"), [id])?;
-            removed.history_rows +=
-                conn.execute(&format!("DELETE FROM {s}.urls WHERE id = ?1"), [id])? as u64;
+            delete_visits.execute([id])?;
+            removed.history_rows += delete_url.execute([id])? as u64;
             let Some(url) = url else { continue };
-            let still_kept: Option<i64> = conn
-                .query_row(
-                    &format!("SELECT 1 FROM {s}.urls WHERE url = ?1 LIMIT 1"),
-                    [&url],
-                    |r| r.get(0),
-                )
-                .optional()?;
+            let still_kept: Option<i64> = check_kept.query_row([&url], |r| r.get(0)).optional()?;
             if still_kept.is_none() {
-                for sql in &leftovers {
-                    removed.leftover_rows += conn.execute(sql, [&url])? as u64;
+                for stmt in &mut leftovers {
+                    removed.leftover_rows += stmt.execute([&url])? as u64;
                 }
             }
         }
     } else if let Some(db) = find(found, Role::Places) {
         let s = &db.schema;
+        let mut select_foreign = conn.prepare(&format!(
+            "SELECT foreign_count FROM {s}.moz_places WHERE id = ?1"
+        ))?;
+        let mut delete_visits = conn.prepare(&format!(
+            "DELETE FROM {s}.moz_historyvisits WHERE place_id = ?1"
+        ))?;
+        let mut delete_place = conn.prepare(&format!(
+            "DELETE FROM {s}.moz_places WHERE id = ?1 AND IFNULL(foreign_count, 0) = 0"
+        ))?;
         for &id in ids {
-            let foreign: Option<Option<i64>> = conn
-                .query_row(
-                    &format!("SELECT foreign_count FROM {s}.moz_places WHERE id = ?1"),
-                    [id],
-                    |r| r.get(0),
-                )
-                .optional()?;
+            let foreign: Option<Option<i64>> =
+                select_foreign.query_row([id], |r| r.get(0)).optional()?;
             match foreign {
                 None => removed.history_gone.push(id),
                 Some(Some(n)) if n > 0 => removed.history_bookmarked.push(id),
                 Some(_) => {
-                    conn.execute(
-                        &format!("DELETE FROM {s}.moz_historyvisits WHERE place_id = ?1"),
-                        [id],
-                    )?;
-                    removed.history_rows += conn.execute(
-                        &format!("DELETE FROM {s}.moz_places WHERE id = ?1 AND IFNULL(foreign_count, 0) = 0"),
-                        [id],
-                    )? as u64;
+                    delete_visits.execute([id])?;
+                    removed.history_rows += delete_place.execute([id])? as u64;
                 }
             }
         }

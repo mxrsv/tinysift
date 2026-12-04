@@ -51,6 +51,111 @@ pub fn disks() -> Vec<DiskInfo> {
         .collect()
 }
 
+/// Fast live read of the startup volume's capacity. On macOS, queries `statfs`
+/// directly instead of walking IOKit for every mounted volume via `sysinfo`.
+#[cfg(target_os = "macos")]
+pub fn startup_capacity_live() -> Option<DiskCapacity> {
+    use std::ffi::CStr;
+    use std::sync::OnceLock;
+
+    const DATA_CS: &CStr = c"/System/Volumes/Data";
+    const ROOT_CS: &CStr = c"/";
+
+    fn stat_mount(mount: &CStr) -> Option<libc::statfs> {
+        // SAFETY: zeroed `statfs` is valid and `mount` is NUL-terminated.
+        let mut buf: libc::statfs = unsafe { std::mem::zeroed() };
+        let rc = unsafe { libc::statfs(mount.as_ptr(), &mut buf) };
+        (rc == 0).then_some(buf)
+    }
+
+    fn volume_name(mount: &CStr) -> String {
+        #[repr(C)]
+        struct AttrList {
+            bitmapcount: u16,
+            reserved: u16,
+            commonattr: u32,
+            volattr: u32,
+            dirattr: u32,
+            fileattr: u32,
+            forkattr: u32,
+        }
+        #[repr(C)]
+        struct VolNameBuf {
+            length: u32,
+            name_offset: i32,
+            name_length: u32,
+            data: [u8; 256],
+        }
+        let mut list = AttrList {
+            bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+            reserved: 0,
+            commonattr: 0,
+            volattr: libc::ATTR_VOL_INFO | libc::ATTR_VOL_NAME,
+            dirattr: 0,
+            fileattr: 0,
+            forkattr: 0,
+        };
+        // SAFETY: POD struct initialized to zero.
+        let mut buf: VolNameBuf = unsafe { std::mem::zeroed() };
+        let rc = unsafe {
+            libc::getattrlist(
+                mount.as_ptr(),
+                (&mut list as *mut AttrList).cast(),
+                (&mut buf as *mut VolNameBuf).cast(),
+                std::mem::size_of::<VolNameBuf>(),
+                0,
+            )
+        };
+        if rc == 0 && buf.name_offset >= 0 && buf.name_length > 0 {
+            // `name_offset` is relative to the `attrreference_t` field itself (offset 4 in VolNameBuf).
+            let start = (4isize + buf.name_offset as isize) as usize;
+            let len = (buf.name_length as usize)
+                .min(std::mem::size_of::<VolNameBuf>().saturating_sub(start));
+            // SAFETY: `buf` is contiguous bytes of size `size_of::<VolNameBuf>()`.
+            let raw = unsafe {
+                std::slice::from_raw_parts((&buf as *const VolNameBuf).cast::<u8>().add(start), len)
+            };
+            let trimmed = raw.strip_suffix(b"\0").unwrap_or(raw);
+            if let Ok(name) = std::str::from_utf8(trimmed) {
+                if !name.is_empty() {
+                    return name.to_string();
+                }
+            }
+        }
+        mount.to_string_lossy().into_owned()
+    }
+
+    static STARTUP_NAME: OnceLock<(&'static str, String)> = OnceLock::new();
+    let (mount, mount_cs, stat) = if let Some(stat) = stat_mount(DATA_CS) {
+        (DATA_VOLUME, DATA_CS, stat)
+    } else {
+        let stat = stat_mount(ROOT_CS)?;
+        (ROOT_VOLUME, ROOT_CS, stat)
+    };
+    let block_size = u64::from(stat.f_bsize);
+    let total_bytes = stat.f_blocks.saturating_mul(block_size);
+    let available_bytes = stat.f_bavail.saturating_mul(block_size);
+    if total_bytes == 0 || available_bytes > total_bytes {
+        return None;
+    }
+    let name = STARTUP_NAME
+        .get_or_init(|| (mount, volume_name(mount_cs)))
+        .1
+        .clone();
+    Some(DiskCapacity {
+        name,
+        mount_point: mount.to_string(),
+        total_bytes,
+        available_bytes,
+    })
+}
+
+/// Fast live read of the startup volume's capacity.
+#[cfg(not(target_os = "macos"))]
+pub fn startup_capacity_live() -> Option<DiskCapacity> {
+    startup_capacity(&disks())
+}
+
 /// The volume holding the user's data, or `None` when no sample is trustworthy.
 /// Volumes of one APFS container report the same shared capacity, so exactly one
 /// is returned and they are never summed. Zero or inconsistent samples are unavailable.
@@ -122,9 +227,14 @@ pub fn memory_parts() -> Option<MemoryParts> {
             &mut count,
         )
     };
+    static PAGE_SIZE: OnceLock<Option<u64>> = OnceLock::new();
     // SAFETY: reads a constant system value.
-    let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
-    (status == libc::KERN_SUCCESS && page > 0).then(|| {
+    let page = (*PAGE_SIZE.get_or_init(|| {
+        u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) })
+            .ok()
+            .filter(|&p| p > 0)
+    }))?;
+    (status == libc::KERN_SUCCESS).then(|| {
         let (apps, wired, compressed) = part_pages(
             stats.internal_page_count.into(),
             stats.purgeable_count.into(),
@@ -152,7 +262,11 @@ fn part_pages(internal: u64, purgeable: u64, wired: u64, compressor: u64) -> (u6
 }
 
 pub fn information() -> SystemInfo {
-    let mut system = System::new_all();
+    let mut system = System::new_with_specifics(
+        sysinfo::RefreshKind::new()
+            .with_cpu(sysinfo::CpuRefreshKind::everything())
+            .with_memory(sysinfo::MemoryRefreshKind::new().with_ram()),
+    );
     std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
     system.refresh_cpu_usage();
     let uptime = System::uptime();
