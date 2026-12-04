@@ -173,7 +173,8 @@ final class AppState {
     var sidebarWidth = AppState.openingSidebarWidth
     /// Look v2's Hide Sidebar button hid the sidebar (LV-B2, `LookWindowChrome.swift`); for this run of the app.
     var sidebarHidden = false
-    private(set) var groups: [AppGroup] = []
+    private(set) var groups: [AppGroup] = [] { didSet { groupsVersion &+= 1 } }
+    @ObservationIgnored private(set) var groupsVersion = 0
     /// Overview's "Using the most" order, advanced once per sample so it holds steady between them.
     private(set) var overviewRanking = OverviewRanking()
     private(set) var groupSelection: String?
@@ -261,7 +262,8 @@ final class AppState {
     /// started after the window's.
     private(set) var popoverFresh = false
     /// Agent sessions in the last process sample; read only when `readsAgents`, and only trustworthy while a sample is current.
-    private var sampledSessions: [AgentSession] = []
+    private var sampledSessions: [AgentSession] = [] { didSet { sessionsVersion &+= 1 } }
+    @ObservationIgnored private(set) var sessionsVersion = 0
     /// The sessions of the tools that are on (AT1): the one list every screen, the popover and the alerts read, so a tool switched
     /// off leaves them at once, before the next sample.
     var agentSessions: [AgentSession] {

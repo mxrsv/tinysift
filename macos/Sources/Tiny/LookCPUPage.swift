@@ -19,8 +19,8 @@ struct LookCPUPage: View {
         let history = LookHistory(state.machine?.record ?? MachineRecord(), day: state.machine?.dayRecord ?? LookDayRecord())
         let sessions = sessions
         // Cached per process sample so 1-2 s totals ticks and filter typing do not re-rank or rebuild 5-minute sparklines.
-        let (ordered, rowIndex) = state.rankedCache.ranked(generation: state.listGeneration, groups: state.groups, sessions: sessions)
-        let series = state.rankedCache.cpuSeries(generation: state.listGeneration, groups: state.groups, sessions: sessions, history: state.history)
+        let (ordered, rowIndex) = state.rankedCache.ranked(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions)
+        let series = state.rankedCache.cpuSeries(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions, history: state.history)
         let model = LookCPUModel(usage: state.systemUsage, listCPU: state.listCPUPercent, history: history, range: state.lookRange,
                                  ranked: ordered, sessions: sessions, series: series)
         lanePage(model, history: history, ranked: ordered, rowIndex: rowIndex, sessions: sessions)

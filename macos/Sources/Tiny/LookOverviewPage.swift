@@ -25,8 +25,8 @@ struct LookOverviewPage: View {
         let working = state.workingAgentIDs
         let apps = LookStorage.appsBytes(state.uninstall.apps)
         // Cached per process sample so 1-2 s totals ticks do not re-rank all groups and rebuild Top Processes rows.
-        let (ranked, rowIndex) = state.rankedCache.ranked(generation: state.listGeneration, groups: state.groups, sessions: sessions)
-        let allRows = state.rankedCache.overviewRows(generation: state.listGeneration, groups: state.groups, sessions: sessions,
+        let (ranked, rowIndex) = state.rankedCache.ranked(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions)
+        let allRows = state.rankedCache.overviewRows(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions,
                                                      cores: Int(state.systemUsage?.logicalCores ?? 0))
         let model = LookOverviewModel(inputs, day: state.machine?.dayRecord ?? LookDayRecord(), range: state.lookRange, sessions: sessions, working: working,
                                       apps: apps ?? state.lookStorage.savedAppsBytes, system: state.lookStorage.systemBytes)

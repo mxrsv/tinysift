@@ -261,7 +261,8 @@ enum LookTableActions {
 /// and filter typing on Overview/CPU/Memory do not re-rank 100-500 process groups on every redraw.
 @MainActor final class LookRankedCache {
     struct Key: Equatable {
-        let generation: Int
+        let groupsVersion: Int
+        let sessionsVersion: Int
         let sessions: [String]
     }
     struct Entry {
@@ -274,8 +275,8 @@ enum LookTableActions {
     }
     private var entry: Entry?
 
-    func ranked(generation: Int, groups: [AppGroup], sessions: [AgentSession]) -> (ranked: [AppGroup], index: LookTableActions.Index) {
-        let key = Key(generation: generation, sessions: sessions.map(\.id))
+    func ranked(groupsVersion: Int, sessionsVersion: Int, groups: [AppGroup], sessions: [AgentSession]) -> (ranked: [AppGroup], index: LookTableActions.Index) {
+        let key = Key(groupsVersion: groupsVersion, sessionsVersion: sessionsVersion, sessions: sessions.map(\.id))
         if let entry, entry.key == key {
             return (entry.ranked, entry.index)
         }
@@ -285,8 +286,8 @@ enum LookTableActions {
         return (ranked, index)
     }
 
-    func cpuSeries(generation: Int, groups: [AppGroup], sessions: [AgentSession], history: ResourceHistory) -> [String: [Double]] {
-        let (ranked, _) = self.ranked(generation: generation, groups: groups, sessions: sessions)
+    func cpuSeries(groupsVersion: Int, sessionsVersion: Int, groups: [AppGroup], sessions: [AgentSession], history: ResourceHistory) -> [String: [Double]] {
+        let (ranked, _) = self.ranked(groupsVersion: groupsVersion, sessionsVersion: sessionsVersion, groups: groups, sessions: sessions)
         if let series = entry?.cpuSeries { return series }
         let built = Dictionary(ranked.compactMap { group in
             history.appCPU[group.id].map { (group.id, $0.samples.compactMap(\.completeValue)) }
@@ -295,8 +296,8 @@ enum LookTableActions {
         return built
     }
 
-    func overviewRows(generation: Int, groups: [AppGroup], sessions: [AgentSession], cores: Int) -> [LookTableRow] {
-        let (ranked, _) = self.ranked(generation: generation, groups: groups, sessions: sessions)
+    func overviewRows(groupsVersion: Int, sessionsVersion: Int, groups: [AppGroup], sessions: [AgentSession], cores: Int) -> [LookTableRow] {
+        let (ranked, _) = self.ranked(groupsVersion: groupsVersion, sessionsVersion: sessionsVersion, groups: groups, sessions: sessions)
         if entry?.overviewRowsCores == cores, let rows = entry?.overviewRows { return rows }
         let built = LookTableRows.byCPU(ranked, sessions: sessions, cores: cores)
         entry?.overviewRowsCores = cores

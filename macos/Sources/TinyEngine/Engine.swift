@@ -42,7 +42,7 @@ public actor Engine {
     )
     /// Protected exclusively by `processListQueue`.
     private final class SampleClock: @unchecked Sendable {
-        var lastSample: TimeInterval = 0
+        var nextAllowed: TimeInterval = 0
     }
     private let sampleClock = SampleClock()
     private static let minimumSampleInterval: TimeInterval = 0.25
@@ -72,6 +72,8 @@ public actor Engine {
 
     /// Runs `work` on the serial `processListQueue`, spacing calls by at least
     /// `minimumSampleInterval` via `asyncAfter` without blocking a cooperative thread.
+    /// Reserves each caller's slot upfront on `processListQueue` so overlapping calls
+    /// never schedule back-to-back at the same deadline.
     private nonisolated func spacedProcessCall<T: Sendable>(
         _ work: @escaping @Sendable (TinySession) throws -> T
     ) async throws -> T {
@@ -81,9 +83,16 @@ public actor Engine {
         return try await withCheckedThrowingContinuation { continuation in
             Self.processListQueue.async {
                 let now = ProcessInfo.processInfo.systemUptime
-                let remaining = Self.minimumSampleInterval - (now - clock.lastSample)
+                let earliest = max(now, clock.nextAllowed)
+                let remaining = earliest - now
+                clock.nextAllowed = earliest + Self.minimumSampleInterval
                 let run: @Sendable () -> Void = {
-                    defer { clock.lastSample = ProcessInfo.processInfo.systemUptime }
+                    defer {
+                        clock.nextAllowed = max(
+                            clock.nextAllowed,
+                            ProcessInfo.processInfo.systemUptime + Self.minimumSampleInterval
+                        )
+                    }
                     do { continuation.resume(returning: try work(session)) }
                     catch { continuation.resume(throwing: error) }
                 }

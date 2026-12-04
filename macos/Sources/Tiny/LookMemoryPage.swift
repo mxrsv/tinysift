@@ -20,7 +20,7 @@ struct LookMemoryPage: View {
         let sessions = sessions
         let history = LookHistory(state.machine?.record ?? MachineRecord(), day: state.machine?.dayRecord ?? LookDayRecord())
         // Cached per process sample so 1-2 s totals ticks and filter typing do not re-rank groups or do linear row lookups.
-        let (ranked, rowIndex) = state.rankedCache.ranked(generation: state.listGeneration, groups: state.groups, sessions: sessions)
+        let (ranked, rowIndex) = state.rankedCache.ranked(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions)
         let model = LookMemoryModel(usage: state.systemUsage, history: history, range: state.lookRange,
                                     ranked: ranked, apps: state.ramGroups, sessions: sessions)
         lanePage(model, history: history, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
