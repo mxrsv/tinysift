@@ -32,10 +32,11 @@ NO_HAND="$(grep -rnE '\.buttonStyle\(\.(plain|bordered|borderedProminent|borderl
   grep -vE '/HandCursor\.swift:|func moreMenuStyle' || true)"
 [ -z "$NO_HAND" ] || { echo "$NO_HAND" >&2; echo "FAIL: use .handPlain and the other .hand* button styles" >&2; exit 1; }
 echo "PASS: system button styles carry the hand cursor"
-# Smart Clean's Review panel only ticks: the round button is the only Clean.
-PANEL_CLEAN="$(grep -nE '"(Done|Clean[^"]*)"|requestClean|onClean|cleanRoundButton' "$ROOT"/macos/Sources/Tiny/CleanReviewPanel.swift "$ROOT"/macos/Sources/Tiny/CleanReviewPanelRows.swift || true)"
-[ -z "$PANEL_CLEAN" ] || { echo "$PANEL_CLEAN" >&2; echo "FAIL: the Review panel has a Clean or Done control" >&2; exit 1; }
-echo "PASS: the Review panel has no Clean or Done control"
+# Smart Clean's Review only ticks: the toolbar's Clean is the only Clean. The modal's one `Done` only closes it (RM7).
+PANEL_CLEAN="$(grep -nE '"(Done|Clean[^"]*)"|requestClean|onClean|cleanRoundButton' "$ROOT"/macos/Sources/Tiny/CleanReviewPanel.swift "$ROOT"/macos/Sources/Tiny/CleanReviewPanelRows.swift |
+  grep -vE 'title: "Done",.*action: close\)$' || true)"
+[ -z "$PANEL_CLEAN" ] || { echo "$PANEL_CLEAN" >&2; echo "FAIL: the Review panel has a Clean control or a Done that does more than close" >&2; exit 1; }
+echo "PASS: the Review panel has no Clean control and its Done only closes"
 # Overview's Cleanup card is read-only: nothing on Overview ticks, scans or cleans.
 OVERVIEW_CLEAN="$(grep -nE 'requestClean|toggle\(card|\.scan\(|cancel\(\)|CleanCardsOperations|selection\.' "$ROOT"/macos/Sources/Tiny/LookOverviewPage.swift "$ROOT"/macos/Sources/Tiny/LookOverviewCards.swift "$ROOT"/macos/Sources/Tiny/LookCleanup.swift |
   grep -vE 'selection\.(choose|close|isOpen|opened|session|tile)' || true)"
@@ -338,8 +339,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanModel.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanRefreshModel.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanCards.swift"
-  "$ROOT/macos/Sources/Tiny/SmartCleanBoard.swift"
-  "$ROOT/macos/Sources/Tiny/SmartCleanBoardSwitch.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanManual.swift"
   "$ROOT/macos/Sources/Tiny/CleanReviewPanesModel.swift"
   "$ROOT/macos/Sources/Tiny/CleanReviewPanelModel.swift"
@@ -582,8 +581,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanCardsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanFigureRuleTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/SmartCleanBoardTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/SmartCleanBoardReviewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanManualTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanPerfTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanPhase2Tests.swift" \
