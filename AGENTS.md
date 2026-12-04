@@ -110,6 +110,11 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
 - `Theme.Look` is the app's colour set ([`Palette.swift`](macos/Sources/Tiny/Palette.swift)): new UI names its tokens and
   the Look blocks, never a typed colour, radius or opacity. [`check-token-values.py`](scripts/check-token-values.py) enforces ceilings that only fall.
 - The app has one look (look v2). Any render shown for verification shows a current scene ([scene list](scripts/stats-block-scenes.sh)) or the real window.
+- Before opening a pull request that adds or changes a feature under `macos/`, ask the maintainer whether the feature is on
+  for release and state the answer in the PR body with the switch's name. Without a yes it ships behind a switch that is on in
+  development builds only; a yes is the cut-over, one PR that deletes the switch and the drawing it replaced. A fix to a
+  released feature needs no question. Why: several features land at once, and nothing else tells the maintainer which of
+  them a release shows. Doc only: nothing checks this.
 - When `CleanCatalog.swift` or `AgentSessions.swift` changes, run `node scripts/export-site-metadata.mjs` to update `docs/app-metadata.json`.
 
 ## Commits and docs
