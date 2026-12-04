@@ -123,6 +123,13 @@ Commit and PR rules are in [CONTRIBUTING.md](CONTRIBUTING.md); run
 `git config core.hooksPath .githooks` once per clone so the commit-msg check enforces them.
 App DMG and CLI archive releases follow the [release guide](docs/operations/release.md).
 
+## CI
+
+- A pull request runs the quick half only (`rust` and `macos`, `test-native.sh --quick`, ~10 min); `ci-gate` must be green before the merge.
+- Add the `full-ci` label when the PR touches the release build, app packaging, Sparkle, or what a scene draws (views, theme, layout); it adds `macos-app` (`test-native.sh --packaged-only`, ~24 min). Why: many sessions open PRs at once, and the full run on every PR queued them for ~30 min.
+- Every push to `main` runs the full CI, and a release needs both macOS jobs green on its commit ([release-policy.py](scripts/release-policy.py)). A red `macos-app` on `main` is fixed before anything else lands.
+- Before opening a PR, run `scripts/test-native.sh --quick` locally; run `--scenes REGEX` for the scenes the change touches.
+
 ## Documentation
 
 User guides live in `docs/user/`; contracts/traps in `docs/internals/`; maintainer runbooks in
