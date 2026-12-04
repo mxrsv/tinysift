@@ -251,6 +251,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CaskMapping.swift"
   "$ROOT/macos/Sources/Tiny/CaskEngineAdapter.swift"
   "$ROOT/macos/Sources/Tiny/AppUpdater.swift"
+  "$ROOT/macos/Sources/Tiny/DevBuildLabel.swift"
   "$ROOT/macos/Sources/Tiny/UpdateMark.swift"
   "$ROOT/macos/Sources/Tiny/CleanStatsReporter.swift"
   "$ROOT/macos/Sources/Tiny/AppGroups.swift"
