@@ -2,6 +2,8 @@
 
 mod footprint;
 pub mod machine;
+#[cfg(target_os = "macos")]
+mod macos_proc;
 pub mod network;
 pub mod ports;
 pub mod pressure;

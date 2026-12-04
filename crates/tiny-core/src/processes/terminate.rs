@@ -9,9 +9,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+#[cfg(not(target_os = "macos"))]
 use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind};
 
-use super::snapshot::{raw_process, to_info, ProcessInfo};
+#[cfg(not(target_os = "macos"))]
+use super::snapshot::raw_process;
+use super::snapshot::{to_info, ProcessInfo};
 use crate::error::{Error, Result};
 
 /// Refused even for the current user: quitting these breaks the login session.
@@ -246,8 +249,7 @@ fn signal_failure(pid: libc::pid_t, error: std::io::Error) -> Result<TerminateOu
 fn settle(target: &TerminateTarget) -> TerminateOutcome {
     let deadline = Instant::now() + SETTLE_TIMEOUT;
     loop {
-        let alive = probe(target.pid).is_some_and(|live| live.start_time == target.start_time);
-        if !alive {
+        if !identity_alive(target.pid, target.start_time) {
             return TerminateOutcome::Exited;
         }
         if Instant::now() >= deadline {
@@ -257,8 +259,55 @@ fn settle(target: &TerminateTarget) -> TerminateOutcome {
     }
 }
 
+/// Fresh lookup of one PID directly via macOS `libproc` (zero `proc_listallpids`
+/// or `KERN_PROCARGS2` overhead). A zombie has exited and counts as gone.
+#[cfg(target_os = "macos")]
+fn probe(pid: u32) -> Option<ProcessInfo> {
+    use super::macos_proc::{exe_file_name, process_name, read_bsd, read_exe, read_rusage};
+
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let current_uid = unsafe { libc::getuid() };
+    let Some(basic) = read_bsd(pid) else {
+        let exe = read_exe(pid)?;
+        let name = exe_file_name(&exe)?;
+        let raw = super::snapshot::RawProcess {
+            pid,
+            name,
+            uid: None,
+            effective_uid: None,
+            user: None,
+            parent_pid: None,
+            start_time: 0,
+            cpu: 0.0,
+            memory: 0,
+            exe: Some(exe),
+        };
+        return Some(to_info(raw, false, current_uid));
+    };
+    if basic.zombie {
+        return None;
+    }
+    let exe = read_exe(pid);
+    let name = process_name(&basic, exe.as_deref());
+    let resident = read_rusage(pid).map_or(0, |r| r.resident_bytes);
+    let raw = super::snapshot::RawProcess {
+        pid,
+        name,
+        uid: Some(basic.uid),
+        effective_uid: Some(basic.effective_uid),
+        user: None,
+        parent_pid: basic.parent_pid,
+        start_time: basic.start_time,
+        cpu: 0.0,
+        memory: resident,
+        exe,
+    };
+    Some(to_info(raw, false, current_uid))
+}
+
 /// Fresh lookup of one PID in its own `System`, so a shared `Sampler`'s CPU
 /// baseline is untouched. A zombie has exited and counts as gone.
+#[cfg(not(target_os = "macos"))]
 fn probe(pid: u32) -> Option<ProcessInfo> {
     let pid = Pid::from_u32(pid);
     let mut system = System::new();

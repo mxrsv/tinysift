@@ -5,6 +5,7 @@
 /// denies it for another user's process, the process is gone, or the platform has no
 /// `proc_pid_rusage`. An exited process that is not reaped yet reads a zero footprint, so it
 /// reads `None` too: a live process always holds some dirty memory.
+#[cfg(any(not(target_os = "macos"), test))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Usage {
     /// Dirty private memory plus its compressed and swapped pages, without clean file-backed
@@ -16,7 +17,7 @@ pub(crate) struct Usage {
     pub cpu_time_ns: Option<u64>,
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", test))]
 pub(crate) fn read(pid: u32) -> Usage {
     let Ok(pid) = libc::c_int::try_from(pid) else {
         return Usage::default();
@@ -56,7 +57,7 @@ pub(crate) fn read(_pid: u32) -> Usage {
 // libc deprecates its Mach items in favour of the `mach2` crate; the call is the same.
 #[allow(deprecated)]
 #[cfg(target_os = "macos")]
-fn timebase() -> Option<(u32, u32)> {
+pub(super) fn timebase() -> Option<(u32, u32)> {
     static TIMEBASE: std::sync::OnceLock<Option<(u32, u32)>> = std::sync::OnceLock::new();
     *TIMEBASE.get_or_init(|| {
         let mut info = libc::mach_timebase_info_data_t { numer: 0, denom: 0 };
@@ -70,7 +71,7 @@ fn timebase() -> Option<(u32, u32)> {
 /// Mach absolute-time units to nanoseconds, saturating instead of wrapping. `denom` is never
 /// zero: `timebase` refuses one.
 #[cfg(any(target_os = "macos", test))]
-fn ticks_to_ns(ticks: u64, numer: u32, denom: u32) -> u64 {
+pub(super) fn ticks_to_ns(ticks: u64, numer: u32, denom: u32) -> u64 {
     let ns = u128::from(ticks) * u128::from(numer) / u128::from(denom);
     u64::try_from(ns).unwrap_or(u64::MAX)
 }

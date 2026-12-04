@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users};
+#[cfg(not(target_os = "macos"))]
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
+use sysinfo::{System, Users};
 
 use super::network::{NetworkCounters, NetworkReading, NetworkThroughput};
 use super::pressure::{read_memory_pressure, MemoryPressure};
@@ -179,6 +181,7 @@ pub(crate) struct RawProcess {
     pub exe: Option<PathBuf>,
 }
 
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn raw_process(process: &sysinfo::Process, user: Option<String>) -> RawProcess {
     RawProcess {
         pid: process.pid().as_u32(),
@@ -225,9 +228,11 @@ const REFRESHES_FOR_CPU: u32 = 3;
 
 /// Processes the PID-set read may hold beyond the pids it was asked for before it starts afresh.
 /// Starting afresh restarts every followed pid's three-read warm-up, so it should be rare.
+#[cfg(any(not(target_os = "macos"), test))]
 const PID_READ_STALE_LIMIT: usize = 256;
 
 /// One pid as earlier refreshes saw it.
+#[cfg(not(target_os = "macos"))]
 struct Seen {
     start: u64,
     /// Refreshes this process has been seen in.
@@ -241,9 +246,49 @@ struct Seen {
     responsible: Option<u32>,
 }
 
+/// One pid sampled directly via macOS `libproc`, keeping per-PID CPU interval
+/// state and cached executable/responsible metadata across refreshes.
+#[cfg(target_os = "macos")]
+struct Seen {
+    start: u64,
+    count: u32,
+    comm: [u8; 16],
+    exe: Option<PathBuf>,
+    /// True when `proc_pidpath` returned EPERM/empty for this `(pid, start, comm)`
+    /// so we skip re-probing unreadable system processes every tick.
+    exe_unreadable: bool,
+    name: String,
+    uid: Option<u32>,
+    effective_uid: Option<u32>,
+    parent_pid: Option<u32>,
+    resident_bytes: u64,
+    footprint_bytes: Option<u64>,
+    cpu_time_ns: Option<u64>,
+    /// Baseline for delta CPU% (`own_cpu_ns` at `cpu_baseline_at`).
+    own_cpu_ns: u64,
+    cpu_baseline_at: Instant,
+    cpu_percent: f32,
+    responsible: Option<u32>,
+}
+
 /// Whether any process's executable lies inside `folder` (by path
 /// components), as the folder is named or after resolving its links. A
 /// process whose executable cannot be read does not count.
+#[cfg(target_os = "macos")]
+pub fn runs_from(folder: &Path) -> bool {
+    let real = std::fs::canonicalize(folder).ok();
+    let mut buf = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    super::working_dir::all_pids().into_iter().any(|pid| {
+        super::macos_proc::read_exe_into(pid, &mut buf).is_some_and(|exe| {
+            exe.starts_with(folder) || real.as_deref().is_some_and(|real| exe.starts_with(real))
+        })
+    })
+}
+
+/// Whether any process's executable lies inside `folder` (by path
+/// components), as the folder is named or after resolving its links. A
+/// process whose executable cannot be read does not count.
+#[cfg(not(target_os = "macos"))]
 pub fn runs_from(folder: &Path) -> bool {
     let real = std::fs::canonicalize(folder).ok();
     let mut system = System::new();
@@ -260,6 +305,7 @@ pub fn runs_from(folder: &Path) -> bool {
 }
 
 /// The name a fresh lookup reports for `pid`, as `terminate` sees it.
+#[cfg(not(target_os = "macos"))]
 fn fresh_name(pid: u32) -> Option<String> {
     let pid = sysinfo::Pid::from_u32(pid);
     let mut system = System::new();
@@ -310,6 +356,166 @@ impl ProcessReader {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    fn refresh(&mut self, scope: Scope) {
+        use super::macos_proc::{
+            exe_file_name, process_name, read_bsd, read_exe_into, read_rusage,
+        };
+
+        let now = Instant::now();
+        // SAFETY: `geteuid` has no preconditions and cannot fail.
+        let current_euid = unsafe { libc::geteuid() };
+        let pids_owned: Vec<u32>;
+        let pid_list: &[u32] = match scope {
+            Scope::All => {
+                pids_owned = super::working_dir::all_pids();
+                &pids_owned
+            }
+            Scope::Pids(pids) => pids,
+        };
+        let mut prev_seen = std::mem::take(&mut self.seen);
+        let mut next_seen = HashMap::with_capacity(pid_list.len());
+        let mut path_buf = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+
+        for &pid in pid_list {
+            let Some(basic) = read_bsd(pid) else {
+                // Match `sysinfo` on root/system processes (such as PID 1 `launchd`)
+                // where `PROC_PIDTBSDINFO` denies access: fall back to `proc_pidpath`.
+                let Some(path) = read_exe_into(pid, &mut path_buf) else {
+                    continue;
+                };
+                let Some(name) = exe_file_name(path) else {
+                    continue;
+                };
+                let previous = prev_seen
+                    .remove(&pid)
+                    .filter(|p| p.start == 0 && p.uid.is_none());
+                let (count, exe) = match previous {
+                    Some(prev) if prev.exe.as_deref() == Some(path) => {
+                        (prev.count.saturating_add(1), prev.exe)
+                    }
+                    _ => (1, Some(path.to_path_buf())),
+                };
+                next_seen.insert(
+                    pid,
+                    Seen {
+                        start: 0,
+                        count,
+                        comm: [0; 16],
+                        exe,
+                        exe_unreadable: false,
+                        name,
+                        uid: None,
+                        effective_uid: None,
+                        parent_pid: None,
+                        resident_bytes: 0,
+                        footprint_bytes: None,
+                        cpu_time_ns: None,
+                        own_cpu_ns: 0,
+                        cpu_baseline_at: now,
+                        cpu_percent: 0.0,
+                        responsible: None,
+                    },
+                );
+                continue;
+            };
+            let start = basic.start_time;
+            let comm = basic.comm;
+            let can_rusage = current_euid == 0
+                || (basic.uid == current_euid && basic.effective_uid == current_euid);
+            let rusage = can_rusage.then(|| read_rusage(pid)).flatten();
+            let (resident_bytes, footprint_bytes, own_cpu_ns, cpu_time_ns) = match rusage {
+                Some(r) => (
+                    r.resident_bytes,
+                    r.footprint_bytes,
+                    r.own_cpu_ns,
+                    r.total_cpu_ns,
+                ),
+                None => (0, None, 0, None),
+            };
+            let parent_pid = basic.parent_pid;
+            let previous = prev_seen.remove(&pid).filter(|p| p.start == start);
+            let entry = match previous {
+                Some(prev) => {
+                    let same_comm = prev.comm == comm;
+                    let (exe, exe_unreadable, name) = if prev.exe_unreadable && same_comm {
+                        (None, true, prev.name)
+                    } else if let Some(path) = read_exe_into(pid, &mut path_buf) {
+                        if prev.exe.as_deref() == Some(path) && same_comm {
+                            (prev.exe, false, prev.name)
+                        } else {
+                            let new_name = process_name(&basic, Some(path));
+                            (Some(path.to_path_buf()), false, new_name)
+                        }
+                    } else if same_comm {
+                        (None, true, prev.name)
+                    } else {
+                        (None, true, process_name(&basic, None))
+                    };
+
+                    let elapsed = now.saturating_duration_since(prev.cpu_baseline_at);
+                    let (base_ns, base_at, cpu_percent) = if elapsed
+                        >= sysinfo::MINIMUM_CPU_UPDATE_INTERVAL
+                    {
+                        let delta_ns = own_cpu_ns.saturating_sub(prev.own_cpu_ns);
+                        let pct = ((delta_ns as f64 / elapsed.as_nanos() as f64) * 100.0) as f32;
+                        (own_cpu_ns, now, pct)
+                    } else {
+                        (prev.own_cpu_ns, prev.cpu_baseline_at, prev.cpu_percent)
+                    };
+
+                    Seen {
+                        start,
+                        count: prev.count.saturating_add(1),
+                        comm,
+                        exe,
+                        exe_unreadable,
+                        name,
+                        uid: Some(basic.uid),
+                        effective_uid: Some(basic.effective_uid),
+                        parent_pid,
+                        resident_bytes,
+                        footprint_bytes,
+                        cpu_time_ns,
+                        own_cpu_ns: base_ns,
+                        cpu_baseline_at: base_at,
+                        cpu_percent,
+                        responsible: prev.responsible,
+                    }
+                }
+                None => {
+                    let (exe, exe_unreadable) = match read_exe_into(pid, &mut path_buf) {
+                        Some(path) => (Some(path.to_path_buf()), false),
+                        None => (None, true),
+                    };
+                    let name = process_name(&basic, exe.as_deref());
+                    Seen {
+                        start,
+                        count: 1,
+                        comm,
+                        exe,
+                        exe_unreadable,
+                        name,
+                        uid: Some(basic.uid),
+                        effective_uid: Some(basic.effective_uid),
+                        parent_pid,
+                        resident_bytes,
+                        footprint_bytes,
+                        cpu_time_ns,
+                        own_cpu_ns,
+                        cpu_baseline_at: now,
+                        cpu_percent: 0.0,
+                        responsible: super::responsible::read(pid),
+                    }
+                }
+            };
+            next_seen.insert(pid, entry);
+        }
+        self.seen = next_seen;
+        self.refreshes = self.refreshes.saturating_add(1);
+    }
+
+    #[cfg(not(target_os = "macos"))]
     fn refresh(&mut self, scope: Scope) {
         let kind = ProcessRefreshKind::new()
             .with_cpu()
@@ -339,6 +545,7 @@ impl ProcessReader {
     /// Rebuilds `seen` from the processes this refresh read. A pid continues its count only if the
     /// previous refresh read it too: `sysinfo` keeps the CPU times of a pid left out of a PID-set
     /// read, so the first interval after a gap spans the gap and is not reported as measured.
+    #[cfg(not(target_os = "macos"))]
     fn track_seen(&mut self, scope: Scope) {
         let processes: Vec<&sysinfo::Process> = match scope {
             Scope::All => self.system.processes().values().collect(),
@@ -551,6 +758,50 @@ impl Sampler {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn reader_infos(reader: &ProcessReader, users: &Users, current_uid: u32) -> Vec<ProcessInfo> {
+    let user_names: HashMap<u32, &str> = users
+        .iter()
+        .map(|user| (**user.id(), user.name()))
+        .collect();
+    reader
+        .seen
+        .iter()
+        .map(|(&pid, seen)| {
+            let raw = RawProcess {
+                pid,
+                name: seen.name.clone(),
+                uid: seen.uid,
+                effective_uid: seen.effective_uid,
+                user: seen
+                    .uid
+                    .and_then(|uid| user_names.get(&uid))
+                    .map(|name| (*name).to_string()),
+                parent_pid: seen.parent_pid,
+                start_time: seen.start,
+                cpu: seen.cpu_percent,
+                memory: seen.resident_bytes,
+                exe: seen.exe.clone(),
+            };
+            let info = to_info(raw, seen.count >= REFRESHES_FOR_CPU, current_uid);
+            // Only a process `to_info` could read gets a footprint and CPU time, so a
+            // missing memory reading keeps meaning "unreadable" across the boundary.
+            let (footprint_bytes, cpu_time_ns) = if info.memory_bytes.is_some() {
+                (seen.footprint_bytes, seen.cpu_time_ns)
+            } else {
+                (None, None)
+            };
+            ProcessInfo {
+                footprint_bytes,
+                cpu_time_ns,
+                responsible: reader.responsible_of(pid),
+                ..info
+            }
+        })
+        .collect()
+}
+
+#[cfg(not(target_os = "macos"))]
 fn reader_infos(reader: &ProcessReader, users: &Users, current_uid: u32) -> Vec<ProcessInfo> {
     reader
         .seen
