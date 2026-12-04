@@ -209,6 +209,12 @@ final class MachineRecorder {
         }
     }
 
+    /// Waits for the record writes already started off the main actor, so a check reads the file only after they land.
+    func waitForSaves() async {
+        await diskSave?.value
+        await daySave?.value
+    }
+
     /// The disk read just made becomes a sample when ten minutes have passed since the last and Overview is on; no read of its own.
     private func recordDiskSample() {
         guard regions.contains(.overview), let disk, StorageState.usedBytes(disk) != nil else { return }

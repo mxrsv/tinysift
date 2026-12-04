@@ -219,6 +219,7 @@ private final class FakeLoginItem: LoginItem {
                 seconds = start + TimeInterval(tick) * MachineRecord.sampleInterval
                 await recorder.sampleOnce()
             }
+            await recorder.waitForSaves()
             return (recorder, engine)
         }
         let disk = FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 1_000, availableBytes: 400)
