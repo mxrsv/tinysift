@@ -166,9 +166,12 @@ import TinyEngine
     private static func theHeightCapsToAShortScreen() throws {
         try check(PopoverFrameSize.width == 480 && PopoverFrameSize.height(visible: nil) == 660 && PopoverFrameSize.height(visible: 1_000) == 660,
                   "480 × 660 on a screen that holds it")
-        try check(PopoverFrameSize.height(visible: 556) == 532, "a 1024 × 640 screen: its visible 556 less the arrow's 24")
-        try check(PopoverFrameSize.height(visible: 450) == 426 && PopoverFrameSize.height(visible: 300) == 276,
-                  "under a 464 pt frame it still caps to the frame, less the arrow's 24")
+        try check(PopoverFrameSize.height(visible: 556) == 522, "a 1024 × 640 screen: its visible 556 less the chrome's 26 and an 8 pt gap")
+        try check(PopoverFrameSize.height(visible: 450) == 416 && PopoverFrameSize.height(visible: 300) == 266,
+                  "under a 694 pt frame it still caps to the frame, less the chrome and the gap")
+        try check([556, 600, 693, 694, 1_000].allSatisfy { visible in
+            PopoverFrameSize.popoverContentSize(visible: CGFloat(visible)).height + PopoverFrameSize.chromeHeight <= CGFloat(visible)
+        }, "the window, chrome included, ends above the screen's bottom edge")
         try check([0, 10, 24, 200, 463, 464, 600].allSatisfy { visible in
             let height = PopoverFrameSize.height(visible: CGFloat(visible))
             return height >= 0 && height + PopoverFrameSize.screenMargin <= max(CGFloat(visible), PopoverFrameSize.screenMargin)

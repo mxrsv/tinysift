@@ -25,8 +25,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     /// Called with `true` as the popover is about to show and `false` once it has closed, by whatever means: a click on the
     /// item, an outside click, or `Open`. The popover's sampling follows it.
     var onPopoverOpenChange: (Bool) -> Void = { _ in }
-    /// Called with the status item's screen just before the popover shows, so its content can fit that screen.
-    var willShowOn: (NSScreen?) -> Void = { _ in }
+    /// Called with the status item's screen just before the popover shows, so its content can fit that screen. It answers the popover's
+    /// `contentSize` there, set before the show (`PopoverFrameSize.popoverContentSize`); nil leaves the size as it is.
+    var willShowOn: (NSScreen?) -> CGSize? = { _ in nil }
     /// What the right-click menu reaches (menu bar v2 RC1–RC5); set once by the app delegate.
     var menuActions = MenuBarMenuActions()
     /// True while a login launch keeps the main window off screen (GN1): nothing here may show it or bring the Dock icon back.
@@ -158,7 +159,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
 
     private func showPopover(from button: NSStatusBarButton) {
         popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        willShowOn(button.window?.screen)
+        if let size = willShowOn(button.window?.screen), popover.contentSize != size { popover.contentSize = size }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         // A transient popover only closes on an outside click once its window is key.
         popover.contentViewController?.view.window?.makeKey()
