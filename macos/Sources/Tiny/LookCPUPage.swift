@@ -18,11 +18,12 @@ struct LookCPUPage: View {
     var body: some View {
         let history = LookHistory(state.machine?.record ?? MachineRecord(), day: state.machine?.dayRecord ?? LookDayRecord())
         let sessions = sessions
-        // The table's rows, ranked once a redraw: the table, its `⋯`, `Top by CPU`, a row's click and the detail panel read this list.
-        let ordered = LookTableRows.ranked(groups: state.groups, sessions: sessions)
+        // Cached per process sample so 1-2 s totals ticks and filter typing do not re-rank or rebuild 5-minute sparklines.
+        let (ordered, rowIndex) = state.rankedCache.ranked(generation: state.listGeneration, groups: state.groups, sessions: sessions)
+        let series = state.rankedCache.cpuSeries(generation: state.listGeneration, groups: state.groups, sessions: sessions, history: state.history)
         let model = LookCPUModel(usage: state.systemUsage, listCPU: state.listCPUPercent, history: history, range: state.lookRange,
-                                 ranked: ordered, sessions: sessions, series: Self.series(ordered, history: state.history))
-        lanePage(model, history: history, ranked: ordered, sessions: sessions)
+                                 ranked: ordered, sessions: sessions, series: series)
+        lanePage(model, history: history, ranked: ordered, rowIndex: rowIndex, sessions: sessions)
         .statsDetailOverlay(isOpen: selection.isOpen) {
             if let opened = selection.opened {
                 StatsDetailPanel(opened: opened, page: .cpu, state: state, groups: ordered, onClose: dismiss)
@@ -63,7 +64,7 @@ struct LookCPUPage: View {
     /// The page (mock `nCpu`, `page=cpu`): the toolbar with the status and the page `⋯`, the Usage lane with the table under it, and at the
     /// right the Breakdown as a stepped bar and `Top by CPU`. `Open in Activity Monitor` is in the page `⋯` and the table's count in its
     /// title row; the search icon is the sidebar's field and ⌘F.
-    private func lanePage(_ model: LookCPUModel, history: LookHistory, ranked: [AppGroup], sessions: [AgentSession]) -> some View {
+    private func lanePage(_ model: LookCPUModel, history: LookHistory, ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
         LookLanePage(title: "CPU", status: LookRegionStatus.cpu(model.usage), menu: LookLaneLayout.menu { openSettings() },
                      lowerShare: Self.lowerShare) {
             LookRefreshButton(state: state)
@@ -72,24 +73,24 @@ struct LookCPUPage: View {
             LookLaneChart(lanes: [LookRegionLanes.cpu(model.usage)],
                           axis: LookLaneAxis.relative(span: history.drawnSpan(for: state.lookRange, of: .cpu)), chartHeight: LookLaneLayout.chartHeight)
         } table: {
-            table(model, ranked: ranked, sessions: sessions)
+            table(model, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
         } right: {
             LookBreakdownBarCard(title: "Breakdown", whole: model.cores > 0 ? "\(model.cores) cores" : "", breakdown: model.breakdown,
                                  figure: { ResourceFormat.percent(Double($0.percent)) }, showsShare: false, ramp: .cpu)
             LookTopCard(title: "Top by CPU", rows: model.top, pick: { open($0.id, ranked: ranked, sessions: sessions) },
-                        quitPayload: { LookTableActions.quitPayload(of: $0.id, groups: ranked, sessions: sessions) },
+                        quitPayload: { rowIndex.quitPayload(of: $0.id) },
                         waiting: state.unsampledWords)
         }
     }
 
-    @ViewBuilder private func table(_ model: LookCPUModel, ranked: [AppGroup], sessions: [AgentSession]) -> some View {
+    @ViewBuilder private func table(_ model: LookCPUModel, ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
         let rows = tab.map { kind in model.rows.filter { $0.category == kind } } ?? model.rows
         let tabs = LookTableRows.tabs(model.rows).map { LookSegmented<StatsCategory?>.Item(id: $0, title: $0?.title ?? "All") }
         let open = { (row: LookTableRow) in self.open(row.id, ranked: ranked, sessions: sessions) }
         let columns = LookTableColumns(main: "CPU", last: "Last 5 min", sortsLast: false, barColor: Theme.Look.cpu)
-        let menu = { (row: LookTableRow?) in LookTableActions.menu(for: row, groups: ranked, sessions: sessions, open: open) }
+        let menu = { (row: LookTableRow?) in rowIndex.menu(for: row, open: open) }
         let select = { (row: LookTableRow) in if selection.isOpen { open(row) } else { picked = row.id } }
-        let quit = { (row: LookTableRow) in LookTableActions.quitPayload(of: row.id, groups: ranked, sessions: sessions) }
+        let quit = { (row: LookTableRow) in rowIndex.quitPayload(of: row.id) }
         // UR-C1: every row, scrolling inside the card, no `N more`. UR-C2: the filter stands in the name's place.
         let count = state.sampledAt == nil ? nil : state.processes.count
         // The count is in the name, or the filter's prompt (UR-C3); `Open in Activity Monitor` is in the page `⋯`: no footer, no search icon.

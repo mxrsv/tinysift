@@ -24,16 +24,17 @@ struct LookOverviewPage: View {
         let sessions = state.readsAgents ? state.agentSessions : []
         let working = state.workingAgentIDs
         let apps = LookStorage.appsBytes(state.uninstall.apps)
-        // The table's rows, ranked once a redraw: the table, its `⋯`, a row's click and the detail panel all read this one list.
-        let ranked = LookTableRows.ranked(groups: state.groups, sessions: sessions)
-        let allRows = LookTableRows.byCPU(ranked, sessions: sessions, cores: Int(state.systemUsage?.logicalCores ?? 0))
+        // Cached per process sample so 1-2 s totals ticks do not re-rank all groups and rebuild Top Processes rows.
+        let (ranked, rowIndex) = state.rankedCache.ranked(generation: state.listGeneration, groups: state.groups, sessions: sessions)
+        let allRows = state.rankedCache.overviewRows(generation: state.listGeneration, groups: state.groups, sessions: sessions,
+                                                     cores: Int(state.systemUsage?.logicalCores ?? 0))
         let model = LookOverviewModel(inputs, day: state.machine?.dayRecord ?? LookDayRecord(), range: state.lookRange, sessions: sessions, working: working,
                                       apps: apps ?? state.lookStorage.savedAppsBytes, system: state.lookStorage.systemBytes)
         GeometryReader { geometry in
             LookOverviewContent(state: state, model: model, phase: inputs.phase, cleanup: LookCleanup(clean: state.clean, now: now),
                                   page: geometry.size.height, rows: tableRows(allRows),
                                   openMonitorSettings: openMonitorSettings) {
-                table(model, all: allRows, ranked: ranked, sessions: sessions)
+                table(model, all: allRows, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
             }
         }
         .lookSurface(.panel)
@@ -66,18 +67,18 @@ struct LookOverviewPage: View {
 
     /// No search icon, the count in the card's head and no footer (owner items 4 and 6), and the page sizes it.
     /// `all` is `LookTableRows.byCPU` of `ranked`, built once a redraw in `body`.
-    private func table(_ model: LookOverviewModel, all: [LookTableRow], ranked: [AppGroup], sessions: [AgentSession]) -> some View {
+    private func table(_ model: LookOverviewModel, all: [LookTableRow], ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
         let rows = tab.map { kind in all.filter { $0.category == kind } } ?? all
         let tabs = LookTableRows.tabs(all).map { LookSegmented<StatsCategory?>.Item(id: $0, title: $0?.title ?? "All") }
         let open = { (row: LookTableRow) in self.open(row.id, ranked: ranked, sessions: sessions) }
         let processes = state.sampledAt == nil ? nil : state.processes.count
         return LookTable(title: "Top Processes", tabs: tabs, tab: tab, columns: LookTableColumns(main: "CPU", last: "Memory", barColor: Theme.Look.cpu), rows: rows,
                          maxRows: LookOverviewLayout.maxRows, selected: picked, panelOpen: selection.isOpen,
-                         menu: { LookTableActions.menu(for: $0, groups: ranked, sessions: sessions, open: open) },
+                         menu: { rowIndex.menu(for: $0, open: open) },
                          pickTab: { tab = $0 }, search: nil,
                          count: processes.map { ResourceFormat.count($0) }, pick: open,
                          select: { row in if selection.isOpen { open(row) } else { picked = row.id } }, more: openCPU,
-                         quitPayload: { LookTableActions.quitPayload(of: $0.id, groups: ranked, sessions: sessions) },
+                         quitPayload: { rowIndex.quitPayload(of: $0.id) },
                          footer: { })
     }
 

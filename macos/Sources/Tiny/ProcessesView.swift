@@ -45,8 +45,8 @@ struct ProcessesView: View {
         // Process energy is read only while the Battery screen is open on a window that reads (R9): the baseline starts there, each
         // sample ranks against it, and leaving, hiding, sleeping or closing the window drops it. A scene render reads nothing.
         .onChange(of: state.batteryWindowWanted, initial: true) { if startsPolling { state.syncBatteryWindow() } }
-        .onChange(of: state.sampledAt) { if startsPolling { state.refreshBatteryWindow() } }
         .onChange(of: state.batteryScreenStranded, initial: true) { if startsPolling { state.leaveBatteryIfUnlisted() } }
+        .background { if startsPolling, state.batteryWindowWanted { BatteryWindowDriver(state: state) } }
         .onAppear { if startsPolling { state.syncBatteryWindow() } }
         .onDisappear { state.stopBatteryWindow() }
     }
@@ -117,6 +117,17 @@ struct ProcessesView: View {
 
     /// A new-look page is on screen.
     private var lookPage: Bool { state.newLookPage(for: state.screen) != nil }
+
+    /// Scopes `state.sampledAt` observation to the Battery screen so the root window view
+    /// does not re-evaluate on every 2 s tick when Battery is not active.
+    private struct BatteryWindowDriver: View {
+        let state: AppState
+
+        var body: some View {
+            Color.clear
+                .onChange(of: state.sampledAt) { state.refreshBatteryWindow() }
+        }
+    }
 
     /// The record behind the Network screen, set by `startMenuBar`. Snapshot scenes may have none.
     private var resourceRecorder: MachineRecorder? { state.screen == .network ? state.machine : nil }

@@ -247,6 +247,8 @@ final class AppState {
     var popoverQuit: PopoverQuitAsk?
     /// The redrawn popover's lists for the last sample (`PopoverReadings(state:recorder:)`).
     @ObservationIgnored let popoverLists = PopoverListsCache()
+    /// Per-sample cache for Overview/CPU/Memory ranked rows, lookup indices, and 5-minute CPU sparklines.
+    @ObservationIgnored let rankedCache = LookRankedCache()
     /// Reads the limits while the popover is open, as `limitsOnScreen` does for the window, so its Agents page never shows a stale or
     /// missing reading as current (PG5).
     @ObservationIgnored private var popoverLimitsTask: Task<Void, Never>?
