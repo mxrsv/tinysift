@@ -355,11 +355,15 @@ import TinyEngine
         let placement = PopoverPlacement()
         let popoverContent = NSHostingController(rootView: MenuBarPopover(state: state, recorder: machine, actions: actions, placement: placement)
             .environment(\.appSettings, state.settings))
-        // The popover takes its size from the content before it opens. Without it AppKit places a popover of its own default size
-        // (320 × 320, or 10 × 10 with `hasFullSizeContent`) under the item, and the real content grows to the right of the arrow.
-        popoverContent.sizingOptions = .preferredContentSize
+        // The popover's size is set before each show (`willShowOn`), never by the content: the content's size counts the safe area AppKit
+        // adds again, and it reached the popover only once it was on screen (`PopoverFrameSize.popoverContentSize`). Without a size
+        // AppKit places a popover of its own default size (320 × 320, or 10 × 10 with `hasFullSizeContent`) under the item.
+        popoverContent.sizingOptions = []
         let controller = MenuBarController(recorder: machine, settings: state.settings, content: popoverContent)
-        controller.willShowOn = { placement.visibleHeight = $0?.visibleFrame.height }
+        controller.willShowOn = {
+            placement.visibleHeight = $0?.visibleFrame.height
+            return PopoverFrameSize.popoverContentSize(visible: placement.visibleHeight)
+        }
         // Closing the window hides it like covering it: no sampling, and the next show starts the chart again.
         controller.onMainWindowClose = { [weak self] in self?.state.visible = false }
         controller.onPopoverOpenChange = { [weak self] open in self?.state.popoverOpen = open }

@@ -14,13 +14,27 @@ enum NewPopoverSwitch {
 enum PopoverFrameSize {
     static let width: CGFloat = 480
     static let height: CGFloat = 660
-    /// The popover's arrow under the menu bar and a gap above the screen's bottom edge.
-    static let screenMargin: CGFloat = 24
+    /// What AppKit draws around the content, the arrow under the menu bar and the border: 26 pt tall. Measured 2026-11-30, when a
+    /// 480 × 660 content counted it twice and made a 532 × 712 window.
+    static let chromeHeight: CGFloat = 26
+    /// The gap the popover's window keeps above the screen's bottom edge (the Dock).
+    static let bottomGap: CGFloat = 8
+    /// The visible height the content gives up, so the whole window, chrome included, ends `bottomGap` above the edge.
+    static let screenMargin: CGFloat = chromeHeight + bottomGap
 
     /// The height on a screen whose visible frame (menu bar and Dock excluded) is `visible` tall; 660 when it is not known.
     static func height(visible: CGFloat?) -> CGFloat {
         guard let visible else { return height }
         return max(0, min(height, visible - screenMargin))
+    }
+
+    /// The popover's `contentSize` for a screen `visible` tall: the frame alone. AppKit adds its border and the arrow's room around it
+    /// and hands them to the content as the safe area, where the frame's fill runs on (`hasFullSizeContent`). Set before every show,
+    /// never from the content's own size: that size counts the safe area already, so the border came twice, and it reached the popover
+    /// only once it was on screen, which left the content in the window's corner (2026-11-30: a 532 × 712 window, a 13 pt band above and
+    /// to the right).
+    static func popoverContentSize(visible: CGFloat?) -> CGSize {
+        CGSize(width: width, height: height(visible: visible))
     }
 }
 
