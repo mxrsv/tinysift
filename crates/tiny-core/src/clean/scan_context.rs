@@ -90,6 +90,12 @@ pub struct ScanContext<'a> {
     activities: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
     /// The same about each git work tree, by its root.
     repositories: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
+    /// Memoized `AppProbe` answers for the duration of this read-only discovery scan.
+    probes: RefCell<BTreeMap<String, std::result::Result<bool, String>>>,
+    /// Memoized `fetch_refusal` answers keyed by git work-tree root.
+    git_fetch_refusals: RefCell<BTreeMap<PathBuf, Option<String>>>,
+    /// Memoized `no_repository_filter` answers keyed by git work-tree root.
+    git_no_filters: RefCell<BTreeMap<PathBuf, bool>>,
 }
 
 static LEGACY_PROBE: PgrepChecker = PgrepChecker;
@@ -105,6 +111,9 @@ impl<'a> ScanContext<'a> {
             skips_packages: false,
             activities: RefCell::default(),
             repositories: RefCell::default(),
+            probes: RefCell::default(),
+            git_fetch_refusals: RefCell::default(),
+            git_no_filters: RefCell::default(),
         }
     }
 
@@ -164,10 +173,21 @@ impl<'a> ScanContext<'a> {
         self.cancel.is_some_and(|flag| flag.load(Ordering::Acquire))
     }
 
+    /// Memoized probe lookup for this read-only discovery pass.
+    fn cached_probe(&self, app: &str) -> std::result::Result<bool, String> {
+        if let Some(answer) = self.probes.borrow().get(app) {
+            return answer.clone();
+        }
+        let answer = self.probe.probe(app);
+        self.probes
+            .borrow_mut()
+            .insert(app.to_string(), answer.clone());
+        answer
+    }
+
     /// Whether `app` is running. A failed probe is an error, never "not running".
     pub fn app_running(&self, app: &str) -> Result<bool> {
-        self.probe
-            .probe(app)
+        self.cached_probe(app)
             .map_err(|detail| engine_error!("running-app check for {app} failed: {detail}"))
     }
 
@@ -176,7 +196,7 @@ impl<'a> ScanContext<'a> {
     /// candidate; execution re-checks it and refuses it if still unknown,
     /// so one failed probe never hides the rest of the category.
     pub fn known_running(&self, app: &str) -> bool {
-        self.probe.probe(app) == Ok(true)
+        self.cached_probe(app) == Ok(true)
     }
 
     pub fn probe(&self) -> &dyn AppProbe {
@@ -261,6 +281,26 @@ impl<'a> ScanContext<'a> {
     pub(crate) fn note_repository(&self, root: &Path, idle_days: u64, activity: Activity) {
         let key = (root.to_path_buf(), idle_days);
         self.repositories.borrow_mut().insert(key, activity);
+    }
+
+    pub(crate) fn known_git_fetch_refusal(&self, root: &Path) -> Option<Option<String>> {
+        self.git_fetch_refusals.borrow().get(root).cloned()
+    }
+
+    pub(crate) fn note_git_fetch_refusal(&self, root: &Path, refusal: Option<String>) {
+        self.git_fetch_refusals
+            .borrow_mut()
+            .insert(root.to_path_buf(), refusal);
+    }
+
+    pub(crate) fn known_git_no_filter(&self, root: &Path) -> Option<bool> {
+        self.git_no_filters.borrow().get(root).copied()
+    }
+
+    pub(crate) fn note_git_no_filter(&self, root: &Path, clean: bool) {
+        self.git_no_filters
+            .borrow_mut()
+            .insert(root.to_path_buf(), clean);
     }
 
     pub fn take_findings(&self) -> ScanFindings {

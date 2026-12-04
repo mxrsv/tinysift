@@ -27,7 +27,7 @@ use std::sync::Arc;
 use crate::error::Result;
 
 use super::{run_tool, CleanProvider, ReportOnly};
-use crate::clean::fs_safe::{dir_size_checked, list_children};
+use crate::clean::fs_safe::{list_children, size_all_checked};
 use crate::clean::runner::{CommandRunner, RealRunner};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
@@ -227,18 +227,18 @@ impl CleanProvider for AppOrphans {
             .into_iter()
             .filter(|path| is_unclaimed_name(path, &installed))
             .collect();
+        let refs: Vec<&std::path::Path> = unclaimed.iter().map(|p| p.as_path()).collect();
+        let sizes = size_all_checked(&refs, ctx);
         let items = unclaimed
             .into_iter()
-            .map(|path| {
-                let size = dir_size_checked(&path, ctx);
-                CleanItem {
-                    category_id: ID.to_string(),
-                    category_label: LABEL.to_string(),
-                    path,
-                    size,
-                    risk: RiskLevel::Review,
-                    evidence: Vec::new(),
-                }
+            .zip(sizes)
+            .map(|(path, size)| CleanItem {
+                category_id: ID.to_string(),
+                category_label: LABEL.to_string(),
+                path,
+                size,
+                risk: RiskLevel::Review,
+                evidence: Vec::new(),
             })
             .collect();
         Ok(items)

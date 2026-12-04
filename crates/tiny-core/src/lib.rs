@@ -6,6 +6,7 @@ pub mod error;
 pub mod focus;
 pub mod health;
 pub mod options;
+pub(crate) mod plist;
 pub mod processes;
 pub mod progress;
 pub mod runner;

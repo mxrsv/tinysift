@@ -95,13 +95,21 @@ pub fn normalized(path: &Path) -> Option<PathBuf> {
 
 #[cfg(target_os = "macos")]
 fn composed(path: PathBuf) -> PathBuf {
+    use objc2::rc::autoreleasepool;
     use objc2_foundation::NSString;
+
+    // Pure ASCII paths are already in NFC; skip ObjC bridging on the common case.
+    if path.as_os_str().as_encoded_bytes().is_ascii() {
+        return path;
+    }
     match path.to_str() {
-        Some(text) => PathBuf::from(
-            NSString::from_str(text)
-                .precomposedStringWithCanonicalMapping()
-                .to_string(),
-        ),
+        Some(text) => autoreleasepool(|_| {
+            PathBuf::from(
+                NSString::from_str(text)
+                    .precomposedStringWithCanonicalMapping()
+                    .to_string(),
+            )
+        }),
         None => path,
     }
 }
@@ -148,12 +156,19 @@ pub fn worktrees(runner: &dyn CommandRunner, git_dir: &Path) -> Option<Vec<Entry
     if !outcome.success() {
         return None;
     }
+    let own_worktrees = normalized(git_dir).map(|own| own.join("worktrees"));
     Some(
         parse(&outcome.stdout)
             .into_iter()
             .skip(1)
             .filter(|record| !record.prunable && !record.bare)
-            .filter(|record| owned(git_dir, &record.entry.path))
+            .filter(|record| {
+                own_worktrees.as_deref().is_some_and(|worktrees_dir| {
+                    pointed_git_dir(&record.entry.path)
+                        .map(composed)
+                        .is_some_and(|pointed| pointed.parent() == Some(worktrees_dir))
+                })
+            })
             .map(|record| record.entry)
             .collect(),
     )

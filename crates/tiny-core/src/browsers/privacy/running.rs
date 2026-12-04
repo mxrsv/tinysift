@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+#[cfg(not(target_os = "macos"))]
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 use crate::browsers::BrowserKind;
@@ -61,17 +62,7 @@ pub struct LiveBundles<'r> {
 
 impl RunningBundles for LiveBundles<'_> {
     fn bundle_ids(&self) -> Result<Vec<String>, String> {
-        let mut system = System::new();
-        system.refresh_processes_specifics(
-            ProcessesToUpdate::All,
-            true,
-            ProcessRefreshKind::new().with_exe(UpdateKind::Always),
-        );
-        let bundles: BTreeSet<PathBuf> = system
-            .processes()
-            .values()
-            .filter_map(|process| outermost_app(process.exe()?))
-            .collect();
+        let bundles = running_app_bundles();
         let mut ids = Vec::new();
         for bundle in bundles {
             if let Some(id) = self.bundle_id(&bundle)? {
@@ -82,23 +73,74 @@ impl RunningBundles for LiveBundles<'_> {
     }
 }
 
+/// Outermost `.app` bundles of every readable running process. On macOS, uses
+/// `proc_listallpids` + `proc_pidpath` directly so it never copies `KERN_PROCARGS2`
+/// argv/env blocks for ~700 processes.
+#[cfg(target_os = "macos")]
+fn running_app_bundles() -> BTreeSet<PathBuf> {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut bundles = BTreeSet::new();
+    let mut buf = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    for pid in crate::processes::working_dir::all_pids() {
+        let Ok(pid_i32) = libc::c_int::try_from(pid) else {
+            continue;
+        };
+        // SAFETY: `buf` has size `PROC_PIDPATHINFO_MAXSIZE` as required by `proc_pidpath`.
+        let len = unsafe { libc::proc_pidpath(pid_i32, buf.as_mut_ptr().cast(), buf.len() as u32) };
+        if len <= 0 {
+            continue;
+        }
+        let path = Path::new(OsStr::from_bytes(&buf[..len as usize]));
+        if let Some(bundle) = outermost_app(path) {
+            bundles.insert(bundle);
+        }
+    }
+    bundles
+}
+
+#[cfg(not(target_os = "macos"))]
+fn running_app_bundles() -> BTreeSet<PathBuf> {
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::new().with_exe(UpdateKind::Always),
+    );
+    system
+        .processes()
+        .values()
+        .filter_map(|process| outermost_app(process.exe()?))
+        .collect()
+}
+
 impl LiveBundles<'_> {
     /// `CFBundleIdentifier` from the bundle's `Info.plist`, read by
     /// `plutil` (which reads binary and XML plists alike).
     fn bundle_id(&self, bundle: &Path) -> Result<Option<String>, String> {
         let plist = bundle.join(INFO_PLIST);
         // Absolute, so `plutil` never reads it as an option.
-        let Some(plist) = plist.to_str().filter(|p| p.starts_with('/')) else {
+        let Some(plist_str) = plist.to_str().filter(|p| p.starts_with('/')) else {
             return Ok(None);
         };
+        if self.runner.reads_local_plist() {
+            if let Some(id) = crate::plist::read_string(&plist, BUNDLE_ID_KEY) {
+                return Ok(Some(id));
+            }
+            #[cfg(target_os = "macos")]
+            if std::fs::symlink_metadata(&plist).is_ok_and(|m| m.file_type().is_file()) {
+                return Ok(None);
+            }
+        }
         let outcome = self
             .runner
             .output(
                 PLUTIL,
-                &["-extract", BUNDLE_ID_KEY, "raw", "-o", "-", plist],
+                &["-extract", BUNDLE_ID_KEY, "raw", "-o", "-", plist_str],
                 PLUTIL_TIMEOUT,
             )
-            .map_err(|e| format!("could not read {plist}: {e}"))?;
+            .map_err(|e| format!("could not read {plist_str}: {e}"))?;
         let id = outcome.stdout.trim();
         Ok((outcome.status == Some(0) && !id.is_empty()).then(|| id.to_string()))
     }
