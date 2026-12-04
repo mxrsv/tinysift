@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # `labeled`: adding `full-ci` to a pull request starts the full run on it.
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 permissions:
   contents: read
@@ -88,9 +90,13 @@ jobs:
       # The two halves of test-native.sh run side by side: logic checks here, release build and scene renders in macos-app.
       - run: scripts/test-native.sh --quick
 
+  # The release build and scene renders (~24 min) run on every push to main, on manual dispatch, and on a pull request only when it
+  # carries the `full-ci` label; other pull requests get the quick half alone (~10 min).
   macos-app:
     needs: changes
-    if: needs.changes.outputs.macos == 'true'
+    if: >-
+      needs.changes.outputs.macos == 'true' &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -117,6 +123,7 @@ jobs:
           RUST_RESULT: ${{ needs.rust.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
           MACOS_APP_RESULT: ${{ needs.macos-app.result }}
+          FULL_EXPECTED: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
           echo "changes=$CHANGES_RESULT macos_expected=$MACOS_EXPECTED rust=$RUST_RESULT macos=$MACOS_RESULT macos_app=$MACOS_APP_RESULT"
           if [ "$CHANGES_RESULT" != "success" ]; then
@@ -128,6 +135,7 @@ jobs:
             exit 1
           fi
           if [ "$MACOS_EXPECTED" = "true" ]; then
+            if [ "$FULL_EXPECTED" != "true" ] && [ "$MACOS_APP_RESULT" = "skipped" ]; then MACOS_APP_RESULT=success; fi
             if [ "$MACOS_RESULT" != "success" ] || [ "$MACOS_APP_RESULT" != "success" ]; then
               echo "macos jobs were expected and did not succeed (macos=$MACOS_RESULT macos-app=$MACOS_APP_RESULT)" >&2
               exit 1

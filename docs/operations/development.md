@@ -33,6 +33,7 @@ off-screen snapshot renders (~2 min instead of ~6 min). Run the full suite befor
 pushes to `main`, pull requests and manual dispatch (never `pull_request_target`, with zero
 signing secrets). Rust checks run with Rust 1.99.0; the `macos` (`test-native.sh --quick`) and
 `macos-app` (`test-native.sh --packaged-only`: release build and scene renders) jobs run side by side
+(`macos-app` on pull requests only with the `full-ci` label)
 whenever Rust, Swift, scripts or the workflow change, and `ci-gate` aggregates the required status.
 
 The [CLI smoke tests](../../crates/tiny/tests/) use dry runs and owned disposable processes;
