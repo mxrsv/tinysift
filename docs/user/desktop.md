@@ -1,6 +1,6 @@
 # Desktop app
 
-TinySift Dev is the native Mac app. Its [sidebar](../../macos/Sources/Tiny/SidebarSections.swift) has two
+TinySift is the native Mac app (a local build is named TinySift Dev). Its [sidebar](../../macos/Sources/Tiny/SidebarSections.swift) has two
 [sections](../../macos/Sources/Tiny/NavigationSections.swift): **MONITOR** (Overview, CPU, RAM and Agents) and **CLEAN** (Smart
 Clean, Large Files, Browsers and Storage). Every row is alike, the open one highlighted. Once a current reading is in,
 a row shows a short [value](../../macos/Sources/Tiny/AppStateSidebar.swift): CPU its load, RAM the memory pressure (**Normal**,
@@ -70,10 +70,12 @@ smaller window sizes.
   Option, Escape leaves it as it was and Delete clears it; a **×** beside a recorded shortcut clears it with the pointer. From any app the shortcut shows the popover and, pressed again, hides it
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)). A combination macOS or another app already uses is not saved, and the
   row says so in words.
+  On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**) and **Welcome page** with **Show**,
+  which opens the welcome page again.
   **Reset all settings** with **Reset…** asks first, then returns **Open in the menu bar only at
   login**, the menu bar item's style and readings, the popover and sidebar pages, **Opens on**, the global shortcut, the update
   rate, the network unit, the alerts, the agent switches, Clean's idle days and **Scan automatically** to their defaults. Your
-  Kept paths, permissions, **Open at login**, **Use Trash for rebuilt items**, **Add to the total cleaned on
+  Kept paths, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Add to the total cleaned on
   tinysift.app**, **Claude Code limits** and update checks
   stay as they are.
 - [**Menu Bar**](../../macos/Sources/Tiny/MenuBarSettingsView.swift) is one column, with a **Preview** pinned under the title that
@@ -168,55 +170,49 @@ pause as a gap.
 Every reading draws its data in one blue, so orange and red stand out: they always mean a state. CPU turns orange at
 **High load** (70% or more of the Mac) and red at **Maxed out** (90% or more); RAM at macOS's **Pressure warning** and
 **Pressure critical**; Disk at **Getting full** (85% used) and **Almost full** (95%). A label beside the figure says so; Overview's
-Disk tile draws no data, so the label is all it shows. The battery turns red only when macOS reports it low. CPU's last-hour band
-stays blue. On Overview each core is a level that fills with its load. Each Overview tile's label carries the sidebar symbol of
-its page, and a section's name (**Suspects**, **Others**, **Using the most**) sits in a grey label. Agent tools are told apart by
+Storage block shows the disk's state as an icon and the colour of its used figure. The battery turns red only when macOS reports it
+low. CPU's last-hour band stays blue. A section's name (**Suspects**, **Others**, **Using the most**) sits in a grey label. Agent tools are told apart by
 their logos, each in its own colours (the ChatGPT logo for Codex); their limit bars are blue too, and red when 10% or less is left. A limit's figure reads **62%**: it is the
 share left, as the bar shows and VoiceOver says.
 
 ### Overview
 
-[Overview](../../macos/Sources/Tiny/LookOverviewPage.swift) is one board whose tiles keep their place in every state: a hero at the
-top left, **CPU** and **RAM** under it, then **Disk**, **Battery** (only on a Mac with a battery) and **Network** in one row, with
-**Using the most** and **Agents** down the right. It has no chart. With less than 600 pt of height the board keeps its size and scrolls.
+[Overview](../../macos/Sources/Tiny/LookOverviewPage.swift) is one page under a toolbar, in
+[two columns](../../macos/Sources/Tiny/LookOverviewContent.swift). Left: **CPU** and **Memory** as two
+[lane charts](../../macos/Sources/Tiny/LookOverviewLanes.swift) on one time axis, then **Top Processes**. Right: **Storage**,
+**Cleanup** and **Active Agents**. There is no Network or Battery lane. When the window is too short the page scrolls.
 
-- The [hero](../../macos/Sources/Tiny/LookOverviewStatus.swift) is a strip at the top left. It shows what needs attention when
-  something does, otherwise one sentence built from the readings: **Mac is fine.**, then how many cores the agents use and how
-  much of an agent limit is left. What [needs attention](../../macos/Sources/Tiny/AttentionRules.swift) is at most three lines,
-  worst first, each with one button; the strip shows the worst, and **+2 more** opens the others under it until **Show less**
-  folds them. The lines are: **Your Mac is hot** when macOS reports it hot (**Open CPU**), then CPU, Memory or Startup disk at critical, an agent
-  limit with 10% or less left (**Limits**), the same readings at warning, and any app or agent session that has used one core or
-  more for 5 minutes without a break while the window was visible (**Open**). CPU's line opens CPU, Memory's RAM, and the disk's
-  **Find space** opens Smart Clean and starts its scan.
-- Click a reading tile, or press Return or Space on it, to open its
-  [popover](../../macos/Sources/Tiny/OverviewReadingPopover.swift); Escape or a click outside closes it.
-- **CPU** shows the whole Mac's usage, how many cores are free (**7 of 12 cores free**), **Load rising**, **Load easing** or
-  **Load steady**, and one cell per core, Performance before Efficiency. Its popover has **Busy**, **Load 1 / 5 / 15 min**,
-  **Peak in the last hour** and **Open CPU**.
-- **RAM** shows used memory of the Mac's RAM with macOS's pressure beside it, and a bar of Apps, Wired and Compressed with the
-  rest hatched as **Free or cached**. Its popover has **In use**, **Swap**, **Peak in the last hour** and **Open RAM**.
-- **Disk** ([readings](../../macos/Sources/Tiny/OverviewReadings.swift)) shows the startup disk's free space, its pace over the
-  last day as **↓ 3.2 GB/day** (or the change over the shorter span on record, kept across Quit), and **full in ~N days** while it is falling fast enough to fill
-  within a month. Its popover has **Free**, the change, **Full in** and **Find space**, which opens Smart Clean and starts its scan.
-  Overview refreshes capacity about once a minute. Storage uses the last finished measurement when one is available.
-- **Battery** shows a battery filled to its level, the percent, the time left or to full (or **Plugged in**), and health with
-  cycles; when macOS reports it low the time line starts with **Low battery**, in red. Its popover lists **State**, **Draining**
-  (on battery), **Health** and **Cycles**, and **Open Battery**.
-- **Network** ([readings](../../macos/Sources/Tiny/OverviewNetworkBattery.swift)) shows download and upload now, and how much moved
-  each way over the background record's real span, up to 6 hours. Its popover has **Down now**, **Up now**, **Peak down in 1 h**
-  and **Open Network**.
-- **Using the most** ([list](../../macos/Sources/Tiny/LookOverviewContent.swift)) ranks the five applications using the most
-  **CPU** or **Memory**, each with its app's logo; background processes are not listed, and a process an agent session owns counts for the session. A figure
-  ending in `+` (`34%+`) is a floor, because some of that app's processes could not be read. Rows only trade places when one clearly passes the
-  other ([ranking](../../macos/Sources/Tiny/OverviewRanking.swift)), so the list does not reshuffle on every small change. Clicking
-  a row opens that app's panel on CPU or RAM, whichever the list is ranked by; **Open CPU** or **Open RAM** under the list opens
-  the page. The list has no Quit; that stays on the CPU and RAM screens.
-- **Agents** lists each limit window the agent tools report (the tool's logo and window, what is left, when it resets and a bar),
-  or the tool's limit tile while its limits are off or not read yet, then how many sessions run, the cores they use and the
-  heaviest. **Open Agents** opens the Agents page.
+- The toolbar holds the page's [status](../../macos/Sources/Tiny/LookOverviewStatus.swift) after **Overview**, the range
+  control (**15m**, **1h**, **6h**, **24h**, with **Since HH:MM** beside it while the record is shorter than the range) and a
+  **⋯** menu with **Open in Activity Monitor** and **Monitor Settings…**. With nothing to report the status reads **Nothing needs
+  you**; before the first sample, **Collecting data…**; when the Mac cannot be read, **Readings unavailable**. Otherwise it shows
+  the worst of what [needs attention](../../macos/Sources/Tiny/AttentionRules.swift), and clicking it runs that line's action;
+  further lines are only counted as **· +N more**, never listed. The lines are: **Your Mac is hot** when macOS reports it hot (opens
+  CPU), then CPU, Memory or Startup disk at critical, an agent limit with 10% or less left (opens Agents on its limits), the same
+  readings at warning, and any app or agent session that has used one core or more for 5 minutes without a break while the window
+  was visible (opens it). CPU's line opens CPU, Memory's RAM, and the disk's opens Smart Clean and starts its scan.
+- **CPU** and **Memory** each draw a line over the picked range with the figure now beside the name; a reading that is not
+  normal keeps the line's colour and shows its state on the figure and the icon. Click a lane to open CPU or RAM. The time labels
+  under them name the span the lines really cover, ending at **Now**.
+- **Top Processes** ranks apps, agent sessions and processes by **CPU**, with **Memory** beside it, and the process count in its
+  head. Tabs filter it by **All**, **Apps**, **Agents** and **macOS** (plus **Tools** and **Other** when there are such rows).
+  It shows the whole rows that fit, at most eleven, then **N more**, which opens CPU. A figure ending in `+` (`34%+`) is a floor,
+  because some of that app's processes could not be read. Clicking a row opens its detail panel (an agent session opens its
+  session panel); the table's **⋯** has **View Details** and **Reveal in Finder**. There is no Quit in the list: drag a row to
+  **Drop to quit**, or quit from its panel.
+- **Storage** ([block](../../macos/Sources/Tiny/LookOverviewStorage.swift)) shows the startup disk's total, the used figure with
+  its share, and a bar of **Apps**, **System**, **Files** and **Free** with a legend; until Apps and System are read the bar is
+  only used and free. The disk's state shows as an icon beside the name and the colour of the used figure.
+- **Cleanup** ([card](../../macos/Sources/Tiny/LookOverviewCards.swift)) only shows: the total Smart Clean found, its ticked
+  categories biggest first (more than four become the three biggest and one **+N more** row), or the scan's state (**Not scanned
+  yet**, **Scanning…**, **Nothing to clean**, **Nothing selected**). **Review in Smart Clean** opens Smart Clean; the card has no
+  Clean or Scan.
+- **Active Agents** has a row per agent tool with running sessions: its logo, name, **2 sessions · 1 working**, and, where the
+  app reads the tool's limits, a bar with **N% left** for the window with the least left (Claude Code before its limits are set
+  up shows **Set up**). The title counts the sessions at work. With no session it reads **No agents**.
 
-Before the first sample the tiles read **Connecting…**, and after a sample without a value **Unavailable**, never zero. A reading
-that is not normal turns its data orange (warning) or red (critical) and carries its label (**High load**, **Maxed out**,
+A lane figure that is still warming up reads `—`, and one that could not be read **Unavailable**, never zero. A reading
+that is not normal turns its figure orange (warning) or red (critical) and carries its label (**High load**, **Maxed out**,
 **Pressure warning**, **Pressure critical**, **Getting full**, **Almost full**); the sidebar marks CPU, RAM or Storage with
 a dot ([severity](../../macos/Sources/Tiny/Severity.swift)). CPU is a warning from 70% and critical from 90%; the startup disk from
 85% and 95% used; RAM follows the memory pressure macOS reports. These cut-offs are provisional.
