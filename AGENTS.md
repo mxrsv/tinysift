@@ -20,6 +20,7 @@ locally) and syncs app metadata from [`docs/app-metadata.json`](docs/app-metadat
 - A term → the one [glossary](docs/internals/glossary.md). Release (app DMG or CLI archive) → [release guide](docs/operations/release.md). Commit or PR → [CONTRIBUTING](CONTRIBUTING.md#commits).
 - Done check: `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
 - Traps: [docs/internals/traps.md](docs/internals/traps.md), before touching any area it lists.
+- Desktop app (`macos/`): [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md), [build traps](docs/internals/desktop-traps.md).
 - UI & visual rules: [DESIGN.md](DESIGN.md) and [desktop guide](docs/user/desktop.md).
 
 ## Common commands

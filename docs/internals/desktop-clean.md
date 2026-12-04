@@ -1,0 +1,132 @@
+# Native cleanup boundary
+
+> For maintainers. Using the app? See [Desktop](../user/desktop.md).
+
+The canonical [Rust/FFI cleanup contract](clean.md)
+owns provider eligibility, explicit review consent, preview expiry/single-use, persistent
+protection and per-path revalidation. Keep those guarantees in Rust when adding native UI.
+
+The app's [CleanState](../../macos/Sources/Tiny/CleanState.swift) owns selection and presentation.
+It must claim the shared [ActionState](../../macos/Sources/Tiny/ProcessActions.swift) and write
+an in-flight marker before requesting a mutation. The FFI session gate supplements that guard;
+it does not replace the Swift guard across app Quit and cleanup.
+
+The [protection presentation](../../macos/Sources/Tiny/CleanProtectionState.swift) must reject
+stale responses, preserve unreadable/uncertain states and never interpret a failed rule read
+as an empty list. After rule changes, selection may lose held rows but must not gain consent.
+
+Rust decides each item's route (`permanent`, `needsAdmin`) and freezes the delete mode in the
+preview. Swift's estimate from the switch only labels the hero until a preview applies; the
+confirmation, the run and the result follow the preview. Flipping the switch must drop the preview and any open
+confirmation without touching the selection, and the switch-on preselection must hold nothing
+that is removed for good by nature
+([`CleanState.setTrashesRebuilt`](../../macos/Sources/Tiny/CleanState.swift)).
+Core's consent contract is the selected ID list, so ticking Review items needs no core flag: only
+[`CleanState.preselected`](../../macos/Sources/Tiny/CleanState.swift) ticks them, and only in Rebuilt
+automatically (idle build output is the other thing it ticks; Your files and the Trash row never).
+It must also leave unticked any path equal to or above a Review or private-looking item that stays
+unticked, because core would exclude that path from the preview anyway and the hero total would
+disagree with what runs. The old Clean screen's hero Clean confirms the previewed selection without the review sheet;
+a changed selection drops the preview, so the button waits for the next one.
+Native checks use [FakeCleanEngine](../../macos/Tests/TinyTests/FakeCleanEngine.swift), never real Trash.
+
+## Smart Clean and the Clean screens
+
+Every build lists Smart Clean since the 2026-11-08 cut-over; the old Clean screen above stays compiled, drawn only by
+snapshot scenes, and the three per-screen Clean screens stay compiled but unlisted
+Terms: [glossary](glossary.md#desktop-app).
+
+**Results accumulate per category.** A scan with category IDs replaces exactly those categories and only when it
+completes; a stopped or failed scan changes nothing, and an empty list still replaces everything, which is all the old Clean
+screen asks for. Core owns this ([contract](clean.md#a-scan-replaces-only-the-categories-it-covers)):
+session-unique candidate IDs, options kept per category, derived values recomputed over the merged set. Swift replaces its
+copy with the full set core returns and carries the Review ticks of untouched categories
+([`carriedTicks`](../../macos/Sources/Tiny/CleanScopeScan.swift)). The app's core pin must contain that core change:
+a pinned core from before it still discards the other categories on every scan, which the screens would show as lost results.
+`FakeCleanEngine` models the merge, so native checks pass either way.
+
+**A scan pressed while something runs queues.** Inside Clean one operation at a time stays (`CleanState.isBusy`): the
+IDs wait in `CleanState.queuedScanIDs`, rows read Waiting, and everything queued runs as one scan when the operation ends. Stop
+empties the queue. Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
+[`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift); a scan of some categories does not.
+
+**Between features, scans run together and a write runs alone.** Core's
+[gate](glossary.md) has a slot per scan (Clean, Storage, Large Files, the app list, the
+cask lists) and gives a write (a Clean, a Kept rule, Move to Trash, an uninstall, a Homebrew run) the gate to itself. Swift
+mirrors that with two questions each state asks [`AppState`](../../macos/Sources/Tiny/AppState.swift): `writeElsewhere`
+turns a scan button off, and `scanElsewhere` holds up every control that starts a write and gives its tooltip the scan's name
+([`RunningScan.holdsUp`](../../macos/Sources/Tiny/RunningScans.swift)). A write is never queued behind a scan. A new
+gate-taking call needs both sides: a slot or `begin()` in core, and a line in `AppState.runningScans` or `runningWrite`; without
+the Swift line the control stays live and the press ends in core's `Busy` notice. The app's core pin must contain the slot
+change: an older core refuses a second scan as `Busy`, which Storage and Large Files show as their busy message.
+
+**On the per-screen Clean screens each Clean control computes its own scope; no tick elsewhere counts.** The round button's, a row's and the Review
+sheet's Clean are three scopes, defined in [AGENTS.md](../../AGENTS.md). The first two come from one query,
+[`CleanHeadroomBasis`](../../macos/Sources/Tiny/CleanHeadroom.swift) (`roundButton(screens:)`, `ownClean(in:)`), which never reads
+`CleanState.selection`; the Review sheet owns its ticks and its footer comes from
+[`CleanReviewPanesModel`](../../macos/Sources/Tiny/CleanReviewPanesModel.swift). Because a figure and a control read the same query,
+the number on a button is the number in its confirmation. Pressing a control stages exactly its IDs as the selection, takes a
+fresh preview, confirms, runs, and restores the earlier selection if the person cancels
+([`CleanCardsOperations.requestClean`](../../macos/Sources/Tiny/CleanCardsOperations.swift)), so the FFI consent contract and Swift's
+selection enforcement above both still apply. The basis re-runs the consent guard on what is left of a scope: a path above
+an item the scope leaves out is dropped from every figure, because core would exclude it from the preview.
+
+**A card's figure is what its click takes** (FG4). A Smart Clean card reads
+`CleanHeadroomBasis.ownClean(in:part:)` and its click ticks exactly those IDs ([`toggle(card:)`](../../macos/Sources/Tiny/SmartCleanCards.swift));
+a card that showed everything a tick could take promised 34.86 GB on the owner's Mac while a click took 3.5 MB.
+A card may hold part of a category: Project Output and Recent Projects split the build output categories by item risk
+(`CleanBuildOutputPart`), so per-card work goes by item IDs (`members(of:part:)`, `setTicks(of:to:)`), never by category IDs.
+[`SmartCleanFigureRuleTests`](../../macos/Tests/TinyTests/SmartCleanFigureRuleTests.swift) clicks every card from an empty
+selection and reads its part back from the whole-selection pass; a figure computed by a third query would drift from both.
+The round button is the selected cards' figures added up, Trash-bound bytes included and a prune-only card's "up to" marking it
+`up to` ([`SmartCleanButton.sum`](../../macos/Sources/Tiny/SmartCleanModel.swift)); Last scan, the menu bar and the Dock follow it for
+the current ticks ([`roundButtonFigure(by:)`](../../macos/Sources/Tiny/CleanLastScan.swift)). Free after Clean, the disk bar's
+Clean part and the old Clean screen's hero
+([`CleanHeroCopy.buttonLabel(count:split:)`](../../macos/Sources/Tiny/CleanHeroCopy.swift)) stay what is deleted for good now
+(`CleanRemoval.deletedBytes`): a move to the Trash frees nothing until the Trash is emptied. `removeWithTool` (Homebrew's cleanup, Docker's prunes, unavailable simulator devices) has no Trash route in either mode
+([`isPermanentByNature`](../../macos/Sources/Tiny/CleanCategoryRules.swift)); its size counts as sure unless the category
+`prunes`, which core sets for every "up to" removal (uv, pnpm, Bun, pip, Docker). Core already leaves those out of the preview's
+`bytesToFree`, so [`CleanSplit`](../../macos/Sources/Tiny/HeroFigures.swift) reads `toPrune` beside it and never subtracts it
+again. Tool placeholders (`<homebrew:cleanup>`, `<docker:images>`) show a name and their tool instead of a path
+([`CleanCopy.toolPlaceholders`](../../macos/Sources/Tiny/CleanCopy.swift)). Overlapping paths counted once carry no mark
+(FG5): the unique-path total is exact.
+
+**Freed is measured, and failures have causes** (FG2, RM1, RM2). Core reports each item's measured `bytesFreed`, its extent
+(Removed, Partly removed, Not removed, Moved, Requested), the leftover `bytesLeft` and one `FailureCause`. The done view and the
+release report read only those, never a scan size ([`CleanDoneModel`](../../macos/Sources/Tiny/CleanDoneModel.swift)); a covered item
+with no measure of its own keeps its scan size in its row. Failures group by cause
+([`CleanFailureGroup`](../../macos/Sources/Tiny/CleanRunFailures.swift)), one sentence and one action each; an Empty Trash that
+Automation refused is told apart from Full Disk Access by the Trash row's `automationDenied` failure, because both carry
+`NoPermission`. `NeedsAdministrator` is two groups: only a refused permanent delete (`deleteFailed`) gets the `sudo rm -rf` Copy
+command, and every other result with that cause, a refused move to the Trash above all, gets Reveal in Finder, because the
+command deletes for good what the person agreed to move. Core's `rawError` goes to the run report only; nothing on screen interpolates it. A result without a cause (not
+attempted after Stop, kept by a rule) is in no group, so what the person stopped stays unnamed (RD8).
+
+**Empty Trash re-scans the Trash row first** ([`CleanCardsOperations.emptyTrash`](../../macos/Sources/Tiny/CleanCardsOperations.swift)):
+what a run just moved is not in the old discovery, so the row's Clean on the old scan would miss it. It then takes the row's own
+preview and red confirmation; there is no separate core call. That scan is a step of the action, not a rescan: it keeps the run's
+report (`keepingFeedback`), so a Cancel or an empty Trash leaves Smart Clean's Done as it was. A scan started
+directly drops the report, and Done with it; one that waited behind a running clean keeps it (SN6); one that waited behind this step
+scan is a rescan like any other and drops it (`queuedBehindStep`). The press says the Trash is already empty only when the scan read
+it and found nothing; a Trash that could not be read, or whose items nothing here may take (kept, private-looking, in use), is
+answered with "could not empty the Trash from here", never claimed empty. Both read that scan's own outcome (`lastScanRead`), not
+`error`, which a scan waiting behind it may already have cleared.
+
+**Run report** ([`CleanRunReport`](../../macos/Sources/Tiny/CleanRunReport.swift), RM4). `CleanState` begins one at execute with
+the preview's figures and a free-space reading, fills it from the report, reads free space again right after and once more after
+`settleDelay` (30 s, one task, no timer), and rewrites the same file each time. Only the app sets `runRecorder.store`
+(`TinyAppDelegate`); checks set a temporary folder and scenes none, so neither ever writes into Application Support. Pruning removes
+only files named `clean-run-*.json`.
+
+**The round button's run follows core's events by path, never by position.** Removal reports one `trash` progress event just
+before it acts on an item, naming it by path, in core's own order (administrator items, other deletions, tools, emptying the
+Trash, moves), not the preview's; the last event, `Done`, is sent only when the run was not stopped. So
+[`CleanRunMeter`](../../macos/Sources/Tiny/CleanRunMeter.swift) treats an item as processed once a later event names another one,
+and counts administrator items only from the first event past them: core names them while it only checks them, before the
+password dialog. `CleanState` folds every event as it arrives (a view observing `progress` would lose paths on a fast run) and the
+report settles the meter, after which the level stops at what was removed and what a Stop left behind stays out of the "couldn't
+be removed" figure. The level and count are bytes from the confirmed preview; the freed figure always comes from the report's
+measured bytes ([`CleanDoneModel`](../../macos/Sources/Tiny/CleanDoneModel.swift)), never from that live count. The 1.2 s minimum fill is
+the view's pace ([`CleanRunDock`](../../macos/Sources/Tiny/CleanRunDock.swift) waits for it before the check), so a fast run is
+not slowed in the engine.
+

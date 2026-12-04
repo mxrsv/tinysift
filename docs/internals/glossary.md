@@ -235,3 +235,161 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Uninstall preview** — The app's reviewed uninstall of one installed app: core's plan frozen by
   `build_checked_plan`, with opaque item IDs; single-use, expires after 15 minutes, replaced by the
   next preview or listing ([`uninstall.rs`](../../crates/tiny-ffi/src/uninstall.rs)). Not: plan.
+
+## Desktop app
+
+Native UI terms. The engine terms above are canonical for categories, consent, protection, identity and session state.
+
+### Desktop presentation
+
+- **Size mark** (`CleanSizeMark`) — How a figure says it cannot be vouched for, written in one place for every surface that shows
+  a size, a percentage or a time. A floor ("at least": part could not be read) is the figure with a `+` after it, no space
+  (`3,42 GB+`, `34%+`, `Idle 5 min+`); a ceiling ("up to": a tool's own estimate or blocks shared between files) has the words
+  before it (`up to 3,2 GB`); both is `about 3,2 GB`. A figure drawn in parts puts the `+` after its unit and the words before its
+  value, in the quiet ink. VoiceOver says "at least" and "up to", not the written form
+  ([`CleanSizeMark`](../../macos/Sources/Tiny/CleanCardModel.swift), [views](../../macos/Sources/Tiny/SizeMarkViews.swift)).
+  Not: glyph, the maths signs `≥ ≤ ≈` that earlier builds wrote.
+- **Kept paths** — The desktop list for inspecting or removing rules, available even with no
+  cleanup selection. Removing a rule never selects its item
+  ([controls](../../macos/Sources/Tiny/CleanProtectionView.swift)).
+- **Trust section** — Clean's section headings "Rebuilt automatically", "Project build output",
+  "Your files" and "Report only": a report-only category goes last, every other one where Rust's
+  `section` puts it, and one without a section under "Your files"
+  ([`CleanState.group(of:)`](../../macos/Sources/Tiny/CleanState.swift)). Called `Group` in
+  Swift. Not: group, family.
+- **Hero** — The tile that leads a screen with one large number. The 0.5.1 CPU and RAM pages use `ResourceHero` (a
+  live line chart); the old Clean screen and Apps use [`ScreenHero`](../../macos/Sources/Tiny/ScreenHero.swift)
+  (caption, number, the forward button where there is one, one bar, legend). A list-screen hero's figures come from
+  [`HeroFigures`](../../macos/Sources/Tiny/HeroFigures.swift), never from summing rows: Clean's
+  selected total is Rust's preview of the selection once there is one (blocks shared inside it
+  counted once), and its section parts drop repeated and nested paths. Not: banner, summary.
+- **Payoff** — The Apps hero after an uninstall run, read from `UninstallPayoff`: a value copied
+  when the run finishes, before `clearRun()` drops the report, holding names, sizes and outcomes but
+  no preview ID ([`UninstallState`](../../macos/Sources/Tiny/UninstallState.swift)). Show Details
+  reads only that copy; Done (`dismissPayoff`) or the next review drops it. Clean's result has no
+  copy: it reads `CleanState.report` until the next scan. User docs say "result". Not: report
+  (Rust's per-item result the payoff copies).
+- **Last scan** (`CleanLastScan`) — What the last full Clean scan found, kept across launches in
+  `UserDefaults` (`cleanLastScan`): Smart Clean's round-button figure for the start selection, its "at least" or "up to"
+  mark and its finish time, never a path, category or item ([`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift)).
+  Only a scan of every offered category writes it; a scan of some categories, a cancelled or a failed scan leaves it. While the
+  discovery covers every offered category it follows the round button for the current ticks and keeps the scan's finish time
+  ([`CleanState`](../../macos/Sources/Tiny/CleanState.swift)). The menu bar popover and the Dock read it. Not:
+  Clean's result (`CleanState.report`, this session only), Kept paths.
+
+### Smart Clean and the Clean screens
+
+In every build since the 2026-11-08 cut-over): the sidebar lists Smart Clean; the three per-screen Clean screens
+(Caches & Logs, Developer, Files & Trash) stay compiled but unlisted. The retired card terms (card,
+group view, category page, out-of-date result) are gone from the code's vocabulary: a scan replaces its own categories and
+never makes another screen's results stale.
+
+- **Smart Clean** (`AppState.Screen.smartClean`,
+  [`SmartCleanRefreshScreen`](../../macos/Sources/Tiny/SmartCleanRefreshScreen.swift)) — The Clean screen that scans every category of
+  Caches & Logs, Developer and Files & Trash in one run (`SmartCleanPlaces.scanIDs`) and shows the found groups of all three in
+  one table, each with its tick. It adds no category of its own. Not: Clean (the old screen), a scan of one screen.
+- **Round button** (`CleanRoundButton`, [model](../../macos/Sources/Tiny/CleanRowModel.swift)'s `CleanRoundModel`) — The
+  sphere in two placements: centred as the Scan this Mac button, docked at the bottom as Scan, Stop, `Clean · <size>` or, on
+  Files & Trash, Review. On Smart Clean its Clean takes the selected cards, their figures added up (`SmartCleanButton.sum`); on a
+  per-screen Clean screen only the categories that rebuild themselves or download again (`CleanCatalog.tickedAhead`), never what a row's Clean
+  would also take. While a run goes it shows the run's level, count and Stop from a `CleanRunMeter`. Not: the
+  forward button (the old Clean hero's Clean…), a tile's Clean.
+- **Headroom** (`HeadroomReading`, [`CleanHeadroom`](../../macos/Sources/Tiny/CleanHeadroom.swift)) — The pair free now →
+  **Free after Clean** and the disk bar that explains the difference. Free after Clean is free now plus what the round button
+  deletes for good; what it moves to the Trash stays counted as used and gets its own mark, After emptying the Trash. The bar is
+  drawn on the startup disk's real scale. Not: the selected total, free space after a run (the done screen reads the disk again).
+- **Own clean** (`CleanState.ownClean(in:)`) — What a row's, group's or tile's Clean removes: every item of its categories
+  except those the app never chooses for the user (active or unknown-activity build output, private-looking items, items a
+  running process holds at the scan ([`CleanState.isHeldByProcess`](../../macos/Sources/Tiny/CleanCategoryRules.swift)), Kept
+  paths, report-only categories). Review risk alone does not exclude an item. Every figure on that control is `CleanRemoval.totals` of
+  the same query. Not: the round button's scope (`roundButton(screens:)`), the Review sheet's ticked items.
+- **Review sheet** (`CleanReviewPanesSheet`, [model](../../macos/Sources/Tiny/CleanReviewPanesModel.swift)) — The three-pane
+  sheet (groups, categories, items) opened by Review on a row, tile or the Files & Trash round button of the unlisted per-screen
+  Clean screens. It starts from the own-clean items ticked; its Clean takes the ticked items of the chosen category through
+  `ConfirmDialog`. Not: Smart Clean's Review modal, the old Clean screen's review sheet (`CleanReviewSheet`).
+- **Review modal** (`CleanReviewPanel` in the `modal` style inside [`LookReviewModal`](../../macos/Sources/Tiny/LookReviewModal.swift),
+  [model](../../macos/Sources/Tiny/CleanReviewPanelModel.swift)) — The card over Smart Clean's category table opened by a row's `›`
+  (or Return): one category's items as a flat list, what removing them does, and checkboxes that are that category's selection; `Review
+  Selected…` opens it on every ticked category. It has no Clean of its own; the toolbar's Clean cleans. Not: the Review sheet. Large Files has its own **details modal** (`LookLargeFilesModal`, in the same shell, 360 pt): a file's icon, name, size, facts, what it is and what removing it does, and Quick Look, Reveal in Finder and `Move to Trash…` for that one file; its `›` or Return opens it, a click on the row picks the file.
+
+### CPU and RAM screens
+
+- **Memory** — A process's physical footprint, as macOS reports it through `proc_pid_rusage`:
+  its dirty private memory plus its compressed and swapped pages at full size, without clean
+  file-backed or shared library pages. An app's figure is the sum over its processes.
+  Not: resident memory (what the CLI's memory column still reports), used memory.
+- **Share of RAM** — An app's memory divided by total RAM. Shares are not normalised and can
+  sum past 100%, because compressed and swapped pages count at full size. Not: percentage of
+  used memory.
+- **Memory pressure** (`MemoryPressure`) — macOS's own Normal, Warning or Critical level,
+  read from `kern.memorystatus_vm_pressure_level` (1, 2, 4); anything else is unavailable.
+  Not: memory used.
+- **History** (`ResourceHistory`) — The app's last five minutes of whole-machine and per-app
+  CPU and memory, from real samples only. A missing reading is a gap, never zero.
+  Not: log, trend (the row popover's chart draws an app's slice of it), `MachineRecord` (six hours of whole-machine
+  readings for the 1-hour and 6-hour charts).
+- **Load average** (`FfiLoadAverage`) — Tasks running or waiting to run, averaged over 1, 5 and
+  15 minutes. Shown against the logical core count and never as a percentage. Not: CPU usage.
+- **Apps / Background** (`AppState.ListTab`) — The 0.5.1 CPU and RAM app list's two tabs: an app is a group with a
+  bundle path (`isApplication`); everything else is Background. Search filters inside the selected
+  tab, and each tab's count shows its matches. Not: System & Background, a single list.
+- **Detail popover** — The popover that opens from a list row or tile (on the 0.5.1 pages; the stats pages use the detail panel), an Overview reading or port, or a Clean
+  category row (`detailPopover`; Clean's is read-only, `CleanCategoryPopover`): the item's facts and actions, a short trend and, for an app, its member processes
+  and the selected member's detail. It replaced the slide-over Inspector on 2026-10-20. The system
+  popover dismisses it with Escape or a click outside, focus returns to the row, and it scrolls past
+  420 pt. `AppState.inspectorOpen`, `inspectGroup` and `closeInspector` keep the row's open state;
+  selection survives navigation, but Storage and Apps never show an app row's popover.
+  Not: Inspector, detail pane, sheet (sheets hold confirmations and the review).
+- **Detail panel** (`StatsDetailPanel`, `StatsDetailPanelFrame`) — The 400 pt panel a CPU or RAM tile opens over the right of
+  the page: lead, facts, every process with a `helper` tag and a `⋯` menu, and the action bar. It is bound to one process (PID plus
+  start time), not to a tile, so it survives a fold forming or breaking and says when the process ended. It replaced the detail
+  popover on the stats pages; Agents and Search open it too. Not: popover, inspector.
+- **Drop to quit** (`DropToQuit`, `DropToQuitZone`) — The zone that appears while a tile or a process line is dragged and asks to
+  quit what is dropped on it; it never quits by itself. Not: a Quit button.
+- **Stats category** (`StatsCategory`, `StatsSplit`) — Apps, Agents, macOS, Tools, Other (and Compressed on RAM): how CPU's bar and
+  RAM's `Where it went` split a measure, and the filter on the tiles. Not: a Clean category (core's), group (`AppGroup`).
+- **Network** (`MachineSample.networkReceived` / `networkSent`, `PopoverReadings.networkReceived`) — The whole
+  Mac's bytes per second each way, from core's network throughput (above)
+  through `FfiSystemUsage.network`, printed in decimal units by `ResourceFormat.rate`, the one place a rate is formatted: bytes (MB/s) or, as `Network speed` chooses, bits (Mbps). Core's baseline sample
+  (`networkWarmingUp`) and an unreadable port both read `nil`, never zero. The sidebar row and the popover's
+  rail add the two directions. Not: a per-process or per-session figure, which macOS has no public API for;
+  not the listening ports (`PortsDisplay`).
+- **Reading hue** (`ReadingHue`, `View.readingHue`) — The colour a stats page gives its reading's data marks (BL11 of the
+  stats pages roles): one blue for every reading, a muted orange or red while the
+  reading is in a state (`ReadingHue.cpu(_:)`, `.ram(_:)`, `.disk(_:)`, `.battery(low:)`). Set once per page through the environment; a block without one draws in `Theme.data`. Not: a
+  state colour, a tool colour (`AgentTone`), or a Clean screen's tone (`cleanHue`).
+- **Label chip** (`StatsLabelChip`, `StatsReadingChip`) — A tile's or card's name in a 22 pt capsule: neutral for a section
+  (`Suspects`, `Others`), with the page's symbol on an Overview tile; every chip is neutral, labelled in Ink. It holds a name. Not: a pill, which
+  holds a state or a warning sentence (`StatusPill` draws both, at its `chip` and `standard` sizes).
+- **Severity** (`Severity`) — How loud a whole-machine reading is: normal, warning or critical. CPU
+  and disk use provisional cut-offs; RAM is the memory pressure level. Not: status (a pill's tone).
+- **Alert** (`AlertKind`) — A rule in Settings › Alerts: its name, a level where it has one, and `Notify`. It sends a macOS
+  notification once per episode through the [`Notifier`](../../macos/Sources/Tiny/Notifier.swift) seam
+  ([rules](../../macos/Sources/Tiny/AlertEpisodes.swift)). Not: a warning on screen.
+- **Warning** — An active condition the app shows: a pill, an attention line, a rail or sidebar mark. Not: a Settings rule (an
+  alert).
+- **Menu bar reading** (`MenuBarReading`) — One of seven values the menu bar item can draw: CPU, RAM, Network, Free disk, Agent
+  limit, Battery (only on a Mac that has one) and Thermal. At most two are on, and they draw only while the style (`MenuBarStyle`)
+  is `Numbers`
+  ([model](../../macos/Sources/Tiny/MenuBarReadingsModel.swift)). Not: a popover page, which is a screen of the popover.
+- **Free disk** — The menu bar reading of the startup disk's free space, in decimal units (`61 GB`). Not: Disk, the popover page,
+  nor Storage, the window's page.
+- **Agent limit** (menu bar sense) — The menu bar reading of the percent left of the agent limit window closest to running out,
+  labelled with the tool's logo and its window's name; absent while no limit is known. Not: a limit tile on Agents or the Agents
+  popover page, which list every window.
+- **Opens on** (`PopoverOpensOn`) — The Settings › Menu Bar choice of which page the popover opens on: `Last page`, the default,
+  or one page that is switched on; switching that page off returns it to `Last page`.
+- **Global shortcut** (`KeyShortcut`) — The key combination, with Command, Control or Option, that shows and hides the popover from
+  any app; none until recorded. Not: a menu item's key equivalent
+  ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)).
+- **Scan automatically** (`ScanSchedule`) — Smart Clean's card choice Off, Every week or Every month for a scheduled scan: the
+  read-only Clean scan, run when due, from its hour (`scanHour`) and on mains unless **Only on power** is off (`scanNeedsPower`).
+  Not: a Clean; it selects and removes nothing ([rule](../../macos/Sources/Tiny/ScheduledScan.swift)).
+- **Run-out** (`LimitRunOut`) — A limit window projected to be spent before it resets, by one of two rules: the window's
+  forecast on Agents (`LimitHistory.runOut`, two readings a minute apart, `Out ~… · resets …`) or the alert's stricter
+  [rule](../../macos/Sources/Tiny/RunOutRule.swift) (20 minutes of readings, at least 15 minutes before the reset, the pace over
+  the last day). A run-out episode is the alert's; the Agents dot is amber while one has fired. Not: a low limit (10% left or less).
+- **Change** — An app's memory now minus its oldest measured sample in the window,
+  shown only once that sample is 60 s old. It compares totals, so it includes processes that
+  started or exited, and it is partial when either end summed only some of the app's
+  processes. Not: delta since launch, leak.

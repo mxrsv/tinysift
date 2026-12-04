@@ -14,8 +14,11 @@
 
 - [Overview](internals/overview.md) — engine, CLI, FFI and native app responsibilities.
 - [Clean contract](internals/clean.md) — providers, consent and persistent protection.
-- [Glossary](internals/glossary.md) — canonical engine, CLI and FFI vocabulary.
+- [Glossary](internals/glossary.md) — canonical engine, CLI and FFI vocabulary, then the desktop app's UI terms.
 - [Traps](internals/traps.md) — platform and safety constraints.
+- [Desktop architecture](internals/desktop-overview.md) — how the SwiftUI app is laid out over the FFI.
+- [Desktop cleanup](internals/desktop-clean.md) — what the app selects, figures and confirms on top of the clean contract.
+- [Desktop build traps](internals/desktop-traps.md) — Swift, SwiftPM and bundle constraints.
 - [Design language](../DESIGN.md) — colour tokens, typography, layout and motion rules for the macOS app.
 - [Development](operations/development.md) — Rust and Swift build commands, FFI bindings and verification gates.
 - [Releases](operations/release.md) — app DMG and CLI archive tags, assets, notes and checks.
