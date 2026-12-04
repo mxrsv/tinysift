@@ -258,6 +258,7 @@ import TinyEngine
     /// The app is active again, also on the way back from System Settings: both permissions are read again (R9).
     func applicationDidBecomeActive(_ notification: Notification) {
         state.permissions.refreshOnActivation()
+        DevBuildLabel.showOnDock()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -265,6 +266,7 @@ import TinyEngine
         // First line: the opening event is not readable anywhere earlier, and it is gone once the app has finished launching.
         beginLaunch(event: NSAppleEventManager.shared().currentAppleEvent)
 #endif
+        DevBuildLabel.showOnDock()
         updater.start()
         state.observeSleep()
         // Background app update checks.

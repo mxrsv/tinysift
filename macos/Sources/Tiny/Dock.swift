@@ -7,10 +7,19 @@ enum SidebarLayout {
     static let blockSpacing: CGFloat = 26, listSpacing: CGFloat = 10, edge: CGFloat = 14
 }
 
-/// The sidebar's logo.
+/// The sidebar's logo; a development build adds its label under it (`DevBuildLabel`), the shipped app shows the logo alone.
 struct SidebarLogo: View {
     var body: some View {
-        SidebarBrand()
+        VStack(alignment: .leading, spacing: 2) {
+            SidebarBrand()
+            if let text = DevBuildLabel.windowText {
+                Text(text)
+                    .font(.scaled(.caption))
+                    .foregroundStyle(Theme.textMuted)
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(text)
+            }
+        }
     }
 }
 
