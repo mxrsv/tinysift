@@ -62,6 +62,10 @@ cp "$(swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS --show-bin-path
   "macos/.build/TinySift Dev.app/Contents/MacOS/Tiny"
 ```
 
+Each dev build is labelled with its worktree slug (or branch) and short commit, so several open at once can be told
+apart: the Dock and Cmd-Tab show `TinySift Dev · <name>`, the Dock icon carries `<name>` as a badge, and the sidebar shows `<name> · <commit>` under the logo. Set
+`TINY_DEV_LABEL=<text>` to pick the label yourself. Distribution builds carry no label.
+
 Run `scripts/create-dev-signing-identity.sh` once if you want macOS Full Disk Access and Automation
 grants for `TinySift Dev.app` to persist across rebuilds instead of re-signing ad-hoc.
 

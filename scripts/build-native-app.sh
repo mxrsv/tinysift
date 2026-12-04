@@ -105,6 +105,20 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>NSAppleEventsUsageDescription</key><string>TinySift asks Finder to empty the Trash when you choose that, and to move an uninstalled app’s files to the Trash. TinySift lists and closes browser tabs only when you ask on the Browsers page.</string>
 </dict></plist>
 PLIST
+# Development builds carry a label (worktree slug, else branch, plus short commit) so several dev copies open at once
+# can be told apart: it goes into the Dock and Cmd-Tab name and the Dock badge (DevBuildLabel.swift). TINY_DEV_LABEL overrides it.
+DEV_NAME=""
+DEV_COMMIT=""
+if [ "$DISTRIBUTION" -eq 0 ]; then
+  case "$ROOT" in
+    */.claude/worktrees/*) DEV_NAME="${ROOT##*/.claude/worktrees/}"; DEV_NAME="${DEV_NAME%%/*}" ;;
+    *) DEV_NAME="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || true)" ;;
+  esac
+  [ "$DEV_NAME" = "HEAD" ] && DEV_NAME="detached"
+  DEV_NAME="${TINY_DEV_LABEL:-$DEV_NAME}"
+  DEV_COMMIT="$(git -C "$ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)"
+fi
+export TINY_DEV_NAME="$DEV_NAME" TINY_DEV_COMMIT="$DEV_COMMIT"
 python3 - "$APP/Contents/Info.plist" <<'PY'
 import os, plistlib, sys
 path = sys.argv[1]
@@ -115,6 +129,11 @@ info.update(CFBundleShortVersionString=os.environ.get("TINY_VERSION", "0.1.0"),
 if os.environ["TINY_DISTRIBUTION"] == "1":
     info.update(CFBundleIdentifier="com.mxrsv.tinysift", CFBundleName="TinySift",
                 CFBundleDisplayName="TinySift")
+elif os.environ.get("TINY_DEV_NAME"):
+    name = os.environ["TINY_DEV_NAME"]
+    title = "TinySift Dev · " + name
+    info.update(CFBundleName=title, CFBundleDisplayName=title, TinyDevLabel=name,
+                TinyDevCommit=os.environ.get("TINY_DEV_COMMIT", ""))
 if os.environ.get("TINY_UPDATE_FEED_URL"):
     info.update(SUFeedURL=os.environ["TINY_UPDATE_FEED_URL"],
                 SUPublicEDKey=os.environ["TINY_UPDATE_PUBLIC_KEY"],
