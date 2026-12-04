@@ -125,12 +125,21 @@ final class AppState {
     var listTab: ListTab = .apps
     var screen: Screen = .overview {
         didSet {
+            // Overview, the menu bar and Search use the same Applications destination.
+            let wasShowingApplications = oldValue == .storage && storageLevels.current == .applications
+            if screen == .apps {
+                screen = .storage
+                openApplicationsLevel()
+            }
             guard screen != oldValue else { return }
             // CPU and RAM read the list at once on opening, not at the next 25 s read (SP96).
             if [.cpu, .memory].contains(screen) { requestRefresh() }
             // A CLEAN row's finished job stays on the row until its page is open (status-display SD17, SD19).
             markSeen(oldValue)
             markSeen(screen)
+            // Storage left or opened at its Applications level: that level's row counts too (UP5).
+            if wasShowingApplications || showsApplications { markSeen(.apps) }
+            if oldValue == .storage && screen != .storage { cancelPendingStorageFolder() }
             // CA2: the first open of a Clean surface after a scheduled scan ticks what a hand scan would have.
             if screen.isCleanSurface { clean.applyDeferredStart() }
         }
@@ -313,6 +322,10 @@ final class AppState {
     var largeFilesFolder: LargeFilesFolder?
     /// The row Storage Explorer picks after FS14's way back, until the user picks or opens another row.
     var storagePick: String?
+    /// Storage's levels below its breakdown.
+    let storageLevels = StorageLevels()
+    /// A folder a group's level asked to open, while its scan runs on that group's row (A12).
+    var storagePendingFolder: String?
     /// What a folder scan of Smart Clean goes through; nil when an injected engine has no folder calls (most checks).
     @ObservationIgnored let cleanFolderEngine: (any CleanFolderEngine)?
     @ObservationIgnored let largeFilesFolderEngine: any LargeFilesEngine
@@ -442,14 +455,18 @@ final class AppState {
         clean.writeElsewhere = { [weak self] in self?.runningWrite(besides: .clean) != nil || self?.smartCleanFolderBusy == true }
         // The disk measurement and a folder scan share Storage's scan slot in core: each waits for the other.
         storage.writeElsewhere = { [weak self] in self?.runningWrite(besides: .storage) != nil || self?.breakdown.holdsSlot == true }
-        storage.onFolder = { [weak self] in self?.breakdown.showsDisk = false }
+        storage.onScanSettled = { [weak self] in self?.storageFolderSettled() }
+        storage.onFolder = { [weak self] in
+            self?.breakdown.showsDisk = false
+            self?.storageFolderAsked()
+        }
         breakdown.accessObserved = { [weak self] in
             if case .observed = self?.permissions.observation(.fullDiskAccess) { return true }
             return false
         }
         breakdown.heldBy = { [weak self] in
             guard let self else { return nil }
-            return runningWrite(besides: .storage) ?? (storage.isScanning ? DiskBreakdownState.folderScanName : nil)
+            return runningWrite(besides: .storage) ?? (storage.holdsSlot ? DiskBreakdownState.folderScanName : nil)
         }
         largeFiles.writeElsewhere = { [weak self] in self?.runningWrite(besides: .largeFiles) != nil || self?.largeFilesFolderBusy == true }
         storage.heldBy = { [weak self] in
@@ -475,7 +492,7 @@ final class AppState {
         clean.trashesRebuiltChanged = { [weak self] on in for state in self?.smartCleanFolderStates ?? [] { state.setTrashesRebuilt(on) } }
         appliedInterval = self.settings.refreshInterval
         appliedMenuBarNeeds = menuBarNeeds
-        appliedHiddenPages = self.settings.hiddenSidebarPages
+        appliedHiddenPages = NavigationSections.effectiveHidden(self.settings.hiddenSidebarPages)
         appliedIdleDays = self.settings.buildOutputIdleDays
         CriticalLevels.apply(self.settings.alertLevels)
         observeSettings()
@@ -512,7 +529,7 @@ final class AppState {
 
     /// Applications is on screen in a visible window: what its row says now counts as seen.
     func acknowledgeAppsIfShown() {
-        if appUpdatesOn, screen == .apps { markSeen(.apps) }
+        if appUpdatesOn, showsApplications { markSeen(.apps) }
     }
 
     /// Opens the Large Files page on the whole home: Storage's `Find Large Files` and the popover's Clean rail. Like the sidebar row, it
@@ -529,7 +546,7 @@ final class AppState {
         var scans: [RunningScan] = []
         if clean.phase == .scanning || smartCleanFolderScanning { scans.append(.clean) }
         // The disk measurement holds Storage's scan slot too, so every write elsewhere waits for it (PR10).
-        if storage.isScanning || breakdown.holdsSlot { scans.append(.storage) }
+        if storage.holdsSlot || breakdown.holdsSlot { scans.append(.storage) }
         if largeFiles.isScanning || largeFilesFolderScanning { scans.append(.largeFiles) }
         if browsers.phase == .scanning { scans.append(.browsers) }
         if uninstall.isListing { scans.append(.appList) }
@@ -607,6 +624,17 @@ final class AppState {
     var inspectorOpen: Bool { inspectingGroup && groupSelection != nil && !screen.hasOwnDetail }
     /// Bundle paths of the apps in the last process sample: what the Apps list marks Running. Uninstall itself checks again.
     var runningBundlePaths: Set<String> { Set(groups.compactMap(\.bundlePath)) }
+
+    /// Read the running PIDs at the press so an app launched since the last process sample can be quit safely.
+    func resolveUninstallQuit(path: String, name: String) async -> AppQuit.Resolution {
+        let candidates = NSWorkspace.shared.runningApplications.compactMap { app -> AppCandidate? in
+            guard !app.isTerminated, let url = app.bundleURL, url.standardizedFileURL.path == path else { return nil }
+            return AppCandidate(pid: app.processIdentifier, bundleURL: url, launchDate: app.launchDate)
+        }
+        let members = await processEngine.listFor(candidates.compactMap { UInt32(exactly: $0.pid) })
+        let group = AppGroup(id: path, name: name, bundlePath: path, members: members)
+        return AppQuit.resolve(group, candidates: candidates)
+    }
     var effectiveSort: Sort {
         switch screen {
         case .cpu: .cpu
@@ -849,7 +877,7 @@ final class AppState {
             loop = nil
             startLoopIfNeeded()
         }
-        let hidden = settings.hiddenSidebarPages
+        let hidden = NavigationSections.effectiveHidden(settings.hiddenSidebarPages)
         if hidden.subtracting(appliedHiddenPages).contains(screen) { screen = .overview }
         appliedHiddenPages = hidden
         menuBarReadingsChanged()

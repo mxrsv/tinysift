@@ -139,7 +139,6 @@ struct SmartCleanRefreshScreen: View {
                               manual: [.results, .cleaning, .done].contains(state) ? SmartCleanManual.lines(clean: clean) : [], reviewing: shown,
                               notices: SmartCleanRefreshPageRules.showsNotices(state: state, clean: clean),
                               reviewSelected: { if let table = drawn.table { change { $0.reviewSelected(table) } } },
-                              reviewSelectedBoard: { groups in change { $0.reviewSelected(board: groups) } },
                               entering: entering, emptyTrash: emptyTrash,
                               perform: { [clean, permissions] in
                                   CleanFailureActionRunner(permissions: permissions, scanAgain: { SmartCleanRefreshPageRules.scan(clean) })($0)
@@ -192,8 +191,7 @@ struct SmartCleanRefreshScreen: View {
 
     /// Smart Clean's own run turned the page to Cleaning: what it needs that the meter does not hold, and the table it started from.
     private func began() {
-        // The board's run counts to the board's Clean figure (R8); today's list to its band's.
-        runPlan = SmartCleanBoardSwitch.isOn && folder == nil ? SmartCleanRefreshRunPlan(board: clean) : SmartCleanRefreshRunPlan(clean: clean)
+        runPlan = SmartCleanRefreshRunPlan(clean: clean)
         runTable = SmartCleanRefreshResults.make(clean: clean)
     }
 
@@ -232,7 +230,7 @@ struct SmartCleanRefreshScreen: View {
 
     private var actions: SmartCleanActions {
         SmartCleanActions(scan: { [clean] in SmartCleanRefreshPageRules.scan(clean) }, stop: { [clean] in SmartCleanRefreshPageRules.stop(clean) },
-                          review: { id in change { $0.review(id) } }, openPage: openPage, cleanRoundButton: cleanRoundButton, toggle: { clean.toggle(card: $0.id) },
+                          review: { id in change { $0.review(id) } }, closeReview: { change { $0.close() } }, openPage: openPage, cleanRoundButton: cleanRoundButton, toggle: { clean.toggle(card: $0.id) },
                           open: { NSWorkspace.shared.open($0) }, copy: { SmartCleanManual.copy($0, to: .general) })
     }
 
@@ -275,8 +273,6 @@ struct SmartCleanRefreshPage<Panel: View>: View {
     var notices = false
     /// The table's `Review Selected…` (SC-F40), on Results and Done.
     var reviewSelected: () -> Void = {}
-    /// The board's `Review Selected…` (R7): the ticked board groups.
-    var reviewSelectedBoard: ([String]) -> Void = { _ in }
     /// The state that rises in as it appears (SC-M05).
     var entering: SmartCleanRefreshState?
     /// Done's lines: Empty Trash (SC-F71) and a cause's action (HC4).
@@ -299,12 +295,9 @@ struct SmartCleanRefreshPage<Panel: View>: View {
     static var mainShare: CGFloat { 2.47 }
 
     var body: some View {
-        content
+        LookSmartCleanPage(page: self)
             .environment(\.openKeepPath) { protectionPanel = .keep(candidateID: $0) }
             .environment(\.keepDialogClosures, keepDialogClosures)
-            // The dialog draws over the Review panel, so it sits inside the watcher: a click in it (Cancel, Always Keep, the scrim) is
-            // not outside the panel, whose own keyboard focus the closing dialog gives back.
-            .detailPanelClicks(isOpen: reviewing != nil)
             .onChange(of: protectionPanel) { _, now in
                 // After the page is enabled again (`ProtectionPanelHost`), or the focus request lands on a disabled panel.
                 if now == .none { Task { @MainActor in keepDialogClosures += 1 } }
@@ -313,20 +306,8 @@ struct SmartCleanRefreshPage<Panel: View>: View {
     }
 }
 
-extension SmartCleanRefreshPage {
-    /// Smart Clean's board draws Results, Cleaning and Done behind its development switch;
-    /// Idle and Scanning, and a folder's page, stay today's (D3, R11).
-    var drawsBoard: Bool {
-        SmartCleanBoardSwitch.isOn && folder == nil && [.results, .cleaning, .done].contains(drawn.state)
-    }
-
-    @ViewBuilder fileprivate var content: some View {
-        if drawsBoard { LookSmartCleanBoard(page: self) } else { LookSmartCleanPage(page: self) }
-    }
-}
-
-/// The Review column's panel on the new page: the built panel on one group, or `Selected to clean`, both in the new look (SC-U40, SC-F40).
-/// Shared by the routed page and its scenes.
+/// The Review panel on the new page: the built panel on one group, or `Selected to clean`. On the list page both are the Review modal
+/// (RM5, `cleanReviewStyle` `modal`). Shared by the routed page and its scenes.
 struct SmartCleanRefreshReviewPanel: View {
     let shown: SmartCleanReviewing?
     let table: SmartCleanRefreshResults?
@@ -335,14 +316,8 @@ struct SmartCleanRefreshReviewPanel: View {
 
     var body: some View {
         switch shown {
-        case .group(let id)? where SmartCleanBoard.card(ofReview: id) != nil:
-            CleanReviewPanel(clean: clean, cardID: id, board: SmartCleanBoard.card(ofReview: id).map { .card($0) }, close: close)
-                .environment(\.cleanReviewStyle, .look)
-        case .selected(let list)? where list.boardGroupIDs != nil:
-            CleanReviewPanel(clean: clean, cardID: "board:selected", board: .selected(list.boardGroupIDs ?? []), close: close)
-                .environment(\.cleanReviewStyle, .look)
         case .group(let id)?:
-            CleanReviewPanel(clean: clean, cardID: id, close: close).environment(\.cleanReviewStyle, .look)
+            CleanReviewPanel(clean: clean, cardID: id, close: close).environment(\.cleanReviewStyle, .modal)
         case .selected(let list)?:
             if let table { SmartCleanRefreshSelectedPanel(list: list, results: table, clean: clean, close: close) }
         case nil:

@@ -93,19 +93,6 @@ enum SmartCleanRefreshConfirmation {
         return scope
     }
 
-    /// The board's Clean (R9, D14): today's scope with the figure the board's Clean shows (its
-    /// ticked cards added up, `up to` with a prune: HC27, HC32), which titles the dialog, and its short list, one row per ticked card with
-    /// its consequence and figure, the irreversible first (`SmartCleanBoardConfirmation`). `CleanFlowScreen` picks it while
-    /// `SmartCleanBoardSwitch` draws the board.
-    @MainActor static func boardScope(removal: CleanRemoval, clean: CleanState) -> CleanControlScope {
-        var scope = scope(removal: removal, clean: clean)
-        let layout = SmartCleanBoard.make(clean: clean, basis: clean.cachedHeadroomBasis)
-        scope.shown = .init(bytes: layout.shownBytes, mark: layout.shownMark)
-        scope.list = SmartCleanBoardConfirmation.list(clean: clean, removal: removal)
-        scope.note = nil
-        return scope
-    }
-
     /// The dialog's copy: `base` is the preview's (`CleanCopy.confirmation`, as `CleanState.requestMove()` builds it), named and
     /// amounted by `CleanCardsConfirmation` exactly as today, with this page's scope name.
     @MainActor static func copy(_ base: ConfirmationCopy, removal: CleanRemoval, clean: CleanState) -> ConfirmationCopy {
@@ -160,14 +147,6 @@ struct SmartCleanRefreshRunPlan: Equatable {
         let whole = CleanHeadroomBasis(categories: clean.categories, held: [], gone: [], mode: clean.deleteMode)
         let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
         self.init(cardOf: Self.cards(of: SmartCleanCards.groups(whole)), totalBytes: layout.sumBytes, totalMark: layout.sum.mark)
-    }
-
-    /// The board's run (R8): its `of` is the board's Clean figure with the same mark, the one
-    /// the button and the dialog's title showed (`SmartCleanBoard.Layout.sumFigure`).
-    @MainActor init(board clean: CleanState) {
-        let whole = CleanHeadroomBasis(categories: clean.categories, held: [], gone: [], mode: clean.deleteMode)
-        let layout = SmartCleanBoard.make(clean: clean, basis: clean.cachedHeadroomBasis)
-        self.init(cardOf: Self.cards(of: SmartCleanCards.groups(whole)), totalBytes: layout.shownBytes, totalMark: layout.shownMark)
     }
 
     /// Item to card, in catalogue order: no item sits in two cards (Project Output and Recent Projects split their categories by part).

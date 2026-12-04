@@ -51,7 +51,7 @@ struct LookSmartCleanRail<Panel: View>: View {
         }
     }
 
-    /// Done's `Not cleaned` (owner item 23): the groups still found, each with its tick; a row click opens Review, only the tick box ticks.
+    /// Done's `Not cleaned` (owner item 23): the groups still found, each with its tick; a row click ticks it too, as its tick box does (RM2).
     private func notCleaned(_ table: SmartCleanRefreshResults) -> some View {
         let locked = CleanReviewPanelModel.lockReason(page.clean) != nil
         let clean = page.clean, review = page.actions.review, openPage = page.actions.openPage
@@ -61,7 +61,6 @@ struct LookSmartCleanRail<Panel: View>: View {
                     LookSmartCleanRow(row: row, picked: row.id == page.reviewing?.groupID, locked: locked, compact: true,
                                       review: { SmartCleanRefreshResults.perform(row.click, in: clean, openPage: openPage, openReview: review) },
                                       tick: { SmartCleanRefreshResults.perform(row.tickBox, in: clean, openReview: review) })
-                        .keepsDetailPanelOpen()
                 }
                 LookSmartCleanFooter(text: table.footer, canReview: table.canReviewSelected, reviewSelected: page.reviewSelected)
             }

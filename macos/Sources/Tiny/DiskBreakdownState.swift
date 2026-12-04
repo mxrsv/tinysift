@@ -2,9 +2,8 @@ import Foundation
 import Observation
 import TinyEngine
 
-/// Why the disk is full (WF8, WF9, WF13): one explicit measurement of the startup disk at a time,
-/// its last result kept for the app's run, and which level Storage Explorer shows (the disk's groups or a folder). Opening the page never
-/// measures (D7); a cancelled measurement leaves no result and keeps the earlier one; a failure over an earlier result keeps that result.
+/// Measures the startup disk on request. The last finished result can be restored with `keep(in:)`.
+/// Failed and stopped measurements preserve that result. Opening Storage never starts a measurement.
 @MainActor @Observable
 final class DiskBreakdownState {
     enum Phase: Equatable {
@@ -28,6 +27,7 @@ final class DiskBreakdownState {
     static let folderScanName = "the folder scan"
     static let busyMessage = "Another operation is running, so nothing was measured. Measure again when it finishes."
     static let failurePrefix = "Measuring failed. Nothing was changed. "
+    static let saveFailedMessage = "This measurement is available until you quit TinySift."
 
     private(set) var phase: Phase = .idle
     private(set) var result: Result?
@@ -43,12 +43,21 @@ final class DiskBreakdownState {
     @ObservationIgnored private var inFlight: Task<Void, Never>?
     @ObservationIgnored private let engine: any StorageEngine
     @ObservationIgnored private let now: () -> Date
+    /// Where a finished measurement is saved (A16); nil keeps results for the run only, as checks and scenes do.
+    @ObservationIgnored private var store: DiskBreakdownStore?
     /// Something else holds Storage's scan slot or core's gate (a folder scan, a write elsewhere): measuring waits. Set by `AppState`.
     @ObservationIgnored var heldBy: () -> String? = { nil }
 
     init(engine: any StorageEngine, now: @escaping () -> Date = Date.init) {
         self.engine = engine
         self.now = now
+    }
+
+    /// Saves every finished measurement in `store` from now on, and shows the saved one when nothing was measured yet in this run (A16).
+    /// Nothing is measured: opening Storage still never measures (D7).
+    func keep(in store: DiskBreakdownStore) {
+        self.store = store
+        if result == nil, !isMeasuring, let saved = store.load(now: now()) { result = saved }
     }
 
     var isMeasuring: Bool { phase == .measuring }
@@ -119,7 +128,9 @@ final class DiskBreakdownState {
     }
 
     private func finish(_ report: FfiDiskBreakdown) {
-        result = Result(report: report, at: now(), measuredWithAccess: startedWithAccess)
+        let result = Result(report: report, at: now(), measuredWithAccess: startedWithAccess)
+        self.result = result
+        if store?.save(result) == false { toast = Self.saveFailedMessage }
         phase = .idle
         token = nil
         progress = nil

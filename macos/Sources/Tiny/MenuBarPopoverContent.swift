@@ -172,12 +172,15 @@ struct PopoverHeroCard<Content: View>: View {
     let label: String
     /// The state word beside the label (`Warning`, `Almost full`), in its colour; nil shows none.
     var word: (text: String, color: Color)?
+    /// Disk's card leads with the startup disk's own icon in place of `symbol`; the
+    /// meters keep their symbol.
+    var disk = false
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.Space.s2) {
-                Image(systemName: symbol).font(.icon(.medium)).accessibilityHidden(true)
+                if disk { LookCategoryMark(disk: "/") } else { Image(systemName: symbol).font(.icon(.medium)).accessibilityHidden(true) }
                 Text(label).font(.scaled(.label, weight: .medium)).lineLimit(1)
                 if let word { Text(word.text).font(.scaled(.caption, weight: .medium)).foregroundStyle(word.color).lineLimit(1) }
                 Spacer(minLength: 0)

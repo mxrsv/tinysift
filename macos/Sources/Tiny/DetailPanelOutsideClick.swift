@@ -8,7 +8,7 @@ import SwiftUI
 ///
 /// - A page: `detailPanel(isOpen:)` and `statsDetailOverlay(isOpen:)` hold the watcher; a page that lays its panel out itself calls
 ///   `detailPanelClicks(isOpen:)`.
-/// - A panel: `StatsDetailPanelFrame` and `CleanReviewLookFrame` mark their surface with `detailPanelSurface(close:)`.
+/// - A panel: `StatsDetailPanelFrame` marks its surface with `detailPanelSurface(close:)`.
 /// - A control: `keepsDetailPanelOpen()`.
 /// - A surface over every page: `keepsEveryDetailPanelOpen()` (the action toast, whose Undo and × act on what was just done, not on
 ///   the page under it).

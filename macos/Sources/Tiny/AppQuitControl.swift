@@ -70,6 +70,24 @@ enum AppQuitResult: Equatable {
         }
     }
 
+    /// The Applications table's `Uninstall…` on a running app: the same quit as `quit`, sent at
+    /// once with no confirmation. The press is the ask, and the uninstall review that the next press opens is the confirmation. The
+    /// one place that skips the dialog; every other Quit asks (DESIGN.md).
+    static func quitWithoutAsking(_ resolution: AppQuit.Resolution, actions: ActionState) async -> AppQuitResult {
+        switch resolution {
+        case .unavailable(let why):
+            actions.post(ActionNotice(tone: .warning, text: why))
+            return .refused(why)
+        case .ready(let target):
+            let request = ActionCopy.request(app: target)
+            actions.request(request)
+            guard actions.pending?.id == request.id else { return .blocked }
+            guard actions.confirm(request) != nil else { return result(of: request, target: target, actions: actions) ?? .blocked }
+            await wait { actions.running?.id != request.id }
+            return result(of: request, target: target, actions: actions) ?? .unconfirmed
+        }
+    }
+
     /// Quits each named app one after another, one confirmation per app, in order. One that is refused or declined never stops the
     /// others; an open question or action does (`.blocked` for it and every app after it). One result per group, in the groups' order.
     static func quit(_ groups: [AppGroup], actions: ActionState, resolve: Resolve = live) async -> [AppQuitResult] {

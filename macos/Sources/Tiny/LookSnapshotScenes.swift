@@ -13,8 +13,6 @@ extension Main {
         if lookV2BroomScenes.contains(scene) { try await renderLookV2Broom(to: url); return true }
         // Look v2 region smartClean
         if lookSmartCleanScenes.contains(scene) { try await renderLookSmartClean(scene, markers: markers, to: url); return true }
-        // Smart Clean's board
-        if smartCleanBoardScenes.contains(scene) { try await renderSmartCleanBoard(scene, markers: markers, to: url); return true }
         // Scan automatically card
         if scanAutomaticallyScenes.contains(scene) { try await renderScanAutomatically(scene, to: url); return true }
         // Look v2 blocks B

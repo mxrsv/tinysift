@@ -183,6 +183,12 @@ Things that are not obvious from reading one file.
 
 ## Disk breakdown
 
+- **Use one measurement throughout Storage's summary.** The report carries its own capacity. A fresh capacity sample
+  is useful before a measurement and during a walk. Mixing it with saved group sizes can make the summary contradict
+  the bar. [Storage summary](../../macos/Sources/Tiny/LookStorageMerged.swift)
+- **Lists use the shared table scroll.** [The scroll check](../../scripts/check-scroll-views.py) caps direct uses of
+  `ScrollView` per file. Put a new list through the shared table so it gets keyboard scrolling and lazy rows.
+
 - **`statfs` does not give an APFS volume's own used space.** Every volume of a container reports the
   container's size in `f_blocks` and its free space in both `f_bavail` and `f_bfree`, so
   `f_blocks - f_bfree` is the container's use, the same for each volume.

@@ -5,8 +5,10 @@ import Foundation
 struct SmartCleanActions {
     var scan: () -> Void = {}
     var stop: () -> Void = {}
-    /// A card's Review: the panel beside the cards, on that card (RP1).
+    /// A row's `›`: the Review modal on that card (RM3; the panel of RP1 on the board).
     var review: (String) -> Void = { _ in }
+    /// Closes the Review modal (×, Esc, a click on the scrim, `Done`).
+    var closeReview: () -> Void = {}
     /// A group's own page, opened by its click in place of Review (B7, `SmartCleanRowPage`).
     var openPage: (AppState.Screen) -> Void = { _ in }
     /// The round button reading Clean: the selection (SL7) with the figure it names.

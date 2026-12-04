@@ -13,4 +13,24 @@ enum SmartCleanGroupSymbol {
     ]
 
     static func of(_ cardID: String) -> String { symbols[cardID] ?? "folder" }
+
+    /// The same symbol on its System Settings tile: its `.fill` form, or the outline
+    /// one drawn white where SF Symbols has no `.fill` (`globe`, `textformat`, `iphone`, `square.3.layers.3d`, `camera.viewfinder`,
+    /// `chevron.left.forwardslash.chevron.right`).
+    static let tiles: [String: String] = [
+        "user-caches": "cube.fill", "chat": "bubble.left.and.bubble.right.fill", "logs": "doc.text.fill", "adv": "checkmark.shield.fill",
+        "pkg": "archivebox.fill", "out": "folder.fill", "recent": "folder.fill", "xc": "hammer.fill", "xcode-previews": "eye.fill",
+        "homebrew": "mug.fill", "models": "brain.fill", "ai": "gearshape.2.fill", "tools": "wrench.and.screwdriver.fill",
+        "agent-transcripts": "text.bubble.fill", "installers": "arrow.down.app.fill", "downloads-old": "arrow.down.circle.fill",
+        "trash": "trash.fill",
+    ]
+
+    static func tile(_ cardID: String) -> String { tiles[cardID] ?? (symbols[cardID] == nil ? "folder.fill" : of(cardID)) }
+
+    /// A category that is one macOS app's data shows that app's own icon, read on the Mac (MT3), as System Settings › Storage shows
+    /// Mail; nil draws the tile.
+    static let ownIcons: [String: String] = ["mail-attachments": "/System/Applications/Mail.app"]
+
+    /// Mail Attachments' tile where Mail's icon cannot be read.
+    static let ownIconFallbacks: [String: String] = ["mail-attachments": "envelope.fill"]
 }

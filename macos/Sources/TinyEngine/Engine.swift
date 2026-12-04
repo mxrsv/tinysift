@@ -254,6 +254,17 @@ public actor Engine {
         try session.uninstallListApps()
     }
 
+    /// The names-first listing for the Applications table: the same records with size 0, each with its kind; the gate is free once
+    /// names are read.
+    @concurrent public nonisolated func uninstallListAppNames() async throws -> [FfiNamedApp] {
+        try session.uninstallListAppNames()
+    }
+
+    /// One listed app's size and last use. Read-only, outside the gate; it keeps the listing and any preview.
+    @concurrent public nonisolated func uninstallAppDetails(_ appId: String) async throws -> FfiAppDetails {
+        try session.uninstallAppDetails(appId: appId)
+    }
+
     /// Builds the one-use uninstall preview for a listed app ID. Read-only; it never moves anything.
     @concurrent public nonisolated func uninstallPreview(_ appId: String) async throws -> FfiUninstallPreview {
         try session.uninstallPreview(appId: appId)

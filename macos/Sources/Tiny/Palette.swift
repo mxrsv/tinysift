@@ -534,6 +534,13 @@ extension Theme {
         static let pickRowLeading = pickFill
         static let pickRowTrailing = pickFill
         // End look v2 controls.
+        /// Highlights the row just left when returning to a parent level.
+        static let litRow = Color(hex: actionHex).opacity(0.28)
+        static let litRowEdge = Color(hex: actionHex).opacity(0.75)
+        /// A macOS category's tile (A10, DESIGN.md "macOS category icons are System Settings tiles"): System Settings › Storage's grey,
+        /// top to bottom, from the surface steps already here (`restBar` over `well`); the glyph is `onFill`.
+        static let categoryTileTop = restBar
+        static let categoryTileBottom = well
 
         // State: a state icon, a figure in a state, the pressure word
         static let ok = Color(hex: 0x4CC38A)
@@ -604,6 +611,9 @@ extension Theme.Look {
     static let navBrowsers = Color(hex: 0x6FB8F5)
     static let navApplications = Color(hex: 0xD697D9)
     static let navStorage = Ramp.storage(.main)
+    /// The shade over the lower part of a CLEAN row's tile in its tone, so the white
+    /// glyph keeps its edge on the lighter tones, as System Settings' sidebar tiles darken toward the bottom.
+    static let navTileShade = Color.black.opacity(0.22)
 
     /// A page's hub in its identity tone before and during a scan: the sidebar icon's tone on the mark and on what turns,
     /// and its two strengths on the page, mixed in OKLab with no new hue.
@@ -625,40 +635,6 @@ extension Theme.Look {
         static let smartClean = HubTone(mark: navSmartClean, track: Color(hex: 0x716957), tick: Color(hex: 0x74623C))
         static let largeFiles = HubTone(mark: navLargeFiles, track: Color(hex: 0x4A7272), tick: Color(hex: 0x337169))
         static let browsers = HubTone(mark: navBrowsers, track: Color(hex: 0x526C88), tick: Color(hex: 0x43688A))
-    }
-
-    /// Smart Clean board's card tones (R4, D10): Developer data's new tone and Your files'
-    /// Files pink (HC19), in the CLEAN sidebar's band. Caches takes `navSmartClean`; the Trash is neutral, its warning line carries the risk.
-    static let boardDeveloper = Color(hex: 0x8FA3FF)
-    static let boardYourFiles = Color(hex: 0xE58FB5)
-    /// A board card's `Select` while not picked (D17): a raised neutral face, one step above a quiet button's, so it reads as the card's
-    /// first action beside the quiet Review (mock `.sel`).
-    static let boardSelectFace = Color.white.opacity(0.16)
-
-    /// One board card's tone and its strengths: the large symbol, the soft light behind it (the tone at 26% to
-    /// nothing), a brighter rank bar at 85% of the tone, and a ticked card's outline at 60%.
-    struct BoardTone {
-        let mark: Color
-
-        var light: [Color] { [mark.opacity(0.26), mark.opacity(0)] }
-        var bar: Color { mark.opacity(0.85) }
-        var line: Color { mark.opacity(0.6) }
-
-        static let caches = BoardTone(mark: navSmartClean)
-        static let developer = BoardTone(mark: boardDeveloper)
-        static let yourFiles = BoardTone(mark: boardYourFiles)
-        static let trash = BoardTone(mark: Color(hex: 0xA9AEB8))
-        /// A board card's tone, on the card and on its row in Clean's confirmation.
-        static func card(_ id: SmartCleanBoard.CardID) -> BoardTone {
-            switch id {
-            case .caches: .caches
-            case .developer: .developer
-            case .yourFiles: .yourFiles
-            case .trash: .trash
-            }
-        }
-        /// The run's progress over the quiet face (mock `.runbar`): the action blue at 70%.
-        static let runFill = action.opacity(0.7)
     }
 
     /// A remainder of a whole (Free, Idle, Other) and an idle session: neutral (mock `--idle`).

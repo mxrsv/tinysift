@@ -2,9 +2,9 @@
 
 TinySift Dev is the native Mac app. Its [sidebar](../../macos/Sources/Tiny/SidebarSections.swift) has two
 [sections](../../macos/Sources/Tiny/NavigationSections.swift): **MONITOR** (Overview, CPU, RAM and Agents) and **CLEAN** (Smart
-Clean, Large Files, Applications and Storage Explorer). Every row is alike, the open one highlighted. Once a current reading is in,
+Clean, Large Files, Browsers and Storage). Every row is alike, the open one highlighted. Once a current reading is in,
 a row shows a short [value](../../macos/Sources/Tiny/AppStateSidebar.swift): CPU its load, RAM the memory pressure (**Normal**,
-**Warning** or **Critical**) and Agents how many sessions run. A dot on CPU, RAM or Storage Explorer means that reading is not normal
+**Warning** or **Critical**) and Agents how many sessions run. A dot on CPU, RAM or Storage means that reading is not normal
 (yellow warning, red critical). Choosing a row never scans. **Search** (⌘F) above the rows opens one search over apps,
 sessions and pages. A **Settings** button (⌘,) at the foot of the sidebar opens [Settings](#settings)
 ([button](../../macos/Sources/Tiny/SidebarRail.swift)). The sidebar sits on the window's shell (a solid dark grey), and the screen is one rounded panel
@@ -13,7 +13,7 @@ The sidebar opens 240 pt wide; drag its right edge to set it between 180 and 320
 the width without enlarging the window. The [window](../../macos/Sources/Tiny/ProcessesView.swift)
 can shrink to 1024×640 pt: navigation keeps its labels, content stacks when narrow, and longer lists
 scroll. What it reads stays on your Mac, apart from one number per Clean (see **Add to the total cleaned on
-tinysift.app** under Settings), and every action asks first. TinySift is free and open source under GPL-3.0-only: every screen, Clean, Large Files, Browsers, Storage Explorer and Uninstall work with no trial or license key.
+tinysift.app** under Settings), and removing files requires confirmation. TinySift is free and open source under GPL-3.0-only: every screen, Clean, Large Files, Browsers, Storage and Uninstall work with no trial or license key.
 
 ## Build
 
@@ -153,7 +153,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 
 ## Overview, CPU and RAM
 
-TinySift draws dark whatever your Mac's Light or Dark setting. Switching screens keeps your search and tab. Opening Smart Clean or Storage Explorer does not
+TinySift draws dark whatever your Mac's Light or Dark setting. Switching screens keeps your search and tab. Opening Smart Clean or Storage does not
 start a scan. The live readings (the Mac's CPU, memory, swap and network) refresh every 2 seconds by default, or every second or 5 seconds as
 **Update readings every** in Settings › Monitor says ([rate](../../macos/Sources/Tiny/MonitorSettingsView.swift)); the list of apps
 and processes, and the charts and times drawn from it, refresh every 25 seconds
@@ -198,7 +198,7 @@ top left, **CPU** and **RAM** under it, then **Disk**, **Battery** (only on a Ma
 - **Disk** ([readings](../../macos/Sources/Tiny/OverviewReadings.swift)) shows the startup disk's free space, its pace over the
   last day as **↓ 3.2 GB/day** (or the change over the shorter span on record, kept across Quit), and **full in ~N days** while it is falling fast enough to fill
   within a month. Its popover has **Free**, the change, **Full in** and **Find space**, which opens Smart Clean and starts its scan.
-  Capacity is read again about once a minute while Overview or Storage Explorer is open.
+  Overview refreshes capacity about once a minute. Storage uses the last finished measurement when one is available.
 - **Battery** shows a battery filled to its level, the percent, the time left or to full (or **Plugged in**), and health with
   cycles; when macOS reports it low the time line starts with **Low battery**, in red. Its popover lists **State**, **Draining**
   (on battery), **Health** and **Cycles**, and **Open Battery**.
@@ -217,7 +217,7 @@ top left, **CPU** and **RAM** under it, then **Disk**, **Battery** (only on a Ma
 
 Before the first sample the tiles read **Connecting…**, and after a sample without a value **Unavailable**, never zero. A reading
 that is not normal turns its data orange (warning) or red (critical) and carries its label (**High load**, **Maxed out**,
-**Pressure warning**, **Pressure critical**, **Getting full**, **Almost full**); the sidebar marks CPU, RAM or Storage Explorer with
+**Pressure warning**, **Pressure critical**, **Getting full**, **Almost full**); the sidebar marks CPU, RAM or Storage with
 a dot ([severity](../../macos/Sources/Tiny/Severity.swift)). CPU is a warning from 70% and critical from 90%; the startup disk from
 85% and 95% used; RAM follows the memory pressure macOS reports. These cut-offs are provisional.
 
@@ -331,7 +331,7 @@ such as Finder and the Dock cannot be quit; the menu says why.
 
 ## Smart Clean
 
-CLEAN in the sidebar lists **Smart Clean**, **Large Files**, **Applications** and **Storage Explorer**: Smart Clean is the one place to clean.
+CLEAN in the sidebar lists **Smart Clean**, **Large Files**, **Browsers** and **Storage**.
 Nothing is scanned until you press a button, and every Clean asks first.
 Some cleanups stay in the CLI ([`sift clean`](clean.md)), such as deleting Docker volumes and
 Time Machine snapshots.
@@ -344,13 +344,12 @@ still there, unless the item now needs more care than when it was ticked: a proj
 or an item a running process now holds. A rescan never adds a selection of its own: once the process that held an item has ended,
 the next scan counts the item in its card's size again, and a click on the card takes it.
 
-**One folder.** **Scan Folder…** in the toolbar, or the **Smart Clean** row of Storage Explorer's
-[Clean inside this folder](#storage), scans one folder of your home for build output only: `node_modules`, Rust `target`, build
+**One folder.** **Scan Folder…** in the toolbar, or **Clean Inside…** in a [Storage folder](#storage), scans one folder of your home for build output only: `node_modules`, Rust `target`, build
 folders and Python environments, found by walking that folder with every rule above, even when it is outside the usual project
 folders ([flow](../../macos/Sources/Tiny/AppStateFolderScope.swift)). A chip beside the title shows the folder as `~/…`; its ✕
 goes back to the whole home's page as you left it, clears the folder's result and scans nothing. The whole home's results, ticks
 and last-scan figure stay as they were while a folder shows, and the confirmation names the folder. A folder with nothing to clean
-offers **Find Large Files Here**; Done offers **Back to Storage Explorer** (which reads that folder's size again) or **Whole Home**.
+offers **Find Large Files Here**; Done offers **Back to Storage** (which reads that folder's size again) or **Whole Home**.
 Smart Clean does not scan `~/Library`, hidden folders or apps (`Smart Clean looks in project folders, not in Library, hidden folders
 or apps.`), and an app inside a scanned folder is stepped over
 ([rule](../../crates/tiny-core/src/clean/providers/mod.rs)).
@@ -442,11 +441,13 @@ under the pointer it turns into **Stop**, which ends the run before the next ite
 
 ### Review
 
-**Review** on a card opens a panel on the right of the page ([panel](../../macos/Sources/Tiny/CleanReviewPanel.swift)); the cards
-make room for it, falling to one column in the smallest window. The panel only ticks: it has no Clean or Done, and its ticks
-are the card's selection, so the card and the round button change as you tick. **Review** on another card
-shows that card; **×**, Escape or a click outside the cards and the round button closes the panel, and clicking a card still selects it or
-takes it out.
+A row's **›** in Smart Clean's category table (or Return on a focused row) opens **Review** as a modal: a card centred over the page on a
+dim scrim ([modal](../../macos/Sources/Tiny/LookReviewModal.swift), [content](../../macos/Sources/Tiny/CleanReviewPanel.swift)), 400 pt wide,
+at most 440 pt tall, its list scrolling under a fixed header and foot. A click anywhere else on a row ticks or clears it, as its checkbox does,
+and Space ticks the focused row; **Browser Caches'** **›** opens the Browsers page. The page keeps its width while the modal is open. The
+modal only ticks: its ticks are the row's selection, so the table, the figure and the toolbar's Clean change as you tick; its foot has the
+tick-all and a quiet **Done**. **×**, Escape and a click on the scrim close it, and focus goes back to the row. **Review Selected…** opens the
+same modal with one head per ticked category.
 
 At the top are the card's name and size, what a click on the card takes, and how many items that is (Kept, private-looking,
 report-only items and those an open app or a running process holds are not counted). A box says in two or three lines what removing them does, such
@@ -455,10 +456,10 @@ made again, a bold line with an orange warning icon. When Clean deletes the card
 first: `Clean deletes these for good. There is no Undo.` A cache no app claims goes to the Trash all the same, and the box then
 adds `Caches no app claims go to the Trash.`
 
-A card with several kinds of items lists one section per kind, each with a checkbox that ticks or clears all of it and its size.
-Sections and the items in them run largest first; a kind an open app holds and a report-only kind come last.
-Each item has a checkbox, an icon (a frame and the length of a video, a photo's thumbnail, otherwise the Finder icon), its name,
-one fact then its folder (`Not opened for 41 days`, `Idle for 12 days · ~/…/my-app`, `Modified today`), its size, and on hover or keyboard
+A card with several kinds of items lists their items as one flat list, with no row per kind: each item's second line starts with its tool
+(`Go · Modified yesterday · ~/Library/Caches`).
+Items run largest first; a kind an open app holds and a report-only kind come last.
+Each item has a checkbox, its name, one fact then its folder (`Not opened for 41 days`, `Idle for 12 days · ~/…/my-app`, `Modified today`), its size, and on hover or keyboard
 focus a folder button that shows it in Finder and **Always keep…** (a lock), which opens the **Always keep this path?** dialog; the row's
 right-click menu has it too. A Kept item reads **Kept** and has no checkbox; a private-looking item reads **Looks
 private** and is only taken when you tick it. An item a running process holds reads `In use by <process>` and is likewise only
@@ -549,59 +550,29 @@ your rules cannot tell that from a first use, so deleting it removes your protec
 
 ## Storage
 
-[Storage Explorer](../../macos/Sources/Tiny/StorageView.swift) shows what takes space, one folder at a time.
-[Large Files](#large-files) is a page of its own. Opening either never starts a scan.
+[Storage](../../macos/Sources/Tiny/LookStorageMerged.swift) shows what is using the startup disk. Choose **Measure Disk**
+to read it. Once the walk starts, **Applications** opens the [installed-app table](#apps). Measured groups open their
+largest items, and folders can open into another level.
 
-Scans do not wait for each other: a folder scan, a Large Files scan and a Smart Clean scan can run at the same time, and the
-app list loads beside them. Each CLEAN row in the sidebar shows its own work
-([marks](../../macos/Sources/Tiny/SidebarJobs.swift)): a loading spinner while it scans or changes files, with a `2`
-beside it when two of its jobs run; how far a job has got is on its own screen. A job that ends while
-another screen is open leaves its result on the row (`34 GB+`) or an orange triangle if it failed, until you open that
-screen; an idle row shows nothing. There is no banner. While a scan runs, everything that changes files waits: Clean, Keep,
-Move to Trash, Uninstall, Install and Update are dimmed, and the tooltip names the scan that holds them
-([rule](../../macos/Sources/Tiny/RunningScans.swift)); a Scan held by a run elsewhere says `Wait for Clean to finish.` They
-come back when the last scan ends; nothing is queued. In the menu bar popover, the Disk item carries the same spinner while
-Storage Explorer or Large Files scans.
+Storage keeps the last finished measurement across launches. Its available space, total capacity and breakdown come
+from that measurement. **Measure Again** replaces it when the walk finishes. A stop or failure keeps the previous result.
 
-Storage Explorer only reads: there is no move or delete action on it, and the one file action is
-**Reveal in Finder**. Choose **Scan Home Folder** or **Choose Folder…**.
+Click **Back**, choose a step in the path, or press ⌘[ to return to a parent level. A trackpad swipe right or a mouse
+Back button returns one level. The parent keeps its result and scroll position.
 
-For a folder in your home, the card on the right has **Open in Finder**, **Quick Look** and **Clean inside this folder**: a
-**Smart Clean** row and a **Large Files** row that open their page on that folder and scan it
-([block](../../macos/Sources/Tiny/LookFolderOptions.swift)). Outside the home both rows are dimmed under `Only folders in your home
-folder can be scanned.`; a folder macOS did not let TinySift open, or a scan already running, dims a row and its tooltip says why.
-In `~/Library`, a hidden folder or an app only the Smart Clean row is dimmed, with one line saying why.
+Use **⋯** to scan Home or choose a folder. A folder scan that takes time shows progress on its row. Inside a folder,
+the toolbar offers **Clean Inside…** and **Find Large Files** when available. Click **Name** or **Size** to sort the
+folder's contents. Click the same heading again to reverse the order. Hover a file for **Quick Look** and **Reveal in
+Finder**, or right-click a row for its other actions. **Search Folders** includes entries folded under **N smaller
+items**. Permission limits are explained under **Not measured** or by the shield next to an unreadable item.
 
-- The top [tile](../../macos/Sources/Tiny/StorageReportView.swift) reads the startup disk's available
-  space, with one strip of the whole disk under it: a segment per folder listed below, the used space
-  outside them in grey (**Outside Home**, or **Rest of the disk** once you are inside a folder), then
-  free space. When the disk is getting or almost full, the number and the free segment turn yellow
-  or red, as on Overview, and **Find large files** beside them opens [Large Files](#large-files)
-  ([when](../../macos/Sources/Tiny/LargeFilesModel.swift)); it starts no scan. The reading refreshes about once a minute while Storage is open. Without a
-  disk reading the tile shows the folder's total instead.
-- Below it, the folder's [largest entries](../../macos/Sources/Tiny/StorageRows.swift), largest
-  first, each with the colour of its segment. Smaller entries share one **N smaller items** row; they
-  still count in the total, and a click on the row lists them. Search looks through every entry of the
-  folder, the smaller ones too. Hover a row or a segment to light the other.
-- Click a folder's row (or focus it and press Return) to open it. A scan keeps one level below the
-  folders it lists, so those open at once (a chevron); going further is a new scan (a magnifying
-  glass); while it runs the list stays on screen, the row shows its progress and **Stop** (or Escape)
-  goes back. The path above the tile goes back up without scanning again, and it stays while **Search Folders** is open, with the search field at the end of the same line. Hovering a row shows Finder's
-  icon for **Reveal in Finder**; right-click repeats it. **Scan again** (⌘R) at the top right reads again; the **⋯**
-  menu beside it has **Review Permissions…** when something could not be read, and **Choose Folder…**.
-- Sizes are a snapshot and do not update by themselves; **Scan again** at the top right
-  (⌘R) says when they were read. Cancelling a scan keeps no partial result. A size is the space taken on
-  disk, as Finder's "on disk" figure: a virtual machine's disk image or a file not downloaded from iCloud
-  yet counts what it holds, not its length.
-- A folder macOS keeps private (a lock) or one nested too deep to walk completely (an arrow) reads
-  **at least**, and its segment ends in stripes. Hovering such a row shows a shield for **Review Permissions**:
-  permissions are one possible cause, and the [guide](#permissions) explains Full Disk Access. A
-  folder macOS refuses outright shows **Folder unavailable** instead of an empty result.
+Disk measurements and folder scans are read-only. While a scan holds the write gate, controls such as **Uninstall…**
+and **Update** explain what they are waiting for. [Scan and write coordination](../../macos/Sources/Tiny/RunningScans.swift)
 
 ## Large Files
 
 [Large Files](../../macos/Sources/Tiny/LargeFilesScreen.swift), in the sidebar after Smart Clean, lists your own large
-files. **Scan** is read-only and costs nothing. **Scan Folder…** in the toolbar, or the **Large Files** row of Storage Explorer,
+files. **Scan** is read-only and costs nothing. **Scan Folder…** in the toolbar, or **Find Large Files** in a [Storage folder](#storage),
 lists one folder of your home instead: a chip beside the title shows it as `~/…`, and its ✕ goes back to the whole home's list,
 picks and Undo as you left them, without scanning
 ([flow](../../macos/Sources/Tiny/AppStateFolderScope.swift)). It reads your home folder, skipping `~/Library`, hidden folders, app
@@ -617,26 +588,26 @@ Every row says why it is there. Once files are listed, **Scan again** (⌘R) at 
   ([pairs](../../crates/tiny-core/src/clean/large_files/copies.rs)). A `.zip` is listed when every file it
   holds sits unpacked beside it with the same size
   ([archives](../../crates/tiny-core/src/clean/large_files/archive_beside.rs)). You can pick these, and
-  **Pick all** takes the whole group.
+  the circle on the group's row takes the whole group.
 - **Installers** is a `.dmg`, `.pkg`, `.iso` or `.xip` of 100 MB or more, directly in Downloads, Desktop or Documents, whose
   app is in `/Applications` or `~/Applications`. The match is the app's name against the file name, ignoring version and
   architecture (`Cap-1.4.2-darwin-arm64.dmg`). The row shows that app's icon, a name such as "Cap installer", and one
   reason ("Cap is installed in Applications", or "A newer Cap is installed in Applications" when both versions can be read
   and the installed one is higher)
   ([installers](../../crates/tiny-core/src/clean/large_files/installers.rs)). An installer whose app is not
-  installed is not here; it falls to the groups below when it is big enough. You can pick these, and **Pick all** takes the
+  installed is not here; it falls to the groups below when it is big enough. You can pick these, and the circle on the group's row takes the
   whole group.
 - **Only copy on this Mac** is a video, audio file, disk image, archive or database dump of 500 MB or more that no group
   above claimed, whatever its age. The scan reads names, sizes and dates and compares no file contents, so it has not
   proved there is no other copy: look before you move one. The row names the kind, the site it was
   downloaded from when macOS recorded one, and when it last changed
   ([rule](../../crates/tiny-core/src/clean/large_files/discovery.rs)). You can pick these one by one;
-  there is no **Pick all** because each needs a look first, and the confirmation says how many picked files are the only
+  the group's row has no circle because each needs a look first, and the confirmation says how many picked files are the only
   copy on this Mac ([page](../../macos/Sources/Tiny/LargeFilesModel.swift)).
 - **Other large files** is any other file of 500 MB or more that has not changed for 90 days. When Spotlight knows a
   later date the file was last opened, that date counts and the row says "not used" instead of "not changed"
   ([rule](../../crates/tiny-core/src/clean/large_files/row_words.rs)). You can pick these one by one;
-  there is no **Pick all**.
+  the group's row has no circle.
 - **Remove these elsewhere** is listed only: it has no pick circle and no total, and **Move to Trash…** never takes these
   rows, because moving them from here frees nothing or leaves an app's list pointing at files that are gone
   ([group](../../crates/tiny-core/src/clean/large_files/mod.rs)). It holds data an app manages (UTM virtual
@@ -653,8 +624,15 @@ Every row says why it is there. Once files are listed, **Scan again** (⌘R) at 
   never reports that there is nothing to move.
 - **What a row frees** is the file's own space on disk: blocks shared with an APFS clone do not count.
   When macOS cannot say, the figure reads **up to** (at most), never rounded up silently.
-- Pick rows with their circle, or **Pick all** in the group's header (**Clear** when all are picked).
-  The bar under the list reads `N picked · size` and holds **Move to Trash…**.
+- The groups sit in one table, as on Smart Clean: each group is a bold row with its total under **Size**, and its files
+  follow ([table](../../macos/Sources/Tiny/LookLargeFilesList.swift)). Click anywhere on a row to pick it (or its circle), or use the circle on the
+  group's row (it clears the group when all of it is picked). A row's **›** (or Return on a focused row) opens a small window
+  over the page ([details](../../macos/Sources/Tiny/LookLargeFilesModal.swift)) with the file's size, date, place, what it is and what
+  removing it does, **Quick Look**, **Reveal in Finder** and **Move to Trash…** for that file alone; **×**, Escape or a click
+  outside closes it. Space previews the focused row in Quick Look. Rows in **Remove these elsewhere** cannot be picked: a click only
+  focuses them and their **›** opens the same window with **Open in <app>**. The bar under **Found** shows what is picked, group by group,
+  against what is not, with **Elsewhere** for the size the last group holds; the table's last line reads
+  `N of M picked · size`, and **Move to Trash…** at the top right takes the picks.
 - **Move to Trash…** opens a confirmation that lists
   the largest five files, then "and N more", says how many of them are the only copy on this Mac, and
   what emptying the Trash will free. Files go to
@@ -697,36 +675,18 @@ are separate entries in System Settings. To see the introduction again, run
 
 ## Apps
 
-**Applications** in the sidebar opens [Apps](../../macos/Sources/Tiny/AppsScreen.swift), with two
-[tabs](../../macos/Sources/Tiny/AppsTabs.swift) under its header: **Installed** and **Updates**. Choosing a tab only reads
-the list behind it.
+Open **Storage › Applications**, or use Search or the menu bar to go straight to the
+[installed-app table](../../macos/Sources/Tiny/LookApplicationsLevel.swift). Names and architecture appear first.
+Each size shows **Calculating…** while it is read, then the table sorts by size. Filter by name to narrow the list.
+If the selected app is filtered out, its selection clears.
 
-**Updates** lists the apps Homebrew installed that have a newer version, each with its old and new version, and needs
-Homebrew; apps that update themselves may not be listed, and versions are as of your last Homebrew update, which TinySift
-never runs. An app Homebrew still records but that is no longer on this Mac is
-[left out](../../macos/Sources/Tiny/CaskMapping.swift): updating it would install it again. **Update…** on a row or **Update All…** opens a review sheet ([copy](../../macos/Sources/Tiny/CaskCopy.swift))
-where you choose the apps; nothing changes until you confirm there. Homebrew cannot replace an app that is open, and
-TinySift quits nothing for it: quit the app yourself, then update. While a batch runs, the tile shows which app of how many
-with a bar, and **Stop**: an app still downloading stops at once, one Homebrew is installing finishes first
-(`Stopping after Figma…`), and the apps after it are not started.
+A Homebrew app with an available update shows an **Update** button in its row. **Update All** opens the review for all
+available updates. Review the changes before confirming. A running update shows its progress and offers **Stop**.
 
-[Installed](../../macos/Sources/Tiny/UninstallView.swift) opens with a
-[hero](../../macos/Sources/Tiny/UninstallHero.swift): the total size of your installed apps and
-how many there are, and a bar of the five largest with the rest as **N
-others**. Point at a part of the bar, or at a name under it, and the other parts dim so you can
-see which app is which; its ⓘ says what Uninstall does. Below, the list shows each app, largest first, with its
-size, when macOS last recorded opening it, and a **Running** mark for apps in the current process
-list. Opening the screen reads the list; nothing is reviewed or moved until you choose
-**Uninstall…**; **Refresh** (⌘R) is at the top right. Apps that are part of macOS, or were installed
-with Homebrew, cannot be uninstalled here.
-
-For a running app the detail card offers **Quit <app>** where **Open** stands for an app that is not running; it asks first, like every Quit.
-The card has no **Review Leftovers…**: **Uninstall…** opens the same review.
-
-A row's **Uninstall…** appears when you point at the row or reach it with Tab, and VoiceOver
-offers it as the row's action. It, or Return or Space on a focused row, opens a
-[review](../../macos/Sources/Tiny/UninstallReviewSheet.swift) of the app and the files it left in
-your Library, in five groups:
+Select an app and press **Uninstall…** in the toolbar. macOS apps and apps managed by Homebrew are blocked when they
+cannot be removed here. For a running app, the first press asks macOS to quit it. Press again to open the
+[review](../../macos/Sources/Tiny/UninstallReviewSheet.swift), even if the app refused to quit. The review lists the
+app and its Library files in five groups:
 
 - **App** — the app itself. It is always part of an uninstall.
 - **Rebuilt automatically** — caches the app creates again. Selected by default.
@@ -742,8 +702,8 @@ app itself, nothing can be uninstalled until you remove that rule. When the app'
 identifier cannot be read, the review says that leftovers were not searched and lists only the
 app, so it is not a complete picture.
 
-- A running app cannot be uninstalled. Quit it yourself, then choose **Check Again**;
-  TinySift never quits it for you and checks again right before each move.
+- If the app is still running, the review holds the move. Quit the app and choose **Check Again**. TinySift checks
+  again before moving anything.
 - In the review, Escape cancels. **Move N items to Trash…** asks once more, and that
   confirmation defaults to Cancel. A review expires after 15 minutes.
 - Items go to the Trash only, where **Put Back** restores them. Emptying the Trash usually
@@ -752,15 +712,8 @@ app, so it is not a complete picture.
 - **Stop** finishes the current item and leaves the rest. If TinySift refuses the run (the app
   started, or another copy appeared), nothing moves and the review is rebuilt for you to check
   again.
-- When the run finishes, the sheet closes and the hero shows the result: a caption such as
-  **Discord uninstalled** (or **Discord is still installed** when the app itself did not move),
-  how much was moved to the Trash,
-  and a bar of what moved, what did not move and your data you did not select; the legend also
-  counts the items left in place. A **N not moved** pill appears when something did not move, and
-  if the run stopped, a notice under the hero says why. **Show Details** lists each item as moved,
-  skipped (for example, it changed after you reviewed it), failed or not attempted, and changes
-  nothing; **Done** brings back the list's hero. If the result could not be confirmed, the hero
-  says so and offers only **Done**: check the Trash and the app's folder yourself.
+- When the run finishes, the sheet closes and a notice says what moved. **Show Details** opens the per-item result
+  when available.
 
 ## If TinySift stops mid-action
 

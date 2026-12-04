@@ -25,8 +25,6 @@ struct SmartCleanManualLine: Equatable, Identifiable {
     let size: String
     let sentence: String
     let action: Action
-    /// `size` in bytes, for a total over several lines (the board's `Can't remove <size>`, R12).
-    var bytes: UInt64 = 0
 
     var actionTitle: String {
         switch action {
@@ -65,17 +63,15 @@ enum SmartCleanManual {
             case "simulator-runtime-images":
                 // With Xcode installed the cleanable `simulator-runtimes` card holds the unused ones; a runtime in use is not offered.
                 guard !xcode.isInstalled() else { return nil }
-                return SmartCleanManualLine(id: id, name: name, size: size, sentence: "Xcode isn't installed, and only Xcode can remove them.", action: .getXcode,
-                                            bytes: bytes)
+                return SmartCleanManualLine(id: id, name: name, size: size, sentence: "Xcode isn't installed, and only Xcode can remove them.", action: .getXcode)
             case CleanModelNames.ollama:
                 // With a model to clean, the AI Models card holds the Ollama rows; without one the card is not drawn, so they are told here (AM6).
                 guard clean.cachedHeadroomBasis.ownClean(in: [CleanModelNames.huggingFace, CleanModelNames.lmStudio]).candidateIDs.isEmpty else { return nil }
-                return SmartCleanManualLine(id: id, name: name, size: size, sentence: CleanModelNames.ollamaManual,
-                                            action: .copyCommand(CleanModelNames.ollamaList), bytes: bytes)
+                return SmartCleanManualLine(id: id, name: name, size: size, sentence: CleanModelNames.ollamaManual, action: .copyCommand(CleanModelNames.ollamaList))
             default:
                 guard !paths.isEmpty else { return nil }
                 return SmartCleanManualLine(id: id, name: name, size: size, sentence: "Needs an administrator. Paste the command in Terminal, then scan again.",
-                                            action: .copyCommand(adminCommand(paths: paths)), bytes: bytes)
+                                            action: .copyCommand(adminCommand(paths: paths)))
             }
         }
     }

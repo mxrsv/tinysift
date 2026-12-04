@@ -11,9 +11,9 @@ extension View {
     /// tint shows or goes, for a control that adds a second cue of its own (a heavier label), since a tint alone can be faint.
     /// `onDoubleClick`: the second click of a double click does this instead of `action` (the first click has done `action` already).
     func statsActivatable(cornerRadius: CGFloat, focusTint: Color = Theme.Look.focus(.solid), focusShown: ((Bool) -> Void)? = nil,
-                          onDoubleClick: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+                          onReturn: (() -> Void)? = nil, onDoubleClick: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
         modifier(StatsActivatable<Int>(cornerRadius: cornerRadius, focusTint: focusTint, focusShown: focusShown, action: action,
-                                       onDoubleClick: onDoubleClick))
+                                       onReturn: onReturn, onDoubleClick: onDoubleClick))
     }
 
     /// The same control, its focus bound to `focus` as `id`, so the arrow keys can move focus from one control of a group to the next

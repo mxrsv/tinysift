@@ -2,7 +2,7 @@
 # `clean <glob>`: a file whose name matches must hold none of the four kinds.
 colour-literal 32
 system-colour 19
-numeric-radius 37
+numeric-radius 36
 numeric-opacity 34
 unsplit-token 2
 clean Look*.swift

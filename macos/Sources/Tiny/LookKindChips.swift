@@ -10,11 +10,7 @@ import SwiftUI
 // Public API
 //   LookKindChips(chips:shown:size:pick:)  the row; `shown` nil means every kind, `pick` gets the next filter (`LookKindChipsRows.next`,
 //                                      `LookKindChipsRows.allPressed`/`kindPressed` say which chip reads pressed); `size` is the size
-//                                      filter at the row's end (`LookKindSizeFilter`), nil draws none;
-//                                      `compact` (default off) drops each kind's name (and the size filter's floor), keeping its icon and count, so the row stays one
-//                                      line while the details panel narrows the page (the name stays its tooltip and VoiceOver label);
-//                                      `widths` (the row's width with the panel closed and open) keeps the row at the height the taller
-//                                      of the two states needs (`LookKindChipsRows`), so opening the panel never moves what is below
+//                                      filter at the row's end (`LookKindSizeFilter`), nil draws none
 //   LookKindChips.Chip                 a kind: symbol, short name, full name, count, the note a listed-only kind carries
 //   LookKindChipsShown(chips:label:value:)  the same pills only showing, without counts, centred in lines (LV-L8: what Large Files'
 //                                      scan looks for, at its hub's foot): no click, no hover, no pressed state, one VoiceOver element
@@ -24,15 +20,7 @@ import SwiftUI
 struct LookKindSizeFilter {
     /// `500 MB or larger`.
     let label: String
-    /// `500 MB`: what the chip shows when the row has no room for the whole label (`Form.shortSize`).
-    let short: String
     let items: [LookMenuItem]
-}
-
-/// How much of each chip the row can show: all of it; the kinds whole and the size filter's floor alone; or every chip as icon and
-/// count (the details panel open, or no room even for the second). Each step keeps every chip on the one line.
-private enum LookKindChipsForm: Int, CaseIterable {
-    case full, shortSize, compact
 }
 
 struct LookKindChips<Kind: Hashable>: View {
@@ -69,109 +57,53 @@ struct LookKindChips<Kind: Hashable>: View {
     /// The kind the list shows; nil shows every kind.
     let shown: Kind?
     var size: LookKindSizeFilter?
-    var compact = false
-    var widths: (closed: CGFloat, open: CGFloat)?
     let pick: (Kind?) -> Void
-    /// The row's width in `full` and in `shortSize`, measured unseen: a row they would wrap in shows the next form instead, closed as well
-    /// as open.
-    @State private var fullWidth: CGFloat = 0
-    @State private var shortWidth: CGFloat = 0
-
-    private func fits(_ measured: CGFloat) -> Bool {
-        guard let widths, measured > 0 else { return true }
-        return measured <= widths.closed
-    }
-
-    /// The form the row takes with the panel closed.
-    private var closedForm: LookKindChipsForm { fits(fullWidth) ? .full : fits(shortWidth) ? .shortSize : .compact }
-
     private var entries: [Entry] { [.all] + chips.map(Entry.kind) + (size.map { [Entry.size($0)] } ?? []) }
 
     var body: some View {
-        // The mock scrolls the row sideways while the details panel is open (`.lgchips.cmp`); the app never scrolls sideways (the
-        // scene gate fails on it), so a narrow row wraps instead. Every form is laid out, the others unseen and inert, so the row can
-        // keep the height any of them needs.
-        let drawn = compact ? LookKindChipsForm.compact : closedForm
-        LookKindChipsLayout(form: drawn.rawValue, closedForm: closedForm.rawValue, widths: widths, endsWithSize: size != nil) {
-            ForEach(LookKindChipsForm.allCases, id: \.rawValue) { form in
-                ForEach(entries) { self.form($0, form, drawn: drawn) }
-            }
+        // The mock scrolls the row sideways while a panel narrows the page; the app never scrolls sideways (the scene gate fails on it),
+        // so a narrow row wraps instead.
+        LookKindChipsLayout(endsWithSize: size != nil) {
+            ForEach(entries) { face($0) }
         }
-        .overlay(alignment: .topLeading) { measure(.full) { fullWidth = $0 } }
-        .overlay(alignment: .topLeading) { measure(.shortSize) { shortWidth = $0 } }
     }
 
-    private func measure(_ form: LookKindChipsForm, _ store: @escaping (CGFloat) -> Void) -> some View {
-        HStack(spacing: Theme.Space.s2) {
-            ForEach(entries) { face($0, form) }
-        }
-        .fixedSize().hidden().allowsHitTesting(false).accessibilityHidden(true)
-        .onGeometryChange(for: CGFloat.self, of: \.size.width, action: store)
-    }
-
-    private func form(_ entry: Entry, _ form: LookKindChipsForm, drawn: LookKindChipsForm) -> some View {
-        let seen = form == drawn
-        return face(entry, form)
-            .opacity(seen ? 1 : 0).disabled(!seen).allowsHitTesting(seen).accessibilityHidden(!seen)
-    }
-
-    @ViewBuilder private func face(_ entry: Entry, _ form: LookKindChipsForm) -> some View {
+    @ViewBuilder private func face(_ entry: Entry) -> some View {
         switch entry {
         case .all:
             LookKindAllChip(pressed: LookKindChipsRows.allPressed(shown: shown)) { pick(nil) }
         case .kind(let chip):
-            LookKindChip(chip: chip, pressed: LookKindChipsRows.kindPressed(chip.kind, shown: shown), compact: form == .compact) {
+            LookKindChip(chip: chip, pressed: LookKindChipsRows.kindPressed(chip.kind, shown: shown)) {
                 pick(LookKindChipsRows.next(after: shown, tapped: chip.kind))
             }
         case .size(let filter):
-            LookKindSizeChip(filter: filter, form: form)
+            LookKindSizeChip(filter: filter)
         }
     }
 }
 
-/// The chips packed left to right in lines (`LookKindChipsRows`). Its subviews are every entry once per `LookKindChipsForm`, in the
-/// forms' order: the form shown is placed in lines, the others at the origin (unseen), and with `widths` the row keeps the steady height
-/// of the closed form and the compact one. The size filter, when there is one, is the last entry and stands at the right edge of the last
-/// line (mock `margin-left:auto`).
+/// The chips packed left to right in lines (`LookKindChipsRows`). The size filter, when there is one, is the last entry and stands at
+/// the right edge of the last line (mock `margin-left:auto`).
 private struct LookKindChipsLayout: Layout {
-    let form: Int
-    /// The form the row takes with the panel closed.
-    let closedForm: Int
-    let widths: (closed: CGFloat, open: CGFloat)?
     let endsWithSize: Bool
     private let spacing = Theme.Space.s2
-    private static let compactForm = LookKindChipsForm.compact.rawValue
-
-    private func slice<T>(_ items: [T], _ index: Int) -> [T] {
-        let each = items.count / LookKindChipsForm.allCases.count
-        return Array(items[(index * each)..<((index + 1) * each)])
-    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let shown = slice(sizes, form)
-        let width = proposal.width ?? (shown.map(\.width).reduce(0, +) + spacing * CGFloat(max(shown.count - 1, 0)))
-        var height = LookKindChipsRows.height(shown, width: width, spacing: spacing, lineSpacing: spacing)
-        if let widths {
-            height = max(height, LookKindChipsRows.steadyHeight(full: slice(sizes, closedForm), compact: slice(sizes, Self.compactForm),
-                                                                 closed: widths.closed, open: widths.open, spacing: spacing, lineSpacing: spacing))
-        }
-        return CGSize(width: width, height: height)
+        let width = proposal.width ?? (sizes.map(\.width).reduce(0, +) + spacing * CGFloat(max(sizes.count - 1, 0)))
+        return CGSize(width: width, height: LookKindChipsRows.height(sizes, width: width, spacing: spacing, lineSpacing: spacing))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let each = subviews.count / LookKindChipsForm.allCases.count
-        let shown = Array((form * each)..<((form + 1) * each))
-        for index in subviews.indices where !shown.contains(index) { subviews[index].place(at: bounds.origin, proposal: .unspecified) }
-        let sizes = shown.map { subviews[$0].sizeThatFits(.unspecified) }
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
         var y = bounds.minY
         for line in LookKindChipsRows.lines(sizes.map(\.width), width: bounds.width, spacing: spacing) {
             var x = bounds.minX
             for position in line {
                 // The size filter ends the row at its right edge, wherever the last line stops.
-                let atEnd = endsWithSize && position == shown.count - 1 && line.count > 1
+                let atEnd = endsWithSize && position == subviews.count - 1 && line.count > 1
                 let left = atEnd ? max(x, bounds.maxX - sizes[position].width) : x
-                subviews[shown[position]].place(at: CGPoint(x: left, y: y), proposal: ProposedViewSize(sizes[position]))
+                subviews[position].place(at: CGPoint(x: left, y: y), proposal: ProposedViewSize(sizes[position]))
                 x += sizes[position].width + spacing
             }
             y += (line.map { sizes[$0].height }.max() ?? 0) + spacing
@@ -234,7 +166,6 @@ private struct LookKindAllChip: View {
 private struct LookKindChip<Kind: Hashable>: View {
     let chip: LookKindChips<Kind>.Chip
     let pressed: Bool
-    var compact = false
     let action: () -> Void
 
     var body: some View {
@@ -242,7 +173,7 @@ private struct LookKindChip<Kind: Hashable>: View {
         LookKindChipFace(pressed: pressed, dimmed: chip.count == 0,
                          help: [chip.fullName, chip.count?.formatted(), chip.note].compactMap { $0 }.joined(separator: " · "), action: action) {
             Image(systemName: chip.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.ink3)
-            if !compact { Text(chip.name).font(.scaled(.base, .text)).foregroundStyle(pressed ? Theme.Look.ink : Theme.Look.ink3) }
+            Text(chip.name).font(.scaled(.base, .text)).foregroundStyle(pressed ? Theme.Look.ink : Theme.Look.ink3)
             if let count = chip.count {
                 Text(count.formatted()).font(.scaled(.base)).foregroundStyle(pressed ? Theme.Look.ink2 : Theme.Look.ink3).numerals()
             }
@@ -259,19 +190,15 @@ private struct LookKindChip<Kind: Hashable>: View {
 }
 
 /// The size filter's chip (UR-L2, mock `.kind` with `line.3.horizontal.decrease` and a chevron): never pressed, the floor in `ink2`; it opens
-/// the choices as a menu under it, the way a `LookMenuButton` does. With no room for the whole label it shows the floor alone (`500 MB`); compact (the details
-/// panel open) it keeps the icon and the chevron. The whole label is always its tooltip and VoiceOver value.
+/// the choices as a menu under it, the way a `LookMenuButton` does. The whole label is also its tooltip and VoiceOver value.
 private struct LookKindSizeChip: View {
     let filter: LookKindSizeFilter
-    var form = LookKindChipsForm.full
     @State private var anchor = LookMenuAnchor()
 
     var body: some View {
         LookKindChipFace(pressed: false, help: filter.label, action: show) {
             Image(systemName: "line.3.horizontal.decrease").font(.icon(.small, .value)).foregroundStyle(Theme.Look.ink3)
-            if form != .compact {
-                Text(form == .full ? filter.label : filter.short).font(.scaled(.base, .text)).foregroundStyle(Theme.Look.ink2)
-            }
+            Text(filter.label).font(.scaled(.base, .text)).foregroundStyle(Theme.Look.ink2)
             Image(systemName: "chevron.down").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.ink3)
         }
         .background(LookMenuAnchorView(anchor: anchor))

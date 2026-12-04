@@ -1,14 +1,10 @@
 import CoreGraphics
 
-// How Large Files' kind chips wrap (`LookKindChips`), as logic the native checks run. The details panel narrows the page by its room
-// (`StatsDetailPanelLayout.pagePadding`) and turns the chips compact, so at a narrow window the row could take one line closed and two
-// open, and the list under it would move (LookLargeFilesBoard: "the list never moves"). The row therefore keeps the height the taller
-// of the two states needs: the full chips at the page's width with the panel closed, the compact ones at its width with it open.
+// How Large Files' kind chips wrap (`LookKindChips`), as logic the native checks run.
 //
 // Public API
 //   LookKindChipsRows.lines(_:width:spacing:)                                  chip indices per line, packed left to right
 //   LookKindChipsRows.height(_:width:spacing:lineSpacing:)                     the height those lines take
-//   LookKindChipsRows.steadyHeight(full:compact:closed:open:spacing:lineSpacing:)  the taller of the two states
 //   LookKindChipsRows.allPressed(shown:) / kindPressed(_:shown:) / next(after:tapped:)  which chip reads pressed, and the filter after a press
 
 enum LookKindChipsRows {
@@ -46,12 +42,5 @@ enum LookKindChipsRows {
         let packed = lines(sizes.map(\.width), width: width, spacing: spacing)
         let tallest = packed.map { line in line.map { sizes[$0].height }.max() ?? 0 }
         return tallest.reduce(0, +) + lineSpacing * CGFloat(max(packed.count - 1, 0))
-    }
-
-    /// The row's height with the panel closed or open alike: the full chips at `closed`, the compact ones at `open`, whichever is taller.
-    static func steadyHeight(full: [CGSize], compact: [CGSize], closed: CGFloat, open: CGFloat, spacing: CGFloat,
-                             lineSpacing: CGFloat) -> CGFloat {
-        max(height(full, width: closed, spacing: spacing, lineSpacing: lineSpacing),
-            height(compact, width: open, spacing: spacing, lineSpacing: lineSpacing))
     }
 }

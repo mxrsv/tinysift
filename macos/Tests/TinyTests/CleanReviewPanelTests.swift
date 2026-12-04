@@ -24,6 +24,7 @@ import TinyEngine
         try foldersKeepTheirLastComponent()
         try await rowsShowWhatTheItemIs()
         try await aRefusedPathIsToldUnderItsSection()
+        try await theModalDrawsAndWalksOneFlatOrder()
         print("PASS: 13 CleanReviewPanel checks (a refused path is told under its section with core's reason, a cache no app claims gets the Trash line, a row offers Always keep only where Rust gives a scope and it is not kept, off with the app's reason while the rules are held, the box says first when Clean deletes for good, once, and never when the items go to the Trash, row icons: a video's frame, a dataless file's Finder icon, a photo's thumbnail, a Finder icon, a runtime's symbol; figure and count equal the card's click, Tick all is a card click, a tick by hand counts in the total, a panel tick moves the card, the button and Free after Clean, held reads a trailing + and report only is never counted, sections and rows largest first, facts first and age 0 reads today, the Trash's five largest with dates and the rest, ticks lock while a scan runs, no Put Back, folders keep their last component)")
     }
 
@@ -112,6 +113,33 @@ import TinyEngine
                   "the count is what a click takes: no private-looking file, Kept project, held simulator or report-only cache: \(counts)")
     }
 
+    /// RM5: the modal draws one flat list (what Clean can take first, then held, then report only) and the arrow keys walk that same
+    /// list; the foot's tick-all takes what the card's click takes and reads `N of M`.
+    private static func theModalDrawsAndWalksOneFlatOrder() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let model = try panel(clean, "xc")
+        // Whatever order the sections arrive in, tickable ones come first and each group keeps its order.
+        let shuffled = Array(model.sections.reversed())
+        let flat = CleanReviewPanelModel.flatOrder(shuffled)
+        try check(flat.map(\.id) == ["xcode-derived", "system-simulator-caches", "simulator-devices"],
+                  "the flat list puts the tickable section first, then the others in the order given: \(flat.map(\.id))")
+        let drawn = flat.flatMap(\.rows).map(\.id)
+        try check(drawn == ["dd-1", "dd-2", "dyld"],
+                  "the drawn rows are the keyboard's rows, in one order: \(drawn)")
+        try check(CleanReviewPanelModel.flatOrder(model.sections).map(\.id) == model.sections.map(\.id),
+                  "the model's own order is already the modal's")
+        let picked = try card(clean, "xc").selected.text
+        try check(model.footer(ticked: clean.selection) == .init(mark: .on, text: "2 of 2 · \(picked)"),
+                  "the foot reads what is ticked: \(model.footer(ticked: clean.selection))")
+        model.toggleAll(in: clean)
+        try check(clean.selection.isDisjoint(with: model.members) && model.footer(ticked: clean.selection).mark == .off,
+                  "the foot's tick-all clears a fully ticked card")
+        model.toggleAll(in: clean)
+        try check(Set(model.tickAll).isSubset(of: clean.selection) && model.footer(ticked: clean.selection).mark == .on,
+                  "and ticks it again, held and report-only rows left out")
+    }
+
     /// AC-R3: Tick all takes exactly what a click on the card takes, and the footer reads it.
     private static func tickAllIsACardClick() async throws {
         let (clean, _, cleanup) = await scanned()
@@ -173,6 +201,9 @@ import TinyEngine
                   "report only: listed without checkboxes, one sentence: \(report)")
         try check(model.tickAll == ["dd-1", "dd-2"], "report only and held items are never in Tick all: \(model.tickAll)")
         try check(model.showsSectionHeaders && derived.rows.allSatisfy(\.showsCheckbox), "a card of several categories shows section headers")
+        let toolled = derived.rows.map { $0.line(head: true) }
+        try check(derived.rows.allSatisfy { $0.tool?.isEmpty == false && $0.line(head: true).hasPrefix($0.tool ?? "") && $0.line(head: false) == $0.fact }
+                  && toolled.count == 2, "RM7: the modal's flat list names the tool first in a row's line, the panel's line is the fact alone: \(toolled)")
         try check(model.mark(of: derived, ticked: clean.selection) == .on, "Xcode build files rebuild themselves and start ticked")
         model.toggle(derived, in: clean)
         try check(model.mark(of: derived, ticked: clean.selection) == .off && clean.selection.isDisjoint(with: derived.members), "a section's tick clears it")

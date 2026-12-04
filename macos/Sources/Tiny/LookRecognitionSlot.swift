@@ -31,16 +31,15 @@ struct LookRecognitionSlot: View {
 
     var body: some View {
         content
-            .frame(width: Self.width, height: Self.height, alignment: .leading)
+            .frame(width: Self.width, height: Self.height, alignment: .center)
             .accessibilityHidden(true)
     }
 
     @ViewBuilder private var content: some View {
         switch Self.picture(of: icon) {
-        case .frame(let source, let length):
-            ItemIcon(source: source, size: LookLargeFilesMetrics.video).overlay(alignment: .bottomLeading) {
-                if let length { LengthPill(text: length) }
-            }
+        case .frame(let source, _):
+            // At the row-mark size the frame has no room for its length pill: the row's reason line carries the length (RM9).
+            ItemIcon(source: source, size: LookLargeFilesMetrics.video)
         case .app(let source), .system(let source):
             ItemIcon(source: source, size: Self.iconSize)
         case .marked(let source, let owner):
@@ -82,9 +81,9 @@ struct LookRecognitionSlot: View {
         return source
     }
 
-    /// The slot (LV-L7: 36 pt high; as wide as a video frame, the page's picture column).
-    static let height: CGFloat = 36
-    static let width = LookLargeFilesMetrics.column
-    /// An app's or the system's icon (mock 30 px, the page's logo size).
-    static let iconSize = CGSize(width: LookLargeFilesMetrics.logo, height: LookLargeFilesMetrics.logo)
+    /// The slot (RM9: the row mark's square, the page's picture column).
+    static var height: CGFloat { LookLargeFilesMetrics.column }
+    static var width: CGFloat { LookLargeFilesMetrics.column }
+    /// An app's or the system's icon, at the row-mark size.
+    static var iconSize: CGSize { CGSize(width: LookLargeFilesMetrics.logo, height: LookLargeFilesMetrics.logo) }
 }

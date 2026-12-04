@@ -85,8 +85,10 @@ extension Main {
 /// Cleanup's six states side by side (NL-F61, AC-O4), each as `LookCleanupCard` draws it.
 private struct LookCleanupGallery: View {
     var body: some View {
-        let rows = [("App Caches", 892_000_000, "archivebox"), ("Browser Caches", 428_000_000, "archivebox"), ("Logs & Crash Reports", 312_000_000, "doc.text"),
-                    ("Trash", 196_000_000, "trash")].map { LookCleanup.Row(id: $0.0, name: $0.0, figure: CleanFigure(bytes: UInt64($0.1)), symbol: $0.2) }
+        // Real card ids: the card draws each row's tile from its id (`LookCategoryMark`).
+        let samples = [("user-caches", "App Caches", 892_000_000), ("browser-caches", "Browser Caches", 428_000_000),
+                       ("logs", "Logs & Crash Reports", 312_000_000), ("trash", "Trash", 196_000_000)]
+        let rows = samples.map { LookCleanup.Row(id: $0.0, name: $0.1, figure: CleanFigure(bytes: UInt64($0.2)), symbol: SmartCleanGroupSymbol.of($0.0)) }
         let states: [LookCleanup] = [
             LookCleanup(fixture: .found, rows: rows, found: "1.8 GB"),
             LookCleanup(fixture: .notScanned(lastScan: "Last scan found 1.8 GB, 3 days ago."), rows: [], found: nil),

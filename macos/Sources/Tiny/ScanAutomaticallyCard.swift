@@ -171,7 +171,7 @@ struct ScanAutomaticallyCard: View {
         }
     }
 
-    static let title = SmartCleanScheduleMenu.title
+    static let title = "Scan automatically"
     static let symbol = "calendar"
     static let note = "Scans only read. Nothing is removed until you clean."
     static let timeTitle = "Time"

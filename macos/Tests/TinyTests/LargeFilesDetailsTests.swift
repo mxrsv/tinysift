@@ -1,9 +1,9 @@
 import Foundation
 import TinyEngine
 
-/// Large Files details panel (DP1, RW1, LR1; AC-L8 logic half): a row click opens and closes the
-/// panel, ↑↓ moves it with the list, Escape closes it, Pick toggles the row, the single Move to Trash… goes through one preview, and
-/// every sentence in the panel comes from a checked fact. The look is the owner's eye check; a fake engine answers here.
+/// Large Files details modal (DP1, RW1, LR1; RM2, RM3): a
+/// row's `›` opens the modal and × closes it, ↑↓ moves the keys with the list, a click's toggle picks the row, the single Move to Trash…
+/// goes through one preview, and every sentence in the modal comes from a checked fact. The look is the owner's eye check; a fake engine answers here.
 @MainActor enum LargeFilesDetailsTests {
     private static func file(_ index: Int, _ megabytes: UInt64, exact: Bool = true, app: String? = "Cap") -> FfiLargeFile {
         FfiLargeFile(id: "l1-\(index)", path: "/Users/alice/Downloads/Cap-\(index).dmg", name: "Cap \(index) installer", group: "installers",
@@ -12,13 +12,13 @@ import TinyEngine
     }
 
     static func run() async throws {
-        try await aRowClickOpensAndClosesThePanel()
-        try await arrowsMoveThePanelWithTheList()
-        try await pickInThePanelTogglesTheRow()
+        try await theChevronOpensAndClosesTheModal()
+        try await arrowsMoveTheKeysWithTheList()
+        try await aRowClickPicksAndOpensNothing()
         try await theSingleMoveRunsOnePreviewForThatFileOnly()
         try await aCancelledSingleMoveSpendsNothing()
         try detailsAreBuiltFromCheckedFacts()
-        print("PASS: 6 Large Files details checks (row click opens and closes, ↑↓ follows the list, Escape closes, Pick in the panel toggles the row, single Move through one preview and cancel spends nothing, copy from checked facts)")
+        print("PASS: 6 Large Files details checks (› opens and × closes the modal, ↑↓ moves the keys, a row click picks and opens nothing, single Move through one preview and cancel spends nothing, copy from checked facts)")
     }
 
     private static func make(_ files: [FfiLargeFile]) async -> (LargeFilesState, FakeLargeFilesEngine, URL) {
@@ -35,25 +35,25 @@ import TinyEngine
         return (state, engine, folder)
     }
 
-    private static func aRowClickOpensAndClosesThePanel() async throws {
+    private static func theChevronOpensAndClosesTheModal() async throws {
         let (state, _, folder) = await make([file(0, 600), file(1, 300)])
         defer { try? FileManager.default.removeItem(at: folder) }
-        try check(state.focusedFile == nil, "no panel before a click")
-        state.toggleDetails("l1-1")
-        try check(state.focusedFile?.id == "l1-1", "a row click opens the panel on that row")
-        state.toggleDetails("l1-0")
-        try check(state.focusedFile?.id == "l1-0", "another row moves the panel")
-        state.toggleDetails("l1-0")
-        try check(state.focusedFile == nil, "the same row again closes it")
-        state.toggleDetails("nope")
-        try check(state.focusedFile == nil, "an unknown row opens nothing")
+        try check(state.detailsFile == nil, "no modal before the chevron")
+        state.openDetails("l1-1")
+        try check(state.detailsFile?.id == "l1-1" && state.focusedID == "l1-1", "the chevron opens the modal on that row and puts the keys on it")
+        state.openDetails("l1-0")
+        try check(state.detailsFile?.id == "l1-0", "another row's chevron moves the modal")
+        state.closeDetails()
+        try check(state.detailsFile == nil && state.focusedID == "l1-0", "× closes it and the keys stay on the row")
+        state.openDetails("nope")
+        try check(state.detailsFile == nil, "an unknown row opens nothing")
     }
 
-    private static func arrowsMoveThePanelWithTheList() async throws {
+    private static func arrowsMoveTheKeysWithTheList() async throws {
         let (state, _, folder) = await make([file(0, 600), file(1, 300), file(2, 100)])
         defer { try? FileManager.default.removeItem(at: folder) }
         state.moveFocus(1)
-        try check(state.focusedID == "l1-0", "↓ with nothing open opens the first row")
+        try check(state.focusedID == "l1-0" && state.detailsFile == nil, "↓ with nothing focused focuses the first row and opens nothing")
         state.moveFocus(1)
         state.moveFocus(1)
         state.moveFocus(1)
@@ -63,45 +63,46 @@ import TinyEngine
         state.moveFocus(-1)
         state.moveFocus(-1)
         try check(state.focusedID == "l1-0", "↑ stops at the first row")
+        state.openDetails("l1-0")
         state.closeDetails()
-        try check(state.focusedFile == nil, "Escape closes the panel")
+        try check(state.detailsFile == nil, "Escape closes the modal")
     }
 
-    private static func pickInThePanelTogglesTheRow() async throws {
+    private static func aRowClickPicksAndOpensNothing() async throws {
         let (state, _, folder) = await make([file(0, 600), file(1, 300)])
         defer { try? FileManager.default.removeItem(at: folder) }
-        state.toggleDetails("l1-1")
         state.toggle("l1-1")
-        try check(state.isPicked("l1-1") && state.focusedID == "l1-1", "Pick marks the row and keeps the panel open")
+        state.focus("l1-1")
+        try check(state.isPicked("l1-1") && state.focusedID == "l1-1" && state.detailsFile == nil, "a click picks the row and opens nothing (RM2)")
         state.toggle("l1-1")
-        try check(!state.isPicked("l1-1"), "Picked unpicks it")
+        try check(!state.isPicked("l1-1"), "a second click unpicks it")
     }
 
     private static func theSingleMoveRunsOnePreviewForThatFileOnly() async throws {
         let (state, engine, folder) = await make([file(0, 600), file(1, 300), file(2, 100)])
         defer { try? FileManager.default.removeItem(at: folder) }
         state.toggle("l1-0")
-        state.toggleDetails("l1-1")
+        state.openDetails("l1-1")
         var shown: [(ConfirmationCopy, String)] = []
         await state.requestMove(only: "l1-1") { shown.append(($0, $1)) }?.value
         let previews = await engine.previewRequests
-        try check(previews == [["l1-1"]] && shown.count == 1, "one preview, of the panel's file and not the picks: \(previews)")
+        try check(previews == [["l1-1"]] && shown.count == 1, "one preview, of the modal's file and not the picks: \(previews)")
         await state.finishConfirmation(true, previewId: shown[0].1)?.value
         let moves = await engine.moveRequests
         try check(moves.count == 1 && state.files.map(\.id) == ["l1-0", "l1-2"], "one move through that preview; only that file leaves the list: \(moves)")
-        try check(state.picked == ["l1-0"] && state.focusedID == nil, "other picks stay; the panel closes with its file")
+        try check(state.picked == ["l1-0"] && state.focusedID == nil && state.detailsFile == nil, "other picks stay; the modal closes with its file")
         try check(state.requestMove(only: "l1-1", present: { _, _ in }) == nil, "a file that already left cannot be moved")
     }
 
     private static func aCancelledSingleMoveSpendsNothing() async throws {
         let (state, engine, folder) = await make([file(0, 600), file(1, 300)])
         defer { try? FileManager.default.removeItem(at: folder) }
-        state.toggleDetails("l1-0")
+        state.openDetails("l1-0")
         var shown: [(ConfirmationCopy, String)] = []
         await state.requestMove(only: "l1-0") { shown.append(($0, $1)) }?.value
         _ = state.finishConfirmation(false, previewId: shown[0].1)
         let moves = await engine.moveRequests
-        try check(moves.isEmpty && state.files.count == 2 && state.focusedID == "l1-0" && !state.isWorking, "cancel moves nothing and keeps the panel")
+        try check(moves.isEmpty && state.files.count == 2 && state.detailsFile?.id == "l1-0" && !state.isWorking, "cancel moves nothing and keeps the modal")
     }
 
     private static func detailsAreBuiltFromCheckedFacts() throws {

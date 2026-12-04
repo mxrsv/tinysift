@@ -15,11 +15,23 @@ enum NavigationSections {
 
     static let sections: [Section] = [
         Section(title: monitorTitle, screens: [.overview, .cpu, .memory, .agents]),
-        Section(title: cleanTitle, screens: [.smartClean, .largeFiles, .browsers, .apps, .storage]),
+        Section(title: cleanTitle, screens: [.smartClean, .largeFiles, .browsers, .storage])
     ]
 
     /// What the sidebar lists, in order: the Monitor/Clean sections every build has since the owner approved them (2026-11-08).
-    static let listed: [AppState.Screen] = sections.flatMap(\.screens)
+    static var listed: [AppState.Screen] { sections.flatMap(\.screens) }
+
+    /// The old Applications and Storage Explorer settings both need to be hidden to hide the combined page.
+    static func effectiveHidden(_ hidden: Set<AppState.Screen>) -> Set<AppState.Screen> {
+        let both = hidden.contains(.storage) && hidden.contains(.apps)
+        return hidden.subtracting([.storage, .apps]).union(both ? [.storage] : [])
+    }
+
+    /// The Storage switch writes both old settings so the upgrade rule also works after a relaunch.
+    static func hidden(_ hidden: Set<AppState.Screen>, setting screen: AppState.Screen, listed: Bool) -> Set<AppState.Screen> {
+        let screens: Set<AppState.Screen> = screen == .storage ? [.storage, .apps] : [screen]
+        return listed ? hidden.subtracting(screens) : hidden.union(screens)
+    }
 
     /// The pages `Sidebar pages` has a switch for (MO3), in sidebar order: every listed page but Overview and Smart Clean, and Battery
     /// only on a Mac that has one, should it be listed again (it is not since HN1).
@@ -39,7 +51,7 @@ extension AppState.Screen {
     var navigationTitle: String {
         switch self {
         case .apps: "Applications"
-        case .storage: "Storage Explorer"
+        case .storage: "Storage"
         default: rawValue
         }
     }

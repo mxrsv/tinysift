@@ -188,6 +188,11 @@ extension Main {
         // End of look v2 region cpu-memory-network
         // Look v2 region applications (task 13): the outdated list's states, `NewLookAppsSnapshot.swift`.
         case newLookStorageSearch = "new-look-storage-search", newLookStorageSearchWorst = "new-look-storage-search-worst"
+        // Storage's Applications level, `AppsTableSnapshot.swift`.
+        case appsTable = "apps-table", appsTableCalc = "apps-table-calc", appsTableIdle = "apps-table-idle",
+             appsTablePick = "apps-table-pick", appsTableUpdate = "apps-table-update", appsTableWaiting = "apps-table-waiting",
+             appsTableMeasuring = "apps-table-measuring", appsTableQuit = "apps-table-quit", appsTableRefuse = "apps-table-refuse",
+             appsTableFail = "apps-table-fail", appsTableUpdating = "apps-table-updating", appsTableNoBrew = "apps-table-nobrew"
         case newLookAppsFilter = "new-look-apps-filter", newLookAppsFilterNone = "new-look-apps-filter-none",
              newLookAppsFilterFollow = "new-look-apps-filter-follow"
         case newLookAppsUpdatesNames = "new-look-apps-updates-names", newLookAppsUpdatesEmpty = "new-look-apps-updates-empty",
@@ -213,21 +218,11 @@ extension Main {
              lookSmartCleanResultsHeldTool = "look-smart-clean-results-held-tool", lookSmartCleanResultsRefused = "look-smart-clean-results-refused",
              lookSmartCleanResultsHuge = "look-smart-clean-results-huge", lookSmartCleanSidebar = "look-smart-clean-sidebar",
              lookSmartCleanReviewTranscripts = "look-smart-clean-review-transcripts", lookSmartCleanReviewToolchains = "look-smart-clean-review-toolchains",
-             lookSmartCleanReviewOutput = "look-smart-clean-review-output", lookSmartCleanReviewAI = "look-smart-clean-review-ai"
+             lookSmartCleanReviewOutput = "look-smart-clean-review-output", lookSmartCleanReviewAI = "look-smart-clean-review-ai",
+             lookSmartCleanReviewPackages = "look-smart-clean-review-packages", lookSmartCleanReviewSelected = "look-smart-clean-review-selected",
+             lookSmartCleanReviewPackagesSmall = "look-smart-clean-review-packages-small",
+             lookSmartCleanReviewTrashList = "look-smart-clean-review-trash-list"
         // End of look v2 region smartClean
-        // Smart Clean's board (AC3, `LookSmartCleanBoardSnapshot.swift`)
-        case smartCleanBoardResults = "smart-clean-board-results", smartCleanBoardReview = "smart-clean-board-review",
-             smartCleanBoardRunning = "smart-clean-board-running", smartCleanBoardDone = "smart-clean-board-done",
-             smartCleanBoardWorst1024 = "smart-clean-board-worst-1024", smartCleanBoardLittle = "smart-clean-board-little",
-             smartCleanBoardNone = "smart-clean-board-none", smartCleanBoardDetails = "smart-clean-board-details",
-             smartCleanBoardConfirm = "smart-clean-board-confirm", smartCleanBoardConfirm1024 = "smart-clean-board-confirm-1024",
-             smartCleanBoardNone1024 = "smart-clean-board-none-1024",
-             smartCleanBoardWResults1024 = "smart-clean-board-w-results-1024", smartCleanBoardWResults1180 = "smart-clean-board-w-results-1180",
-             smartCleanBoardWReview1024 = "smart-clean-board-w-review-1024", smartCleanBoardWReview1180 = "smart-clean-board-w-review-1180",
-             smartCleanBoardWRunning1024 = "smart-clean-board-w-running-1024", smartCleanBoardWRunning1180 = "smart-clean-board-w-running-1180",
-             smartCleanBoardWDone1024 = "smart-clean-board-w-done-1024", smartCleanBoardWDone1180 = "smart-clean-board-w-done-1180",
-             smartCleanBoardWDoneDetails1024 = "smart-clean-board-w-done-details-1024", smartCleanBoardWDoneDetails1180 = "smart-clean-board-w-done-details-1180",
-             smartCleanBoardWDetails1024 = "smart-clean-board-w-details-1024", smartCleanBoardWDetails1180 = "smart-clean-board-w-details-1180"
         // Smart Clean and Large Files on one folder (AC3, `FolderScopeSnapshot.swift`)
         case folderStorage = "folder-storage", folderStorageOutside = "folder-storage-outside", folderStorageOpaque = "folder-storage-opaque",
              folderStorageGuarded = "folder-storage-guarded",
@@ -252,7 +247,12 @@ extension Main {
         // End of look v2 region storage
         // Why the disk is full: Storage Explorer's first level, `DiskBreakdownSnapshot.swift`.
         case storageDiskNever = "storage-disk-never", storageDiskMeasuring = "storage-disk-measuring", storageDisk = "storage-disk",
-             storageDiskSystem = "storage-disk-system", storageDiskFailed = "storage-disk-failed", storageDiskWorst = "storage-disk-worst"
+             storageDiskSystem = "storage-disk-system", storageDiskFailed = "storage-disk-failed", storageDiskWorst = "storage-disk-worst",
+             storageDiskSaved = "storage-disk-saved"
+        // Applications joins Storage: back from Applications with its row lit, and each
+        // level below the breakdown, `DiskBreakdownSnapshot.swift`. `-min` renders the window at its least size.
+        case storageDiskBack = "storage-disk-back", storageLevelApplications = "storage-level-applications", storageLevelGroup = "storage-level-group",
+             storageLevelGap = "storage-level-gap", storageLevelFolder = "storage-level-folder"
         // Look v2 region settings (task 15): Settings with every pane listed, `PermissionSnapshot.swift`.
         case settingsPanes = "settings-panes", settingsGeneralApproval = "settings-general-approval"
         // End of look v2 region settings
@@ -265,6 +265,9 @@ extension Main {
              newLookLargeFilesStopped = "new-look-large-files-stopped", newLookLargeFilesBusy = "new-look-large-files-busy",
              newLookLargeFilesNoneFolder = "new-look-large-files-none-folder", newLookLargeFilesNoneMoved = "new-look-large-files-none-moved",
              newLookLargeFilesIdleStale = "new-look-large-files-idle-stale",
+             // The details modal (RM3, RM4, RM7) and a row picked by a click (RM2).
+             newLookLargeFilesModal = "new-look-large-files-modal", newLookLargeFilesModal1024 = "new-look-large-files-modal-1024",
+             newLookLargeFilesModalWorst = "new-look-large-files-modal-worst", newLookLargeFilesRowPicked = "new-look-large-files-row-picked",
              newLookLargeFilesMoving = "new-look-large-files-moving", newLookLargeFilesMoveStopped = "new-look-large-files-move-stopped",
              newLookLargeFilesUnreadableWorst = "new-look-large-files-unreadable-worst", newLookLargeFilesFailedWorst = "new-look-large-files-failed-worst"
         // End of look v2 region large-files
@@ -409,6 +412,10 @@ extension Main {
             try await renderNewLookPage(scene, to: url)
             return
         }
+        if appsTableScenes.contains(scene) {
+            try await renderAppsTable(scene, long: long, markers: markers, to: url)
+            return
+        }
         if newLookAppsScenes.contains(scene) {
             try await renderNewLookApps(scene, markers: markers, to: url)
             return
@@ -492,7 +499,7 @@ extension Main {
             return
         }
         if diskBreakdownScenes.contains(scene) {
-            try await renderDiskBreakdown(scene, markers: markers, to: url)
+            try await renderDiskBreakdown(scene, minimum: minimum, markers: markers, to: url)
             return
         }
         if newLookStorageScenes.contains(scene) {
@@ -807,8 +814,6 @@ extension Main {
         }
         snapshotMaterial = parsed.glass && LookMaterial.systemHasGlass ? .glass : .solid
         snapshotAtMinimum = parsed.narrow
-        // Smart Clean's board draws only in its own scenes; every other scene keeps today's list.
-        SmartCleanBoardSwitch.isOn = parsed.scene.rawValue.hasPrefix("smart-clean-board")
         try await snapshot(to: URL(fileURLWithPath: arguments[2]), scene: parsed.scene,
                            minimum: parsed.minimum, long: parsed.long, light: parsed.light)
         return true

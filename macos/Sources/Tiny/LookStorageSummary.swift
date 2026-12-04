@@ -18,7 +18,7 @@ struct LookStorageSummaryCard: View {
         // Mock `.sum` (index.html:316-335), in the open: the disk's name with its icon, the figure at the hero step with what it is of,
         // the one multi-hue bar, and the parts that are not a folder named under it.
         LookOpenSummary(symbol: "internaldrive", caption: diskName ?? "", number: capacity.number, unit: unitWord,
-                        line: line, figureInk: capacity.unit.isEmpty ? Theme.Look.ink3 : capacity.severity.lookInk) {
+                        line: line, figureInk: capacity.unit.isEmpty ? Theme.Look.ink3 : capacity.severity.lookInk, disk: true) {
             barView(bar)
         } legend: {
             if !bar.legend.isEmpty {

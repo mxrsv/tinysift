@@ -100,7 +100,7 @@ struct FolderScopeEntry: Equatable {
 
 /// User-facing strings for the folder-scoped scan and clean flow.
 enum FolderScopeCopy {
-    /// One sentence for both tools, where a folder cannot be scanned (FS5, FS6); it replaced `LookStorageLayout.homeOnly`.
+    /// One sentence for both tools, where a folder cannot be scanned (FS5, FS6).
     static let homeOnly = "Only folders in your home folder can be scanned."
     static let notOpened = "macOS did not let TinySift open this folder."
     /// Storage's reason line and Smart Clean's tooltip in `Library`, a hidden folder or an app, and `Scan Folder…`'s notice there (FS15).
@@ -119,7 +119,7 @@ enum FolderScopeCopy {
     static let idleTitle = "Scan this folder"
     static let readOnly = "Read-only scan, nothing is removed"
     static let findLargeFilesHere = "Find Large Files Here"
-    static let backToStorage = "Back to Storage Explorer"
+    static let backToStorage = "Back to Storage"
     static let wholeHome = "Whole Home"
 
     /// The confirmation's scope sentence (FS9): `14 items in ~/dev.`

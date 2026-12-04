@@ -191,8 +191,8 @@ struct SmartCleanBand: Equatable {
 
 // MARK: Rows
 
-/// SC-F30: what a row does. A click anywhere on it is `review`, which only names the group for the panel, or `open` for a group with a page
-/// of its own (B7); only its tick box is `tick`. Kept apart so a click on a row can never change a tick.
+/// What a row does (RM2, RM3; replaces SC-F30). A click anywhere on a row is `tick`, as its tick box;
+/// `›` and Return are `review`, which names the group for the modal, or `open` for a group with a page of its own (B7).
 enum SmartCleanRowIntent: Equatable {
     case review(cardID: String)
     case tick(cardID: String)
@@ -248,6 +248,8 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     var click: SmartCleanRowIntent { SmartCleanRowPage.of(id).map(SmartCleanRowIntent.open) ?? .review(cardID: id) }
     /// VoiceOver's hint for the click: `Opens Review`, or `Opens Browsers`.
     var clickHint: String { SmartCleanRowPage.of(id).map { "Opens \($0.rawValue)" } ?? "Opens Review" }
+    /// What `click` is called on the page: the `›`'s tooltip and the row's named VoiceOver action (RM3).
+    var itemsAction: String { SmartCleanRowPage.of(id).map { "Open \($0.rawValue)" } ?? "Show items" }
     var tickBox: SmartCleanRowIntent { .tick(cardID: id) }
 
     init(card: SmartCleanCard, caption: String, inUse: String?, itemCount: Int) {
@@ -372,8 +374,7 @@ extension SmartCleanRefreshResults {
 // MARK: Intents
 
 extension SmartCleanRefreshResults {
-    /// SC-F30, SL6: `review` hands the group to the panel and touches no tick, `open` hands its page over (B7); `tick` is today's card
-    /// click. Ticks wait while a scan or a clean runs (RP12, SC-F41). A tick box passes no `openPage`: only a row's click opens a page.
+    /// `review` hands the group to the review modal and touches no tick, `open` hands its page over (B7); `tick` is a row's click or its tick box. Ticks wait while a scan or a clean runs (RP12, SC-F41). A tick box passes no `openPage`: only a row's click opens a page.
     @MainActor static func perform(_ intent: SmartCleanRowIntent, in clean: CleanState, openPage: (AppState.Screen) -> Void = { _ in },
                                    openReview: (String) -> Void) {
         switch intent {
@@ -411,16 +412,9 @@ struct SmartCleanSelectedToClean: Equatable {
 
     /// The groups selected when the panel opened, in the table's order.
     let cardIDs: [String]
-    /// On the board (R7): the board groups ticked when it opened, in slot order; nil on the list.
-    private(set) var boardGroupIDs: [String]?
 
     init(opening results: SmartCleanRefreshResults) {
         cardIDs = results.rows.filter { $0.check != .off }.map(\.id)
-    }
-
-    init(boardGroups: [String]) {
-        cardIDs = []
-        boardGroupIDs = boardGroups
     }
 
     /// One listed group: its row (name, three-state tick and its intent, amount, `x of y`) and its folders as the Review panel builds them.
@@ -546,13 +540,6 @@ struct SmartCleanReviewColumn: Equatable {
         card = nil
     }
 
-    /// The board's `Review Selected…` (R7): the board groups ticked now, kept until the panel closes.
-    mutating func reviewSelected(board groups: [String]) {
-        guard !groups.isEmpty else { return }
-        selected = SmartCleanSelectedToClean(boardGroups: groups)
-        card = nil
-    }
-
     /// A click on a row of the table (SC-F30), also while `Selected to clean` is open.
     mutating func review(_ id: String) {
         selected = nil
@@ -567,11 +554,6 @@ struct SmartCleanReviewColumn: Equatable {
     /// What shows now. Nothing while a run goes or the table is not on screen (RP13, `SmartCleanReviewFlow.shown`); `Selected to clean` while
     /// one of its groups is still in the table; otherwise the group, while it is in the table.
     func shown(table: Bool, phase: CleanState.Phase, cards: [SmartCleanCard]) -> SmartCleanReviewing? {
-        // The board's own panels (R6, R7): a card's, or its `Selected to clean`, while the board shows and no run goes.
-        if selected?.boardGroupIDs != nil || card.flatMap(SmartCleanBoard.card(ofReview:)) != nil {
-            guard table, phase != .executing else { return nil }
-            return selected.map(SmartCleanReviewing.selected) ?? card.map(SmartCleanReviewing.group)
-        }
         if let selected {
             let listed = Set(selected.cardIDs)
             guard table, phase != .executing, cards.contains(where: { listed.contains($0.id) }) else { return nil }
@@ -599,12 +581,6 @@ enum SmartCleanSidebar {
         let today = state.sidebarMark(of: state.cleanRow)
         let mode = SmartCleanStatus.of(state.clean).mode
         guard mode == .results else { return mark(today: today, mode: mode, words: nil) }
-        // The board's Clean figure (D15): measured, `+` with a prune, never `about`.
-        if SmartCleanBoardSwitch.isOn {
-            let layout = SmartCleanBoard.make(clean: state.clean, basis: state.clean.cachedHeadroomBasis)
-            let words = layout.shownBytes > 0 ? SmartCleanBand.sidebarFigure(bytes: layout.shownBytes, mark: layout.shownMark) : nil
-            return mark(today: today, mode: mode, words: words)
-        }
         let band = SmartCleanBand(SmartCleanCards.make(clean: state.clean, basis: state.clean.cachedHeadroomBasis))
         return mark(today: today, mode: mode, words: band.sidebarWords)
     }

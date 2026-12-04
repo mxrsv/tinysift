@@ -13,11 +13,7 @@ struct UninstallReviewHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task { uninstall.listIfNeeded() }
-            // Core gives a write its gate alone and says nothing when it is free again, so a waiting list asks each second.
-            .task(id: uninstall.isWaitingToList) {
-                while uninstall.isWaitingToList, (try? await Task.sleep(for: .seconds(1))) != nil { await uninstall.listIfNeeded()?.value }
-            }
+            .task(id: uninstall.isWaitingToList) { uninstall.loadAutomatically() }
             // `initial`: a screen shown again while a run sits finished closes its sheet too.
             .onChange(of: uninstall.phase, initial: true) { _, phase in if phase == .finished { uninstall.close() } }
             .sheet(isPresented: Binding(get: { uninstall.isOpen }, set: { if !$0 { uninstall.close() } })) {

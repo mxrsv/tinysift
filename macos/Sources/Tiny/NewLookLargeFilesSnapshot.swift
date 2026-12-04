@@ -8,15 +8,17 @@ import TinyEngine
 /// beside `MOCK?page=large&lf=<state>&lfnote=tip&win=1180x760`. Each scene is a render, not the running app.
 ///
 /// `new-look-large-files`: every group, nothing picked (`lf=found`). `-idle`: before any scan. `-scanning`: a scan held after 18,420
-/// entries. `-picked`: the three installers picked (`lf=picked`). `-panel`: the first Copies row open in the details panel. `-moved`: after
+/// entries. `-picked`: the three installers picked (`lf=picked`). `-panel`: the first Copies row open in the details modal (once a panel). `-moved`: after
 /// the three were moved, with Undo and Empty Trash. `-none`: a scan that found nothing. `-unreadable`: nothing found, a folder unread
 /// (`lf=blocked`).
 ///
 /// Look v2 (page `large`): `-filtered`: the three installers picked, then the
 /// Video chip, so the toolbar says the picks it hides (`view=picked&kind=video`). `-filter-empty`: the Audio chip at 500 MB, the empty box.
-/// `-small`: the size filter at 100 MB (`floor=100`). `-elsewhere`: group 5's UTM machine open in the panel while UTM runs
+/// `-small`: the size filter at 100 MB (`floor=100`). `-elsewhere`: group 5's UTM machine open in the modal while UTM runs
 /// (`panel=elsewhere_run`). `-worst`: terabyte figures, names that truncate, 46 copies behind Show N more, a machine whose app is unknown.
-/// `-panel-narrow`: the first Copies row open in a 1060 × 760 window. `-failed`: the scan's I/O error. `-stopped`: a scan stopped by the person (`Scan stopped`). `-busy`: core refused the scan because another
+/// `-panel-narrow`: the same modal in a 1060 × 760 window.
+/// Review modal: `-modal`: the first installer open in the modal with one other row picked; `-modal-1024`: the
+/// same at 1024 × 640; `-modal-worst`: the worst fixture's first row (a long name) open; `-row-picked`: one row picked by a click, nothing open. `-failed`: the scan's I/O error. `-stopped`: a scan stopped by the person (`Scan stopped`). `-busy`: core refused the scan because another
 /// operation holds its gate (`Another operation is running`).
 ///
 /// The hub with no list:
@@ -36,6 +38,8 @@ extension Main {
                                                               .newLookLargeFilesNoneFolder, .newLookLargeFilesNoneMoved, .newLookLargeFilesIdleStale,
                                                               .newLookLargeFilesUnreadableWorst, .newLookLargeFilesFailedWorst,
                                                               .newLookLargeFilesScanningFolder,
+                                                              .newLookLargeFilesModal, .newLookLargeFilesModal1024, .newLookLargeFilesModalWorst,
+                                                              .newLookLargeFilesRowPicked,
                                                               // UR-L1: the notice while files move, and after Stop
                                                               .newLookLargeFilesMoving, .newLookLargeFilesMoveStopped]
 
@@ -55,7 +59,7 @@ extension Main {
                                              unreadable: scene == .newLookLargeFilesUnreadable ? ["\(NSHomeDirectory())/Downloads"]
                                                  : scene == .newLookLargeFilesUnreadableWorst ? worstUnreadable : [],
                                              held: [.newLookLargeFilesScanning, .newLookLargeFilesStopped, .newLookLargeFilesScanningFolder].contains(scene),
-                                             worst: scene == .newLookLargeFilesWorst,
+                                             worst: scene == .newLookLargeFilesWorst || scene == .newLookLargeFilesModalWorst,
                                              ownerRunning: scene == .newLookLargeFilesElsewhere,
                                              fails: scene == .newLookLargeFilesFailed || scene == .newLookLargeFilesFailedWorst,
                                              failure: scene == .newLookLargeFilesFailedWorst ? worstFailure : DisplayLargeFilesEngine().failure,
@@ -100,7 +104,7 @@ extension Main {
         case .newLookLargeFilesFilterEmpty: files.showKind(.audio)
         case .newLookLargeFilesSmall: files.setSizeFilter(files.sizes.floorBytes)
         case .newLookLargeFilesElsewhere:
-            if let machine = files.files.first(where: { $0.appName == "UTM" && $0.isAppItem }) { files.toggleDetails(machine.id) }
+            if let machine = files.files.first(where: { $0.appName == "UTM" && $0.isAppItem }) { files.openDetails(machine.id) }
         case .newLookLargeFilesWorst:
             for file in files.files.prefix(2) { files.toggle(file.id) }
         default: break
@@ -123,12 +127,23 @@ extension Main {
             }
         }
         if scene == .newLookLargeFilesPanel || scene == .newLookLargeFilesPanelNarrow, let first = files.sections.first(where: { $0.group == .copies })?.files.first {
-            files.toggleDetails(first.id)
+            files.openDetails(first.id)
         }
+        // RM2: a click picked one row (the pick and the keys), and the modal is closed. RM3: `-modal*` open the first installer / row.
+        if scene == .newLookLargeFilesRowPicked, let first = files.sections.first(where: { $0.group == .installers })?.files.first {
+            files.toggle(first.id)
+            files.focus(first.id)
+        }
+        if [.newLookLargeFilesModal, .newLookLargeFilesModal1024].contains(scene),
+           let installers = files.sections.first(where: { $0.group == .installers })?.files, let open = installers.last {
+            if let other = installers.first, other.id != open.id { files.toggle(other.id) }
+            files.openDetails(open.id)
+        }
+        if scene == .newLookLargeFilesModalWorst, let first = files.sections.first?.files.first { files.openDetails(first.id) }
         do {
-            // `-panel-narrow`: the panel open in a 1060 pt window, where the chips drop their names and the rows lose room.
-            let width: CGFloat = scene == .newLookLargeFilesPanelNarrow ? 1060 : 1180
-            try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: width, height: 760), to: url)
+                        let size = scene == .newLookLargeFilesModal1024 ? NSSize(width: 1024, height: 640)
+                : NSSize(width: scene == .newLookLargeFilesPanelNarrow ? 1060 : 1180, height: 760)
+            try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: size, to: url)
         } catch NewLookRealFixture.Failure.scrolls {
             // The groups scroll inside the page by design (mock `.lf-list`); the render is already written.
             print("The found list scrolls inside the page, as the mock's")

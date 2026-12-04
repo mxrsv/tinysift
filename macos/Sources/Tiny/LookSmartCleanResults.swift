@@ -3,9 +3,10 @@ import SwiftUI
 // Smart Clean's Results (LV-S2, LV-S3, LV-C3, LV-I3; owner items 21 to 23). Look v2 mock
 // `page=smart`, `nSmart`: the hero (`.sum.mk`: the
 // broom on its faint tile, `Ready to clean`, what Clean takes with `n of m categories`, the stepped bar, its legend and `Free now`), the
-// table (`.scr`: tick, the segment's dot, Category, Kind, Size with a bar, a chevron; the footer `N of M selected · figure` with
-// `Review Selected…`) and the held line (`.note`). The bar, the dots and the row bars read one ticked set (`LookSmartCleanHero`, A5);
-// a row click opens Review and ticks nothing, only the tick box ticks (SC-F30), both through the model's intents.
+// table (`.scr`: tick, the category's tile (MT10), Category, Kind, Size with a bar in its segment's tone, a chevron; the footer `N of M
+// selected · figure` with `Review Selected…`) and the held line (`.note`). The bar, the legend's dots and the row bars read one ticked set
+// (`LookSmartCleanHero`, A5). A click anywhere on a row does what its tick box does (RM2, which
+// replaces SC-F30); its `›` and Return open Review as a modal (RM3), Space ticks. All through the model's intents.
 
 struct LookSmartCleanResults: View {
     let results: SmartCleanRefreshResults
@@ -139,7 +140,7 @@ struct LookSmartCleanCountUp: View, Animatable {
 
 // MARK: Table
 
-/// The table's sizes (mock `.scrh.dt`, `.scr.dt`): the dot, Kind's and Size's columns, the row bar, the chevron.
+/// The table's sizes (mock `.scrh.dt`, `.scr.dt`): the category's tile, Kind's and Size's columns, the row bar, the chevron.
 enum LookSmartCleanTableLayout {
     static let kindWidth: CGFloat = 84
     /// Bar and figure columns together (the `Size` header's width). The figure column is what is left after the bar and its gap.
@@ -152,10 +153,10 @@ enum LookSmartCleanTableLayout {
     /// The names keep at least this much room; a table narrower than the columns and this moves Kind under the name (the Review panel
     /// beside the table in the 1024 pt window), so a name is never cut to dots and Kind is never cut.
     static let minimumNameWidth: CGFloat = 120
-    /// The table's width below which Kind moves under the name: the card's and the rows' padding, the tick, the dot, the columns and their gaps.
+    /// The table's width below which Kind moves under the name: the card's and the rows' padding, the tick, the tile, the columns and their gaps.
     static var narrowBelow: CGFloat {
         let gaps = LookTableLayout.columnGap * 6
-        return Theme.Space.s2 * 4 + LookTickBox.side + LookLegend.dot + kindWidth + sizeWidth + chevronWidth + gaps + minimumNameWidth
+        return Theme.Space.s2 * 4 + LookTickBox.side + Theme.LookSize.rowMark + kindWidth + sizeWidth + chevronWidth + gaps + minimumNameWidth
     }
     static let chevronWidth: CGFloat = 28
     /// 38 (mock `.scr`, index.html:386).
@@ -176,6 +177,11 @@ struct LookSmartCleanTable: View {
     var reviewSelected: () -> Void = {}
     @State private var sort = LookSmartCleanSort()
     @State private var width = CGFloat.infinity
+    /// The rows' natural height, which caps the scroll so a short table does not stretch the card.
+    @State private var listHeight = CGFloat.infinity
+    /// The row with keyboard focus and the row the modal opened from: closing the modal puts focus back on that row (RM1).
+    @FocusState private var focusedRow: String?
+    @State private var openedFrom: String?
 
     static let categoryTitle = "Category", kindTitle = "Kind", sizeTitle = "Size"
 
@@ -185,15 +191,26 @@ struct LookSmartCleanTable: View {
         let narrow = width < LookSmartCleanTableLayout.narrowBelow
         VStack(spacing: 0) {
             header(locked: locked, narrow: narrow)
-            ViewThatFits(in: .vertical) {
-                list(rows, locked: locked, narrow: narrow)
-                ScrollView { list(rows, locked: locked, narrow: narrow) }
+            // Built once, so each row id has one focusable view (RM1 focus return). The scroll is held to the rows' own height:
+            // a short table sits at its size with no scroller, a long one scrolls inside the card.
+            list(rows, locked: locked, narrow: narrow)
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { listHeight = $0 }
+                .lookTableScroll(target: focusedRow)
+                .frame(maxHeight: listHeight)
+            LookSmartCleanFooter(text: results.footer, canReview: results.canReviewSelected) {
+                // Review Selected has no row to give focus back to.
+                openedFrom = nil
+                reviewSelected()
             }
-            LookSmartCleanFooter(text: results.footer, canReview: results.canReviewSelected, reviewSelected: reviewSelected)
         }
         .padding(.horizontal, Theme.Space.s2)
         .lookCard()
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+        .onChange(of: reviewing) { old, now in
+            guard old != nil, now == nil, let id = openedFrom else { return }
+            openedFrom = nil
+            Task { @MainActor in focusedRow = id }
+        }
         .accessibilityElement(children: .contain).accessibilityLabel(SmartCleanRefreshResults.title)
     }
 
@@ -202,7 +219,7 @@ struct LookSmartCleanTable: View {
             SmartCleanRefreshTick(check: results.allCheck, label: "Select all categories", locked: locked || results.rows.isEmpty) {
                 results.tickAll(in: clean)
             }
-            Color.clear.frame(width: LookLegend.dot, height: 0)
+            Color.clear.frame(width: Theme.LookSize.rowMark, height: 0)
             title(Self.categoryTitle, .name).frame(maxWidth: .infinity, alignment: .leading)
             if !narrow { Text(Self.kindTitle).frame(width: LookSmartCleanTableLayout.kindWidth, alignment: .leading) }
             title(Self.sizeTitle, .size).frame(width: LookSmartCleanTableLayout.sizeWidth(narrow: narrow), alignment: .trailing)
@@ -230,9 +247,12 @@ struct LookSmartCleanTable: View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 LookSmartCleanRow(row: row, tone: hero.tone(ofRow: row.id), share: hero.share(ofRow: row.id), picked: row.id == reviewing,
-                                  striped: index.isMultiple(of: 2), locked: locked, narrow: narrow, review: { SmartCleanRefreshResults.perform(row.click, in: clean, openPage: openPage, openReview: review) },
+                                  striped: index.isMultiple(of: 2), locked: locked, narrow: narrow, focus: $focusedRow,
+                                  review: {
+                                      openedFrom = row.id
+                                      SmartCleanRefreshResults.perform(row.click, in: clean, openPage: openPage, openReview: review)
+                                  },
                                   tick: { SmartCleanRefreshResults.perform(row.tickBox, in: clean, openReview: review) })
-                    .keepsDetailPanelOpen()
             }
         }
     }
@@ -268,14 +288,14 @@ struct LookSmartCleanFooter: View {
 
     private var button: some View {
         LookButton(title: SmartCleanRefreshTable.reviewSelectedTitle, action: reviewSelected).fixedSize().disabled(!canReview)
-            .keepsDetailPanelOpen()
     }
 }
 
-/// One category (owner item 21): tick, the dot of its segment (none when unticked), its name with the amber `in use by <app>` line under
+/// One category (owner item 21): tick, its tile, its name with the amber `in use by <app>` line under
 /// it when a run left part of it, Kind, its bar in its segment's tone (`idle` when unticked) and figure (`x of y` when part-ticked), and
-/// a chevron as a hint. `N items` and the catalogue's caption are its tooltip. `compact` (Done's `Not cleaned` card): Kind under the
-/// name, no dot, no bar.
+/// a `›` button. A click anywhere on the row is `tick`, as its tick box (RM2); `›` and Return are
+/// `review` (the modal, or Browsers' page), Space is `tick` (RM3). The bar's tone ties the row to its segment of the summary bar. `N items`
+/// and the catalogue's caption are its tooltip. `compact` (Done's `Not cleaned` card): Kind under the name, no bar.
 struct LookSmartCleanRow: View {
     let row: SmartCleanResultRow
     var tone: Color?
@@ -285,9 +305,13 @@ struct LookSmartCleanRow: View {
     var striped = false
     var locked = false
     var compact = false
-    /// The table is too narrow for a Kind column: Kind sits under the name, as in `compact`, with the dot and the bar kept.
+    /// The table is too narrow for a Kind column: Kind sits under the name, as in `compact`, with the bar kept.
     var narrow = false
+    /// The table's keyboard focus, one row at a time; nil: the row keeps its own.
+    var focus: FocusState<String?>.Binding?
+    /// `›` and Return: show the category's items (Review), or open its own page (Browser Caches).
     let review: () -> Void
+    /// The tick box, and a click anywhere else on the row.
     let tick: () -> Void
     @State private var hovering = false
 
@@ -296,10 +320,7 @@ struct LookSmartCleanRow: View {
     var body: some View {
         HStack(spacing: LookTableLayout.columnGap) {
             SmartCleanRefreshTick(check: row.check, label: "Include \(row.name)", locked: locked, action: tick)
-            if !compact {
-                Group { if let tone { LookSwatch(color: tone, form: .dot) } else { Color.clear } }
-                    .frame(width: LookLegend.dot, height: LookLegend.dot)
-            }
+            LookCategoryMark(category: row.id)
             VStack(alignment: .leading, spacing: 0) {
                 Text(row.name).font(.scaled(.base)).lineLimit(1).truncationMode(.tail)
                 if case .inUse(let text) = row.line {
@@ -331,8 +352,7 @@ struct LookSmartCleanRow: View {
                 }
                 .frame(width: Layout.sizeWidth(narrow: narrow), alignment: .trailing)
             }
-            Image(systemName: "chevron.right").font(.icon(.small)).foregroundStyle(hovering ? Theme.Look.ink : Theme.Look.ink3)
-                .frame(width: Layout.chevronWidth).accessibilityHidden(true)
+            LookSmartCleanRowMore(rowHovering: hovering, help: row.itemsAction, action: review)
         }
         .padding(.horizontal, Theme.Space.s2)
         .frame(height: Layout.rowHeight)
@@ -349,16 +369,16 @@ struct LookSmartCleanRow: View {
         }
         .onHover { hovering = $0 }
         .help(tooltip)
-        .modifier(SmartCleanRefreshActivation(enabled: true, cornerRadius: Theme.Radius.listRow, action: review))
-        // One VoiceOver element per row (BM8): its words, whether it is included, a press that opens Review, and the tick as an action;
-        // the tick box inside it is no element of its own. A locked row (a scan or a clean runs) offers no tick, as its box does not act.
+        .modifier(LookSmartCleanRowPress(focus: focus, id: row.id, tick: tick, show: review))
+        // One VoiceOver element per row (BM8): its words, whether it is included, a default action that ticks (a locked row's does nothing,
+        // as its box does not act) and `Show items` (or `Open Browsers`) as a named action; the tick box and `›` inside it are no elements
+        // of their own (RM2).
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([row.name, row.family.title, row.line.text, row.of.map { "\(row.figureSpoken) \($0)" } ?? row.figureSpoken, row.items]
             .joined(separator: ", "))
         .accessibilityValue(row.check.spoken)
-        .accessibilityHint(row.clickHint)
         .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
-        .accessibilityActions { if !locked { Button(row.check == .on ? "Exclude" : "Include", action: tick) } }
+        .accessibilityAction(named: row.itemsAction, review)
     }
 
     /// The size words: the figure, and `of <total>` after it when the row keeps part of a category and `withTotal` allows it. One line, never cut.
@@ -376,5 +396,42 @@ struct LookSmartCleanRow: View {
     /// `in use` line too, so a name or line cut short in a narrow column is still reachable whole.
     private var tooltip: String {
         [row.name, row.items, row.line.text].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+/// A row's press (RM2, RM3): a click or Space does `tick`, Return does `show`. With a shared `focus` the arrow keys and the modal's close
+/// can put focus on a row by its id.
+private struct LookSmartCleanRowPress: ViewModifier {
+    let focus: FocusState<String?>.Binding?
+    let id: String
+    let tick: () -> Void
+    let show: () -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let focus {
+            content.statsActivatable(cornerRadius: Theme.Radius.listRow, focus: focus, id: id, onReturn: show, action: tick)
+        } else {
+            content.statsActivatable(cornerRadius: Theme.Radius.listRow, onReturn: show, action: tick)
+        }
+    }
+}
+
+/// A row's `›` (RM3): muted, brighter while the row is hovered, a soft fill on its own hover. Its tooltip names what it does.
+struct LookSmartCleanRowMore: View {
+    let rowHovering: Bool
+    let help: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Image(systemName: "chevron.right").font(.icon(.small)).foregroundStyle(hovering || rowHovering ? Theme.Look.ink : Theme.Look.ink3)
+            .frame(width: LookSmartCleanTableLayout.chevronWidth, height: Theme.LookSize.smallControl)
+            .background(hovering ? Theme.Look.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .onTapGesture(perform: action)
+            .handCursor()
+            .help(help)
+            .accessibilityHidden(true)
     }
 }

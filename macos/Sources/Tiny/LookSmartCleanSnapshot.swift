@@ -54,6 +54,7 @@ extension Main {
         let tracker = SmartCleanRefreshScene.tracker(checked: shot.longestPlace ? SmartCleanRefreshScene.longestPlace : SmartCleanRefreshScene.checked)
         var column = SmartCleanReviewColumn()
         if shot.state == .review { column.review(shot.reviewing ?? SmartCleanRefreshScene.reviewedCard) }
+        if shot.selected, let table = drawn.table { column.reviewSelected(table) }
         let reviewing = column.shown(table: drawn.opensReview, phase: clean.phase, cards: drawn.cards)
         let free = shot.state == .doneTrash ? SmartCleanRefreshScene.freeSpaceHeld.last ?? 0
             : shot.state.runs ? after : LookSmartCleanScene.freeBefore
@@ -113,7 +114,7 @@ extension Main {
 
     @MainActor private static func row(_ words: String, selected: Bool) -> some View {
         SidebarRowFace(glyph: AppState.Screen.smartClean.glyph, title: "Smart Clean", value: nil, mark: .result(words), severity: .normal,
-                       selected: selected)
+                       selected: selected, tone: AppState.Screen.smartClean.navTone)
     }
 }
 
@@ -148,6 +149,8 @@ private struct LookSmartCleanShot {
     var huge = false
     /// The card a `.review` scene opens; nil opens `SmartCleanRefreshScene.reviewedCard` (App Caches).
     var reviewing: String?
+    /// `Review Selected…` opens the modal on every ticked category (RM5).
+    var selected = false
 
     /// The busy Mac's scan with this scene's groups held back, refused or enormous.
     func scene(_ busy: [FfiCleanCategory]) -> [FfiCleanCategory] {
@@ -222,6 +225,12 @@ private struct LookSmartCleanShot {
         .lookSmartCleanReviewToolchains: Self(state: .review, reviewing: "tools"),
         .lookSmartCleanReviewOutput: Self(state: .review, reviewing: "out"),
         .lookSmartCleanReviewAI: Self(state: .review, reviewing: "ai"),
+        // The Review modal (RM5, RM7): Package Caches (the tool named first in each row's line, the
+        // flat list), `Review Selected…` (one head per ticked category), and Package Caches at 1024 × 640.
+        .lookSmartCleanReviewPackages: Self(state: .review, reviewing: "pkg"),
+        .lookSmartCleanReviewSelected: Self(state: .results, selected: true),
+        .lookSmartCleanReviewTrashList: Self(state: .review, reviewing: "trash"),
+        .lookSmartCleanReviewPackagesSmall: Self(state: .review, window: SmartCleanRefreshScene.small, reviewing: "pkg"),
     ]
 }
 

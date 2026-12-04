@@ -15,7 +15,7 @@ import TinyEngine
         try await theBandIsTheRoundButtonsSumWithItsMarks()
         try await rowsAreTheGroupsLargestFirst()
         try await aTickNeverMovesARowAndNameSortsAToZ()
-        try await aRowClickOpensReviewAndTicksNothing()
+        try await theChevronOpensReviewAndTicksNothing()
         try await browserCachesOpensTheBrowsersPage()
         try await tickAllSelectsAllOrClearsAll()
         try await aRunsInUseItemsNameTheirApp()
@@ -26,7 +26,7 @@ import TinyEngine
         try await theSidebarFollowsTheScanTheCleanAndTheSelection()
         try await aRescanFromResultsIsTheHeroAndNeverQueuesASecond()
         try await theScanKeepsItsStartWhereTheScanLives()
-        print("PASS: 18 Smart Clean refresh checks (the sidebar figure rounds to whole GB, one decimal in TB, whole MB, keeping + and up to, hero figures rounded down from core, families in core's interleaved order, a dropped update, a part-checked family's n of m places, band = round button sum with up to and +, rows largest first with x of y and item counts, a tick never moves a row and Sort by Name, a row click ticks nothing, Browser Caches opens Browsers only with its region on and its tick box still ticks, tick-all, in use by <app>, Selected to clean frozen at opening, the Review column: Review Selected… freezes its groups, a group's tick there moves the band, a row click switches to that group, ✕ and a run close it, sidebar rule, sidebar spinner and figure, a rescan from Results is the hero, its Stop back to the results, never a second scan, Elapsed's start kept where the scan lives, on its pinned clock)")
+        print("PASS: 18 Smart Clean refresh checks (the sidebar figure rounds to whole GB, one decimal in TB, whole MB, keeping + and up to, hero figures rounded down from core, families in core's interleaved order, a dropped update, a part-checked family's n of m places, band = round button sum with up to and +, rows largest first with x of y and item counts, a tick never moves a row and Sort by Name, the `›` ticks nothing and opens Review (a click on the row ticks, RM2), Browser Caches' `›` opens Browsers only with its region on and its tick box still ticks, tick-all, in use by <app>, Selected to clean frozen at opening, the Review column: Review Selected… freezes its groups, a group's tick there moves the band, the `›` switches to that group, ✕ and a run close it, sidebar rule, sidebar spinner and figure, a rescan from Results is the hero, its Stop back to the results, never a second scan, Elapsed's start kept where the scan lives, on its pinned clock)")
     }
 
     /// UR-S2: the sidebar's figure is short enough to sit beside the name; the page keeps the exact one.
@@ -308,19 +308,21 @@ import TinyEngine
                   && SmartCleanSort.name.title == "Sort by Name", "Sort by Name: A to Z: \(names)")
     }
 
-    private static func aRowClickOpensReviewAndTicksNothing() async throws {
+    private static func theChevronOpensReviewAndTicksNothing() async throws {
         let (clean, engine, cleanup) = await scanned()
         defer { cleanup() }
         let before = clean.selection
         var opened: [String] = []
         for row in results(clean).rows { SmartCleanRefreshResults.perform(row.click, in: clean) { opened.append($0) } }
         try check(opened == results(clean).rows.map(\.id) && clean.selection == before,
-                  "SC-F30: a click anywhere on a row opens Review on that group and changes no tick")
+                  "RM3: a row's `›` and Return (`row.click`) open Review on that group and change no tick (the page wires a click anywhere else on the row, and Space, to the tick box, RM2)")
+        let shown = try row(results(clean), "out")
+        try check(shown.itemsAction == "Show items", "RM3: the `›` tooltip reads Show items")
         let output = try row(results(clean), "out")
         SmartCleanRefreshResults.perform(output.tickBox, in: clean) { opened.append($0) }
         let clicked = try row(results(clean), "out")
         try check(!clean.selection.contains("nm-idle") && clicked.check == .off && opened.count == results(clean).rows.count,
-                  "SL6: the tick box clears a ticked group and opens nothing")
+                  "SL6, RM2: the tick box, which a click anywhere on the row now is, clears a ticked group and opens nothing")
         SmartCleanRefreshResults.perform(output.tickBox, in: clean) { _ in }
         try check(clean.selection.contains("nm-idle") && clean.selection.contains("nm-active"), "and ticks what its figure counts again while keeping Recent Projects")
         await engine.holdDiscovery()
@@ -333,8 +335,8 @@ import TinyEngine
         await rescan?.value
     }
 
-    /// B7: a click on `Browser Caches` opens the Browsers page in place of Review and ticks nothing; its tick box still ticks what its
-    /// figure counts.
+    /// B7: the `›` of `Browser Caches` opens the Browsers page in place of Review and ticks nothing; its tick box, and a click on the row,
+    /// still tick what its figure counts.
     private static func browserCachesOpensTheBrowsersPage() async throws {
         let caches = T.category("browser-caches", risk: .review, candidates: [
             item("bc-default", 300, "/Users/alice/Library/Caches/Google/Chrome/Default/Cache", risk: .review),
@@ -343,7 +345,7 @@ import TinyEngine
         let (clean, _, cleanup) = await scanned(universe() + [caches])
         defer { cleanup() }
         let browsers = try row(results(clean), "browser-caches")
-        try check(browsers.click == .open(.browsers), "Browser Caches opens Browsers")
+        try check(browsers.click == .open(.browsers) && browsers.itemsAction == "Open Browsers", "Browser Caches' `›` opens Browsers (RM3)")
         try check(results(clean).rows.filter { $0.id != "browser-caches" }.allSatisfy { $0.click == .review(cardID: $0.id) },
                   "every other group still opens Review")
         let before = clean.selection
@@ -439,7 +441,7 @@ import TinyEngine
     }
 
     /// SC-F40, SC-F41, RP13: `Review Selected…` opens `Selected to clean` on the groups selected now, frozen; a group's tick there is the
-    /// table's tick box, so the band follows and the section stays; a row click in the table switches the panel to that group; ✕ closes;
+    /// table's tick box, so the band follows and the section stays; the `›` of a row in the table switches the modal to that group; ✕ closes;
     /// nothing shows while a run goes or the table is not on screen; ticks lock while a scan runs.
     private static func theReviewColumnFreezesSwitchesAndCloses() async throws {
         let (clean, engine, cleanup) = await scanned()
@@ -461,7 +463,7 @@ import TinyEngine
         try check(column.shown(table: true, phase: clean.phase, cards: cards())?.groupID == nil, "Selected to clean marks no row in the table")
         column.review("trash")
         try check(column.selected == nil && column.shown(table: true, phase: clean.phase, cards: cards()) == .group("trash"),
-                  "SC-F30: a row click in the table switches the panel to that group")
+                  "RM3: a row's `›` in the table switches the modal to that group")
         column.reviewSelected(results(clean))
         try check(column.selected?.cardIDs == ["ai", "recent", "out", "pkg"], "opening again lists what is selected then")
         try check(column.shown(table: true, phase: .executing, cards: cards()) == nil && column.shown(table: false, phase: clean.phase, cards: cards()) == nil

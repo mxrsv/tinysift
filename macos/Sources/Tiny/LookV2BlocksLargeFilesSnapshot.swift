@@ -15,7 +15,7 @@ struct LookV2LargeFilesSpecimen: View {
         LookSummaryStrip(total: CleanFigure(bytes: worst ? 987_654_321_098_765 : 48_230_000_000, mark: .upTo), files: worst ? 1 : 1_204,
                          picked: worst ? "12,345 picked · 987.65 TB" : nil)
         LookKindChips(chips: worst ? LookV2Kind.worstChips : LookV2Kind.chips, shown: worst ? nil : (shown ?? .video),
-                      size: LookKindSizeFilter(label: worst ? "1,000 GB or larger" : "500 MB or larger", short: worst ? "1,000 GB" : "500 MB", items: [])) { shown = $0 }
+                      size: LookKindSizeFilter(label: worst ? "1,000 GB or larger" : "500 MB or larger", items: [])) { shown = $0 }
             .frame(maxWidth: worst ? 520 : .infinity, alignment: .leading)
         HStack(alignment: .top, spacing: LookFrame.gap) {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
@@ -52,7 +52,9 @@ struct LookV2LargeFilesSpecimen: View {
                 LookRecognitionSlot(icon: row.icon)
                 VStack(alignment: .leading, spacing: LookLargeFilesMetrics.nameGap) {
                     Text(row.name).font(.scaled(.body)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.middle)
-                    Text(row.reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
+                    // A video's length sits after its reason, as on the page's rows: the frame at the row-mark size has no room for it (RM9).
+                    Text([row.reason, row.icon.layout == .timed ? row.icon.caption : nil].compactMap { $0 }.joined(separator: " · "))
+                        .font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
                 }
                 Spacer(minLength: Theme.Space.s2)
                 Text(row.size).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()

@@ -20,7 +20,11 @@ import TinyEngine
         try await aStoppedWalkHoldsTheSlotUntilItUnwinds()
         try await measuringHoldsWritesElsewhere()
         try aResultMeasuredWithAccessAsksNothing()
-        print("PASS: 14 disk breakdown checks (a stopped walk holds the slot until it unwinds, measuring holds writes elsewhere, a result measured with access asks nothing, opening never measures, a result loads, Stop keeps the last result, a failure over a result is a toast, held is ignored, rows add up with the gap last, measuring rows keep WF3's order, containers fold into their app, the gap's causes and action, the bar, the disk's crumb)")
+        try await aSavedResultShowsAfterARelaunch()
+        try await aFailedOrStoppedMeasurementKeepsTheSavedResult()
+        try anUnreadableFileIsNoResult()
+        try await anUnwritableStoreKeepsTheResultForThisRun()
+        print("PASS: 18 disk breakdown checks (a saved result shows after a relaunch, a failed or stopped measurement keeps the saved one, an unreadable file is no result, a stopped walk holds the slot until it unwinds, measuring holds writes elsewhere, a result measured with access asks nothing, opening never measures, a result loads, Stop keeps the last result, a failure over a result is a toast, held is ignored, rows add up with the gap last, measuring rows keep WF3's order, containers fold into their app, the gap's causes and action, the bar, the disk's crumb)")
     }
 
     static let gigabyte: UInt64 = 1_000_000_000
@@ -128,6 +132,103 @@ import TinyEngine
         try check(state.heldReason == "Wait for the folder scan to finish.", "and says what it waits for")
         let calls = await engine.measured
         try check(calls == 0, "nothing reached the engine")
+    }
+
+    // MARK: Saved across launches
+
+    private static func temporaryStore() -> DiskBreakdownStore {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DiskBreakdownStore.\(UUID().uuidString)")
+        return DiskBreakdownStore(file: folder.appendingPathComponent(DiskBreakdownStore.fileName))
+    }
+
+    private static func aSavedResultShowsAfterARelaunch() async throws {
+        let store = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
+        let engine = FakeDiskEngine()
+        let measuredAt = Date(timeIntervalSince1970: 1_000_000)
+        await engine.use(report())
+        let first = DiskBreakdownState(engine: engine, now: { measuredAt })
+        first.keep(in: store)
+        try check(first.result == nil, "with nothing saved there is no result")
+        await first.measure()?.value
+        try check(FileManager.default.fileExists(atPath: store.file.path), "a finished measurement is saved")
+
+        let relaunch = FakeDiskEngine()
+        let second = DiskBreakdownState(engine: relaunch, now: { measuredAt.addingTimeInterval(2 * 86_400) })
+        second.keep(in: store)
+        try check(second.result == first.result, "the next launch shows the same result, with its time and access")
+        try check(second.phase == .idle, "and is not measuring")
+        let sampled = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 800, availableBytes: 300)
+        let capacity = LookDiskBar.capacity(second.result?.report, fallback: .available(sampled))
+        if case .available(let disk) = capacity, let saved = second.result?.report {
+            try check(disk.totalBytes == saved.containerBytes && disk.availableBytes == saved.availableBytes,
+                      "a restored report supplies both capacity figures even when the live sample differs")
+        } else {
+            throw CheckFailure(message: "the restored report has capacity")
+        }
+        let calls = await relaunch.measured
+        try check(calls == 0, "showing the saved result measures nothing (D7)")
+        try check(LookDiskRows.age(of: second.result!.at, at: measuredAt.addingTimeInterval(2 * 86_400 + 60)) == "2 days ago",
+                  "its header reads how old it is")
+    }
+
+    private static func anUnwritableStoreKeepsTheResultForThisRun() async throws {
+        let store = temporaryStore()
+        let path = store.file.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: path) }
+        try Data().write(to: path)
+        let engine = FakeDiskEngine()
+        await engine.use(report())
+        let state = DiskBreakdownState(engine: engine)
+        state.keep(in: store)
+        await state.measure()?.value
+        try check(state.result?.report == report() && state.toast == DiskBreakdownState.saveFailedMessage,
+                  "a completed walk stays visible when the file cannot be saved, with a notice")
+        try check(store.load() == nil, "a failed write does not persist an incomplete result")
+    }
+
+    private static func aFailedOrStoppedMeasurementKeepsTheSavedResult() async throws {
+        let store = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
+        let saved = DiskBreakdownState.Result(report: report(), at: Date(timeIntervalSince1970: 500), measuredWithAccess: true)
+        try check(store.save(saved), "the store writes")
+        let engine = FakeDiskEngine()
+        let state = DiskBreakdownState(engine: engine)
+        state.keep(in: store)
+        await engine.fail(.Io(detail: "Input/output error"))
+        await state.measure()?.value
+        try check(state.result == saved && state.toast != nil, "Measure Again failing keeps the saved result and says why")
+        try check(store.load() == saved, "and leaves the file as it was")
+        await engine.fail(nil)
+        await engine.use(report(notMeasuredGB: 3))
+        await engine.hold()
+        let task = state.measure()
+        try await waitUntil { await engine.holding }
+        state.cancel()
+        await engine.release()
+        await task?.value
+        try check(state.result == saved && store.load() == saved, "Stop keeps the saved result, on screen and on disk")
+    }
+
+    private static func anUnreadableFileIsNoResult() throws {
+        let store = temporaryStore()
+        let folder = store.file.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try check(store.load() == nil, "a missing file is no result")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: store.file)
+        try check(store.load() == nil, "a corrupt file is no result")
+        let now = Date(timeIntervalSince1970: 10_000)
+        store.save(DiskBreakdownState.Result(report: report(), at: now.addingTimeInterval(3_600)))
+        try check(store.load(now: now)?.at == now, "a finish dated after now reads as now")
+        var json = try String(contentsOf: store.file, encoding: .utf8)
+        json = json.replacingOccurrences(of: "\"version\":\(DiskBreakdownStore.version)", with: "\"version\":\(DiskBreakdownStore.version + 1)")
+        try json.write(to: store.file, atomically: true, encoding: .utf8)
+        try check(store.load(now: now) == nil, "a file of another version is not read")
+        store.save(DiskBreakdownState.Result(report: report(), at: now))
+        json = try String(contentsOf: store.file, encoding: .utf8).replacingOccurrences(of: "\"systemData\"", with: "\"someNewGroup\"")
+        try json.write(to: store.file, atomically: true, encoding: .utf8)
+        try check(store.load(now: now) == nil, "a group this build does not know leaves the file unread")
     }
 
     // MARK: Model

@@ -56,7 +56,15 @@ struct LookCleanupCard: View {
 
     private func rowView(_ row: LookCleanup.Row) -> some View {
         HStack(spacing: Theme.Space.s4) {
-            Image(systemName: row.symbol).font(.icon(.medium)).foregroundStyle(Theme.Look.ink2).frame(width: Theme.Space.s5)
+            // A category wears its tile; `+N more` is not one and keeps its symbol.
+            Group {
+                if row.id == LookCleanup.moreID {
+                    Image(systemName: row.symbol).font(.icon(.medium)).foregroundStyle(Theme.Look.ink2)
+                } else {
+                    LookCategoryMark(category: row.id)
+                }
+            }
+            .frame(width: Theme.LookSize.rowMark)
             Text(row.name).font(.scaled(.label, .text)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: Theme.Space.s2)
             MarkedFigureText(row.figure.measure, mark: row.figure.mark, quiet: Theme.Look.ink3).font(.scaled(.base)).numerals().lineLimit(1).fixedSize()

@@ -6,14 +6,14 @@ import Foundation
 // `pageStatus.large`, `.lgtoast`.
 //
 // Public API
-//   LargeFilesPageStatus.of(_:chipNamesFolder:)     the toolbar title's status for the page's state
+//   LargeFilesPageStatus.of(_:chipNamesFolder:)     the toolbar title's status for the page's state; nil over a plain list
 //   LargeFilesPageStatus.folder(_:chipNamesFolder:) the one-folder scan's name before the unread pill
 //   LargeFilesToast.of(_:finder:)  the floating notice while files move, after a move, an Undo or a refusal: its mark, its line and
 //                                  its second line; Finder's refusal and the way to the Automation pane (R4)
 
 @MainActor enum LargeFilesPageStatus {
     /// `chipNamesFolder`: the page's scope chip names the folder (FS7), so the status does not.
-    static func of(_ state: LargeFilesState, chipNamesFolder: Bool = false) -> LookPageStatus {
+    static func of(_ state: LargeFilesState, chipNamesFolder: Bool = false) -> LookPageStatus? {
         let root = chipNamesFolder ? nil : state.root
         switch state.phase {
         case .idle: return LookPageStatus(.none, "Not scanned yet")
@@ -33,7 +33,8 @@ import Foundation
                 return LookPageStatus(.warning, LargeFilesCopy.unreadTitle, help: LookLargeFilesHubModel.unreadable(state.unreadableFolders))
             }
             if let root { return LookPageStatus(.none, "In \(StorageState.displayName(root))") }
-            return LookPageStatus(.none, "Review before moving")
+            // A list to pick from has nothing to say: a click picks, no review step is left.
+            return nil
         }
     }
 
