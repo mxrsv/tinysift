@@ -299,6 +299,17 @@ impl ProcessReader {
         }
     }
 
+    fn new_with_ram() -> Self {
+        Self {
+            system: System::new_with_specifics(
+                sysinfo::RefreshKind::new()
+                    .with_memory(sysinfo::MemoryRefreshKind::new().with_ram()),
+            ),
+            refreshes: 0,
+            seen: HashMap::new(),
+        }
+    }
+
     fn refresh(&mut self, scope: Scope) {
         let kind = ProcessRefreshKind::new()
             .with_cpu()
@@ -404,10 +415,51 @@ impl Default for Sampler {
     }
 }
 
+/// Independent PID-set sampler so callers (like the desktop detail panel) can
+/// read a handful of PIDs without blocking behind a full `Sampler::sample()`.
+pub struct PidSampler {
+    pids: ProcessReader,
+    users: Users,
+    current_uid: u32,
+    roles: RoleCache,
+}
+
+impl Default for PidSampler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PidSampler {
+    pub fn new() -> Self {
+        Self {
+            pids: ProcessReader::new(),
+            users: Users::new_with_refreshed_list(),
+            roles: RoleCache::default(),
+            // SAFETY: getuid has no preconditions and cannot fail.
+            current_uid: unsafe { libc::getuid() },
+        }
+    }
+
+    pub fn sample_pids(&mut self, pids: &[u32]) -> Vec<ProcessInfo> {
+        self.pids.refresh(Scope::Pids(pids));
+        reader_infos(&self.pids, &self.users, self.current_uid)
+    }
+
+    pub fn sample_pids_with_roles(
+        &mut self,
+        pids: &[u32],
+    ) -> Vec<(ProcessInfo, Option<ProcessRole>)> {
+        let processes = self.sample_pids(pids);
+        let roles = self.roles.roles(&processes);
+        processes.into_iter().zip(roles).collect()
+    }
+}
+
 impl Sampler {
     pub fn new() -> Self {
         Self {
-            all: ProcessReader::new(),
+            all: ProcessReader::new_with_ram(),
             pids: ProcessReader::new(),
             users: Users::new_with_refreshed_list(),
             system_cpu_samples: 0,
@@ -459,6 +511,9 @@ impl Sampler {
 
     fn refresh_system_usage(&mut self) {
         let system = &mut self.all.system;
+        #[cfg(target_os = "macos")]
+        system.refresh_memory_specifics(sysinfo::MemoryRefreshKind::new().with_swap());
+        #[cfg(not(target_os = "macos"))]
         system.refresh_memory();
         let now = Instant::now();
         let due = self.last_system_cpu_sample.is_none_or(|previous| {
@@ -492,35 +547,39 @@ impl Sampler {
 
     /// The processes `reader`'s last refresh read, with footprint, CPU time and responsible process.
     fn infos(&self, reader: &ProcessReader) -> Vec<ProcessInfo> {
-        reader
-            .seen
-            .iter()
-            .filter_map(|(pid, seen)| {
-                let process = reader.system.process(sysinfo::Pid::from_u32(*pid))?;
-                let user = process
-                    .user_id()
-                    .and_then(|uid| self.users.get_user_by_id(uid))
-                    .map(|user| user.name().to_string());
-                let mut raw = raw_process(process, user);
-                if let Some(name) = seen.name.clone() {
-                    raw.name = name;
-                }
-                let info = to_info(raw, seen.count >= REFRESHES_FOR_CPU, self.current_uid);
-                // Only a process `to_info` could read gets a footprint and CPU time, so a
-                // missing memory reading keeps meaning "unreadable" across the boundary.
-                let usage = info
-                    .memory_bytes
-                    .map(|_| super::footprint::read(info.pid))
-                    .unwrap_or_default();
-                Some(ProcessInfo {
-                    footprint_bytes: usage.footprint_bytes,
-                    cpu_time_ns: usage.cpu_time_ns,
-                    responsible: reader.responsible_of(info.pid),
-                    ..info
-                })
-            })
-            .collect()
+        reader_infos(reader, &self.users, self.current_uid)
     }
+}
+
+fn reader_infos(reader: &ProcessReader, users: &Users, current_uid: u32) -> Vec<ProcessInfo> {
+    reader
+        .seen
+        .iter()
+        .filter_map(|(pid, seen)| {
+            let process = reader.system.process(sysinfo::Pid::from_u32(*pid))?;
+            let user = process
+                .user_id()
+                .and_then(|uid| users.get_user_by_id(uid))
+                .map(|user| user.name().to_string());
+            let mut raw = raw_process(process, user);
+            if let Some(name) = seen.name.clone() {
+                raw.name = name;
+            }
+            let info = to_info(raw, seen.count >= REFRESHES_FOR_CPU, current_uid);
+            // Only a process `to_info` could read gets a footprint and CPU time, so a
+            // missing memory reading keeps meaning "unreadable" across the boundary.
+            let usage = info
+                .memory_bytes
+                .map(|_| super::footprint::read(info.pid))
+                .unwrap_or_default();
+            Some(ProcessInfo {
+                footprint_bytes: usage.footprint_bytes,
+                cpu_time_ns: usage.cpu_time_ns,
+                responsible: reader.responsible_of(info.pid),
+                ..info
+            })
+        })
+        .collect()
 }
 
 /// Whole-machine readings from a `System` whose CPU and memory were just refreshed.

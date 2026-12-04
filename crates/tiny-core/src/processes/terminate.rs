@@ -115,7 +115,17 @@ pub enum TerminateOutcome {
 /// Why the current user may not act on this process, if anything. Shared by
 /// `terminate` and port owner lookups.
 pub fn refusal(info: &ProcessInfo) -> Option<Refusal> {
-    pid_refusal(info.pid).or_else(|| {
+    refusal_with_context(
+        info,
+        std::process::id(),
+        std::os::unix::process::parent_id(),
+    )
+}
+
+/// Same as [`refusal`], taking pre-fetched `own_pid` and `parent_pid` so mapping
+/// a whole snapshot does not issue `getppid()` per process.
+pub fn refusal_with_context(info: &ProcessInfo, own_pid: u32, parent_pid: u32) -> Option<Refusal> {
+    pid_refusal_with_context(info.pid, own_pid, parent_pid).or_else(|| {
         if !info.is_current_user {
             Some(Refusal::OtherUser)
         } else {
@@ -125,15 +135,52 @@ pub fn refusal(info: &ProcessInfo) -> Option<Refusal> {
 }
 
 fn pid_refusal(pid: u32) -> Option<Refusal> {
+    pid_refusal_with_context(pid, std::process::id(), std::os::unix::process::parent_id())
+}
+
+fn pid_refusal_with_context(pid: u32, own_pid: u32, parent_pid: u32) -> Option<Refusal> {
     if signalable_pid(pid).is_none() {
         Some(Refusal::SystemProcess)
-    } else if pid == std::process::id() {
+    } else if pid == own_pid {
         Some(Refusal::OwnProcess)
-    } else if pid == std::os::unix::process::parent_id() {
+    } else if pid == parent_pid {
         Some(Refusal::OwnParent)
     } else {
         None
     }
+}
+
+/// O(1) liveness + identity check for `(pid, start_time)`. Returns true only
+/// when a non-zombie process with `pid` is live and has the exact `start_time`.
+#[cfg(target_os = "macos")]
+pub fn identity_alive(pid: u32, start_time: u64) -> bool {
+    let Ok(pid_i32) = libc::c_int::try_from(pid) else {
+        return false;
+    };
+    if pid_i32 <= 0 {
+        return false;
+    }
+    // SAFETY: zeroed `proc_bsdinfo` is valid POD.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let expected = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    let rc = unsafe {
+        libc::proc_pidinfo(
+            pid_i32,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            (&mut info as *mut libc::proc_bsdinfo).cast(),
+            expected,
+        )
+    };
+    if rc != expected {
+        return false;
+    }
+    info.pbi_status != libc::SZOMB && info.pbi_start_tvsec == start_time
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn identity_alive(pid: u32, start_time: u64) -> bool {
+    probe(pid).is_some_and(|live| !live.zombie && live.start_time == start_time)
 }
 
 /// Only PIDs above 1 address exactly one process: 0, -1 and negative values

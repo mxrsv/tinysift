@@ -532,6 +532,20 @@ impl TinySession {
             .scan
             .as_ref()
             .ok_or_else(|| invalid("no current scan; scan again"))?;
+        // Pre-index keepers and unpacked archive roots across selected files so
+        // the conflict check stays O(K) instead of O(K^2).
+        let mut keepers = std::collections::HashSet::new();
+        let mut unpacked_roots: Vec<&Path> = Vec::new();
+        for id in file_ids {
+            if let Some(f) = scan.files.get(id) {
+                if let Some(copy) = f.copy.as_ref() {
+                    keepers.insert(copy.keeper.as_path());
+                }
+                if let Some(extracted) = f.extracted.as_ref() {
+                    unpacked_roots.push(extracted.beside.as_path());
+                }
+            }
+        }
         let mut seen = std::collections::HashSet::new();
         let (mut items, mut held, mut plan) = (Vec::new(), Vec::new(), Vec::new());
         for id in file_ids.iter().filter(|id| seen.insert(id.as_str())) {
@@ -547,14 +561,9 @@ impl TinySession {
             }
             // The file that stays must not go in the same move (CP1), nor
             // anything of an archive's unpacked copy picked with it (LV-L6).
-            if file_ids.iter().any(|other| {
-                scan.files.get(other).is_some_and(|f| {
-                    f.copy.as_ref().is_some_and(|c| c.keeper == file.path)
-                        || f.extracted
-                            .as_ref()
-                            .is_some_and(|e| file.path.starts_with(&e.beside))
-                })
-            }) {
+            if keepers.contains(file.path.as_path())
+                || unpacked_roots.iter().any(|dir| file.path.starts_with(dir))
+            {
                 return Err(FfiError::InvalidInput {
                     detail: "that file is the one that stays for a copy picked with it".into(),
                 });
@@ -703,17 +712,12 @@ impl TinySession {
             return Err(FfiError::ProtectionChanged);
         }
         preview.consumed = true;
-        let files = preview
-            .items
+        let items = std::mem::take(&mut preview.items);
+        let files = items
             .iter()
             .filter_map(|(id, _)| scan.files.get(id).map(|f| (id.clone(), f.clone())))
             .collect();
-        Ok((
-            preview.items.clone(),
-            preview.scan_id,
-            scan.roots.clone(),
-            files,
-        ))
+        Ok((items, preview.scan_id, scan.roots.clone(), files))
     }
 
     /// The report, with what moved dropped from the scan's list and kept for

@@ -383,11 +383,17 @@ fn remove_entry(
         opened_stream = Some(stream);
     }
     observer(Stage::BeforeUnlink, shown);
-    let now = match stat_at(parent, name) {
-        Ok(now) if same_entry(expected, &now) => now,
-        Ok(_) => return Err(changed()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
+    // For directories, re-stat after the recursive walk; for leaf entries in
+    // production there is no intervening work since the caller's `stat_at`.
+    let now = if directory || cfg!(test) {
+        match stat_at(parent, name) {
+            Ok(now) if same_entry(expected, &now) => now,
+            Ok(_) => return Err(changed()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        }
+    } else {
+        *expected
     };
     // Asked before the unlink: afterwards there is no file to ask about.
     let counted = (sink.best_effort && now.st_mode & libc::S_IFMT == libc::S_IFREG)

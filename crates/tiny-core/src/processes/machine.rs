@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use sysinfo::{MemoryRefreshKind, System};
+use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
 use super::network::NetworkCounters;
 use super::snapshot::{usage_of, SystemUsage};
@@ -26,8 +26,13 @@ impl Default for MachineSampler {
 
 impl MachineSampler {
     pub fn new() -> Self {
+        // Populate immutable total physical RAM once at startup so macOS ticks
+        // only need swap (used RAM comes from `crate::sys::memory_parts`).
+        let system = System::new_with_specifics(
+            RefreshKind::new().with_memory(MemoryRefreshKind::new().with_ram()),
+        );
         Self {
-            system: System::new(),
+            system,
             cpu_samples: 0,
             last_cpu_sample: None,
             network: NetworkCounters::new(),
@@ -37,8 +42,11 @@ impl MachineSampler {
     /// Refreshes once. CPU and network are rates between two refreshes at least
     /// `MINIMUM_CPU_UPDATE_INTERVAL` apart, so the first reading reports them warming up.
     pub fn sample(&mut self) -> SystemUsage {
-        self.system
-            .refresh_memory_specifics(MemoryRefreshKind::new().with_ram().with_swap());
+        #[cfg(target_os = "macos")]
+        let mem_kind = MemoryRefreshKind::new().with_swap();
+        #[cfg(not(target_os = "macos"))]
+        let mem_kind = MemoryRefreshKind::new().with_ram().with_swap();
+        self.system.refresh_memory_specifics(mem_kind);
         let now = Instant::now();
         let due = self.last_cpu_sample.is_none_or(|previous| {
             now.duration_since(previous) >= sysinfo::MINIMUM_CPU_UPDATE_INTERVAL

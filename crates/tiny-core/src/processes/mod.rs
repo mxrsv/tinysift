@@ -25,10 +25,12 @@ pub use ports::{
 pub use pressure::MemoryPressure;
 pub use role::{ProcessRole, RoleCache};
 pub use snapshot::{
-    runs_from, LoadAverage, ProcessInfo, ProcessKey, ProcessSnapshot, Sampler, SystemUsage,
+    runs_from, LoadAverage, PidSampler, ProcessInfo, ProcessKey, ProcessSnapshot, Sampler,
+    SystemUsage,
 };
 pub use terminate::{
-    refusal, terminate, Refusal, TerminateKind, TerminateOutcome, TerminateTarget,
+    identity_alive, refusal, refusal_with_context, terminate, Refusal, TerminateKind,
+    TerminateOutcome, TerminateTarget,
 };
 pub use working_dir::working_directory;
 

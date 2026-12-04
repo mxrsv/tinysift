@@ -26,7 +26,8 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
-use super::{run_tool, top_level_entries, CleanProvider, ReportOnly};
+use super::{run_tool, CleanProvider, ReportOnly};
+use crate::clean::fs_safe::{dir_size_checked, list_children};
 use crate::clean::runner::{CommandRunner, RealRunner};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
@@ -154,7 +155,17 @@ fn app_names(app: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
+/// True when a folder name matches neither an installed bundle id nor any
+/// installed app's normalised name.
+fn is_unclaimed_name(path: &std::path::Path, installed: &Installed) -> bool {
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    !installed.ids.contains(name) && !installed.names.contains(&normalise(name))
+}
+
 /// Keeps only entries whose name, normalised, is no installed app's name.
+#[cfg(test)]
 fn without_named(candidates: Vec<CleanItem>, names: &HashSet<String>) -> Vec<CleanItem> {
     candidates
         .into_iter()
@@ -168,6 +179,7 @@ fn without_named(candidates: Vec<CleanItem>, names: &HashSet<String>) -> Vec<Cle
 }
 
 /// Keeps only entries whose dir name doesn't match any installed bundle id.
+#[cfg(test)]
 fn without_installed(candidates: Vec<CleanItem>, installed: &HashSet<String>) -> Vec<CleanItem> {
     candidates
         .into_iter()
@@ -209,9 +221,27 @@ impl CleanProvider for AppOrphans {
             return Ok(Vec::new());
         }
         let support_dir = h.join(APP_SUPPORT);
-        let candidates = top_level_entries(ctx, &support_dir, ID, LABEL, RiskLevel::Review);
-        let unclaimed = without_installed(candidates, &installed.ids);
-        Ok(without_named(unclaimed, &installed.names))
+        // Filter against installed apps before measuring directory trees so we
+        // never walk gigabytes of active app data only to discard it.
+        let unclaimed: Vec<_> = list_children(&support_dir, ctx)
+            .into_iter()
+            .filter(|path| is_unclaimed_name(path, &installed))
+            .collect();
+        let items = unclaimed
+            .into_iter()
+            .map(|path| {
+                let size = dir_size_checked(&path, ctx);
+                CleanItem {
+                    category_id: ID.to_string(),
+                    category_label: LABEL.to_string(),
+                    path,
+                    size,
+                    risk: RiskLevel::Review,
+                    evidence: Vec::new(),
+                }
+            })
+            .collect();
+        Ok(items)
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         refuse_every_item(items, action, ID, REPORT_ONLY)
