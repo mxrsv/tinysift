@@ -84,18 +84,10 @@ struct HeadroomReading: Equatable, Sendable {
 /// section, so `python-caches` (idle virtualenvs, section Rebuilt) stays in Project Output.
 enum CleanBuildOutputPart: Hashable, Sendable {
     case idle, recent
-    /// A category split by risk rather than by project activity (`CleanCatalog.ticksSafeItemsOnly`, agent-releases): its safe items and
-    /// the rest. Only the Smart Clean board slices by these (R1), so its Caches card can start
-    /// fully ticked while the rest sits on Developer data.
-    case safe, review
 
     func holds(_ candidate: FfiCleanCandidate, inBuildOutput: Bool) -> Bool {
-        switch self {
-        case .idle: !(inBuildOutput && candidate.risk != .safe)
-        case .recent: inBuildOutput && candidate.risk != .safe
-        case .safe: candidate.risk == .safe
-        case .review: candidate.risk != .safe
-        }
+        let inUse = inBuildOutput && candidate.risk != .safe
+        return self == .recent ? inUse : !inUse
     }
 }
 
@@ -244,19 +236,10 @@ struct CleanRemoval: Equatable {
     func selection(_ ticked: Set<String>, in scope: Set<String>, groups: [String: Set<String>] = [:])
         -> (whole: CleanRemoval, byGroup: [String: CleanScopeTotals])
     {
-        let (whole, parts) = selectionParts(ticked, in: scope, groups: groups)
-        return (whole, parts.mapValues(\.totals))
-    }
-
-    /// `selection(_:in:groups:)` with each group's whole removal (its split by where it goes), from the same one pass, so the parts of
-    /// groups that share no item add up to the whole even where two of them hold the same path (the Smart Clean board's confirmation).
-    func selectionParts(_ ticked: Set<String>, in scope: Set<String>, groups: [String: Set<String>])
-        -> (whole: CleanRemoval, byGroup: [String: CleanRemoval])
-    {
         let items = live.filter { scope.contains($0.id) && isCleanable($0) }
             .flatMap { $0.candidates.filter { ticked.contains($0.id) && !held.contains($0.id) } }
         let all = resolved(items)
-        return (removal(of: all, scope: scope), groups.mapValues { removal(of: all, items: $0) })
+        return (removal(of: all, scope: scope), groups.mapValues { removal(of: all, items: $0).totals })
     }
 
     // MARK: Item sets

@@ -85,9 +85,9 @@ struct LookProfileAvatar: View {
     /// The letter's design size as a share of the side, drawn at the type scale's 90%: between the mock's 10 on 20 and 14 on 32.
     static let letterShare: CGFloat = 0.5
     static let noNameSymbol = "person.fill"
-    /// The badge is Large Files' owner mark, the same small app icon at a picture's lower right, with its ring.
-    static let badge = LookLargeFilesMetrics.mark
-    static let badgeRing = LookLargeFilesMetrics.markRing
+    /// The badge: a small app icon at the avatar's lower right, with its ring (once Large Files' owner mark, whose 15 and 1.5 it keeps).
+    static let badge: CGFloat = 15
+    static let badgeRing: CGFloat = 1.5
     /// How far the ringed badge hangs past the avatar's edge (mock `.avb`: `right:-3px; bottom:-3px`).
     static let badgeHang: CGFloat = 3
 }

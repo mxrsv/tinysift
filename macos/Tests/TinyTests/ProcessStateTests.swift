@@ -62,8 +62,6 @@ import TinyEngine
             try await SmartCleanRefreshTests.run()
             try await SmartCleanCardsTests.run()
             try await SmartCleanFigureRuleTests.run()
-            try await SmartCleanBoardTests.run()
-            try await SmartCleanBoardReviewTests.run()
             try await SmartCleanManualTests.run()
             try await SmartCleanPerfTests.run()
             try await SmartCleanPhase2Tests.run()

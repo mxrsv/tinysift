@@ -28,16 +28,8 @@ struct ConfirmDialogCard: View {
     let respond: @MainActor (ConfirmResponse) -> Void
 
     var body: some View {
-        if let list = copy.list {
-            ConfirmDialogListCard(copy: copy, list: list, respond: respond)
-        } else {
-            standard
-        }
-    }
-
-    private var standard: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.dialog)
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).accessibilityHidden(true)
             Text(copy.title).font(.scaled(.lead, .title, today: .bold, lookV2: false)).padding(.top, Theme.Space.s3)
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
@@ -66,69 +58,6 @@ struct ConfirmDialogCard: View {
         .lookCastShadow(radius: 24, y: 12)
         .accessibilityElement(children: .contain).accessibilityLabel(copy.title).accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { respond(.cancel) }
-    }
-}
-
-/// The list form, Smart Clean's board's only (R9, D14; mock `confirmDialog`): Clean's own
-/// figure as the title, one row per ticked card (its symbol in its tone, name, consequence, figure), the row that cannot be undone first
-/// and bold with the orange triangle, one quiet line when the Trash is emptied, then Cancel and Clean at their own width on the right.
-/// Cancel takes Return and Escape (`ConfirmDialogPanel`).
-struct ConfirmDialogListCard: View {
-    let copy: ConfirmationCopy
-    let list: SmartCleanBoardConfirmation.List
-    let respond: @MainActor (ConfirmResponse) -> Void
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.group)
-        VStack(alignment: .leading, spacing: Theme.Space.s3) {
-            Text(copy.title).font(.scaled(.subfigure, .title)).foregroundStyle(Theme.Look.ink).lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(list.rows.enumerated()), id: \.offset) { _, row in rowView(row) }
-            }
-            if let note = list.note {
-                Text(note).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.ink3).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: Theme.Space.s2) {
-                Spacer(minLength: 0)
-                Button(copy.cancelLabel) { respond(.cancel) }.buttonStyle(DialogButtonStyle(tone: .quiet, fills: false))
-                Button(copy.confirmLabel) { respond(.confirm) }
-                    .buttonStyle(DialogButtonStyle(tone: copy.isDestructive ? .destructive : .primary, fills: false))
-            }
-            .padding(.top, Theme.Space.s1)
-        }
-        .padding(Theme.Space.s5).frame(width: Theme.LookSize.confirmList)
-        .environment(\.lookGlassControls, true)
-        .lookSurface(.floating(.deep), in: shape)
-        .lookCastShadow(radius: 24, y: 12)
-        .accessibilityElement(children: .contain).accessibilityLabel(copy.title).accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape) { respond(.cancel) }
-    }
-
-    private func rowView(_ row: SmartCleanBoardConfirmation.Row) -> some View {
-        let weight: TypeScale.Weight = row.cannotBeUndone ? .title : .value
-        return HStack(spacing: Theme.Space.s2) {
-            mark(row).frame(width: Theme.LookSize.logo)
-            Text(row.name).font(.scaled(.label, weight)).foregroundStyle(Theme.Look.ink).lineLimit(1).fixedSize()
-            Text(row.consequence).font(.scaled(.label, row.cannotBeUndone ? .title : .value))
-                .foregroundStyle(row.cannotBeUndone ? Theme.Look.ink : Theme.Look.ink3).lineLimit(1).truncationMode(.tail)
-            Spacer(minLength: Theme.Space.s2)
-            Text(row.figure).font(.scaled(.label, weight)).numerals()
-                .foregroundStyle(row.cannotBeUndone ? Theme.Look.ink : Theme.Look.ink2).lineLimit(1).fixedSize()
-        }
-        .frame(height: Theme.LookSize.confirmRow)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// The card's symbol in its tone, as on the board; the row that cannot be undone draws the orange triangle in its place.
-    @ViewBuilder private func mark(_ row: SmartCleanBoardConfirmation.Row) -> some View {
-        if row.cannotBeUndone {
-            Image(systemName: "exclamationmark.triangle.fill").font(.icon(.medium)).foregroundStyle(Theme.Look.warning)
-        } else if row.card == .caches {
-            BroomGlyph(icon: .medium).foregroundStyle(Theme.Look.BoardTone.card(row.card).mark)
-        } else {
-            Image(systemName: SmartCleanBoard.symbol(row.card)).font(.icon(.medium)).foregroundStyle(Theme.Look.BoardTone.card(row.card).mark)
-        }
     }
 }
 
@@ -175,15 +104,12 @@ struct DialogButtonRow: Layout {
 struct DialogButtonStyle: ButtonStyle {
     enum Tone { case quiet, primary, destructive, plain }
     let tone: Tone
-    /// Fills its half of the row; false: its own width (the board's list form, R9).
-    var fills = true
 
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, tone: tone, fills: fills) }
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, tone: tone) }
 
     private struct Face: View {
         let configuration: ButtonStyleConfiguration
         let tone: Tone
-        let fills: Bool
 
         var body: some View {
             // The native checks compile this file without the screens' blocks.
@@ -192,7 +118,7 @@ struct DialogButtonStyle: ButtonStyle {
             #else
             LookButtonFace(filled: tone == .primary, fill: tone == .destructive ? Theme.destructiveFill : nil,
                            pressedFill: Theme.destructivePressed, bare: tone == .plain, lively: true, pressed: configuration.isPressed,
-                           height: Theme.LookSize.cardFilledButton, fills: fills) { configuration.label.lineLimit(1) }
+                           height: Theme.LookSize.cardFilledButton, fills: true) { configuration.label.lineLimit(1) }
                 .handCursor()
             #endif
         }
@@ -212,7 +138,7 @@ struct DialogButtonStyle: ButtonStyle {
             case .plain: Theme.textSecondary
             }
             return configuration.label.font(.scaled(.body, weight: .semibold)).lineLimit(1)
-                .padding(.horizontal, fills ? 0 : Theme.Space.s3).frame(maxWidth: fills ? .infinity : nil).frame(height: 32)
+                .frame(maxWidth: .infinity).frame(height: 32)
                 .foregroundStyle(ink).background(fill, in: Capsule()).contentShape(Capsule()).handCursor()
         }
     }

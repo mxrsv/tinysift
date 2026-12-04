@@ -1,11 +1,12 @@
 import SwiftUI
 
 /// `Selected to clean` (SC-F40, SC-F41; the mock's `allPanel`): `Review Selected…` opens the
-/// Review panel in the new look on every group selected when it opened (`SmartCleanSelectedToClean`, frozen). The header reads the band's
-/// figure; the box says what the band's Clean would confirm for the whole selection; each group is a section with its three-state tick
-/// and amount and its items under it as the built panel's rows (RP6–RP8, RP10); the footer reads `N of M folders · <figure>`. It only
-/// ticks (RP2): a tick here is the table's, so the band and its Clean follow at once. Ticks lock while a scan or a clean runs (RP12).
-/// Keys as the built panel (RP14): ↑↓ move between rows, Space opens Quick Look, Return ticks, Escape closes.
+/// Review modal (RM5, RM7) on every group selected when it opened (`SmartCleanSelectedToClean`,
+/// frozen). The header reads the band's figure; the box says what the band's Clean would confirm for the whole selection; each group has
+/// one head with its three-state tick and amount and its items under it, flat (no tool sub-group rows; a row names its tool first); the foot
+/// reads `N of M folders · <figure>` and `Done`. It only ticks (RP2): a tick here is the table's, so the band and its Clean follow at once.
+/// Ticks lock while a scan or a clean runs (RP12). Keys as the built panel (RP14): ↑↓ move between rows, Space opens Quick Look, Return
+/// ticks, Escape closes.
 struct SmartCleanRefreshSelectedPanel: View {
     let list: SmartCleanSelectedToClean
     /// The table as it stands now: the band's figure and selection, and each listed group's row.
@@ -26,21 +27,27 @@ struct SmartCleanRefreshSelectedPanel: View {
         let ticked = clean.selection
         let sections = list.sections(in: results, clean: clean) { models.model(for: clean, cardID: $0, home: home) }
         let facts = SmartCleanSelectedToClean.facts(removal: results.layout.selection, clean: clean)
-        CleanReviewLookFrame(title: SmartCleanSelectedToClean.title, refocusKey: AnyHashable("\(clicks)/\(keepDialogClosures)"), onClose: close) {
+        LookReviewModalCard(title: SmartCleanSelectedToClean.title,
+                            refocusKey: AnyHashable("\(clicks)/\(keepDialogClosures)"), scrollTarget: focusedID, onClose: close) {
             EmptyView()
         } trailing: {
-            Text(verbatim: results.band.figureText).font(.scaled(.body)).foregroundStyle(Theme.Look.ink2).numerals().lineLimit(1).fixedSize()
+            Text(verbatim: results.band.figureText).font(.scaled(.body)).foregroundStyle(Theme.Look.ink3).numerals().lineLimit(1).fixedSize()
         } content: {
             VStack(alignment: .leading, spacing: Theme.Space.s2) {
                 if !facts.isEmpty { CleanReviewLookFacts(facts: facts) }
                 groups(sections, ticked: ticked, lock: lock)
             }
-            .padding(.horizontal, Theme.Space.s2).padding(.top, Theme.Space.s2)
+            .padding(.top, Theme.Space.s1)
         } footer: {
-            Text(verbatim: list.footer(in: results, clean: clean)).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).monospacedDigit()
-                .lineLimit(1)
+            HStack(spacing: Theme.Space.s2) {
+                Text(verbatim: list.footer(in: results, clean: clean)).font(.scaled(.body)).foregroundStyle(Theme.Look.ink2).monospacedDigit()
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                LookButton(title: "Done", height: Theme.LookSize.modalControl, font: .body, action: close)
+            }
+            .padding(.vertical, Theme.Space.s2)
         }
-        .environment(\.cleanReviewStyle, .look)
+        .environment(\.cleanReviewStyle, .modal)
         .onKeyPress(.downArrow) { move(1, in: sections) }
         .onKeyPress(.upArrow) { move(-1, in: sections) }
         .onKeyPress(.space) { quickLook(sections) }
@@ -49,20 +56,13 @@ struct SmartCleanRefreshSelectedPanel: View {
     }
 
     private func groups(_ sections: [SmartCleanSelectedToClean.Section], ticked: Set<String>, lock: String?) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(sections.enumerated()), id: \.element.row.id) { index, section in
-                        SmartCleanSelectedGroupHead(row: section.row, first: index == 0, lock: lock) {
-                            SmartCleanRefreshResults.perform(section.row.tickBox, in: clean) { _ in }
-                        }
-                        items(of: section.review, ticked: ticked, lock: lock)
-                    }
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(sections.enumerated()), id: \.element.row.id) { index, section in
+                SmartCleanSelectedGroupHead(row: section.row, first: index == 0, lock: lock) {
+                    SmartCleanRefreshResults.perform(section.row.tickBox, in: clean) { _ in }
                 }
-                .padding(.bottom, Theme.Space.s2)
+                items(of: section.review, ticked: ticked, lock: lock)
             }
-            .scrollIndicators(.never)
-            .onChange(of: focusedID) { _, id in if let id { proxy.scrollTo(id) } }
         }
     }
 
@@ -85,7 +85,7 @@ struct SmartCleanRefreshSelectedPanel: View {
                     if let size = trash.restSize { Text(verbatim: size).numerals() }
                 }
                 .font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
-                .padding(.leading, Theme.Space.s2 + CleanReviewPanelStyle.look.iconSide + CleanReviewRowView.gap)
+                .padding(.leading, Theme.Space.s2)
                 .padding(.trailing, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
                 .accessibilityElement(children: .combine)
             }
@@ -93,11 +93,12 @@ struct SmartCleanRefreshSelectedPanel: View {
             ForEach(review.sections) { part in
                 if let note = part.note {
                     Text(verbatim: note).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2).fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, CleanReviewPanelStyle.look.nameInset).padding(.trailing, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
+                        .padding(.leading, CleanReviewPanelStyle.modal.nameInset).padding(.trailing, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
                 }
                 ForEach(part.rows) { row in
                     CleanReviewRowView(row: row, ticked: ticked.contains(row.id), lock: lock, focused: focusedID == row.id,
-                                       keep: CleanReviewKeep.make(candidate: row.id, in: clean, open: openKeep)) {
+                                       keep: CleanReviewKeep.make(candidate: row.id, in: clean, open: openKeep),
+                                       showsTool: review.showsSectionHeaders) {
                         focusedID = row.id
                         clicks += 1
                         if lock == nil { review.toggle(row, in: clean) }
@@ -162,14 +163,15 @@ private struct SmartCleanSelectedGroupHead: View {
     private var amountSpoken: String { row.of.map { "\(row.figureSpoken) \($0)" } ?? row.figureSpoken }
 
     var body: some View {
-        HStack(spacing: CleanReviewRowView.gap) {
-            LookTickBox(mark: row.check.lookMark).opacity(lock == nil ? 1 : CleanReviewLookLayout.lockedOpacity)
-            Text(verbatim: row.name).font(.scaled(.body, .title)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.tail)
+        HStack(spacing: Theme.Space.s2) {
+            LookTickBox(mark: row.check.lookMark, compact: true).opacity(lock == nil ? 1 : CleanReviewLookLayout.lockedOpacity)
+            // The modal draws every text regular except its title (RM7).
+            Text(verbatim: row.name).font(.scaled(.body)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: Theme.Space.s2)
             Text(verbatim: amount).font(.scaled(.body)).foregroundStyle(Theme.Look.ink2).numerals().lineLimit(1).fixedSize()
         }
         .padding(.horizontal, Theme.Space.s2)
-        .frame(height: CleanReviewLookLayout.groupHeight)
+        .frame(height: Theme.LookSize.modalSection)
         .background(hovering && lock == nil ? Theme.Look.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
         .padding(.top, first ? 0 : Theme.Space.s2)
         .overlay(alignment: .top) { if !first { Rectangle().fill(Theme.Look.hairline).frame(height: 1) } }

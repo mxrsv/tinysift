@@ -637,40 +637,6 @@ extension Theme.Look {
         static let browsers = HubTone(mark: navBrowsers, track: Color(hex: 0x526C88), tick: Color(hex: 0x43688A))
     }
 
-    /// Smart Clean board's card tones (R4, D10): Developer data's new tone and Your files'
-    /// Files pink (HC19), in the CLEAN sidebar's band. Caches takes `navSmartClean`; the Trash is neutral, its warning line carries the risk.
-    static let boardDeveloper = Color(hex: 0x8FA3FF)
-    static let boardYourFiles = Color(hex: 0xE58FB5)
-    /// A board card's `Select` while not picked (D17): a raised neutral face, one step above a quiet button's, so it reads as the card's
-    /// first action beside the quiet Review (mock `.sel`).
-    static let boardSelectFace = Color.white.opacity(0.16)
-
-    /// One board card's tone and its strengths: the large symbol, the soft light behind it (the tone at 26% to
-    /// nothing), a brighter rank bar at 85% of the tone, and a ticked card's outline at 60%.
-    struct BoardTone {
-        let mark: Color
-
-        var light: [Color] { [mark.opacity(0.26), mark.opacity(0)] }
-        var bar: Color { mark.opacity(0.85) }
-        var line: Color { mark.opacity(0.6) }
-
-        static let caches = BoardTone(mark: navSmartClean)
-        static let developer = BoardTone(mark: boardDeveloper)
-        static let yourFiles = BoardTone(mark: boardYourFiles)
-        static let trash = BoardTone(mark: Color(hex: 0xA9AEB8))
-        /// A board card's tone, on the card and on its row in Clean's confirmation.
-        static func card(_ id: SmartCleanBoard.CardID) -> BoardTone {
-            switch id {
-            case .caches: .caches
-            case .developer: .developer
-            case .yourFiles: .yourFiles
-            case .trash: .trash
-            }
-        }
-        /// The run's progress over the quiet face (mock `.runbar`): the action blue at 70%.
-        static let runFill = action.opacity(0.7)
-    }
-
     /// A remainder of a whole (Free, Idle, Other) and an idle session: neutral (mock `--idle`).
     static let idle = Color(hex: 0x666D7C)
     /// A working agent session's dot and part (mock `--work`): pale indigo, the Agents page's one data tone.

@@ -318,8 +318,7 @@ struct LookButton: View {
         LookButtonFace(filled: kind == .filled, bare: bare, ink: ink, lively: true, lit: focusLit, height: height, width: width, fills: fills, font: font) {
             HStack(spacing: Theme.Space.s2) {
                 if let leading { Image(systemName: leading).font(.icon(.small)).foregroundStyle(leadingTint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.foreground)) }
-                // An empty title leaves the symbols alone, centred (Smart Clean's narrow `Not cleaned`).
-                if !title.isEmpty { Text(title).lineLimit(1) }
+                Text(title).lineLimit(1)
                 if let symbol { Image(systemName: symbol).font(.icon(.small)) }
             }
         }
@@ -456,6 +455,8 @@ struct LookTickBox: View {
     /// Look v2 controls (mock match, 2026-11-22; mock diff S11): the mock's pick circle, 16 pt with a white 35% edge while off (mock
     /// `.pk`, index.html:382-383).
     var pickCircle = false
+    /// The Review modal's smaller box (RM7).
+    var compact = false
 
     var body: some View {
         if circle { face(Circle()) } else { face(RoundedRectangle(cornerRadius: Theme.Radius.small)) }
@@ -463,6 +464,7 @@ struct LookTickBox: View {
 
     private var circle: Bool { round || picks }
     private var picks: Bool { pickCircle }
+    private var side: CGFloat { compact ? Theme.LookSize.modalTick : Self.side }
 
     private func face(_ shape: some InsettableShape) -> some View {
         ZStack {
@@ -473,7 +475,7 @@ struct LookTickBox: View {
                 Image(systemName: mark == .on ? "checkmark" : "minus").font(.icon(.micro, .title)).foregroundStyle(Theme.Look.onFill)
             }
         }
-        .frame(width: picks ? Theme.LookSize.pickCircle : Self.side, height: picks ? Theme.LookSize.pickCircle : Self.side)
+        .frame(width: picks ? Theme.LookSize.pickCircle : side, height: picks ? Theme.LookSize.pickCircle : side)
         .accessibilityHidden(true)
     }
 

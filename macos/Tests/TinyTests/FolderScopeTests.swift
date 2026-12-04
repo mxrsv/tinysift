@@ -178,8 +178,8 @@ import TinyEngine
         try check(scanRoots == [nil, folderPath], "core is asked for the folder: \(scanRoots)")
         try check(state.largeFiles.found.map(\.id) == homeFound && state.largeFiles.picked == homePicked && state.largeFiles.root == nil,
                   "the whole home's list and picks are as they were (FS10)")
-        try check(LargeFilesPageStatus.of(folder.files, chipNamesFolder: true).text == "Review before moving",
-                  "the chip names the folder, so the status does not: \(LargeFilesPageStatus.of(folder.files, chipNamesFolder: true).text)")
+        try check(LargeFilesPageStatus.of(folder.files, chipNamesFolder: true) == nil,
+                  "the chip names the folder, so the status does not: \(String(describing: LargeFilesPageStatus.of(folder.files, chipNamesFolder: true)))")
 
         let scans = await rig.files.calls.filter { $0 == "scan" }.count
         state.leaveLargeFilesFolder()

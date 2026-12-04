@@ -218,21 +218,11 @@ extension Main {
              lookSmartCleanResultsHeldTool = "look-smart-clean-results-held-tool", lookSmartCleanResultsRefused = "look-smart-clean-results-refused",
              lookSmartCleanResultsHuge = "look-smart-clean-results-huge", lookSmartCleanSidebar = "look-smart-clean-sidebar",
              lookSmartCleanReviewTranscripts = "look-smart-clean-review-transcripts", lookSmartCleanReviewToolchains = "look-smart-clean-review-toolchains",
-             lookSmartCleanReviewOutput = "look-smart-clean-review-output", lookSmartCleanReviewAI = "look-smart-clean-review-ai"
+             lookSmartCleanReviewOutput = "look-smart-clean-review-output", lookSmartCleanReviewAI = "look-smart-clean-review-ai",
+             lookSmartCleanReviewPackages = "look-smart-clean-review-packages", lookSmartCleanReviewSelected = "look-smart-clean-review-selected",
+             lookSmartCleanReviewPackagesSmall = "look-smart-clean-review-packages-small",
+             lookSmartCleanReviewTrashList = "look-smart-clean-review-trash-list"
         // End of look v2 region smartClean
-        // Smart Clean's board (AC3, `LookSmartCleanBoardSnapshot.swift`)
-        case smartCleanBoardResults = "smart-clean-board-results", smartCleanBoardReview = "smart-clean-board-review",
-             smartCleanBoardRunning = "smart-clean-board-running", smartCleanBoardDone = "smart-clean-board-done",
-             smartCleanBoardWorst1024 = "smart-clean-board-worst-1024", smartCleanBoardLittle = "smart-clean-board-little",
-             smartCleanBoardNone = "smart-clean-board-none", smartCleanBoardDetails = "smart-clean-board-details",
-             smartCleanBoardConfirm = "smart-clean-board-confirm", smartCleanBoardConfirm1024 = "smart-clean-board-confirm-1024",
-             smartCleanBoardNone1024 = "smart-clean-board-none-1024",
-             smartCleanBoardWResults1024 = "smart-clean-board-w-results-1024", smartCleanBoardWResults1180 = "smart-clean-board-w-results-1180",
-             smartCleanBoardWReview1024 = "smart-clean-board-w-review-1024", smartCleanBoardWReview1180 = "smart-clean-board-w-review-1180",
-             smartCleanBoardWRunning1024 = "smart-clean-board-w-running-1024", smartCleanBoardWRunning1180 = "smart-clean-board-w-running-1180",
-             smartCleanBoardWDone1024 = "smart-clean-board-w-done-1024", smartCleanBoardWDone1180 = "smart-clean-board-w-done-1180",
-             smartCleanBoardWDoneDetails1024 = "smart-clean-board-w-done-details-1024", smartCleanBoardWDoneDetails1180 = "smart-clean-board-w-done-details-1180",
-             smartCleanBoardWDetails1024 = "smart-clean-board-w-details-1024", smartCleanBoardWDetails1180 = "smart-clean-board-w-details-1180"
         // Smart Clean and Large Files on one folder (AC3, `FolderScopeSnapshot.swift`)
         case folderStorage = "folder-storage", folderStorageOutside = "folder-storage-outside", folderStorageOpaque = "folder-storage-opaque",
              folderStorageGuarded = "folder-storage-guarded",
@@ -275,6 +265,9 @@ extension Main {
              newLookLargeFilesStopped = "new-look-large-files-stopped", newLookLargeFilesBusy = "new-look-large-files-busy",
              newLookLargeFilesNoneFolder = "new-look-large-files-none-folder", newLookLargeFilesNoneMoved = "new-look-large-files-none-moved",
              newLookLargeFilesIdleStale = "new-look-large-files-idle-stale",
+             // The details modal (RM3, RM4, RM7) and a row picked by a click (RM2).
+             newLookLargeFilesModal = "new-look-large-files-modal", newLookLargeFilesModal1024 = "new-look-large-files-modal-1024",
+             newLookLargeFilesModalWorst = "new-look-large-files-modal-worst", newLookLargeFilesRowPicked = "new-look-large-files-row-picked",
              newLookLargeFilesMoving = "new-look-large-files-moving", newLookLargeFilesMoveStopped = "new-look-large-files-move-stopped",
              newLookLargeFilesUnreadableWorst = "new-look-large-files-unreadable-worst", newLookLargeFilesFailedWorst = "new-look-large-files-failed-worst"
         // End of look v2 region large-files
@@ -821,8 +814,6 @@ extension Main {
         }
         snapshotMaterial = parsed.glass && LookMaterial.systemHasGlass ? .glass : .solid
         snapshotAtMinimum = parsed.narrow
-        // Smart Clean's board draws only in its own scenes; every other scene keeps today's list.
-        SmartCleanBoardSwitch.isOn = parsed.scene.rawValue.hasPrefix("smart-clean-board")
         try await snapshot(to: URL(fileURLWithPath: arguments[2]), scene: parsed.scene,
                            minimum: parsed.minimum, long: parsed.long, light: parsed.light)
         return true

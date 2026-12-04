@@ -57,10 +57,8 @@ struct CleanFlowScreen: View {
             openPage: { reviewingCard = nil; state.screen = $0 },
             // The confirmation names the page's scope, the selected groups (SC-F50), or the folder.
             cleanRoundButton: {
-                // The board names each ticked card with its consequence (R9).
-                let scope = SmartCleanBoardSwitch.isOn && folder == nil ? SmartCleanRefreshConfirmation.boardScope(removal: $0, clean: clean)
-                    : SmartCleanRefreshConfirmation.scope(removal: $0, clean: clean, folder: folder?.display)
-                requestSmartClean(scope, clean: clean, screen: .cachesLogs)
+                requestSmartClean(SmartCleanRefreshConfirmation.scope(removal: $0, clean: clean, folder: folder?.display), clean: clean,
+                                  screen: .cachesLogs)
             },
             folder: folder.map(folderView), pickFolder: { state.pickFolder(for: .smartClean) },
             pickFolderBlocked: state.smartCleanFolderHeldReason,

@@ -9,8 +9,8 @@ import SwiftUI
 // The frame: the toolbar (the name and its status, the page's controls, the one filled Clean at the trailing end; none on Idle, where
 // Start Scan sits in the body, LV-B1's exception), then a main column and a right column 2.47 : 1. The main column is the hub on Idle,
 // Scanning, Cleaning and Done (`LookSmartCleanHub`) and the hero with the table on Results (`LookSmartCleanResults`); the right column
-// is one state card (`LookSmartCleanRail`) and `Scan automatically` last, or the Review panel while it is open. Notices float over the
-// page's foot (`LookFloatingNotice`, owner item 24) and shift nothing above them.
+// is one state card (`LookSmartCleanRail`) and `Scan automatically` last. A row's `›` opens Review as a modal over the page (RM1), so the columns never change width. Notices float over the page's foot (`LookFloatingNotice`, owner
+// item 24) and shift nothing above them.
 
 struct LookSmartCleanPage<Panel: View>: View {
     let page: SmartCleanRefreshPage<Panel>
@@ -38,6 +38,7 @@ struct LookSmartCleanPage<Panel: View>: View {
         }
         .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .lookReviewModal(isOpen: page.reviewing != nil, onClose: page.actions.closeReview) { page.panel }
         .lookFloatingNotice { if let floating { floating } }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: notice?.title)
         .lookSurface(.panel)
@@ -127,13 +128,12 @@ struct LookSmartCleanPage<Panel: View>: View {
 
     private func columns(footRoom: CGFloat, notice: LookFloatingNotice?) -> some View {
         GeometryReader { proxy in
-            let open = page.reviewing != nil
-            let beside = open || showsRail
+            let beside = showsRail
             let room = max(0, proxy.size.width - (beside ? LookFrame.columns : 0))
-            let side = open ? StatsDetailPanelLayout.width : beside ? railWidth(room: room) : 0
+            let side = beside ? railWidth(room: room) : 0
             HStack(alignment: .top, spacing: beside ? LookFrame.columns : 0) {
                 main(footRoom: footRoom, notice: notice).frame(width: max(0, room - side), height: proxy.size.height)
-                if beside { right(open: open).frame(width: side, height: proxy.size.height, alignment: .top) }
+                if beside { LookSmartCleanRail(page: page).frame(width: side, height: proxy.size.height, alignment: .top) }
             }
         }
     }
@@ -190,18 +190,6 @@ struct LookSmartCleanPage<Panel: View>: View {
     private var freeSpace: LookSmartCleanFreeSpace? {
         LookSmartCleanFreeSpace(before: page.clean.runRecorder.current?.freeSpace.first?.freeBytes, now: page.disk?.free,
                                 capacity: page.disk?.capacity)
-    }
-
-    /// The rail, or the Review panel sliding in over it; the main column takes its new width at once (RP1).
-    private func right(open: Bool) -> some View {
-        ZStack(alignment: .top) {
-            if open {
-                page.panel.transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
-            } else {
-                LookSmartCleanRail(page: page).transition(.opacity)
-            }
-        }
-        .animation(reduceMotion ? nil : Theme.Motion.base, value: open)
     }
 
     // MARK: Notice

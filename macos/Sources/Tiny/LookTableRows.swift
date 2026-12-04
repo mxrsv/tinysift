@@ -262,14 +262,9 @@ struct LookMenuItem {
         }
     }
 
-    /// Where the menu opens under its view: from the view's leading edge (a `⋯` beside a table), or with its trailing edge under the
-    /// view's, so a control near the window's trailing edge opens into the window (Smart Clean board's calendar button, R13).
-    enum Alignment { case leading, trailing }
-
     /// Opens under `view` and returns once the menu has closed, after the chosen item has run.
-    func popUp(under view: NSView, alignment: Alignment = .leading) {
-        let x = alignment == .trailing ? view.bounds.maxX - menu.size.width : 0
-        menu.popUp(positioning: nil, at: NSPoint(x: x, y: view.isFlipped ? view.bounds.maxY : view.bounds.minY), in: view)
+    func popUp(under view: NSView) {
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY : view.bounds.minY), in: view)
     }
 
     @objc func choose(_ sender: NSMenuItem) { perform(sender.tag) }

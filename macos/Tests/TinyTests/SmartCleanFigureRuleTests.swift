@@ -41,7 +41,7 @@ import TinyEngine
 
     /// The busy Mac of the `smart-clean-busy` scene (`SmartCleanFixture.busy`, compiled only into snapshot builds), sizes in MB: every
     /// card has something, three start partial, Docker is a prune.
-    static func busyMac() -> [FfiCleanCategory] {
+    private static func busyMac() -> [FfiCleanCategory] {
         let mb: UInt64 = 1_000_000
         func one(_ id: String, _ size: UInt64, risk: FfiRisk = .safe, comesBack: FfiComesBack? = .appRecreates,
                  desktop: FfiDesktopAction = .moveToTrash) -> FfiCleanCategory {

@@ -80,9 +80,13 @@ enum Theme {
         static let appsTableKind: CGFloat = 150, appsTableKindNarrow: CGFloat = 96, appsTableLast: CGFloat = 100, appsTableSize: CGFloat = 104
         static let appsTableActions: CGFloat = 56, appsTableWide: CGFloat = 640
         static let rowChipsFrom: CGFloat = 480, swatch: CGFloat = 9, legendName: CGFloat = 110, runChip: CGFloat = 18, runDot: CGFloat = 6
-        /// Smart Clean board's ConfirmDialog in its list form (R9, mock `.cd`, `.cr`): the card's
-        /// width, so five rows fit the 1024 × 640 window, and a row's height.
-        static let confirmList: CGFloat = 400, confirmRow: CGFloat = 28
+        /// The Review modal (RM1, RM7; mock `.modal`): Smart Clean's and Large Files' widths, the tallest
+        /// card, its margin to the window's edge, the header's and foot's heights, a list row, its buttons' and × face, and its tick box.
+        static let modalWide: CGFloat = 400, modalNarrow: CGFloat = 360, modalMaxHeight: CGFloat = 440, modalMargin: CGFloat = 28
+        static let modalHeader: CGFloat = 42, modalFooter: CGFloat = 42, modalRow: CGFloat = 34, modalControl: CGFloat = 26
+        static let modalClose: CGFloat = 24, modalTick: CGFloat = 13, modalSection: CGFloat = 26
+        /// The Large Files modal's header icon and its facts' label column (mock `.modal .mh .ico`, `.modal .kv`).
+        static let modalIcon: CGFloat = 24, modalFactLabel: CGFloat = 56
     }
     static let radius = Radius.tile
     static let gap = Space.gap

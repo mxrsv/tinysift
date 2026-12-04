@@ -11,10 +11,10 @@ import TinyEngine
         return .handled
     }
 
-    /// Esc with the list focused closes the panel. With the panel focused it handles Esc itself.
-    static func escape(_ state: LargeFilesState) -> KeyPress.Result {
-        guard state.focusedFile != nil else { return .ignored }
-        state.closeDetails()
+    /// Return on the focused row opens its modal (RM3).
+    static func details(_ state: LargeFilesState) -> KeyPress.Result {
+        guard let file = state.focusedFile else { return .ignored }
+        state.openDetails(file.id)
         return .handled
     }
 
@@ -24,7 +24,7 @@ import TinyEngine
         return .handled
     }
 
-    /// `only` moves that one file from the details panel, through the same preview and the same dialog, with the panel's own words for that file.
+    /// `only` moves that one file from the details modal, through the same preview and the same dialog, with the modal's own words for that file.
     static func requestMove(_ state: LargeFilesState, only file: FfiLargeFile? = nil) {
         let single = file.map { LargeFilesDetails(file: $0, modified: nil).confirmation }
         state.requestMove(only: file?.id) { copy, previewId in

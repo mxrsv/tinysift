@@ -470,11 +470,12 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   panel) an app's facts, every process of it and its actions open in a
   [panel](macos/Sources/Tiny/StatsDetailPanelFrame.swift) laid over the right of the page: 400 pt wide, `Theme.tileRaised` with a
   hairline and a shadow, a header (mark, name, kind, ×) and the action rows at the foot. The page underneath keeps its columns; ×,
-  Escape or a click outside closes it (2026-11-17, every panel on the right of a page, Smart Clean's Review and Large Files' too): a
-  click on a row, tile or card that has a panel keeps it open (switching it to that item), as does Smart Clean's Clean, whose Cancel
-  keeps the panel, and a click in the `Always keep this path?` dialog over Smart Clean's Review (Cancel, Always Keep, the scrim), which
-  hands keyboard focus back to the panel when it closes; any other click still does what it aimed at and closes the panel on release
-  ([`DetailPanelOutsideClick`](macos/Sources/Tiny/DetailPanelOutsideClick.swift)). The two strong actions have their own tokens in
+  Escape or a click outside closes it (2026-11-17, every panel on the right of a page): a
+  click on a row, tile or card that has a panel keeps it open (switching it to that item); any other click still does what it aimed at
+  and closes the panel on release
+  ([`DetailPanelOutsideClick`](macos/Sources/Tiny/DetailPanelOutsideClick.swift)). Smart Clean's list page and Large Files no longer
+  have this panel: their Review is a modal that closes on ×, Escape or a click on its scrim (Smart Clean's Review below, 2026-12-03);
+  the `Always keep this path?` dialog hands keyboard focus back to the modal when it closes. The two strong actions have their own tokens in
   [`Palette.swift`](macos/Sources/Tiny/Palette.swift): Quit `Theme.quitFill` (`#3E6DB0`) and Force Quit
   `Theme.forceQuitFill` (`#B5463F`), white text on both in light and dark; no label ends in `…`, because every Quit and Force
   Quit asks through `ConfirmDialog` anyway. The words of a Quit that quits another app come from one rule
@@ -512,7 +513,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   ([`SmartCleanHeldQuitRules`](macos/Sources/Tiny/SmartCleanHeldQuit.swift)). Groups macOS left unread, in part or in
   full, turn the status into the pill `Some folders couldn’t be read`, whose tooltip names them (those left out entirely first), and add
   `Review Permissions`, its `lock.open` in the warning tone, beside the rescan while the Full Disk Access probe reads Blocked or Not verified
-  (Large Files and Storage say it the same way); the table is not pushed. In the Review panel the box says first, as a warning
+  (Large Files and Storage say it the same way); the table is not pushed. In the Review modal the box says first, as a warning
   fact, when Clean deletes the card's items for good; a row shows `Always keep…` (a `lock` icon button beside its folder button on hover and
   keyboard focus, and in its context menu), which opens the `Always keep this path?` dialog.
 - **Storage and Applications.** Storage gives the breakdown and each level its own full-width list. The toolbar keeps Back
@@ -661,17 +662,36 @@ The Charcoal surfaces apply to every screen.
   tone: a filled check when selected, an empty muted circle when not, a dash when partly selected. A card not selected dims its
   figure to muted text and its bar to the own strength. Review is a small neutral chip, drawn on hover or keyboard focus only.
   After a run a cleaned card stays, dimmed, with its result word where the figure was.
-- **Smart Clean's Review is a panel, not a sheet** (decided 2026-11-14). It is the
-  shared detail panel (`StatsDetailPanelFrame`, 400 pt) on the right of the page: the page leaves room for it and takes its new
-  width at once while only the panel slides, so the card grid is not laid out on every frame; at the 1024 pt window the cards
-  fall to one column, the reading takes its smaller figures and the legend under the button steps aside. The header is the
-  family dot and the card's name, then the card's figure large with its count muted. The box of what removal does is one soft
-  fill with a line per fact, each with a muted symbol; the line that cannot be undone is bold primary text with the line triangle
-  in system Orange, never coloured text. Sections are muted semibold heads with a three-state checkbox and the amount. Rows are
-  48 pt: the neutral checkbox, a 32 pt icon that says what the item is (a Quick Look frame with the length pill for a video, a
-  thumbnail for a photo, otherwise the Finder icon, never a category symbol unless the item has no file), the name, a muted line
-  with the fact first and the folder giving way from its head, the size, and a folder button that shows on hover. Keyboard focus
-  on a row is the selection tint, never a ring. There is no Clean and no Done in the panel ([`CleanReviewPanel`](macos/Sources/Tiny/CleanReviewPanel.swift)).
+- **Smart Clean's Review is a modal over the list page (2026-12-03)** (RM1 to RM7; it was
+  a panel, decided 2026-11-14). A row of the category table does what its checkbox does
+  on a click anywhere on it, so the list tells what Clean will take and Review is a look on demand: the row's `›` button (muted, brighter
+  on row hover, a soft fill on its own hover; tooltip `Show items`) and Return open it, Space ticks, and Browser Caches' `›` opens the
+  Browsers page as before. The page has no right-hand panel: its columns keep their width when the modal opens or closes, at the 1024 pt
+  window too. The modal is a card centred over the page on a dim scrim ([`LookReviewModal`](macos/Sources/Tiny/LookReviewModal.swift), shared
+  with Large Files' modal): 400 pt wide (Large Files 360), at most 440 pt tall and never closer than 28 pt to the window's edge, a fixed
+  header and foot and a body that scrolls with its scroller always shown, a 12 pt corner. ×, Escape and a click on the scrim close it and
+  focus returns to the row it opened from; it fades over 0.15 s, at once under Reduce Motion. The header is the category's tile
+  (`LookCategoryMark`, as in the table), its name (the one semibold text of the modal), `<size> · <n> items` muted and ×. The body opens
+  with the soft box of what removal does (one line per fact with a muted symbol; the line that cannot be undone first, in system Orange's
+  triangle, never coloured text), then one flat list: no tool sub-group rows, so a row is a 13 pt checkbox, the name, a muted second line
+  that starts with its tool (`Go · Modified yesterday · ~/Library/Caches`, `pnpm`, `npm`, `Cargo`), and the size, 34 pt tall with no icon;
+  what an app holds and what is report only follow under their sentences, without checkboxes; hover shows `Always keep…` and Show in
+  Finder, and Keyboard focus on a row is the selection tint, never a ring. Every text is one step below the page (name 12, second line
+  11) and regular weight. The foot is the tick-all checkbox with `N of M · <size>` and a quiet `Done` that closes it; there is no Clean in
+  it, the toolbar's Clean is the only one. `Review Selected…` opens the same modal with one head (three-state tick, name, amount) per
+  ticked category and the flat list under each. A tick in the modal is the table's: the row, the hero and Clean follow at once
+  ([`CleanReviewPanel`](macos/Sources/Tiny/CleanReviewPanel.swift) in the `modal` style of `CleanReviewPanelStyle`).
+- **Large Files' details are a modal too (2026-12-03)** (RM2 to RM4, RM7; the right-hand
+  details panel of DS85/DS88 is gone). A click anywhere on a pickable row picks or unpicks the file, as its circle does, and opens nothing;
+  a picked row keeps the pick bar and the blue size bar, and the row the keys are on takes the hover tint. Every row ends in a `›`
+  (shared with Smart Clean's, tooltip `Details` and `Space · Quick Look`) that opens the modal; Return on a focused row does too and Space
+  stays Quick Look. A `Remove these elsewhere` row cannot be picked: a click only focuses it, `›` opens the modal and hover keeps `Open in
+  <app>` over the size bar, left of the `›`. The modal is the shared shell at 360 pt ([`LookLargeFilesModal`](macos/Sources/Tiny/LookLargeFilesModal.swift)):
+  the file's own icon (24 pt), its name (the one semibold text) and its kind, ×; the body is the size figure with its unit (and the
+  `up to` lead) beside `Modified`, `File` / `Goes` / `Stays`, `On disk`, `From` and `Where`, `What it is`, `If you remove it` and
+  `<app> is running`, with no preview box; the foot is icon-only `Quick Look` and `Reveal in Finder` on the left (tooltips and accessible
+  names) and `Move to Trash…` for that one file on the right through the usual confirmation, or `Open in <app>` on a group 5 row. No
+  `Pick` button. Text is one step below the page, regular weight. The toolbar's status no longer says `Review before moving`.
 - **Smart Clean's sphere is the Scan button and the round button.** Centred before and during a scan, with a neutral ring that
   is progress; docked at the bottom centre once there are results ([`CleanRoundButton`](macos/Sources/Tiny/CleanRoundButton.swift)).
   The move is one animation, a cross-fade under Reduce Motion. The Smart Clean panel is flat for now: no stage light, no

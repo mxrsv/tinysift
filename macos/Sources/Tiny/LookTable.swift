@@ -253,10 +253,6 @@ struct LookMenuButton: View {
     var title: String?
     /// The `⋯`'s height: the toolbar's controls are `LookToolbarLayout.control`.
     var height = LookIconButton.defaultHeight
-    /// The icon in place of the `⋯` (Smart Clean board's `calendar`, R13).
-    var symbol = "ellipsis"
-    /// Where the menu opens under the button (`LookPopUpMenu.Alignment`).
-    var alignment = LookPopUpMenu.Alignment.leading
     var opened: (Bool) -> Void = { _ in }
     @State private var anchor = LookMenuAnchor()
     @State private var hovering = false
@@ -267,7 +263,7 @@ struct LookMenuButton: View {
                 .background(LookMenuAnchorView(anchor: anchor))
                 .accessibilityLabel(label)
         } else {
-            LookIconFace(symbol: symbol, boxed: boxed, height: height, lit: hovering)
+            LookIconFace(symbol: "ellipsis", boxed: boxed, height: height, lit: hovering)
                 .onHover { hovering = $0 }
                 .background(LookMenuAnchorView(anchor: anchor))
                 .statsActivatable(cornerRadius: Theme.Radius.control, focusTint: Theme.Look.focus(.solid), action: show)
@@ -281,7 +277,7 @@ struct LookMenuButton: View {
         let menu = LookPopUpMenu(items: items)
         opened(true)
         Task { @MainActor in
-            menu.popUp(under: view, alignment: alignment)
+            menu.popUp(under: view)
             opened(false)
         }
     }

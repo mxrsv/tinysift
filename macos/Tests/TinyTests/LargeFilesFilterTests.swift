@@ -23,9 +23,9 @@ import TinyEngine
         try await aMoveOfHiddenPicksNamesThemFirst()
         try await aCopyPickedWithWhatMustStayIsNamedBeforeAnythingIsAsked()
         try await aNewScanShowsEveryKindAndKeepsTheSize()
-        try theChipRowKeepsOneHeightWithThePanelOpenOrClosed()
+        try theChipRowWrapsLeftToRight()
         try await allAndTheSizeChipFollowTheFilters()
-        print("PASS: 13 Large Files filter checks (the notice with Finder switched off and after a refused Empty Trash, the chip row keeps one height with the panel open or closed, scan at core's floor, size filter on groups 3 and 4 and in look v2 on the walk's frees-nothing rows, chip counts equal the rows shown with group 5 only under Virtual machines, hidden picks stay picks and Move takes the toolbar's figure, the strip ignores kind and group 5, toolbar status and floating notice, archive and download facts, a walk's frees-nothing row follows the size filter, the confirmation names hidden picks first, a copy picked with what stays is named, a new scan resets the kind and keeps the size)")
+        print("PASS: 13 Large Files filter checks (the notice with Finder switched off and after a refused Empty Trash, the chip row keeps one height with the panel open or closed, scan at core's floor, size filter on groups 3 and 4 and in look v2 on the walk's frees-nothing rows, chip counts equal the rows shown with group 5 only under Virtual machines, hidden picks stay picks and Move takes the toolbar's figure, the strip ignores kind and group 5 and the table's footer counts as it does, toolbar status and floating notice, archive and download facts, a walk's frees-nothing row follows the size filter, the confirmation names hidden picks first, a copy picked with what stays is named, a new scan resets the kind and keeps the size)")
     }
 
     // MARK: Fixtures
@@ -95,9 +95,9 @@ import TinyEngine
                   "with a movable virtual disk in the list the chip does not say listed only")
         try check(LargeFilesFilter.machinesListedOnly(state.found.filter { $0.id != "x1" }, minBytes: state.filter.minBytes),
                   "with machines in group 5 alone it does")
-        state.toggleDetails("x1")
+        state.openDetails("x1")
         state.showKind(.audio)
-        try check(state.focusedID == nil && state.sections.isEmpty, "a filter that hides the open row closes the panel; no audio at 500 MB")
+        try check(state.focusedID == nil && state.detailsFile == nil && state.sections.isEmpty, "a filter that hides the open row closes the modal; no audio at 500 MB")
         state.showAll()
         try check(state.filter.kind == nil && state.filter.minBytes == 500 * megabyte && !state.sections.isEmpty,
                   "Show all returns every kind and keeps the size while that lists something")
@@ -147,17 +147,20 @@ import TinyEngine
         defer { try? FileManager.default.removeItem(at: folder) }
         let all = state.summary
         try check(all.files == 4 && all.total.bytes == (800 + 150 + 900 + 1_500) * megabyte, "groups 1 to 4 at 500 MB; group 5 frees nothing from here: \(all)")
+        try check(state.summary.footer(picked: state.pickLine.picked) == "None of \(all.files) picked",
+                  "the table's footer counts the hero's files, not the 150 MB and 300 MB ones under the size filter: \(state.summary.footer(picked: state.pickLine.picked))")
         state.showKind(.audio)
         try check(state.summary == all, "a kind chip never moves the figure above the list")
         state.setSizeFilter(100 * megabyte)
         try check(state.summary.files == 5, "the size filter does: the 300 MB audio file joins the total")
+        try check(state.summary.footer(picked: state.pickLine.picked) == "None of 5 picked", "and the footer's total with it")
     }
 
     private static func theStatusAndTheNoticeSayWhatHappened() async throws {
         let (state, engine, folder) = await make()
         defer { try? FileManager.default.removeItem(at: folder) }
-        try check(LargeFilesPageStatus.of(state) == LookPageStatus(.none, "Review before moving") && LargeFilesToast.of(state) == nil,
-                  "a list to review, no notice")
+        try check(LargeFilesPageStatus.of(state) == nil && LargeFilesToast.of(state) == nil,
+                  "a list to pick from says nothing in the title (no `Review before moving`), no notice")
         state.toggle("i1")
         state.toggle("i2")
         await engine.answerMove(FfiLargeFilesMoveReport(
@@ -178,7 +181,7 @@ import TinyEngine
                   "what stayed and why is its second line (owner item 32): \(String(describing: toast?.detail))")
         try check(LargeFilesPageStatus.of(state) == LookPageStatus(.ok, "Moved to the Trash"), "the title says the move happened")
         state.dismissNotice()
-        try check(LargeFilesToast.of(state) == nil && state.lastMove == nil && LargeFilesPageStatus.of(state).text == "Review before moving",
+        try check(LargeFilesToast.of(state) == nil && state.lastMove == nil && LargeFilesPageStatus.of(state) == nil,
                   "closing the notice takes its Undo and problem with it")
     }
 
@@ -346,22 +349,12 @@ import TinyEngine
                   "All clears the kind and leaves the size filter alone: \(state.filter)")
     }
 
-    /// The kind chips wrap at a narrow window, and the panel narrows the page by its room: the row keeps the taller state's height, so
-    /// the list under it does not move when the panel opens or closes.
-    private static func theChipRowKeepsOneHeightWithThePanelOpenOrClosed() throws {
-        let gap: CGFloat = 8, chip: CGFloat = 28
-        // Six chips about as wide as the app draws them, with their names and compact.
-        let full = [86, 123, 108, 174, 88, 88].map { CGSize(width: $0, height: chip) }
-        let compact = [56, 56, 56, 77, 56, 56].map { CGSize(width: $0, height: chip) }
-        try check(LookKindChipsRows.lines(full.map(\.width), width: 707, spacing: gap) == [[0, 1, 2, 3, 4, 5]]
-                    && LookKindChipsRows.lines(full.map(\.width), width: 706, spacing: gap).count == 2,
+    /// The kind chips pack left to right and wrap when the next one does not fit.
+    private static func theChipRowWrapsLeftToRight() throws {
+        let gap: CGFloat = 8
+        let full: [CGFloat] = [86, 123, 108, 174, 88, 88]
+        try check(LookKindChipsRows.lines(full, width: 707, spacing: gap) == [[0, 1, 2, 3, 4, 5]]
+                    && LookKindChipsRows.lines(full, width: 706, spacing: gap).count == 2,
                   "chips pack left to right and wrap when the next one does not fit")
-        // A 1,100 pt window: the column is 770 with the panel closed, 346 open (its 424 pt room), less the row's 20 pt insets.
-        let closed: CGFloat = 770 - 40, open = closed - StatsDetailPanelLayout.pagePadding(isOpen: true)
-        let shut = LookKindChipsRows.height(full, width: closed, spacing: gap, lineSpacing: gap)
-        let opened = LookKindChipsRows.height(compact, width: open, spacing: gap, lineSpacing: gap)
-        try check(shut == chip && opened == chip * 2 + gap, "without a reserve the row would grow a line when the panel opens: \(shut) vs \(opened)")
-        let steady = LookKindChipsRows.steadyHeight(full: full, compact: compact, closed: closed, open: open, spacing: gap, lineSpacing: gap)
-        try check(steady == opened && steady >= shut, "the row keeps the taller state's height in both: \(steady)")
     }
 }

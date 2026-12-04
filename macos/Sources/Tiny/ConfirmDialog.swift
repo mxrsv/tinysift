@@ -10,8 +10,6 @@ struct ConfirmationCopy: Equatable {
     let isDestructive: Bool
     var cancelLabel = "Cancel"
     var detail: String?
-    /// Smart Clean's board: the short list `ConfirmDialogCard` draws in place of the icon and message (R9, D14).
-    var list: SmartCleanBoardConfirmation.List?
 }
 
 extension ActionRequest {

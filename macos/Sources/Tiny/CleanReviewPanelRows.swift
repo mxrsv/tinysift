@@ -1,8 +1,8 @@
 import AVFoundation
 import SwiftUI
 
-// The rows of Smart Clean's Review panel (RP5–RP8, RP10): a section's head, an item, a Trash item
-// and the neutral checkbox they share. A row is a click target, not a focus stop: the panel keeps keyboard focus, so ↑↓, Space and
+// The rows of Smart Clean's Review panel (RP6–RP8, RP10): an item, a Trash item and the
+// neutral checkbox they share. A row is a click target, not a focus stop: the panel keeps keyboard focus, so ↑↓, Space and
 // Return always reach it (RP14), and the focused row is a tint.
 
 /// The checkbox in the neutral primary (DESIGN.md, Clean screens): a filled check, a dash when partly ticked, an empty muted square.
@@ -12,9 +12,9 @@ struct CleanReviewTick: View {
     @Environment(\.cleanReviewStyle) private var style
 
     var body: some View {
-        if style == .look {
-            // The new look's tick box (NL-U50), dimmed as the table's while ticks are locked.
-            LookTickBox(mark: mark.lookMark).opacity(locked ? CleanReviewLookLayout.lockedOpacity : 1)
+        if style.isLook {
+            // The new look's tick box (NL-U50), dimmed as the table's while ticks are locked; the modal's is one step smaller (RM7).
+            LookTickBox(mark: mark.lookMark, compact: style.isModal).opacity(locked ? CleanReviewLookLayout.lockedOpacity : 1)
         } else {
             // The older panel: the same tick box, held to the older glyph's column.
             LookTickBox(mark: mark.lookMark).opacity(locked ? CleanReviewLookLayout.lockedOpacity : 1)
@@ -28,63 +28,6 @@ struct CleanReviewTick: View {
         case .mixed: "partly ticked"
         case .off: "not ticked"
         }
-    }
-}
-
-/// A section of a card with several categories (RP5): the three-state tick-all, the plain name and its amount. A held or report-only
-/// section has no tick (RP8).
-struct CleanReviewSectionHeader: View {
-    let section: CleanReviewPanelModel.Section
-    let mark: ListCheck
-    let lock: String?
-    let toggle: () -> Void
-    @State private var hovering = false
-    @Environment(\.cleanReviewStyle) private var style
-
-    private var tickable: Bool { section.kind == .tickable }
-
-    var body: some View {
-        head
-            .padding(.top, Theme.Space.s1)
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture { if tickable, lock == nil { toggle() } }
-        .modifier(HandWhen(on: tickable && lock == nil))
-        .help(tickable ? lock ?? "" : "")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(section.name), \(section.amount)")
-        .accessibilityValue(tickable ? CleanReviewTick.spoken(mark) : "")
-        .accessibilityAddTraits(tickable ? [.isHeader, .isToggle] : .isHeader)
-        .accessibilityAction(.default) { if tickable, lock == nil { toggle() } }
-    }
-
-    @ViewBuilder private var head: some View {
-        let lit = tickable && hovering && lock == nil
-        if style == .look {
-            // The mock's `.psec`: the name in bold, its amount quieter.
-            HStack(spacing: CleanReviewRowView.gap) {
-                tick
-                Text(verbatim: section.name).font(.scaled(.body, .title)).foregroundStyle(Theme.Look.ink).lineLimit(1)
-                Spacer(minLength: Theme.Space.s2)
-                Text(verbatim: section.amount).font(.scaled(.body)).foregroundStyle(Theme.Look.ink2).numerals().lineLimit(1)
-            }
-            .padding(.horizontal, Theme.Space.s2).frame(height: CleanReviewLookLayout.sectionHeight)
-            .background(lit ? Theme.Look.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
-        } else {
-            HStack(spacing: CleanReviewRowView.gap) {
-                tick
-                Text(verbatim: section.name).lineLimit(1)
-                Spacer(minLength: Theme.Space.s2)
-                Text(verbatim: section.amount).numerals().lineLimit(1)
-            }
-            .font(.scaled(.caption, weight: .semibold)).foregroundStyle(Theme.textMuted)
-            .padding(.horizontal, Theme.Space.s2).frame(height: 34)
-            .background(lit ? Theme.Soft.hover : .clear, in: RoundedRectangle(cornerRadius: CleanReviewLookLayout.todaySectionRadius))
-        }
-    }
-
-    @ViewBuilder private var tick: some View {
-        if tickable { CleanReviewTick(mark: mark, locked: lock != nil) } else { Color.clear.frame(width: style.checkColumn, height: 1) }
     }
 }
 
@@ -109,33 +52,37 @@ struct CleanReviewRowView: View {
     let focused: Bool
     /// UR-M1: `Always keep…`, in the new look; nil offers none.
     var keep: CleanReviewKeep?
+    /// The modal's flat list names the tool first in a row's second line (`Go · Modified yesterday · ~/Library/Caches`), since its tool
+    /// sub-groups have no header rows (RM7).
+    var showsTool = false
     let click: () -> Void
     @State private var hovering = false
     @Environment(\.cleanReviewStyle) private var style
     @Environment(\.cleanReviewPreviewedRow) private var previewed
-    @Environment(\.cleanReviewRowMenu) private var rowMenu
 
     /// Under the pointer, on the keyboard's row, or (scenes) the row a scene draws as hovered, since an offscreen render has no pointer.
     private var showsActions: Bool { hovering || focused || previewed == row.id }
 
     var body: some View {
-        HStack(spacing: Self.gap) {
+        HStack(spacing: style.gap) {
             if row.showsCheckbox {
                 CleanReviewTick(mark: ticked ? .on : .off, locked: lock != nil).help(lock ?? "")
             } else {
                 // A row without a checkbox keeps the column, so names line up.
                 Color.clear.frame(width: style.checkColumn, height: 1)
             }
-            CleanReviewRowIcon(icon: row.icon)
+            // The modal's rows carry no icon: every folder showed the same one, and the tool is named in the second line (RM7).
+            if !style.isModal { CleanReviewRowIcon(icon: row.icon) }
             VStack(alignment: .leading, spacing: CleanReviewRowView.lineGap) {
-                Text(verbatim: row.name).font(.scaled(.body, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                Text(verbatim: row.name).font(.scaled(style.bodyStep, style.rowWeight)).lineLimit(1).truncationMode(.tail)
                     .foregroundStyle(row.showsCheckbox && !ticked ? style.secondary : style.ink)
                 line
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // The new look shows Show in Finder before the size and only under the pointer, so sizes line up with the section's amount.
-            if style == .look { actions }
-            Text(verbatim: row.size).font(.scaled(.body, weight: ticked ? .semibold : .medium)).numerals().lineLimit(1).fixedSize()
+            if style.isLook { actions }
+            Text(verbatim: row.size).font(style.isModal ? .scaled(.body, .text) : .scaled(.body, weight: ticked ? .semibold : .medium)).numerals()
+                .lineLimit(1).fixedSize()
                 .foregroundStyle(row.showsCheckbox && !ticked ? style.secondary : style.ink)
             if style == .today { reveal(reserving: true) }
         }
@@ -151,7 +98,7 @@ struct CleanReviewRowView: View {
         .accessibilityAddTraits(row.showsCheckbox ? .isToggle : [])
         .accessibilityAction(.default, click)
         .accessibilityAction(named: "Show in Finder") { if let path = Finder.existing(row.path) { Finder.reveal(path) } }
-        .modifier(KeepActions(keep: style == .look ? keep : nil, path: rowMenu ? row.path : nil))
+        .modifier(KeepActions(keep: style.isLook ? keep : nil))
     }
 
     /// The row's icon buttons (the mock's `.act`): `Always keep…` and Show in Finder, together, under the pointer or on the keyboard's row.
@@ -178,13 +125,14 @@ struct CleanReviewRowView: View {
     /// The fact first, then the folder. The model already cut the folder in its middle; when the row is narrower still, only its last
     /// component shows, and when even that does not fit the folder is left out: a name is never cut inside (RP6).
     private var line: some View {
-        let joined = { (folder: String) in row.fact.isEmpty ? folder : "\(row.fact) · \(folder)" }
+        let head = row.line(head: showsTool)
+        let joined = { (folder: String) in head.isEmpty ? folder : "\(head) · \(folder)" }
         return ViewThatFits(in: .horizontal) {
             if let folder = row.folder {
                 Text(verbatim: joined(folder))
                 Text(verbatim: joined("…/" + (folder as NSString).lastPathComponent))
             }
-            Text(verbatim: row.fact)
+            Text(verbatim: head)
         }
         .lineLimit(1)
         .font(.scaled(style.lineStep)).foregroundStyle(style.muted)
@@ -212,14 +160,14 @@ struct CleanReviewTrashRow: View {
     @Environment(\.cleanReviewStyle) private var style
 
     var body: some View {
-        HStack(spacing: CleanReviewRowView.gap) {
-            CleanReviewRowIcon(icon: item.icon)
+        HStack(spacing: style.gap) {
+            if !style.isModal { CleanReviewRowIcon(icon: item.icon) }
             VStack(alignment: .leading, spacing: CleanReviewRowView.lineGap) {
-                Text(verbatim: item.name).font(.scaled(.body, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                Text(verbatim: item.name).font(.scaled(style.bodyStep, style.rowWeight)).lineLimit(1).truncationMode(.tail)
                 if let added = item.added { Text(verbatim: added).font(.scaled(style.lineStep)).foregroundStyle(style.muted).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: item.size).font(.scaled(.body, weight: .semibold)).numerals().lineLimit(1).fixedSize()
+            Text(verbatim: item.size).font(style.isModal ? .scaled(.body, .text) : .scaled(.body, weight: .semibold)).numerals().lineLimit(1).fixedSize()
         }
         .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1).frame(minHeight: style.rowHeight)
         .background(focused ? style.focus : .clear, in: RoundedRectangle(cornerRadius: style.rowRadius))
@@ -239,7 +187,7 @@ struct CleanReviewRowIcon: View {
 
     var body: some View {
         let side = style.iconSide
-        ItemIcon(source: icon.source, size: style == .look ? style.iconSize(icon) : icon.size)
+        ItemIcon(source: icon.source, size: style.isLook ? style.iconSize(icon) : icon.size)
             .overlay(alignment: .bottomTrailing) {
                 if let length { LengthPill(text: length, compact: true).padding(-Theme.Space.s1 / 2) }
             }
@@ -267,44 +215,17 @@ actor VideoLength {
 }
 
 /// UR-M1: the context menu's `Always keep…` and its VoiceOver action, on a row that offers it (turned off while the app says why not).
-/// On the board's panel (`path` set, D13) the menu is Quick Look, Reveal in Finder, then
-/// `Keep…` with what it means (never offered again).
 private struct KeepActions: ViewModifier {
-    static let boardKeepTitle = "Keep…"
-    static let boardKeepMeaning = "Never offered again"
     let keep: CleanReviewKeep?
-    var path: String?
 
     func body(content: Content) -> some View {
-        if let path {
-            content
-                .contextMenu {
-                    Button("Quick Look") { QuickLookPanel.shared.show(path) }
-                    Button("Reveal in Finder") { if let found = Finder.existing(path) { Finder.reveal(found) } }
-                    if let keep {
-                        Divider()
-                        Button(Self.boardKeepTitle, action: keep.open).disabled(!keep.enabled)
-                        Button(Self.boardKeepMeaning) {}.disabled(true)
-                    }
-                }
-                .accessibilityAction(named: Self.boardKeepTitle) { if keep?.enabled == true { keep?.open() } }
-        } else if let keep {
+        if let keep {
             content
                 .contextMenu { Button(CleanReviewRowView.keepTitle, action: keep.open).disabled(!keep.enabled) }
                 .accessibilityAction(named: CleanReviewRowView.keepTitle) { if keep.enabled { keep.open() } }
         } else {
             content
         }
-    }
-}
-
-private struct RowMenuKey: EnvironmentKey { static let defaultValue = false }
-
-extension EnvironmentValues {
-    /// The board's Review panel: a row's right-click menu holds Quick Look and Reveal in Finder beside Keep… (D13).
-    var cleanReviewRowMenu: Bool {
-        get { self[RowMenuKey.self] }
-        set { self[RowMenuKey.self] = newValue }
     }
 }
 

@@ -1,84 +1,199 @@
 import SwiftUI
 import TinyEngine
 
-// Large Files' groups (LV-L1 to LV-L3, LV-L7, section 5 Large Files details; owner batch
-// item 30). Mock, page `large`: `.lgg` (a group as a card),
-// its band `.lgh`, the rows `.lgrow.hb` (the 28 pt pick cell, the recognition slot, the name over its reason, the figure, a size bar)
-// and `.lgmore` (`Show N more · size`). A click opens the details panel, only the pick
-// cell picks, group 5 has no pick and offers its app on hover; rows keep core's order and never move when picked. Nothing here moves a
-// file.
+// Large Files' list in Smart Clean's frame (RM9): the hero (`Found`, the figure, the stepped bar of what is picked, its legend) and one
+// table card (a `Name` / `Size` header, each group a row inside it, the file rows at Smart Clean's height with their pictures at the
+// row-mark size, `Show N more`, and the footer `N of M picked · size`). Groups part by space and their bold row only, no divider. A click
+// on a row picks it (RM2); its `›` opens the details modal (RM3, `LookLargeFilesModal`); group 5 has no pick, a click only focuses it, and
+// it offers its app on hover; rows keep core's order and never move when picked. Nothing here moves a file.
 //
 // Public API
-//   LookLargeFilesSectionCard          one group: its band (title, note, `Largest first`, picked, total, Pick all), its rows, Show N more
-//   LookLargeFilesListMetrics          this list's columns (mock px, snapped where a token sits close)
+//   LookLargeFilesFoundHero            the page's hero: `Found`, the figure, the picked bar and its legend
+//   LookLargeFilesTable                the groups as one table card
+//   LookLargeFilesListMetrics          this list's columns
 
-struct LookLargeFilesSectionCard: View {
-    let section: LargeFilesSection
+/// The table's columns: Smart Clean's (`LookSmartCleanTableLayout`) so both pages line up.
+enum LookLargeFilesListMetrics {
+    static var pickCell: CGFloat { LookTickBox.side }
+    static var bar: CGFloat { LookSmartCleanTableLayout.barWidth }
+    static let figure: CGFloat = 84
+    static var chevron: CGFloat { LookSmartCleanTableLayout.chevronWidth }
+    static var headerHeight: CGFloat { LookSmartCleanTableLayout.headerHeight }
+    static var footerHeight: CGFloat { LookSmartCleanTableLayout.footerHeight }
+    /// `Show N more`'s row: a file row's height.
+    static var moreRow: CGFloat { LookLargeFilesMetrics.row }
+    /// Space above a group's row after the one before it (mock `.tgh`, `margin-top:8px`).
+    static let groupGap = Theme.Space.s2
+}
+
+// MARK: Hero (mock `.hero`, `.seg`, `.legend`)
+
+/// Smart Clean's hero on Large Files: what was found, and the bar and legend of what Move to Trash takes (blue only when picked).
+struct LookLargeFilesFoundHero: View {
+    let state: LargeFilesState
+
+    static let label = "Found"
+    static let notPicked = "Not picked"
+    static let elsewhere = "Elsewhere"
+
+    var body: some View {
+        let summary = state.summary
+        let steps = Self.steps(state)
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            HStack(spacing: Theme.Space.s3) {
+                Image(systemName: AppState.Screen.largeFiles.icon).font(.icon(.large)).foregroundStyle(Theme.Look.ink2)
+                    .frame(width: Theme.LookSize.heroTile, height: Theme.LookSize.heroTile)
+                    .background(Theme.Look.tile, in: RoundedRectangle(cornerRadius: Theme.Radius.heroTile)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Self.label).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                        LookSmartCleanFigure(figure: summary.figure, step: .hero)
+                        Text(Self.files(summary.files)).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.tail)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Large files found, \(summary.figure.spoken), \(Self.files(summary.files))")
+            }
+            LookSteppedBar(steps: steps, format: LookSmartCleanResults.bytes, height: Theme.LookSize.storageBar, spoken: "Picked to move")
+            legend(steps)
+        }
+        .padding(.leading, Theme.Space.s2)
+    }
+
+    /// `in 3 files`.
+    static func files(_ count: Int) -> String { "in \(count) \(count == 1 ? "file" : "files")" }
+
+    /// The files the figure counts (`LargeFilesSummary`: every pickable file at the current size floor, whatever kind is shown); the
+    /// bar cuts the same set, so its parts always add up to `Found`. A pick the size floor hides is not in it (the toolbar names it).
+    static func counted(_ state: LargeFilesState) -> [FfiLargeFile] {
+        let size = LargeFilesFilter(kind: nil, minBytes: state.filter.minBytes)
+        return state.found.filter { !$0.isElsewhere && size.passesSize($0) }
+    }
+
+    /// The picks of each group in the action steps; what is counted and not picked as the track.
+    static func steps(_ state: LargeFilesState) -> LookSteps {
+        let counted = counted(state)
+        let picked = counted.filter { state.isPicked($0.id) }
+        let parts = LargeFilesGroup.allCases.filter(\.canPick).map { group in
+            LookSteps.Part(name: group.title, value: Double(LargeFilesFigure(files: picked.filter { $0.group == group.rawValue }).bytes))
+        }
+        let rest = LargeFilesFigure(files: counted.filter { !state.isPicked($0.id) })
+        return LookSteps(parts: parts, tones: .action, rest: LookSteps.Part(name: notPicked, value: Double(rest.bytes)))
+    }
+
+    /// A legend part's figure with its `up to` when any file behind it is an upper bound, as the rows and the footer write it.
+    static func figure(of segment: LookSteps.Segment, state: LargeFilesState) -> String {
+        let counted = counted(state)
+        let files: [FfiLargeFile]
+        if segment.isRest {
+            files = counted.filter { !state.isPicked($0.id) }
+        } else {
+            let groups = Set(LargeFilesGroup.allCases.filter { segment.members.contains($0.title) }.map(\.rawValue))
+            files = counted.filter { state.isPicked($0.id) && groups.contains($0.group) }
+        }
+        return LargeFilesFigure(bytes: UInt64(max(0, segment.value).rounded()), isExact: files.allSatisfy(\.freesIsExact)).text
+    }
+
+    /// One line where it fits; where it does not (a small window), `Elsewhere` takes a line of its own, then
+    /// every part does, so no figure is ever cut or laid over another.
+    private func legend(_ steps: LookSteps) -> some View {
+        let away = LargeFilesFigure(files: state.found.filter(\.isElsewhere))
+        let parts = ForEach(steps.shown) { segment in
+            item(segment.name, Self.figure(of: segment, state: state), tone: segment.tone).help(segment.members.joined(separator: ", "))
+        }
+        let elsewhere = Group {
+            if away.bytes > 0 { item(Self.elsewhere, away.text, tone: nil).help(LargeFilesGroup.elsewhere.detail) }
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.Space.s4) {
+                parts
+                Spacer(minLength: 0)
+                elsewhere
+            }
+            VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                HStack(spacing: Theme.Space.s4) { parts }
+                elsewhere
+            }
+            VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                parts
+                elsewhere
+            }
+        }
+        .font(.scaled(.caption)).lineLimit(1)
+    }
+
+    private func item(_ name: String, _ value: String, tone: Color?) -> some View {
+        HStack(spacing: Theme.Space.s1) {
+            if let tone { LookSwatch(color: tone, form: .dot) }
+            Text(name).foregroundStyle(Theme.Look.ink3)
+            Text(value).foregroundStyle(Theme.Look.ink2).numerals()
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: Table (mock `.tbl`)
+
+struct LookLargeFilesTable: View {
+    let sections: [LargeFilesSection]
     let state: LargeFilesState
     /// The groups whose `Show N more` was opened; owned by the page.
     @Binding var expanded: Set<LargeFilesGroup>
-    /// The details panel is open: the band's note and order step aside.
-    let compact: Bool
     /// After a click, so the page keeps the keyboard (↑↓, Space, Esc).
     let focusList: () -> Void
 
+    static let nameTitle = "Name", sizeTitle = "Size"
+
     var body: some View {
-        let open = expanded.contains(section.group)
-        // The size bar's scale: the largest file of the group, so a bar reads against its neighbours (mock `lgBar`).
-        let largest = section.files.map(\.freesBytes).max() ?? 0
         VStack(alignment: .leading, spacing: 0) {
-            band.padding(.bottom, Theme.Space.s1)
-            ForEach(section.shown(expanded: open), id: \.id) { file in
-                LookLargeFilesItemRow(file: file, state: state, largest: largest, focusList: focusList)
-            }
-            if !open, !section.hidden.isEmpty { showMore }
-        }
-        .padding(.horizontal, Theme.Space.s3).padding(.vertical, Theme.Space.s2)
-        .lookCard()
-    }
-
-    // MARK: Band (mock `.lgg>.lgh`)
-
-    private var band: some View {
-        let group = section.group
-        return LookGroupBand(title: group.title, note: note, picked: picked, total: group.canPick ? section.total.measure : nil, totalMark: section.total.mark, compact: compact) {
-            if group.canPickAll {
-                let all = section.allPicked
-                LookButton(title: all ? "Clear" : "Pick all", leading: all ? "xmark" : "checkmark", height: Theme.LookSize.smallControl, bare: true) {
-                    state.togglePickAll(group)
-                    // A click focuses the button; Space must stay the list's Quick Look.
-                    focusList()
+            header
+            ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                LookLargeFilesGroupRow(section: section, state: state, focusList: focusList)
+                    .padding(.top, index == 0 ? 0 : LookLargeFilesListMetrics.groupGap)
+                let open = expanded.contains(section.group)
+                // The size bar's scale: the largest file of the group, so a bar reads against its neighbours.
+                let largest = section.files.map(\.freesBytes).max() ?? 0
+                ForEach(section.shown(expanded: open), id: \.id) { file in
+                    LookLargeFilesItemRow(file: file, state: state, largest: largest, focusList: focusList)
                 }
-                .disabled(state.isWorking)
-            } else {
-                // The slot keeps its width, so every group's total sits in one column (mock `.lgslot`).
-                Color.clear
+                if !open, !section.hidden.isEmpty { showMore(section) }
             }
+            footer
         }
+        .padding(.horizontal, Theme.Space.s2)
+        .lookCard()
+        .accessibilityElement(children: .contain).accessibilityLabel(AppState.Screen.largeFiles.title)
     }
 
-    /// The group's own line (GR1: groups 4 and 5 only): Other large files names the size filter it follows (LV-L5), group 5 why it has
-    /// no pick.
-    private var note: String? {
-        switch section.group {
-        case .otherLarge: "\(LargeFilesFigure(bytes: state.filter.minBytes, isExact: true).text) or more, not changed for 90 days"
-        default: section.group.detail.isEmpty ? nil : section.group.detail
+    private var header: some View {
+        HStack(spacing: LookTableLayout.columnGap) {
+            // No tick-all: groups 3 and 4 are picked one file at a time (`LargeFilesGroup.canPickAll`).
+            Color.clear.frame(width: LookLargeFilesListMetrics.pickCell, height: 0)
+            Text(Self.nameTitle).frame(maxWidth: .infinity, alignment: .leading)
+            Text(Self.sizeTitle).frame(width: LookLargeFilesListMetrics.figure, alignment: .trailing)
+            Color.clear.frame(width: LookLargeFilesListMetrics.chevron, height: 0)
         }
+        .font(.scaled(.caption, .text)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
+        .padding(.horizontal, Theme.Space.s2)
+        .frame(height: LookLargeFilesListMetrics.headerHeight)
+        .accessibilityHidden(true)
     }
 
-    /// "1.31 GB picked" in the action blue (what Move to Trash takes from this group); nil when nothing of it is picked.
-    private var picked: String? {
-        guard section.group.canPick, !section.pickedFiles.isEmpty else { return nil }
-        return "\(section.pickedTotal.text) picked"
+    private var footer: some View {
+        let text = state.summary.footer(picked: state.pickLine.picked)
+        return Text(text).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2).monospacedDigit().lineLimit(1).truncationMode(.tail).help(text)
+            .padding(.horizontal, Theme.Space.s2)
+            .frame(maxWidth: .infinity, minHeight: LookLargeFilesListMetrics.footerHeight, alignment: .leading)
     }
 
-    // MARK: Show N more (GR2, mock `.lgmore`)
+    // MARK: Show N more (GR2)
 
-    private var showMore: some View {
+    private func showMore(_ section: LargeFilesSection) -> some View {
         let hidden = section.hidden
         let figure = LargeFilesFigure(files: hidden).text
         let pickedCount = hidden.filter { state.isPicked($0.id) }.count
-        return HStack(spacing: Theme.Space.s3) {
+        return HStack(spacing: LookTableLayout.columnGap) {
             Color.clear.frame(width: LookLargeFilesListMetrics.pickCell)
             Color.clear.frame(width: LookRecognitionSlot.width)
             LookButton(title: "Show \(hidden.count) more · \(figure)", symbol: "chevron.down", height: Theme.LookSize.smallControl, bare: true) {
@@ -97,19 +212,75 @@ struct LookLargeFilesSectionCard: View {
     }
 }
 
-/// The list's columns: the mock's grid (`28px 56px minmax(0,376px) 84px minmax(60px,1fr)`, the bar at most 260 wide), the slot snapped to
-/// `LookRecognitionSlot.width`, the gap 10 to `s3` as the block specimen draws it.
-enum LookLargeFilesListMetrics {
-    static let pickCell: CGFloat = 28
-    static let nameMax: CGFloat = 376
-    static let figure: CGFloat = 84
-    static let barMin: CGFloat = 60
-    static let barMax: CGFloat = 260
-    /// `Show N more`'s row (mock `.lgmore` 34): a table row's height.
-    static let moreRow = Theme.LookSize.tableRow
+// MARK: A group's row (mock `.tgh`)
+
+/// The group's tick (Copies and Installers: it does what `Pick all` did, a dash while part of the group is picked), its name, its note or
+/// file count, what of it is picked in the action blue, and its total under the Size column.
+private struct LookLargeFilesGroupRow: View {
+    let section: LargeFilesSection
+    let state: LargeFilesState
+    let focusList: () -> Void
+
+    var body: some View {
+        let group = section.group
+        HStack(spacing: LookTableLayout.columnGap) {
+            tick
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                Text(group.title).font(.scaled(.base, .title)).foregroundStyle(Theme.Look.ink).lineLimit(1).layoutPriority(1)
+                Text(note).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.tail).help(note)
+                if let picked { Text(picked).font(.scaled(.caption)).foregroundStyle(Theme.Look.actionText).numerals().lineLimit(1).fixedSize() }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if group.canPick {
+                MarkedFigureText(section.total.measure, mark: section.total.mark, quiet: Theme.Look.ink3)
+                    .font(.scaled(.base, .value)).numerals().lineLimit(1).fixedSize().foregroundStyle(Theme.Look.ink2)
+                    .frame(width: LookLargeFilesListMetrics.figure, alignment: .trailing)
+            }
+            Color.clear.frame(width: LookLargeFilesListMetrics.chevron, height: 0)
+        }
+        .padding(.horizontal, Theme.Space.s2)
+        .frame(height: LookLargeFilesMetrics.head)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// The group's own line where it has one (Other large files names the size filter it follows, group 5 why it has no pick), else
+    /// its file count.
+    private var note: String {
+        switch section.group {
+        case .otherLarge: return "\(LargeFilesFigure(bytes: state.filter.minBytes, isExact: true).text) or more, not changed for 90 days"
+        default:
+            if !section.group.detail.isEmpty { return section.group.detail }
+            return "\(section.files.count) \(section.files.count == 1 ? "file" : "files")"
+        }
+    }
+
+    /// "1.31 GB picked"; nil when nothing of it is picked.
+    private var picked: String? {
+        guard section.group.canPick, !section.pickedFiles.isEmpty else { return nil }
+        return "\(section.pickedTotal.text) picked"
+    }
+
+    @ViewBuilder private var tick: some View {
+        let side = LookLargeFilesListMetrics.pickCell
+        if section.group.canPickAll {
+            let count = section.pickedFiles.count
+            let mark: SmartCleanCard.Mark = count == 0 ? .off : section.allPicked ? .on : .mixed
+            SmartCleanRefreshTick(check: mark == .on ? .on : mark == .off ? .off : .mixed,
+                                  label: section.allPicked ? "Clear \(section.group.title)" : "Pick all of \(section.group.title)",
+                                  locked: state.isWorking) {
+                state.togglePickAll(section.group)
+                // A click focuses the tick; Space must stay the list's Quick Look.
+                focusList()
+            }
+            .frame(width: side)
+        } else {
+            Color.clear.frame(width: side, height: side)
+        }
+    }
 }
 
-// MARK: A row (mock `.lgrow.hb`)
+// MARK: A row (mock `.trow.lft`)
 
 private struct LookLargeFilesItemRow: View {
     let file: FfiLargeFile
@@ -119,87 +290,98 @@ private struct LookLargeFilesItemRow: View {
     @State private var hovering = false
 
     var body: some View {
-        let open = state.focusedID == file.id
+        let focused = state.focusedID == file.id
         let picked = state.isPicked(file.id)
         let figure = LargeFilesFigure(files: [file])
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: LookTableLayout.columnGap) {
             pickCell(picked: picked)
             LookRecognitionSlot(icon: file.slotIcon)
             VStack(alignment: .leading, spacing: LookLargeFilesMetrics.nameGap) {
                 Text(file.title).font(.scaled(.base)).foregroundStyle(state.isWorking ? Theme.Look.ink2 : Theme.Look.ink)
                     .lineLimit(1).truncationMode(.middle)
-                Text(file.displayReason).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.middle)
+                Text(reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.middle)
             }
-            .frame(maxWidth: LookLargeFilesListMetrics.nameMax, alignment: .leading)
-            .layoutPriority(1)
-            // Group 5's figure is not what it frees from here: quieter than a live one.
-            // The column keeps its width: a figure with `up to` before it grows to the left, never cut or shrunk.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Neutral; blue only when picked, because blue is what Move to Trash takes (LV-C3).
+            LookBar(share: largest == 0 ? 0 : Double(file.freesBytes) / Double(largest), color: picked ? Theme.Look.action : Theme.Look.neutralMark)
+                .frame(width: LookLargeFilesListMetrics.bar)
+            // Group 5's figure is not what it frees from here: quieter than a live one. A figure with `up to` before it widens its
+            // column to the left (the name gives way), never cut, shrunk or laid over the bar.
             MarkedFigureText(figure.measure, mark: figure.mark, quiet: Theme.Look.ink3)
                 .font(.scaled(.base, file.isElsewhere ? .text : .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(file.isElsewhere ? Theme.Look.ink3 : Theme.Look.ink)
-                .frame(width: LookLargeFilesListMetrics.figure, alignment: .trailing)
-            // Neutral; blue only when picked, because blue is what Move to Trash takes (LV-C3, mock `lgBar`).
-            LookBar(share: largest == 0 ? 0 : Double(file.freesBytes) / Double(largest), color: picked ? Theme.Look.action : Theme.Look.neutralMark)
-                .frame(maxWidth: LookLargeFilesListMetrics.barMax)
-                .frame(minWidth: LookLargeFilesListMetrics.barMin, maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: LookLargeFilesListMetrics.figure, alignment: .trailing)
+            LookSmartCleanRowMore(rowHovering: hovering, help: Self.detailsHelp) { state.openDetails(file.id) }
         }
         .padding(.horizontal, Theme.Space.s2)
         .frame(height: LookLargeFilesMetrics.row)
-        .background { background(open: open) }
-        .overlay(alignment: .trailing) { ownerButton(open: open) }
+        .background { background(picked: picked, focused: focused) }
+        .overlay(alignment: .trailing) { ownerButton(focused: focused) }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .handCursor()
+        // RM2: a click picks or unpicks, as the pick circle does; group 5 cannot be picked, so a click only puts the keys on it.
         .onTapGesture {
-            state.toggleDetails(file.id)
+            if file.isElsewhere { state.focus(file.id) } else {
+                state.toggle(file.id)
+                state.focus(file.id)
+            }
             focusList()
         }
-        .keepsDetailPanelOpen()
         .help(file.path)
-        // One element with the whole sentence; picking stays the default action, the owning app a named one.
+        // One element with the whole sentence; picking stays the default action, `Details` and the owning app named ones.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken(figure: figure.spoken, picked: picked))
         .accessibilityAddTraits(file.isElsewhere ? [] : .isButton)
         .accessibilityAction(.default) { if !file.isElsewhere, !state.isWorking { state.toggle(file.id) } }
+        .accessibilityAction(named: Self.detailsTitle) { state.openDetails(file.id) }
         .modifier(LookLargeFilesOwnerAction(file: file))
     }
 
-    /// The 28 pt cell; only it picks (mock: "only the pick cell ticks the row"). Group 5 keeps its room empty, so every slot lines up.
+    /// The reason, then a copy's video length, which the frame has no room for at the row-mark size (RM9).
+    private var reason: String {
+        guard let length = file.slotIcon.caption, file.slotIcon.layout == .timed else { return file.displayReason }
+        return "\(file.displayReason) · \(length)"
+    }
+
+    static let detailsTitle = "Details"
+    /// `›`'s tooltip (RM3): what it opens, and the key that previews the file.
+    static let detailsHelp = "\(detailsTitle)\nSpace · Quick Look"
+
+    /// The pick circle, which does what a click on the row does. Group 5 keeps its room empty, so every picture lines up.
     @ViewBuilder private func pickCell(picked: Bool) -> some View {
         let side = LookLargeFilesListMetrics.pickCell
         if file.isElsewhere {
             Color.clear.frame(width: side, height: side)
         } else if state.isWorking {
             // Nothing to operate: a drawn mark, not a disabled button, so a picked one keeps full strength.
-            LookTickBox(mark: picked ? .on : .off, round: true).frame(width: side, height: side)
+            LookTickBox(mark: picked ? .on : .off, pickCircle: true).frame(width: side, height: side)
         } else {
             Button { state.toggle(file.id) } label: {
-                LookTickBox(mark: picked ? .on : .off, round: true).frame(width: side, height: side).contentShape(Rectangle())
+                LookTickBox(mark: picked ? .on : .off, pickCircle: true).frame(width: side, height: side)
+                    .padding(SmartCleanRefreshTableLayout.tickReach).contentShape(Rectangle())
             }
+            .padding(-SmartCleanRefreshTableLayout.tickReach)
             .buttonStyle(.handPlain).focusEffectDisabled().accessibilityHidden(true)
         }
     }
 
-    @ViewBuilder private func background(open: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
-        if open {
-            // The open row: the tables' selected fill, so a selection reads the same on every page.
-            shape.fill(LinearGradient(colors: [Theme.Look.pickRowLeading, Theme.Look.pickRowTrailing], startPoint: .leading, endPoint: .trailing))
-                .overlay(alignment: .leading) { LookPickBar() }
-        } else if hovering {
-            shape.fill(Theme.Look.hover)
-        }
+    /// A picked row keeps the pick bar; the row the keys are on or the pointer is over takes the hover tint, so the two stay apart.
+    @ViewBuilder private func background(picked: Bool, focused: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.listRow)
+        shape.fill(hovering || focused ? Theme.Look.hover : .clear)
+            .overlay(alignment: .leading) { if picked { LookPickBar() } }
     }
 
-    /// Owner item 30: group 5's app on the row as well as in the panel, on hover and while the row is open; it sits over the size bar,
-    /// so nothing moves when it comes. Its click does not reach the row.
-    @ViewBuilder private func ownerButton(open: Bool) -> some View {
-        if file.isElsewhere, hovering || open, let title = LargeFilesElsewhereCopy.openTitle(file) {
+    /// Owner item 30: group 5's app on the row as well as in the modal, on hover and while the keys are on the row; it sits over the size
+    /// bar and stops short of `›`, so nothing moves when it comes. Its click does not reach the row.
+    @ViewBuilder private func ownerButton(focused: Bool) -> some View {
+        if file.isElsewhere, hovering || focused, let title = LargeFilesElsewhereCopy.openTitle(file) {
             LookButton(title: title, leading: LookLargeFilesCopy.openSymbol, height: Theme.LookSize.smallControl) {
                 LargeFilesPageActions.openOwner(file)
                 focusList()
             }
-            .padding(.trailing, Theme.Space.s2)
+            .padding(.trailing, Theme.Space.s2 + LookLargeFilesListMetrics.chevron + LookTableLayout.columnGap)
         }
     }
 

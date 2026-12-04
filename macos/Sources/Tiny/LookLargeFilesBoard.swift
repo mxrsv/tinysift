@@ -2,7 +2,7 @@ import SwiftUI
 import TinyEngine
 
 // The Large Files page: the toolbar (status, picked line, `Show`, `Clear`, ↻, `⋯`, `Move to Trash…`), the found column
-// beside the details panel, and the notice after a move floating over the foot. A state with no list is the hub
+// over which the details modal opens (RM3), and the notice after a move floating over the foot. A state with no list is the hub
 // (`LookLargeFilesHub`), whose `Start Scan` is Idle's one filled button, so the toolbar offers none before a scan.
 // The keyboard and Move to Trash… go through `LargeFilesPageActions`, Empty Trash through `AppState.emptyTrashAfterLargeFilesMove`;
 // the filters only hide rows (`LargeFilesFilter`).
@@ -16,8 +16,6 @@ struct LookLargeFilesBoard: View {
     @Environment(\.fileModifiedAt) private var modifiedAt
     /// The groups whose `Show N more` was opened.
     @State private var expanded: Set<LargeFilesGroup> = []
-    /// The found column's width with the details panel closed, for the chips' steady height.
-    @State private var columnWidth: CGFloat = 0
     @FocusState private var listFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -41,6 +39,9 @@ struct LookLargeFilesBoard: View {
         .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
+        .lookReviewModal(isOpen: files.detailsFile != nil, onClose: files.closeDetails) { modal }
+        // Whichever way the modal goes (×, Esc, the scrim, or its file leaving the list after a move), the keys are back on the list (a beat later, once the page under it is enabled again).
+        .onChange(of: files.detailsFile != nil) { was, now in if was && !now { Task { @MainActor in listFocused = true } } }
         .lookFloatingNotice { toast }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: files.phase)
     }
@@ -124,7 +125,7 @@ struct LookLargeFilesBoard: View {
 
     /// UR-L2: the size filter for groups 3 and 4 (LV-L5, core's choices) as the chip at the row's end; its label is the current floor.
     private var sizeFilter: LookKindSizeFilter {
-        LookKindSizeFilter(label: files.filter.floorLabel, short: files.filter.floorShort, items: files.sizes.choicesBytes.map { bytes in
+        LookKindSizeFilter(label: files.filter.floorLabel, items: files.sizes.choicesBytes.map { bytes in
             LookMenuItem(title: LargeFilesFigure(bytes: bytes, isExact: true).text, checked: files.filter.minBytes == bytes) { files.setSizeFilter(bytes) }
         })
     }
@@ -141,18 +142,16 @@ struct LookLargeFilesBoard: View {
         }
     }
 
-    // MARK: Found (mock `.ncol`: strip, chips, groups; the panel beside them)
+    // MARK: Found (mock `.ncol`: strip, chips, groups)
 
     private var found: some View {
         let sections = files.sections
         return ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.gap) {
                 VStack(alignment: .leading, spacing: Theme.Space.s2) {
-                    // The figure is what Move to Trash could take at this size; a kind chip never changes it.
-                    LookSummaryStrip(total: files.summary.figure, files: files.summary.files)
-                    // With the panel open the chips drop their names; where they still wrap, the row keeps the height the taller
-                    // state needs, so the list never moves when the panel opens or closes (FE-L1).
-                    LookKindChips(chips: chips, shown: files.filter.kind, size: sizeFilter, compact: files.focusedFile != nil, widths: chipWidths) {
+                    // The figure is what Move to Trash could take at this size; a kind chip never changes it. Smart Clean's hero (RM9).
+                    LookLargeFilesFoundHero(state: files)
+                    LookKindChips(chips: chips, shown: files.filter.kind, size: sizeFilter) {
                         files.showKind($0)
                     }
                     // The size chip stands at the cards' right edge (mock `.lgchips`, `margin-left:auto`), so only the left side is inset.
@@ -161,24 +160,18 @@ struct LookLargeFilesBoard: View {
                 if sections.isEmpty {
                     emptyFilter
                 } else {
-                    ForEach(sections) { section in
-                        LookLargeFilesSectionCard(section: section, state: files, expanded: $expanded, compact: files.focusedFile != nil) {
-                            listFocused = true
-                        }
-                    }
+                    LookLargeFilesTable(sections: sections, state: files, expanded: $expanded) { listFocused = true }
                 }
             }
             // The last row can scroll out from under the notice; the list itself never moves when it comes (LV-L4).
             .padding(.bottom, toastModel == nil ? 0 : LookFloatingNotice.clearance)
         }
         .scrollIndicators(.never)
-        .detailPanel(isOpen: files.focusedFile != nil) { detailPanel }
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { columnWidth = $0 }
         .focusable().focusEffectDisabled().focused($listFocused)
         .onKeyPress(.downArrow) { LargeFilesPageActions.arrow(1, in: files) }
         .onKeyPress(.upArrow) { LargeFilesPageActions.arrow(-1, in: files) }
         .onKeyPress(.space) { LargeFilesPageActions.quickLook(files) }
-        .onKeyPress(.escape) { LargeFilesPageActions.escape(files) }
+        .onKeyPress(.return) { LargeFilesPageActions.details(files) }
         .onChange(of: files.focusedID) { _, _ in
             if let group = files.groupHiding(files.focusedID) { expanded.insert(group) }
             QuickLookPanel.shared.follow(files.focusedFile?.quickLookPath)
@@ -186,13 +179,6 @@ struct LookLargeFilesBoard: View {
     }
 
     private static let chipInset = Theme.Space.s5
-
-    /// The chip row's width with the panel closed and open; nil before the column is measured.
-    private var chipWidths: (closed: CGFloat, open: CGFloat)? {
-        guard columnWidth > 0 else { return nil }
-        let closed = columnWidth - Self.chipInset
-        return (closed, closed - StatsDetailPanelLayout.pagePadding(isOpen: true))
-    }
 
     /// The lens (LV-L5): one chip per kind with the rows it shows at this size; Virtual machines says when its rows are listed only.
     private var chips: [LookKindChips<LargeFilesLens>.Chip] {
@@ -216,16 +202,15 @@ struct LookLargeFilesBoard: View {
         .lookCard()
     }
 
-    // MARK: Details panel (DP1)
+    // MARK: Details modal (RM3, RM4)
 
-    @ViewBuilder private var detailPanel: some View {
-        if let file = files.focusedFile {
-            LookLargeFilesPanel(
-                details: LargeFilesDetails(file: file, modified: modifiedAt(file.path)), picked: files.isPicked(file.id),
-                busy: files.isWorking, moveBlocked: files.moveBlockedReason, close: { files.closeDetails() },
+    @ViewBuilder private var modal: some View {
+        if let file = files.detailsFile {
+            LookLargeFilesModal(
+                details: LargeFilesDetails(file: file, modified: modifiedAt(file.path)),
+                busy: files.isWorking, moveBlocked: files.moveBlockedReason, close: files.closeDetails,
                 quickLook: { QuickLookPanel.shared.show(file.quickLookPath) }, reveal: { Finder.reveal(file.path) },
-                togglePick: { files.toggle(file.id) }, moveToTrash: { requestMove(only: file) },
-                openOwner: { LargeFilesPageActions.openOwner(file) })
+                moveToTrash: { requestMove(only: file) }, openOwner: { LargeFilesPageActions.openOwner(file) })
                 .id(file.id)
         }
     }
@@ -293,16 +278,17 @@ struct LookLargeFilesBoard: View {
 }
 
 /// A shortcut's unseen button (a `LookButton` is not a SwiftUI `Button`): it waits while the search modal is over the window, as the
-/// page under the modal does not act (`lookSearchShowing`).
+/// page under the modal does not act (`lookSearchShowing`), and while a review modal is open (`lookReviewModalShowing`).
 struct LookShortcutButton: View {
     let title: String
     let key: KeyboardShortcut
     var enabled = true
     let action: () -> Void
     @Environment(\.lookSearchShowing) private var searching
+    @Environment(\.lookReviewModalShowing) private var reviewing
 
     var body: some View {
-        Button(title, action: action).keyboardShortcut(key).disabled(!enabled || searching)
+        Button(title, action: action).keyboardShortcut(key).disabled(!enabled || searching || reviewing)
             .opacity(0).accessibilityHidden(true).focusable(false)
     }
 }

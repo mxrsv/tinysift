@@ -49,8 +49,10 @@ final class LargeFilesState {
     /// Folders core could not read: an empty list is then not "nothing there".
     private(set) var unreadableFolders: [String] = []
     private(set) var picked: Set<String> = []
-    /// The row whose details panel is open (DP1); nil when it is closed. A file a move takes out of the list closes it.
+    /// The row the keys are on (↑ ↓, Return, Space); nil before any. It follows a click and the details modal's row.
     private(set) var focusedID: String?
+    /// The row whose details modal is open (RM3); nil when it is closed. A file a move takes out of the list closes it.
+    private(set) var detailsID: String?
     /// Moving or undoing: the buttons that start another operation are off.
     private(set) var isWorking = false
     /// A move or an Undo holds the shared action guard (a preview does not): its run is the window's running action.
@@ -139,6 +141,7 @@ final class LargeFilesState {
         // The size filter stays: it is where the person wants groups 3 and 4 to start, not a view of one list.
         filter = LargeFilesFilter(kind: nil, minBytes: filter.minBytes)
         focusedID = nil
+        detailsID = nil
         lastMove = nil
         notice = nil
         problem = nil
@@ -227,20 +230,30 @@ final class LargeFilesState {
 
     // MARK: Details
 
-    /// The file the details panel shows, while it is still in the list.
+    /// The file the keys are on, while it is still in the list.
     var focusedFile: FfiLargeFile? { focusedID.flatMap { id in found.first { $0.id == id && filter.shows($0) } } }
 
-    /// A row click: opens the panel on this row, or closes it when this row's panel is already open.
-    func toggleDetails(_ id: String) {
+    /// The file the details modal shows, while it is still in the list.
+    var detailsFile: FfiLargeFile? { detailsID.flatMap { id in found.first { $0.id == id && filter.shows($0) } } }
+
+    /// A click on a row that cannot be picked (group 5): the keys move to it, nothing opens.
+    func focus(_ id: String) {
         guard found.contains(where: { $0.id == id && filter.shows($0) }) else { return }
-        focusedID = focusedID == id ? nil : id
+        focusedID = id
     }
 
-    func closeDetails() { focusedID = nil }
+    /// A row's `›` or Return (RM3): opens the modal on this row and puts the keys on it, so closing returns there.
+    func openDetails(_ id: String) {
+        guard found.contains(where: { $0.id == id && filter.shows($0) }) else { return }
+        focusedID = id
+        detailsID = id
+    }
+
+    func closeDetails() { detailsID = nil }
 
     // MARK: Filters (LV-L5)
 
-    /// A kind chip: that kind alone, or every kind again (`LookKindChipsRows.next`; `All` passes nil and leaves the size filter alone). The panel closes when its row leaves the list.
+    /// A kind chip: that kind alone, or every kind again (`LookKindChipsRows.next`; `All` passes nil and leaves the size filter alone). The modal closes when its row leaves the list.
     func showKind(_ kind: LargeFilesLens?) { refilter(LargeFilesFilter(kind: kind, minBytes: filter.minBytes)) }
 
     /// The size filter (the chip at the row's end in look v2, UR-L2): where groups 3 and 4 start, one of core's choices.
@@ -266,16 +279,17 @@ final class LargeFilesState {
     private func refilter(_ next: LargeFilesFilter) {
         filter = next
         if let focusedID, !found.contains(where: { $0.id == focusedID && next.shows($0) }) { self.focusedID = nil }
+        if let detailsID, !found.contains(where: { $0.id == detailsID && next.shows($0) }) { self.detailsID = nil }
     }
 
     /// The group that draws `id` only once its "N more" row is opened: the page opens it when the arrows land on such a row, so the
-    /// row the details panel speaks for is always on screen.
+    /// row the keys are on is always on screen.
     func groupHiding(_ id: String?) -> LargeFilesGroup? {
         guard let id else { return nil }
         return sections.first { $0.hidden.contains { $0.id == id } }?.group
     }
 
-    /// ↑ and ↓: the next or previous row in the order the list shows, stopping at the ends. With no panel open, ↓ opens the first row.
+    /// ↑ and ↓: the next or previous row in the order the list shows, stopping at the ends. With no row focused, ↓ focuses the first row.
     func moveFocus(_ step: Int) {
         let order = sections.flatMap(\.files).map(\.id)
         guard !order.isEmpty else { return }
@@ -290,7 +304,7 @@ final class LargeFilesState {
 
     /// Move to Trash…: a fresh preview of exactly the picked files, then hands `present` the confirmation (TR1). A file a saved rule
     /// holds leaves the picks and the confirmation.
-    /// `only` moves that one file instead of the picks (the details panel's Move to Trash…), through the same preview.
+    /// `only` moves that one file instead of the picks (the details modal's Move to Trash…), through the same preview.
     @discardableResult
     func requestMove(only id: String? = nil, present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
         let asked = id.map { [$0] } ?? pickedFiles.map(\.id)
@@ -379,6 +393,7 @@ final class LargeFilesState {
         found.removeAll { gone.contains($0.id) }
         picked.subtract(gone)
         if let focusedID, gone.contains(focusedID) { self.focusedID = nil }
+        if let detailsID, gone.contains(detailsID) { self.detailsID = nil }
         // A run that moved nothing leaves the previous move's Undo as it was (core keeps it too).
         if summary.moved > 0 { lastMove = summary }
         notice = summary.moved > 0 ? LargeFilesCopy.moved(summary) : LargeFilesCopy.moveFailed

@@ -140,6 +140,12 @@ struct LargeFilesSummary: Equatable {
     }
 
     var figure: CleanFigure { CleanFigure(bytes: total.bytes, mark: total.mark) }
+
+    /// The table's footer: `1 of 3 picked · 156.3 MB` (every pick, shown or not, and their figure); `None of 3 picked`. Its total is
+    /// this summary's count, the hero's, so a file under the size filter is in neither.
+    func footer(picked: [FfiLargeFile]) -> String {
+        picked.isEmpty ? "None of \(files) picked" : "\(picked.count) of \(files) picked · \(LargeFilesFigure(files: picked).text)"
+    }
 }
 
 /// The toolbar's picked line (LV-L4): the picks Move to Trash takes, all of them, and how many the filters hide (mock `pickLine`).

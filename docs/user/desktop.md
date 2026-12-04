@@ -441,11 +441,13 @@ under the pointer it turns into **Stop**, which ends the run before the next ite
 
 ### Review
 
-**Review** on a card opens a panel on the right of the page ([panel](../../macos/Sources/Tiny/CleanReviewPanel.swift)); the cards
-make room for it, falling to one column in the smallest window. The panel only ticks: it has no Clean or Done, and its ticks
-are the card's selection, so the card and the round button change as you tick. **Review** on another card
-shows that card; **×**, Escape or a click outside the cards and the round button closes the panel, and clicking a card still selects it or
-takes it out.
+A row's **›** in Smart Clean's category table (or Return on a focused row) opens **Review** as a modal: a card centred over the page on a
+dim scrim ([modal](../../macos/Sources/Tiny/LookReviewModal.swift), [content](../../macos/Sources/Tiny/CleanReviewPanel.swift)), 400 pt wide,
+at most 440 pt tall, its list scrolling under a fixed header and foot. A click anywhere else on a row ticks or clears it, as its checkbox does,
+and Space ticks the focused row; **Browser Caches'** **›** opens the Browsers page. The page keeps its width while the modal is open. The
+modal only ticks: its ticks are the row's selection, so the table, the figure and the toolbar's Clean change as you tick; its foot has the
+tick-all and a quiet **Done**. **×**, Escape and a click on the scrim close it, and focus goes back to the row. **Review Selected…** opens the
+same modal with one head per ticked category.
 
 At the top are the card's name and size, what a click on the card takes, and how many items that is (Kept, private-looking,
 report-only items and those an open app or a running process holds are not counted). A box says in two or three lines what removing them does, such
@@ -454,10 +456,10 @@ made again, a bold line with an orange warning icon. When Clean deletes the card
 first: `Clean deletes these for good. There is no Undo.` A cache no app claims goes to the Trash all the same, and the box then
 adds `Caches no app claims go to the Trash.`
 
-A card with several kinds of items lists one section per kind, each with a checkbox that ticks or clears all of it and its size.
-Sections and the items in them run largest first; a kind an open app holds and a report-only kind come last.
-Each item has a checkbox, an icon (a frame and the length of a video, a photo's thumbnail, otherwise the Finder icon), its name,
-one fact then its folder (`Not opened for 41 days`, `Idle for 12 days · ~/…/my-app`, `Modified today`), its size, and on hover or keyboard
+A card with several kinds of items lists their items as one flat list, with no row per kind: each item's second line starts with its tool
+(`Go · Modified yesterday · ~/Library/Caches`).
+Items run largest first; a kind an open app holds and a report-only kind come last.
+Each item has a checkbox, its name, one fact then its folder (`Not opened for 41 days`, `Idle for 12 days · ~/…/my-app`, `Modified today`), its size, and on hover or keyboard
 focus a folder button that shows it in Finder and **Always keep…** (a lock), which opens the **Always keep this path?** dialog; the row's
 right-click menu has it too. A Kept item reads **Kept** and has no checkbox; a private-looking item reads **Looks
 private** and is only taken when you tick it. An item a running process holds reads `In use by <process>` and is likewise only
@@ -586,26 +588,26 @@ Every row says why it is there. Once files are listed, **Scan again** (⌘R) at 
   ([pairs](../../crates/tiny-core/src/clean/large_files/copies.rs)). A `.zip` is listed when every file it
   holds sits unpacked beside it with the same size
   ([archives](../../crates/tiny-core/src/clean/large_files/archive_beside.rs)). You can pick these, and
-  **Pick all** takes the whole group.
+  the circle on the group's row takes the whole group.
 - **Installers** is a `.dmg`, `.pkg`, `.iso` or `.xip` of 100 MB or more, directly in Downloads, Desktop or Documents, whose
   app is in `/Applications` or `~/Applications`. The match is the app's name against the file name, ignoring version and
   architecture (`Cap-1.4.2-darwin-arm64.dmg`). The row shows that app's icon, a name such as "Cap installer", and one
   reason ("Cap is installed in Applications", or "A newer Cap is installed in Applications" when both versions can be read
   and the installed one is higher)
   ([installers](../../crates/tiny-core/src/clean/large_files/installers.rs)). An installer whose app is not
-  installed is not here; it falls to the groups below when it is big enough. You can pick these, and **Pick all** takes the
+  installed is not here; it falls to the groups below when it is big enough. You can pick these, and the circle on the group's row takes the
   whole group.
 - **Only copy on this Mac** is a video, audio file, disk image, archive or database dump of 500 MB or more that no group
   above claimed, whatever its age. The scan reads names, sizes and dates and compares no file contents, so it has not
   proved there is no other copy: look before you move one. The row names the kind, the site it was
   downloaded from when macOS recorded one, and when it last changed
   ([rule](../../crates/tiny-core/src/clean/large_files/discovery.rs)). You can pick these one by one;
-  there is no **Pick all** because each needs a look first, and the confirmation says how many picked files are the only
+  the group's row has no circle because each needs a look first, and the confirmation says how many picked files are the only
   copy on this Mac ([page](../../macos/Sources/Tiny/LargeFilesModel.swift)).
 - **Other large files** is any other file of 500 MB or more that has not changed for 90 days. When Spotlight knows a
   later date the file was last opened, that date counts and the row says "not used" instead of "not changed"
   ([rule](../../crates/tiny-core/src/clean/large_files/row_words.rs)). You can pick these one by one;
-  there is no **Pick all**.
+  the group's row has no circle.
 - **Remove these elsewhere** is listed only: it has no pick circle and no total, and **Move to Trash…** never takes these
   rows, because moving them from here frees nothing or leaves an app's list pointing at files that are gone
   ([group](../../crates/tiny-core/src/clean/large_files/mod.rs)). It holds data an app manages (UTM virtual
@@ -622,8 +624,15 @@ Every row says why it is there. Once files are listed, **Scan again** (⌘R) at 
   never reports that there is nothing to move.
 - **What a row frees** is the file's own space on disk: blocks shared with an APFS clone do not count.
   When macOS cannot say, the figure reads **up to** (at most), never rounded up silently.
-- Pick rows with their circle, or **Pick all** in the group's header (**Clear** when all are picked).
-  The bar under the list reads `N picked · size` and holds **Move to Trash…**.
+- The groups sit in one table, as on Smart Clean: each group is a bold row with its total under **Size**, and its files
+  follow ([table](../../macos/Sources/Tiny/LookLargeFilesList.swift)). Click anywhere on a row to pick it (or its circle), or use the circle on the
+  group's row (it clears the group when all of it is picked). A row's **›** (or Return on a focused row) opens a small window
+  over the page ([details](../../macos/Sources/Tiny/LookLargeFilesModal.swift)) with the file's size, date, place, what it is and what
+  removing it does, **Quick Look**, **Reveal in Finder** and **Move to Trash…** for that file alone; **×**, Escape or a click
+  outside closes it. Space previews the focused row in Quick Look. Rows in **Remove these elsewhere** cannot be picked: a click only
+  focuses them and their **›** opens the same window with **Open in <app>**. The bar under **Found** shows what is picked, group by group,
+  against what is not, with **Elsewhere** for the size the last group holds; the table's last line reads
+  `N of M picked · size`, and **Move to Trash…** at the top right takes the picks.
 - **Move to Trash…** opens a confirmation that lists
   the largest five files, then "and N more", says how many of them are the only copy on this Mac, and
   what emptying the Trash will free. Files go to
