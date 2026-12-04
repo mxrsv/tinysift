@@ -98,8 +98,12 @@ struct LookLargeFilesFoundHero: View {
     /// every part does, so no figure is ever cut or laid over another.
     private func legend(_ steps: LookSteps) -> some View {
         let away = LargeFilesFigure(files: state.found.filter(\.isElsewhere))
-        let parts = ForEach(steps.shown) { segment in
-            item(segment.name, Self.figure(of: segment, state: state), tone: segment.tone).help(segment.members.joined(separator: ", "))
+        // Precompute segment figures once instead of repeating inside each ViewThatFits branch.
+        let rendered: [(segment: LookSteps.Segment, figure: String, help: String)] = steps.shown.map { segment in
+            (segment, Self.figure(of: segment, state: state), segment.members.joined(separator: ", "))
+        }
+        let parts = ForEach(rendered, id: \.segment.id) { entry in
+            item(entry.segment.name, entry.figure, tone: entry.segment.tone).help(entry.help)
         }
         let elsewhere = Group {
             if away.bytes > 0 { item(Self.elsewhere, away.text, tone: nil).help(LargeFilesGroup.elsewhere.detail) }
@@ -146,7 +150,7 @@ struct LookLargeFilesTable: View {
     static let nameTitle = "Name", sizeTitle = "Size"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             header
             ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                 LookLargeFilesGroupRow(section: section, state: state, focusList: focusList)

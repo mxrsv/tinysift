@@ -36,42 +36,46 @@ struct MenuBarPopover: View {
     @State private var searchFocus = 0
 
     var body: some View {
-        let readings = PopoverReadings(state: state, recorder: recorder, order: state.popoverRepoOrder?.repos)
-        let shown = NewPopoverSwitch.built ? readings.shownTab(chosen) : readings.shown(chosen)
-        let page = Binding(get: { shown }, set: { chosen = $0 })
         Group {
-            if NewPopoverSwitch.built {
-                PopoverTabbedFrame(readings: readings, page: page, search: $search, searchFocus: searchFocus, actions: actions,
-                                   height: placement.height) {
-                    PopoverPageContent(page: $0, readings: readings, record: recorder.record, actions: pageActions, picksRows: true) { page, pick in
-                        PopoverLiveActions(page: page, pick: pick, state: state, actions: actions, pageActions: pageActions)
+            if state.popoverOpen {
+                let readings = PopoverReadings(state: state, recorder: recorder, order: state.popoverRepoOrder?.repos)
+                let shown = NewPopoverSwitch.built ? readings.shownTab(chosen) : readings.shown(chosen)
+                let page = Binding(get: { shown }, set: { chosen = $0 })
+                Group {
+                    if NewPopoverSwitch.built {
+                        PopoverTabbedFrame(readings: readings, page: page, search: $search, searchFocus: searchFocus, actions: actions,
+                                           height: placement.height) {
+                            PopoverPageContent(page: $0, readings: readings, record: recorder.record, actions: pageActions, picksRows: true) { page, pick in
+                                PopoverLiveActions(page: page, pick: pick, state: state, actions: actions, pageActions: pageActions)
+                            }
+                            .overlay { resultLine }
+                        } results: {
+                            // A result's row acts as a CPU row does: Details opens CPU on the app, Quit is the popover's own.
+                            PopoverSearchPage(query: search, readings: readings, open: { actions.openApp($0.id, .cpu) }, clear: { search = "" },
+                                              picked: { searchFocus &+= 1 }) {
+                                PopoverLiveActions(page: .cpu, pick: $0, state: state, actions: actions, pageActions: pageActions)
+                            }
+                            .overlay { resultLine }
+                        }
+                    } else {
+                        PopoverFrame(readings: readings, record: recorder.record, page: page, actions: actions)
                     }
-                    .overlay { resultLine }
-                } results: {
-                    // A result's row acts as a CPU row does: Details opens CPU on the app, Quit is the popover's own.
-                    PopoverSearchPage(query: search, readings: readings, open: { actions.openApp($0.id, .cpu) }, clear: { search = "" },
-                                      picked: { searchFocus &+= 1 }) {
-                        PopoverLiveActions(page: .cpu, pick: $0, state: state, actions: actions, pageActions: pageActions)
-                    }
-                    .overlay { resultLine }
                 }
-            } else {
-                PopoverFrame(readings: readings, record: recorder.record, page: page, actions: actions)
+                // The Disk page's app list reads what Apps lists; the first visit this session lists once (it never scans Home).
+                .task(id: shown) { if shown == .disk { state.uninstall.listIfNeeded() } }
+                .onChange(of: readings.agents?.repos.map(\.id), initial: true) { _, repos in holdOrder(repos) }
             }
         }
-        // The Disk page's app list reads what Apps lists; the first visit this session lists once (it never scans Home).
-        .task(id: shown) { if shown == .disk { state.uninstall.listIfNeeded() } }
-        .onChange(of: readings.agents?.repos.map(\.id), initial: true) { _, repos in holdOrder(repos) }
         // With the window open the sample stays current across a close, so a reopen can bring the same ids the closed view last
         // saw and the change above never fires: hold the order on the open itself, or the first state change moves a row.
-        .onChange(of: state.popoverOpen) { holdOrder(readings.agents?.repos.map(\.id)) }
-        // PP3: with a page chosen in `Opens on`, each open starts on it; `Last page` and a page that is off or missing here leave `chosen`.
-        .onChange(of: state.popoverOpen, initial: true) { _, open in
+        .onChange(of: state.popoverOpen) { _, open in
+            guard open else { return }
+            let readings = PopoverReadings(state: state, recorder: recorder, order: state.popoverRepoOrder?.repos)
+            holdOrder(readings.agents?.repos.map(\.id))
             let pages = readings.pages.filter { !NewPopoverSwitch.built || readings.tabs.contains($0) }
-            guard open, let page = state.settings.popoverOpensOn.page(among: pages) else { return }
-            chosen = page
+            if let page = state.settings.popoverOpensOn.page(among: pages) { chosen = page }
+            if !search.isEmpty { search = "" }
         }
-        .onChange(of: state.popoverOpen) { _, open in if open, !search.isEmpty { search = "" } }
         .lookMaterialRoot(state.settings)
     }
 

@@ -39,10 +39,11 @@ public actor Engine {
         defer { lastSample = ProcessInfo.processInfo.systemUptime }
         let result = try readySession().processDetail(pid: identity.pid)
         guard result.process.identity == identity else { throw EngineError.identityChanged }
-        // lsof runs after the first snapshot. Revalidate after the probe so its
-        // ports cannot be attached to a process that exited or was replaced.
-        lastSample = ProcessInfo.processInfo.systemUptime
-        try Self.requireCurrent(identity, in: list())
+        // lsof runs after the first snapshot. Revalidate with an O(1) libproc
+        // identity check instead of re-walking the whole process table.
+        guard session.processIdentityAlive(pid: identity.pid, startTime: identity.startTime) else {
+            throw EngineError.identityChanged
+        }
         return result
     }
 

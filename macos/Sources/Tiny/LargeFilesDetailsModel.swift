@@ -96,10 +96,24 @@ struct LargeFilesDetails: Equatable {
         }
     }
 
+    private final class RelativeFormatterBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private let formatter: RelativeDateTimeFormatter = {
+            let created = RelativeDateTimeFormatter()
+            created.unitsStyle = .full
+            return created
+        }()
+
+        func string(for date: Date, relativeTo now: Date) -> String {
+            lock.lock()
+            defer { lock.unlock() }
+            return formatter.localizedString(for: date, relativeTo: now)
+        }
+    }
+    private static let relativeFormatter = RelativeFormatterBox()
+
     static func age(of date: Date, now: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: now)
+        relativeFormatter.string(for: date, relativeTo: now)
     }
 
     /// The file's modification date, read when the panel opens; nil for a file that is gone or unreadable.

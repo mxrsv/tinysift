@@ -261,12 +261,26 @@ enum BrowsersCopy {
         return item.source == .unpacked ? "Loaded unpacked" : ""
     }
 
+    private final class MonthFormatterBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private let formatter: DateFormatter = {
+            let created = DateFormatter()
+            created.locale = Locale(identifier: "en_US_POSIX")
+            created.dateFormat = "MMM yyyy"
+            return created
+        }()
+
+        func string(from date: Date) -> String {
+            lock.lock()
+            defer { lock.unlock() }
+            return formatter.string(from: date)
+        }
+    }
+    private static let monthFormatter = MonthFormatterBox()
+
     /// "Nov 2026"; a fixed locale so it reads the same everywhere.
     static func month(_ unixSeconds: Int64) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "MMM yyyy"
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(unixSeconds)))
+        monthFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(unixSeconds)))
     }
 
     /// The toolbar's line: "Scanned 2 min ago", or the scan under way.

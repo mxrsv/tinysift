@@ -650,7 +650,6 @@ final class AppState {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return groups.filter { $0.isApplication == (tab == .apps) && $0.matches(search) }
     }
-    func icon(for group: AppGroup) -> NSImage { catalog.icon(for: group) }
     var ports: PortsDisplay { PortsDisplay.make(listeners: listeners, error: listenersError) }
 
     /// Every spoken row names its measures, including unavailable values and partial lower bounds.
@@ -801,7 +800,7 @@ final class AppState {
         let pace = Double(settings.refreshInterval)
         loop = Task { [weak self] in
             // `Task.sleep` throws only on cancellation, which ends the loop.
-            while (try? await Task.sleep(for: .seconds(pace))) != nil {
+            while (try? await Task.sleep(for: .seconds(pace), tolerance: .seconds(pace / 10))) != nil {
                 guard let self else { return }
                 self.tick()
             }
@@ -1074,7 +1073,7 @@ final class AppState {
         }
         // Behind the switch the rows depend on this sample's sessions, so the ranking waits for them (`refreshAgentSessions`).
         if !ranksAfterSessions { advanceOverviewRanking() }
-        catalog.retainIcons(for: groups)
+        catalog.pruneNames(for: groups)
         refreshDetailMembers()
         let at = Date(timeIntervalSince1970: TimeInterval(snapshot.sampledAt))
         sampledAt = at

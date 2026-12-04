@@ -167,9 +167,10 @@ enum ScheduledScanRule {
     }
 
     func verdict() -> ScheduledScanRule.Verdict {
-        ScheduledScanRule.verdict(schedule: settings.scanSchedule, lastFinished: lastFinished, now: now(),
-                                  onMains: power.isOnMains, quiet: state.isQuietForScheduledScan,
-                                  hour: settings.scanHour, needsPower: settings.scanNeedsPower)
+        guard settings.scanSchedule != .off else { return .off }
+        return ScheduledScanRule.verdict(schedule: settings.scanSchedule, lastFinished: lastFinished, now: now(),
+                                         onMains: power.isOnMains, quiet: state.isQuietForScheduledScan,
+                                         hour: settings.scanHour, needsPower: settings.scanNeedsPower)
     }
 
     /// Starts the scan when it is due on mains power with nothing running. The returned task ends when the scan and its record have.
@@ -214,20 +215,28 @@ enum ScheduledScanRule {
 
     /// Looks shortly after launch (a missed scan runs at this start), then regularly, and at once when the schedule is changed.
     func start() {
-        timer?.cancel()
-        timer = Task { [weak self] in
-            try? await Task.sleep(for: Self.firstCheck)
-            while !Task.isCancelled {
-                self?.check()
-                try? await Task.sleep(for: Self.checkEvery)
-            }
-        }
+        syncTimer(initialDelay: Self.firstCheck)
         observeSchedule()
     }
 
     func stop() {
         timer?.cancel()
         timer = nil
+    }
+
+    private func syncTimer(initialDelay: Duration) {
+        timer?.cancel()
+        guard settings.scanSchedule != .off else {
+            timer = nil
+            return
+        }
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: initialDelay, tolerance: .seconds(5))
+            while !Task.isCancelled {
+                self?.check()
+                try? await Task.sleep(for: Self.checkEvery, tolerance: .seconds(60))
+            }
+        }
     }
 
     private func observeSchedule() {
@@ -238,10 +247,17 @@ enum ScheduledScanRule {
             _ = settings.scanNeedsPower
         } onChange: { [weak self] in
             Task { @MainActor in
+                guard let self else { return }
                 // Off ends the period: a failure's wait does not carry into the schedule the user turns on next.
-                if self?.settings.scanSchedule == .off { self?.stopRunningScan(); self?.store.lastAttemptAt = nil }
-                self?.check()
-                self?.observeSchedule()
+                if self.settings.scanSchedule == .off {
+                    self.stopRunningScan()
+                    self.store.lastAttemptAt = nil
+                    self.stop()
+                } else if self.timer == nil {
+                    self.syncTimer(initialDelay: Self.checkEvery)
+                }
+                self.check()
+                self.observeSchedule()
             }
         }
     }

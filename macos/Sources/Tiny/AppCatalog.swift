@@ -3,12 +3,12 @@ import TinyEngine
 
 /// macOS supplies presentation metadata; Rust remains the only resource sampler.
 @MainActor final class AppCatalog {
-    private var icons: [String: NSImage] = [:]
     private var names: [String: String] = [:]
 
     func descriptors(for processes: [FfiProcessInfo]) -> [ProcessIdentity: AppDescriptor] {
         let byPID = Dictionary(processes.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
         var resolved: [ProcessIdentity: AppDescriptor] = [:]
+        var bundlePaths: [String: String] = [:]
         for app in NSWorkspace.shared.runningApplications {
             guard app.processIdentifier > 0, let process = byPID[UInt32(app.processIdentifier)],
                   Self.matches(process, launchDate: app.launchDate),
@@ -18,12 +18,20 @@ import TinyEngine
             let name = descriptor.name
             if isOuterBundle {
                 names[path] = name
-                if icons[path] == nil, let icon = app.icon { icons[path] = icon }
             }
             resolved[process.identity] = AppDescriptor(bundlePath: path, name: name)
         }
         for process in processes {
-            guard let path = AppGroups.bundlePath(for: process.executablePath) else { continue }
+            guard let exe = process.executablePath else { continue }
+            let path: String
+            if let cached = bundlePaths[exe] {
+                path = cached
+            } else if let computed = AppGroups.bundlePath(for: exe) {
+                bundlePaths[exe] = computed
+                path = computed
+            } else {
+                continue
+            }
             let name = names[path] ?? AppGroups.displayName(bundlePath: path)
             resolved[process.identity] = AppDescriptor(bundlePath: path, name: name)
         }
@@ -44,24 +52,8 @@ import TinyEngine
             && launchDate.timeIntervalSince1970 < Double(process.startTime) + 1
     }
 
-    func retainIcons(for groups: [AppGroup]) {
+    func pruneNames(for groups: [AppGroup]) {
         let paths = Set(groups.compactMap(\.bundlePath))
-        icons = icons.filter { paths.contains($0.key) }
         names = names.filter { paths.contains($0.key) }
-        for path in paths where icons[path] == nil {
-            icons[path] = NSWorkspace.shared.icon(forFile: path)
-        }
-    }
-
-    func icon(for group: AppGroup) -> NSImage {
-        if let path = group.bundlePath, let image = icons[path] { return image }
-        return group.isApplication ? Self.appSymbol : Self.processSymbol
-    }
-
-    /// A symbol lookup costs about 0.1 ms, and every visible background row asks again on each refresh.
-    private static let appSymbol = symbol("app")
-    private static let processSymbol = symbol("terminal")
-    private static func symbol(_ name: String) -> NSImage {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage(size: NSSize(width: 32, height: 32))
     }
 }

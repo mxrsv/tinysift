@@ -142,10 +142,13 @@ struct PopoverPageLists {
     let memory: [PopoverApp]
     let memoryBreakdown: LookBreakdown?
     let search: [PopoverSearchApp]
+    /// Groups with agent sessions split out, reused for `memoryBreakdown` on 1-2 s totals ticks without rebuilding lists.
+    let withoutSessions: [AppGroup]
 
     @MainActor init(groups: [AppGroup], sessions: [AgentSession]?, usage: FfiSystemUsage?) {
         leads = PopoverReadings.leads(groups)
         let withoutSessions = ResourceTable.withoutSessions(groups, sessions: sessions ?? [])
+        self.withoutSessions = withoutSessions
         // Held by the same lead as a row of the lists above: the whole group's, whatever a session took out of it.
         search = AppState.sortedGroups(withoutSessions, sort: .cpu).map { [leads] in PopoverSearchApp($0, key: leads[$0.id]) }
         let apps = withoutSessions.filter(\.isApplication)
@@ -155,23 +158,27 @@ struct PopoverPageLists {
         memory = PopoverReadings.all(apps.filter { $0.memoryBytes != nil }, by: .memory) {
             (ResourceFormat.bytes(Double($0.memoryBytes ?? 0)), Double($0.memoryBytes ?? 0))
         }
+        memoryBreakdown = Self.makeMemoryBreakdown(usage: usage, withoutSessions: withoutSessions, sessions: sessions)
+    }
+
+    static func makeMemoryBreakdown(usage: FfiSystemUsage?, withoutSessions: [AppGroup], sessions: [AgentSession]?) -> LookBreakdown? {
         let composition = OverviewRAM(usage: usage).flatMap {
             RAMComposition(ram: $0, apps: withoutSessions, agents: RAMAgents(sessions: sessions ?? []))
         }
-        memoryBreakdown = usage?.memoryTotalBytes.flatMap {
+        return usage?.memoryTotalBytes.flatMap {
             LookBreakdown.memory(composition?.split, totalGiB: Double($0) / LookOverviewModel.gibibyte)
         }
     }
 }
 
-/// What the pages' lists are built from: the sample (`AppState.listGeneration`), the sessions shown with it and the usage read.
+/// What the pages' lists are built from: the sample (`AppState.listGeneration`) and the sessions shown with it.
+/// Whole-machine `usage` ticks every 1-2 s and is excluded so the lists are not rebuilt between 25 s process samples.
 struct PopoverListsKey: Equatable {
     let generation: Int
     let sessions: [String]?
-    let usage: FfiSystemUsage?
 }
 
-/// The last sample's lists, so a redraw between samples (a click, a tab, a hover) reuses them.
+/// The last sample's lists, so a redraw between samples (a click, a tab, a hover, a 1-2 s totals tick) reuses them.
 @MainActor final class PopoverListsCache {
     private var key: PopoverListsKey?
     private var lists: PopoverPageLists?
@@ -190,7 +197,7 @@ struct PopoverListsKey: Equatable {
 
 extension AppState {
     /// The key of the pages' lists for this sample.
-    func popoverListsKey(sessions: [AgentSession]?, usage: FfiSystemUsage?) -> PopoverListsKey {
-        PopoverListsKey(generation: listGeneration, sessions: sessions?.map(\.id), usage: usage)
+    func popoverListsKey(sessions: [AgentSession]?) -> PopoverListsKey {
+        PopoverListsKey(generation: listGeneration, sessions: sessions?.map(\.id))
     }
 }
