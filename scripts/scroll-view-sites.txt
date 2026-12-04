@@ -11,8 +11,6 @@ LookLanePage.swift 1
 LookNetworkPage.swift 1
 LookOverviewContent.swift 1
 LookSettingsPaneBar.swift 1
-LookSmartCleanBoard.swift 1
-LookSmartCleanBoardPanels.swift 1
 LookSmartCleanHub.swift 1
 LookSmartCleanRail.swift 1
 MenuBarPopoverContent.swift 1

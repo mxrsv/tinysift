@@ -168,7 +168,8 @@ LOOK_LARGE_FILES=(new-look-large-files-idle new-look-large-files-scanning new-lo
   new-look-large-files-moved new-look-large-files-none new-look-large-files-unreadable new-look-large-files-failed new-look-large-files-filtered
   new-look-large-files-filter-empty new-look-large-files-small new-look-large-files-elsewhere new-look-large-files-worst
   new-look-large-files-stopped new-look-large-files-busy new-look-large-files-panel-narrow new-look-large-files-none-folder
-  new-look-large-files-none-moved new-look-large-files-idle-stale new-look-large-files-moving new-look-large-files-move-stopped)
+  new-look-large-files-none-moved new-look-large-files-idle-stale new-look-large-files-moving new-look-large-files-move-stopped
+  new-look-large-files-modal new-look-large-files-modal-1024 new-look-large-files-modal-worst new-look-large-files-row-picked)
 LOOK_SCENES+=("${LOOK_LARGE_FILES[@]}" "${LOOK_LARGE_FILES[@]/%/-glass}")
 # End of region large-files
 # The minimum window (`-1024`): each page's worst-case scene with the window at 1024 × 640

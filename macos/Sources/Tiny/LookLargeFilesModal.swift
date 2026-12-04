@@ -1,7 +1,7 @@
 import SwiftUI
 import TinyEngine
 
-// The Large Files details modal (RM3, RM4, RM7; mock `~/scratch/tiny-cli/review-modal/mock.html`, Large
+// The Large Files details modal (RM3, RM4, RM7; the mock's Large
 // Files axes): a row's `›` or Return opens it over the page, in the Review modal's shell (`LookReviewModalCard`, 360 pt). The header is the
 // file's own icon, its name (the one semibold text) and kind; the body the size figure with its Modified age, the facts, what the file
 // is and what removing it does, and for group 5 the app that is running; the foot two icon buttons (Quick Look, Reveal in Finder) and

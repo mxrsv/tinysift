@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The Review modal's shell (RM1, RM7; mock `~/scratch/tiny-cli/review-modal/mock.html`, `.scrim`
+// The Review modal's shell (RM1, RM7; the mock's `.scrim`
 // `.modal`): a card centred over the page on a dim scrim, with a fixed header (a mark, the title, a trailing line, ×), a body that scrolls
 // with its scroller always shown, and a fixed foot. ×, Escape and a click on the scrim close it. It fades in and out over 0.15 s and
 // shows at once under Reduce Motion. The shell only frames: Smart Clean's list (`CleanReviewPanel`, `SmartCleanRefreshSelectedPanel`) and Large Files'
