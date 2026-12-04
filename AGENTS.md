@@ -20,6 +20,7 @@ locally) and syncs app metadata from [`docs/app-metadata.json`](docs/app-metadat
 - A term → the one [glossary](docs/internals/glossary.md). Release (app DMG or CLI archive) → [release guide](docs/operations/release.md). Commit or PR → [CONTRIBUTING](CONTRIBUTING.md#commits).
 - Done check: `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
 - Traps: [docs/internals/traps.md](docs/internals/traps.md), before touching any area it lists.
+- Desktop app (`macos/`): [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md), [build traps](docs/internals/desktop-traps.md).
 - UI & visual rules: [DESIGN.md](DESIGN.md) and [desktop guide](docs/user/desktop.md).
 
 ## Common commands
@@ -109,6 +110,11 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
 - `Theme.Look` is the app's colour set ([`Palette.swift`](macos/Sources/Tiny/Palette.swift)): new UI names its tokens and
   the Look blocks, never a typed colour, radius or opacity. [`check-token-values.py`](scripts/check-token-values.py) enforces ceilings that only fall.
 - The app has one look (look v2). Any render shown for verification shows a current scene ([scene list](scripts/stats-block-scenes.sh)) or the real window.
+- Before opening a pull request that adds or changes a feature under `macos/`, ask the maintainer whether the feature is on
+  for release and state the answer in the PR body with the switch's name. Without a yes it ships behind a switch that is on in
+  development builds only; a yes is the cut-over, one PR that deletes the switch and the drawing it replaced. A fix to a
+  released feature needs no question. Why: several features land at once, and nothing else tells the maintainer which of
+  them a release shows. Doc only: nothing checks this.
 - When `CleanCatalog.swift` or `AgentSessions.swift` changes, run `node scripts/export-site-metadata.mjs` to update `docs/app-metadata.json`.
 
 ## Commits and docs

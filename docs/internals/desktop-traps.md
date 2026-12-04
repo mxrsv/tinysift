@@ -1,0 +1,98 @@
+# Desktop app build traps
+
+> For maintainers. Using TinySift? See [Desktop](../user/desktop.md).
+
+Rust deletion, protection and platform traps live in the [core guide](traps.md). Read it before changing the native boundary.
+
+- **A dirty tree is usable for development, never distribution.** A distribution build runs from a clean detached worktree
+  at the release commit and checks its Git status before and after ([release guide](../operations/release.md)).
+
+## Native build
+
+- **A fresh worktree cannot `swift build`**: bindings are [gitignored](../../.gitignore) output
+  of [`build-tiny-ffi.sh`](../../scripts/build-tiny-ffi.sh); rerun it after any `tiny-ffi` change.
+- **The app links the core checkout's `target/<host>/release/libtiny_ffi.a`.** The script passes `--target-dir` and
+  `--target` so `CARGO_TARGET_DIR` or `CARGO_BUILD_TARGET` cannot redirect it; a plain
+  `cargo build --release` output is never linked.
+- **SwiftPM links Rust through a system-library target**, not an XCFramework, because Command
+  Line Tools have no XCFramework packager.
+  The linker lists in [`Package.swift`](../../macos/Package.swift) and
+  [`test-native.sh`](../../scripts/test-native.sh) come from
+  `cargo rustc -p tiny-ffi --release -- --print native-static-libs`; update both together.
+- **Building needs `rustc` 1.91 or newer**, though no toolchain file or `rust-version` says so:
+  the locked `cargo-platform` 0.3.3, pulled in by UniFFI, requires it, and every gate runs
+  `--locked` ([`Cargo.lock`](../../Cargo.lock)).
+- **`swift test` runs nothing**: no test target, and Command Line Tools lack XCTest;
+  `test-native.sh` compiles a hard-coded file list, so add new Swift files there.
+- **`UInt64?.map(Double.init)` reads the bits, not the number.** It resolves to
+  `Double(bitPattern:)` and yields garbage such as `2.47e-321`; write `{ Double($0) }`, as
+  [`ResourceHistory`](../../macos/Sources/Tiny/ResourceHistory.swift) does.
+- **Colour tokens resolve per appearance at draw time.** `Theme.adaptive` is an
+  `NSColor(name:)` dynamic colour, so a view hosted in a window follows that window's
+  `appearance`, and a colour read outside a view follows the app's. `--snapshot -light` therefore
+  sets `appearance` on its offscreen window ([`Snapshot.swift`](../../macos/Sources/Tiny/Snapshot.swift))
+  and the app never forces a colour scheme; render a new view through `render`, not a bare host.
+- **Development and distribution signing differ.** The ad-hoc `com.mxrsv.tiny.dev` bundle
+  has hardened runtime off. `--distribution` enables it and includes the
+  [Finder Automation entitlement](../../macos/Resources/Tiny.entitlements), with Sparkle's
+  nested helpers signed first ([build script](../../scripts/build-native-app.sh)).
+
+## Live resource rendering
+
+- **Animation duration is not the sampling interval.** The [line chart](../../macos/Sources/Tiny/LookLineChart.swift) that Overview,
+  CPU and Memory draw their lanes with moves to a new line with the shared base transition, leaving time to rest before the next
+  [resource sample](../../macos/Sources/Tiny/ResourceHistory.swift). Matching those durations
+  keeps the renderer working continuously, even when the user is not interacting.
+- **A new `ScrollView` fails [`check-scroll-views.py`](../../scripts/check-scroll-views.py)** unless its file is listed in
+  [`scroll-view-sites.txt`](../../scripts/scroll-view-sites.txt): a list of rows uses LookTable's shared scroll
+  ([rule](../../DESIGN.md)). Run it before committing Swift; `test-native.sh` runs it only at release.
+- **Live row numbers crossfade instead of rolling individual glyphs.** A table's
+  [row](../../macos/Sources/Tiny/LookTable.swift) uses the shared quick transition (NL-U32); look v2's table brought the
+  rolling effect back once, until 2026-11-28.
+  Before changing either animation, compare CPU with a visible, updating window;
+  a static snapshot or a state-only benchmark does not exercise animation cost.
+- **A double click is read from the click's count, never from a second tap gesture.** A `TapGesture(count: 2)` beside a single
+  tap, even as a `simultaneousGesture`, holds every single click about 350 ms waiting for a second one (measured 2026-11-28).
+  Pass `onDoubleClick` to [`statsActivatable`](../../macos/Sources/Tiny/StatsControls.swift) or `LookActivation` instead.
+
+- **A tile grid's room is computed, not measured.** The CPU and RAM pages decide how many rows of tiles fit from
+  [`DenseGrid`](../../macos/Sources/Tiny/DenseRows.swift)'s sizes and the verdict's measured height, then give each card an
+  exact height. A change to a tile's, header's or footer's height must change those constants too, or the page overflows by
+  the difference. RAM's cards keep a 340 pt floor (`RAMCardsGrid.heroMinimum`), what Free up's three moves need: the
+  mock's 250 pt stand-ins pushed the band off the page.
+- **A cancelled drag has no SwiftUI signal.** Dropping a tile or a line anywhere but on `Drop to quit` fires nothing, so
+  [`QuitDragState`](../../macos/Sources/Tiny/DropToQuitZone.swift) clears the zone by polling `NSEvent.pressedMouseButtons`
+  (after 250 ms, every 100 ms) and `end()` on release. Do not wait for a drop callback to hide the zone.
+- **A drag payload is text carrying only an identity.** [`QuitDragPayload`](../../macos/Sources/Tiny/DropToQuitModel.swift) is a
+  group id or a PID plus start time, and a drop resolves it against live state, so a process that ended or was renumbered between
+  the drag and the drop asks nothing. Never put a process's figures or a request in it.
+- **The responsible process may answer nothing.** Core reads it through private API; when it is `None` the grouping falls
+  back to the parent chain, so a logo-less helper shows as its own tile again. Never treat `None` as "no app".
+
+## Settings and the menu bar item
+
+- **The menu bar readings share the recorder's engine.** [`MenuBarReadingsSource`](../../macos/Sources/Tiny/MenuBarReadingsSource.swift)
+  reads Free disk, Battery and the limit from what the app already keeps current and samples only CPU, RAM and Network, through
+  `MachineRecorder.readUsageNow` (core's `machine_usage`, no per-process walk) while one of them is shown in a number style. Never
+  add a second sampler or a per-process read for the bar: the app's own CPU with two readings at 1 s is gated by
+  [`measure-menu-bar-cpu.sh`](../../scripts/measure-menu-bar-cpu.sh).
+- **The item's window can hear every pointer move on screen.** AppKit sometimes leaves the status item's window listening for
+  moves in the background, after an enter without its exit (seen 2026-11-27 with two displays, each with a menu bar). Each move
+  then resets the cursor, which costs ~15 ms with an Accessibility pointer colour or size. [`BackgroundMouseMoves`](../../macos/Sources/Tiny/BackgroundMouseMoves.swift)
+  drops window-less moves while the app is in the background, away from its windows; keep its local monitor when changing the item.
+- **A scheduled scan selects nothing.** [`ScheduledScan`](../../macos/Sources/Tiny/ScheduledScan.swift) starts only
+  `AppState.startScheduledCleanScan`, which passes `selecting: false` to the Clean scan. Do not give it an engine, a preview
+  or a clean request, and do not let it tick items: a scan nobody asked for must remove nothing, and an automatic tick would put
+  items under the next Clean click.
+- **The hot key lives behind `HotKeyRegistrar`.** [`CarbonHotKey.swift`](../../macos/Sources/Tiny/CarbonHotKey.swift) is the only
+  file that names Carbon's `RegisterEventHotKey` (no Accessibility permission, works with the window closed). Checks and scenes use
+  `FakeHotKeyRegistrar`; a combination macOS refuses must leave nothing registered and stay stored with its message.
+
+## Repository
+
+- **Branches cut before 2026-10-11 are a different codebase**: the single-crate CLI under
+  `src/`, from before `feat/clean-trust` landed on `main`. A code fix made there lands in
+  `src/` and must be ported to the separate core repository by hand.
+- **The CLI's clean and scan modules are mostly shims**: files such as
+  [`render/clean/types.rs`](../../crates/tiny/src/render/clean/types.rs) only re-export
+  `tiny-core`, where the logic belongs.
