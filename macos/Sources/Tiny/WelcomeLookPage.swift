@@ -65,8 +65,6 @@ struct WelcomeLookPage: View {
         .background(WindowCloseWatch(onClose: firstRun.dismiss))
         .defaultFocus($focus, firstRun.pick)
         .onAppear { focus = firstRun.pick }
-        // A key that moved focus by other means (VoiceOver, Shift-Tab past the edge) moves the pick with it.
-        .onChange(of: focus) { _, now in if let now { firstRun.pick = now } }
         .task { if backdrop == nil { read = await WelcomeLookBackdrop.current() } }
         // LG-U12: the page itself is Default, dark, in the new look, whatever the window around it was set to.
         .environment(\.lookMaterial, .solid)
@@ -170,8 +168,8 @@ extension AppLook {
     /// The symbol beside the look's name on the welcome page.
     fileprivate var symbol: String {
         switch self {
-        case .standard: "square"
-        case .liquidGlass: "drop"
+        case .standard: "macwindow"
+        case .liquidGlass: "sparkles"
         }
     }
 }
