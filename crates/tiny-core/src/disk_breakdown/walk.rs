@@ -257,7 +257,7 @@ impl<'a> Branch<'a> {
             let kind = st.st_mode & libc::S_IFMT;
             let is_dir = kind == libc::S_IFDIR;
             let is_file = kind == libc::S_IFREG;
-            if !is_file && !(is_dir && u64::from(st.st_dev as u32) == self.walk.device) {
+            if !is_file && !(is_dir && st.st_dev as u64 == self.walk.device) {
                 continue;
             }
             let name_os = OsStr::from_bytes(name.to_bytes());
@@ -346,7 +346,7 @@ impl<'a> Branch<'a> {
             let kind = st.st_mode & libc::S_IFMT;
             if kind == libc::S_IFREG {
                 bytes = bytes.saturating_add(self.file_stat(dirfd, name, &st, place));
-            } else if kind == libc::S_IFDIR && u64::from(st.st_dev as u32) == self.walk.device {
+            } else if kind == libc::S_IFDIR && st.st_dev as u64 == self.walk.device {
                 folders.push(dir.join(OsStr::from_bytes(name.to_bytes())));
             }
         }
@@ -385,7 +385,7 @@ impl<'a> Branch<'a> {
         if allocated == 0 {
             return 0;
         }
-        let dev = u64::from(st.st_dev as u32);
+        let dev = st.st_dev as u64;
         let ino = st.st_ino;
         let nlink = u64::from(st.st_nlink);
         let sharing = sharing_at(dirfd, name);
