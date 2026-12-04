@@ -559,8 +559,9 @@ Click **Back**, choose a step in the path, or press ⌘[ to return to a parent l
 Back button returns one level. The parent keeps its result and scroll position.
 
 Use **⋯** to scan Home or choose a folder. A folder scan that takes time shows progress on its row. Inside a folder,
-the toolbar offers **Clean Inside…** and **Find Large Files** when available. Hover a file for **Quick Look** and **Reveal
-in Finder**, or right-click a row for its other actions. **Search Folders** includes entries folded under **N smaller
+the toolbar offers **Clean Inside…** and **Find Large Files** when available. Click **Name** or **Size** to sort the
+folder's contents. Click the same heading again to reverse the order. Hover a file for **Quick Look** and **Reveal in
+Finder**, or right-click a row for its other actions. **Search Folders** includes entries folded under **N smaller
 items**. Permission limits are explained under **Not measured** or by the shield next to an unreadable item.
 
 Disk measurements and folder scans are read-only. While a scan holds the write gate, controls such as **Uninstall…**

@@ -198,7 +198,6 @@ struct StorageBackGestures: NSViewRepresentable {
 private struct StorageLitRow: ViewModifier {
     let levels: StorageLevels
     let id: String
-    @State private var on = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -206,16 +205,18 @@ private struct StorageLitRow: ViewModifier {
             .background {
                 RoundedRectangle(cornerRadius: Theme.Radius.listRow).fill(Theme.Look.litRow)
                     .overlay { RoundedRectangle(cornerRadius: Theme.Radius.listRow).strokeBorder(Theme.Look.litRowEdge) }
-                    .opacity(on ? 1 : 0)
+                    .opacity(levels.lit?.row == id ? 1 : 0)
                     .accessibilityHidden(true)
             }
             .task(id: levels.lit) {
                 guard let lit = levels.lit, lit.row == id else { return }
-                on = true
                 try? await Task.sleep(for: .seconds(StorageLevels.litSeconds))
                 guard !Task.isCancelled else { return }
-                if reduceMotion { on = false } else { withAnimation(Theme.Motion.slow) { on = false } }
-                levels.fade(lit)
+                if reduceMotion {
+                    levels.fade(lit)
+                } else {
+                    withAnimation(Theme.Motion.slow) { levels.fade(lit) }
+                }
             }
     }
 }

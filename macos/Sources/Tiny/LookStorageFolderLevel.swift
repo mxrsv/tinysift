@@ -113,7 +113,7 @@ struct LookStorageFolderLevel: View {
             }
             .frame(height: Theme.LookSize.smallControl + Theme.Space.s2)
             .padding(.horizontal, Theme.Space.s2)
-            LookStorageColumns()
+            LookStorageColumns(order: $order)
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     VStack(spacing: 0) {

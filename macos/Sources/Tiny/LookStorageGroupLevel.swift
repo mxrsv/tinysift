@@ -64,17 +64,39 @@ struct LookStorageGroupLevel: View {
     }
 }
 
-/// The column titles a level's list draws: Name, then Size over the size column.
+/// Name and Size headings. Folder lists can sort by either column.
 struct LookStorageColumns: View {
+    var order: Binding<LookStorageOrder>? = nil
+
     var body: some View {
         HStack(spacing: Theme.Space.s3) {
-            Text("Name").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Size").frame(width: Theme.LookSize.storageSize, alignment: .trailing)
+            heading("Name", key: .name).frame(maxWidth: .infinity, alignment: .leading)
+            heading("Size", key: .size).frame(width: Theme.LookSize.storageSize, alignment: .trailing)
             Color.clear.frame(width: LookStorageItemRow.actionsWidth + Theme.Space.s3 + Theme.Space.s3)
         }
         .font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
         .padding(.leading, Theme.Space.s2 + LookLegend.dot + Theme.Space.s3 + Theme.LookSize.rowMark + Theme.Space.s2).padding(.trailing, Theme.Space.s2)
         .frame(height: Theme.LookSize.smallControl, alignment: .bottom)
+    }
+
+    @ViewBuilder private func heading(_ title: String, key: LookStorageOrder.Key) -> some View {
+        if let order {
+            let selected = order.wrappedValue.key == key
+            HStack(spacing: Theme.Space.s1) {
+                Text(title)
+                if selected {
+                    Image(systemName: order.wrappedValue.ascending ? "chevron.up" : "chevron.down")
+                        .font(.icon(.micro, weight: .semibold))
+                        .accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(selected ? Theme.Look.ink2 : Theme.Look.ink3)
+            .statsActivatable(cornerRadius: Theme.Radius.small) { order.wrappedValue = order.wrappedValue.picking(key) }
+            .accessibilityLabel("Sort by \(title)")
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        } else {
+            Text(title)
+        }
     }
 }
 

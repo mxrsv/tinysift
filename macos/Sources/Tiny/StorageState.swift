@@ -164,10 +164,10 @@ final class StorageState {
         return open(path, root: root)
     }
 
-    /// A folder item of the disk's breakdown: shown at once when a finished scan kept it, otherwise scanned as a new root.
+    /// A folder item of the disk's breakdown starts its own navigation root, even when a finished scan kept its contents.
     @discardableResult
     func openFolder(_ path: String) -> Task<Void, Never>? {
-        if let root = scanRoot, retained(path) != nil { return open(path, root: root) }
+        if retained(path) != nil { return open(path, root: path) }
         return scan(path)
     }
 
@@ -182,6 +182,7 @@ final class StorageState {
             return task
         }
         supersede()
+        scanRoot = root
         onFolder()
         lastRequestedPath = path
         scannedAt = held.at

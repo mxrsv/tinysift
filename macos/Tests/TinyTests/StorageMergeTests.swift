@@ -11,8 +11,9 @@ import TinyEngine
         try oneRowCarriesBothFeaturesMarks()
         try backAndCrumbsGoUpAndLightTheRowLeft()
         try await backWalksUpInsideAFolderThenLeavesIt()
+        try await cachedFolderReturnsToTheGroupThatOpenedIt()
         try await applicationsCancelsThePendingFolder()
-        print("PASS: 8 Storage navigation checks")
+        print("PASS: 9 Storage navigation checks")
     }
 
     private static func make(storage: FakeStorageEngine = FakeStorageEngine()) -> (AppState, () -> Void) {
@@ -142,6 +143,30 @@ import TinyEngine
         try check(state.storage.path == root && state.storageLevels.lit?.row == inner.path, "back goes to the parent folder and lights the one left")
         state.storageBack()
         try check(state.storageLevels.stack == [.group(.documents)] && state.storageLevels.lit?.row == root, "back leaves the folder level for the group")
+    }
+
+    private static func cachedFolderReturnsToTheGroupThatOpenedIt() async throws {
+        let engine = FakeStorageEngine()
+        let home = "/Users/me"
+        let path = "\(home)/Downloads"
+        let folder = StorageTests.node(path, 30, directory: true, children: [StorageTests.file("\(path)/a.dmg", 30)])
+        await engine.use(home, report: StorageTests.report(home, children: [folder]))
+        let (state, cleanup) = make(storage: engine)
+        defer { cleanup() }
+
+        state.screen = .storage
+        await state.storage.scan(home)?.value
+        state.storageBack()
+        state.openStorageLevel(.group(.documents))
+        state.openStorageFolder(path)
+
+        try check(state.storage.path == path && !state.storage.isScanning, "the cached Downloads report opens at once")
+        try check(state.storageCrumbs.map(\.name).suffix(2) == ["Documents", "Downloads"], "the crumb starts at Documents")
+        state.storageBack()
+        try check(state.storageLevels.current == .group(.documents) && state.storageLevels.lit?.row == path,
+                  "Back returns to Documents and highlights Downloads, even when its report came from a Home scan")
+        let scanned = await engine.scanned
+        try check(scanned == [home], "opening the cached folder and going back start no scans")
     }
 
     private static func applicationsCancelsThePendingFolder() async throws {
