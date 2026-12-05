@@ -143,7 +143,7 @@ CPU, memory pressure or the startup disk is at the level the sidebar marks as wa
 window has 10% or less left; an item still waiting for its first reading has no mark. Rows and **Open** only open the
 window; nothing in the popover quits, ends or cleans.
 
-The [Agents page](../../macos/Sources/Tiny/MenuBarPopoverPages.swift) starts with each limit window the agent tools report,
+The [Agents page](../../macos/Sources/Tiny/MenuBarPopoverPageViews.swift) starts with each limit window the agent tools report,
 one line each: what is left, when it resets and a thin bar. A tool whose limits are not turned on gets one quiet line; turn
 them on from the window's Agents page. Below come the sessions counted and one row per repo, working repos first with their
 CPU now, idle ones dimmed with how long they have been idle. The order holds while the popover stays open, and the list

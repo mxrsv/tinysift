@@ -3,12 +3,11 @@ import AppKit
 import SwiftUI
 
 /// Scenes for the new popover's frame (feature upgrades plan task 07): every tab with its dot, the Clean rail with and without news, the
-/// footer with and without `N alerts`, a short screen and a Mac without a battery, each with its page (task 08) in the slot. Sample
+/// footer with and without `N alerts` and a short screen, each with its page (task 08) in the slot. Sample
 /// data only; nothing reads the Mac.
 extension Main {
     static let popoverFrameScenes: Set<SnapshotScene> = [
-        .popoverFrameCPU, .popoverFrameRAM, .popoverFrameAgents, .popoverFrameNetwork, .popoverFrameDisk, .popoverFrameBattery,
-        .popoverFrameCalm, .popoverFrameShort, .popoverFrameNoBattery
+        .popoverFrameCPU, .popoverFrameRAM, .popoverFrameAgents, .popoverFrameDisk, .popoverFrameCalm, .popoverFrameShort
     ]
 
     @MainActor static func renderPopoverFrame(_ scene: SnapshotScene, to url: URL) async throws {
@@ -34,9 +33,7 @@ private struct PopoverFrameScene: View {
         switch scene {
         case .popoverFrameRAM: .ram
         case .popoverFrameAgents: .agents
-        case .popoverFrameNetwork: .network
         case .popoverFrameDisk: .disk
-        case .popoverFrameBattery: .battery
         default: .cpu
         }
     }
@@ -56,7 +53,6 @@ private struct PopoverFrameScene: View {
         readings.appUpdates = 3
         readings.worktreesToGo = 3
         readings.worktreesToGoBytes = 4_100_000_000
-        if scene == .popoverFrameNoBattery { readings.battery = nil }
         return readings
     }
 

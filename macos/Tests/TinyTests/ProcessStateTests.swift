@@ -97,6 +97,7 @@ import TinyEngine
             try await CleanStatsReporterTests.run()
             try await AgentToolSwitchTests.run()
             try SettingsSectionsTests.run()
+            try SceneSurfaceTests.run()
             try await MonitorSettingsTests.run()
             try await MenuBarReadingsTests.run()
             try MenuBarReorderTests.run()

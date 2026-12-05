@@ -15,7 +15,8 @@ extension Main {
         if scene == .lookSmartCleanSidebar { return try await renderLookSmartCleanSidebar(to: url) }
         guard let shot = LookSmartCleanShot.all[scene] else { throw CocoaError(.fileNoSuchFile) }
         let actions = ActionState(terminate: { _, _ in .alreadyExited }, quitApp: { _ in .alreadyExited }, marker: InFlightMarker(directory: markers))
-        let found = shot.state == .empty ? [] : shot.scene(SmartCleanFixture.busy)
+        var found = shot.state == .empty ? [] : shot.scene(SmartCleanFixture.busy)
+        if shot.heldByProcess { found = SmartCleanRefreshScene.withHeldItem(found) }
         let live = CleanCardsLiveEngine(found: found)
         let engine: any CleanEngine = switch shot.state {
         case .cleaning: CleanCardsLiveEngine(runsNamingItems: SmartCleanRefreshScene.namedItems, found: found)
@@ -63,7 +64,7 @@ extension Main {
                                          meter: { clean.runMeter },
                                          manual: [.idle, .scanning].contains(drawn.state) ? [] : SmartCleanManual.lines(clean: clean, xcode: .absent),
                                          reviewing: reviewing, notices: SmartCleanRefreshPageRules.showsNotices(state: drawn.state, clean: clean),
-                                         disk: disk,
+                                         entering: shot.reduceMotion ? drawn.state : nil, disk: disk,
                                          panel: { SmartCleanRefreshReviewPanel(shown: reviewing, table: drawn.table, clean: clean, close: {}) })
         // The held line's Quit: the running apps it names, behind the app's one confirmation; nothing is clicked, so no app is asked to quit.
         let heldQuit = SmartCleanHeldQuit(groups: { LookSmartCleanScene.running(held: shot.heldApps, tools: shot.tools) }, actions: actions)
@@ -80,11 +81,18 @@ extension Main {
             shown = AnyView(page.environment(\.permissions, permissions).environment(\.reviewHome, ReviewFixture.home)
                 .environment(\.smartCleanHeldQuit, heldQuit))
         }
+        // With Reduce Motion the router never says a state entered; these scenes say it did, so the page's own guard is what holds.
+        let motion = SmartCleanMotionRead()
+        if shot.reduceMotion {
+            shown = AnyView(SmartCleanMotionProbe(read: motion) { shown }.environment(\._accessibilityReduceMotion, true)
+                .environment(\.playsEntryMotion, true))
+        }
         try await render(shown, size: shot.page, to: url)
         if clean.phase == .executing { clean.cancel() }
         let hero = drawn.table.map { LookSmartCleanHero($0) }
         print("Rendered \(scene.rawValue) (\(drawn.state), \(hero.map { "\($0.ticked.count) ticked, \($0.steps.segments.count) segments, " } ?? "")"
-              + "a \(Int(shot.window.width)) × \(Int(shot.window.height)) window beside a 200 pt sidebar) to \(url.path)")
+              + "a \(Int(shot.drawnWindow.width)) × \(Int(shot.drawnWindow.height)) window beside a \(Int(shot.sidebar)) pt sidebar"
+              + "\(motion.reduceMotion == true ? ", Reduce Motion on as the page reads it" : "")) to \(url.path)")
     }
 }
 
@@ -130,6 +138,14 @@ private struct LookSmartCleanShot {
     /// The categories ticked before the page draws, largest first; nil keeps the start selection (SL6).
     var ticked: LookSmartCleanScene.Ticked?
     var window = SmartCleanRefreshScene.reference
+    /// The sidebar the page sits beside: the mock's 200 pt, or dragged to its widest.
+    var sidebar = SmartCleanRefreshScene.sidebar
+    /// Reduce Motion on, with motion played as in the app (scenes otherwise draw still).
+    var reduceMotion = false
+    /// A running process holds one item of the reviewed group (`SmartCleanRefreshScene.withHeldItem`).
+    var heldByProcess = false
+    /// Part of App Caches could not be read: its figure, and the band's, are a floor.
+    var floor = false
     /// How a finished run ended (a `.done` scene).
     var ending = SmartCleanRefreshFinishingEngine.Ending.complete
     /// The scan is on its longest place name; macOS refuses Finder.
@@ -180,11 +196,19 @@ private struct LookSmartCleanShot {
                 category.totalBytes = 1_284_900_000_000
             default: break
             }
+            // The floor scene: part of App Caches could not be read, so the band, its Clean and the group read as at least (SM1).
+            if floor, floorIDs.contains(category.id), !category.candidates.isEmpty { category.candidates[0].unreadableEntries = 3 }
             return category
         }
     }
 
-    var page: NSSize { NSSize(width: window.width - SmartCleanRefreshScene.sidebar, height: window.height) }
+    private var floorIDs: Set<String> {
+        Set(CleanCatalog.smartCards.first { $0.card.id == SmartCleanRefreshScene.reviewedCard }?.card.categoryIDs ?? [])
+    }
+
+    /// The window the scene draws: its own, or the 1024 × 640 minimum when the name ends in `-1024`.
+    @MainActor var drawnWindow: NSSize { Main.snapshotAtMinimum ? SmartCleanRefreshScene.small : window }
+    @MainActor var page: NSSize { NSSize(width: drawnWindow.width - sidebar, height: drawnWindow.height) }
 
     static let all: [Main.SnapshotScene: Self] = [
         .lookSmartCleanIdle: Self(state: .idle), .lookSmartCleanWaiting: Self(state: .waiting), .lookSmartCleanFailed: Self(state: .failed),
@@ -194,7 +218,6 @@ private struct LookSmartCleanShot {
         .lookSmartCleanWorst: Self(state: .results, ticked: .all, window: SmartCleanRefreshScene.small),
         .lookSmartCleanReview: Self(state: .review), .lookSmartCleanCleaning: Self(state: .cleaning), .lookSmartCleanDone: Self(state: .done),
         .lookSmartCleanDoneStopped: Self(state: .doneStopped), .lookSmartCleanDoneTrash: Self(state: .doneTrash),
-        .lookSmartCleanDoneSmall: Self(state: .done, window: SmartCleanRefreshScene.small),
         // The page × state checklist's gaps (task 16b). Scanning / Worst-case: the longest place name in `Currently checking`, 1024 × 640.
         .lookSmartCleanScanningWorst: Self(state: .scanning, window: SmartCleanRefreshScene.small, longestPlace: true),
         // Results / Permission: the Finder consent note over a ticked Trash.
@@ -207,14 +230,12 @@ private struct LookSmartCleanShot {
         .lookSmartCleanDoneEmpty: Self(state: .done, ticked: .all, ending: .nothingFreed),
         .lookSmartCleanDoneWorst: Self(state: .done, ticked: .all, window: SmartCleanRefreshScene.small, ending: .causes),
         .lookSmartCleanDoneFailed: Self(state: .done, ticked: .all, ending: .causes),
-        // The Review panel at the 1024 pt window: the table's columns share what is left (UR-M5); its box with and without the for-good
-        // line (UR-M2); a row drawn as hovered (UR-M1).
-        .lookSmartCleanReviewSmall: Self(state: .review, window: SmartCleanRefreshScene.small),
+        // The Review panel's box with and without the for-good line (UR-M2); a row drawn as hovered (UR-M1). At the 1024 pt window
+        // (`smart-clean-review-1024`) the table's columns share what is left (UR-M5).
         .lookSmartCleanReviewTrash: Self(state: .review, trashRebuilt: true),
         .lookSmartCleanReviewKeep: Self(state: .review, hoveredRow: "uc-0"),
         // The held line with its Quit (UR-M3), the groups macOS refused (UR-M4), and a group of 1,3 TB (UR-M5).
         .lookSmartCleanResultsHeld: Self(state: .results, heldApps: ["Google Chrome", "Slack"]),
-        .lookSmartCleanResultsHeldSmall: Self(state: .results, window: SmartCleanRefreshScene.small, heldApps: ["Google Chrome", "Slack"]),
         // The line names an app and a command-line tool (`cargo`): no Quit, only the sentence and Scan Again.
         .lookSmartCleanResultsHeldTool: Self(state: .results, heldApps: ["Google Chrome", "cargo"], tools: ["cargo"]),
         .lookSmartCleanResultsRefused: Self(state: .results, refused: true),
@@ -226,11 +247,21 @@ private struct LookSmartCleanShot {
         .lookSmartCleanReviewOutput: Self(state: .review, reviewing: "out"),
         .lookSmartCleanReviewAI: Self(state: .review, reviewing: "ai"),
         // The Review modal (RM5, RM7): Package Caches (the tool named first in each row's line, the
-        // flat list), `Review Selected…` (one head per ticked category), and Package Caches at 1024 × 640.
+        // flat list; `-1024` for 1024 × 640), `Review Selected…` (one head per ticked category).
         .lookSmartCleanReviewPackages: Self(state: .review, reviewing: "pkg"),
         .lookSmartCleanReviewSelected: Self(state: .results, selected: true),
         .lookSmartCleanReviewTrashList: Self(state: .review, reviewing: "trash"),
-        .lookSmartCleanReviewPackagesSmall: Self(state: .review, window: SmartCleanRefreshScene.small, reviewing: "pkg"),
+        // The Review panel beside the sidebar dragged to its widest in a 1024 pt window: the narrowest page the app leaves.
+        .lookSmartCleanReviewNarrow: Self(state: .review, window: SmartCleanRefreshScene.small, sidebar: SmartCleanRefreshScene.widestSidebar),
+        // A running process (a background helper, not an app to quit) holds one item of App Caches: listed, unticked, its row naming it.
+        .lookSmartCleanReviewInUse: Self(state: .review, heldByProcess: true),
+        // AI Models' Review panel: Hugging Face and LM Studio rows to tick, an Ollama row listed only (AM2, AM6).
+        .lookSmartCleanReviewModels: Self(state: .review, reviewing: "models"),
+        // Part of App Caches could not be read, so the band, its Clean and the group read as at least (SM1).
+        .lookSmartCleanResultsFloor: Self(state: .results, floor: true),
+        // Reduce Motion on, with motion played as in the app (other scenes draw still): the page's own guard holds it (SC-M06, AC-SC9).
+        .lookSmartCleanScanningStill: Self(state: .scanning, reduceMotion: true),
+        .lookSmartCleanResultsStill: Self(state: .results, reduceMotion: true),
     ]
 }
 
@@ -302,5 +333,20 @@ private struct LookSmartCleanFailingEngine: CleanEngine {
     func cleanRemove(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiRemovalReport {
         try await inner.cleanRemove(previewId, token: token, progress: progress)
     }
+}
+#endif
+
+#if TINY_SNAPSHOTS
+/// What the page read for Reduce Motion, so the scene's line says the setting reached it.
+@MainActor private final class SmartCleanMotionRead {
+    var reduceMotion: Bool?
+}
+
+private struct SmartCleanMotionProbe<Content: View>: View {
+    let read: SmartCleanMotionRead
+    @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View { content.onAppear { read.reduceMotion = reduceMotion } }
 }
 #endif

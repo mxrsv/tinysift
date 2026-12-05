@@ -109,7 +109,13 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   goes through `Font.fitted` and its file is listed in `test-native.sh`. [`TypeScale`](macos/Sources/Tiny/TypeScale.swift) holds the tokens and the 90% factor.
 - `Theme.Look` is the app's colour set ([`Palette.swift`](macos/Sources/Tiny/Palette.swift)): new UI names its tokens and
   the Look blocks, never a typed colour, radius or opacity. [`check-token-values.py`](scripts/check-token-values.py) enforces ceilings that only fall.
-- The app has one look (look v2). Any render shown for verification shows a current scene ([scene list](scripts/stats-block-scenes.sh)) or the real window.
+- The app has one look (look v2). Any render shown for verification shows a current scene ([scene list](scripts/scenes.sh)) or the real window.
+  Scenes are named by the screen they show (`storage-scanning`, `popover-cpu`, `blocks-hub`), never by a redesign or version, and each
+  declares what it draws in [`SceneSurfaces.swift`](macos/Sources/Tiny/SceneSurfaces.swift); the scene check fails a scene of a page,
+  popover tab, Settings section or view the app does not reach.
+- The commit that cuts a feature over deletes the old view, its routing branch and its scenes, in that commit. Why: retired screens
+  kept compiling with green scenes for weeks and were read as the app (spec 2026-12-05-snapshot-scenes-follow-app). The scene check
+  catches a scene left behind; the dead view itself is caught only by review.
 - Before opening a pull request that adds or changes a feature under `macos/`, ask the maintainer whether the feature is on
   for release and state the answer in the PR body with the switch's name. Without a yes it ships behind a switch that is on in
   development builds only; a yes is the cut-over, one PR that deletes the switch and the drawing it replaced. A fix to a

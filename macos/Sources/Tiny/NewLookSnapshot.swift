@@ -125,14 +125,6 @@ private struct NewLookGallery: View {
                 LookLink(title: "Learn more") {}
                 LookLink(title: "Disabled link") {}.disabled(true)
             }
-            specimen("LookCallout") {
-                VStack(spacing: Theme.Space.s2) {
-                    LookCallout(tone: .neutral) { Text("A neutral note inside a card.") }
-                    LookCallout(tone: .info) { Text("Information: the scan reads your home folder only.") }
-                    LookCallout(tone: .warning) { Text("Warning: the disk is almost full.") }
-                    LookCallout(tone: .critical) { Text("Critical: the cleanup could not finish.") }
-                }.frame(width: 420)
-            }
             specimen("lookFloating, lookDialog, LookScrim") {
                 Text("Floating card").padding(Theme.Space.s4).lookFloating()
                 Text("Dialog card").padding(Theme.Space.s5).lookDialog()

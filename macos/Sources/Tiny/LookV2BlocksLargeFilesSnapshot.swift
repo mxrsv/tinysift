@@ -10,10 +10,8 @@ struct LookV2LargeFilesSpecimen: View {
     @State private var shown: LookV2Kind?
 
     var body: some View {
-        LookV2SpecimenLabel(text: worst ? "Large Files blocks, worst case: huge total, one file, zero counts, long names, a narrow column (chips wrap, the band compact)"
-                                        : "Large Files blocks: summary strip, kind chips (All, Video picked, the size filter at the end), group bands and recognition slots")
-        LookSummaryStrip(total: CleanFigure(bytes: worst ? 987_654_321_098_765 : 48_230_000_000, mark: .upTo), files: worst ? 1 : 1_204,
-                         picked: worst ? "12,345 picked · 987.65 TB" : nil)
+        LookV2SpecimenLabel(text: worst ? "Large Files blocks, worst case: zero counts, long names, a narrow column (chips wrap, the band compact)"
+                                        : "Large Files blocks: kind chips (All, Video picked, the size filter at the end), group bands and recognition slots")
         LookKindChips(chips: worst ? LookV2Kind.worstChips : LookV2Kind.chips, shown: worst ? nil : (shown ?? .video),
                       size: LookKindSizeFilter(label: worst ? "1,000 GB or larger" : "500 MB or larger", items: [])) { shown = $0 }
             .frame(maxWidth: worst ? 520 : .infinity, alignment: .leading)

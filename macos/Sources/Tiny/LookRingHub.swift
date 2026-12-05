@@ -2,7 +2,7 @@ import SwiftUI
 
 // Look v2's ring hub (LV-S4, LV-L8, LV-C3, LV-C4; section 5 "the scan ring's colour"), Look v2 mock
 // `ringSvg` and `.hero0.sm2.ring` (Smart Clean's four
-// states), `.lgring` (Large Files' summary strip, `LookSummaryStrip`), and
+// states), `.lgring` (Large Files' summary strip), and
 // the turning arc (Large Files' hub). A 140 pt ring with the page's mark inside: empty on Idle, filling in neutral ink while scanning,
 // in the action blue while cleaning, full in the state green with a check when done. Work that measures nothing (Large Files' scan:
 // core reports a count, never a share) turns a short arc instead of filling one, and a state that ended badly draws the mark in its

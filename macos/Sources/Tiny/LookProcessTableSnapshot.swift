@@ -5,7 +5,7 @@ import TinyEngine
 
 // Scenes for the processes table on CPU and Memory (UR-C1 to UR-C3). The pages draw in the real window on the fixture Mac, with a typed
 // query seeded through `lookFilterSeed`, a query nothing matches, and a crowded Mac (3,000 processes, a name that never fits) whose list
-// scrolls inside its card. `look-process-count` draws the table block alone with the count at seven digits, which no real Mac reaches.
+// scrolls inside its card. `blocks-process-count` draws the table block alone with the count at seven digits, which no real Mac reaches.
 // A scene is a render, not the running app.
 extension Main {
     static let lookProcessTableScenes: Set<SnapshotScene> = [

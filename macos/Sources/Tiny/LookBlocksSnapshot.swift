@@ -146,8 +146,6 @@ private struct LookBlocksGallery: View {
                 }
                 .lookCard(.page).frame(maxWidth: .infinity, alignment: .leading)
             }
-            LookCallout(tone: .info) { Text("Information is neutral in look v2: blue is the action only.") }
-            LookCallout(tone: .warning) { Text("A warning keeps its state colour.") }
             HStack(spacing: Theme.Space.s3) {
                 LookBar(share: 0.62).frame(width: Theme.LookSize.tableBarWidth)
                 Text("A bar with no category: neutral").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)

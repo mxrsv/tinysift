@@ -92,12 +92,9 @@ struct PopoverPageContent<ActionRow: View>: View {
             case .cpu: PopoverCPUPage(readings: readings, record: record, list: list(.cpu), rows: rows(.cpu)) { actionRow(.cpu, pick) }
             case .ram: PopoverRAMPage(readings: readings, list: list(.memory), rows: rows(.ram)) { actionRow(.ram, pick) }
             case .agents: PopoverAgentsPage(readings: readings, actions: actions)
-            case .network: PopoverNetworkPage(readings: readings, record: record)
             case .disk: PopoverDiskPage(readings: readings, list: list(.largest), rows: rows(.disk), actions: actions)
-            case .battery:
-                PopoverBatteryContent(readings: readings, actions: actions, picked: pick?.row, pick: picks ? { take($0.id) } : nil) {
-                    actionRow(.battery, pick)
-                }
+            // No tab opens Network or Battery (`PopoverPage.tabOrder`).
+            case .network, .battery: EmptyView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import TinyEngine
 
-/// Scenes for Smart Clean and Large Files on one folder (default and worst-case presets), rendered with `-v2`. Fixture engines only:
+/// Scenes for Smart Clean and Large Files on one folder (default and worst-case presets), rendered in the app's look. Fixture engines only:
 /// nothing is read from the disk, removed or moved. Each is a scene render, not the running app.
 ///
 /// Storage Explorer in the real window, the folder picked (FS4, FS5): `folder-storage` (`~/Developer`, both rows), `-outside` (a volume

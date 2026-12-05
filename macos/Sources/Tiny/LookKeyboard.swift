@@ -1,7 +1,7 @@
 import Foundation
 
 /// The keyboard and VoiceOver rules of the new look's controls (NL-U50 to NL-U52): the arrow keys move within a tab strip, the range
-/// control and a table's rows, as `StatsList` moves its rows; a step of a segmented control speaks its own name, and a dimmed one says it
+/// control and a table's rows, as a list moves its rows; a step of a segmented control speaks its own name, and a dimmed one says it
 /// is unavailable and when it opens. A logic type: the views call it and the checks read it.
 enum LookKeyboard {
     /// Left or Right in a segmented control: the next step that can be picked in that direction from `current` (the focused step, else

@@ -7,7 +7,7 @@ import TinyEngine
 /// (`DisplayLargeFilesEngine`: real app icons, invented files; nothing is read, moved or written), at 1180 × 760, dark, so a render can sit
 /// beside `MOCK?page=large&lf=<state>&lfnote=tip&win=1180x760`. Each scene is a render, not the running app.
 ///
-/// `new-look-large-files`: every group, nothing picked (`lf=found`). `-idle`: before any scan. `-scanning`: a scan held after 18,420
+/// `large-files`: every group, nothing picked (`lf=found`). `-idle`: before any scan. `-scanning`: a scan held after 18,420
 /// entries. `-picked`: the three installers picked (`lf=picked`). `-panel`: the first Copies row open in the details modal (once a panel). `-moved`: after
 /// the three were moved, with Undo and Empty Trash. `-none`: a scan that found nothing. `-unreadable`: nothing found, a folder unread
 /// (`lf=blocked`).
@@ -38,7 +38,7 @@ extension Main {
                                                               .newLookLargeFilesNoneFolder, .newLookLargeFilesNoneMoved, .newLookLargeFilesIdleStale,
                                                               .newLookLargeFilesUnreadableWorst, .newLookLargeFilesFailedWorst,
                                                               .newLookLargeFilesScanningFolder,
-                                                              .newLookLargeFilesModal, .newLookLargeFilesModal1024, .newLookLargeFilesModalWorst,
+                                                              .newLookLargeFilesModal, .newLookLargeFilesModalWorst,
                                                               .newLookLargeFilesRowPicked,
                                                               // UR-L1: the notice while files move, and after Stop
                                                               .newLookLargeFilesMoving, .newLookLargeFilesMoveStopped]
@@ -134,15 +134,14 @@ extension Main {
             files.toggle(first.id)
             files.focus(first.id)
         }
-        if [.newLookLargeFilesModal, .newLookLargeFilesModal1024].contains(scene),
+        if scene == .newLookLargeFilesModal,
            let installers = files.sections.first(where: { $0.group == .installers })?.files, let open = installers.last {
             if let other = installers.first, other.id != open.id { files.toggle(other.id) }
             files.openDetails(open.id)
         }
         if scene == .newLookLargeFilesModalWorst, let first = files.sections.first?.files.first { files.openDetails(first.id) }
         do {
-                        let size = scene == .newLookLargeFilesModal1024 ? NSSize(width: 1024, height: 640)
-                : NSSize(width: scene == .newLookLargeFilesPanelNarrow ? 1060 : 1180, height: 760)
+            let size = NSSize(width: scene == .newLookLargeFilesPanelNarrow ? 1060 : 1180, height: 760)
             try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: size, to: url)
         } catch NewLookRealFixture.Failure.scrolls {
             // The groups scroll inside the page by design (mock `.lf-list`); the render is already written.

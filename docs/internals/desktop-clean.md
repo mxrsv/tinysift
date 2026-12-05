@@ -26,19 +26,18 @@ Core's consent contract is the selected ID list, so ticking Review items needs n
 automatically (idle build output is the other thing it ticks; Your files and the Trash row never).
 It must also leave unticked any path equal to or above a Review or private-looking item that stays
 unticked, because core would exclude that path from the preview anyway and the hero total would
-disagree with what runs. The old Clean screen's hero Clean confirms the previewed selection without the review sheet;
-a changed selection drops the preview, so the button waits for the next one.
+disagree with what runs. A changed selection drops the preview, so the Clean button waits for the next one.
 Native checks use [FakeCleanEngine](../../macos/Tests/TinyTests/FakeCleanEngine.swift), never real Trash.
 
 ## Smart Clean and the Clean screens
 
-Every build lists Smart Clean since the 2026-11-08 cut-over; the old Clean screen above stays compiled, drawn only by
-snapshot scenes, and the three per-screen Clean screens stay compiled but unlisted
+Every build lists Smart Clean since the 2026-11-08 cut-over; the old Clean screen and the three per-screen Clean screens were
+deleted on 2026-12-05 (`CleanCatalog.Screen` stays: Smart Clean groups its categories by it)
 Terms: [glossary](glossary.md#desktop-app).
 
 **Results accumulate per category.** A scan with category IDs replaces exactly those categories and only when it
-completes; a stopped or failed scan changes nothing, and an empty list still replaces everything, which is all the old Clean
-screen asks for. Core owns this ([contract](clean.md#a-scan-replaces-only-the-categories-it-covers)):
+completes; a stopped or failed scan changes nothing, and an empty list still replaces everything, which is what the deleted
+whole-disk Clean screen asked for. Core owns this ([contract](clean.md#a-scan-replaces-only-the-categories-it-covers)):
 session-unique candidate IDs, options kept per category, derived values recomputed over the merged set. Swift replaces its
 copy with the full set core returns and carries the Review ticks of untouched categories
 ([`carriedTicks`](../../macos/Sources/Tiny/CleanScopeScan.swift)). The app's core pin must contain that core change:
@@ -81,7 +80,7 @@ selection and reads its part back from the whole-selection pass; a figure comput
 The round button is the selected cards' figures added up, Trash-bound bytes included and a prune-only card's "up to" marking it
 `up to` ([`SmartCleanButton.sum`](../../macos/Sources/Tiny/SmartCleanModel.swift)); Last scan, the menu bar and the Dock follow it for
 the current ticks ([`roundButtonFigure(by:)`](../../macos/Sources/Tiny/CleanLastScan.swift)). Free after Clean, the disk bar's
-Clean part and the old Clean screen's hero
+Clean part and the Clean button's label
 ([`CleanHeroCopy.buttonLabel(count:split:)`](../../macos/Sources/Tiny/CleanHeroCopy.swift)) stay what is deleted for good now
 (`CleanRemoval.deletedBytes`): a move to the Trash frees nothing until the Trash is emptied. `removeWithTool` (Homebrew's cleanup, Docker's prunes, unavailable simulator devices) has no Trash route in either mode
 ([`isPermanentByNature`](../../macos/Sources/Tiny/CleanCategoryRules.swift)); its size counts as sure unless the category
@@ -127,6 +126,6 @@ password dialog. `CleanState` folds every event as it arrives (a view observing 
 report settles the meter, after which the level stops at what was removed and what a Stop left behind stays out of the "couldn't
 be removed" figure. The level and count are bytes from the confirmed preview; the freed figure always comes from the report's
 measured bytes ([`CleanDoneModel`](../../macos/Sources/Tiny/CleanDoneModel.swift)), never from that live count. The 1.2 s minimum fill is
-the view's pace ([`CleanRunDock`](../../macos/Sources/Tiny/CleanRunDock.swift) waits for it before the check), so a fast run is
+the view's pace (the run view waits for it before the check), so a fast run is
 not slowed in the engine.
 

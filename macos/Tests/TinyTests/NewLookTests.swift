@@ -21,10 +21,11 @@ import TinyEngine
     private static func everyBuildRoutesTheSixScreens() throws {
         let state = AppState()
         let routed = AppState.Screen.allCases.compactMap { screen in state.newLookPage(for: screen).map { (screen, $0) } }
-        // Network and Browsers join since 0.10.0, where every build draws look v2.
-        try check(Set(routed.map(\.0)) == [.overview, .memory, .cpu, .apps, .storage, .largeFiles, .network, .browsers],
-                  "the eight screens route to the new look")
-        try check(state.newLookPage(for: .apps) == .applications && state.newLookPage(for: .memory) == .memory, "each to its own page")
+        // Browsers joins since 0.10.0, where every build draws look v2. Applications is a level of Storage (`.apps` opens it), and
+        // Network has no page: it is listed nowhere.
+        try check(Set(routed.map(\.0)) == [.overview, .memory, .cpu, .storage, .largeFiles, .browsers],
+                  "the six screens route to the new look")
+        try check(state.newLookPage(for: .apps) == nil && state.newLookPage(for: .memory) == .memory, "each to its own page")
     }
 
     private static func aRangeOpensAfterTheStepBefore() throws {
