@@ -33,7 +33,7 @@ enum ReadingHueTests {
         // Look v2 (LV-C6, LV-C8, A2).
         let ramps: [(String, Theme.Look.Ramp, UInt32)] = [("CPU", .cpu, 0x22C3D6), ("Memory", .memory, 0x9B63FA),
                                                            ("Network", .network, 0xF062B0), ("Storage", .storage, 0x6F7DFF)]
-        let surfaces: [(String, NSColor)] = [("page", NSColor(hex: 0x0F1117)), ("card", NSColor(hex: 0x161A21))]
+        let surfaces: [(String, NSColor)] = [("page", NSColor(hex: 0x111113)), ("card", NSColor(hex: 0x19191C))]
         for (name, ramp, main) in ramps {
             try check(ramp.hex.count == 5 && ramp.hex(.main) == main, "\(name)'s ramp has five steps around its main tone")
             let lightness = ramp.hex.map { Theme.contrast(NSColor(hex: $0), .black) }
