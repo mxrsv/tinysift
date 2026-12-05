@@ -13,6 +13,7 @@ use tiny_core::processes::{MachineSampler, PidSampler, Sampler};
 use crate::browsers::BrowsersState;
 use crate::cask::CaskState;
 use crate::clean::CleanState;
+use crate::duplicates::DuplicatesState;
 use crate::large_files::LargeFilesState;
 use crate::uninstall::UninstallState;
 use crate::worktrees::WorktreesState;
@@ -34,6 +35,8 @@ pub(crate) enum ScanSlot {
     Casks,
     /// `browsers_scan`.
     Browsers,
+    /// `duplicates_scan` and `duplicates_scan_in`.
+    Duplicates,
 }
 
 impl ScanSlot {
@@ -45,6 +48,7 @@ impl ScanSlot {
             Self::Apps => 1 << 3,
             Self::Casks => 1 << 4,
             Self::Browsers => 1 << 5,
+            Self::Duplicates => 1 << 6,
         }
     }
 }
@@ -66,6 +70,7 @@ pub struct TinySession {
     pub(crate) clean: Mutex<CleanState>,
     pub(crate) uninstall: Mutex<UninstallState>,
     pub(crate) large_files: Mutex<LargeFilesState>,
+    pub(crate) duplicates: Mutex<DuplicatesState>,
     pub(crate) cask: Mutex<CaskState>,
     /// The last Browsers scan, kept as the consent basis of a privacy write.
     pub(crate) browsers: Mutex<BrowsersState>,
@@ -211,13 +216,14 @@ mod tests {
     use super::*;
     use std::panic::{catch_unwind, AssertUnwindSafe};
 
-    const SLOTS: [ScanSlot; 6] = [
+    const SLOTS: [ScanSlot; 7] = [
         ScanSlot::Clean,
         ScanSlot::Storage,
         ScanSlot::LargeFiles,
         ScanSlot::Apps,
         ScanSlot::Casks,
         ScanSlot::Browsers,
+        ScanSlot::Duplicates,
     ];
 
     #[test]

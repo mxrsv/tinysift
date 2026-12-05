@@ -1,0 +1,807 @@
+//! Duplicates for the native app: a read-only scan, figures for any pick, a
+//! trusted preview, a checked move to the Trash and an Undo. The session
+//! keeps what the scan found; Swift names group and member IDs, then a
+//! preview ID, never a path to act on. Nothing here deletes for good.
+//!
+//! The consent contract is Large Files': a preview is built from the current
+//! scan's IDs only, expires, is spent before the first move, is refused when
+//! a rescan replaced the list or the saved "always keep" rules changed, and
+//! the operation gate refuses a second Duplicates scan or any write
+//! meanwhile. Every copy moves only while its group's keeper is still the
+//! file the scan saw, with its bytes on this Mac (`must_remain`). Locking:
+//! session gate, then the saved-rules lease, then a short state lock that
+//! never spans a Trash call or callback.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+
+use tiny_core::clean::duplicates::{
+    scan_duplicates, DuplicateGroup, DuplicatesWalk, MIN_FILE_BYTES,
+};
+use tiny_core::clean::finder_trash::Trash;
+use tiny_core::clean::fs_safe::PathFingerprint;
+use tiny_core::clean::large_files::move_run::{
+    move_to_trash, MoveContext, MoveOutcome, MoveReport, PlannedMove,
+};
+use tiny_core::clean::large_files::undo::{undo_moves, UndoItem, UndoOutcome};
+use tiny_core::clean::native_trash::NativeTrash;
+use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
+use tiny_core::clean::private_size::PrivateSize;
+use tiny_core::clean::protection::{Matcher, PolicySnapshot};
+use tiny_core::scan::ignore::IgnoreRules;
+
+use crate::clean::{protection_error, Scope, PREVIEW_TTL};
+use crate::large_files::ffi_outcome;
+use crate::session::{CancellationToken, ScanSlot};
+use crate::{folder_in_home, unix_seconds, FfiError, ProgressListener, TinySession};
+
+mod records;
+#[cfg(test)]
+mod tests;
+
+use records::member_figure;
+pub use records::*;
+
+/// Session-held Duplicates state: the home's scan and, apart from it, the
+/// scan of one folder (R1), each with its own preview and Undo. Every ID
+/// comes from one counter, so an ID names its scan.
+#[derive(Default)]
+pub(crate) struct DuplicatesState {
+    next_id: u64,
+    home: DuplicatesSlot,
+    folder: DuplicatesSlot,
+    /// Test override for `PREVIEW_TTL`.
+    ttl: Option<Duration>,
+}
+
+#[derive(Default)]
+pub(crate) struct DuplicatesSlot {
+    scan: Option<StoredScan>,
+    preview: Option<StoredPreview>,
+    /// What Undo takes: the latest move's links that are in the Trash.
+    undo: Option<StoredMove>,
+}
+
+impl DuplicatesState {
+    fn next_id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    fn slot(&self, scope: Scope) -> &DuplicatesSlot {
+        match scope {
+            Scope::Home => &self.home,
+            Scope::Folder => &self.folder,
+        }
+    }
+
+    fn slot_mut(&mut self, scope: Scope) -> &mut DuplicatesSlot {
+        match scope {
+            Scope::Home => &mut self.home,
+            Scope::Folder => &mut self.folder,
+        }
+    }
+
+    /// The scope whose slot `held` finds in; the home's otherwise, so an
+    /// unknown ID fails there.
+    fn scope_where(&self, held: impl Fn(&DuplicatesSlot) -> bool) -> Scope {
+        if held(&self.folder) {
+            Scope::Folder
+        } else {
+            Scope::Home
+        }
+    }
+
+    fn scope_of_group(&self, id: &str) -> Scope {
+        self.scope_where(|slot| {
+            slot.scan
+                .as_ref()
+                .is_some_and(|s| s.groups.contains_key(id))
+        })
+    }
+}
+
+struct StoredScan {
+    id: u64,
+    /// The folder the scan listed; a move must still find its file there.
+    roots: Vec<PathBuf>,
+    groups: HashMap<String, StoredGroup>,
+}
+
+struct StoredGroup {
+    group: DuplicateGroup,
+    /// Per member, in `group.members` order.
+    member_ids: Vec<String>,
+    /// Per member: some link of it went to the Trash and is not back.
+    gone: Vec<bool>,
+}
+
+impl StoredGroup {
+    fn index_of(&self, member_id: &str) -> Option<usize> {
+        self.member_ids.iter().position(|id| id == member_id)
+    }
+}
+
+struct StoredPreview {
+    id: String,
+    scan_id: u64,
+    /// One per link that moves, in selection order.
+    items: Vec<PlannedLink>,
+    expires_at: Instant,
+    expires_at_wall: SystemTime,
+    /// Kept after use so a replay reports "already used", not "unknown".
+    consumed: bool,
+    policy: PolicySnapshot,
+}
+
+#[derive(Clone)]
+struct PlannedLink {
+    group_id: String,
+    member_id: String,
+    member: usize,
+    plan: PlannedMove,
+}
+
+struct StoredMove {
+    id: String,
+    scan_id: u64,
+    items: Vec<MovedLink>,
+}
+
+struct MovedLink {
+    group_id: String,
+    member_id: String,
+    member: usize,
+    original: PathBuf,
+    trashed: PathBuf,
+    fingerprint: PathFingerprint,
+}
+
+#[uniffi::export]
+impl TinySession {
+    /// Scans the home for files with identical bytes, 1 MB and up, with
+    /// Large Files' walk rules and `.tinyignore`. Read-only: listing, then
+    /// comparing (partial hashes), then reading (full hashes); progress
+    /// reports `list`, `compare` and `read`. Holds the Duplicates scan slot:
+    /// `Busy` while a write or another Duplicates scan runs. Replaces the
+    /// previous home scan, its preview and its Undo; a cancelled scan
+    /// changes nothing.
+    pub fn duplicates_scan(
+        &self,
+        token: Arc<CancellationToken>,
+        progress: Arc<dyn ProgressListener>,
+    ) -> Result<FfiDuplicatesScan, FfiError> {
+        let home = self.clean_home()?;
+        self.scan_duplicates_in(&home, None, MIN_FILE_BYTES, &token, progress.as_ref())
+    }
+
+    /// `duplicates_scan` of one folder of the home (Storage's "Find
+    /// Duplicates Here"). `root` must be an existing folder inside the home;
+    /// anything else is `InvalidInput`, and nothing is scanned. The list is
+    /// kept apart from the home's: the home's list, preview and Undo stay.
+    pub fn duplicates_scan_in(
+        &self,
+        root: String,
+        token: Arc<CancellationToken>,
+        progress: Arc<dyn ProgressListener>,
+    ) -> Result<FfiDuplicatesScan, FfiError> {
+        let home = self.clean_home()?;
+        let root = folder_in_home(
+            &home,
+            Path::new(&root),
+            "Duplicates looks only inside your home folder",
+        )?;
+        self.scan_duplicates_in(
+            &home,
+            Some(&root),
+            MIN_FILE_BYTES,
+            &token,
+            progress.as_ref(),
+        )
+    }
+
+    /// What moving the picked copies frees once the Trash is emptied, per
+    /// group and in all, with each member's figure and lock for the chosen
+    /// keeper. Reads nothing from disk. Unknown or stale IDs are
+    /// `PreviewInvalid`; a keeper among the picked copies is `InvalidInput`.
+    pub fn duplicates_evaluate(
+        &self,
+        selections: Vec<FfiDuplicatesSelection>,
+    ) -> Result<FfiDuplicatesEvaluation, FfiError> {
+        let state = self.duplicates_state();
+        let Some(first) = selections.first() else {
+            return Ok(FfiDuplicatesEvaluation {
+                frees_bytes: 0,
+                frees_is_exact: true,
+                groups: Vec::new(),
+            });
+        };
+        let scope = state.scope_of_group(&first.group_id);
+        let scan = current_scan(&state, scope)?;
+        let mut total = PrivateSize {
+            bytes: 0,
+            exact: true,
+        };
+        let mut groups = Vec::with_capacity(selections.len());
+        for selection in &selections {
+            let picked = resolve(scan, selection)?;
+            let stored = &scan.groups[&selection.group_id];
+            let evaluation = stored.group.evaluate(picked.keeper, &picked.copies);
+            total.bytes = total.bytes.saturating_add(evaluation.frees.bytes);
+            total.exact &= evaluation.frees.exact;
+            groups.push(FfiDuplicateGroupEvaluation {
+                group_id: selection.group_id.clone(),
+                frees_bytes: evaluation.frees.bytes,
+                frees_is_exact: evaluation.frees.exact,
+                members: evaluation
+                    .members
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| !stored.gone[*i])
+                    .map(|(i, figure)| member_figure(&stored.member_ids[i], figure))
+                    .collect(),
+            });
+        }
+        Ok(FfiDuplicatesEvaluation {
+            frees_bytes: total.bytes,
+            frees_is_exact: total.exact,
+            groups,
+        })
+    }
+
+    /// Builds a preview from the current scan: per group, the copy that
+    /// stays and the copies that go. Unknown or stale IDs, a keeper among
+    /// the copies, a copy that is locked with that keeper (it frees nothing)
+    /// and an empty pick are refused; a copy a saved "always keep" rule
+    /// holds is listed in `held_ids` and left out. Unreadable saved rules
+    /// fail it (`ProtectionUnavailable`). Replaces any earlier preview.
+    pub fn duplicates_preview(
+        &self,
+        selections: Vec<FfiDuplicatesSelection>,
+    ) -> Result<FfiDuplicatesPreview, FfiError> {
+        self.preview_duplicates(&selections)
+    }
+
+    /// Moves the preview's copies to the Trash through `NSFileManager`, every
+    /// link of each, after checking each again right before it moves: still
+    /// the file the scan saw, its keeper still the file the scan saw with
+    /// its bytes on this Mac (else `KeeperChanged`), on the home volume,
+    /// inside the scanned folder, not held by a rule or a running process.
+    /// The preview is spent before the first move; a cancellation or a
+    /// change in the saved rules stops the run.
+    pub fn duplicates_move(
+        &self,
+        preview_id: String,
+        token: Arc<CancellationToken>,
+        progress: Arc<dyn ProgressListener>,
+    ) -> Result<FfiDuplicatesMoveReport, FfiError> {
+        self.move_duplicates_holding(
+            &preview_id,
+            &NativeTrash::default(),
+            &ProcessOpenFiles::new(),
+            &token,
+            progress.as_ref(),
+        )
+    }
+
+    /// Forgets the folder scan, its preview and its Undo; the home's stay.
+    pub fn duplicates_discard_folder(&self) {
+        self.duplicates_state().folder = DuplicatesSlot::default();
+    }
+
+    /// Puts the links of a move back where they were. Nothing is replaced:
+    /// a link whose original path is taken, whose folder is gone or that is
+    /// no longer in the Trash stays put and says why. A copy whose links are
+    /// all back is listed in its group again.
+    pub fn duplicates_undo(&self, move_id: String) -> Result<FfiDuplicatesUndoReport, FfiError> {
+        let _gate = self.begin()?;
+        let (scope, items, scan_id) = {
+            let state = self.duplicates_state();
+            let scope =
+                state.scope_where(|slot| slot.undo.as_ref().is_some_and(|m| m.id == move_id));
+            let moved = state
+                .slot(scope)
+                .undo
+                .as_ref()
+                .filter(|m| m.id == move_id)
+                .ok_or_else(|| FfiError::PreviewInvalid {
+                    detail: "nothing to undo for that move".into(),
+                })?;
+            let items: Vec<(String, String, usize, UndoItem)> = moved
+                .items
+                .iter()
+                .map(|m| {
+                    (
+                        m.group_id.clone(),
+                        m.member_id.clone(),
+                        m.member,
+                        UndoItem {
+                            original: m.original.clone(),
+                            trashed: m.trashed.clone(),
+                            fingerprint: m.fingerprint.clone(),
+                        },
+                    )
+                })
+                .collect();
+            (scope, items, moved.scan_id)
+        };
+        let undo_items: Vec<UndoItem> = items.iter().map(|(_, _, _, u)| u.clone()).collect();
+        let outcomes = undo_moves(&undo_items);
+        let mut state = self.duplicates_state();
+        let slot = state.slot_mut(scope);
+        let mut restored = 0u64;
+        let mut results = Vec::with_capacity(items.len());
+        for ((group_id, member_id, member, item), outcome) in items.into_iter().zip(outcomes) {
+            if outcome == UndoOutcome::Restored {
+                restored += 1;
+                if let Some(moved) = slot.undo.as_mut() {
+                    moved.items.retain(|m| m.original != item.original);
+                }
+                // Listed again once no link of it is left in the Trash.
+                let still_out = slot
+                    .undo
+                    .as_ref()
+                    .is_some_and(|m| m.items.iter().any(|l| l.member_id == member_id));
+                if let Some(stored) = slot
+                    .scan
+                    .as_mut()
+                    .filter(|s| s.id == scan_id)
+                    .and_then(|s| s.groups.get_mut(&group_id))
+                {
+                    stored.gone[member] = still_out;
+                }
+            }
+            results.push(FfiDuplicateUndoResult {
+                group_id,
+                member_id,
+                path: item.original.to_string_lossy().into_owned(),
+                outcome: outcome.into(),
+            });
+        }
+        if slot.undo.as_ref().is_some_and(|m| m.items.is_empty()) {
+            slot.undo = None;
+        }
+        Ok(FfiDuplicatesUndoReport {
+            results,
+            restored_count: restored,
+        })
+    }
+}
+
+/// The smallest file Duplicates lists, for the page's empty state.
+#[uniffi::export]
+pub fn duplicates_min_file_bytes() -> u64 {
+    MIN_FILE_BYTES
+}
+
+/// A selection resolved against the stored scan.
+struct Picked {
+    keeper: usize,
+    copies: Vec<usize>,
+}
+
+fn current_scan(state: &DuplicatesState, scope: Scope) -> Result<&StoredScan, FfiError> {
+    state
+        .slot(scope)
+        .scan
+        .as_ref()
+        .ok_or_else(|| FfiError::PreviewInvalid {
+            detail: "no current scan; scan again".into(),
+        })
+}
+
+fn resolve(scan: &StoredScan, selection: &FfiDuplicatesSelection) -> Result<Picked, FfiError> {
+    let invalid = |detail: &str| FfiError::PreviewInvalid {
+        detail: detail.into(),
+    };
+    let stored = scan
+        .groups
+        .get(&selection.group_id)
+        .ok_or_else(|| invalid("unknown group; scan again"))?;
+    let index = |id: &str| {
+        stored
+            .index_of(id)
+            .filter(|&i| !stored.gone[i])
+            .ok_or_else(|| invalid("unknown file; scan again"))
+    };
+    let keeper = index(&selection.keeper_id)?;
+    let mut seen = HashSet::new();
+    let mut copies = Vec::with_capacity(selection.member_ids.len());
+    for id in &selection.member_ids {
+        let i = index(id)?;
+        if i == keeper {
+            return Err(FfiError::InvalidInput {
+                detail: "the copy that stays cannot be moved".into(),
+            });
+        }
+        if seen.insert(i) {
+            copies.push(i);
+        }
+    }
+    Ok(Picked { keeper, copies })
+}
+
+impl TinySession {
+    fn duplicates_state(&self) -> MutexGuard<'_, DuplicatesState> {
+        self.duplicates
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The scan of `home`, or of `within` when it is set; `min_bytes` is
+    /// the floor (the test seam).
+    pub(crate) fn scan_duplicates_in(
+        &self,
+        home: &Path,
+        within: Option<&Path>,
+        min_bytes: u64,
+        token: &CancellationToken,
+        progress: &dyn ProgressListener,
+    ) -> Result<FfiDuplicatesScan, FfiError> {
+        let _gate = self.begin_scan(ScanSlot::Duplicates)?;
+        token.check()?;
+        let start = within.unwrap_or(home);
+        let ignore = IgnoreRules::load(&[start.to_path_buf()], Some(home));
+        let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
+        let found = scan_duplicates(
+            &DuplicatesWalk {
+                home,
+                start,
+                min_bytes,
+                ignore: &ignore,
+            },
+            Some(token.flag()),
+            Some(&on_progress),
+        );
+        token.check()?;
+        let found = found.ok_or(FfiError::Cancelled)?;
+        let mut state = self.duplicates_state();
+        let id = state.next_id();
+        let mut groups = HashMap::new();
+        let mut records = Vec::with_capacity(found.groups.len());
+        for (g, group) in found.groups.into_iter().enumerate() {
+            let group_id = format!("d{id}-{g}");
+            let member_ids: Vec<String> = (0..group.members.len())
+                .map(|m| format!("{group_id}-{m}"))
+                .collect();
+            records.push(group_record(&group_id, &member_ids, &group));
+            groups.insert(
+                group_id,
+                StoredGroup {
+                    gone: vec![false; group.members.len()],
+                    group,
+                    member_ids,
+                },
+            );
+        }
+        let scope = if within.is_some() {
+            Scope::Folder
+        } else {
+            Scope::Home
+        };
+        let slot = state.slot_mut(scope);
+        slot.scan = Some(StoredScan {
+            id,
+            roots: vec![start.to_path_buf()],
+            groups,
+        });
+        slot.preview = None;
+        // Undo lasts until the next scan (R9).
+        slot.undo = None;
+        let lossy = |paths: Vec<PathBuf>| {
+            paths
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect()
+        };
+        Ok(FfiDuplicatesScan {
+            scan_id: format!("d{id}"),
+            groups: records,
+            shared_group_count: found.shared_groups,
+            unreadable_folders: lossy(found.unreadable),
+            unread_files: lossy(found.unread_files),
+            files_checked: found.visited,
+            bytes_read: found.bytes_read,
+        })
+    }
+
+    pub(crate) fn preview_duplicates(
+        &self,
+        selections: &[FfiDuplicatesSelection],
+    ) -> Result<FfiDuplicatesPreview, FfiError> {
+        if selections.iter().all(|s| s.member_ids.is_empty()) {
+            return Err(FfiError::InvalidInput {
+                detail: "nothing is picked".into(),
+            });
+        }
+        // Rules are read without the state lock (lock order).
+        let policy = self.load_policy()?;
+        let matcher = Matcher::new();
+        let mut state = self.duplicates_state();
+        let scope = state.scope_of_group(&selections[0].group_id);
+        let scan = current_scan(&state, scope)?;
+        let mut seen_groups = HashSet::new();
+        let mut items = Vec::new();
+        let mut keepers = Vec::new();
+        let mut held = Vec::new();
+        let mut plan = Vec::new();
+        let mut frees = PrivateSize {
+            bytes: 0,
+            exact: true,
+        };
+        for selection in selections {
+            if !seen_groups.insert(selection.group_id.as_str()) {
+                return Err(FfiError::InvalidInput {
+                    detail: "a group is picked twice".into(),
+                });
+            }
+            let picked = resolve(scan, selection)?;
+            let stored = &scan.groups[&selection.group_id];
+            let group = &stored.group;
+            let figures = group.evaluate(picked.keeper, &picked.copies);
+            let keeper = &group.members[picked.keeper];
+            let mut moving = Vec::new();
+            for &i in &picked.copies {
+                if figures.members[i].lock.is_some() {
+                    return Err(FfiError::InvalidInput {
+                        detail: "that copy shares its blocks with what stays, so moving it frees nothing"
+                            .into(),
+                    });
+                }
+                let member = &group.members[i];
+                if member
+                    .links()
+                    .any(|link| !policy.evaluate(&matcher, link).allows_move())
+                {
+                    held.push(stored.member_ids[i].clone());
+                    continue;
+                }
+                moving.push(i);
+                items.push(FfiDuplicatePreviewItem {
+                    group_id: selection.group_id.clone(),
+                    member_id: stored.member_ids[i].clone(),
+                    path: member.path.to_string_lossy().into_owned(),
+                    other_links: member
+                        .other_links
+                        .iter()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .collect(),
+                });
+                for link in member.links() {
+                    plan.push(PlannedLink {
+                        group_id: selection.group_id.clone(),
+                        member_id: stored.member_ids[i].clone(),
+                        member: i,
+                        plan: PlannedMove {
+                            path: link.clone(),
+                            fingerprint: member.fingerprint.clone(),
+                            must_remain: Some((keeper.path.clone(), keeper.fingerprint.clone())),
+                            must_stay_unpacked: None,
+                        },
+                    });
+                }
+            }
+            if moving.is_empty() {
+                continue;
+            }
+            let moving_frees = group.evaluate(picked.keeper, &moving).frees;
+            frees.bytes = frees.bytes.saturating_add(moving_frees.bytes);
+            frees.exact &= moving_frees.exact;
+            keepers.push(FfiDuplicateKeeper {
+                group_id: selection.group_id.clone(),
+                member_id: stored.member_ids[picked.keeper].clone(),
+                path: keeper.path.to_string_lossy().into_owned(),
+                suggested: picked.keeper == group.keeper,
+            });
+        }
+        let scan_id = scan.id;
+        let ttl = state.ttl.unwrap_or(PREVIEW_TTL);
+        let preview_id = format!("dp{}", state.next_id());
+        state.slot_mut(scope).preview = Some(StoredPreview {
+            id: preview_id.clone(),
+            scan_id,
+            items: plan,
+            expires_at: Instant::now() + ttl,
+            expires_at_wall: SystemTime::now() + ttl,
+            consumed: false,
+            policy,
+        });
+        Ok(FfiDuplicatesPreview {
+            preview_id,
+            items,
+            keepers,
+            held_ids: held,
+            frees_bytes: frees.bytes,
+            frees_is_exact: frees.exact,
+            expires_in_seconds: ttl.as_secs(),
+        })
+    }
+
+    /// `duplicates_move` with an injected Trash and open-files probe (the
+    /// test seam). The saved rules stay locked until the report is built,
+    /// and the lease is taken before the preview is spent.
+    pub(crate) fn move_duplicates_holding(
+        &self,
+        preview_id: &str,
+        trash: &dyn Trash,
+        open_files: &dyn OpenFiles,
+        token: &CancellationToken,
+        progress: &dyn ProgressListener,
+    ) -> Result<FfiDuplicatesMoveReport, FfiError> {
+        let home = self.clean_home()?;
+        let _gate = self.begin()?;
+        let store = self.protection_store(&home);
+        let policy = store.lease().map_err(protection_error)?;
+        self.remember_policy(policy.snapshot())
+            .map_err(protection_error)?;
+        let scope = self
+            .duplicates_state()
+            .scope_where(|slot| slot.preview.as_ref().is_some_and(|p| p.id == preview_id));
+        let (items, scan_id, roots) =
+            self.consume_duplicates_preview(scope, preview_id, policy.snapshot())?;
+        let plan: Vec<PlannedMove> = items.iter().map(|l| l.plan.clone()).collect();
+        let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
+        let ctx = MoveContext {
+            home: &home,
+            roots: &roots,
+            trash,
+            open_files,
+            cancel: Some(token.flag()),
+            progress: Some(&on_progress),
+            policy: &policy,
+        };
+        let executed = move_to_trash(&plan, &ctx);
+        Ok(self.record_duplicates_move(scope, scan_id, &items, executed))
+    }
+
+    /// Marks the preview consumed, under the lock, before any mutation.
+    fn consume_duplicates_preview(
+        &self,
+        scope: Scope,
+        preview_id: &str,
+        policy: &PolicySnapshot,
+    ) -> Result<(Vec<PlannedLink>, u64, Vec<PathBuf>), FfiError> {
+        let invalid = |detail: &str| FfiError::PreviewInvalid {
+            detail: detail.into(),
+        };
+        let mut state = self.duplicates_state();
+        let slot = state.slot_mut(scope);
+        let scan = slot.scan.as_ref();
+        let preview = slot
+            .preview
+            .as_mut()
+            .filter(|p| p.id == preview_id)
+            .ok_or_else(|| invalid("unknown or replaced preview"))?;
+        if preview.consumed {
+            return Err(invalid("preview already used"));
+        }
+        if Instant::now() >= preview.expires_at || SystemTime::now() >= preview.expires_at_wall {
+            return Err(invalid("preview expired"));
+        }
+        let scan = scan
+            .filter(|s| s.id == preview.scan_id)
+            .ok_or_else(|| invalid("the list was replaced by a new scan; scan again"))?;
+        if preview.policy != *policy {
+            slot.preview = None;
+            return Err(FfiError::ProtectionChanged);
+        }
+        preview.consumed = true;
+        let items = std::mem::take(&mut preview.items);
+        Ok((items, preview.scan_id, scan.roots.clone()))
+    }
+
+    /// The report, with what moved marked gone in its group and kept for
+    /// Undo (replacing an earlier move's).
+    fn record_duplicates_move(
+        &self,
+        scope: Scope,
+        scan_id: u64,
+        items: &[PlannedLink],
+        executed: MoveReport,
+    ) -> FfiDuplicatesMoveReport {
+        let mut moved = Vec::new();
+        let mut results = Vec::with_capacity(items.len());
+        let (mut failed, mut skipped, mut not_attempted) = (0u64, 0u64, 0u64);
+        for (link, result) in items.iter().zip(&executed.results) {
+            let trashed_path = match &result.outcome {
+                MoveOutcome::Moved { trashed_to } => trashed_to.clone(),
+                _ => None,
+            };
+            if let (Some(trashed), Some(fingerprint)) = (&trashed_path, &result.fingerprint) {
+                moved.push(MovedLink {
+                    group_id: link.group_id.clone(),
+                    member_id: link.member_id.clone(),
+                    member: link.member,
+                    original: link.plan.path.clone(),
+                    trashed: trashed.clone(),
+                    fingerprint: fingerprint.clone(),
+                });
+            }
+            match &result.outcome {
+                MoveOutcome::Failed { .. } => failed += 1,
+                MoveOutcome::Skipped(_) => skipped += 1,
+                MoveOutcome::NotAttempted => not_attempted += 1,
+                MoveOutcome::Moved { .. } => {}
+            }
+            results.push(FfiDuplicateMoveResult {
+                group_id: link.group_id.clone(),
+                member_id: link.member_id.clone(),
+                path: result.path.to_string_lossy().into_owned(),
+                outcome: ffi_outcome(&result.outcome),
+                cause: result.failure.as_ref().map(|f| f.cause.into()),
+                raw_error: result.failure.as_ref().map(|f| f.raw_error.clone()),
+                bytes_moved: result.bytes_moved,
+                bytes_moved_is_upper_bound: result.bytes_moved_is_upper_bound,
+                trashed_path: trashed_path.map(|p| p.to_string_lossy().into_owned()),
+            });
+        }
+        let mut guard = self.duplicates_state();
+        let move_id = (!moved.is_empty()).then(|| format!("dm{}", guard.next_id()));
+        let slot = guard.slot_mut(scope);
+        // A copy with any link in the Trash is no longer listed.
+        if let Some(scan) = slot.scan.as_mut().filter(|s| s.id == scan_id) {
+            for (link, result) in items.iter().zip(&executed.results) {
+                if matches!(result.outcome, MoveOutcome::Moved { .. }) {
+                    if let Some(stored) = scan.groups.get_mut(&link.group_id) {
+                        stored.gone[link.member] = true;
+                    }
+                }
+            }
+        }
+        if let Some(id) = &move_id {
+            slot.undo = Some(StoredMove {
+                id: id.clone(),
+                scan_id,
+                items: moved,
+            });
+        }
+        FfiDuplicatesMoveReport {
+            move_id,
+            bytes_moved_to_trash: executed.bytes_moved(),
+            bytes_moved_is_upper_bound: executed
+                .results
+                .iter()
+                .any(|r| r.bytes_moved > 0 && r.bytes_moved_is_upper_bound),
+            moved_count: executed.moved_count() as u64,
+            failed_count: failed,
+            skipped_count: skipped,
+            not_attempted_count: not_attempted,
+            stopped: executed.stopped.map(Into::into),
+            results,
+        }
+    }
+}
+
+fn group_record(id: &str, member_ids: &[String], group: &DuplicateGroup) -> FfiDuplicateGroup {
+    let evaluation = group.evaluate(group.keeper, &group.all_copies(group.keeper));
+    FfiDuplicateGroup {
+        id: id.to_string(),
+        bytes: group.bytes,
+        kind: group.kind.id().to_string(),
+        members: group
+            .members
+            .iter()
+            .zip(&evaluation.members)
+            .zip(member_ids)
+            .map(|((member, figure), member_id)| FfiDuplicateMember {
+                id: member_id.clone(),
+                path: member.path.to_string_lossy().into_owned(),
+                other_links: member
+                    .other_links
+                    .iter()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect(),
+                created: member.created.map(unix_seconds),
+                modified: member.modified.map(unix_seconds),
+                frees_bytes: figure.frees,
+                lock: figure.lock.map(Into::into),
+            })
+            .collect(),
+        keeper_id: member_ids[group.keeper].clone(),
+        keep_reason: group.keep_reason.id().to_string(),
+        frees_bytes: evaluation.frees.bytes,
+        frees_is_exact: evaluation.frees.exact,
+    }
+}

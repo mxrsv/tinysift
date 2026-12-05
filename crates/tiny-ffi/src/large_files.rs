@@ -804,7 +804,7 @@ impl TinySession {
     }
 }
 
-fn ffi_outcome(outcome: &MoveOutcome) -> FfiItemOutcome {
+pub(crate) fn ffi_outcome(outcome: &MoveOutcome) -> FfiItemOutcome {
     use tiny_core::clean::checked_execute::ItemOutcome;
     match outcome.clone() {
         MoveOutcome::Moved { .. } => ItemOutcome::MovedToTrash,
