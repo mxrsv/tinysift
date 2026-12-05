@@ -102,9 +102,13 @@ fn build_output_lists_only_idle_projects_by_default() {
     );
 }
 
+/// `simctl` speed depends on the machine: on a cold CI runner
+/// CoreSimulatorService can take longer than the 30 s tool timeout. That
+/// honest "discovery incomplete" outcome is accepted, but only when every
+/// failed scan is that timeout and nothing was cleaned.
 #[test]
 fn simulator_categories_list_read_only() {
-    Command::cargo_bin("tinysift")
+    let output = Command::cargo_bin("tinysift")
         .unwrap()
         .args([
             "clean",
@@ -116,12 +120,33 @@ fn simulator_categories_list_read_only() {
             "--category",
             "simulator-runtime-images",
         ])
-        .assert()
-        .success()
-        .stdout(
-            predicate::str::contains("dry-run")
-                .or(predicate::str::contains("no cleanup candidates")),
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    if output.status.success() {
+        assert!(
+            stdout.contains("dry-run") || stdout.contains("no cleanup candidates"),
+            "stdout:\n{stdout}\nstderr:\n{stderr}"
         );
+        return;
+    }
+    let failed_scans: Vec<&str> = stderr
+        .lines()
+        .filter(|line| line.contains("scan failed"))
+        .collect();
+    assert!(
+        !failed_scans.is_empty()
+            && failed_scans
+                .iter()
+                .all(|line| line.contains("/usr/bin/xcrun did not finish within")),
+        "failed for a reason other than a slow simctl:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("cleanup discovery incomplete; no cleanup was started"),
+        "stderr:\n{stderr}"
+    );
+    assert!(stdout.is_empty(), "stdout:\n{stdout}");
 }
 
 #[test]
