@@ -3,12 +3,12 @@ import AppKit
 import SwiftUI
 import TinyEngine
 
-/// Scenes of picking a row and acting on it in the new popover (feature upgrades plan task 09, UG-PO7, UG-PO8): CPU, RAM and Battery with
+/// Scenes of picking a row and acting on it in the new popover (feature upgrades plan task 09, UG-PO7, UG-PO8): CPU and RAM with
 /// the top row picked, a refused app picked (no Quit), a long name, the window's confirmation standing over the popover, and the result
 /// line after a Quit. In the whole frame, on the page scenes' mock data; nothing reads the Mac and nothing quits.
 extension Main {
     static let popoverActScenes: Set<SnapshotScene> = [
-        .popoverActCPU, .popoverActRAM, .popoverActBattery, .popoverActRefused, .popoverActLongName, .popoverActConfirm, .popoverActResult
+        .popoverActCPU, .popoverActRAM, .popoverActRefused, .popoverActLongName, .popoverActConfirm, .popoverActResult
     ]
 
     @MainActor static func renderPopoverAct(_ scene: SnapshotScene, to url: URL) async throws {
@@ -31,7 +31,6 @@ private struct PopoverActScene: View {
     private var page: PopoverPage {
         switch scene {
         case .popoverActRAM: .ram
-        case .popoverActBattery: .battery
         default: .cpu
         }
     }
@@ -39,7 +38,7 @@ private struct PopoverActScene: View {
     /// The page scenes' mock data with every app's lead process, so a row can be picked; the result scene's Xcode has quit, and the long
     /// scene's busiest app has a long name.
     private var readings: PopoverReadings {
-        var readings = PopoverPageFixture.readings(scene: page == .battery ? .popoverPageBattery : .popoverPageCPU)
+        var readings = PopoverPageFixture.readings()
         if scene == .popoverActLongName, let top = readings.cpuList?.first {
             readings.cpuList = [PopoverApp(id: Self.longName, name: Self.longName, icon: nil, figure: top.figure, share: top.share)]
                 + (readings.cpuList?.dropFirst() ?? [])
@@ -60,7 +59,7 @@ private struct PopoverActScene: View {
             picking = picking.picking(PopoverPick(row: .group("Finder"), name: "Finder", key: readings.leads?["Finder"]), page: .cpu, visit: 0)
         case .popoverActResult:
             // Xcode was picked and quit: the next sample has no Xcode, so the pick clears.
-            let full = PopoverPageFixture.readings(scene: .popoverPageCPU)
+            let full = PopoverPageFixture.readings()
             var before = full
             before.leads = ["Xcode": PopoverProcessKey(pid: 500, startTime: 1)]
             picking = PopoverPicking().updated(page: .cpu, visit: 0, rows: before.pickRows(.cpu, apps: [full.cpuList?.first].compactMap { $0 }))

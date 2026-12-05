@@ -101,92 +101,18 @@ enum CaskFixture {
     }
 }
 
-/// The Apps screen without its sidebar: header and one tab's content, as `ProcessesView` lays them out.
-private struct CaskScreenFixture<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: ResourceLayout.gap) {
-            ScreenHeader(title: AppState.Screen.apps.rawValue, subtitle: "") {
-                Button {} label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "arrow.clockwise").font(.icon(.small, weight: .medium))
-                        Text("Refresh")
-                    }
-                }
-                .buttonStyle(SmartCleanButtonStyle(kind: .ghost)).focusEffectDisabled()
-            }
-            content
-        }
-        .padding(Theme.Space.s6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Backdrop())
-        .tint(Theme.accentFill)
-        .foregroundStyle(Theme.text)
-    }
-}
-
 extension Main {
-    static let caskScenes: Set<SnapshotScene> = [.appsGetReview, .appsGetAdmin, .appsGetWarning,
-                                                 .appsUpdates, .appsUpdatesReview, .appsUpdatesBlocked,
-                                                 .appsUpdatesWarning, .appsUpdatesWorking, .appsUpdatesWorkingNext, .appsUpdatesDone, .appsUpdatesFailed,
-                                                 .appsNoBrew, .appsGetLoading, .appsGetUnread, .appsUpdatesLoading, .appsUpdatesUnread, .appsUpdatesLong, .appsUpdatesReviewMissing]
+    static let caskScenes: Set<SnapshotScene> = [.appsUpdatesReview, .appsUpdatesBlocked, .appsUpdatesWarning, .appsUpdatesReviewMissing]
 
-    /// `apps-get-review`, `apps-get-admin` and `apps-get-warning`: the install sheet, the one for a cask that needs a password, and
-    /// the one with `brew.env` warnings.
-    /// `apps-updates`, `apps-updates-review`, `apps-updates-working`, `apps-updates-working-next`, `apps-updates-done` and
-    /// `apps-updates-failed` follow the update story: Cursor is running and is left out of the run; Obsidian then Postman run one at a
-    /// time (`-working` is on Obsidian, `-working-next` on Postman); in `-failed` Postman did not update. `apps-updates-blocked` is the
-    /// review with Cursor ticked, which Homebrew cannot replace while it runs; `apps-updates-warning` the one with `brew.env` warnings.
-    /// `apps-nobrew`: Get apps on a Mac without Homebrew. `apps-get-loading` and `apps-updates-loading`: a list being read;
-    /// `apps-get-unread` and `apps-updates-unread`: a list that could not be read, with Try Again. `apps-updates-versions`: real version
-    /// strings from this Mac (Chrome, GitHub Desktop) that must show in full, with one app that has no icon path.
-    /// `apps-updates-review-missing`: the review of updates whose app TinySift could not find (unticked, one installed app ticked).
+    /// The update review sheet Storage › Applications opens: `storage-apps-update-review` with Cursor running and left out, `-blocked` with
+    /// Cursor ticked, which Homebrew cannot replace while it runs, `-warning` with `brew.env` warnings, and `-review-missing` with updates
+    /// whose app TinySift could not find (unticked, one installed app ticked).
     @MainActor static func renderCask(_ scene: SnapshotScene, minimum: Bool, to url: URL) async throws {
-        let ghostty = CaskFixture.ghostty, preview = CaskFixture.installPreview(ghostty)
         let icon: @MainActor (String) -> NSImage? = CaskFixture.icon
-        let size = NSSize(width: (minimum ? ProcessesView.minimumWidth : ProcessesView.defaultWidth) - AppState.defaultSidebarWidth,
-                          height: minimum ? ProcessesView.minimumHeight : ProcessesView.defaultHeight)
-        let unreadMessage = CaskStateCopy.listError(CaskBridgeError(detail: "The installed app list is unreadable."))
-        let updates = { (activity: UpdatesActivity?) in
-            CaskScreenFixture {
-                UpdatesView(updates: CaskFixture.updates, activity: activity, icon: icon, stop: {}, update: { _ in }, updateAll: {}, dismiss: {})
-            }
-        }
         switch scene {
-        case .appsUpdates: try await render(updates(nil), size: size, to: url)
         case .appsUpdatesReviewMissing:
             try await renderSheet(CaskUpdateSheet(preview: CaskFixture.updatePreview(updates: CaskFixture.missingUpdates), selection: ["firefox"], canConfirm: true,
                                                   icon: icon, toggle: { _ in }, cancel: {}, confirm: {}), width: CaskUpdateSheet.width, to: url)
-        case .appsUpdatesLong:
-            try await render(CaskScreenFixture {
-                UpdatesView(updates: CaskFixture.longUpdates, icon: icon, update: { _ in }, updateAll: {}, dismiss: {})
-            }, size: size, to: url)
-        case .appsUpdatesWorking:
-            try await render(updates(.working(queue: ["obsidian", "postman"], stage: .downloading, current: "obsidian")), size: size, to: url)
-        case .appsUpdatesWorkingNext:
-            try await render(updates(.working(queue: ["obsidian", "postman"], stage: .installing, current: "postman")), size: size, to: url)
-        case .appsUpdatesDone:
-            try await render(updates(.finished(CaskRunReport(done: ["obsidian", "postman"], failed: [], skipped: ["cursor"]))), size: size, to: url)
-        case .appsUpdatesFailed:
-            let failure = CaskRunReport.Failure(token: "postman", problem: "Homebrew could not download Postman.",
-                                                recovery: "Check the network connection, then update it again.")
-            try await render(updates(.finished(CaskRunReport(done: ["obsidian"], failed: [failure], skipped: ["cursor"]))), size: size, to: url)
-        case .appsGetLoading: try await render(CaskScreenFixture { CaskListStage(tab: .getApps, phase: .loading) }, size: size, to: url)
-        case .appsUpdatesLoading:
-            try await render(CaskScreenFixture { CaskListStage(tab: .updates, phase: .loading) }, size: size, to: url)
-        case .appsGetUnread:
-            try await render(CaskScreenFixture { CaskListStage(tab: .getApps, phase: .failed(unreadMessage)) }, size: size, to: url)
-        case .appsUpdatesUnread:
-            try await render(CaskScreenFixture { CaskListStage(tab: .updates, phase: .failed(unreadMessage)) }, size: size, to: url)
-        case .appsNoBrew:
-            try await render(CaskScreenFixture { HomebrewMissingView(checkAgain: {}) }, size: size, to: url)
-        case .appsGetReview, .appsGetAdmin, .appsGetWarning:
-            let admin = scene == .appsGetAdmin
-            let review = CaskFixture.installPreview(ghostty, needsAdministrator: admin, warnings: scene == .appsGetWarning ? Array(CaskFixture.envWarnings.prefix(1)) : [])
-            let reason = admin ? CaskStateCopy.needsAdministrator(ghostty.name, command: review.command) : nil
-            try await renderSheet(CaskInstallSheet(app: ghostty, preview: review, installs: CaskFixture.counts[ghostty.id], blockedReason: reason,
-                                                   canConfirm: !admin, icon: icon, cancel: {}, confirm: {}), width: CaskInstallSheet.width, to: url)
         case .appsUpdatesReview, .appsUpdatesBlocked, .appsUpdatesWarning:
             // The state starts with the apps that are not running ticked; the blocked scene ticks Cursor too.
             let blocked = scene == .appsUpdatesBlocked
@@ -196,7 +122,7 @@ extension Main {
                                                   toggle: { _ in }, cancel: {}, confirm: {}), width: CaskUpdateSheet.width, to: url)
         default: throw CocoaError(.fileReadUnknown)
         }
-        print("Rendered the fixture Apps screen (\(scene.rawValue)) to \(url.path)")
+        print("Rendered the update review (\(scene.rawValue)) to \(url.path)")
     }
 
     /// A sheet at its own height: the hosting view reports what the content needs at `width`.

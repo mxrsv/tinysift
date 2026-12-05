@@ -1,11 +1,10 @@
 import Foundation
 
 /// A page of the new look (and Large Files): the page its screen draws in every build
-/// since the 0.9.0 cut-over (DS90).
+/// since the 0.9.0 cut-over (DS90). Applications is a level of Storage (`AppState.screen` turns `.apps` into it); Network and Battery
+/// are listed nowhere and have no page.
 enum NewLookPage: String, CaseIterable, Sendable {
-    case overview, memory, cpu, applications, storage, largeFiles
-    /// Network: it takes the frame of the new-look pages (no screen header, its own margins and surface).
-    case network
+    case overview, memory, cpu, storage, largeFiles
     /// Browsers (task 08).
     case browsers
 
@@ -20,12 +19,10 @@ extension AppState.Screen {
         case .overview: .overview
         case .memory: .memory
         case .cpu: .cpu
-        case .apps: .applications
         case .storage: .storage
         case .largeFiles: .largeFiles
-        case .network: .network
         case .browsers: .browsers
-        case .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean: nil
+        case .apps, .network, .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean: nil
         }
     }
 }

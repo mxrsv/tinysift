@@ -153,46 +153,6 @@ struct PopoverLimits: View {
     private static var logo: CGFloat { PopoverMetrics.logo - Theme.Space.s1 / 2 }
 }
 
-/// Network: ↓ and ↑, the download line in the card; the Upload chart below, in the list's place (no per-app figure exists).
-struct PopoverNetworkPage: View {
-    let readings: PopoverReadings
-    let record: MachineRecord
-
-    var body: some View {
-        let format = { (value: Double) in ResourceFormat.rate(value, unit: readings.networkUnit) }
-        PopoverHeroCard(symbol: "arrow.up.arrow.down", label: "Network") {
-            VStack(alignment: .leading, spacing: 0) {
-                rate("arrow.down", readings.networkReceived.map { format(Double($0)) }, Theme.Look.data, spoken: "Download")
-                rate("arrow.up", readings.networkSent.map { format(Double($0)) }, Theme.Look.disk, spoken: "Upload")
-            }
-            .padding(.top, Theme.Space.s1)
-            PopoverLiveLine(line: PopoverLines.network(record, .download), color: Theme.Look.data, format: format)
-        }
-        VStack(spacing: 0) {
-            HStack(spacing: Theme.Space.s3) {
-                Text("Upload").font(.scaled(.heading, weight: .medium)).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                Text("last 5 min").font(.scaled(.caption, weight: .medium)).foregroundStyle(Theme.Look.ink3)
-            }
-            .padding(.horizontal, Theme.Space.s3 + PopoverMetrics.inset).frame(height: PopoverMetrics.listTitle)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.Look.hairline).frame(height: 1).padding(.horizontal, PopoverMetrics.inset) }
-            LookLineChart(line: PopoverLines.network(record, .upload), color: Theme.Look.disk, format: format)
-                .padding(.horizontal, PopoverMetrics.heroSide).padding(.vertical, PopoverMetrics.heroVertical)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .lookCard()
-    }
-
-    private func rate(_ symbol: String, _ text: String?, _ color: Color, spoken: String) -> some View {
-        HStack(spacing: Theme.Space.s2) {
-            Image(systemName: symbol).font(.icon(.medium, .title, today: .bold, lookV2: false)).foregroundStyle(color)
-            Text(text ?? PopoverReadings.unavailable).font(.scaled(.heading, weight: .medium)).monospacedDigit().lineLimit(1)
-                .foregroundStyle(text == nil ? Theme.Look.ink3 : Theme.Look.ink)
-        }
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(spoken) \(text ?? "unavailable")")
-    }
-}
-
 /// Disk: free GB in the state's colour, `of N GB · P% used`, Used and Free with the legend; Largest apps once Applications has listed;
 /// `Review cleanup`, the page's one filled button (it opens Smart Clean, never cleans here).
 struct PopoverDiskPage: View {
@@ -249,53 +209,6 @@ struct PopoverDiskPage: View {
             Spacer(minLength: Theme.Space.s2)
             LookButton(title: "Review cleanup", kind: .filled, symbol: "chevron.right", height: PopoverMetrics.control, action: actions.reviewCleanup)
         }
-    }
-}
-
-/// Battery: charge, power state and time left, the bar; the apps that spent the most CPU energy since the popover last opened, rank
-/// only (R9, `[I 13]`).
-struct PopoverBatteryContent<Action: View>: View {
-    let readings: PopoverReadings
-    let actions: PopoverPageActions
-    var picked: ResourceRowID?
-    /// A click picks the row (plan task 09) and a double-click opens it; `nil`, a click opens it.
-    var pick: ((BatteryAppRow) -> Void)?
-    @ViewBuilder var action: Action
-
-    var body: some View {
-        let battery = readings.battery
-        let severity = battery?.isLow == true ? Severity.critical : .normal
-        PopoverHeroCard(symbol: "battery.100", label: "Battery") {
-            PopoverReadingFigure(reading: LookReading(figure: battery?.percent.map { "\($0)%" }, second: battery?.line, severity: severity))
-            LookBar(share: battery?.percent.map { Double($0) / 100 } ?? 0, color: severity == .normal ? Theme.Look.data : severity.lookInk,
-                    height: PopoverMetrics.stackedBar)
-                .padding(.top, Theme.Space.s3)
-        }
-        switch readings.energyList {
-        case .noList:
-            Spacer(minLength: 0)
-        case .blank:
-            PopoverListCard(title: "CPU energy", caption: "since last open", count: 0, waiting: PopoverListWaiting.measuring) {
-                EmptyView()
-            } action: { EmptyView() }
-        case .note(let text):
-            PopoverListCard(title: "CPU energy", caption: "since last open", count: 0) { PopoverListNote(text: text) } action: { EmptyView() }
-        case .rows(let rows):
-            PopoverListCard(title: "CPU energy", caption: "since last open", count: rows.count, reveal: picked.map(AnyHashable.init)) {
-                ForEach(rows) { row in
-                    PopoverAppRow(icon: PopoverBatteryPage.icon(of: row), name: row.name, picked: row.id == picked,
-                                  label: "\(row.name), place \(row.place)", open: pick.map { _ in { open(row) } }) {
-                        if let pick { pick(row) } else { open(row) }
-                    }
-                    .id(AnyHashable(row.id))
-                }
-            } action: { action }
-        }
-    }
-
-    /// An app opens Battery on its row; a session opens Agents on it.
-    private func open(_ row: BatteryAppRow) {
-        actions.open(row.id, on: .battery)
     }
 }
 

@@ -8,7 +8,7 @@ import TinyEngine
 /// reference. Nothing reads the disk and nothing is written. Each scene is a render, not the running app; it renders in a titled window, so
 /// the page gets the height the app gives it.
 ///
-/// `new-look-storage` (and `-1024`, `-1440`): Home scanned, the first row picked. `-idle`: before any scan. `-scanning`: a Home scan held
+/// `storage` (`-1024` for the minimum window): Home scanned, the first row picked. `-idle`: before any scan. `-scanning`: a Home scan held
 /// after 13 of 32 entries. `-opening`: Library open at once, then a held scan of Library/Caches. `-cancelled`, `-failed`, `-unavailable`
 /// (macOS refused the folder): the states of NL-F85. `-partial`: Library with folders that could not be read or were too deep. `-other`:
 /// a root that is not Home (`Rest of the disk`). `-file`: Downloads, whose first row is a file. `-full`: 19 GB available, the disk's
@@ -17,7 +17,7 @@ import TinyEngine
 /// 1,011 GB folder under a name that fills a sentence, the mock's `X_WORST`). `-search` and `-search-worst` (UR-E1): `Search Folders` open in
 /// Home, and in that long-named folder, where the breadcrumb stays and the field sits at the end of its line.
 extension Main {
-    static let newLookStorageScenes: Set<SnapshotScene> = [.newLookStorage, .newLookStorage1024, .newLookStorage1440, .newLookStorageIdle,
+    static let newLookStorageScenes: Set<SnapshotScene> = [.newLookStorage, .newLookStorageIdle,
                                                            .newLookStorageScanning, .newLookStorageOpening, .newLookStorageCancelled,
                                                            .newLookStorageFailed, .newLookStorageUnavailable, .newLookStoragePartial,
                                                            .newLookStorageOther, .newLookStorageFile, .newLookStorageFull,
@@ -83,11 +83,8 @@ extension Main {
         default:
             await state.storage.scan(home)?.value
         }
-        let size = switch scene {
-        case .newLookStorage1024: NSSize(width: 1024, height: 640)
-        case .newLookStorage1440: NSSize(width: 1440, height: 850)
-        default: NSSize(width: 1180, height: 760)
-        }
+        // `storage-1024` draws the 1024 × 640 minimum (`renderInTitledWindow` reads the flag); TINY_SNAPSHOT_SIZE=1440x850 the large window.
+        let size = NSSize(width: 1180, height: 760)
         let searching = scene == .newLookStorageSearch || scene == .newLookStorageSearchWorst
         try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false).environment(\.lookStorageSearchOpen, searching), size: size, to: url)
         state.storage.cancel()

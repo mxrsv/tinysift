@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A limit window's bar: the filled part is what is left, the hatched part is what is used, so a thick bar never reads as CPU. A
-/// window nearly spent (`low`) fills red. The fill is the data blue and the hatch neutral: a tool shows only in its logo and name (SP79). `LimitTile`'s rows and Overview's Agents column draw the same bar at their own sizes.
+/// window nearly spent (`low`) fills red. The fill is the data blue and the hatch neutral: a tool shows only in its logo and name (SP79). Overview's Agents column draws the same bar at its own size.
 struct LimitBar: View {
     struct Style: Equatable {
         let height: CGFloat

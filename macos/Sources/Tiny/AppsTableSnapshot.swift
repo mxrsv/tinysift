@@ -9,7 +9,7 @@ import TinyEngine
 /// toast that follows a press is posted as the press would post it. A scene is a render, not the app.
 ///
 /// Mock state → scene: `calc` → `-calc` (three sizes read, the rest `Calculating…`); `idle` → `-idle`; `pick` → `-pick` (Cursor);
-/// `runhover` → `apps-table` (Logitech G HUB running and picked: `Uninstall…` red, its press quits first); `quit` → `-quit`; `refuse`
+/// `runhover` → `storage-apps` (Logitech G HUB running and picked: `Uninstall…` red, its press quits first); `quit` → `-quit`; `refuse`
 /// → `-refuse`; `upd` → `-update` (Discord picked, rows with `Update`); `busy` → `-waiting`; `measblock` → `-measuring` (the disk walk
 /// holds every write, a press shows the toast with Stop); `fail` → `-fail`; an update running → `-updating`; Homebrew missing →
 /// `-nobrew`. Hover (`rowhover`, `backhover`) is not drawn by a scene.

@@ -22,7 +22,7 @@ struct PopoverActions {
 }
 
 /// The popover behind the status item, drawn from the app's live state. It remembers its page while the app runs. With
-/// `NewPopoverSwitch` on it is the tabbed frame (feature upgrades §3.5), else today's rail.
+/// The tabbed frame (feature upgrades §3.5).
 struct MenuBarPopover: View {
     let state: AppState
     let recorder: MachineRecorder
@@ -39,27 +39,21 @@ struct MenuBarPopover: View {
         Group {
             if state.popoverOpen {
                 let readings = PopoverReadings(state: state, recorder: recorder, order: state.popoverRepoOrder?.repos)
-                let shown = NewPopoverSwitch.built ? readings.shownTab(chosen) : readings.shown(chosen)
+                let shown = readings.shownTab(chosen)
                 let page = Binding(get: { shown }, set: { chosen = $0 })
-                Group {
-                    if NewPopoverSwitch.built {
-                        PopoverTabbedFrame(readings: readings, page: page, search: $search, searchFocus: searchFocus, actions: actions,
-                                           height: placement.height) {
-                            PopoverPageContent(page: $0, readings: readings, record: recorder.record, actions: pageActions, picksRows: true) { page, pick in
-                                PopoverLiveActions(page: page, pick: pick, state: state, actions: actions, pageActions: pageActions)
-                            }
-                            .overlay { resultLine }
-                        } results: {
-                            // A result's row acts as a CPU row does: Details opens CPU on the app, Quit is the popover's own.
-                            PopoverSearchPage(query: search, readings: readings, open: { actions.openApp($0.id, .cpu) }, clear: { search = "" },
-                                              picked: { searchFocus &+= 1 }) {
-                                PopoverLiveActions(page: .cpu, pick: $0, state: state, actions: actions, pageActions: pageActions)
-                            }
-                            .overlay { resultLine }
-                        }
-                    } else {
-                        PopoverFrame(readings: readings, record: recorder.record, page: page, actions: actions)
+                PopoverTabbedFrame(readings: readings, page: page, search: $search, searchFocus: searchFocus, actions: actions,
+                                   height: placement.height) {
+                    PopoverPageContent(page: $0, readings: readings, record: recorder.record, actions: pageActions, picksRows: true) { page, pick in
+                        PopoverLiveActions(page: page, pick: pick, state: state, actions: actions, pageActions: pageActions)
                     }
+                    .overlay { resultLine }
+                } results: {
+                    // A result's row acts as a CPU row does: Details opens CPU on the app, Quit is the popover's own.
+                    PopoverSearchPage(query: search, readings: readings, open: { actions.openApp($0.id, .cpu) }, clear: { search = "" },
+                                      picked: { searchFocus &+= 1 }) {
+                        PopoverLiveActions(page: .cpu, pick: $0, state: state, actions: actions, pageActions: pageActions)
+                    }
+                    .overlay { resultLine }
                 }
                 // The Disk page's app list reads what Apps lists; the first visit this session lists once (it never scans Home).
                 .task(id: shown) { if shown == .disk { state.uninstall.listIfNeeded() } }
@@ -72,7 +66,7 @@ struct MenuBarPopover: View {
             guard open else { return }
             let readings = PopoverReadings(state: state, recorder: recorder, order: state.popoverRepoOrder?.repos)
             holdOrder(readings.agents?.repos.map(\.id))
-            let pages = readings.pages.filter { !NewPopoverSwitch.built || readings.tabs.contains($0) }
+            let pages = readings.pages.filter { readings.tabs.contains($0) }
             if let page = state.settings.popoverOpensOn.page(among: pages) { chosen = page }
             if !search.isEmpty { search = "" }
         }
@@ -97,99 +91,5 @@ struct MenuBarPopover: View {
         guard state.popoverOpen, let repos else { return }
         let next = state.popoverRepoOrder.map { $0.extended(with: repos) } ?? AgentsHeldOrder(repos: repos)
         if next != state.popoverRepoOrder { state.popoverRepoOrder = next }
-    }
-}
-
-/// One frame for every page: a rail of symbols over their names, the chosen page, and a footer. The height never changes.
-struct PopoverFrame: View {
-    let readings: PopoverReadings
-    /// The background record, for the one page that draws a chart (Network).
-    var record = MachineRecord()
-    @Binding var page: PopoverPage
-    let actions: PopoverActions
-    /// Menu bar v2 FR1: one size for every page.
-    static let size = CGSize(width: 440, height: 520)
-    private static let railWidth: CGFloat = 64
-
-    var body: some View {
-        HStack(spacing: 0) {
-            rail
-            VStack(spacing: 0) {
-                PopoverPageView(page: page, readings: readings, record: record, actions: actions)
-                    .padding(Theme.Space.s3)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .screenEntry().id(page)
-                footer
-            }
-        }
-        .frame(width: Self.size.width, height: Self.size.height)
-        .background(Theme.Look.sidebar)
-        .foregroundStyle(Theme.text)
-        .accessibilityElement(children: .contain)
-    }
-
-    private var rail: some View {
-        VStack(spacing: 2) {
-            ForEach(readings.pages, id: \.self) { item in
-                StatsRailItem(name: item.railName, label: item.railLabel, value: readings.railValue(item), symbol: item.screen.icon,
-                              selected: item == page, mark: readings.railMark(item)) { page = item }
-            }
-        }
-        .padding(.horizontal, 5).padding(.vertical, Theme.Space.s2)
-        .frame(width: Self.railWidth).frame(maxHeight: .infinity, alignment: .top)
-        .background(Theme.soft)
-        .overlay(alignment: .trailing) { Rectangle().fill(Theme.hairline).frame(width: 1) }
-    }
-
-    private var footer: some View {
-        HStack {
-            PopoverCapsule(title: page.openTitle, systemImage: "macwindow") { actions.open(page) }
-            Spacer(minLength: 0)
-            PopoverQuit(action: actions.quit)
-        }
-        .padding(.horizontal, Theme.Space.s3).padding(.vertical, Theme.Space.s2)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-    }
-}
-
-/// A filled capsule: the popover's only action that stands out. Its colours invert the surface, in both appearances.
-struct PopoverCapsule: View {
-    let title: String
-    var systemImage: String?
-    var trailingChevron = false
-    let action: () -> Void
-
-    private static let height: CGFloat = 28
-
-    var body: some View {
-        lookFace
-    }
-
-    /// The new look's filled face: the popover's one action.
-    private var lookFace: some View {
-        LookButtonFace(filled: true, lively: true) {
-            HStack(spacing: Theme.Space.s1 + 2) {
-                if let systemImage { Image(systemName: systemImage).font(.icon(.small, weight: .medium)).accessibilityHidden(true) }
-                Text(title).lineLimit(1)
-                if trailingChevron { Image(systemName: "chevron.right").font(.icon(.micro, weight: .semibold)).accessibilityHidden(true) }
-            }
-        }
-        .modifier(LookActivation<Int>(enabled: true, action: action))
-        .accessibilityElement(children: .ignore).accessibilityLabel(title)
-    }
-}
-
-/// Quit is the quietest control: a word that darkens on hover.
-private struct PopoverQuit: View {
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Text("Quit").font(.scaled(.caption)).foregroundStyle(hovering ? Theme.text : Theme.textMuted)
-            .padding(.horizontal, 2).padding(.vertical, Theme.Space.s1)
-            .animation(Theme.Motion.quick, value: hovering)
-            .onHover { hovering = $0 }
-            .accessibilityElement(children: .ignore).accessibilityLabel("Quit TinySift")
-            .statsActivatable(cornerRadius: 5, focusTint: Theme.Selection.hover, action: action)
     }
 }

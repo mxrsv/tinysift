@@ -258,8 +258,8 @@ Native UI terms. The engine terms above are canonical for categories, consent, p
   ([`CleanState.group(of:)`](../../macos/Sources/Tiny/CleanState.swift)). Called `Group` in
   Swift. Not: group, family.
 - **Hero** — The tile that leads a screen with one large number. The 0.5.1 CPU and RAM pages use `ResourceHero` (a
-  live line chart); the old Clean screen and Apps use [`ScreenHero`](../../macos/Sources/Tiny/ScreenHero.swift)
-  (caption, number, the forward button where there is one, one bar, legend). A list-screen hero's figures come from
+  live line chart); Smart Clean's results use `LookSmartCleanHero`
+  ([`LookSmartCleanResults`](../../macos/Sources/Tiny/LookSmartCleanResults.swift); caption, number, one bar, legend). A list-screen hero's figures come from
   [`HeroFigures`](../../macos/Sources/Tiny/HeroFigures.swift), never from summing rows: Clean's
   selected total is Rust's preview of the selection once there is one (blocks shared inside it
   counted once), and its section parts drop repeated and nested paths. Not: banner, summary.
@@ -280,20 +280,18 @@ Native UI terms. The engine terms above are canonical for categories, consent, p
 ### Smart Clean and the Clean screens
 
 In every build since the 2026-11-08 cut-over): the sidebar lists Smart Clean; the three per-screen Clean screens
-(Caches & Logs, Developer, Files & Trash) stay compiled but unlisted. The retired card terms (card,
+(Caches & Logs, Developer, Files & Trash) are deleted (2026-12-05). The retired card terms (card,
 group view, category page, out-of-date result) are gone from the code's vocabulary: a scan replaces its own categories and
 never makes another screen's results stale.
 
 - **Smart Clean** (`AppState.Screen.smartClean`,
   [`SmartCleanRefreshScreen`](../../macos/Sources/Tiny/SmartCleanRefreshScreen.swift)) — The Clean screen that scans every category of
   Caches & Logs, Developer and Files & Trash in one run (`SmartCleanPlaces.scanIDs`) and shows the found groups of all three in
-  one table, each with its tick. It adds no category of its own. Not: Clean (the old screen), a scan of one screen.
-- **Round button** (`CleanRoundButton`, [model](../../macos/Sources/Tiny/CleanRowModel.swift)'s `CleanRoundModel`) — The
-  sphere in two placements: centred as the Scan this Mac button, docked at the bottom as Scan, Stop, `Clean · <size>` or, on
-  Files & Trash, Review. On Smart Clean its Clean takes the selected cards, their figures added up (`SmartCleanButton.sum`); on a
-  per-screen Clean screen only the categories that rebuild themselves or download again (`CleanCatalog.tickedAhead`), never what a row's Clean
-  would also take. While a run goes it shows the run's level, count and Stop from a `CleanRunMeter`. Not: the
-  forward button (the old Clean hero's Clean…), a tile's Clean.
+  one table, each with its tick. It adds no category of its own. Not: a scan of one screen.
+- **Round button** ([model](../../macos/Sources/Tiny/CleanRowModel.swift)'s `CleanRoundModel`) — What the Clean button says and
+  does: Scan, Stop, `Clean · <size>` or Review. Its view was deleted with the per-screen Clean screens (2026-12-05); Smart Clean
+  draws its own hub and Clean button. On Smart Clean its Clean takes the selected cards, their figures added up
+  (`SmartCleanButton.sum`). While a run goes it shows the run's level, count and Stop from a `CleanRunMeter`. Not: a tile's Clean.
 - **Headroom** (`HeadroomReading`, [`CleanHeadroom`](../../macos/Sources/Tiny/CleanHeadroom.swift)) — The pair free now →
   **Free after Clean** and the disk bar that explains the difference. Free after Clean is free now plus what the round button
   deletes for good; what it moves to the Trash stays counted as used and gets its own mark, After emptying the Trash. The bar is
@@ -303,10 +301,9 @@ never makes another screen's results stale.
   running process holds at the scan ([`CleanState.isHeldByProcess`](../../macos/Sources/Tiny/CleanCategoryRules.swift)), Kept
   paths, report-only categories). Review risk alone does not exclude an item. Every figure on that control is `CleanRemoval.totals` of
   the same query. Not: the round button's scope (`roundButton(screens:)`), the Review sheet's ticked items.
-- **Review sheet** (`CleanReviewPanesSheet`, [model](../../macos/Sources/Tiny/CleanReviewPanesModel.swift)) — The three-pane
-  sheet (groups, categories, items) opened by Review on a row, tile or the Files & Trash round button of the unlisted per-screen
-  Clean screens. It starts from the own-clean items ticked; its Clean takes the ticked items of the chosen category through
-  `ConfirmDialog`. Not: Smart Clean's Review modal, the old Clean screen's review sheet (`CleanReviewSheet`).
+- **Review sheet** ([model](../../macos/Sources/Tiny/CleanReviewPanesModel.swift)) — The three-pane
+  model (groups, categories, items) the per-screen Clean screens' Review sheet used; the screens are deleted (2026-12-05). It starts from the own-clean items ticked; its Clean takes the ticked items of the chosen category through
+  `ConfirmDialog`. Not: Smart Clean's Review modal.
 - **Review modal** (`CleanReviewPanel` in the `modal` style inside [`LookReviewModal`](../../macos/Sources/Tiny/LookReviewModal.swift),
   [model](../../macos/Sources/Tiny/CleanReviewPanelModel.swift)) — The card over Smart Clean's category table opened by a row's `›`
   (or Return): one category's items as a flat list, what removing them does, and checkboxes that are that category's selection; `Review
@@ -333,13 +330,10 @@ never makes another screen's results stale.
 - **Apps / Background** (`AppState.ListTab`) — The 0.5.1 CPU and RAM app list's two tabs: an app is a group with a
   bundle path (`isApplication`); everything else is Background. Search filters inside the selected
   tab, and each tab's count shows its matches. Not: System & Background, a single list.
-- **Detail popover** — The popover that opens from a list row or tile (on the 0.5.1 pages; the stats pages use the detail panel), an Overview reading or port, or a Clean
-  category row (`detailPopover`; Clean's is read-only, `CleanCategoryPopover`): the item's facts and actions, a short trend and, for an app, its member processes
-  and the selected member's detail. It replaced the slide-over Inspector on 2026-10-20. The system
-  popover dismisses it with Escape or a click outside, focus returns to the row, and it scrolls past
-  420 pt. `AppState.inspectorOpen`, `inspectGroup` and `closeInspector` keep the row's open state;
-  selection survives navigation, but Storage and Apps never show an app row's popover.
-  Not: Inspector, detail pane, sheet (sheets hold confirmations and the review).
+- **Detail popover** — Retired. It opened per-item facts and actions from a list row or tile on the 0.5.1 pages and replaced the
+  slide-over Inspector on 2026-10-20; the 0.5.1 pages and its view are deleted, and the detail panel below shows that detail now.
+  `AppState.inspectorOpen`, `inspectGroup` and `closeInspector` keep the row's open state. Not: Inspector, detail pane, sheet
+  (sheets hold confirmations and the review).
 - **Detail panel** (`StatsDetailPanel`, `StatsDetailPanelFrame`) — The 400 pt panel a CPU or RAM tile opens over the right of
   the page: lead, facts, every process with a `helper` tag and a `⋯` menu, and the action bar. It is bound to one process (PID plus
   start time), not to a tile, so it survives a fold forming or breaking and says when the process ended. It replaced the detail

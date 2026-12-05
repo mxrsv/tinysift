@@ -23,7 +23,7 @@ The SwiftUI app's [screens](../../macos/Sources/Tiny/AppState.swift) sit in two 
 Applications, Storage Explorer, Large Files and Browsers each draw their new-look page
 ([`NewLookPageView`](../../macos/Sources/Tiny/NewLookPageView.swift)); Smart Clean draws its own page through `CleanFlowScreen`,
 and Agents its board. The 0.5.1 pages are deleted; the three per-screen Clean screens (Caches & Logs, Developer, Files & Trash)
-stay compiled but unlisted. Opening an app's row on Overview, CPU or Memory lays its
+are deleted too. Opening an app's row on Overview, CPU or Memory lays its
 [panel](../../macos/Sources/Tiny/StatsDetailPanel.swift) over the page's right with facts, Quit, Force Quit and the member
 processes. Severity (warning and critical) is computed in [`Severity.swift`](../../macos/Sources/Tiny/Severity.swift).
 It links `tiny-core` in-process through

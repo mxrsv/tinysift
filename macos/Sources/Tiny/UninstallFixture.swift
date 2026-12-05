@@ -10,12 +10,12 @@ extension Main {
     static let uninstallScenes: Set<SnapshotScene> = [.apps, .appsReview, .appsReviewRunning, .appsReviewUnsearched, .appsReport,
                                                       .appsReportDetails, .appsReportLoading, .appsLoading, .appsFailed, .appsEmpty]
 
-    /// `apps`: the list with three running apps. `apps-review`: Discord's review. `apps-review-running`: Spotify,
-    /// running. `apps-review-unsearched`: an app without a bundle identifier (O1). `apps-report`: the Apps screen after a
-    /// confirmed Discord run in which one item changed after review, with the payoff in the hero; `apps-report-details`
-    /// is that payoff's Show Details. `apps-loading` holds core's listing open (the loading arc reads the real
-    /// /Applications itself), `apps-failed` is a listing core refused and `apps-empty` a listing with no apps.
-    /// `apps-report-loading` is `apps-report` while the list is read again after the run.
+    /// `apps`: the list with three running apps. `storage-apps-uninstall-review`: Discord's review. `storage-apps-uninstall-review-running`: Spotify,
+    /// running. `storage-apps-uninstall-review-unsearched`: an app without a bundle identifier (O1). `storage-apps-uninstall-done`: the Apps screen after a
+    /// confirmed Discord run in which one item changed after review, with the payoff in the hero; `storage-apps-uninstall-report`
+    /// is that payoff's Show Details. `storage-apps-loading` holds core's listing open (the loading arc reads the real
+    /// /Applications itself), `storage-apps-failed` is a listing core refused and `storage-apps-empty` a listing with no apps.
+    /// `storage-apps-uninstall-done-loading` is `storage-apps-uninstall-done` while the list is read again after the run.
     @MainActor static func renderApps(_ scene: SnapshotScene, minimum: Bool, markers: URL, to url: URL) async throws {
         let listing: DisplayUninstallEngine.Listing = switch scene {
         case .appsLoading: .stalls

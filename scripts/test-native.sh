@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # instead of 6; it skips the release build and the scene renders. CI and the run before a merge use no flags.
 # --packaged-only runs only the part --quick skips (the release build, the packaged app check and the scene renders), so CI
 # runs the two halves side by side on two runners.
-# --scenes REGEX renders only the scenes whose name matches, for example --scenes 'large-files|new-look'.
+# --scenes REGEX renders only the scenes whose name matches, for example --scenes 'large-files|smart-clean'.
 QUICK=0
 PACKAGED_ONLY=0
 SCENE_FILTER=""
@@ -111,7 +111,7 @@ SPARKLES_SITES="$(grep -nE '"sparkles"' "$ROOT"/macos/Sources/Tiny/{SidebarSecti
 echo "PASS: no sidebar, search or Overview Cleanup site names sparkles for Smart Clean"
 # `Font.fitted` is the one door for a size that follows a frame (a glyph inside a ring or an icon tile, a key that shrinks to fit).
 # Each file that uses it is listed here and in DESIGN.md; a new one needs a frame to follow, not a number it prefers.
-FITTED_FONT_FILES='CaskListParts|CleanRoundButton|CleanStage|ItemIcon|StatsList|StorageStage'
+FITTED_FONT_FILES='CaskIcon|ItemIcon|StorageStage'
 # Look v2 blocks B: the mark inside look v2's ring (`LookRingMark`: Smart Clean's hub, Large Files' summary strip).
 FITTED_FONT_FILES+='|LookRingHub'
 # The Browsers page's profile avatar: the letter inside its circle (`LookProfileAvatar`).
@@ -130,6 +130,10 @@ python3 "$ROOT/scripts/check-spacing.py"
 # Colours, radii and opacities come from tokens (WL-U05); the count of typed values only goes down.
 python3 "$ROOT/scripts/check-token-values.py"
 python3 "$ROOT/scripts/check-scroll-views.py"
+# Each scene's `.view`/`.specimen` type is one the app reaches outside snapshot code (R3 of spec 2026-12-05-snapshot-scenes-follow-app);
+# its pages, popover tabs and Settings sections are `SceneSurfaceTests` in native-checks.
+python3 "$ROOT/scripts/check-scene-views.py" --self-test
+python3 "$ROOT/scripts/check-scene-views.py"
 # A surface names its role: a page, card, control or floating fill painted
 # with a surface token instead of `lookSurface` (LookSurface.swift) is one the Liquid Glass look cannot switch. The count only goes down.
 # It counts a surface token right after the call, and a `Theme.Look`, `Soft`, `Selection` or `Track` surface token anywhere on a
@@ -279,6 +283,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/GlobalShortcut.swift"
   "$ROOT/macos/Sources/Tiny/ScheduledScan.swift"
   "$ROOT/macos/Sources/Tiny/SettingsSections.swift"
+  "$ROOT/macos/Sources/Tiny/SceneSurfaces.swift"
   "$ROOT/macos/Sources/Tiny/DockPresence.swift"
   "$ROOT/macos/Sources/Tiny/LaunchPresentation.swift"
   "$ROOT/macos/Sources/Tiny/FirstRunLook.swift"
@@ -692,6 +697,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/ProblemReportTests.swift" \
   "$ROOT/macos/Tests/TinyTests/UninstallTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppsTableTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SceneSurfaceTests.swift" \
   -o "$BIN/native-checks"
 "$BIN/native-checks"
 # Exercise real Sparkle startup with a bundle, without checking a feed or touching the dev app.
@@ -737,10 +743,13 @@ assert any(framework in line for line in result.stderr.splitlines()), "Sparkle w
 print(result.stdout.strip())
 print("PASS: packaged app loads its own Sparkle framework outside the checkout")
 PY
-# Render every shared block, popover page and Agents state off-screen, dark and light: a scene that fails or overflows sideways fails the run.
+# Before any render, the scene check: every scene draws a surface the app reaches (a listed screen, a popover tab, a listed Settings
+# section). Why: scenes of retired screens kept rendering green and were read as the app (spec 2026-12-05-snapshot-scenes-follow-app).
+"$PACKAGED_APP/Contents/MacOS/Tiny" --check-scenes || { echo "FAIL: a scene draws a surface the app does not reach" >&2; exit 1; }
+# Render every scene group off-screen: a scene that fails or overflows sideways fails the run.
 # Each scene is its own process, so they render side by side, one per performance core unless TINY_SCENE_JOBS says otherwise.
-source "$ROOT/scripts/stats-block-scenes.sh"
-SCENES=("${STATS_BLOCK_SCENES[@]}" "${STATS_BLOCK_SCENES[@]/%/-light}" "${MENU_BAR_POPOVER_SCENES[@]}" "${MENU_BAR_POPOVER_SCENES[@]/%/-light}" "${MENU_BAR_ITEM_SCENES[@]}" "${MENU_BAR_ITEM_SCENES[@]/%/-light}" "${AGENTS_SCREEN_SCENES[@]}" "${AGENTS_SCREEN_SCENES[@]/%/-light}" "${RESOURCE_SCENES[@]}" "${RESOURCE_SCENES[@]/%/-light}" "${BATTERY_SCENES[@]}" "${BATTERY_SCENES[@]/%/-light}" "${WINDOW_SLOT_SCENES[@]}" "${SMART_CLEAN_SCENES[@]}" "${STATS_PAGES_SCENES[@]}" "${STATS_PAGES_SCENES[@]/%/-light}" "${NEW_LOOK_SCENES[@]}" "${ALERTS_SCENES[@]}" "${APP_QUIT_SCENES[@]}" "${AGENT_WORKTREES_SCENES[@]}" "${POPOVER_FRAME_SCENES[@]}" "${LOOK_SCENES[@]}" "${LOOK_BLOCKS_B_SCENES[@]}")
+source "$ROOT/scripts/scenes.sh"
+SCENES=("${ALL_SCENES[@]}")
 # A scene listed in two groups renders once: two renders of one name would write the same PNG at the same time.
 UNIQUE_SCENES=()
 while IFS= read -r scene; do UNIQUE_SCENES+=("$scene"); done < <(printf '%s\n' "${SCENES[@]}" | awk '!seen[$0]++')
@@ -765,4 +774,4 @@ printf '%s\n' "${SCENES[@]}" | xargs -n 1 -P "$SCENE_JOBS" /bin/bash -c 'render_
 # Each scene empties its own Clean defaults suite, but macOS keeps the empty file; drop them so runs do not pile them up.
 rm -f "$HOME"/Library/Preferences/tinysift-snapshot-clean-*.plist
 [ -z "$SCENE_FILTER" ] || { echo "PASS: ${#SCENES[@]} scenes matching '$SCENE_FILTER' render"; exit 0; }
-echo "PASS: ${#STATS_BLOCK_SCENES[@]} shared block scenes, ${#MENU_BAR_POPOVER_SCENES[@]} popover scenes, ${#AGENTS_SCREEN_SCENES[@]} Agents scenes, ${#RESOURCE_SCENES[@]} resource scenes, ${#BATTERY_SCENES[@]} Battery and ${#STATS_PAGES_SCENES[@]} stats pages scenes render in dark and light; ${#NEW_LOOK_SCENES[@]} new look, ${#AGENT_WORKTREES_SCENES[@]} Agent worktrees, ${#POPOVER_FRAME_SCENES[@]} popover frame and ${#SMART_CLEAN_SCENES[@]} Smart Clean scenes render in dark; ${#WINDOW_SLOT_SCENES[@]} window slots and ${#ALERTS_SCENES[@]} Alerts and ${#APP_QUIT_SCENES[@]} Quit control scenes render; ${#LOOK_SCENES[@]} page scenes render in Default and Liquid Glass; ${#LOOK_BLOCKS_B_SCENES[@]} block specimens render; ${#SCENES[@]} scenes in all"
+echo "PASS: ${#SCENES[@]} scenes in ${#SCENE_GROUPS[@]} screen groups render (${SCENE_GROUPS[*]})"

@@ -82,16 +82,13 @@ struct ProcessesView: View {
                         NewLookPageView(state: state, page: page)
                     } else if state.screen == .smartClean {
                         CleanFlowScreen(state: state, kind: .smartClean)
-                    } else if let card = state.screen.cardScreen {
-                        CleanFlowScreen(state: state, kind: .screen(card))
                     } else if state.newStatsPage == .agents {
                         // The Agents page by role, in every build (StatsPagesSwitch).
                         AgentsBoardPage(state: state)
-                    } else if state.screen == .agents {
-                        AgentsScreen(state: state)
                     } else {
-                        ScreenHeader(title: state.screen.rawValue, subtitle: resourceRecorder == nil ? state.screenSubtitle : "") { EmptyView() }
-                        activity
+                        // A screen no page draws (Network and Battery are listed nowhere): its title until the stranded-screen guard
+                        // sends the window back to Overview.
+                        ScreenHeader(title: state.screen.rawValue, subtitle: state.screenSubtitle) { EmptyView() }
                     }
                 }
                 // Each screen is its own view, so choosing one replaces the last at once and fades the new one in.
@@ -126,18 +123,6 @@ struct ProcessesView: View {
         var body: some View {
             Color.clear
                 .onChange(of: state.sampledAt) { state.refreshBatteryWindow() }
-        }
-    }
-
-    /// The record behind the Network screen, set by `startMenuBar`. Snapshot scenes may have none.
-    private var resourceRecorder: MachineRecorder? { state.screen == .network ? state.machine : nil }
-
-    /// Battery is its picture, chart and energy list; Network its record. Every other screen draws its own page above.
-    @ViewBuilder private var activity: some View {
-        if state.screen == .battery {
-            BatteryStatsScreen(state: state)
-        } else if let recorder = resourceRecorder {
-            NetworkStatsScreen(state: state, recorder: recorder)
         }
     }
 

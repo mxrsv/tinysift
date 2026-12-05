@@ -3,27 +3,23 @@ import AppKit
 import SwiftUI
 import TinyEngine
 
-/// Scenes of the redrawn popover's pages (task 08), each the page alone in the frame's slot
-/// with the frame's inset, on the approved mock's sample data (`MOCK?surface=pop2&ppage=all`). Nothing reads the Mac.
+/// Popover scenes in one state of a tab (task 08): the whole popover, its frame around the tab's page, on the approved mock's sample
+/// data (`MOCK?surface=pop2&ppage=all`). Nothing reads the Mac.
 extension Main {
     static let popoverPageScenes: Set<SnapshotScene> = [
-        .popoverPageCPU, .popoverPageRAM, .popoverPageAgents, .popoverPageNetwork, .popoverPageDisk, .popoverPageBattery,
         .popoverPageCPUScrolled, .popoverPageRAMHover, .popoverPageRAMHoverName, .popoverPageFirstOpen, .popoverPageDiskFirstOpen,
-        .popoverPageAgentsNone, .popoverPageAgentsOff, .popoverPageAgentsNotify, .popoverPageBatteryFirst
+        .popoverPageAgentsNone, .popoverPageAgentsOff, .popoverPageAgentsNotify
     ]
-
-    /// The slot `PopoverTabbedFrame` gives a page: the popover's 480 × 660 less its search field, tabs (57), Clean rail (59) and footer
-    /// (34); the page draws inside the frame's inset.
-    static let popoverPageBox = NSSize(width: PopoverFrameSize.width, height: 510 - PopoverSearchLayout.barHeight)
 
     @MainActor static func renderPopoverPage(_ scene: SnapshotScene, to url: URL) async throws {
         for source in PopoverPageFixture.iconSources {
             _ = await ItemIconLoader.shared.load(source, points: CGSize(width: PopoverMetrics.logo, height: PopoverMetrics.logo), scale: 2)
         }
-        try await render(PopoverPageScene(scene: scene)
-                            .padding(.horizontal, PopoverFrameLayout.pageSide).padding(.vertical, PopoverFrameLayout.pageTop)
-                            .frame(width: popoverPageBox.width, height: popoverPageBox.height)
-                            .background(Theme.Look.page).lookAppearance(), size: popoverPageBox, to: url)
+        let margin = Theme.Space.s4
+        let height = PopoverFrameSize.height(visible: nil)
+        try await render(PopoverPageScene(scene: scene).padding(margin).frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Theme.Look.page).lookAppearance(),
+                         size: NSSize(width: PopoverFrameSize.width + 2 * margin, height: height + 2 * margin), to: url)
     }
 }
 
@@ -95,7 +91,7 @@ enum PopoverPageFixture {
     /// The frame's scenes keep their own readings and take the page lists from here, so each tab shows its page.
     @MainActor static func lists(_ readings: PopoverReadings) -> PopoverReadings {
         var filled = readings
-        let mock = Self.readings(scene: .popoverPageCPU)
+        let mock = Self.readings()
         filled.logicalCores = mock.logicalCores
         filled.cpuList = mock.cpuList
         filled.memoryList = mock.memoryList
@@ -105,11 +101,10 @@ enum PopoverPageFixture {
     }
 
     /// Every reading of the mock: 34% on twelve cores, 13.1 of 16 GB at Warning, 18 of 494 GB free, 82% on battery.
-    @MainActor static func readings(scene: Main.SnapshotScene) -> PopoverReadings {
+    @MainActor static func readings(scene: Main.SnapshotScene? = nil) -> PopoverReadings {
         let first = scene == .popoverPageFirstOpen
-        let batteryApps: BatteryApps = scene == .popoverPageBatteryFirst ? .firstOpen : .ranked(energy)
         var readings = PopoverReadings(usage: nil, groups: nil, sessions: nil, disk: nil, diskAlmostFull: false, lastScan: nil,
-                                       battery: BatteryHeadline(percent: 82, state: .onBattery, minutes: 200), batteryApps: batteryApps)
+                                       battery: BatteryHeadline(percent: 82, state: .onBattery, minutes: 200), batteryApps: .ranked(energy))
         guard !first else { return readings }
         readings.cpu = 34
         readings.logicalCores = 12
@@ -150,17 +145,23 @@ private struct PopoverPageScene: View {
 
     private var page: PopoverPage {
         switch scene {
-        case .popoverPageCPU, .popoverPageCPUScrolled, .popoverPageFirstOpen: .cpu
-        case .popoverPageRAM, .popoverPageRAMHover, .popoverPageRAMHoverName: .ram
-        case .popoverPageNetwork: .network
-        case .popoverPageDisk, .popoverPageDiskFirstOpen: .disk
-        case .popoverPageBattery, .popoverPageBatteryFirst: .battery
+        case .popoverPageCPUScrolled, .popoverPageFirstOpen: .cpu
+        case .popoverPageRAMHover, .popoverPageRAMHoverName: .ram
+        case .popoverPageDiskFirstOpen: .disk
         default: .agents
         }
     }
 
     var body: some View {
         let readings = PopoverPageFixture.readings(scene: scene)
+        PopoverTabbedFrame(readings: readings, page: .constant(page), actions: PopoverActions(), height: PopoverFrameSize.height(visible: nil)) { _ in
+            content(readings)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.Look.border))
+    }
+
+    @ViewBuilder private func content(_ readings: PopoverReadings) -> some View {
         let record = ResourceFixture.record()
         switch scene {
         case .popoverPageCPUScrolled:
