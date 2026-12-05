@@ -5,7 +5,7 @@ import TinyEngine
 /// (CR1–CR6, VX1, VX2): the title with Scan again, what Clean frees here, the screen's
 /// slice of the disk bar, rows ranked by what their own Clean removes, the report-only sentence, and the round button docked at the
 /// bottom centre. Every figure comes from `CleanHeadroomBasis`, the query the control's Clean runs (CR6, AC11). Choosing the screen
-/// never scans (NV2). The Review sheet, the Done view and the buy sheet are the integrator's, reached through `hooks`.
+/// never scans (NV2). The Review sheet and the Done view are the integrator's, reached through `hooks`.
 ///
 /// The router builds it with `CleanCardsScreen(screen:clean:actions:navigation:)`; pass `hooks` and the startup `disk` to wire it. The
 /// container supplies the 24 pt padding and the panel's canvas, as `ProcessesView` does for every screen.
