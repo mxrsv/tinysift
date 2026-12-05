@@ -18,7 +18,7 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 
 [Website](https://tinysift.app) · [Download](https://github.com/mxrsv/tinysift/releases/latest) · [Desktop guide](docs/user/desktop.md) · [Discussions](https://github.com/mxrsv/tinysift/discussions) · [Privacy](https://tinysift.app/privacy)
 
-<img src=".github/readme/app-overview.png" width="860" alt="TinySift Overview on sample data: CPU, memory, disk and network, the processes using the most, storage, what can be cleaned and active AI agent sessions">
+<img src=".github/readme/app-overview.png" width="860" alt="TinySift Overview on sample data: CPU, memory and disk, the processes using the most, storage, what can be cleaned and active AI agent sessions">
 
 </div>
 
@@ -42,7 +42,7 @@ DMG from [tinysift.app](https://tinysift.app) or the
 
 | Screen | What you get |
 | --- | --- |
-| **Overview** | CPU, memory, disk and network at a glance, the processes using the most, and what can be cleaned. |
+| **Overview** | CPU, memory and disk at a glance, the processes using the most, and what can be cleaned. |
 | **CPU and Memory** | Every app and background process ranked by what it uses, with Quit and Force Quit ([desktop guide](docs/user/desktop.md#cpu-and-ram)). |
 | **Agents** | Every Claude Code, Codex, Antigravity and OpenCode session, grouped by repository, with CPU, memory, limits and worktrees. |
 | **Menu bar** | The same readings in a popover; right-click for Smart Clean, Settings and updates. |
