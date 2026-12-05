@@ -79,18 +79,6 @@ private struct NewLookGallery: View {
                                 color: Theme.Look.disk, format: { ResourceFormat.percent($0) })
             }
             HStack(spacing: LookFrame.gap) {
-                LookUsageCard(reading: waiting ? LookReading() : fixture.cpu, color: Theme.Look.data, format: { ResourceFormat.percent($0) },
-                              spokenLabel: "CPU usage") {
-                    Text("Usage").font(.scaled(.lead, .title))
-                }
-                .frame(maxWidth: .infinity)
-                LookBreakdownCard(title: "Breakdown", whole: "(12 cores)", breakdown: waiting ? nil : fixture.cpuBreakdown,
-                                  figure: { ResourceFormat.percent($0.value) }, showsShare: false)
-                    .frame(width: 440)
-            }
-            LookBreakdownCard(title: "Breakdown", whole: "(24 GB)", breakdown: waiting ? nil : fixture.memoryBreakdown,
-                              figure: { "\(ResourceFormat.decimal($0.value, digits: 1)) GB" })
-            HStack(spacing: LookFrame.gap) {
                 LookButton(title: "Review Details...") {}
                 LookButton(title: "Clean 1.6 GB", kind: .filled) {}
                 LookButton(title: "Clean", kind: .filled) {}.disabled(true)
@@ -177,7 +165,7 @@ private struct NewLookGallery: View {
         let rows = NewLookFixture.rows
         return LookTable(title: "Top Processes", tabs: NewLookFixture.tabs, tab: nil, columns: LookTableColumns(main: "CPU", last: "Memory"),
                          rows: rows, maxRows: 8, selected: rows.first?.id, pickTab: { _ in }, search: {}, pick: { _ in }, more: {}) {
-            LookTableFooter(processes: 182) {}
+            EmptyView()
         }
         .frame(width: 600, height: 470)
         .padding(.top, LookFrame.gap)

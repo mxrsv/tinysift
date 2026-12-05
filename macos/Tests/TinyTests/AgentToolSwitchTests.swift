@@ -93,7 +93,7 @@ import TinyEngine
                   && !attention.streaks.contains { $0.subject == .session(codex.id, .codex) }, "the attention inputs keep Claude Code's limit and streak, and drop Codex's")
         try check(marks().contains(.tool(.claudeCode)) && !marks().contains(.tool(.codex)), "no attention line of Codex carries its logo")
         let popover = PopoverReadings(usage: nil, groups: state.groups, sessions: state.agentSessions, disk: nil, diskAlmostFull: false, lastScan: nil)
-        try check(popover.agents?.repos.flatMap(\.tools) == [.claudeCode] && popover.railValue(.agents) == "1", "the popover's Agents page holds no Codex session and counts one")
+        try check(popover.sessions == 1, "the popover's Agents figure counts no Codex session")
         let table = ResourceTable(sessions: state.agentSessions, groups: [], processes: [], current: true)
         try check(table.toolsRunning == [.claudeCode], "the CPU and RAM lists fold only Claude Code's sessions, with only its logo")
         let listed = ResourceTable.withoutSessions(state.groups, sessions: state.agentSessions).flatMap(\.members).map(\.pid)

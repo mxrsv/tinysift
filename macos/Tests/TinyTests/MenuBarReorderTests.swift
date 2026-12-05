@@ -75,8 +75,6 @@ enum MenuBarReorderTests {
         try check(MenuBarReadingsModel.inertNote == "Choose Numbers to show readings.", "the inert note")
         model.on = [.cpu, .ram, .battery]
         try check(model.countText == "2 of 2", "a reading this Mac lacks is not counted: \(model.countText)")
-        try check(PopoverOpensOn.choices(among: [.cpu, .disk]) == [.lastPage, .page(.cpu), .page(.disk)], "Last page first, then the pages that are on")
-        try check(PopoverOpensOn.lastPage.title == "Last page" && PopoverOpensOn.page(.disk).title == "Disk", "the popup reads its choice")
         let network = MenuBarReadingValue(reading: .network, label: nil, value: "2.4 MB/s", secondary: "120 KB/s")
         let cpu = MenuBarReadingValue(reading: .cpu, label: "CPU", value: nil)
         try check(network.rowFigure == "↓ 2.4 MB/s" && cpu.rowFigure == MenuBarReadingValue.dash, "a row shows the live value alone, a dash when not measured")

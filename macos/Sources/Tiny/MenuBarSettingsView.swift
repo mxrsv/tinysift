@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// The Menu Bar page of Settings (BR1, BR7, BR10, PP1 to PP3, SW6): one column. The Preview
-/// is pinned under the title while the rest scrolls; below it `Show` (the item's style), `Readings` (up to two), and `Popover`'s
-/// `Opens on`. The readings reorder by dragging a whole row (`MenuBarReorderList`), and a row's `⋯` moves it one place for the keyboard
-/// and VoiceOver. Order and switches go to the store; the Preview follows the order of a drag in progress.
+/// is pinned under the title while the rest scrolls; below it `Show` (the item's style) and `Readings` (up to two). The readings
+/// reorder by dragging a whole row (`MenuBarReorderList`), and a row's `⋯` moves it one place for the keyboard and VoiceOver. Order and switches go to the store; the Preview follows the order of a drag in progress.
 struct MenuBarSettingsView: View {
     @Environment(\.appSettings) private var settings
     @Environment(\.menuBarLive) private var live
@@ -27,7 +26,6 @@ struct MenuBarSettingsView: View {
                 }
             }
             readings(model)
-            SettingsGroup("Popover") { opensOn }
         }
         .onDisappear { live.hold(nil) }
         .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("AppleInterfaceThemeChangedNotification"))) { _ in
@@ -83,20 +81,6 @@ struct MenuBarSettingsView: View {
                 : "\(MenuBarReadingsModel.limit) readings are on. Switch one off to choose this one.",
             moveUp: step(reading, -1, name: reading.title, in: rows) { setReadingOrder($0) },
             moveDown: step(reading, 1, name: reading.title, in: rows) { setReadingOrder($0) })
-    }
-
-    // MARK: Popover
-
-    private var opensOn: some View {
-        let available = PopoverPage.opensOnPages(hasBattery: live.hasBattery)
-        let visible = settings.visiblePopoverPages(available: available)
-        let current = settings.popoverOpensOn
-        let shown = current.page(among: visible).map(PopoverOpensOn.page) ?? .lastPage
-        return SettingsRow(title: "Opens on", speaksTitle: false) {
-            LookMenuButton(items: PopoverOpensOn.choices(among: visible).map { choice in
-                LookMenuItem(title: choice.title, checked: choice == shown) { settings.popoverOpensOn = choice }
-            }, label: "Opens on, \(shown.title)", title: shown.title)
-        }
     }
 
     /// The rows shown in a new order, folded into the full order the store keeps.

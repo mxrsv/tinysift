@@ -1,14 +1,13 @@
 import Foundation
 import TinyEngine
 
-/// The menu bar's readings (BR1 to BR11, PP3, SW4; plan tasks 13 and 14): the store, the
+/// The menu bar's readings (BR1 to BR11, SW4; plan tasks 13 and 14): the store, the
 /// pure rules, the values and their colours, and the timer behind the numbers. Logic only; the status item and Settings draw these.
 @MainActor enum MenuBarReadingsTests {
     static func run() async throws {
         try storeDefaultsPersistenceAndReset()
         try theCapOfTwoAndTheOrder()
         try rulesFollowTheStyleTheCapAndTheBattery()
-        try opensOnFallsBackToTheLastPage()
         try valuesAreBuiltFromTheAppsFigures()
         try severitiesFollowTheAppsOwnRules()
         try unmeasuredReadingsAreDashesAndAbsentOnes()
@@ -16,7 +15,7 @@ import TinyEngine
         try await backgroundReadsFollowThermalAndTheLimit()
         try await theRecordAveragesTheMenuBarReadsInsteadOfCallingCore()
         try theItemFollowsTheOrderOfADragInProgress()
-        print("PASS: 11 menu bar readings checks (defaults and reset, cap of two and order, enable rules, first-two rule, no battery row, opens-on fallback, values, severities per BR11, dashes and absent limit, timer only for CPU/RAM/Network at MO1's pace, thermal and limit reads follow the reading, the 10 s record takes the time-weighted average of the menu bar's reads and calls core itself only without them, the item follows a drag's held order)")
+        print("PASS: 10 menu bar readings checks (defaults and reset, cap of two and order, enable rules, first-two rule, no battery row, values, severities per BR11, dashes and absent limit, timer only for CPU/RAM/Network at MO1's pace, thermal and limit reads follow the reading, the 10 s record takes the time-weighted average of the menu bar's reads and calls core itself only without them, the item follows a drag's held order)")
     }
 
     private static func suite() -> (UserDefaults, () -> Void) {
@@ -31,25 +30,22 @@ import TinyEngine
         let settings = AppSettings(defaults: defaults)
         try check(settings.menuBarStyle == .logo, "BR7: the style starts on Logo")
         try check(settings.menuBarReadingOrder == MenuBarReading.allCases && settings.menuBarReadingsOn.isEmpty, "BR1: seven rows, all off")
-        try check(settings.popoverOpensOn == .lastPage, "PP3: starts on Last page")
         settings.menuBarStyle = .numbers
         settings.menuBarReadingOrder = [.thermal, .cpu]
         settings.menuBarReadingsOn = [.cpu, .thermal]
-        settings.popoverOpensOn = .page(.network)
         let second = AppSettings(defaults: defaults)
-        try check(second.menuBarStyle == .numbers && second.menuBarReadingsOn == [.cpu, .thermal] && second.popoverOpensOn == .page(.network),
+        try check(second.menuBarStyle == .numbers && second.menuBarReadingsOn == [.cpu, .thermal],
                   "a second store reads every change")
         try check(second.menuBarReadingOrder == [.thermal, .cpu, .ram, .network, .freeDisk, .agentLimit, .battery],
                   "the order survives; a reading it did not name follows in its own order")
         defaults.set("graphs", forKey: AppSettings.Key.menuBarStyle)
         try check(second.menuBarStyle == .numbers && second.menuBarReadingsOn == [.cpu, .thermal], "a stored Numbers & Graphs reads as Numbers, its readings kept")
         defaults.set("moon", forKey: AppSettings.Key.menuBarStyle)
-        defaults.set(7, forKey: AppSettings.Key.popoverOpensOn)
-        try check(second.menuBarStyle == .logo && second.popoverOpensOn == .lastPage, "garbage reads as the default")
+        try check(second.menuBarStyle == .logo, "garbage reads as the default")
         defaults.set("x", forKey: "keep.me")
         second.reset()
-        try check(second.menuBarStyle == .logo && second.menuBarReadingsOn.isEmpty && second.popoverOpensOn == .lastPage
-                  && second.menuBarReadingOrder == MenuBarReading.allCases, "SW4: reset returns the four settings to their defaults")
+        try check(second.menuBarStyle == .logo && second.menuBarReadingsOn.isEmpty
+                  && second.menuBarReadingOrder == MenuBarReading.allCases, "SW4: reset returns the three settings to their defaults")
         try check(defaults.string(forKey: "keep.me") == "x", "and removes no other key")
     }
 
@@ -110,31 +106,6 @@ import TinyEngine
         settings.setMenuBarReading(.cpu, on: false, hasBattery: true)
         settings.setMenuBarReading(.ram, on: false, hasBattery: true)
         try check(settings.menuBarReadingsOn == [.ram], "the last one on stays on in a number style")
-    }
-
-    private static func opensOnFallsBackToTheLastPage() throws {
-        let pages: [PopoverPage] = [.cpu, .ram, .network]
-        try check(PopoverOpensOn.lastPage.page(among: pages) == nil, "Last page leaves the popover as it is")
-        try check(PopoverOpensOn.page(.ram).page(among: pages) == .ram, "a page that is on opens each time")
-        try check(PopoverOpensOn.page(.disk).page(among: pages) == nil, "a page that is hidden falls back to Last page")
-        try check(PopoverOpensOn.page(.battery).page(among: PopoverPage.available(hasBattery: false)) == nil, "Battery on a Mac without one falls back")
-        let tabbed = PopoverPage.opensOnPages(hasBattery: true, tabbed: true)
-        try check(tabbed == [.agents, .cpu, .ram, .disk] && PopoverOpensOn.page(.network).page(among: tabbed) == nil
-                  && PopoverOpensOn.page(.battery).page(among: tabbed) == nil,
-                  "HN2: with the tabs, Opens on offers no Network or Battery, and a saved one falls back to Last page")
-        try check(PopoverPage.opensOnPages(hasBattery: true, tabbed: false) == PopoverPage.allCases, "the old rail's Opens on keeps its pages")
-        try check(PopoverOpensOn(stored: "agents") == .page(.agents) && PopoverOpensOn(stored: "lastPage") == .lastPage && PopoverOpensOn(stored: "x") == .lastPage,
-                  "stored form")
-        let (defaults, cleanup) = suite()
-        defer { cleanup() }
-        let settings = AppSettings(defaults: defaults)
-        settings.popoverOpensOn = .page(.disk)
-        settings.hiddenPopoverPages = [.network]
-        try check(settings.popoverOpensOn == .page(.disk), "hiding another page leaves the choice")
-        settings.hiddenPopoverPages = [.disk]
-        try check(settings.popoverOpensOn == .lastPage, "PP3: switching the chosen page off returns the choice to Last page")
-        let visible = settings.visiblePopoverPages(available: PopoverPage.allCases)
-        try check(!visible.contains(.disk), "and the rail agrees")
     }
 
     private static let gigabyte: UInt64 = 1_000_000_000

@@ -22,9 +22,8 @@ enum SettingsStyle {
     /// Menu Bar's picture cards: the gap between them and the width of the picked one's ring.
     static let cardGap = Theme.Space.s3
     static let pickedRing: CGFloat = 2
-    /// A draggable row's grip, and the lower rows of the Popover pages list.
+    /// A draggable row's grip.
     static let gripWidth: CGFloat = 10
-    static let pageRowHeight: CGFloat = 44
     /// The slim switch (`LookSwitchFace`): a 38 × 22 track; OFF a small dot, ON a round knob.
     static let switchSize = CGSize(width: 38, height: 22)
     static let switchKnobOn: CGFloat = 18

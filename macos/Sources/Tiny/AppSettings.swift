@@ -30,8 +30,6 @@ final class AppSettings {
     enum Key {
         static let menuBarOnlyAtLogin = "settings.menuBarOnlyAtLogin"
         static let look = "settings.look"
-        static let popoverPageOrder = "settings.popoverPageOrder"
-        static let hiddenPopoverPages = "settings.hiddenPopoverPages"
         static let refreshInterval = "settings.refreshInterval"
         static let networkUnit = "settings.networkUnit"
         static let hiddenSidebarPages = "settings.hiddenSidebarPages"
@@ -43,7 +41,6 @@ final class AppSettings {
         static let menuBarStyle = "settings.menuBarStyle"
         static let menuBarReadingOrder = "settings.menuBarReadingOrder"
         static let menuBarReadingsOn = "settings.menuBarReadingsOn"
-        static let popoverOpensOn = "settings.popoverOpensOn"
         static let globalShortcut = "settings.globalShortcut"
         static let scanSchedule = "settings.scanSchedule"
         static let scanHour = "settings.scanHour"
@@ -54,8 +51,6 @@ final class AppSettings {
     enum Default {
         static let menuBarOnlyAtLogin = true
         static let look = AppLook.standard
-        static let popoverPageOrder = PopoverPage.allCases
-        static let hiddenPopoverPages = Set<PopoverPage>()
         static let refreshInterval = 2
         static let networkUnit = NetworkSpeedUnit.bytes
         static let hiddenSidebarPages = Set<AppState.Screen>()
@@ -65,7 +60,6 @@ final class AppSettings {
         static let menuBarStyle = MenuBarStyle.logo
         static let menuBarReadingOrder = MenuBarReading.allCases
         static let menuBarReadingsOn = Set<MenuBarReading>()
-        static let popoverOpensOn = PopoverOpensOn.lastPage
         static let globalShortcut: KeyShortcut? = nil
         static let scanSchedule = ScanSchedule.off
         static let scanHour: Int? = nil
@@ -136,42 +130,6 @@ final class AppSettings {
         }
     }
 
-    // MARK: Menu bar popover (PP1)
-
-    /// Every page, in the user's order. A page the stored order does not know (a newer page) comes last, in its own order.
-    var popoverPageOrder: [PopoverPage] {
-        get {
-            access(keyPath: \.popoverPageOrder)
-            let known = (strings(Key.popoverPageOrder) ?? []).compactMap(PopoverPage.init(rawValue:))
-            var seen = Set<PopoverPage>()
-            return (known + PopoverPage.allCases).filter { seen.insert($0).inserted }
-        }
-        set { withMutation(keyPath: \.popoverPageOrder) { defaults.set(newValue.map(\.rawValue), forKey: Key.popoverPageOrder) } }
-    }
-
-    /// Pages the user switched off. Use `visiblePopoverPages(available:)` to show them: it keeps one page on.
-    var hiddenPopoverPages: Set<PopoverPage> {
-        get {
-            access(keyPath: \.hiddenPopoverPages)
-            return Set((strings(Key.hiddenPopoverPages) ?? []).compactMap(PopoverPage.init(rawValue:)))
-        }
-        set {
-            withMutation(keyPath: \.hiddenPopoverPages) { defaults.set(newValue.map(\.rawValue), forKey: Key.hiddenPopoverPages) }
-            // PP3: switching the chosen page off returns `Opens on` to `Last page`.
-            if case .page(let page) = popoverOpensOn, newValue.contains(page) { popoverOpensOn = .lastPage }
-        }
-    }
-
-    /// PP3: `Last page` (the default) or one page. Use `PopoverOpensOn.page(among:)` to read it against the pages that are on: a chosen
-    /// page that is hidden or missing here falls back to `Last page`.
-    var popoverOpensOn: PopoverOpensOn {
-        get {
-            access(keyPath: \.popoverOpensOn)
-            return PopoverOpensOn(stored: defaults.object(forKey: Key.popoverOpensOn) as? String)
-        }
-        set { withMutation(keyPath: \.popoverOpensOn) { defaults.set(newValue.stored, forKey: Key.popoverOpensOn) } }
-    }
-
     // MARK: Menu bar readings (BR1, BR7, BR8)
 
     /// BR7: the logo alone (default) or the readings. A stored `Numbers & Graphs` reads as `Numbers` (`MenuBarStyle.init(stored:)`).
@@ -225,22 +183,6 @@ final class AppSettings {
     func setMenuBarReading(_ reading: MenuBarReading, on: Bool, hasBattery: Bool) {
         let next = menuBarModel(hasBattery: hasBattery).switching(reading, on: on)
         if next != menuBarReadingsOn { menuBarReadingsOn = next }
-    }
-
-    /// The rail's pages: the available ones, in the user's order, without the hidden ones. When every available page is
-    /// hidden, the first in order stays, so the list is empty only when nothing is available.
-    func visiblePopoverPages(available: [PopoverPage]) -> [PopoverPage] {
-        let present = Set(available)
-        let ordered = popoverPageOrder.filter(present.contains)
-        let hidden = hiddenPopoverPages
-        let shown = ordered.filter { !hidden.contains($0) }
-        return shown.isEmpty ? Array(ordered.prefix(1)) : shown
-    }
-
-    /// False for the last page left on: its switch cannot be turned off.
-    func canHidePopoverPage(_ page: PopoverPage, available: [PopoverPage]) -> Bool {
-        let visible = visiblePopoverPages(available: available)
-        return visible.count > 1 || !visible.contains(page)
     }
 
     // MARK: Monitor (MO1 to MO3)
@@ -388,8 +330,6 @@ final class AppSettings {
     /// permissions, the close notice, the cleaned-total switch and Sparkle's keys stay.
     func reset() {
         forget(\.menuBarOnlyAtLogin, Key.menuBarOnlyAtLogin)
-        forget(\.popoverPageOrder, Key.popoverPageOrder)
-        forget(\.hiddenPopoverPages, Key.hiddenPopoverPages)
         forget(\.refreshInterval, Key.refreshInterval)
         forget(\.networkUnit, Key.networkUnit)
         forget(\.hiddenSidebarPages, Key.hiddenSidebarPages)
@@ -400,7 +340,6 @@ final class AppSettings {
         forget(\.menuBarStyle, Key.menuBarStyle)
         forget(\.menuBarReadingOrder, Key.menuBarReadingOrder)
         forget(\.menuBarReadingsOn, Key.menuBarReadingsOn)
-        forget(\.popoverOpensOn, Key.popoverOpensOn)
         forget(\.globalShortcut, Key.globalShortcut)
         forget(\.scanSchedule, Key.scanSchedule)
         forget(\.scanHour, Key.scanHour)

@@ -527,8 +527,7 @@ extension Theme {
         static let actionHex: UInt32 = 0x0B6FE4
         // Look v2 controls (mock match, 2026-11-22): the picks are neutral (mock diff S2), `pickStep` and `pickFill` below.
         static let pickTop = Color(hex: pickStepHex)
-        /// The older picks, which the menu-bar popover keeps (look v2 leaves it alone, spec section 7): `popoverPickNav`, `popoverPickRow`.
-        static let pickNavToday = Color(hex: 0x4C5C90).opacity(0.4)
+        /// The older picked row the menu-bar popover's search keeps (look v2 leaves it alone, spec section 7): `popoverPickRow`.
         static let pickRowLeadingToday = Color(hex: 0x1D314E), pickRowTrailingToday = Color(hex: 0x14243A)
         static let pickNav = pickFill
         static let pickRowLeading = pickFill
@@ -547,6 +546,9 @@ extension Theme {
         /// The count on the picked step of a segmented control (`Installed 16`): white at 75%.
         static let pickedCount = Color.white.opacity(0.75)
         static let warning = Color(hex: 0xF0A33C)
+        /// A card that warns (the popover's Disk card when the disk is nearly full): `warning` washed over the card, and its edge.
+        static let warningWash = warning.opacity(StatusTone.lookWash)
+        static let warningEdge = warning.opacity(0.4)
         static let critical = Color(hex: 0xEF6B5E)
 
         // A neutral chip (open question 7: Cleanup's `found` chip is neutral, `quiet`); the amber chip values stay for reference
@@ -672,10 +674,6 @@ extension Theme.Look {
     static let hatch = Color(hex: 0x6B7180)
     /// The pale core of a line chart's live dot (`LookLiveDot`), inside its ring in the line's colour.
     static let liveDotCore = Color(hex: 0xDFE3EA)
-    /// News waiting on a page, never a state (DESIGN.md, blue for news; FU72): the popover's Clean rail dots. It is the data blue.
-    static let news = data
-    /// A popover tab's normal dot (UG-PO3): `ok`, quieter than a warning's so amber and red catch the eye first (the mock's `.sd.ok`).
-    static let okDot = ok.opacity(0.55)
 
     /// Liquid Glass's own values (section 8), only where a solid value breaks on glass;
     /// the colours above stay one set. The glass draws its own edge and shadow, so a surface on glass has no `border` and no
@@ -697,8 +695,6 @@ extension Theme.Look {
         static let sticky = Color(hex: 0x0F1117).opacity(0.72)
         /// A well sunk in a glass card or sheet: a shade, never a second glass.
         static let well = Color.black.opacity(0.18)
-        /// The menu-bar popover's picked tab on glass: white at 14% (mock `.nav.on`), the older pick it keeps (`popoverPickNav`).
-        static let pickNavToday = Color.white.opacity(0.14)
         /// The selected sidebar row on glass. Look v2 controls (mock match, 2026-11-22): `pickFill`, the same as Default's.
         static let pickNav = pickFill
         /// A control's hover step, and keyboard focus, on glass: white at 8%, in place of `hover`'s 4%, which glass washes out; 16%
@@ -712,7 +708,7 @@ extension Theme.Look {
     /// A text field's fill in `material`.
     static func field(_ material: LookMaterial) -> Color { material == .glass ? Glass.field : field }
 
-    /// The selected sidebar row's or popover tab's fill in `material`.
+    /// The selected sidebar row's fill in `material`.
     static func pickNav(_ material: LookMaterial) -> Color { material == .glass ? Glass.pickNav : pickNav }
 
     /// A control's hover step and keyboard focus in `material`.

@@ -13,13 +13,13 @@ extension Main {
     ]
 
     @MainActor static func renderPopoverSearch(_ scene: SnapshotScene, to url: URL) async throws {
-        for source in PopoverSearchFixture.iconSources + PopoverPageFixture.iconSources {
+        for source in PopoverSearchFixture.iconSources + PopoverFixture.iconSources {
             for side in [PopoverMetrics.logo, PopoverSearchLayout.logo] {
                 _ = await ItemIconLoader.shared.load(source, points: CGSize(width: side, height: side), scale: 2)
             }
         }
         let margin = Theme.Space.s4
-        let height = PopoverFrameSize.height(visible: scene == .popoverSearchShort ? PopoverSearchFixture.shortScreen : nil)
+        let height = PopoverFrameSize.height(visible: scene == .popoverSearchShort ? PopoverSearchFixture.shortScreen : nil, rows: nil)
         try await render(PopoverSearchScene(scene: scene, height: height).padding(margin).frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Theme.Look.page),
                          size: NSSize(width: PopoverFrameSize.width + 2 * margin, height: height + 2 * margin), to: url)
@@ -110,14 +110,10 @@ enum PopoverSearchFixture {
         }
     }
 
-    /// The frame scenes' state (memory pressure amber, the disk almost full, news on the rail) with what the search reads: the list,
-    /// twelve cores and 24 GB; the worst case's Mac has 24 cores and 128 GB, the unmeasured one's totals are not known.
+    /// The frame scenes' state (the disk nearly full) with what the search reads: the list, twelve cores and 24 GB; the worst case's
+    /// Mac has 24 cores and 128 GB, the unmeasured one's totals are not known.
     @MainActor static func readings(_ scene: Main.SnapshotScene) -> PopoverReadings {
-        var readings = PopoverPageFixture.lists(PopoverFixture.readings(low: true))
-        readings.pressure = .warning
-        readings.appUpdates = 3
-        readings.worktreesToGo = 3
-        readings.worktreesToGoBytes = 4_100_000_000
+        var readings = PopoverFixture.readings()
         readings.logicalCores = 12
         readings.memoryTotal = UInt64(24 * gibibyte)
         switch scene {
@@ -157,9 +153,7 @@ private struct PopoverSearchScene: View {
 
     var body: some View {
         let readings = PopoverSearchFixture.readings(scene), query = PopoverSearchFixture.query(scene)
-        PopoverTabbedFrame(readings: readings, page: .constant(.cpu), search: .constant(query), actions: PopoverActions(), height: height) {
-            PopoverPageContent(page: $0, readings: readings, record: ResourceFixture.record(), actions: PopoverPageActions())
-        } results: {
+        PopoverFrame(readings: readings, search: .constant(query), actions: PopoverActions(), height: height) {
             PopoverSearchPage(query: query, readings: readings, hold: PopoverSearchFixture.hold(scene, readings: readings)) { pick in
                 PopoverPickActions(model: model(pick), details: {}, quit: { _ in })
             }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a scene names an app view nothing in the app reaches (spec 2026-12-05-snapshot-scenes-follow-app, R3).
 
-`SceneSurfaces.swift` says what each `--snapshot` scene draws. Pages, popover tabs and Settings sections are checked against the
+`SceneSurfaces.swift` says what each `--snapshot` scene draws. Pages, the popover and Settings sections are checked against the
 app's own routing tables (`SceneSurfaceTests`); this checks the `.view("Type")` and `.specimen(["Type", ...])` names: each must be a
 type declared in macos/Sources/Tiny and referenced from code reachable from `Main`, `TinyApp`, `TinyAppDelegate` or a top-level
 declaration, with `TINY_SNAPSHOTS`, `TINY_SMOKE_HOOKS` and `TINY_LOGIC_CHECKS` code, comments and string literals left out. The

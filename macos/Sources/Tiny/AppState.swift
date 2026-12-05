@@ -242,21 +242,16 @@ final class AppState {
             if popoverOpen { loopWanted = true }
             reconcile()
             if popoverOpen && !oldValue {
-                batteryPopoverOpened()
-                popoverRepoOrder = nil
                 popoverVisit += 1
             }
             watchLimitsForPopover()
         }
     }
-    /// The popover's repo order, set by its first current sample and held until it closes (menu bar v2 PG3). Here rather than in the
-    /// view, so that opening the popover always starts it over, whatever the closed view saw.
-    var popoverRepoOrder: AgentsHeldOrder?
-    /// Counts the popover's opens: a page list's held order (`PopoverListHold`) lets go when it changes (UG-PO6).
+    /// Counts the popover's opens: the search's field takes the focus and its Quit line clears on each (QS-U10, UG-PO8).
     var popoverVisit = 0
     /// The popover's last Quit, so its result line shows in the open it was asked from (UG-PO8).
     var popoverQuit: PopoverQuitAsk?
-    /// The redrawn popover's lists for the last sample (`PopoverReadings(state:recorder:)`).
+    /// The popover's process list for the last sample (`PopoverReadings(state:recorder:)`).
     @ObservationIgnored let popoverLists = PopoverListsCache()
     /// Per-sample cache for Overview/CPU/Memory ranked rows, lookup indices, and 5-minute CPU sparklines.
     @ObservationIgnored let rankedCache = LookRankedCache()
@@ -284,9 +279,8 @@ final class AppState {
     var readsAgents = false
     /// The delegate's one background record, for window screens to draw history from; `nil` in a release, until cut-over.
     var machine: MachineRecorder?
-    /// The Battery page's memory of the process energy counters, kept in memory only and set by `AppStateBattery`: the popover's
-    /// last open, and the window's start (`nil` until `startBatteryWindow`).
-    var batteryPopoverEnergy = EnergyTracker.empty
+    /// The Battery page's memory of the process energy counters, kept in memory only and set by `AppStateBattery`: the window's start
+    /// (`nil` until `startBatteryWindow`).
     var batteryWindowEnergy: EnergyTracker?
     /// The window's last ranking, kept when its tracker is dropped so a Battery screen shown again has a list while the new span
     /// collects. It is only ever a ranking; no counter is read to keep it.
@@ -546,7 +540,7 @@ final class AppState {
         if appUpdatesOn, showsApplications { markSeen(.apps) }
     }
 
-    /// Opens the Large Files page on the whole home: Storage's `Find Large Files` and the popover's Clean rail. Like the sidebar row, it
+    /// Opens the Large Files page on the whole home: Storage's `Find Large Files`. Like the sidebar row, it
     /// starts no scan; unlike it, a folder on the page goes first, as its ✕ takes it (folder-scope FS8). A running preview, move or Undo
     /// or an open move confirmation keeps the folder (`holdsFolderPage`), and so does a last move whose Undo is still offered: only the
     /// chip's ✕ gives that Undo up, so the popover's Large Files then opens the folder's page.

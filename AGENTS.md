@@ -110,9 +110,9 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
 - `Theme.Look` is the app's colour set ([`Palette.swift`](macos/Sources/Tiny/Palette.swift)): new UI names its tokens and
   the Look blocks, never a typed colour, radius or opacity. [`check-token-values.py`](scripts/check-token-values.py) enforces ceilings that only fall.
 - The app has one look (look v2). Any render shown for verification shows a current scene ([scene list](scripts/scenes.sh)) or the real window.
-  Scenes are named by the screen they show (`storage-scanning`, `popover-cpu`, `blocks-hub`), never by a redesign or version, and each
+  Scenes are named by the screen they show (`storage-scanning`, `popover-calm`, `blocks-hub`), never by a redesign or version, and each
   declares what it draws in [`SceneSurfaces.swift`](macos/Sources/Tiny/SceneSurfaces.swift); the scene check fails a scene of a page,
-  popover tab, Settings section or view the app does not reach.
+  Settings section or view the app does not reach.
 - The commit that cuts a feature over deletes the old view, its routing branch and its scenes, in that commit. Why: retired screens
   kept compiling with green scenes for weeks and were read as the app (spec 2026-12-05-snapshot-scenes-follow-app). The scene check
   catches a scene left behind; the dead view itself is caught only by review.

@@ -2,66 +2,55 @@
 import AppKit
 import SwiftUI
 
-/// Scenes for the new popover's frame (feature upgrades plan task 07): every tab with its dot, the Clean rail with and without news, the
-/// footer with and without `N alerts` and a short screen, each with its page (task 08) in the slot. Sample
-/// data only; nothing reads the Mac.
+/// Scenes of the popover (spec 2026-12-05-visual-axis-fixes, P1), each at the height the app gives it: the disk nearly full, calm,
+/// the Claude limit low (the strip moves above the Disk card), the mock's worst data, a short screen, and the first open before the
+/// popover's own sample. Sample data only; nothing reads the Mac.
 extension Main {
     static let popoverFrameScenes: Set<SnapshotScene> = [
-        .popoverFrameCPU, .popoverFrameRAM, .popoverFrameAgents, .popoverFrameDisk, .popoverFrameCalm, .popoverFrameShort
+        .popoverDiskFull, .popoverCalm, .popoverLimit, .popoverWorst, .popoverShort, .popoverFirstOpen
     ]
 
     @MainActor static func renderPopoverFrame(_ scene: SnapshotScene, to url: URL) async throws {
+        for source in PopoverFixture.iconSources {
+            _ = await ItemIconLoader.shared.load(source, points: CGSize(width: PopoverLayout.logo, height: PopoverLayout.logo), scale: 2)
+        }
         let margin = Theme.Space.s4
-        let height = PopoverFrameScene.height(scene)
-        try await render(PopoverFrameScene(scene: scene).padding(margin).frame(maxWidth: .infinity, maxHeight: .infinity)
+        let readings = PopoverFrameScene.readings(scene)
+        let height = PopoverFrameSize.height(visible: PopoverFrameScene.visible(scene), rows: readings.searchList?.count)
+        try await render(PopoverFrameScene(readings: readings, height: height).padding(margin).frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Theme.Look.page),
                          size: NSSize(width: PopoverFrameSize.width + 2 * margin, height: height + 2 * margin), to: url)
     }
 }
 
-private struct PopoverFrameScene: View {
-    let scene: Main.SnapshotScene
+struct PopoverFrameScene: View {
+    let readings: PopoverReadings
+    let height: CGFloat
 
     /// A 1024 × 640 screen (AC-PO9): its visible frame under the menu bar and above a Dock.
     static let shortScreen: CGFloat = 556
 
-    static func height(_ scene: Main.SnapshotScene) -> CGFloat {
-        PopoverFrameSize.height(visible: scene == .popoverFrameShort ? shortScreen : nil)
-    }
+    static func visible(_ scene: Main.SnapshotScene) -> CGFloat? { scene == .popoverShort ? shortScreen : nil }
 
-    private var page: PopoverPage {
+    @MainActor static func readings(_ scene: Main.SnapshotScene) -> PopoverReadings {
         switch scene {
-        case .popoverFrameRAM: .ram
-        case .popoverFrameAgents: .agents
-        case .popoverFrameDisk: .disk
-        default: .cpu
+        case .popoverCalm: return PopoverFixture.readings(disk: .calm)
+        case .popoverLimit: return PopoverFixture.readings(disk: .calm, limit: true)
+        case .popoverWorst: return PopoverFixture.readings(worst: true)
+        case .popoverFirstOpen:
+            // Before the popover's own sample: the background record's whole-Mac readings, no sessions and no process list yet.
+            var readings = PopoverFixture.readings(disk: .calm)
+            readings.sessions = nil
+            readings.searchList = nil
+            return readings
+        default: return PopoverFixture.readings()
         }
-    }
-
-    /// The mock's state: CPU and Network calm, memory pressure and a fired run-out episode amber, the disk almost full; space found by
-    /// the last scan, three app updates and three worktrees that can go. `calm` has no warning and nothing waiting.
-    private var readings: PopoverReadings {
-        guard scene != .popoverFrameCalm else {
-            var calm = PopoverPageFixture.lists(PopoverFixture.readings())
-            calm.cleanTotal = nil
-            calm.appUpdates = 0
-            return calm
-        }
-        var readings = PopoverPageFixture.lists(PopoverFixture.readings(low: true))
-        readings.pressure = .warning
-        readings.runOuts = [AttentionRunOut(tool: .claudeCode, window: "5-hour")]
-        readings.appUpdates = 3
-        readings.worktreesToGo = 3
-        readings.worktreesToGoBytes = 4_100_000_000
-        return readings
     }
 
     var body: some View {
-        PopoverTabbedFrame(readings: readings, page: .constant(page), actions: PopoverActions(), height: Self.height(scene)) {
-            PopoverPageContent(page: $0, readings: readings, record: ResourceFixture.record(), actions: PopoverPageActions())
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.Look.border))
+        PopoverFrame(readings: readings, actions: PopoverActions(), height: height)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.Look.border))
     }
 }
 #endif
