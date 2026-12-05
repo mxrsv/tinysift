@@ -267,7 +267,7 @@ struct PopoverReadings: Equatable, Sendable {
             leads = lists.leads
             cpuList = lists.cpu
             memoryList = lists.memory
-            memoryBreakdown = lists.memoryBreakdown
+            memoryBreakdown = PopoverPageLists.makeMemoryBreakdown(usage: usage, withoutSessions: lists.withoutSessions, sessions: sessions)
             searchList = lists.search
             topCPU = Array(lists.cpu.prefix(Self.appRows))
             topMemory = Array(lists.memory.prefix(Self.appRows))
@@ -425,9 +425,9 @@ extension PopoverReadings {
         let fresh = state.popoverFresh, now = Date(), attention = state.overviewAttentionInputs(now: now)
         let usage = fresh ? state.systemUsage : recorder.latest, groups = fresh ? state.groups : nil
         let sessions = fresh && state.readsAgents ? state.agentSessions : nil
-        // The pages' lists once per sample, not on every redraw.
+        // The pages' lists once per process sample, not on every 1-2 s totals tick or redraw.
         let lists = redrawn ? groups.map { groups in
-            state.popoverLists.lists(state.popoverListsKey(sessions: sessions, usage: usage)) {
+            state.popoverLists.lists(state.popoverListsKey(sessions: sessions)) {
                 PopoverPageLists(groups: groups, sessions: sessions, usage: usage)
             }
         } : nil

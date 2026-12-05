@@ -247,14 +247,23 @@ impl TinySession {
     /// `pids`, so group by the last `process_list`. Only this list fills `role`, read once per
     /// process identity. Bypasses the gate.
     pub fn process_list_for(&self, pids: Vec<u32>) -> Vec<FfiProcessInfo> {
-        self.sampler()
+        let own_pid = std::process::id();
+        let parent_pid = std::os::unix::process::parent_id();
+        self.pid_sampler()
             .sample_pids_with_roles(&pids)
             .into_iter()
             .map(|(info, role)| FfiProcessInfo {
                 role: role.map(Into::into),
-                ..info.into()
+                ..FfiProcessInfo::from_with_context(info, own_pid, parent_pid)
             })
             .collect()
+    }
+
+    /// O(1) liveness and start-time check for `(pid, start_time)`. Used to
+    /// revalidate a process after a slow detail probe without re-walking the
+    /// whole process table. Bypasses the gate.
+    pub fn process_identity_alive(&self, pid: u32, start_time: u64) -> bool {
+        processes::identity_alive(pid, start_time)
     }
 
     /// Whole-machine CPU, memory, swap, pressure and network without walking processes, for
@@ -397,9 +406,9 @@ impl From<PortOwners> for FfiPortOwners {
     }
 }
 
-impl From<ProcessInfo> for FfiProcessInfo {
-    fn from(info: ProcessInfo) -> Self {
-        let refusal = processes::refusal(&info).map(Into::into);
+impl FfiProcessInfo {
+    fn from_with_context(info: ProcessInfo, own_pid: u32, parent_pid: u32) -> Self {
+        let refusal = processes::refusal_with_context(&info, own_pid, parent_pid).map(Into::into);
         // Both fields come from one `Option<ProcessKey>`, so they are `Some` or `None` together.
         let responsible = info.responsible;
         debug_assert_ne!(
@@ -429,10 +438,26 @@ impl From<ProcessInfo> for FfiProcessInfo {
     }
 }
 
+impl From<ProcessInfo> for FfiProcessInfo {
+    fn from(info: ProcessInfo) -> Self {
+        Self::from_with_context(
+            info,
+            std::process::id(),
+            std::os::unix::process::parent_id(),
+        )
+    }
+}
+
 impl From<ProcessSnapshot> for FfiProcessSnapshot {
     fn from(snapshot: ProcessSnapshot) -> Self {
+        let own_pid = std::process::id();
+        let parent_pid = std::os::unix::process::parent_id();
         Self {
-            processes: snapshot.processes.into_iter().map(Into::into).collect(),
+            processes: snapshot
+                .processes
+                .into_iter()
+                .map(|info| FfiProcessInfo::from_with_context(info, own_pid, parent_pid))
+                .collect(),
             sampled_at: snapshot.sampled_at,
             cpu_measured: snapshot.cpu_measured,
             system_usage: snapshot.system_usage.into(),

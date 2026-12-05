@@ -78,9 +78,16 @@ struct DiskRecord: Equatable, Sendable {
 extension DiskRecord {
     /// Samples read from a file: sorted, implausible ones and repeats dropped, the oldest pruned. Never trusts the file's order.
     init(normalizing samples: [DiskSample]) {
-        var record = DiskRecord()
-        for sample in samples.sorted(by: { $0.at < $1.at }) { record.append(sample) }
-        self = record
+        let sorted = samples
+            .filter { $0.total > 0 && $0.free <= $0.total }
+            .sorted { $0.at < $1.at }
+        var kept: [DiskSample] = []
+        kept.reserveCapacity(sorted.count)
+        for sample in sorted {
+            if let last = kept.last, sample.at.timeIntervalSince(last.at) < Self.sampleInterval { continue }
+            kept.append(sample)
+        }
+        self.samples = Self.pruned(kept)
     }
 }
 

@@ -109,7 +109,7 @@ impl From<SpaceReport> for FfiStorageReport {
 /// read that bypasses the operation gate, like process queries.
 #[uniffi::export]
 pub fn disk_capacity() -> Option<FfiDiskCapacity> {
-    sys::startup_capacity(&sys::disks()).map(Into::into)
+    sys::startup_capacity_live().map(Into::into)
 }
 
 #[uniffi::export]

@@ -230,7 +230,7 @@ import TinyEngine
         let cleanedTotal = CleanStatsReporter(isOn: { [settings = state.settings] in settings.addsToCleanedTotal })
         state.clean.runFreed = { cleanedTotal.report(freedBytes: $0, isUpperBound: $1) }
 #if !TINY_LOGIC_CHECKS
-        machine = MachineRecorder(engine: engine, dayStore: LookDayRecordStore.standard())
+        machine = MachineRecorder(engine: engine, dayStore: LookDayRecordStore.standard(), daySaveEvery: 5)
 #endif
         super.init()
         state.sidebarWidth = AppState.savedSidebarWidth
@@ -244,7 +244,7 @@ import TinyEngine
         firstRunLook = FirstRunLookState(settings: state.settings, showing: false)
         windowAppearance = WindowAppearance()
 #if !TINY_LOGIC_CHECKS
-        machine = MachineRecorder(engine: Engine(), dayStore: LookDayRecordStore.standard())
+        machine = MachineRecorder(engine: Engine(), dayStore: LookDayRecordStore.standard(), daySaveEvery: 5)
 #endif
         super.init()
     }
@@ -269,8 +269,11 @@ import TinyEngine
         DevBuildLabel.showOnDock()
         updater.start()
         state.observeSleep()
-        // Background app update checks.
-        state.startAppUpdates()
+        // Defer background app/brew update checks past initial launch so startup UI and first-frame sampling stay responsive.
+        Task { @MainActor [weak state] in
+            try? await Task.sleep(for: .seconds(15), tolerance: .seconds(3))
+            state?.startAppUpdates()
+        }
         // The scan `Allow Full Disk Access` asked for, when macOS quit and reopened TinySift with access granted (R7, FX4); never behind a
         // login launch that keeps the window hidden (GN1). Taken either way, so it runs at most once.
         if let scan = state.permissions.takePendingScan(), !hidesMainWindowAtLaunch { state.resumeScan(scan) }

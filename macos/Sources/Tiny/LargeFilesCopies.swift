@@ -132,18 +132,37 @@ enum RecordingName {
     /// Folders whose name says where a file is, not what it is.
     private static let generic: Set<String> = ["movies", "videos", "desktop", "documents", "downloads", "pictures", "public", "recordings"]
 
-    static func make(stem: String, folder: String?, locale: Locale = .current, calendar: Calendar = .current, home: String = NSHomeDirectory()) -> String? {
-        guard let date = date(stem, calendar: calendar) else { return nil }
-        func format(_ template: String) -> String {
-            let formatter = DateFormatter()
-            formatter.locale = locale
-            formatter.calendar = calendar
-            formatter.timeZone = calendar.timeZone
-            formatter.setLocalizedDateFormatFromTemplate(template)
+    private final class TemplateFormatterCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var formatters: [String: DateFormatter] = [:]
+
+        func format(_ date: Date, template: String, locale: Locale, calendar: Calendar) -> String {
+            lock.lock()
+            defer { lock.unlock() }
+            let key = "\(locale.identifier)|\(calendar.identifier)|\(calendar.timeZone.identifier)|\(template)"
+            let formatter: DateFormatter
+            if let cached = formatters[key] {
+                formatter = cached
+            } else {
+                let created = DateFormatter()
+                created.locale = locale
+                created.calendar = calendar
+                created.timeZone = calendar.timeZone
+                created.setLocalizedDateFormatFromTemplate(template)
+                formatters[key] = created
+                formatter = created
+            }
             return formatter.string(from: date)
         }
+    }
+    private static let formatters = TemplateFormatterCache()
+
+    static func make(stem: String, folder: String?, locale: Locale = .current, calendar: Calendar = .current, home: String = NSHomeDirectory()) -> String? {
+        guard let date = date(stem, calendar: calendar) else { return nil }
         // Two pieces joined by a comma: the locale's own date-and-time pattern would say "13 Jul at 11:57".
-        return "\(word(folder, home: home)) · \(format("dMMM")), \(format("HHmm"))"
+        let day = formatters.format(date, template: "dMMM", locale: locale, calendar: calendar)
+        let time = formatters.format(date, template: "HHmm", locale: locale, calendar: calendar)
+        return "\(word(folder, home: home)) · \(day), \(time)"
     }
 
     /// The folder holding both files: their own folder when they sit together, else the one above both (`Raw` and `Backup_MKV`).

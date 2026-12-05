@@ -199,14 +199,14 @@ fn repository_activity_now(
     let Some(root_arg) = root.to_str() else {
         return active(Vec::new());
     };
-    let Some(commit) = last_commit(runner, root_arg)? else {
+    let Some(commit) = last_commit_cached(runner, root, root_arg, ctx)? else {
         return active(Vec::new());
     };
     let mut evidence = vec![Evidence::LastCommit { at: commit }];
     if ctx.is_cancelled() || !older_than(commit, idle_days) {
         return active(evidence);
     }
-    if !work_tree_clean(runner, root_arg)? {
+    if !work_tree_clean_cached(runner, root, root_arg, ctx)? {
         return active(evidence);
     }
     evidence.push(Evidence::WorkTreeClean);
@@ -257,7 +257,7 @@ pub(crate) fn assess_build_output(
     if ctx.is_cancelled() {
         return Ok(None);
     }
-    match tracked_files(runner, folder)? {
+    match tracked_files_cached(runner, folder, ctx)? {
         Tracked::No => Ok(Some(offered)),
         Tracked::Yes => Ok(None),
         // Fail closed, but say why rather than drop the project silently.
@@ -279,16 +279,24 @@ enum Tracked {
 /// A folder outside every git work tree holds no tracked file and runs no
 /// git. `Err` only when git cannot run at all.
 fn tracked_files(runner: &dyn CommandRunner, folder: &Path) -> Result<Tracked> {
+    tracked_files_cached(runner, folder, &ScanContext::unchecked())
+}
+
+fn tracked_files_cached(
+    runner: &dyn CommandRunner,
+    folder: &Path,
+    ctx: &ScanContext<'_>,
+) -> Result<Tracked> {
     // The folder's own `.git` counts: a `node_modules` may itself be a repo.
-    if !in_git_work_tree(folder) {
+    let Some(repo_root) = work_tree_root(folder) else {
         return Ok(Tracked::No);
-    }
+    };
     let Some(folder_arg) = folder.to_str() else {
         return Ok(Tracked::Unknown(
             "its path is not UTF-8, so git was not asked".into(),
         ));
     };
-    let listed = git_answer(runner, folder_arg, &["ls-files", "--", "."])?;
+    let listed = git_answer_cached(runner, repo_root, folder_arg, &["ls-files", "--", "."], ctx)?;
     Ok(match listed {
         Ok(files) if files.trim().is_empty() => Tracked::No,
         Ok(_) => Tracked::Yes,
@@ -428,12 +436,6 @@ pub(crate) fn refuse_if_used_since(
     }
 }
 
-/// Looks for `.git` (a directory, or a file for linked work trees) in
-/// `dir` and its ancestors without running git.
-fn in_git_work_tree(dir: &Path) -> bool {
-    work_tree_root(dir).is_some()
-}
-
 /// The nearest of `dir` and its ancestors holding `.git`: the top of the
 /// work tree git finds from `dir`.
 fn work_tree_root(dir: &Path) -> Option<&Path> {
@@ -452,19 +454,64 @@ fn older_than(at: i64, days: u64) -> bool {
 }
 
 /// Unix time of the last commit touching `project` (a work tree's root: any
-/// commit); `None` when git cannot answer or no commit touches it.
+#[cfg(test)]
 fn last_commit(runner: &dyn CommandRunner, project: &str) -> Result<Option<i64>> {
-    let out = git(runner, project, &["log", "-1", "--format=%ct", "--", "."])?;
+    last_commit_cached(
+        runner,
+        Path::new(project),
+        project,
+        &ScanContext::unchecked(),
+    )
+}
+
+#[cfg(test)]
+fn work_tree_clean(runner: &dyn CommandRunner, project: &str) -> Result<bool> {
+    work_tree_clean_cached(
+        runner,
+        Path::new(project),
+        project,
+        &ScanContext::unchecked(),
+    )
+}
+
+/// commit); `None` when git cannot answer or no commit touches it.
+fn last_commit_cached(
+    runner: &dyn CommandRunner,
+    repo_root: &Path,
+    project: &str,
+    ctx: &ScanContext<'_>,
+) -> Result<Option<i64>> {
+    let out = git_answer_cached(
+        runner,
+        repo_root,
+        project,
+        &["log", "-1", "--format=%ct", "--", "."],
+        ctx,
+    )?
+    .ok();
     Ok(out.and_then(|text| text.trim().parse().ok()))
 }
 
 /// False when there are uncommitted changes or git cannot answer, and when
 /// the repository's own config defines a filter `status` could run.
-fn work_tree_clean(runner: &dyn CommandRunner, project: &str) -> Result<bool> {
-    if !no_repository_filter(runner, project)? {
+fn work_tree_clean_cached(
+    runner: &dyn CommandRunner,
+    repo_root: &Path,
+    project: &str,
+    ctx: &ScanContext<'_>,
+) -> Result<bool> {
+    let no_filter = match ctx.known_git_no_filter(repo_root) {
+        Some(cached) => cached,
+        None => {
+            let value = no_repository_filter(runner, project)?;
+            ctx.note_git_no_filter(repo_root, value);
+            value
+        }
+    };
+    if !no_filter {
         return Ok(false);
     }
-    let out = git(runner, project, &STATUS)?;
+    let out = git_answer_cached(runner, repo_root, project, &STATUS, ctx)?.ok();
     Ok(out.is_some_and(|text| text.trim().is_empty()))
 }
 
@@ -486,12 +533,6 @@ pub(crate) fn no_repository_filter(runner: &dyn CommandRunner, project: &str) ->
     }
 }
 
-/// Stdout of a successful git call. A non-zero exit, timeout or non-UTF-8
-/// output is `None`; only a git that cannot be started is an error.
-fn git(runner: &dyn CommandRunner, project: &str, args: &[&str]) -> Result<Option<String>> {
-    Ok(git_answer(runner, project, args)?.ok())
-}
-
 /// Why git is not asked about `project`: a config git reads for it names a
 /// promisor remote (`LAZY_FETCH`), whatever its scope, or git could not say.
 /// `None` when it names none.
@@ -509,14 +550,27 @@ pub(crate) fn fetch_refusal(runner: &dyn CommandRunner, project: &str) -> Result
 }
 
 /// `git` for a command that reads objects (`log`, `status`, `ls-files`),
-/// keeping why git did not answer. Not asked at all when the repository
-/// could fetch (`fetch_refusal`).
-pub(crate) fn git_answer(
+/// caching `fetch_refusal` per git work-tree root in `ctx`.
+fn git_answer_cached(
     runner: &dyn CommandRunner,
+    repo_root: &Path,
     project: &str,
     args: &[&str],
+    ctx: &ScanContext<'_>,
 ) -> Result<std::result::Result<String, String>> {
-    if let Some(why) = fetch_refusal(runner, project)? {
+    let refusal = match ctx.known_git_fetch_refusal(repo_root) {
+        Some(cached) => cached,
+        None => {
+            let value = fetch_refusal(runner, project)?;
+            // Only cache the clean "no lazy-fetch config" outcome so transient
+            // timeouts/refusals are re-checked if another idle window queries.
+            if value.is_none() {
+                ctx.note_git_fetch_refusal(repo_root, None);
+            }
+            value
+        }
+    };
+    if let Some(why) = refusal {
         return Ok(Err(why));
     }
     match run_git(runner, project, args) {

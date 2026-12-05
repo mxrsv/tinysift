@@ -30,8 +30,26 @@ struct LookDayRecord: Equatable, Sendable {
     private(set) var recent: [LookDaySample] = []
 
     init(samples: [LookDaySample] = [], recent: [LookDaySample] = []) {
-        for sample in samples.sorted(by: { $0.at < $1.at }) { append(sample) }
+        let sorted = samples.sorted { $0.at < $1.at }
+        if let newest = sorted.last?.at {
+            let cutoff = newest.addingTimeInterval(-Self.retention)
+            var kept: [LookDaySample] = []
+            kept.reserveCapacity(sorted.count)
+            for sample in sorted {
+                if let last = kept.last, sample.at.timeIntervalSince(last.at) < Self.sampleInterval { continue }
+                kept.append(sample)
+            }
+            if let firstValid = kept.firstIndex(where: { $0.at >= cutoff }), firstValid > 0 {
+                kept.removeFirst(firstValid)
+            }
+            self.samples = kept
+        }
         self.recent = recent.sorted { $0.at < $1.at }
+    }
+
+    private init(normalizedSamples: [LookDaySample], normalizedRecent: [LookDaySample]) {
+        self.samples = normalizedSamples
+        self.recent = normalizedRecent
     }
 
     /// Keeps `sample` when a minute has passed since the newest; drops what is older than `retention` before it. A clock set back by
@@ -89,8 +107,13 @@ struct LookDayRecord: Equatable, Sendable {
 
     /// What is left of the record at `now`: samples older than `retention`, or dated after now (a clock that was wrong), are dropped.
     func kept(at now: Date) -> LookDayRecord {
-        LookDayRecord(samples: samples.filter { $0.at >= now.addingTimeInterval(-Self.retention) && $0.at <= now.addingTimeInterval(Self.sampleInterval) },
-                      recent: recent.filter { $0.at >= now.addingTimeInterval(-Self.recentSpan) && $0.at <= now.addingTimeInterval(Self.sampleInterval) })
+        let sampleMin = now.addingTimeInterval(-Self.retention)
+        let recentMin = now.addingTimeInterval(-Self.recentSpan)
+        let maxAt = now.addingTimeInterval(Self.sampleInterval)
+        return LookDayRecord(
+            normalizedSamples: samples.filter { $0.at >= sampleMin && $0.at <= maxAt },
+            normalizedRecent: recent.filter { $0.at >= recentMin && $0.at <= maxAt }
+        )
     }
 }
 
