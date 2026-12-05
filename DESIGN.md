@@ -604,12 +604,30 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   volume rows; a volume with no mount path of its own takes the `internaldrive.fill` tile, never the startup disk's icon).
   A macOS item with its own icon shows that icon, read on the user's Mac (`NSWorkspace.icon(forFile:)`,
   [`LookCategoryMark`](macos/Sources/Tiny/LookCategoryMark.swift)): iCloud Drive, Mail Attachments (Mail's icon), the disk
-  (the icon of `/`); never an Apple image file shipped in the app, and a tile when the icon cannot be read. The CLEAN rows
-  of the sidebar wear the same tile in their page's identity tone, as System Settings' own sidebar tiles each item (owner,
-  2026-12-03). Not tiles: buttons, toolbar and navigation icons, Large Files' kind chips (controls), a process with no icon
+  (the icon of `/`); never an Apple image file shipped in the app, and a tile when the icon cannot be read. The sidebar's
+  rows wear a deeper tile of their own (next rule). Not tiles: buttons, toolbar and navigation icons, Large Files' kind chips (controls), a process with no icon
   (its plain filled gear stays, so a macOS service never reads as System Settings' own icon), third-party apps (their
   logo), and state icons (their colour, no tile). Why: the owner wants TinySift's macOS categories to read like the system's
-  own, and the tile is the one permanent box the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
+  own, and the tile is one of the two permanent boxes the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
+- **Sidebar rows lead with a deep System Settings tile (owner, 2026-12-05).** Every sidebar row, Monitor and Clean alike, starts
+  with a 24 pt tile in its page's tone with a light top-to-bottom shade and a white glyph, the `.fill` SF Symbol where one exists.
+  Tones: Overview `#3F6FE0`, CPU `#6E7687`, Memory `#2A9DB3`, Agents `#7B61D9`, Smart Clean `#B8742A`, Large Files `#1F8F7A`,
+  Browsers `#2F86D6`, Storage `#5B63D3`, Login Items `#C25C8E`. A new page takes a tone clear of the state colours (ok green,
+  warning orange, critical red). Why: the owner picked this over the old look and seven tries so every page reads like a
+  System Settings item, and a tone near a state colour would read as a warning.
+  - The glyph is semibold in every tile. Why: an outline symbol (one with no filled form) then weighs like a filled one.
+  - Rows sit 8 pt apart; every name is `ink` at Medium 500, and the picked row's text does not change: only its fill and its
+    2 pt bar mark it. Why: a pick that changes weight or colour makes the list shift as the pick moves.
+  - Not taken from Shedi: its full-row blue pick and its coloured section dots. Why: the owner rejected anything that reads as
+    a copy of Shedi.
+  - This tile and the category tile above are this product's exceptions to the global rulebook's "Icons stand alone. No
+    permanent box around an icon" (`~/.claude/rules/frontend.md` §5); this file wins over it.
+  - Until the sidebar change ships, the app still draws the 2026-12-03 look (tiles on CLEAN rows only, in `SidebarRowFace` and
+    `Theme.Look.nav*`); that change follows this rule. Doc only: nothing checks it.
+- **A button that opens another macOS app shows that app's own icon (owner, 2026-12-05).** The icon is read from the
+  installed app at runtime (`NSWorkspace.icon(forFile:)`), never bundled and never an SF Symbol: the `System Settings`
+  button wears System Settings' icon, 24 pt (20 pt on a folded line). Why: the app's icon says the click leaves TinySift
+  for that app, which `switch.2` and `arrow.up.forward.app` did not. Doc only: nothing checks it.
 
 ### Clean screens
 
