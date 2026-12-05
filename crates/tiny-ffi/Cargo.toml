@@ -22,7 +22,7 @@ test-hooks = []
 
 [dependencies]
 tiny-core = { path = "../tiny-core" }
-uniffi = "0.32"
+uniffi = "0.33"
 thiserror = "2"
 
 [dev-dependencies]
