@@ -771,6 +771,47 @@ keeps its own blue.
 Evaluate future UI changes against their task and content. Follow the project's existing
 visual review gate; approval of this colour system does not pre-approve future layouts.
 
+## Visual axes
+
+The measurable rules every screen and every mock of a screen keeps (owner, 2026-12-05, after several visual-axis review
+rounds kept finding the same faults). A mock is checked before the owner sees it and a scene render before cut-over; the
+commands are under the list. Where a section above names an exception (Settings rows 6 pt apart), it stands until changed.
+
+1. **Left edge.** A screen's title, hero label and figure, hero strip, legend and list start on one left edge. Nothing
+   sits in front of the hero figure (the page icon tile is gone, 2026-12-05).
+2. **Right edge.** The header's last control, the forward button, the hero strip's end and the legend's last item end on
+   one right edge; inside a list, the value column, group totals and every bar end share one right edge each. Right edges
+   are measured as often as left ones: they drifted in every review round.
+3. **Spacing.** Padding, gaps and insets use `Theme.Space` steps, 4, 8, 12, 16, 20, 24 pt (`spacing` tokens above), and
+   2 pt only for hairline insets. No factor multiplies a metric: the popover's ×0.88 (`PopoverFrameLayout.scale`) put
+   its insets at 14.08 and 6.5 pt and is the fault to remove.
+4. **Columns.** A list's columns are fixed before it is drawn: tick, icon, name (the only flexible one), bar, value
+   (right-aligned, wide enough for the worst value), chevron. Rows of one kind share one height.
+5. **Type.** `TypeScale` steps only, drawn at 0.9 (a mock draws design size × 0.9). One size per level on a surface (one
+   list title size, one card title size), and a card uses at most two text styles.
+6. **Numbers.** The locale's decimal mark, MB under 1 GB, one rounding rule per unit within a list, tabular figures,
+   right-aligned.
+7. **Radius.** `rounded` tokens only (control 8, group 12, panel 14, dialog 20). A filled element in its parent's
+   padding corner takes the parent's radius minus that padding: a card inset 2 pt in a 12 pt frame is 10 pt.
+8. **Colour.** As [App colour](#app-colour-since-2026-10-20): the forward button is neutral near-white, blue is the
+   disk-space data colour (the hero strip, Overview's Disk bar) and nothing else, a list row's bar is grey, ticks are
+   neutral, orange is a warning.
+
+**Checks.** On an HTML mock or web page, `~/.claude/skills/kyant-visual-axis/scripts/axis-lint.mjs` measures rules 1–3,
+5 and 7 in headless Chrome and exits 1 on a fault. Point `--left` and `--right` at the screen's own edge groups, for
+example on a Clean page mock:
+
+```sh
+node axis-lint.mjs "file://$PWD/index.html?capture=1" --size 1560x860 --wait 'html[data-ready="1"]' --root '#stage' \
+  --left '.bar b, .hero .lead, .meter, .legend' --right '.tools .pill, .hero .fwd, .meter, .legend .end' \
+  --right '.row .z, .tier .sum' --space 0,1,2,4,8,12,16,20,24 \
+  --type 9,10.8,11.7,12.6,13.5,15.3,17.1,19.8,25.2,30.6,37.8,46.8 --radius
+```
+
+On a scene render (PNG), `measure.py IMAGE --side left` and `--side right` in the same folder print the edge histogram
+and near-misses for each side. Literals in Swift stay under [`check-spacing.py`](scripts/check-spacing.py) and the
+type policy in [`test-native.sh`](scripts/test-native.sh).
+
 ## Motion
 
 Motion is quiet and smooth, and every animation on either surface speaks the same language.
