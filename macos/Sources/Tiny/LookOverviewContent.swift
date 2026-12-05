@@ -32,9 +32,6 @@ enum LookOverviewGridLayout {
 
 struct LookOverviewContent<Table: View>: View {
     let state: AppState
-    let model: LookOverviewModel
-    let phase: OverviewPhase
-    let cleanup: LookCleanup
     /// The height the window gives the page (the panel under its titlebar).
     let page: CGFloat
     /// How many rows the table holds, for its height.
@@ -45,28 +42,19 @@ struct LookOverviewContent<Table: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            LookPageToolbar(title: AppState.Screen.overview.title, status: LookOverviewStatus.make(attention: model.attention, phase: phase),
-                            statusAction: attentionAction, menu: menu) {
-                LookOverviewRange(state: state, history: model.history)
-            }
-            .padding(.horizontal, LookFrame.side).lookContentCap()
+            LookOverviewToolbar(state: state, openMonitorSettings: openMonitorSettings)
+                .padding(.horizontal, LookFrame.side).lookContentCap()
             ScrollView(.vertical) {
                 HStack(alignment: .top, spacing: LookFrame.columns) {
                     VStack(alignment: .leading, spacing: LookFrame.gap) {
-                        LookLaneChart(lanes: LookOverviewLanes.make(model, openCPU: { state.screen = .cpu }, openMemory: { state.screen = .memory }),
-                                      axis: LookOverviewLanes.axis(model), chartHeight: LookOverviewGridLayout.chartHeight)
+                        LookOverviewLanesView(state: state)
                             .padding(.leading, Theme.Space.s2)
                             .onGeometryChange(for: CGFloat.self, of: \.size.height) { lanesHeight = $0 }
                         table.frame(minHeight: LookOverviewGridLayout.tableHeight(page: page, above: above, rows: rows))
                     }
                     .frame(maxWidth: .infinity, alignment: .top)
-                    VStack(spacing: LookFrame.gap) {
-                        LookOverviewStorage(storage: model.storage, severity: model.disk.unavailable ? .normal : model.disk.severity,
-                                            collecting: state.awaitsDiskReading)
-                        LookCleanupCard(cleanup: cleanup) { state.openCleanReview() }
-                        LookAgentsCard(agents: model.agents) { state.openAgents(.limits) }
-                    }
-                    .frame(width: LookOverviewGridLayout.sideWidth, alignment: .top)
+                    LookOverviewSideColumn(state: state)
+                        .frame(width: LookOverviewGridLayout.sideWidth, alignment: .top)
                 }
                 .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom).lookContentCap()
             }
@@ -77,16 +65,54 @@ struct LookOverviewContent<Table: View>: View {
 
     /// What the toolbar and the page's margins take above the table: the lanes sit over it in the left column.
     private var above: CGFloat { LookToolbarLayout.drawn + lanesHeight + LookFrame.gap + LookFrame.bottom }
+}
 
-    /// Owner item 1: the status sentence is the attention line's one button, with the action the old line's button carried.
-    private var attentionAction: (() -> Void)? {
-        model.attention.first.map { first in { state.performOverview(first.action) } }
+private struct LookOverviewToolbar: View {
+    let state: AppState
+    let openMonitorSettings: () -> Void
+
+    var body: some View {
+        let now = state.sampledAt.map { _ in Date() } ?? Date()
+        let inputs = state.overviewBoardInputs(ranking: OverviewRanking(), locked: false, now: now)
+        let model = LookOverviewModel(inputs, day: state.machine?.dayRecord ?? LookDayRecord(), range: state.lookRange, sessions: [], working: [])
+        let action: (() -> Void)? = model.attention.first.map { first in { state.performOverview(first.action) } }
+        let menu = [LookMenuItem(title: "Open in Activity Monitor") { LookActivityMonitor.open() },
+                    LookMenuItem(title: "Monitor Settings…", action: openMonitorSettings)]
+        LookPageToolbar(title: AppState.Screen.overview.title, status: LookOverviewStatus.make(attention: model.attention, phase: inputs.phase),
+                        statusAction: action, menu: menu) {
+            LookOverviewRange(state: state, history: model.history)
+        }
     }
+}
 
-    /// Owner item 6: the page `⋯` holds what the table's footer and the old header held.
-    private var menu: [LookMenuItem] {
-        [LookMenuItem(title: "Open in Activity Monitor") { LookActivityMonitor.open() },
-         LookMenuItem(title: "Monitor Settings…", action: openMonitorSettings)]
+private struct LookOverviewLanesView: View {
+    let state: AppState
+
+    var body: some View {
+        let inputs = state.overviewBoardInputs(ranking: OverviewRanking(), locked: false, now: Date())
+        let model = LookOverviewModel(inputs, day: state.machine?.dayRecord ?? LookDayRecord(), range: state.lookRange, sessions: [], working: [])
+        LookLaneChart(lanes: LookOverviewLanes.make(model, openCPU: { state.screen = .cpu }, openMemory: { state.screen = .memory }),
+                      axis: LookOverviewLanes.axis(model), chartHeight: LookOverviewGridLayout.chartHeight)
+    }
+}
+
+private struct LookOverviewSideColumn: View {
+    let state: AppState
+
+    var body: some View {
+        let now = state.sampledAt.map { _ in Date() } ?? Date()
+        let inputs = state.overviewBoardInputs(ranking: OverviewRanking(), locked: false, now: now)
+        let sessions = state.readsAgents ? state.agentSessions : []
+        let apps = LookStorage.appsBytes(state.uninstall.apps)
+        let model = LookOverviewModel(inputs, day: state.machine?.dayRecord ?? LookDayRecord(), range: state.lookRange,
+                                      sessions: sessions, working: state.workingAgentIDs,
+                                      apps: apps ?? state.lookStorage.savedAppsBytes, system: state.lookStorage.systemBytes)
+        VStack(spacing: LookFrame.gap) {
+            LookOverviewStorage(storage: model.storage, severity: model.disk.unavailable ? .normal : model.disk.severity,
+                                collecting: state.awaitsDiskReading)
+            LookCleanupCard(cleanup: LookCleanup(clean: state.clean, now: now)) { state.openCleanReview() }
+            LookAgentsCard(agents: model.agents) { state.openAgents(.limits) }
+        }
     }
 }
 

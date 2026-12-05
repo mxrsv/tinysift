@@ -179,7 +179,17 @@ final class AppState {
     private(set) var overviewRanking = OverviewRanking()
     private(set) var groupSelection: String?
     private(set) var inspectingGroup = false
-    private(set) var systemUsage: FfiSystemUsage?
+    private(set) var systemUsage: FfiSystemUsage? {
+        didSet {
+            let cores = Int(systemUsage?.logicalCores ?? 0)
+            if cores != logicalCores { logicalCores = cores }
+            let total = systemUsage?.memoryTotalBytes ?? 0
+            if total != memoryTotalBytes { memoryTotalBytes = total }
+        }
+    }
+    /// Hardware constants extracted from `systemUsage` so table views that only need cores or total RAM skip 1-2 s totals ticks.
+    private(set) var logicalCores = 0
+    private(set) var memoryTotalBytes: UInt64 = 0
     /// The machine's CPU in the last list read, the whole its groups' figures were read against; `systemUsage` moves on every totals tick.
     private(set) var listCPUPercent: Float?
     /// Real samples only; kept here so it survives screen navigation.

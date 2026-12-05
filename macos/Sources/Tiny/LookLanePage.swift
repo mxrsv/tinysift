@@ -11,12 +11,12 @@ import SwiftUI
 //   LookLaneLayout.menu(openSettings:)                                      the page `⋯`: Open in Activity Monitor, Monitor Settings…
 //   LookLaneLayout.chartHeight, .laneHeight, .tableHeight(page:)            the lane's chart and block, and the table's height
 
-struct LookLanePage<Controls: View, Lane: View, Table: View, Right: View>: View {
+struct LookLanePage<Status: View, Controls: View, Lane: View, Table: View, Right: View>: View {
     let title: String
-    let status: LookPageStatus?
     var menu: [LookMenuItem] = []
     /// The table's width against the right column's: 2.11 : 1 on CPU, 1.743 : 1 on Memory.
     let lowerShare: CGFloat
+    @ViewBuilder var status: Status
     @ViewBuilder var controls: Controls
     @ViewBuilder var lane: Lane
     @ViewBuilder var table: Table
@@ -27,7 +27,7 @@ struct LookLanePage<Controls: View, Lane: View, Table: View, Right: View>: View 
             // The toolbar stays above the scroll, as Agents' does: the range and the `⋯` never scroll away. The sizes still read the
             // whole page, whose height holds the toolbar.
             VStack(alignment: .leading, spacing: 0) {
-                LookPageToolbar(title: title, status: status, menu: menu) { controls }
+                LookPageToolbar(title: title, menu: menu) { status } controls: { controls }
                     .padding(.horizontal, LookFrame.side).lookContentCap()
                 ScrollView(.vertical) {
                     LookColumns(shares: [lowerShare, 1], spacing: LookFrame.columns) {
@@ -44,6 +44,21 @@ struct LookLanePage<Controls: View, Lane: View, Table: View, Right: View>: View 
             }
         }
         .lookSurface(.panel)
+    }
+}
+
+extension LookLanePage where Status == LookStatusLine {
+    init(title: String, status: LookPageStatus?, menu: [LookMenuItem] = [], lowerShare: CGFloat,
+         @ViewBuilder controls: () -> Controls, @ViewBuilder lane: () -> Lane,
+         @ViewBuilder table: () -> Table, @ViewBuilder right: () -> Right) {
+        self.title = title
+        self.menu = menu
+        self.lowerShare = lowerShare
+        self.status = LookStatusLine(status: status)
+        self.controls = controls()
+        self.lane = lane()
+        self.table = table()
+        self.right = right()
     }
 }
 

@@ -18,12 +18,12 @@ struct LookMemoryPage: View {
 
     var body: some View {
         let sessions = sessions
-        let history = LookHistory(state.machine?.record ?? MachineRecord(), day: state.machine?.dayRecord ?? LookDayRecord())
-        // Cached per process sample so 1-2 s totals ticks and filter typing do not re-rank groups or do linear row lookups.
+        // Cached per process sample so filter typing and selection do not re-rank groups or do linear row lookups.
+        // Live 1-2 s `systemUsage` and history reads stay inside leaf subviews so `LookTable` does not diff on every totals tick.
         let (ranked, rowIndex) = state.rankedCache.ranked(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions)
-        let model = LookMemoryModel(usage: state.systemUsage, history: history, range: state.lookRange,
-                                    ranked: ranked, apps: state.ramGroups, sessions: sessions)
-        lanePage(model, history: history, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
+        let rows = state.rankedCache.memoryRows(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions,
+                                                totalBytes: state.memoryTotalBytes)
+        lanePage(rows: rows, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
         .statsDetailOverlay(isOpen: selection.isOpen) {
             if let opened = selection.opened {
                 StatsDetailPanel(opened: opened, page: .memory, state: state, groups: ranked, onClose: dismiss)
@@ -42,27 +42,25 @@ struct LookMemoryPage: View {
     /// The page (mock `nMemory`, `page=memory`): the toolbar with the pressure as its status and the page `⋯`, the Memory Usage lane with the
     /// table under it, and at the right the Breakdown as a stepped bar and `Memory by Application`. The pressure word left the card's
     /// title for the status; the table's search icon is the sidebar's field and ⌘F.
-    private func lanePage(_ model: LookMemoryModel, history: LookHistory, ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
-        LookLanePage(title: "Memory", status: LookRegionStatus.memory(model.usage, pressure: model.pressure),
-                     menu: LookLaneLayout.menu { openSettings() }, lowerShare: LookOverviewLayout.tableShare) {
+    private func lanePage(rows: [LookTableRow], ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
+        LookLanePage(title: "Memory", menu: LookLaneLayout.menu { openSettings() }, lowerShare: LookOverviewLayout.tableShare) {
+            LookMemoryStatusView(state: state)
+        } controls: {
             LookRefreshButton(state: state)
-            LookRangeHeader(state: state, history: history, measures: [.memoryUsed])
+            LookLiveRangeHeader(state: state, measures: [.memoryUsed])
         } lane: {
-            LookLaneChart(lanes: [LookRegionLanes.memory(model.usage)],
-                          axis: LookLaneAxis.relative(span: history.drawnSpan(for: state.lookRange, of: .memoryUsed)),
-                          chartHeight: LookLaneLayout.chartHeight)
+            LookMemoryLaneView(state: state)
         } table: {
-            table(model, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
+            table(rows, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
         } right: {
-            LookBreakdownBarCard(title: "Breakdown", whole: model.whole.trimmingCharacters(in: CharacterSet(charactersIn: "()")),
-                                 breakdown: model.breakdown, figure: { "\(ResourceFormat.decimal($0.value, digits: 1)) GB" }, ramp: .memory)
-            LookMemoryAreasCard(areas: model.areas, waiting: state.unsampledWords) { open($0, ranked: ranked, sessions: sessions) }
+            LookMemoryBreakdownCard(state: state, apps: state.ramGroups, sessions: sessions)
+            LookMemoryAreasCard(areas: LookMemoryAreas(rows), waiting: state.unsampledWords) { open($0, ranked: ranked, sessions: sessions) }
         }
     }
 
-    private func table(_ model: LookMemoryModel, ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
-        let rows = tab.map { kind in model.rows.filter { $0.category == kind } } ?? model.rows
-        let tabs = LookTableRows.tabs(model.rows).map { LookSegmented<StatsCategory?>.Item(id: $0, title: $0?.title ?? "All") }
+    private func table(_ allRows: [LookTableRow], ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
+        let rows = tab.map { kind in allRows.filter { $0.category == kind } } ?? allRows
+        let tabs = LookTableRows.tabs(allRows).map { LookSegmented<StatsCategory?>.Item(id: $0, title: $0?.title ?? "All") }
         let open = { (row: LookTableRow) in self.open(row.id, ranked: ranked, sessions: sessions) }
         // NL-F22, DS79: Process and Memory with its bar; no `⋯` and no footer, as the mock draws Memory's table. Its items sit on the
         // row's right-click instead.
@@ -88,6 +86,45 @@ struct LookMemoryPage: View {
     }
 
     private func dismiss() { selection.close(in: state) }
+}
+
+private struct LookMemoryStatusView: View {
+    let state: AppState
+
+    var body: some View {
+        let (usage, pressure) = LookMemoryModel.reading(state.systemUsage, line: .empty)
+        LookStatusLine(status: LookRegionStatus.memory(usage, pressure: pressure))
+    }
+}
+
+private struct LookMemoryLaneView: View {
+    let state: AppState
+
+    var body: some View {
+        let history = LookHistory(state.machine?.record ?? MachineRecord(), day: state.machine?.dayRecord ?? LookDayRecord())
+        let span = history.drawnSpan(for: state.lookRange, of: .memoryUsed)
+        let line = LookOverviewModel.memoryLine(history, span: span, usage: state.systemUsage)
+        let (usage, _) = LookMemoryModel.reading(state.systemUsage, line: line)
+        LookLaneChart(lanes: [LookRegionLanes.memory(usage)],
+                      axis: LookLaneAxis.relative(span: span),
+                      chartHeight: LookLaneLayout.chartHeight)
+    }
+}
+
+private struct LookMemoryBreakdownCard: View {
+    let state: AppState
+    let apps: [AppGroup]
+    let sessions: [AgentSession]
+
+    var body: some View {
+        let usage = state.systemUsage
+        let totalGiB = usage?.memoryTotalBytes.map { Double($0) / LookOverviewModel.gibibyte }
+        let whole = totalGiB.map { "\(ResourceFormat.decimal($0, digits: 0)) GB" } ?? ""
+        let composition = OverviewRAM(usage: usage).flatMap { RAMComposition(ram: $0, apps: apps, agents: RAMAgents(sessions: sessions)) }
+        let breakdown = totalGiB.flatMap { LookBreakdown.memory(composition?.split, totalGiB: $0) }
+        LookBreakdownBarCard(title: "Breakdown", whole: whole, breakdown: breakdown,
+                             figure: { "\(ResourceFormat.decimal($0.value, digits: 1)) GB" }, ramp: .memory)
+    }
 }
 
 /// `Memory by Application` (NL-F23, NL-F39, AC-M4): the largest app alone, then two to a row, each in proportion to its memory; every

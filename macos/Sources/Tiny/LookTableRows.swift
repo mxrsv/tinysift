@@ -270,6 +270,10 @@ enum LookTableActions {
         let ranked: [AppGroup]
         let index: LookTableActions.Index
         var cpuSeries: [String: [Double]]?
+        var cpuRowsCores: Int?
+        var cpuRows: [LookTableRow]?
+        var memoryRowsTotalBytes: UInt64?
+        var memoryRows: [LookTableRow]?
         var overviewRowsCores: Int?
         var overviewRows: [LookTableRow]?
     }
@@ -293,6 +297,25 @@ enum LookTableActions {
             history.appCPU[group.id].map { (group.id, $0.samples.compactMap(\.completeValue)) }
         }, uniquingKeysWith: { first, _ in first })
         entry?.cpuSeries = built
+        return built
+    }
+
+    func cpuRows(groupsVersion: Int, sessionsVersion: Int, groups: [AppGroup], sessions: [AgentSession], cores: Int, history: ResourceHistory) -> [LookTableRow] {
+        let (ranked, _) = self.ranked(groupsVersion: groupsVersion, sessionsVersion: sessionsVersion, groups: groups, sessions: sessions)
+        if entry?.cpuRowsCores == cores, let rows = entry?.cpuRows { return rows }
+        let series = cpuSeries(groupsVersion: groupsVersion, sessionsVersion: sessionsVersion, groups: groups, sessions: sessions, history: history)
+        let built = LookTableRows.byCPU(ranked, sessions: sessions, cores: cores, series: series)
+        entry?.cpuRowsCores = cores
+        entry?.cpuRows = built
+        return built
+    }
+
+    func memoryRows(groupsVersion: Int, sessionsVersion: Int, groups: [AppGroup], sessions: [AgentSession], totalBytes: UInt64) -> [LookTableRow] {
+        let (ranked, _) = self.ranked(groupsVersion: groupsVersion, sessionsVersion: sessionsVersion, groups: groups, sessions: sessions)
+        if entry?.memoryRowsTotalBytes == totalBytes, let rows = entry?.memoryRows { return rows }
+        let built = LookTableRows.byMemory(ranked, sessions: sessions, totalBytes: totalBytes)
+        entry?.memoryRowsTotalBytes = totalBytes
+        entry?.memoryRows = built
         return built
     }
 

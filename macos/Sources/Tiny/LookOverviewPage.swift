@@ -16,25 +16,18 @@ struct LookOverviewPage: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        let now = state.sampledAt.map { _ in Date() } ?? Date()
-        // The old board's `Using the most` is not drawn here; the table ranks its own rows (`LookRowOrder`).
-        let inputs = state.overviewBoardInputs(ranking: OverviewRanking(), locked: false, now: now)
         // Active Agents lists the sessions the table lists, each row with how many work; its title adds those up, the count the sidebar's
         // Agents item shows (`AppState.workingAgentCount`).
         let sessions = state.readsAgents ? state.agentSessions : []
-        let working = state.workingAgentIDs
         let apps = LookStorage.appsBytes(state.uninstall.apps)
-        // Cached per process sample so 1-2 s totals ticks do not re-rank all groups and rebuild Top Processes rows.
+        // Cached per process sample so 1-2 s totals ticks do not re-rank all groups or re-diff Top Processes.
         let (ranked, rowIndex) = state.rankedCache.ranked(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions)
         let allRows = state.rankedCache.overviewRows(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions,
-                                                     cores: Int(state.systemUsage?.logicalCores ?? 0))
-        let model = LookOverviewModel(inputs, day: state.machine?.dayRecord ?? LookDayRecord(), range: state.lookRange, sessions: sessions, working: working,
-                                      apps: apps ?? state.lookStorage.savedAppsBytes, system: state.lookStorage.systemBytes)
+                                                     cores: state.logicalCores)
         GeometryReader { geometry in
-            LookOverviewContent(state: state, model: model, phase: inputs.phase, cleanup: LookCleanup(clean: state.clean, now: now),
-                                  page: geometry.size.height, rows: tableRows(allRows),
-                                  openMonitorSettings: openMonitorSettings) {
-                table(model, all: allRows, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
+            LookOverviewContent(state: state, page: geometry.size.height, rows: tableRows(allRows),
+                                openMonitorSettings: openMonitorSettings) {
+                table(all: allRows, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
             }
         }
         .lookSurface(.panel)
@@ -67,7 +60,7 @@ struct LookOverviewPage: View {
 
     /// No search icon, the count in the card's head and no footer (owner items 4 and 6), and the page sizes it.
     /// `all` is `LookTableRows.byCPU` of `ranked`, built once a redraw in `body`.
-    private func table(_ model: LookOverviewModel, all: [LookTableRow], ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
+    private func table(all: [LookTableRow], ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
         let rows = tab.map { kind in all.filter { $0.category == kind } } ?? all
         let tabs = LookTableRows.tabs(all).map { LookSegmented<StatsCategory?>.Item(id: $0, title: $0?.title ?? "All") }
         let open = { (row: LookTableRow) in self.open(row.id, ranked: ranked, sessions: sessions) }
@@ -113,6 +106,17 @@ struct LookRangeHeader: View {
             LookSince(date: since)
         }
         LookRangeControl(range: Binding(get: { state.lookRange }, set: { state.lookRange = $0 }), covered: history.covered)
+    }
+}
+
+/// Reads `machine` history inside its own body so the enclosing page's table does not re-evaluate on 1-2 s history ticks.
+struct LookLiveRangeHeader: View {
+    let state: AppState
+    let measures: [LookHistory.Measure]
+
+    var body: some View {
+        let history = LookHistory(state.machine?.record ?? MachineRecord(), day: state.machine?.dayRecord ?? LookDayRecord())
+        LookRangeHeader(state: state, history: history, measures: measures)
     }
 }
 
