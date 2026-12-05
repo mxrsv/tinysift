@@ -595,8 +595,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   line for a tool and anything else. Why: logos at 14 pt, glyphs 15 by 12 pt and tiles at 14.4 pt sat in one column, and the
   owner read them as large and small icons. `Theme.LookSize.logo` (18 pt) stays for logos outside these rows.
 - **macOS category icons are System Settings tiles (2026-12-03).** An icon that stands for a macOS place or category at the
-  head of a row or card is drawn as System Settings › Storage draws it: a white `.fill` SF Symbol on a grey rounded tile, at
-  the row-mark size above ([`LookCategoryTile`](macos/Sources/Tiny/StorageLevelNav.swift)). The sites: Storage's groups,
+  head of a row or card is drawn as System Settings › Storage draws it: a white `.fill` SF Symbol on a rounded tile in the
+  category's own tone (rule below; grey until that change ships), at the row-mark size above ([`LookCategoryTile`](macos/Sources/Tiny/StorageLevelNav.swift)). The sites: Storage's groups,
   Overview's Cleanup rows (Smart Clean's categories, [`SmartCleanGroupSymbol.tiles`](macos/Sources/Tiny/SmartCleanGroupSymbol.swift)),
   Smart Clean's category list, where the tile replaces the segment's dot and the row's bar keeps the segment's tone, and Done's
   `Not cleaned` card, which had no mark before ([`LookSmartCleanRow`](macos/Sources/Tiny/LookSmartCleanResults.swift)), and
@@ -609,6 +609,14 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   (its plain filled gear stays, so a macOS service never reads as System Settings' own icon), third-party apps (their
   logo), and state icons (their colour, no tile). Why: the owner wants TinySift's macOS categories to read like the system's
   own, and the tile is one of the two permanent boxes the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
+  - **Each category tile has its own tone (owner, 2026-12-05).** A category keeps one fixed tone on every page it appears on,
+    with the sidebar tile's light top-to-bottom shade, and no two categories in one list share a tone. Tones come from the
+    sidebar's band (rule below) and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
+    on the mock: Documents `#3F6FE0`, Downloads `#2A9DB3`, Pictures `#C25C8E`, Movies `#7B61D9`, Developer `#1F8F7A`,
+    System Data `#6E7687`, Trash `#8A7F6B`; the tile behind a real icon that cannot be read takes iCloud Drive `#4C93E6`, Mail
+    `#5B63D3`, the disk `#59708F`. Smart Clean's categories get theirs, under the same rules, in the change that builds this.
+    Why: the owner wants each tile told apart at a glance, as in System Settings; a repeat with a sidebar tone is accepted
+    because about ten tones fit one band once green, orange and red are out. Doc only: nothing checks it.
 - **Sidebar rows lead with a deep System Settings tile (owner, 2026-12-05).** Every sidebar row, Monitor and Clean alike, starts
   with a 24 pt tile in its page's tone with a light top-to-bottom shade and a white glyph, the `.fill` SF Symbol where one exists.
   Tones: Overview `#3F6FE0`, CPU `#6E7687`, Memory `#2A9DB3`, Agents `#7B61D9`, Smart Clean `#B8742A`, Large Files `#1F8F7A`,
