@@ -179,6 +179,44 @@ enum LookTableActions {
         case gone
     }
 
+    /// O(1) lookup index built once per process sample so per-row context menus and drag payloads avoid linear scans.
+    struct Index {
+        let sessionsByID: [String: AgentSession]
+        let groupsByID: [String: AppGroup]
+
+        init(groups: [AppGroup], sessions: [AgentSession]) {
+            sessionsByID = Dictionary(sessions.map { ($0.usage.id, $0) }, uniquingKeysWith: { first, _ in first })
+            groupsByID = Dictionary(groups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+
+        func target(of id: String) -> Target {
+            if let session = sessionsByID[id] { return .session(session) }
+            return groupsByID[id].map(Target.group) ?? .gone
+        }
+
+        func quitPayload(of id: String) -> QuitDragPayload? {
+            switch target(of: id) {
+            case .session(let session): .session(session.id)
+            case .group(let group): .tile(group.id)
+            case .gone: nil
+            }
+        }
+
+        @MainActor func menu(for row: LookTableRow?, open: @escaping (LookTableRow) -> Void) -> [LookMenuItem] {
+            let found: Target = row.map { target(of: $0.id) } ?? .gone
+            let path: String? = switch found {
+            case .session(let session): LookTableActions.revealPath(session.usage)
+            case .group(let group): LookTableActions.revealPath(group)
+            case .gone: nil
+            }
+            let listed = if case .gone = found { false } else { true }
+            return [LookMenuItem(title: "View Details", enabled: listed) { if let row { open(row) } },
+                    LookMenuItem(title: "Reveal in Finder", enabled: path != nil) {
+                        if let path { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+                    }]
+        }
+    }
+
     /// What the row `id` opens now, in `groups` (the list the table ranks, `LookTableRows.ranked`) and the sessions it was given.
     static func target(of id: String, groups: [AppGroup], sessions: [AgentSession]) -> Target {
         if let session = sessions.first(where: { $0.usage.id == id }) { return .session(session) }
@@ -216,6 +254,55 @@ enum LookTableActions {
     static func revealPath(_ group: AppGroup?) -> String? {
         guard let group else { return nil }
         return group.bundlePath ?? group.members.lazy.compactMap(\.executablePath).first
+    }
+}
+
+/// Caches ranked groups, O(1) lookup index, CPU rows, and 5-minute sparklines per process sample so 1-2 s totals ticks
+/// and filter typing on Overview/CPU/Memory do not re-rank 100-500 process groups on every redraw.
+@MainActor final class LookRankedCache {
+    struct Key: Equatable {
+        let groupsVersion: Int
+        let sessionsVersion: Int
+        let sessions: [String]
+    }
+    struct Entry {
+        let key: Key
+        let ranked: [AppGroup]
+        let index: LookTableActions.Index
+        var cpuSeries: [String: [Double]]?
+        var overviewRowsCores: Int?
+        var overviewRows: [LookTableRow]?
+    }
+    private var entry: Entry?
+
+    func ranked(groupsVersion: Int, sessionsVersion: Int, groups: [AppGroup], sessions: [AgentSession]) -> (ranked: [AppGroup], index: LookTableActions.Index) {
+        let key = Key(groupsVersion: groupsVersion, sessionsVersion: sessionsVersion, sessions: sessions.map(\.id))
+        if let entry, entry.key == key {
+            return (entry.ranked, entry.index)
+        }
+        let ranked = LookTableRows.ranked(groups: groups, sessions: sessions)
+        let index = LookTableActions.Index(groups: ranked, sessions: sessions)
+        entry = Entry(key: key, ranked: ranked, index: index)
+        return (ranked, index)
+    }
+
+    func cpuSeries(groupsVersion: Int, sessionsVersion: Int, groups: [AppGroup], sessions: [AgentSession], history: ResourceHistory) -> [String: [Double]] {
+        let (ranked, _) = self.ranked(groupsVersion: groupsVersion, sessionsVersion: sessionsVersion, groups: groups, sessions: sessions)
+        if let series = entry?.cpuSeries { return series }
+        let built = Dictionary(ranked.compactMap { group in
+            history.appCPU[group.id].map { (group.id, $0.samples.compactMap(\.completeValue)) }
+        }, uniquingKeysWith: { first, _ in first })
+        entry?.cpuSeries = built
+        return built
+    }
+
+    func overviewRows(groupsVersion: Int, sessionsVersion: Int, groups: [AppGroup], sessions: [AgentSession], cores: Int) -> [LookTableRow] {
+        let (ranked, _) = self.ranked(groupsVersion: groupsVersion, sessionsVersion: sessionsVersion, groups: groups, sessions: sessions)
+        if entry?.overviewRowsCores == cores, let rows = entry?.overviewRows { return rows }
+        let built = LookTableRows.byCPU(ranked, sessions: sessions, cores: cores)
+        entry?.overviewRowsCores = cores
+        entry?.overviewRows = built
+        return built
     }
 }
 

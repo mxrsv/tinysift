@@ -319,14 +319,16 @@ impl TinySession {
         preview.consumed = true;
         // Every candidate an item carries along is gated by its provider
         // too; the check above made the covered IDs current.
+        let items = std::mem::take(&mut preview.items);
+        let covered = std::mem::take(&mut preview.covered);
+        preview.selected.clear();
         let scanned_with = scanned_with(
-            preview
-                .items
+            items
                 .iter()
-                .flat_map(|(id, _)| std::iter::once(id).chain(preview.covered[id].iter()))
+                .flat_map(|(id, _)| std::iter::once(id).chain(covered[id].iter()))
                 .map(|id| &discovery.candidates[id]),
         );
-        Ok((preview.items.clone(), scanned_with))
+        Ok((items, scanned_with))
     }
 }
 

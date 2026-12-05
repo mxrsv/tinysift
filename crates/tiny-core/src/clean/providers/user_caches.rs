@@ -9,7 +9,7 @@ use super::dev_caches::tool_path;
 use super::never_cache::holds_user_data;
 use super::purged_caches::{real_pip, PIP_FOLDER};
 use super::{execute_per_item, run_tool, CleanProvider};
-use crate::clean::fs_safe::{dir_size_checked, is_dir_safe, list_children};
+use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
 use crate::runner::CommandRunner;
@@ -239,9 +239,20 @@ impl UserCaches {
     }
 
     /// `CFBundleExecutable`: the process name `pgrep -x` matches (VS Code is
-    /// `Code`, not `VSCode`).
+    /// `Code`, not `VSCode`). Reads `Info.plist` in-process on macOS when the
+    /// file exists on disk, falling back to `plutil` for non-macOS or mocked paths.
     fn executable_of(&self, app: &str) -> Option<String> {
         let plist = format!("{app}/Contents/Info.plist");
+        if self.runner.reads_local_plist() {
+            let plist_path = Path::new(&plist);
+            if let Some(exe) = crate::plist::read_string(plist_path, "CFBundleExecutable") {
+                return Some(exe);
+            }
+            #[cfg(target_os = "macos")]
+            if std::fs::symlink_metadata(plist_path).is_ok_and(|m| m.file_type().is_file()) {
+                return None;
+            }
+        }
         let out = run_tool(
             self.runner.as_ref(),
             PLUTIL,
@@ -381,7 +392,7 @@ impl UserCaches {
             .filter(|name| is_bundle_id(name) && known_tool(name).is_none())
             .collect();
         self.resolve(&ids);
-        let mut out = Vec::new();
+        let mut candidates = Vec::new();
         for (path, name) in paths {
             if self
                 .path_gate_apps(home, &name, &path)
@@ -398,16 +409,22 @@ impl UserCaches {
                 Some(name) => Evidence::OwningApp { name },
                 None => Evidence::OwningAppUnknown,
             };
-            let size = dir_size_checked(&path, ctx);
-            out.push(CleanItem {
+            candidates.push((path, evidence));
+        }
+        let path_refs: Vec<&Path> = candidates.iter().map(|(p, _)| p.as_path()).collect();
+        let sizes = crate::clean::fs_safe::size_all_checked(&path_refs, ctx);
+        let out = candidates
+            .into_iter()
+            .zip(sizes)
+            .map(|((path, evidence), size)| CleanItem {
                 category_id: ID.to_string(),
                 category_label: LABEL.to_string(),
                 path,
                 size,
                 risk: RiskLevel::Review,
                 evidence: vec![evidence],
-            });
-        }
+            })
+            .collect();
         Ok(out)
     }
 }

@@ -116,7 +116,7 @@ struct LookStorageFolderLevel: View {
             LookStorageColumns(order: $order)
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         if rows.isEmpty {
                             Text(query.isEmpty ? "Nothing inside this folder was counted." : "No matches in \(name)")
                                 .font(.scaled(.base)).foregroundStyle(Theme.Look.ink3)

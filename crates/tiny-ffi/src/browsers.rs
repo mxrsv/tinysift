@@ -149,6 +149,10 @@ impl BrowsersState {
             .and_then(|scan| scan.profiles.get_mut(&key))
         {
             stored.cleaned = true;
+            stored.privacy.cookies_to_remove.clear();
+            stored.privacy.cookies_to_remove.shrink_to_fit();
+            stored.privacy.history_to_remove.clear();
+            stored.privacy.history_to_remove.shrink_to_fit();
         }
     }
 }

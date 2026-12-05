@@ -287,7 +287,7 @@ struct PopoverListCard<Rows: View, Action: View>: View {
                 let height = min(CGFloat(count), whole) * PopoverMetrics.row
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
-                        VStack(spacing: 0) { rows }.padding(.horizontal, PopoverMetrics.inset)
+                        LazyVStack(spacing: 0) { rows }.padding(.horizontal, PopoverMetrics.inset)
                     }
                     .scrollIndicators(.automatic)
                     .defaultScrollAnchor(scrolledToEnd ? .bottom : .top)

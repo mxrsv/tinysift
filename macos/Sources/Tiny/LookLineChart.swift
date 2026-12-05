@@ -14,7 +14,6 @@ struct LookLineChart: View {
     /// download, mock `appChart`): a thinner dashed line with no fill, no seams and no hover of its own, so the chart under it keeps
     /// the one fill, seam and tooltip.
     var overlay = false
-    @State private var pointer: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -40,29 +39,16 @@ struct LookLineChart: View {
                     // glide for `base` on their own and stand off the line after every sample.
                     LookLiveDot(color: color).position(Self.place(live, in: size)).animation(nil, value: line)
                 }
-                if let pointer, let seam = line.seam(near: Double(pointer / max(size.width, 1)), reach: Double(Self.seamReach / max(size.width, 1))) {
-                    LookTooltipPlacement(x: seam.x * size.width) {
-                        LookTooltip(name: LookLine.offLength(seam), detail: LookLine.offSpan(seam))
-                    }
-                } else if let pointer, let point = line.nearest(to: Double(pointer / max(size.width, 1))) {
-                    let spot = Self.place(point, in: size)
-                    Rectangle().fill(Theme.Look.ink3.opacity(Self.guideOpacity)).frame(width: 1, height: size.height).position(x: spot.x, y: size.height / 2)
-                        .animation(nil, value: line)
-                        .transition(.opacity)
-                    LookTooltipPlacement(x: spot.x) {
-                        LookTooltip(swatch: color, form: .dot, figure: format(point.value), detail: ResourceFormat.clock(point.at))
-                    }
-                    .animation(nil, value: line)
-                }
             }
-            .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                if !overlay, case .active(let location) = phase { pointer = location.x } else { pointer = nil }
+            .overlay {
+                if !overlay {
+                    // Keep hover pointer state isolated in an overlay so 60-120 Hz mouse movement never rebuilds the Bezier paths above.
+                    LookLineHoverOverlay(line: line, color: color, size: size, format: format)
+                }
             }
             .allowsHitTesting(!overlay)
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: line)
-        .lookTooltipFade(pointer != nil, reduceMotion: reduceMotion)
         .accessibilityHidden(true)
     }
 
@@ -82,6 +68,41 @@ struct LookLineChart: View {
     static func curve(_ run: [LookLine.Point], in size: CGSize) -> Path { LookLinePaths.curve(run, in: size, inset: lineWidth) }
 
     static func area(_ run: [LookLine.Point], in size: CGSize) -> Path { LookLinePaths.area(run, in: size, inset: lineWidth) }
+}
+
+/// Hover guide and tooltip isolated from `LookLineChart` so pointer motion does not invalidate the chart's paths.
+private struct LookLineHoverOverlay: View {
+    let line: LookLine
+    let color: Color
+    let size: CGSize
+    let format: (Double) -> String
+    @State private var pointer: CGFloat?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if let pointer, let seam = line.seam(near: Double(pointer / max(size.width, 1)), reach: Double(LookLineChart.seamReach / max(size.width, 1))) {
+                LookTooltipPlacement(x: seam.x * size.width) {
+                    LookTooltip(name: LookLine.offLength(seam), detail: LookLine.offSpan(seam))
+                }
+            } else if let pointer, let point = line.nearest(to: Double(pointer / max(size.width, 1))) {
+                let spot = LookLineChart.place(point, in: size)
+                Rectangle().fill(Theme.Look.ink3.opacity(LookLineChart.guideOpacity)).frame(width: 1, height: size.height).position(x: spot.x, y: size.height / 2)
+                    .animation(nil, value: line)
+                    .transition(.opacity)
+                LookTooltipPlacement(x: spot.x) {
+                    LookTooltip(swatch: color, form: .dot, figure: format(point.value), detail: ResourceFormat.clock(point.at))
+                }
+                .animation(nil, value: line)
+            }
+        }
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            if case .active(let location) = phase { pointer = location.x } else { pointer = nil }
+        }
+        .lookTooltipFade(pointer != nil, reduceMotion: reduceMotion)
+    }
 }
 
 /// NL-U33: a 6 pt pale core with a 1.5 pt ring in the line's colour, and a soft ring that breathes outward on a 2 s loop so the chart

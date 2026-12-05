@@ -9,7 +9,7 @@ use super::project_activity::{
 };
 use super::project_walk::{project_walk, Walker};
 use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
-use crate::clean::fs_safe::dir_size_checked;
+use crate::clean::fs_safe::size_all_checked;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
 use crate::options::CleanOptions;
@@ -101,7 +101,7 @@ impl CleanProvider for RustTargets {
         refuse_if_used_since(&*self.runner, &manifest_of(&item.path), self.safe_days, run)
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
-        let mut items = Vec::new();
+        let mut candidates = Vec::new();
         for root in &self.search_roots {
             for found in find_rust_targets(ctx, root, self.idle_filter()) {
                 if ctx.is_cancelled() {
@@ -122,19 +122,27 @@ impl CleanProvider for RustTargets {
                     else {
                         continue;
                     };
-                    let size = dir_size_checked(&part, ctx);
-                    items.push(CleanItem {
-                        category_id: ID.to_string(),
-                        category_label: self.label().to_string(),
-                        path: part,
-                        size,
-                        risk,
-                        evidence,
-                    });
+                    candidates.push((part, risk, evidence));
                 }
             }
         }
-        Ok(items)
+        let paths: Vec<&Path> = candidates.iter().map(|(p, _, _)| p.as_path()).collect();
+        let sizes = size_all_checked(&paths, ctx);
+        if ctx.is_cancelled() {
+            return Ok(Vec::new());
+        }
+        Ok(candidates
+            .into_iter()
+            .zip(sizes)
+            .map(|((path, risk, evidence), size)| CleanItem {
+                category_id: ID.to_string(),
+                category_label: self.label().to_string(),
+                path,
+                size,
+                risk,
+                evidence,
+            })
+            .collect())
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, ID)

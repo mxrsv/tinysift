@@ -172,10 +172,21 @@ impl FreedBytes {
             // Nothing to free, so the volume need not be asked.
             return;
         }
+        let dev = meta.dev();
+        let ino = meta.ino();
+        let nlink = meta.nlink();
+        // A hard-linked inode already seen in this item reuses its first query
+        // instead of issuing another APFS `getattrlistat` syscall.
+        if nlink > 1 {
+            if let Some(entry) = self.linked.get_mut(&(dev, ino)) {
+                entry.0 += 1;
+                return;
+            }
+        }
         self.add(FileFacts {
-            dev: meta.dev(),
-            ino: meta.ino(),
-            nlink: meta.nlink(),
+            dev,
+            ino,
+            nlink,
             allocated,
             sharing: (self.query)(path),
         });

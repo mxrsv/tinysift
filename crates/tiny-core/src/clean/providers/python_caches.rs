@@ -6,7 +6,7 @@ use crate::error::Result;
 use super::project_activity::{assess, refuse_if_used_since};
 use super::project_walk::{project_walk, Walker};
 use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
-use crate::clean::fs_safe::dir_size_checked;
+use crate::clean::fs_safe::size_all_checked;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
 use crate::options::CleanOptions;
@@ -86,18 +86,10 @@ impl CleanProvider for PythonCaches {
         !self.search_roots.is_empty()
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
-        let mut items = Vec::new();
+        let mut candidates = Vec::new();
         for root in &self.search_roots {
             for found in find_pycache(ctx, root) {
-                let size = dir_size_checked(&found, ctx);
-                items.push(CleanItem {
-                    category_id: ID.to_string(),
-                    category_label: LABEL.to_string(),
-                    path: found,
-                    size,
-                    risk: RiskLevel::Review,
-                    evidence: Vec::new(),
-                });
+                candidates.push((found, Vec::new()));
             }
             for found in find_orphan_venv(ctx, root, self.idle_days) {
                 if ctx.is_cancelled() {
@@ -111,18 +103,26 @@ impl CleanProvider for PythonCaches {
                     continue;
                 };
                 evidence.push(Evidence::VenvMarker);
-                let size = dir_size_checked(&found, ctx);
-                items.push(CleanItem {
-                    category_id: ID.to_string(),
-                    category_label: LABEL.to_string(),
-                    path: found,
-                    size,
-                    risk: RiskLevel::Review,
-                    evidence,
-                });
+                candidates.push((found, evidence));
             }
         }
-        Ok(items)
+        let paths: Vec<&Path> = candidates.iter().map(|(p, _)| p.as_path()).collect();
+        let sizes = size_all_checked(&paths, ctx);
+        if ctx.is_cancelled() {
+            return Ok(Vec::new());
+        }
+        Ok(candidates
+            .into_iter()
+            .zip(sizes)
+            .map(|((path, evidence), size)| CleanItem {
+                category_id: ID.to_string(),
+                category_label: LABEL.to_string(),
+                path,
+                size,
+                risk: RiskLevel::Review,
+                evidence,
+            })
+            .collect())
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, ID)

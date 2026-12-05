@@ -11,12 +11,9 @@ use crate::clean::freed_size::{sharing_at, Sharing};
 use crate::progress::{report, ProgressCallback};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap};
-use std::ffi::{CString, OsStr};
-use std::fs::{self, File, Metadata};
+use std::ffi::{CStr, CString, OsStr};
 use std::io;
-use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -28,8 +25,94 @@ const REPORT_EVERY: u64 = 25_000;
 
 /// A hard-linked inode `(0, dev, ino)` or a full clone family `(1, dev, clone id)`.
 type Key = (u8, u64, u64);
-/// A listed folder: the open folder for the clone queries, and its files and folders with their metadata.
-type Listing = (Option<File>, Vec<(PathBuf, Metadata)>);
+
+/// Single-open directory stream (`open` + `fdopendir`) so listing and `fstatat` /
+/// `sharing_at` share one descriptor without per-file `CString` allocations.
+struct OpenDir(*mut libc::DIR);
+
+impl OpenDir {
+    fn open(path: &Path) -> io::Result<Self> {
+        let cpath = CString::new(path.as_os_str().as_bytes())
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains NUL"))?;
+        let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
+        // SAFETY: `cpath` is a valid NUL-terminated path.
+        let fd = unsafe { libc::open(cpath.as_ptr(), flags) };
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `fd` is a valid open directory descriptor; `fdopendir` takes ownership on success.
+        let dir = unsafe { libc::fdopendir(fd) };
+        if dir.is_null() {
+            let err = io::Error::last_os_error();
+            unsafe { libc::close(fd) };
+            return Err(err);
+        }
+        Ok(Self(dir))
+    }
+
+    fn fd(&self) -> libc::c_int {
+        // SAFETY: `self.0` is a live `DIR*`.
+        unsafe { libc::dirfd(self.0) }
+    }
+
+    /// Reads the next entry name (skipping `.` and `..`) as a borrowed NUL-terminated CStr.
+    fn next_name(&mut self) -> io::Result<Option<&CStr>> {
+        loop {
+            // SAFETY: `self.0` is a live `DIR*`. Reset `errno` to distinguish EOF from error.
+            set_errno(0);
+            let entry = unsafe { libc::readdir(self.0) };
+            if entry.is_null() {
+                let err = io::Error::last_os_error();
+                return if err.raw_os_error() == Some(0) {
+                    Ok(None)
+                } else {
+                    Err(err)
+                };
+            }
+            // SAFETY: `d_name` is a NUL-terminated string within the `dirent` buffer.
+            let name = unsafe { CStr::from_ptr((*entry).d_name.as_ptr()) };
+            let bytes = name.to_bytes();
+            if bytes == b"." || bytes == b".." {
+                continue;
+            }
+            return Ok(Some(name));
+        }
+    }
+}
+
+impl Drop for OpenDir {
+    fn drop(&mut self) {
+        // SAFETY: `self.0` is owned and closed exactly once.
+        unsafe { libc::closedir(self.0) };
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn set_errno(val: libc::c_int) {
+    // SAFETY: `__error()` returns a valid thread-local pointer to `errno`.
+    unsafe {
+        *libc::__error() = val;
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn set_errno(val: libc::c_int) {
+    // SAFETY: `__errno_location()` returns a valid thread-local pointer to `errno`.
+    unsafe {
+        *libc::__errno_location() = val;
+    }
+}
+
+fn fstat_at(dirfd: libc::c_int, name: &CStr) -> io::Result<libc::stat> {
+    // SAFETY: zeroed `libc::stat` is valid POD; `name` is NUL-terminated.
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    let rc = unsafe { libc::fstatat(dirfd, name.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) };
+    if rc == 0 {
+        Ok(st)
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
 
 /// What the walk found.
 #[derive(Debug, Default)]
@@ -86,6 +169,8 @@ impl Walk<'_> {
 pub(crate) struct Branch<'a> {
     walk: Walk<'a>,
     found: Walked,
+    /// Branch-local claims flushed once in `finish()` to avoid locking `walk.claims` per shared file.
+    local_claims: HashMap<Key, (u64, Place)>,
 }
 
 impl<'a> Branch<'a> {
@@ -93,10 +178,31 @@ impl<'a> Branch<'a> {
         Self {
             walk,
             found: Walked::default(),
+            local_claims: HashMap::new(),
         }
     }
 
     pub(crate) fn finish(self) -> Walked {
+        if !self.local_claims.is_empty() {
+            let mut claims = self
+                .walk
+                .claims
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            for (key, (bytes, place)) in self.local_claims {
+                match claims.get_mut(&key) {
+                    Some((held, owner)) => {
+                        *held = (*held).max(bytes);
+                        if place < *owner {
+                            *owner = place;
+                        }
+                    }
+                    None => {
+                        claims.insert(key, (bytes, place));
+                    }
+                }
+            }
+        }
         self.found
     }
 
@@ -119,22 +225,68 @@ impl<'a> Branch<'a> {
 
     /// A folder whose children may belong to different items (the Data volume's root, `/Users`, the home, `~/Library`).
     pub(crate) fn walk_mixed(&mut self, dir: &Path, depth: usize) {
-        let Some((listing, entries)) = self.list(dir) else {
+        if self.walk.cancelled() {
             return;
+        }
+        let mut open = match OpenDir::open(dir) {
+            Ok(open) => open,
+            Err(err) => {
+                self.refuse(dir, Some(&err));
+                return;
+            }
         };
+        let dirfd = open.fd();
         let parent = self.walk.rel(dir);
         let mut folders: Vec<(PathBuf, Option<Place>)> = Vec::new();
-        for (path, meta) in entries {
+        loop {
+            if self.walk.cancelled() {
+                return;
+            }
+            let name = match open.next_name() {
+                Ok(Some(name)) => name,
+                Ok(None) => break,
+                Err(_) => {
+                    self.refuse(dir, None);
+                    break;
+                }
+            };
+            let Ok(st) = fstat_at(dirfd, name) else {
+                continue;
+            };
+            self.walk.tick();
+            let kind = st.st_mode & libc::S_IFMT;
+            let is_dir = kind == libc::S_IFDIR;
+            let is_file = kind == libc::S_IFREG;
+            if !is_file && !(is_dir && st.st_dev as u64 == self.walk.device) {
+                continue;
+            }
+            let name_os = OsStr::from_bytes(name.to_bytes());
             let mut rel = parent.clone();
-            rel.push(name_of(&path));
-            match self.walk.layout.classify(&rel, meta.is_dir()) {
-                Class::Item(place) if meta.is_dir() => folders.push((path, Some(place))),
+            rel.push(name_os.to_string_lossy().into_owned());
+            match self.walk.layout.classify(&rel, is_dir) {
+                Class::Item(place) if is_dir => folders.push((dir.join(name_os), Some(place))),
                 Class::Item(place) => {
-                    let bytes = self.file(listing.as_ref(), &path, &meta, &place);
+                    let bytes = self.file_stat(dirfd, name, &st, &place);
                     self.add(&place, bytes);
                 }
-                Class::Descend => folders.push((path, None)),
+                Class::Descend => folders.push((dir.join(name_os), None)),
             }
+        }
+        // Release the open directory descriptor before fanning out into child folders.
+        drop(open);
+        if folders.is_empty() {
+            return;
+        }
+        if folders.len() == 1 {
+            let (path, place) = &folders[0];
+            match place {
+                Some(place) => {
+                    let bytes = self.walk_item(path, place, depth + 1);
+                    self.add(place, bytes);
+                }
+                None => self.walk_mixed(path, depth + 1),
+            }
+            return;
         }
         let walk = self.walk;
         let results: Vec<Walked> = folders
@@ -158,102 +310,93 @@ impl<'a> Branch<'a> {
 
     /// A folder wholly inside `place`: the bytes it holds that nothing else claims.
     fn walk_item(&mut self, dir: &Path, place: &Place, depth: usize) -> u64 {
+        if self.walk.cancelled() {
+            return 0;
+        }
         if depth > MAX_DEPTH {
             self.refuse(dir, None);
             return 0;
         }
-        let Some((listing, entries)) = self.list(dir) else {
-            return 0;
-        };
-        let mut bytes = 0u64;
-        let mut folders = Vec::new();
-        for (path, meta) in entries {
-            if meta.is_dir() {
-                folders.push(path);
-            } else {
-                bytes = bytes.saturating_add(self.file(listing.as_ref(), &path, &meta, place));
-            }
-        }
-        drop(listing);
-        let walk = self.walk;
-        let results: Vec<(u64, Walked)> = folders
-            .par_iter()
-            .map(|path| {
-                let mut branch = Branch::new(walk);
-                let bytes = branch.walk_item(path, place, depth + 1);
-                (bytes, branch.finish())
-            })
-            .collect();
-        for (more, found) in results {
-            bytes = bytes.saturating_add(more);
-            self.merge(found);
-        }
-        bytes
-    }
-
-    /// The folder's regular files and folders on the Data volume, with their metadata, and the open folder for the clone
-    /// queries; `None` when it could not be read (recorded) or the walk was cancelled.
-    fn list(&mut self, dir: &Path) -> Option<Listing> {
-        if self.walk.cancelled() {
-            return None;
-        }
-        let reader = match fs::read_dir(dir) {
-            Ok(reader) => reader,
+        let mut open = match OpenDir::open(dir) {
+            Ok(open) => open,
             Err(err) => {
                 self.refuse(dir, Some(&err));
-                return None;
+                return 0;
             }
         };
-        let listing = File::open(dir).ok();
-        let mut entries = Vec::new();
-        for entry in reader {
+        let dirfd = open.fd();
+        let mut bytes = 0u64;
+        let mut folders = Vec::new();
+        loop {
             if self.walk.cancelled() {
-                return None;
+                return 0;
             }
-            let Ok(entry) = entry else {
-                self.refuse(dir, None);
-                continue;
+            let name = match open.next_name() {
+                Ok(Some(name)) => name,
+                Ok(None) => break,
+                Err(_) => {
+                    self.refuse(dir, None);
+                    break;
+                }
             };
-            let path = entry.path();
-            let Ok(meta) = fs::symlink_metadata(&path) else {
+            let Ok(st) = fstat_at(dirfd, name) else {
                 continue;
             };
             self.walk.tick();
-            let kind = meta.file_type();
-            if kind.is_file() || (kind.is_dir() && meta.dev() == self.walk.device) {
-                entries.push((path, meta));
+            let kind = st.st_mode & libc::S_IFMT;
+            if kind == libc::S_IFREG {
+                bytes = bytes.saturating_add(self.file_stat(dirfd, name, &st, place));
+            } else if kind == libc::S_IFDIR && st.st_dev as u64 == self.walk.device {
+                folders.push(dir.join(OsStr::from_bytes(name.to_bytes())));
             }
         }
-        Some((listing, entries))
+        drop(open);
+        match folders.len() {
+            0 => bytes,
+            1 => bytes.saturating_add(self.walk_item(&folders[0], place, depth + 1)),
+            _ => {
+                let walk = self.walk;
+                let results: Vec<(u64, Walked)> = folders
+                    .par_iter()
+                    .map(|path| {
+                        let mut branch = Branch::new(walk);
+                        let bytes = branch.walk_item(path, place, depth + 1);
+                        (bytes, branch.finish())
+                    })
+                    .collect();
+                for (more, found) in results {
+                    bytes = bytes.saturating_add(more);
+                    self.merge(found);
+                }
+                bytes
+            }
+        }
     }
 
-    /// The bytes `path` adds to `place` now: 0 when it is a hard link or clone settled at the end of the walk.
-    fn file(&self, listing: Option<&File>, path: &Path, meta: &Metadata, place: &Place) -> u64 {
-        let allocated = meta.blocks().saturating_mul(512);
+    /// The bytes `name` inside `dirfd` adds to `place` now: 0 when it is a hard link or clone settled at the end of the walk.
+    fn file_stat(
+        &mut self,
+        dirfd: libc::c_int,
+        name: &CStr,
+        st: &libc::stat,
+        place: &Place,
+    ) -> u64 {
+        let allocated = (st.st_blocks.max(0) as u64).saturating_mul(512);
         if allocated == 0 {
             return 0;
         }
-        let sharing = listing
-            .zip(
-                path.file_name()
-                    .and_then(|name| CString::new(name.as_bytes()).ok()),
-            )
-            .map_or(Sharing::Unknown, |(dir, name)| {
-                sharing_at(dir.as_raw_fd(), &name)
-            });
+        let dev = st.st_dev as u64;
+        let ino = st.st_ino;
+        let nlink = u64::from(st.st_nlink);
+        let sharing = sharing_at(dirfd, name);
         let (family, bytes) = match sharing {
-            Sharing::Clone { id, .. } => (Some((1, meta.dev(), id)), allocated),
+            Sharing::Clone { id, .. } => (Some((1, dev, id)), allocated),
             Sharing::Partial { private } => (None, private.min(allocated)),
             Sharing::Unshared | Sharing::Unknown => (None, allocated),
         };
-        let key = family.or_else(|| (meta.nlink() > 1).then(|| (0, meta.dev(), meta.ino())));
+        let key = family.or_else(|| (nlink > 1).then_some((0, dev, ino)));
         let Some(key) = key else { return bytes };
-        let mut claims = self
-            .walk
-            .claims
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match claims.get_mut(&key) {
+        match self.local_claims.get_mut(&key) {
             Some((held, owner)) => {
                 *held = (*held).max(bytes);
                 if place < owner {
@@ -261,7 +404,7 @@ impl<'a> Branch<'a> {
                 }
             }
             None => {
-                claims.insert(key, (bytes, place.clone()));
+                self.local_claims.insert(key, (bytes, place.clone()));
             }
         }
         0
@@ -305,10 +448,4 @@ fn shown_refusal(layout: &Layout, rel: &[String]) -> String {
         }
         _ => layout.display(rel),
     }
-}
-
-fn name_of(path: &Path) -> String {
-    path.file_name().map_or_else(String::new, |name: &OsStr| {
-        name.to_string_lossy().into_owned()
-    })
 }

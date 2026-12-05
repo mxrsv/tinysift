@@ -124,7 +124,28 @@ impl Plan {
 // ---------- App discovery ----------
 
 pub fn list_applications() -> Result<Vec<AppEntry>> {
-    Ok(app_paths()?.iter().map(|p| load_app_entry(p)).collect())
+    use rayon::prelude::*;
+    let paths = app_paths()?;
+    let last_used = read_last_used_days_batch(&paths);
+    let build = |index: usize| {
+        let path = &paths[index];
+        AppEntry {
+            name: app_name(path),
+            path: path.clone(),
+            bundle_id: read_bundle_id(path),
+            size: dir_size(path),
+            last_used_days: last_used[index],
+        }
+    };
+    let entries = match rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .thread_name(|i| format!("tiny-apps-size-{i}"))
+        .build()
+    {
+        Ok(pool) => pool.install(|| (0..paths.len()).into_par_iter().map(build).collect()),
+        Err(_) => (0..paths.len()).map(build).collect(),
+    };
+    Ok(entries)
 }
 
 /// Like `list_applications`, but reads only each app's bundle identifier, for
@@ -300,6 +321,16 @@ pub fn read_bundle_executable(app_path: &Path) -> Option<String> {
 }
 
 fn read_info_key(app_path: &Path, key: &str) -> Option<String> {
+    let plist_path = app_path.join("Contents/Info.plist");
+    if let Some(value) = crate::plist::read_string(&plist_path, key) {
+        return Some(value);
+    }
+    // On macOS, if the Info.plist file exists as a regular file and Foundation
+    // found no string value for `key`, avoid spawning `defaults` redundantly.
+    #[cfg(target_os = "macos")]
+    if fs::symlink_metadata(&plist_path).is_ok_and(|m| m.file_type().is_file()) {
+        return None;
+    }
     let info = app_path.join("Contents/Info");
     let output = Command::new("defaults")
         .args(["read", info.to_str()?, key])
@@ -314,6 +345,48 @@ fn read_info_key(app_path: &Path, key: &str) -> Option<String> {
     } else {
         Some(s)
     }
+}
+
+/// Batches `mdls -name kMDItemLastUsedDate -raw` across chunks of 256 app paths
+/// instead of spawning one `mdls` subprocess per application.
+fn read_last_used_days_batch(paths: &[PathBuf]) -> Vec<Option<u64>> {
+    let mut results = vec![None; paths.len()];
+    for (chunk_idx, chunk) in paths.chunks(256).enumerate() {
+        let base = chunk_idx * 256;
+        let mut valid_indices = Vec::with_capacity(chunk.len());
+        let mut args: Vec<&str> = Vec::with_capacity(chunk.len() + 3);
+        args.extend_from_slice(&["-name", "kMDItemLastUsedDate", "-raw"]);
+        for (offset, path) in chunk.iter().enumerate() {
+            if let Some(s) = path.to_str() {
+                valid_indices.push(base + offset);
+                args.push(s);
+            }
+        }
+        if valid_indices.is_empty() {
+            continue;
+        }
+        let Ok(output) = Command::new("/usr/bin/mdls").args(&args).output() else {
+            continue;
+        };
+        if !output.status.success() {
+            continue;
+        }
+        let Ok(stdout) = String::from_utf8(output.stdout) else {
+            continue;
+        };
+        // `mdls -raw` separates values with NUL bytes when given multiple paths.
+        let values: Vec<&str> = stdout.split('\0').collect();
+        if values.len() == valid_indices.len() {
+            for (idx, raw) in valid_indices.into_iter().zip(values) {
+                results[idx] = parse_mdls_days_ago(raw.trim());
+            }
+        } else {
+            for idx in valid_indices {
+                results[idx] = read_last_used_days(&paths[idx]);
+            }
+        }
+    }
+    results
 }
 
 fn read_last_used_days(app_path: &Path) -> Option<u64> {

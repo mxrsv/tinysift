@@ -178,8 +178,8 @@ fn scan_with(
     for (visit, walker) in results {
         match visit {
             Visit::Node(child) => absorb(&mut root_node, child, true),
+            Visit::Summary(_) | Visit::Ignored => {}
             Visit::Failed => root_node.unreadable = true,
-            Visit::Ignored => {}
         }
         top.merge(walker);
     }
@@ -199,10 +199,27 @@ fn scan_with(
 
 enum Visit {
     Node(SpaceNode),
+    /// Totals for an entry below `RETAIN_DEPTH` that the parent folds into `omitted_*`.
+    Summary(Summary),
     /// Symlink or special file: intentionally not counted.
     Ignored,
     /// Metadata could not be read: the parent's size is a lower bound.
     Failed,
+}
+
+#[derive(Default, Clone, Copy)]
+struct Summary {
+    bytes: u64,
+    unreadable: bool,
+    depth_limited: bool,
+}
+
+impl Summary {
+    fn absorb(&mut self, other: Summary) {
+        self.bytes = self.bytes.saturating_add(other.bytes);
+        self.unreadable |= other.unreadable;
+        self.depth_limited |= other.depth_limited;
+    }
 }
 
 /// Read-only state shared by every parallel branch of one scan.
@@ -263,6 +280,9 @@ impl<'a> Walker<'a> {
     }
 
     fn walk(&mut self, path: &Path, depth: usize) -> Visit {
+        if depth > RETAIN_DEPTH {
+            return self.walk_summary(path, depth);
+        }
         if self.cancelled() {
             return Visit::Ignored;
         }
@@ -284,6 +304,113 @@ impl<'a> Walker<'a> {
             return Visit::Ignored;
         }
         self.walk_dir(path, &meta, depth)
+    }
+
+    /// Lightweight walk for entries deeper than `RETAIN_DEPTH`: avoids allocating
+    /// `SpaceNode` (`name`, `path`) and calling `SystemTime::now()` for entries
+    /// whose metadata is immediately discarded.
+    fn walk_summary(&mut self, path: &Path, depth: usize) -> Visit {
+        if self.cancelled() {
+            return Visit::Ignored;
+        }
+        let meta = match fs::symlink_metadata(path) {
+            Ok(meta) => meta,
+            Err(err) => return self.stat_failed(path, &err),
+        };
+        if meta.file_type().is_symlink() || !(meta.is_file() || meta.is_dir()) {
+            return Visit::Ignored;
+        }
+        if path.file_name().is_none() {
+            return Visit::Ignored;
+        }
+        if meta.is_file() {
+            if let Some(id) = shared_link_id(&meta) {
+                let mut seen = self.shared.links.lock().unwrap_or_else(|e| e.into_inner());
+                if !seen.insert(id) {
+                    return Visit::Ignored;
+                }
+            }
+            self.shared.counter.fetch_add(1, Ordering::Relaxed);
+            return Visit::Summary(Summary {
+                bytes: allocated(&meta),
+                unreadable: false,
+                depth_limited: false,
+            });
+        }
+        if is_other_volume(self.shared.root, self.shared.root_dev, path, device(&meta)) {
+            self.other_volume_count += 1;
+            return Visit::Ignored;
+        }
+        self.walk_dir_summary(path, depth)
+    }
+
+    fn walk_dir_summary(&mut self, path: &Path, depth: usize) -> Visit {
+        let mut summary = Summary::default();
+        if depth >= self.shared.max_depth {
+            summary.depth_limited = true;
+            self.depth_limited_count += 1;
+            self.incomplete = true;
+            return Visit::Summary(summary);
+        }
+        let entries = match fs::read_dir(path) {
+            Ok(entries) => entries,
+            Err(_) => {
+                summary.unreadable = true;
+                self.skip(path);
+                return Visit::Summary(summary);
+            }
+        };
+        let mut subdirs: Vec<PathBuf> = Vec::new();
+        for entry in entries {
+            if self.cancelled() {
+                break;
+            }
+            let Ok(entry) = entry else {
+                summary.unreadable = true;
+                self.skip(path);
+                continue;
+            };
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                subdirs.push(entry.path());
+                continue;
+            }
+            match self.walk_summary(&entry.path(), depth + 1) {
+                Visit::Summary(child) => summary.absorb(child),
+                Visit::Failed => summary.unreadable = true,
+                Visit::Ignored | Visit::Node(_) => {}
+            }
+        }
+        if self.cancelled() {
+            return Visit::Summary(summary);
+        }
+        match subdirs.len() {
+            0 => {}
+            1 => match self.walk_summary(&subdirs[0], depth + 1) {
+                Visit::Summary(child) => summary.absorb(child),
+                Visit::Failed => summary.unreadable = true,
+                Visit::Ignored | Visit::Node(_) => {}
+            },
+            _ => {
+                let shared = self.shared;
+                let results: Vec<_> = subdirs
+                    .par_iter()
+                    .map(|dir| {
+                        let mut walker = Walker::new(shared);
+                        let visit = walker.walk_summary(dir, depth + 1);
+                        (visit, walker)
+                    })
+                    .collect();
+                for (visit, walker) in results {
+                    match visit {
+                        Visit::Summary(child) => summary.absorb(child),
+                        Visit::Failed => summary.unreadable = true,
+                        Visit::Ignored | Visit::Node(_) => {}
+                    }
+                    self.merge(walker);
+                }
+            }
+        }
+        Visit::Summary(summary)
     }
 
     /// A vanished entry is not an error; anything else makes the parent a lower bound.
@@ -354,19 +481,28 @@ impl<'a> Walker<'a> {
         if self.cancelled() {
             return;
         }
-        let shared = self.shared;
-        // An indexed collect keeps the listing order, so results do not depend on which thread wins.
-        let results: Vec<_> = subdirs
-            .par_iter()
-            .map(|dir| {
-                let mut walker = Walker::new(shared);
-                let visit = walker.walk(dir, depth + 1);
-                (visit, walker)
-            })
-            .collect();
-        for (visit, walker) in results {
-            take(node, visit, depth);
-            self.merge(walker);
+        match subdirs.len() {
+            0 => {}
+            1 => {
+                let visit = self.walk(&subdirs[0], depth + 1);
+                take(node, visit, depth);
+            }
+            _ => {
+                let shared = self.shared;
+                // An indexed collect keeps the listing order, so results do not depend on which thread wins.
+                let results: Vec<_> = subdirs
+                    .par_iter()
+                    .map(|dir| {
+                        let mut walker = Walker::new(shared);
+                        let visit = walker.walk(dir, depth + 1);
+                        (visit, walker)
+                    })
+                    .collect();
+                for (visit, walker) in results {
+                    take(node, visit, depth);
+                    self.merge(walker);
+                }
+            }
         }
     }
 
@@ -451,6 +587,13 @@ fn take(node: &mut SpaceNode, visit: Visit, depth: usize) {
             if node.children.len() >= MAX_CHILDREN * 2 {
                 trim(node);
             }
+        }
+        Visit::Summary(child) => {
+            node.bytes = node.bytes.saturating_add(child.bytes);
+            node.unreadable |= child.unreadable;
+            node.depth_limited |= child.depth_limited;
+            node.omitted_count += 1;
+            node.omitted_bytes = node.omitted_bytes.saturating_add(child.bytes);
         }
         Visit::Failed => node.unreadable = true,
         Visit::Ignored => {}

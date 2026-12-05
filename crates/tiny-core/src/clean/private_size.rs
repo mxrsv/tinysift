@@ -58,20 +58,35 @@ pub fn private_allocated_bytes(path: &Path) -> io::Result<PrivateSize> {
                 Err(_) => total.exact = false,
             }
         } else if kind.is_file() {
-            let key = (meta.dev(), meta.ino());
-            if let Some(entry) = linked.get_mut(&key) {
-                entry.0 += 1;
+            let allocated = meta.blocks().saturating_mul(512);
+            if allocated == 0 {
                 continue;
             }
-            let allocated = meta.blocks().saturating_mul(512);
-            let (bytes, exact) = match sharing_of(&current) {
-                Sharing::Unshared => (allocated, true),
-                Sharing::Partial { private } => (private.min(allocated), true),
-                Sharing::Clone { .. } => (0, true),
-                Sharing::Unknown => (allocated, false),
-            };
-            total.exact &= exact;
-            linked.insert(key, (1, meta.nlink(), bytes));
+            let nlink = meta.nlink();
+            if nlink > 1 {
+                let key = (meta.dev(), meta.ino());
+                if let Some(entry) = linked.get_mut(&key) {
+                    entry.0 += 1;
+                    continue;
+                }
+                let (bytes, exact) = match sharing_of(&current) {
+                    Sharing::Unshared => (allocated, true),
+                    Sharing::Partial { private } => (private.min(allocated), true),
+                    Sharing::Clone { .. } => (0, true),
+                    Sharing::Unknown => (allocated, false),
+                };
+                total.exact &= exact;
+                linked.insert(key, (1, nlink, bytes));
+            } else {
+                let (bytes, exact) = match sharing_of(&current) {
+                    Sharing::Unshared => (allocated, true),
+                    Sharing::Partial { private } => (private.min(allocated), true),
+                    Sharing::Clone { .. } => (0, true),
+                    Sharing::Unknown => (allocated, false),
+                };
+                total.exact &= exact;
+                total.bytes = total.bytes.saturating_add(bytes);
+            }
         }
     }
     for (seen, nlink, bytes) in linked.into_values() {

@@ -550,8 +550,10 @@ impl TinySession {
         let covers = (scope == Scope::Home && !options.category.is_empty())
             .then(|| options.category.clone());
         let options = Arc::new(options);
-        let mut state = self.clean_state();
-        let id = state.next_id();
+        // Reserve the scan ID briefly, then run libproc open-files checks and
+        // candidate metadata reads outside `self.clean` so concurrent callers
+        // (`clean_home`, `clean_protection`, other scans) are never blocked.
+        let id = self.clean_state().next_id();
         let mut candidates = HashMap::new();
         let categories = checked
             .categories
@@ -569,6 +571,7 @@ impl TinySession {
                 )
             })
             .collect();
+        let mut state = self.clean_state();
         let slot = state.slot_mut(scope);
         if scope == Scope::Folder {
             slot.discovery = None;
@@ -678,13 +681,11 @@ fn held_at_scan(
 
 /// The provider's facts, or the path's own mtime when the category rule
 /// alone selected it, so every candidate shows at least one fact.
-fn candidate_evidence(item: &CleanItem) -> Vec<FfiEvidence> {
+fn candidate_evidence(item: &CleanItem, meta: Option<&std::fs::Metadata>) -> Vec<FfiEvidence> {
     if !item.evidence.is_empty() {
         return item.evidence.iter().cloned().map(Into::into).collect();
     }
-    std::fs::symlink_metadata(&item.path)
-        .and_then(|meta| meta.modified())
-        .ok()
+    meta.and_then(|meta| meta.modified().ok())
         .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
         .map(|since| FfiEvidence::Modified {
             at: i64::try_from(since.as_secs()).unwrap_or(i64::MAX),
@@ -746,6 +747,13 @@ fn store_category(
             for checked in items {
                 let id = format!("d{scan_id}-{}", candidates.len());
                 let item = checked.item;
+                // A tool's placeholder names no file: never stat it. Reuse one
+                // `symlink_metadata` call for evidence, fingerprint and scope.
+                let meta = item
+                    .path
+                    .is_absolute()
+                    .then(|| std::fs::symlink_metadata(&item.path).ok())
+                    .flatten();
                 ffi.total_bytes = ffi.total_bytes.saturating_add(item.size);
                 ffi.candidates.push(FfiCleanCandidate {
                     id: id.clone(),
@@ -753,16 +761,10 @@ fn store_category(
                     size_bytes: item.size,
                     unreadable_entries: checked.unreadable.map_or(0, |u| u.entries),
                     risk: item.risk.into(),
-                    evidence: candidate_evidence(&item),
+                    evidence: candidate_evidence(&item, meta.as_ref()),
                     size_is_upper_bound: checked.size_is_upper_bound,
                     in_use_by: held_at_scan(desktop_action, &item, open_files),
                 });
-                // A tool's placeholder names no file: never stat it.
-                let meta = item
-                    .path
-                    .is_absolute()
-                    .then(|| std::fs::symlink_metadata(&item.path).ok())
-                    .flatten();
                 let fingerprint = match desktop_action {
                     FfiDesktopAction::EmptyTrash => PathFingerprint::of_listing,
                     _ => PathFingerprint::of,

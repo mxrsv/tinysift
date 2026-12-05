@@ -94,10 +94,38 @@ enum CodexLimits {
         case reading(AgentLimitReading)
     }
 
+    private final class ParserPool: @unchecked Sendable {
+        private let lock = NSLock()
+        private let decoder = JSONDecoder()
+        private let fractionalISO: ISO8601DateFormatter = {
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return formatter
+        }()
+        private let plainISO: ISO8601DateFormatter = {
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime]
+            return formatter
+        }()
+
+        func decodeLine(from data: Data) -> Line? {
+            lock.lock()
+            defer { lock.unlock() }
+            return try? decoder.decode(Line.self, from: data)
+        }
+
+        func parseDate(_ text: String) -> Date? {
+            lock.lock()
+            defer { lock.unlock() }
+            return fractionalISO.date(from: text) ?? plainISO.date(from: text)
+        }
+    }
+    private static let parsers = ParserPool()
+
     /// `fallbackTime` stands in for a missing event time; `nil` leaves such a line out (`.other`), since a reading must carry its own time.
     private static func inspect(_ line: Data, fallbackTime: Date?) -> LineOutcome {
         // Cheap filter before any decoding: most lines are conversation, which is never decoded.
-        guard line.range(of: marker) != nil, let decoded = try? JSONDecoder().decode(Line.self, from: Data(line)),
+        guard line.range(of: marker) != nil, let decoded = parsers.decodeLine(from: line),
             let wrapped = decoded.payload?.limits
         else { return .other }
         // `rate_limits` present but not an object, or a slot that is not one, is a shape this build does not know.
@@ -141,11 +169,7 @@ enum CodexLimits {
     }
 
     private static func eventTime(_ text: String) -> Date? {
-        let parser = ISO8601DateFormatter()
-        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = parser.date(from: text) { return date }
-        parser.formatOptions = [.withInternetDateTime]
-        return parser.date(from: text)
+        parsers.parseDate(text)
     }
 
     /// First read, then doubled up to the cap. Observed on one Mac: the last reading sat 1 to 24 KB from the end.
