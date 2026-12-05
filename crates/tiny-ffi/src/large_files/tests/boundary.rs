@@ -219,7 +219,7 @@ fn an_unpacked_archive_moves_alone_and_only_while_its_copy_stays() {
     assert!(matches!(
         report.results[0].outcome,
         FfiItemOutcome::Skipped {
-            reason: FfiSkipReason::Changed,
+            reason: FfiSkipReason::KeeperChanged,
             ..
         }
     ));
@@ -315,7 +315,7 @@ fn an_archive_moves_only_while_every_unpacked_file_is_still_there() {
         matches!(
             report.results[0].outcome,
             FfiItemOutcome::Skipped {
-                reason: FfiSkipReason::Changed,
+                reason: FfiSkipReason::KeeperChanged,
                 ..
             }
         ),

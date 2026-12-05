@@ -19,6 +19,10 @@ pub enum SkipReason {
     Symlink,
     /// Replaced or edited since discovery.
     Changed,
+    /// What must stay for it (a duplicate's keeper, a copy's original, an
+    /// archive's unpacked copy) moved, changed, vanished or is no longer on
+    /// this Mac, so it stays too.
+    KeeperChanged,
     /// Not inside a discovery root, or a symlink appeared on the way to it.
     OutsideRoots,
     /// The file-system root, the home folder or one of its ancestors, a

@@ -137,9 +137,10 @@ pub fn skip_failure(reason: &SkipReason) -> Option<Failure> {
     let cause = match reason {
         SkipReason::Kept { .. } | SkipReason::HoldsKept { .. } => return None,
         SkipReason::Missing => FailureCause::AlreadyGone,
-        SkipReason::Symlink | SkipReason::Changed | SkipReason::OutsideRoots => {
-            FailureCause::ChangedSinceScan
-        }
+        SkipReason::Symlink
+        | SkipReason::Changed
+        | SkipReason::KeeperChanged
+        | SkipReason::OutsideRoots => FailureCause::ChangedSinceScan,
         SkipReason::AppRunning(_) | SkipReason::InUse { .. } => FailureCause::InUse,
         SkipReason::ProtectedPath(reason) if reason == INSIDE_SYSTEM => {
             FailureCause::ProtectedByMacOs

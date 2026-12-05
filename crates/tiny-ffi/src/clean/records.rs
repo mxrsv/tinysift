@@ -413,6 +413,10 @@ pub enum FfiSkipReason {
     Symlink,
     /// Replaced or edited since discovery.
     Changed,
+    /// What had to stay for it (a duplicate's keeper, a copy's original, an
+    /// archive's unpacked copy) moved, changed, vanished or is no longer on
+    /// this Mac, so it stayed too.
+    KeeperChanged,
     OutsideScanRoots,
     /// The root, the home folder or an ancestor, a tool-reported path
     /// outside the home folder, or anything in `/System`.
@@ -668,6 +672,7 @@ pub(super) fn skip_reason(reason: SkipReason) -> (FfiSkipReason, Option<String>)
         SkipReason::Missing => (FfiSkipReason::Missing, None),
         SkipReason::Symlink => (FfiSkipReason::Symlink, None),
         SkipReason::Changed => (FfiSkipReason::Changed, None),
+        SkipReason::KeeperChanged => (FfiSkipReason::KeeperChanged, None),
         SkipReason::OutsideRoots => (FfiSkipReason::OutsideScanRoots, None),
         SkipReason::ProtectedPath(d) => (FfiSkipReason::ProtectedPath, Some(d)),
         SkipReason::NotOnHomeVolume => (FfiSkipReason::NotOnHomeVolume, None),
