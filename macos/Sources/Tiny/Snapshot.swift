@@ -165,16 +165,9 @@ extension Main {
              settingsPermissionsNotifications = "settings-permissions-notifications", settingsPanes = "settings-panes",
              settingsGeneralApproval = "settings-general-approval"
         // Menu bar popover
-        case menuBarCloseNotice = "menu-bar-close-notice", popoverFrameCPU = "popover-cpu", popoverFrameRAM = "popover-ram",
-             popoverFrameAgents = "popover-agents", popoverFrameDisk = "popover-disk", popoverFrameCalm = "popover-cpu-calm",
-             popoverFrameShort = "popover-cpu-short", popoverPageCPUScrolled = "popover-cpu-scrolled",
-             popoverPageRAMHover = "popover-ram-hover", popoverPageRAMHoverName = "popover-ram-hover-name",
-             popoverPageFirstOpen = "popover-cpu-first-open", popoverPageDiskFirstOpen = "popover-disk-first-open",
-             popoverPageAgentsNone = "popover-agents-none", popoverPageAgentsOff = "popover-agents-off",
-             popoverPageAgentsNotify = "popover-agents-notify", popoverActCPU = "popover-cpu-picked", popoverActRAM = "popover-ram-picked",
-             popoverActRefused = "popover-cpu-refused", popoverActLongName = "popover-cpu-worst-name",
-             popoverActConfirm = "popover-cpu-quit-confirm", popoverActResult = "popover-cpu-result",
-             popoverSearchTyping = "popover-search-typing", popoverSearchOne = "popover-search-one",
+        case menuBarCloseNotice = "menu-bar-close-notice", popoverDiskFull = "popover-disk-full", popoverCalm = "popover-calm",
+             popoverLimit = "popover-limit", popoverWorst = "popover-worst", popoverShort = "popover-short",
+             popoverFirstOpen = "popover-first-open", popoverSearchTyping = "popover-search-typing", popoverSearchOne = "popover-search-one",
              popoverSearchNone = "popover-search-none", popoverSearchWorst = "popover-search-worst",
              popoverSearchWaiting = "popover-search-waiting", popoverSearchRefused = "popover-search-refused",
              popoverSearchUnmeasured = "popover-search-unmeasured", popoverSearchLeft = "popover-search-left",
@@ -264,10 +257,6 @@ extension Main {
             try await renderAgentsBoard(scene, to: url)
             return
         }
-        if popoverPageScenes.contains(scene) {
-            try await renderPopoverPage(scene, to: url)
-            return
-        }
         if menuBarCloseNoticeScenes.contains(scene) {
             try await renderMenuBarCloseNotice(to: url)
             return
@@ -278,10 +267,6 @@ extension Main {
         }
         if popoverFrameScenes.contains(scene) {
             try await renderPopoverFrame(scene, to: url)
-            return
-        }
-        if popoverActScenes.contains(scene) {
-            try await renderPopoverAct(scene, to: url)
             return
         }
         if popoverSearchScenes.contains(scene) {
@@ -545,7 +530,7 @@ extension Main {
     }
 
     /// `--check-scenes`: every scene declares what it draws in `SceneSurface.byScene`, every entry names a scene, and each declared page,
-    /// popover tab or Settings section is one the app reaches (R3). The view types are `scripts/check-scene-views.py`'s.
+    /// the popover or a Settings section is one the app reaches (R3). The view types are `scripts/check-scene-views.py`'s.
     static func checkScenes() throws {
         let scenes = Set(SnapshotScene.allCases.map(\.rawValue))
         let declared = Set(SceneSurface.byScene.keys)

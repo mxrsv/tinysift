@@ -7,9 +7,7 @@ extension Theme.Look {
 }
 
 extension Theme.Look {
-    /// The menu-bar popover is out of look v2 (section 7) and keeps the older picks: its tabs read this
-    /// in `material`, its picked row `popoverPickRow`.
-    static func popoverPickNav(_ material: LookMaterial) -> Color { material == .glass ? Glass.pickNavToday : pickNavToday }
+    /// The menu-bar popover's search is out of look v2 (section 7) and keeps the older picked row.
     static let popoverPickRow = [pickRowLeadingToday, pickRowTrailingToday]
 }
 

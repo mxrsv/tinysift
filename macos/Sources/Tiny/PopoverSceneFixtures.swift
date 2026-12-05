@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import TinyEngine
 
-/// The popover's sample data and the machine record the popover and the CPU and Memory scenes draw. Nothing reads the Mac.
+/// The popover's sample data and the machine record the CPU and Memory scenes draw. Nothing reads the Mac.
 extension Main {
     static let menuBarCloseNoticeScenes: Set<SnapshotScene> = [.menuBarCloseNotice]
 
@@ -14,87 +14,73 @@ extension Main {
     }
 }
 
+/// The popover's sample data, the picked mock's (`popover-ov-mock`, P1): a 494 GB disk, 38% on twelve cores, 11.2 of 24 GB, five agent
+/// sessions, and the mock's process list; `worst` has long names and large figures.
 enum PopoverFixture {
-    private static let apps: [(name: String, bundle: String, cpu: String, memory: String)] = [
-        ("Visual Studio Code", "/Applications/Visual Studio Code.app", "96%", "4.2 GB"),
-        ("Google Chrome", "/Applications/Google Chrome.app", "41%", "3.2 GB"),
-        ("Postman", "/Applications/Postman.app", "22%", "1.8 GB"),
-        ("Slack", "/Applications/Slack.app", "9%", "1.1 GB"),
-        ("Figma", "/Applications/Figma.app", "6%", "0.9 GB"),
-        ("Finder", "/System/Library/CoreServices/Finder.app", "2%", "0.4 GB"),
-        ("Music", "/System/Applications/Music.app", "1%", "0.3 GB")
+    enum Disk { case full, calm }
+
+    private static let gigabyte = 1_000_000_000.0
+    private static let gibibyte = 1_073_741_824.0
+
+    /// Name, CPU as a share of the whole Mac (the mock's figures), memory in GB, the app's bundle (`nil`: a lone process).
+    private static let real: [(String, Double, Double, String?)] = [
+        ("Xcode", 15.2, 3.4, "/Applications/Xcode.app"), ("Google Chrome", 8, 4.92, "/Applications/Google Chrome.app"),
+        ("WindowServer", 3.4, 0.614, nil), ("TinySift", 1.5, 0.205, "/Applications/TinySift.app"),
+        ("Activity Monitor", 0.8, 0.102, "/System/Applications/Utilities/Activity Monitor.app"), ("mds_stores", 0.3, 0.082, nil),
+        ("Slack", 0.3, 0.388, "/Applications/Slack.app"), ("Finder", 0.1, 0.096, "/System/Library/CoreServices/Finder.app"),
+        ("Dock", 0.1, 0.061, "/System/Library/CoreServices/Dock.app")
+    ]
+    private static let worst: [(String, Double, Double, String?)] = [
+        ("Google Chrome Helper (Renderer) for the work profile with a long name", 61, 9.8, "/Applications/Google Chrome.app"),
+        ("com.apple.WebKit.WebContent.xpc.service", 23, 6.2, nil), ("Xcode", 8, 4.6, "/Applications/Xcode.app"),
+        ("Docker Desktop Virtual Machine Service", 2.8, 3.1, "/Applications/Docker.app"), ("WindowServer", 0.8, 1.4, nil),
+        ("Slack Helper (GPU)", 0.3, 0.812, "/Applications/Slack.app"), ("Finder", 0.1, 0.09, "/System/Library/CoreServices/Finder.app"),
+        ("Dock", 0.1, 0.06, "/System/Library/CoreServices/Dock.app"), ("mds_stores", 0.1, 0.04, nil)
     ]
 
-    static var iconSources: [ItemIconSource] { apps.map { .app(URL(fileURLWithPath: $0.bundle)) } }
+    static var iconSources: [ItemIconSource] { (real + worst).compactMap { $0.3.map { .app(URL(fileURLWithPath: $0)) } } }
 
-    private static func list(_ figure: KeyPath<(name: String, bundle: String, cpu: String, memory: String), String>) -> [PopoverApp] {
-        apps.map { PopoverApp(id: $0.name, name: $0.name, icon: .app(URL(fileURLWithPath: $0.bundle)), figure: $0[keyPath: figure]) }
+    /// The list the table and the search read, in % of one core on `cores`.
+    static func processes(worst: Bool, cores: Int) -> [PopoverSearchApp] {
+        (worst ? Self.worst : real).enumerated().map { index, app in
+            PopoverSearchApp(id: app.0, name: app.0, icon: app.3.map { .app(URL(fileURLWithPath: $0)) }, cpuPercent: app.1 * Double(cores),
+                             memoryBytes: UInt64(app.2 * gibibyte), key: PopoverProcessKey(pid: UInt32(500 + index), startTime: 1))
+        }
     }
 
-    /// Sample repos: working ones by CPU now, then idle ones.
-    static let agents = PopoverAgents(live: 18, working: 5, ended: 1, repos: [
-        repo("tinysift", [.claudeCode], "1 working · 1 idle", "13%"), repo(".claude", [.claudeCode], "1 working · 2 idle", "8%"),
-        repo("tinysift", [.claudeCode], "2 working · 3 idle", "6%"), repo("sample-deck", [.codex], "1 working", "4%"),
-        repo("weather-api", [.claudeCode], "2 idle", "12 min", dimmed: true),
-        repo("tinysift-core", [.claudeCode, .codex], "2 idle", "40 min", dimmed: true),
-        repo("notes-app", [.claudeCode], "1 idle", "2 h", dimmed: true), repo("sample-docs", [.claudeCode], "1 idle", "5 h", dimmed: true),
-        repo("media-kit", [.claudeCode], "1 idle", "1 d", dimmed: true)
-    ])
-
-    private static func repo(_ name: String, _ tools: [AgentTool], _ words: String, _ last: String, dimmed: Bool = false) -> PopoverRepo {
-        PopoverRepo(id: name, name: name, tools: tools, words: words, last: last, dimmed: dimmed)
-    }
-
-    /// Claude Code's two windows; `codex` adds Codex's two, `low` leaves 7% of the 5-hour window.
-    static func limits(codex: Bool = false, low: Bool = false) -> [OverviewLimit] {
+    /// Claude Code's two windows; `low` leaves 6% of the 5-hour window, else 28% of the weekly one is the tightest.
+    static func limits(low: Bool = false) -> [OverviewLimit] {
         let now = Date()
         func window(_ tool: AgentTool, _ label: String, _ left: Double, hours: Double) -> OverviewLimit {
             var window = AgentLimitWindow(label: label, percentLeft: left, resetsIn: "—")
             window.resetsAt = now.addingTimeInterval(hours * 3600)
             return OverviewLimit(tool: tool, window: window, now: now)
         }
-        return [window(.claudeCode, "5-hour", low ? 7 : 72, hours: 2), window(.claudeCode, "Weekly", 41, hours: 50)]
-            + (codex ? [window(.codex, "5-hour", 88, hours: 3), window(.codex, "Weekly", 63, hours: 110)] : [])
+        return [window(.claudeCode, "5-hour", low ? 6 : 64, hours: 2), window(.claudeCode, "Weekly", 28, hours: 50)]
     }
 
-    /// The Battery page's apps: the busiest agent session, then two apps with the bundles above.
-    static let batteryRows = [
-        BatteryAppRow(id: .session("a"), name: "tinysift", icon: nil, tool: .claudeCode, place: 1, ratio: 1, cpuPercent: 98),
-        BatteryAppRow(id: .group("Google Chrome"), name: "Google Chrome", icon: source(apps[1].bundle), tool: nil, place: 2, ratio: 0.46, cpuPercent: 41),
-        BatteryAppRow(id: .group("Visual Studio Code"), name: "Visual Studio Code", icon: source(apps[0].bundle), tool: nil, place: 3, ratio: 0.11,
-                      cpuPercent: 96)
-    ]
-
-    private static func source(_ bundle: String) -> ItemIconSource { .app(URL(fileURLWithPath: bundle)) }
-
-    /// The mock's readings: 38% on twelve cores, 15.4 of 24 GB, 412 GB free; `low` leaves 18 GB.
-    @MainActor static func readings(agents: PopoverAgents? = PopoverFixture.agents, low: Bool = false) -> PopoverReadings {
-        let gigabyte = 1_000_000_000.0, memoryUnit = 1_073_741_824.0
-        var readings = PopoverReadings(usage: nil, groups: nil, sessions: nil, disk: nil, diskAlmostFull: false, lastScan: nil,
-                                       battery: BatteryHeadline(percent: 72, state: .onBattery, minutes: 180),
-                                       batteryApps: .ranked(batteryRows))
-        readings.agents = agents
-        readings.limits = limits()
-        readings.cpu = 38
-        readings.cores = ResourceFixture.coreLoads
+    /// The mock's readings. `disk`: 476 GB used (nearly full) or 306; `limit`: the Claude limit low; `worst`: the mock's worst data.
+    @MainActor static func readings(disk: Disk = .full, limit: Bool = false, worst: Bool = false) -> PopoverReadings {
+        let total = 494 * gigabyte, used = (disk == .full ? 476 : 306) * gigabyte
+        let capacity = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/System/Volumes/Data", totalBytes: UInt64(total),
+                                       availableBytes: UInt64(total - used))
+        var readings = PopoverReadings()
+        readings.diskTotal = capacity.totalBytes
+        readings.diskFree = capacity.availableBytes
+        readings.diskAlmostFull = disk == .full
+        readings.storage = LookStorage(capacity, apps: UInt64(22 * gigabyte), system: UInt64(28 * gigabyte))
+        let clean = UInt64((worst ? 412 : 24) * gigabyte)
+        readings.cleanFigure = CleanCopy.bytes(clean)
+        readings.cleanSpoken = CleanCopy.bytes(clean)
+        readings.logicalCores = 12
+        readings.cpu = worst ? 96 : 38
+        readings.memoryTotal = UInt64(24 * gibibyte)
+        readings.memoryUsed = UInt64((worst ? 23.8 : 11.2) * gibibyte)
         readings.pressure = .normal
-        readings.memoryUsed = UInt64(15.4 * memoryUnit)
-        readings.memoryTotal = UInt64(24 * memoryUnit)
-        readings.memoryApps = UInt64(9.8 * memoryUnit)
-        readings.memoryWired = UInt64(3.2 * memoryUnit)
-        readings.memoryCompressed = UInt64(2.4 * memoryUnit)
-        readings.swapUsed = UInt64(0.64 * memoryUnit)
-        readings.networkReceived = 12_400_000
-        readings.networkSent = 1_100_000
-        readings.diskTotal = UInt64(494 * gigabyte)
-        readings.diskFree = UInt64((low ? 18 : 412) * gigabyte)
-        readings.diskAlmostFull = low
-        readings.cleanTotal = "24 GB to clean"
-        readings.topCPU = list(\.cpu)
-        readings.topMemory = list(\.memory)
-        readings.largestApps = [("Xcode", 12.1), ("Docker", 2.3), ("Figma", 0.92), ("Slack", 0.54), ("Arc", 0.48), ("Notion", 0.41), ("Zoom", 0.33)]
-            .map { PopoverApp(id: $0.0, name: $0.0, icon: .app(URL(fileURLWithPath: "/Applications/\($0.0).app")),
-                              figure: CleanCopy.bytes(UInt64($0.1 * gigabyte))) }
+        readings.sessions = worst ? 12 : 5
+        readings.limits = limits(low: limit)
+        readings.warningLimits = readings.limits.map { AttentionLimit(tool: $0.tool, window: $0.window, percentLeft: Double($0.percentLeft)) }
+        readings.searchList = processes(worst: worst, cores: 12)
         return readings
     }
 }

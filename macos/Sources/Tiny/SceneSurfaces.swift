@@ -1,15 +1,15 @@
 import Foundation
 
 /// What each `--snapshot` scene draws (spec 2026-12-05-snapshot-scenes-follow-app, R3). Plain code, outside `TINY_SNAPSHOTS`, so the
-/// logic checks compile it: a scene that draws a page the sidebar does not list, a popover page no tab opens or a Settings section the
+/// logic checks compile it: a scene that draws a page the sidebar does not list, or a Settings section the
 /// window does not list fails `SceneSurfaceTests`; `scripts/check-scene-views.py` fails a `.view` or `.specimen` type nothing in the app
 /// reaches; the snapshot binary's `--check-scenes` fails a scene with no entry here, or an entry that names no scene.
 /// Why: scenes of retired screens kept rendering green and were read as the app.
 enum SceneSurface: Equatable {
     /// A page of the main window, as the sidebar opens it.
     case window(AppState.Screen)
-    /// A tab of the menu bar popover.
-    case popover(PopoverPage)
+    /// The menu bar popover.
+    case popover
     /// A section of the Settings window.
     case settings(SettingsSection)
     /// One app view the scene draws on its own: a sheet, dialog, welcome step, panel or card.
@@ -23,8 +23,8 @@ enum SceneSurface: Equatable {
         case .window(let screen):
             // `.apps` is the Applications opener: `AppState.screen` turns it into Storage at its Applications level.
             AppState.Screen.listed.contains(screen == .apps ? .storage : screen) ? nil : "the sidebar does not list \(screen.rawValue)"
-        case .popover(let page):
-            PopoverPage.tabOrder.contains(page) ? nil : "no popover tab opens \(page.rawValue)"
+        case .popover:
+            nil
         case .settings(let section):
             SettingsSection.listed(hasAlerts: AlertsSwitch.built).contains(section) ? nil : "Settings does not list \(section.rawValue)"
         case .view, .specimen:
@@ -122,21 +122,17 @@ enum SceneSurface: Equatable {
         (.settings(.monitor), ["settings-monitor"]),
         (.settings(.agents), ["settings-agents"]),
         (.view("MenuBarCloseNoticeView"), ["menu-bar-close-notice"]),
-        (.popover(.cpu), ["popover-cpu", "popover-cpu-calm", "popover-cpu-short", "popover-cpu-scrolled", "popover-cpu-first-open",
-            "popover-cpu-picked", "popover-cpu-refused", "popover-cpu-worst-name", "popover-cpu-quit-confirm", "popover-cpu-result"]),
-        (.popover(.ram), ["popover-ram", "popover-ram-hover", "popover-ram-hover-name", "popover-ram-picked"]),
-        (.popover(.agents), ["popover-agents", "popover-agents-none", "popover-agents-off", "popover-agents-notify"]),
-        (.popover(.disk), ["popover-disk", "popover-disk-first-open"]),
+        (.popover, ["popover-disk-full", "popover-calm", "popover-limit", "popover-worst", "popover-short", "popover-first-open"]),
         (.view("PopoverSearchPage"), ["popover-search-typing", "popover-search-one", "popover-search-none", "popover-search-worst",
             "popover-search-waiting", "popover-search-refused", "popover-search-unmeasured", "popover-search-left",
             "popover-search-short"]),
         (.specimen(["MenuBarItemState"]), ["menu-bar-item-logo", "menu-bar-item-numbers"]),
         (.specimen(["ConfirmDialogCard"]), ["blocks-confirm-dialogs"]),
-        (.specimen(["LookReadingCard", "LookUsageCard", "LookBreakdownCard", "LookPageHeader", "LookRangeControl", "LookChip",
+        (.specimen(["LookReadingCard", "LookPageHeader", "LookRangeControl", "LookChip",
                     "LookStateIcon"]), [
             "blocks-gallery"]),
-        (.specimen(["LookReadingCard", "LookUsageCard", "LookBreakdownCard"]), ["blocks-gallery-waiting"]),
-        (.specimen(["LookTable", "LookTableFooter"]), ["blocks-table"]),
+        (.specimen(["LookReadingCard"]), ["blocks-gallery-waiting"]),
+        (.specimen(["LookTable"]), ["blocks-table"]),
         (.specimen(["ActionToast"]), ["blocks-toast"]),
         (.specimen(["LookCleanupCard"]), ["blocks-cleanup-card"]),
         (.specimen(["AgentLogoStack", "StatsRowIconView"]), ["blocks-logos"]),

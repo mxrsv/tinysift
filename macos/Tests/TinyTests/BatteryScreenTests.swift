@@ -78,7 +78,7 @@ import TinyEngine
     private static func ranking() throws -> [BatteryAppRow] {
         let window = EnergyWindow(deltas: [id(20): 40_000_000_000, id(21): 20_000_000_000, id(10): 30_000_000_000, id(30): 10_000_000_000], elapsed: 60, unreadable: 0)
         let sessions = AgentSessions.make(processes, workingDirectories: [20: "/dev/tinysift"])
-        guard case .ranked(let rows) = BatteryApps.make(.window, outcome: .window(window), groups: AppGroups.make(processes), sessions: sessions) else {
+        guard case .ranked(let rows) = BatteryApps.make(outcome: .window(window), groups: AppGroups.make(processes), sessions: sessions) else {
             throw CheckFailure(message: "the window ranks the fixture")
         }
         return rows
@@ -208,7 +208,7 @@ import TinyEngine
                   "the default selection is the leader")
         try check(ResourcePage.battery.sorts == [.energy, .cpu, .name] && ResourcePage.cpu.sorts == [.cpu, .name] && ResourcePage.memory.sorts == [.memory, .name],
                   "only Battery sorts by a second measure")
-        try check(ResourcePage.battery.scope == BatteryApps.Surface.window.scope && ResourcePage.cpu.scope == nil, "the list says what it ranks since")
+        try check(ResourcePage.battery.scope == BatteryApps.scope && ResourcePage.cpu.scope == nil, "the list says what it ranks since")
 
         try check(table.ranked(by: ranking).rows(for: .cpu).map(\.name) == cpu.map(\.name) && table.rows(for: .battery).isEmpty,
                   "the other pages are untouched, and without a ranking there is nothing to list")
@@ -276,8 +276,8 @@ import TinyEngine
         let rows = try ranking()
         try check(BatteryApps.ranked(rows).rows == rows && BatteryApps.quiet.rows.isEmpty && BatteryApps.ranked(rows).drawsList, "ranked rows")
         try check(BatteryApps.collecting.listNote == "Apps show after 6 seconds." && BatteryApps.quiet.listNote == BatteryPage.quietCopy
-                    && BatteryApps.unavailable.listNote == BatteryPage.unavailableCopy && BatteryApps.firstOpen.listNote == BatteryPage.firstOpenCopy,
-                  "empty states use the shared copy, and the first open keeps the popover's words")
+                    && BatteryApps.unavailable.listNote == BatteryPage.unavailableCopy,
+                  "empty states use the shared copy")
         try check(BatteryApps.waiting.listNote == nil && BatteryApps.ranked(rows).listNote == nil, "waiting and rows have no note")
         try check(!BatteryApps.hidden.drawsList && BatteryApps.hidden.listNote == nil && BatteryApps.waiting.drawsList, "a hidden list draws nothing")
     }

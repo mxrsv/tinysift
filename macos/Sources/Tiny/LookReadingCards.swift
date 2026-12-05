@@ -69,30 +69,3 @@ struct LookReadingFigure: View {
     /// A long locale figure shrinks a little before it would clip (NL-F90).
     static let shrink: CGFloat = 0.8
 }
-
-/// Memory's and CPU's usage card (NL-F20, NL-F25): the title (with the pressure word on Memory), the figure in `total` type and its
-/// second line at the left, the line chart with the live dot at the right. 150 pt tall; padding 14 × 19 snaps to 16 × 20.
-struct LookUsageCard<Title: View>: View {
-    let reading: LookReading
-    let color: Color
-    let format: (Double) -> String
-    let spokenLabel: String
-    @ViewBuilder var title: Title
-
-    var body: some View {
-        // The title, the figure, then the chart across the card's full width at its foot, as Overview's reading cards draw it: a
-        // chart beside the figure left a hole under the title or the second line (owner, 2026-11-17). It only has to show the peaks.
-        VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            title.frame(height: LookCardMetrics.titleLine)
-            LookReadingFigure(reading: reading, step: .total, inline: true)
-            LookLineChart(line: reading.line, color: color, format: format)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .padding(.vertical, Theme.Space.s4).padding(.horizontal, Theme.Space.s5)
-        .frame(height: LookUsageCard.height).frame(maxWidth: .infinity)
-        .lookCard()
-        .accessibilityElement(children: .ignore).accessibilityLabel(reading.spoken(spokenLabel))
-    }
-
-    static var height: CGFloat { 150 }
-}

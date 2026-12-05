@@ -3,7 +3,7 @@ import TinyEngine
 
 /// The one alert count (feature upgrades UG-P2, UG-PO3, UG-PO10, FU69, FU71; AC-P2, AC-PO3): one warning per condition, thermal on
 /// CPU, each low limit counted, Agents amber during a fired run-out episode, the target on the most severe page, and Overview's badge,
-/// the popover's rail and its `N alerts` reading the same list for the same inputs.
+/// the popover's cards and its footer pill reading the same list for the same inputs.
 @MainActor enum ActiveWarningsTests {
     static func run() async throws {
         try nothingActiveCountsNothing()
@@ -12,8 +12,7 @@ import TinyEngine
         try aRunOutEpisodeMakesAgentsAmber()
         try theTargetIsTheMostSeverePage()
         try await everySurfaceShowsTheSameCount()
-        try switchedOffTheRailKeepsTodaysMarks()
-        print("PASS: 7 alert count checks (none, thermal on CPU, each low limit, run-out amber, target, surfaces agree, switch off)")
+        print("PASS: 6 alert count checks (none, thermal on CPU, each low limit, run-out amber, target, surfaces agree)")
     }
 
     private static func limit(_ window: String, _ left: Double, _ tool: AgentTool = .claudeCode) -> AttentionLimit {
@@ -77,18 +76,15 @@ import TinyEngine
                   "the badge counts critical CPU, memory pressure and the disk at 90%")
 
         let usage = state.systemUsage
-        var popover = PopoverReadings(usage: usage, groups: nil, sessions: nil, disk: capacity, diskAlmostFull: false, lastScan: nil,
+        let popover = PopoverReadings(usage: usage, groups: nil, sessions: nil, disk: capacity, diskAlmostFull: false, lastScan: nil,
                                       thermal: state.statsFacts.thermal.level, warningLimits: state.overviewAttentionInputs(now: now).limits,
                                       runOuts: state.firedRunOuts, now: now)
-        popover.alertCountOn = true
         let alerts = popover.alerts()
-        try check(alerts == badge && alerts.count == badge.count && alerts.target == badge.target,
-                  "the popover's N alerts, its target and the badge are one list")
+        try check(alerts == badge && alerts.count == badge.count, "the popover's footer pill and the badge read one list")
         for page in [PopoverPage.cpu, .ram, .disk] {
-            let mark: PopoverRailMark = badge.severity(of: page) == .critical ? .critical : .warning
-            try check(popover.railMark(page) == mark, "the rail's \(page.title) mark is the badge's warning on that page")
+            try check(popover.severity(page) == badge.severity(of: page), "the popover's \(page.title) mark is the badge's warning on that page")
         }
-        try check(popover.railMark(.agents) == nil && popover.railMark(.network) == nil, "a page with no warning carries none")
+        try check(popover.severity(.agents) == .normal, "a card with no warning carries none")
         state.stop()
 
         // With limits, thermal and an episode: the tiles' windows give the popover the list the window's reading gives Overview.
@@ -98,28 +94,16 @@ import TinyEngine
         let runOut = AttentionRunOut(tool: .claudeCode, window: "Weekly")
         let shared = AttentionInputs(cpu: .normal, memory: .normal, disk: .normal, thermal: .serious,
                                      limits: [limit("5-hour", 7), limit("Weekly", 41), limit("5-hour", 9.5, .codex)], runOuts: [runOut])
-        var withLimits = PopoverReadings(usage: calmUsage, groups: nil, sessions: [], disk: nil, diskAlmostFull: false, lastScan: nil,
+        let withLimits = PopoverReadings(usage: calmUsage, groups: nil, sessions: [], disk: nil, diskAlmostFull: false, lastScan: nil,
                                          limits: tiles, thermal: .serious, runOuts: [runOut])
-        withLimits.alertCountOn = true
         try check(withLimits.attentionInputs == shared, "the popover reads the same inputs")
         try check(withLimits.alerts() == ActiveWarnings(shared, locked: false) && withLimits.alerts().count == 4,
                   "thermal, two low limits and the episode: 4 alerts on every surface")
-        try check(withLimits.railMark(.cpu) == .warning && withLimits.railMark(.agents) == .warning, "thermal lights CPU's mark")
+        try check(withLimits.severity(.cpu) == .warning && withLimits.severity(.agents) == .warning, "thermal lights CPU's mark")
     }
 
     private static let calmUsage = FfiSystemUsage(cpuPercent: 20, cpuWarmingUp: false, memoryUsedBytes: nil, memoryTotalBytes: nil,
                                                   memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [],
                                                   cpuBrand: nil, logicalCores: nil, loadAverage: nil, swapUsedBytes: nil, swapTotalBytes: nil,
                                                   memoryPressure: .normal, network: nil, networkWarmingUp: false)
-
-    /// With the switch off the rail keeps today's marks: thermal says nothing on CPU and a spent limit stays a warning.
-    private static func switchedOffTheRailKeepsTodaysMarks() throws {
-        func window(_ label: String, _ left: Double) -> AgentLimitWindow { AgentLimitWindow(label: label, percentLeft: left, resetsIn: "2h") }
-        var readings = PopoverReadings(usage: calmUsage, groups: nil, sessions: [], disk: nil, diskAlmostFull: false, lastScan: nil,
-                                       limits: [AgentLimitTile(tool: .claudeCode, windows: [window("5-hour", 0)])], thermal: .critical)
-        readings.alertCountOn = false
-        try check(readings.railMark(.cpu) == .fine && readings.railMark(.agents) == .warning, "off: today's marks")
-        readings.alertCountOn = true
-        try check(readings.railMark(.cpu) == .critical && readings.railMark(.agents) == .critical, "on: thermal and a spent limit")
-    }
 }

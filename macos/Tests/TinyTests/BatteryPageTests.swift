@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-/// The Battery page as both surfaces share it: its words, its drain, its app list and when it reads the energy counters. The
+/// The Battery page: its words, its drain, its app list and when it reads the energy counters. The
 /// counters are fed from fixtures, so a read is counted, never measured.
 @MainActor enum BatteryPageTests {
     static func run() async throws {
@@ -13,11 +13,10 @@ import TinyEngine
         try trackersKeepTheirBaselineForTooShortAWindow()
         try appRowsNameSessionsByRepoAndSkipTheQuietAndTheRefused()
         try appRowsSayWhyTheyAreEmpty()
-        try await popoverReadsOncePerOpenForAListedBattery()
         try await windowReadsBetweenStartAndStopOnly()
         try await nothingReadsWhileEverythingIsClosedOrThereIsNoBattery()
         try await listsJoinTheCurrentSample()
-        print("PASS: 12 battery page checks (words, unavailable fields, listing, drain stretch and limits, trackers, app rows, empty states, popover reads, window reads, no reads, lists)")
+        print("PASS: 11 battery page checks (words, unavailable fields, listing, drain stretch and limits, trackers, app rows, empty states, window reads, no reads, lists)")
     }
 
     // MARK: Words
@@ -201,43 +200,32 @@ import TinyEngine
         let outcome = energy([1: 60_000_000_000, 2: 30_000_000_000, 3: 12_000_000_000, 4: 45_000_000_000, 5: 30_000_000_000, 6: 3_000_000_000,
                               8: 20_000_000_000])
 
-        guard case .ranked(let popover) = BatteryApps.make(.popover, outcome: outcome, groups: groups, sessions: sessions) else {
-            throw CheckFailure(message: "the popover ranks")
-        }
-        try check(popover.map(\.name) == ["Chrome", "tinysift", "Notes", "Editor"], "the top applications and sessions, background left out before the limit: \(popover.map(\.name))")
-        try check(popover.map(\.place) == [1, 2, 3, 4] && popover[3].ratio == 12.0 / 90.0 && popover[0].ratio == 1 && popover[1].ratio == 0.5 && popover[2].ratio == 20.0 / 90.0, "places and bars against the leader")
-        try check(popover[1].id == .session(sessions[0].id) && popover[1].tool == .claudeCode && popover[1].icon == nil, "a session is its own row, with its tool")
-        try check(popover[0].id == .group("chrome") && popover[0].tool == nil && popover[0].icon == .app(bundlePath: "/Applications/Chrome.app"),
-                  "an app row keeps its group id and its icon")
-        try check(popover[0].cpuPercent == 60 && popover[1].cpuPercent == 80, "each row carries its CPU")
-
-        guard case .ranked(let window) = BatteryApps.make(.window, outcome: outcome, groups: groups, sessions: sessions) else {
+        guard case .ranked(let window) = BatteryApps.make(outcome: outcome, groups: groups, sessions: sessions) else {
             throw CheckFailure(message: "the window ranks")
         }
         try check(window.map(\.name) == ["Chrome", "tinysift", "daemon", "Notes", "Editor", "Mail"], "the window adds background and keeps the quiet: \(window.map(\.name))")
         try check(window.map(\.place) == [1, 2, 3, 4, 5, 6] && !window.contains { $0.name == "Ghost" }, "a refused process is left out, never ranked as zero")
+        try check(window[1].id == .session(sessions[0].id) && window[1].tool == .claudeCode && window[1].icon == nil, "a session is its own row, with its tool")
+        try check(window[0].id == .group("chrome") && window[0].icon == .app(bundlePath: "/Applications/Chrome.app") && window[0].cpuPercent == 60,
+                  "an app row keeps its group id, its icon and its CPU")
         try check(window.first { $0.name == "daemon" }?.id == .group("daemon"), "a background row is a group row")
 
         // The editor's row is what the editor uses itself: the agent below it counts once, under its session.
-        let withoutSessions = BatteryApps.make(.popover, outcome: outcome, groups: groups, sessions: [])
+        let withoutSessions = BatteryApps.make(outcome: outcome, groups: groups, sessions: [])
         guard case .ranked(let plain) = withoutSessions else { throw CheckFailure(message: "ranks without sessions") }
-        try check(plain.map(\.name) == ["Chrome", "Editor", "Notes"], "without sessions the agent's energy stays with its editor: \(plain.map(\.name))")
+        try check(plain.map(\.name) == ["Chrome", "Editor", "daemon", "Notes", "Mail"], "without sessions the agent's energy stays with its editor: \(plain.map(\.name))")
     }
 
     private static func appRowsSayWhyTheyAreEmpty() throws {
         let busy = [group("Busy", [process(1, "Busy", app: true)])]
         let tiny = energy([1: 1_000_000_000])
-        let popover = BatteryApps.Surface.popover, window = BatteryApps.Surface.window
-        try check(BatteryApps.make(popover, outcome: nil, groups: busy, sessions: []) == .waiting, "nothing read yet is waiting")
-        try check(BatteryApps.make(popover, outcome: .needsBaseline, groups: nil, sessions: []) == .firstOpen, "the first open needs no sample to say so")
-        try check(BatteryApps.make(window, outcome: .needsBaseline, groups: busy, sessions: []) == .collecting, "a window that just opened is collecting")
-        try check(BatteryApps.make(popover, outcome: .unavailable, groups: busy, sessions: []) == .unavailable, "a silent counter is not a quiet machine")
-        try check(BatteryApps.make(popover, outcome: tiny, groups: nil, sessions: []) == .waiting, "a window waits for the sample it ranks against")
-        try check(BatteryApps.make(popover, outcome: tiny, groups: busy, sessions: []) == .quiet, "below the floor the popover shows no rows")
-        try check(BatteryApps.make(window, outcome: energy([:]), groups: busy, sessions: []) == .quiet, "nothing measured is quiet in the window")
-        try check(BatteryApps.make(popover, outcome: tiny, groups: busy, sessions: [], showsApps: false) == .hidden, "the switch hides the list whatever was read")
-        try check(BatteryApps.make(window, outcome: .unavailable, groups: nil, sessions: [], showsApps: false) == .hidden, "on both surfaces")
-        try check(popover.scope == "CPU energy since last open" && window.scope == "CPU energy · since you opened Battery", "each surface names its span")
+        try check(BatteryApps.make(outcome: nil, groups: busy, sessions: []) == .waiting, "nothing read yet is waiting")
+        try check(BatteryApps.make(outcome: .needsBaseline, groups: busy, sessions: []) == .collecting, "a window that just opened is collecting")
+        try check(BatteryApps.make(outcome: .unavailable, groups: busy, sessions: []) == .unavailable, "a silent counter is not a quiet machine")
+        try check(BatteryApps.make(outcome: tiny, groups: nil, sessions: []) == .waiting, "a window waits for the sample it ranks against")
+        try check(BatteryApps.make(outcome: energy([:]), groups: busy, sessions: []) == .quiet, "nothing measured is quiet")
+        try check(BatteryApps.make(outcome: tiny, groups: busy, sessions: [], showsApps: false) == .hidden, "the switch hides the list whatever was read")
+        try check(BatteryApps.scope == "CPU energy · since you opened Battery", "the list names its span")
     }
 
     // MARK: Reads
@@ -272,36 +260,6 @@ import TinyEngine
         return state
     }
 
-    private static func popoverReadsOncePerOpenForAListedBattery() async throws {
-        let reads = EnergyReads()
-        let state = await makeState(reading(60, .onBattery, minutes: 120), reads: reads)
-        try check(state.batteryListed && state.batteryHeadline?.line == "On battery, 2 h left", "the recorder's battery lists the page")
-        state.popoverOpen = true
-        try check(reads.count == 1 && state.batteryPopoverEnergy.outcome == .needsBaseline, "the first open reads once and only sets a baseline")
-        state.popoverOpen = true
-        try check(reads.count == 1, "setting it open again is not an open")
-        state.popoverOpen = false
-        try check(reads.count == 1, "closing reads nothing")
-        reads.uptime = 110
-        state.popoverOpen = true
-        state.popoverOpen = false
-        try check(reads.count == 2 && state.batteryPopoverEnergy.outcome == .needsBaseline && state.batteryPopoverEnergy.baseline?.uptime == 100,
-                  "an open 10 s later reads once and keeps the old baseline and outcome")
-        reads.uptime = 160
-        reads.nanojoules = [ProcessIdentity(pid: 1, startTime: 1): 13_000_000_000]
-        state.popoverOpen = true
-        guard case .window(let window)? = state.batteryPopoverEnergy.outcome else { throw CheckFailure(message: "the third open ranks") }
-        try check(reads.count == 3 && window.elapsed == 60 && window.deltas.values.first == 12_000_000_000, "a normal window ranks the span since the first open")
-        state.popoverOpen = false
-
-        let unreadable = EnergyReads()
-        let silent = await makeState(.unreadable, reads: unreadable)
-        silent.popoverOpen = true
-        try check(unreadable.count == 1 && silent.batteryHeadline?.percentText == PopoverReadings.unavailable, "an unreadable battery is still listed and still reads once")
-        silent.stop()
-        state.stop()
-    }
-
     private static func windowReadsBetweenStartAndStopOnly() async throws {
         let reads = EnergyReads()
         let state = await makeState(reading(60, .onBattery), reads: reads)
@@ -318,7 +276,6 @@ import TinyEngine
         state.refreshBatteryWindow()
         guard case .window(let window)? = state.batteryWindowEnergy?.outcome else { throw CheckFailure(message: "the window ranks after 60 s") }
         try check(reads.count == 3 && window.elapsed == 60 && state.batteryWindowEnergy?.baseline?.uptime == 100, "ranked since the window opened")
-        try check(state.batteryPopoverEnergy == .empty, "the popover's memory is its own")
 
         state.visible = false
         state.refreshBatteryWindow()
@@ -371,22 +328,12 @@ import TinyEngine
         let reads = EnergyReads()
         reads.nanojoules = [ProcessIdentity(pid: 1, startTime: 1): 1_000_000_000, ProcessIdentity(pid: 2, startTime: 2): 1_000_000_000]
         let state = await makeState(reading(60, .onBattery), reads: reads)
-        guard let recorder = state.machine else { throw CheckFailure(message: "the state has the recorder") }
-        state.popoverOpen = true
-        try check(PopoverReadings(state: state, recorder: recorder).batteryList == .note(BatteryPage.firstOpenCopy),
-                  "the popover the user sees says the first open has nothing to compare with")
+        guard state.machine != nil else { throw CheckFailure(message: "the state has the recorder") }
         state.startBatteryWindow()
         reads.uptime = 160
         reads.nanojoules = [ProcessIdentity(pid: 1, startTime: 1): 61_000_000_000, ProcessIdentity(pid: 2, startTime: 2): 41_000_000_000]
-        state.popoverOpen = false
-        state.popoverOpen = true
         state.refreshBatteryWindow()
-        try check(state.batteryPopoverApps == .waiting, "ranked rows wait for the popover's own sample")
         state.apply(ResourceHistoryTests.snapshot(10, [process(1, "Orchard", app: true), process(2, "daemon")], cpu: 10, used: 100))
-        guard case .ranked(let popover) = state.batteryPopoverApps else { throw CheckFailure(message: "the popover lists after a sample") }
-        try check(popover.map(\.name) == ["Orchard"], "the popover lists applications only: \(popover.map(\.name))")
-        try check(PopoverReadings(state: state, recorder: recorder).batteryList == .rows(popover),
-                  "the popover's readings carry the same rows the state ranked")
         guard case .ranked(let window) = state.batteryWindowApps else { throw CheckFailure(message: "the window lists after a sample") }
         try check(window.map(\.name) == ["Orchard", "daemon"] && window.map(\.place) == [1, 2], "the window adds background: \(window.map(\.name))")
 

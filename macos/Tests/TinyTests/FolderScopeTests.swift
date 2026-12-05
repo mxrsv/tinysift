@@ -380,7 +380,7 @@ import TinyEngine
         var (homeScans, discards) = (await rig.clean.home.discoveryCount, await rig.clean.discards)
         try check(homeScans == 1 && discards == 1, "one whole-home scan, and the folder's result forgotten in core")
 
-        for (way, open) in [("Review cleanup", { state.openCleanReview() }), ("the rail's Smart Clean", { state.openFromCleanRail(.smartClean) })] {
+        for (way, open) in [("Review cleanup", { state.openCleanReview() })] {
             await state.openSmartClean(folder: folderPath, fromStorage: false)?.value
             state.screen = .cpu
             open()
@@ -393,7 +393,7 @@ import TinyEngine
         await rig.clean.folder.holdDiscovery()
         await rig.clean.folder.stopHeldDiscoveryWhenCancelled()
         state.openSmartClean(folder: folderPath, fromStorage: false)
-        try await waitUntil("the folder scan reaches core") { await rig.clean.roots.count == 4 }
+        try await waitUntil("the folder scan reaches core") { await rig.clean.roots.count == 3 }
         let waiting = state.findSpaceToClean()
         try check(state.smartCleanFolder == nil && state.clean.phase != .scanning, "Find space to clean leaves a scanning folder and waits for its stop")
         await rig.clean.folder.releaseDiscovery()
@@ -401,11 +401,11 @@ import TinyEngine
         homeScans = await rig.clean.home.discoveryCount
         try check(homeScans == 2 && state.clean.phase == .ready, "then the whole home's scan runs")
 
-        // Large Files: Storage's Find Large Files, the popover's rail and the resumed whole-home scan.
+        // Large Files: Storage's Find Large Files and the resumed whole-home scan.
         let file = FfiLargeFile(id: "f-cap", path: "\(folderPath)/Cap.dmg", name: "Cap installer", group: "installers",
                                 reason: "Cap is installed in Applications", freesBytes: 900_000_000, freesIsExact: true, matchedAppPath: nil)
         await rig.files.use([file])
-        for (way, open) in [("Storage's Find Large Files", { state.openLargeFiles() }), ("the rail's Large Files", { state.openFromCleanRail(.largeFiles) })] {
+        for (way, open) in [("Storage's Find Large Files", { state.openLargeFiles() })] {
             await state.openLargeFiles(folder: folderPath, fromStorage: false)?.value
             state.screen = .storage
             open()
@@ -498,7 +498,7 @@ import TinyEngine
         await folder.confirmPreview { _, id in shown.append(id) }?.value
         let previewId = try unwrap(shown.first, "the folder's confirmation")
         try check(folder.pendingConfirmation == previewId && folder.holdsFolderPage, "the folder's confirmation is open")
-        for (way, open) in [("Review cleanup", { state.openCleanReview() }), ("the rail's Smart Clean", { state.openFromCleanRail(.smartClean) }),
+        for (way, open) in [("Review cleanup", { state.openCleanReview() }),
                             ("Find space to clean", { _ = state.findSpaceToClean() })] {
             state.screen = .cpu
             open()
@@ -522,8 +522,8 @@ import TinyEngine
         await files.requestMove(only: "f-cap") { moves.append($1) }?.value
         let moveId = try unwrap(moves.first, "the move's confirmation")
         try check(files.holdsFolderPage, "the folder's move confirmation is open")
-        state.openFromCleanRail(.largeFiles)
-        try check(state.largeFilesFolder?.files === files, "the rail's Large Files keeps the folder while its move confirmation is open")
+        state.openLargeFiles()
+        try check(state.largeFilesFolder?.files === files, "Large Files keeps the folder while its move confirmation is open")
         try check(state.openLargeFiles(folder: NSHomeDirectory(), fromStorage: true) == nil && state.largeFilesFolder?.files === files,
                   "Storage's Large Files row on the home neither replaces it nor scans behind it")
         try check(files.finishConfirmation(false, previewId: moveId) == nil && !files.holdsFolderPage, "Cancel answers it")

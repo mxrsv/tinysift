@@ -546,33 +546,6 @@ private struct LookMoreLine: View {
     }
 }
 
-/// A table's footer (NL-F35): `N processes` and `Open in Activity Monitor`; on Applications one line of text (NL-F41, NL-F44).
-struct LookTableFooter: View {
-    let text: String
-    var openActivityMonitor: (() -> Void)?
-
-    init(processes: Int?, openActivityMonitor: @escaping () -> Void) {
-        text = processes.map(ResourceFormat.processes) ?? "—"
-        self.openActivityMonitor = openActivityMonitor
-    }
-
-    init(text: String) { self.text = text }
-
-    var body: some View {
-        HStack {
-            Text(text).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.tail)
-            Spacer(minLength: 0)
-            if let openActivityMonitor {
-                LookButton(title: "Open in Activity Monitor", symbol: "arrow.up.right.square", height: Theme.LookSize.smallControl, action: openActivityMonitor)
-            }
-        }
-        .padding(.horizontal, Theme.Space.s3).frame(height: LookTableFooter.height)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.Look.hairline).frame(height: 1).padding(.horizontal, Theme.Space.s2) }
-    }
-
-    static let height: CGFloat = 38.4
-}
-
 extension View {
     /// Scrolls a list of rows the way `LookTable(scrolls: true)` does, for a list that draws its own rows; `target` is the row id to bring
     /// into view (Up and Down).

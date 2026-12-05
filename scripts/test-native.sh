@@ -131,7 +131,7 @@ python3 "$ROOT/scripts/check-spacing.py"
 python3 "$ROOT/scripts/check-token-values.py"
 python3 "$ROOT/scripts/check-scroll-views.py"
 # Each scene's `.view`/`.specimen` type is one the app reaches outside snapshot code (R3 of spec 2026-12-05-snapshot-scenes-follow-app);
-# its pages, popover tabs and Settings sections are `SceneSurfaceTests` in native-checks.
+# its pages, the popover and Settings sections are `SceneSurfaceTests` in native-checks.
 python3 "$ROOT/scripts/check-scene-views.py" --self-test
 python3 "$ROOT/scripts/check-scene-views.py"
 # A surface names its role: a page, card, control or floating fill painted
@@ -297,7 +297,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/MenuBarReadingValue.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarReadingsSource.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarReorderModel.swift"
-  "$ROOT/macos/Sources/Tiny/MenuBarPopoverPagesModel.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarPopoverFrameModel.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarPopoverPickModel.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarPopoverSearchModel.swift"
@@ -559,7 +558,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/ResourceHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SamplingReaderTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MenuBarPopoverTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/MenuBarPopoverPagesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MenuBarPopoverFrameTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MenuBarPopoverActTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MenuBarPopoverSearchTests.swift" \
@@ -743,7 +741,7 @@ assert any(framework in line for line in result.stderr.splitlines()), "Sparkle w
 print(result.stdout.strip())
 print("PASS: packaged app loads its own Sparkle framework outside the checkout")
 PY
-# Before any render, the scene check: every scene draws a surface the app reaches (a listed screen, a popover tab, a listed Settings
+# Before any render, the scene check: every scene draws a surface the app reaches (a listed screen, the popover, a listed Settings
 # section). Why: scenes of retired screens kept rendering green and were read as the app (spec 2026-12-05-snapshot-scenes-follow-app).
 "$PACKAGED_APP/Contents/MacOS/Tiny" --check-scenes || { echo "FAIL: a scene draws a surface the app does not reach" >&2; exit 1; }
 # Render every scene group off-screen: a scene that fails or overflows sideways fails the run.

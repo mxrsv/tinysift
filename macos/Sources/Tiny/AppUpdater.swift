@@ -332,31 +332,17 @@ import TinyEngine
                     self?.showWindow(on: page.screen)
                 }
             },
-            openApp: { [weak self] id, page in
-                // The Disk page lists installed apps, which live on Apps, not on Storage.
-                guard page != .disk else { self?.showWindow(on: .apps); return }
-                self?.state.openFromPopover(id, on: page.screen)
+            openApp: { [weak self] id in
+                self?.state.openFromPopover(id)
                 self?.menuBar?.openMainWindow()
             },
-            openSession: { [weak self] id in
-                self?.state.openAgents(.session(id))
-                self?.menuBar?.openMainWindow()
-            },
-            openRepo: { [weak self] id in
-                self?.state.openAgents(.repo(id))
-                self?.menuBar?.openMainWindow()
-            },
+            openWindow: { [weak self] in self?.menuBar?.openMainWindow() },
             reviewCleanup: { [weak self] in
                 self?.state.openCleanReview()
                 self?.menuBar?.openMainWindow()
             },
-            openClean: { [weak self] item in
-                self?.state.openFromCleanRail(item)
-                self?.menuBar?.openMainWindow()
-            },
             quitApp: { [weak self] group in self?.quitFromPopover(group) },
-            openSettings: { [weak self] in self?.openSettings() },
-            quit: { NSApp.terminate(nil) })
+            openSettings: { [weak self] in self?.openSettings() })
         let placement = PopoverPlacement()
         let popoverContent = NSHostingController(rootView: MenuBarPopover(state: state, recorder: machine, actions: actions, placement: placement)
             .environment(\.appSettings, state.settings))
@@ -365,9 +351,13 @@ import TinyEngine
         // AppKit places a popover of its own default size (320 × 320, or 10 × 10 with `hasFullSizeContent`) under the item.
         popoverContent.sizingOptions = []
         let controller = MenuBarController(recorder: machine, settings: state.settings, content: popoverContent)
-        controller.willShowOn = {
-            placement.visibleHeight = $0?.visibleFrame.height
-            return PopoverFrameSize.popoverContentSize(visible: placement.visibleHeight)
+        controller.willShowOn = { [weak self] screen in
+            placement.visibleHeight = screen?.visibleFrame.height
+            // The rows the last sample listed, sessions left out as the table leaves them; none yet (a first open) keeps a full
+            // table's room.
+            let groups = self.map { ResourceTable.withoutSessions($0.state.groups, sessions: $0.state.agentSessions) } ?? []
+            placement.rows = groups.isEmpty ? nil : groups.count
+            return PopoverFrameSize.popoverContentSize(visible: placement.visibleHeight, rows: placement.rows)
         }
         // Closing the window hides it like covering it: no sampling, and the next show starts the chart again.
         controller.onMainWindowClose = { [weak self] in self?.state.visible = false }

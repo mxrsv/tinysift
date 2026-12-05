@@ -1,7 +1,7 @@
 import SwiftUI
 import TinyEngine
 
-/// The action row under a picked list (UG-PO7, the mock's `af`): the picked row's name, `Details ›` and `Quit <app>`, both quiet buttons
+/// The action row under the search's results (UG-PO7, the mock's `af`): the picked row's name, `Details ›` and `Quit <app>`, both quiet buttons
 /// (FU56). Nothing is drawn in it while nothing is picked, at the same height, so the list above never moves. A long name gives way
 /// first down to a bar's width, then inside Quit's own label; Details always shows whole.
 struct PopoverPickActions: View {
@@ -34,11 +34,9 @@ struct PopoverPickActions: View {
 /// LaunchServices, so never per redraw), from the group whose lead process is the one picked; Quit cannot act while another action runs
 /// or another question waits for its answer (one at a time, `ActionState.blocker`).
 struct PopoverLiveActions: View {
-    let page: PopoverPage
     let pick: PopoverPick?
     let state: AppState
     let actions: PopoverActions
-    let pageActions: PopoverPageActions
     @State private var resolved = ResolvedQuit()
 
     var body: some View {
@@ -55,8 +53,8 @@ struct PopoverLiveActions: View {
     }
 
     private func details() {
-        guard let pick else { return }
-        pageActions.open(pick.row, on: page)
+        guard let id = pick?.group else { return }
+        actions.openApp(id)
     }
 
     /// Resolved again from the group now: the request copies the target as the question opens.
@@ -79,7 +77,7 @@ struct PopoverLiveActions: View {
     }
 }
 
-/// The window's result line (`ActionToast`) over the foot of the popover's page, for the popover's own Quit (UG-PO8): the running line,
+/// The window's result line (`ActionToast`) over the foot of the search's results, for the popover's own Quit (UG-PO8): the running line,
 /// then its outcome, until dismissed; a transient line, so nothing under it moves.
 struct PopoverResultLine: View {
     let banner: ActionState.Banner?

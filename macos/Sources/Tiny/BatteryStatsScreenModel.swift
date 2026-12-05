@@ -31,15 +31,14 @@ extension BatteryApps {
     /// `.hidden` draws no list at all (the owner may turn the list off before this merges, criterion 16).
     var drawsList: Bool { self != .hidden }
 
-    /// The list is on its way: the window's first seconds, or a sample about to arrive. Quiet, unavailable and first open are answers.
+    /// The list is on its way: the window's first seconds, or a sample about to arrive. Quiet and unavailable are answers.
     var isPending: Bool { self == .collecting || self == .waiting }
 
     /// The words where the rows would be, from the shared copy. `.waiting` has none: it is a sample about to arrive, and neither
-    /// "quiet" nor "collecting" is true of it. `.firstOpen` only reaches the popover, and keeps its own words wherever it is shown.
+    /// "quiet" nor "collecting" is true of it.
     var listNote: String? {
         switch self {
         case .collecting: BatteryScreenCopy.collecting
-        case .firstOpen: BatteryPage.firstOpenCopy
         case .quiet: BatteryPage.quietCopy
         case .unavailable: BatteryPage.unavailableCopy
         case .ranked, .waiting, .hidden: nil

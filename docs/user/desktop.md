@@ -73,7 +73,7 @@ smaller window sizes.
   On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**) and **Welcome page** with **Show**,
   which opens the welcome page again.
   **Reset all settings** with **Reset…** asks first, then returns **Open in the menu bar only at
-  login**, the menu bar item's style and readings, the popover and sidebar pages, **Opens on**, the global shortcut, the update
+  login**, the menu bar item's style and readings, the sidebar pages, the global shortcut, the update
   rate, the network unit, the alerts, the agent switches, Clean's idle days and **Scan automatically** to their defaults. Your
   Kept paths, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Add to the total cleaned on
   tinysift.app**, **Claude Code limits** and update checks
@@ -87,13 +87,11 @@ smaller window sizes.
   **Logo** the rows are dimmed and keep their choices; with **Numbers** the last reading left on cannot be switched off, and
   choosing it with none on turns on the first two rows. The item draws the readings in the rows' order. Drag a row anywhere on
   its card, except the switch and **⋯**, and the others slide aside to show where it lands (without sliding under Reduce Motion);
-  a row's **⋯** moves it one place with **Move Up** or **Move Down**, for the keyboard, VoiceOver and anyone who does not drag. **Opens on** is **Last page** (the default) or one of the
-  popover's tabs ([choices](../../macos/Sources/Tiny/MenuBarPopoverFrameModel.swift)); a page saved there that the popover has no
-  tab for, such as Network or Battery, reads as **Last page**.
+  a row's **⋯** moves it one place with **Move Up** or **Move Down**, for the keyboard, VoiceOver and anyone who does not drag.
 - [**Monitor**](../../macos/Sources/Tiny/MonitorSettingsView.swift) has **Update readings every** (**1 s**, **2 s** or **5 s**,
   **2 s** by default), **Network speed** (**MB/s**, the default, or **Mbps**) and **Sidebar pages**, a switch for each page the
   sidebar lists except Overview and Smart Clean. A page switched off leaves the sidebar and the search at once; whatever else opens
-  it, such as the popover's **Open**, still does, and if it is on screen the window shows Overview
+  it, such as a click on the popover's CPU column, still does, and if it is on screen the window shows Overview
   ([sidebar](../../macos/Sources/Tiny/AppStateSidebar.swift)).
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
@@ -135,19 +133,26 @@ over its value; a value turns orange or red only at the level its page marks as 
 critical. A reading with no measurement shows a dash. Everything below, the popover and the right-click menu, works the same in
 every style.
 
-Click the item for the [popover](../../macos/Sources/Tiny/MenuBarPopover.swift), 480 × 660 pt, or shorter on a screen with less
-room. Its tabs are **CPU**, **RAM**, **Agents** and **Disk**, in that order on every Mac
-([tabs](../../macos/Sources/Tiny/MenuBarPopoverFrameModel.swift)); no setting reorders or hides them. A green dot on an item
-means its reading is in and normal; a warning triangle or a red mark means
-CPU, memory pressure or the startup disk is at the level the sidebar marks as warning or critical, or that an agent limit
-window has 10% or less left; an item still waiting for its first reading has no mark. Rows and **Open** only open the
-window; nothing in the popover quits, ends or cleans.
+Click the item for the [popover](../../macos/Sources/Tiny/MenuBarPopover.swift): one page, no tabs, 400 pt wide and as tall as its
+content, up to 660 pt, or the screen's visible height less 34 pt where that is shorter. Top to bottom:
 
-The [Agents page](../../macos/Sources/Tiny/MenuBarPopoverPageViews.swift) starts with each limit window the agent tools report,
-one line each: what is left, when it resets and a thin bar. A tool whose limits are not turned on gets one quiet line; turn
-them on from the window's Agents page. Below come the sessions counted and one row per repo, working repos first with their
-CPU now, idle ones dimmed with how long they have been idle. The order holds while the popover stays open, and the list
-stops at the rows that fit; a row opens that repo on Agents.
+- A search field. Typed text replaces the cards with matching apps; a result's **Details** opens it on CPU, and its **Quit** asks
+  in the window first.
+- A [Disk card](../../macos/Sources/Tiny/MenuBarPopoverCards.swift): the used figure, a bar of the startup disk whose **Files**
+  (or **Used**) part turns orange when the disk is nearly full, a line such as "24 GB to clean · last scan" (or "No cleanup scan
+  yet"), and **Review cleanup**, which opens Smart Clean without scanning and is white while the disk warns. The figure's line
+  opens Storage.
+- One strip with **CPU**, **Memory** and **Agents**: each a figure with a thin bar of the same length. CPU is the share of the whole Mac,
+  Memory the share used, Agents counts sessions and its bar is the share used of the agent limit window with the least left, orange
+  when 10% or less is left. A warning triangle beside a name means that reading is at warning or critical. A column opens its page
+  in the window. When something other than the disk warns while the disk is fine, the strip sits above the Disk card.
+- **Top Processes**: whole rows only, busiest first, each with its CPU as a share of the whole Mac (15% is 15% of every core
+  together, not of one), a bar and its memory. A row opens that app on CPU. A shorter popover shows fewer rows.
+- A footer: a state pill, **Open TinySift** and a gear that opens Settings. The pill is a green **Normal**, or the worst warning in words,
+  such as "Startup disk getting full", "CPU busy" or "Claude Code limit low". It is not a button.
+
+Nothing in the popover ends or cleans: cards, rows and buttons only open the window, and the one thing that acts is a search result's
+**Quit**, after the window's confirmation. The popover has no Network or Battery surface.
 
 Right-click or Control-click the logo for a [menu](../../macos/Sources/Tiny/MenuBarMenu.swift): **Open TinySift**,
 **Smart Clean…** (opens Smart Clean without scanning), **Settings…**, **Open at Login**, **Check for Updates…**, **Report a

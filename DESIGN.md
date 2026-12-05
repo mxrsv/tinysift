@@ -335,10 +335,9 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   a switch that cannot be changed the same picture dimmed. A native switch keeps a white knob and macOS dims a near-white tint under
   it, so in dark its ON read like OFF (owner, 2026-11-11); VoiceOver is still given the system's switch. A row that can be
   reordered starts with a six-dot grip and the whole card drags; whatever a drag does, a `⋯` menu on the same row does too
-  ([Menu Bar page](macos/Sources/Tiny/MenuBarSettingsView.swift): Readings and Popover pages).
+  ([Menu Bar page](macos/Sources/Tiny/MenuBarSettingsView.swift): Show and Readings).
 - **Menu Bar page and the menu bar item.** The page is one column: a Preview pinned under the title that draws the status item
-  with the item's own renderer, in the menu bar's appearance and not the app's; **Show** as two picture cards (`Logo`, `Numbers`); **Readings**, seven rows each with its live value as a number only and `n of 2` beside the title; **Opens
-  on**; **Popover pages**. At most two readings are on: at two the other switches dim, and Readings is dimmed and inert while
+  with the item's own renderer, in the menu bar's appearance and not the app's; **Show** as two picture cards (`Logo`, `Numbers`); **Readings**, seven rows each with its live value as a number only and `n of 2` beside the title. At most two readings are on: at two the other switches dim, and Readings is dimmed and inert while
   `Logo` is the style. In the item a reading is a small label over its value, in the menu bar's ink, with tabular figures and fixed
   widths so neighbours never shift; the state colour appears only for a warning or critical, taken from the app's own severity
   (CPU, memory pressure, disk, the popover's limit rule, Thermal) and never a new cut-off. Battery has no severity and stays in ink.
@@ -449,7 +448,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   dark for it passes `focusTint`. The system still draws its own ring on system controls for anyone with Keyboard navigation on.
   A text field ([`LookField`](macos/Sources/Tiny/LookField.swift)) is the one exception: its edge lightens to a soft ring while it
   holds focus, since it keeps focus while the user types and a tint over its fill hid the prompt. The popover's search draws no
-  edge at all, only its `field` fill, like the picked tab under it: it holds focus whenever the popover is open, so a ring there
+  edge at all, only its `field` fill, like a picked chip: it holds focus whenever the popover is open, so a ring there
   never went away and made the field the brightest thing in the popover (the maintainer's call, 2026-11-29). Doc only: no check
   sees focus.
 - **Anything that answers a click shows the hand**, and a disabled control keeps the arrow: buttons, `⋯` menus, tappable rows,

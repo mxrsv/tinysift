@@ -36,7 +36,6 @@ import TinyEngine
             try await ResourceHistoryTests.run()
             try await SamplingReaderTests.run()
             try await MenuBarPopoverTests.run()
-            try MenuBarPopoverPagesTests.run()
             try await MenuBarPopoverFrameTests.run()
             try await MenuBarPopoverActTests.run()
             try MenuBarPopoverSearchTests.run()

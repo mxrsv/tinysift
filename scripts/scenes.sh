@@ -94,10 +94,8 @@ SETTINGS_SCENES=(settings-alerts settings-alerts-denied settings-alerts-allowed 
   settings-permissions-notifications-glass settings-permissions-busy-glass)
 # Menu bar popover and status item.
 POPOVER_SCENES=(menu-bar-close-notice menu-bar-close-notice-light menu-bar-item-logo menu-bar-item-numbers menu-bar-item-logo-light
-  menu-bar-item-numbers-light popover-cpu popover-ram popover-agents popover-disk popover-cpu-scrolled popover-ram-hover
-  popover-ram-hover-name popover-cpu-first-open popover-disk-first-open popover-agents-none popover-agents-off popover-agents-notify
-  popover-cpu-calm popover-cpu-short popover-cpu-picked popover-ram-picked popover-cpu-refused popover-cpu-worst-name
-  popover-cpu-quit-confirm popover-cpu-result popover-search-typing popover-search-one popover-search-none popover-search-worst
+  menu-bar-item-numbers-light popover-disk-full popover-calm popover-limit popover-worst popover-short popover-first-open
+  popover-search-typing popover-search-one popover-search-none popover-search-worst
   popover-search-waiting popover-search-refused popover-search-unmeasured popover-search-left popover-search-short)
 # Shared blocks and specimens.
 BLOCKS_SCENES=(blocks-logos blocks-sidebar blocks-logos-light blocks-sidebar-light blocks-gallery blocks-gallery-waiting blocks-table

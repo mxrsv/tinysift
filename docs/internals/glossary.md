@@ -342,11 +342,10 @@ never makes another screen's results stale.
   quit what is dropped on it; it never quits by itself. Not: a Quit button.
 - **Stats category** (`StatsCategory`, `StatsSplit`) — Apps, Agents, macOS, Tools, Other (and Compressed on RAM): how CPU's bar and
   RAM's `Where it went` split a measure, and the filter on the tiles. Not: a Clean category (core's), group (`AppGroup`).
-- **Network** (`MachineSample.networkReceived` / `networkSent`, `PopoverReadings.networkReceived`) — The whole
+- **Network** (`MachineSample.networkReceived` / `networkSent`, `MenuBarReadingInputs.networkReceived`) — The whole
   Mac's bytes per second each way, from core's network throughput (above)
   through `FfiSystemUsage.network`, printed in decimal units by `ResourceFormat.rate`, the one place a rate is formatted: bytes (MB/s) or, as `Network speed` chooses, bits (Mbps). Core's baseline sample
-  (`networkWarmingUp`) and an unreadable port both read `nil`, never zero. The sidebar row and the popover's
-  rail add the two directions. Not: a per-process or per-session figure, which macOS has no public API for;
+  (`networkWarmingUp`) and an unreadable port both read `nil`, never zero. The menu bar reading adds the two directions. Not: a per-process or per-session figure, which macOS has no public API for;
   not the listening ports (`PortsDisplay`).
 - **Reading hue** (`ReadingHue`, `View.readingHue`) — The colour a stats page gives its reading's data marks (BL11 of the
   stats pages roles): one blue for every reading, a muted orange or red while the
@@ -365,14 +364,15 @@ never makes another screen's results stale.
 - **Menu bar reading** (`MenuBarReading`) — One of seven values the menu bar item can draw: CPU, RAM, Network, Free disk, Agent
   limit, Battery (only on a Mac that has one) and Thermal. At most two are on, and they draw only while the style (`MenuBarStyle`)
   is `Numbers`
-  ([model](../../macos/Sources/Tiny/MenuBarReadingsModel.swift)). Not: a popover page, which is a screen of the popover.
-- **Free disk** — The menu bar reading of the startup disk's free space, in decimal units (`61 GB`). Not: Disk, the popover page,
+  ([model](../../macos/Sources/Tiny/MenuBarReadingsModel.swift)). Not: a popover card (`PopoverPage`), which opens a window page.
+- **Popover** (`PopoverFrame`, `PopoverPage`) — The menu bar item's one page: search, Disk card, a CPU / Memory / Agents strip, Top
+  Processes and a footer. `PopoverPage` names the window page a card opens (CPU, Memory, Agents, Disk → Storage). Not: tabs or a
+  rail (gone), the detail popover, or a Settings choice (the popover has none).
+- **Free disk** — The menu bar reading of the startup disk's free space, in decimal units (`61 GB`). Not: Disk, the popover's card,
   nor Storage, the window's page.
 - **Agent limit** (menu bar sense) — The menu bar reading of the percent left of the agent limit window closest to running out,
   labelled with the tool's logo and its window's name; absent while no limit is known. Not: a limit tile on Agents or the Agents
-  popover page, which list every window.
-- **Opens on** (`PopoverOpensOn`) — The Settings › Menu Bar choice of which page the popover opens on: `Last page`, the default,
-  or one page that is switched on; switching that page off returns it to `Last page`.
+  popover's Agents column, which counts sessions and draws only the tightest window.
 - **Global shortcut** (`KeyShortcut`) — The key combination, with Command, Control or Option, that shows and hides the popover from
   any app; none until recorded. Not: a menu item's key equivalent
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)).

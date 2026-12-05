@@ -21,7 +21,7 @@ enum StatsPagesSwitch {
         regions.contains(.search) && regions.contains(page == .cpu ? .cpu : .ram)
     }
 
-    /// The Agents symbol of the sidebar and the menu bar popover's rail, which follows the sidebar (SB2; open question 8, settled by
+    /// The Agents symbol of the sidebar (SB2; open question 8, settled by
     /// SP42): the `Nodes` shape where the Agents region is on. 0.5.1's `terminal` is a command line's symbol, not an agent's.
     static var agentsSymbol: String { built.contains(.agents) ? nodesSymbol : "terminal" }
 

@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import TinyEngine
 
-/// Picking a row in the new popover and acting on it (UG-PO6 to UG-PO8, AC-PO4, AC-PO5).
+/// Quitting the search's picked app from the popover (UG-PO8, AC-PO5).
 /// Quit runs only through fakes: `Recorder` stands for core's terminate and a closure for the app Quit; nothing reaches a real process.
 @MainActor enum MenuBarPopoverActTests {
     static func run() async throws {
@@ -10,13 +10,10 @@ import TinyEngine
         try aRefusedAppHasNoQuit()
         try await oneQuitForThePickedProcessAndNoForceQuit()
         try await theResultLineShowsAfterTheQuit()
-        try anAppThatLeavesClearsTheActionRow()
-        try thePickSurvivesAResample()
         try await oneQuestionAtATime()
-        try aNewOpenStartsOverWithTheSameRows()
         try await theResultLineIsThePopoversOwn()
-        try theSwitchOffReadsTodaysPopover()
-        print("PASS: 10 popover pick checks (window's confirmation above the popover, refused apps, one Quit and no Force Quit, result line, app leaves, resample, one question at a time, a new open starts over, the popover's own line, switch off reads today's)")
+        try theListIsBuiltOncePerSample()
+        print("PASS: 7 popover Quit checks (window's confirmation above the popover, refused apps, one Quit and no Force Quit, result line, one question at a time, the popover's own line, the list once per sample)")
     }
 
     private static let path = "/Applications/Editor.app"
@@ -44,7 +41,7 @@ import TinyEngine
     }
 
     private static func readings(_ groups: [AppGroup], visit: Int = 1) -> PopoverReadings {
-        var readings = PopoverReadings(usage: nil, groups: groups, sessions: [], disk: nil, diskAlmostFull: false, lastScan: nil, redrawn: true)
+        var readings = PopoverReadings(usage: nil, groups: groups, sessions: [], disk: nil, diskAlmostFull: false, lastScan: nil)
         readings.visit = visit
         return readings
     }
@@ -158,56 +155,6 @@ import TinyEngine
         try check(refused.answered && refused.banner(actions, visit: 3) == .notice(ActionCopy.busy), "a reason posted at the click shows at once")
     }
 
-    /// UG-PO6, `[I 7]`, AC-PO5: the action row clears when the picked app leaves, or opens again under a new PID; it stays empty until a
-    /// click; a Battery app missing from the sample is gone.
-    private static func anAppThatLeavesClearsTheActionRow() throws {
-        let slack = other("Slack", pid: 70, cpu: 5)
-        let open = readings([editor(), slack])
-        var picking = PopoverPicking().updated(page: .cpu, visit: 1, rows: open.pickRows(.cpu, apps: open.cpuList))
-        try check(picking.pick == pick(editor()) && picking.pick?.key == PopoverProcessKey(pid: 40, startTime: 10),
-                  "the top row is picked when the page opens, held by its app's PID and start time")
-        let left = readings([slack])
-        picking = picking.updated(page: .cpu, visit: 1, rows: left.pickRows(.cpu, apps: left.cpuList))
-        try check(picking.pick == nil && picking.phase == .cleared && PopoverActionRowModel(pick: picking.pick, resolution: nil, blocker: nil) == nil,
-                  "the app left: the action row clears")
-        let back = readings([editor(), slack])
-        try check(picking.updated(page: .cpu, visit: 1, rows: back.pickRows(.cpu, apps: back.cpuList)).pick == nil,
-                  "cleared stays cleared until a click")
-        var relaunch = PopoverPicking().updated(page: .cpu, visit: 1, rows: open.pickRows(.cpu, apps: open.cpuList))
-        let again = readings([editor(pid: 90, start: 99), slack])
-        relaunch = relaunch.updated(page: .cpu, visit: 1, rows: again.pickRows(.cpu, apps: again.cpuList))
-        try check(relaunch.pick == nil, "a relaunched app (new PID and start time) is not the app picked")
-        var battery = readings([editor(), slack])
-        let row = BatteryAppRow(id: .group(editor().id), name: "Editor", icon: nil, tool: nil, place: 1, ratio: 1, cpuPercent: nil)
-        battery.batteryApps = .ranked([row])
-        var energy = PopoverPicking().updated(page: .battery, visit: 1, rows: battery.pickRows(.battery, apps: nil))
-        try check(energy.pick?.key == PopoverProcessKey(pid: 40, startTime: 10), "Battery picks its top app by its process")
-        var quit = readings([slack])
-        quit.batteryApps = .ranked([row])
-        energy = energy.updated(page: .battery, visit: 1, rows: quit.pickRows(.battery, apps: nil))
-        try check(energy.pick == nil, "an app that quit but stays in the energy ranking clears the action row")
-    }
-
-    /// UG-PO6, AC-PO4: while open a new sample with other figures and another order keeps the pick; a sample the popover cannot read
-    /// moves nothing; a new open or another page starts at the top row again.
-    private static func thePickSurvivesAResample() throws {
-        let slack = other("Slack", pid: 70, cpu: 5), mail = other("Mail", pid: 80, cpu: 1)
-        let first = readings([editor(), slack, mail])
-        var picking = PopoverPicking().updated(page: .cpu, visit: 1, rows: first.pickRows(.cpu, apps: first.cpuList))
-        picking = picking.picking(pick(slack), page: .cpu, visit: 1)
-        let busier = readings([editor(cpu: 1), other("Slack", pid: 70, cpu: 300), mail])
-        try check(busier.cpuList?.first?.name == "Slack", "the sample's own order changed")
-        picking = picking.updated(page: .cpu, visit: 1, rows: busier.pickRows(.cpu, apps: busier.cpuList))
-        try check(picking.pick == pick(slack), "a resample keeps the pick")
-        try check(picking.updated(page: .cpu, visit: 1, rows: nil) == picking, "no sample of the popover's own: nothing moves")
-        let reopened = picking.updated(page: .cpu, visit: 2, rows: busier.pickRows(.cpu, apps: busier.cpuList))
-        try check(reopened.pick == pick(slack) && reopened.visit == 2, "a new open picks the top row (Slack is the busiest now)")
-        let ram = picking.updated(page: .ram, visit: 1, rows: first.pickRows(.ram, apps: first.memoryList))
-        try check(ram.pick?.row == first.memoryList.flatMap { $0.first }.map { .group($0.id) }, "another page picks its own top row")
-        try check([PopoverPage.cpu, .ram, .battery].allSatisfy(\.picksRows) && ![PopoverPage.agents, .network, .disk].contains(where: \.picksRows),
-                  "CPU, RAM and Battery pick rows")
-    }
-
     /// UG-PO8, one question at a time across the window and the popover: a second Quit while a question waits opens nothing, says why,
     /// and leaves the first question able to answer for what it names; the popover's Quit cannot act meanwhile; a window Quit while the
     /// popover's question is up is refused the same way; and with another confirmation on screen (a Clean question) nothing opens.
@@ -240,31 +187,6 @@ import TinyEngine
                   "no popover to stand over: the request is dropped visibly")
     }
 
-    /// UG-PO6, AC-PO4: reopened while the window kept the sample current, so the rows are the last open's, the lists are held afresh in
-    /// their order now and the top row is picked, not the last open's pick; a resample in the new open then moves nothing.
-    private static func aNewOpenStartsOverWithTheSameRows() throws {
-        let slack = other("Slack", pid: 70, cpu: 5), mail = other("Mail", pid: 80, cpu: 1)
-        let first = readings([editor(), slack, mail], visit: 1)
-        var held = PopoverPageHold().opened(page: .cpu, readings: first, picks: true)
-        held = held.picked(pick(slack), page: .cpu, visit: 1)
-        let reordered = readings([editor(cpu: 1), other("Slack", pid: 70, cpu: 300), mail], visit: 1)
-        try check(held.list(.cpu, readings: reordered)?.map(\.name) == ["Editor", "Slack", "Mail"], "held while open")
-        let reopened = readings([editor(cpu: 1), other("Slack", pid: 70, cpu: 300), mail], visit: 2)
-        held = held.opened(page: .cpu, readings: reopened, picks: true)
-        try check(held.list(.cpu, readings: reopened)?.map(\.name) == ["Slack", "Editor", "Mail"], "a new open holds the order now")
-        try check(held.picking.pick == pick(other("Slack", pid: 70, cpu: 300)) && held.picking.visit == 2, "and picks its top row again")
-        let resample = readings([editor(cpu: 400), other("Slack", pid: 70, cpu: 3), mail], visit: 2)
-        held = held.listed(resample.cpuList?.map(\.id), kind: .cpu, visit: 2).repicked(page: .cpu, readings: resample)
-        try check(held.list(.cpu, readings: resample)?.map(\.name) == ["Slack", "Editor", "Mail"] && held.picking.pick?.name == "Slack",
-                  "a resample in the new open moves no row and keeps the pick")
-        var waiting = readings([editor()], visit: 3)
-        waiting.cpuList = nil
-        waiting.leads = nil
-        let cold = held.opened(page: .cpu, readings: waiting, picks: true)
-        try check(cold.picking.pick == nil && cold.picking.phase == .waiting && cold.list(.cpu, readings: reopened)?.map(\.name) == reopened.cpuList?.map(\.name),
-                  "an open without the popover's own sample waits, holding nothing yet")
-    }
-
     /// UG-PO8: the popover's line shows only its own Quit: the running line and its outcome; a notice posted elsewhere afterwards, or
     /// the launch's "Tiny stopped during…" notice that comes back once the outcome is dismissed, never shows there.
     private static func theResultLineIsThePopoversOwn() async throws {
@@ -291,22 +213,18 @@ import TinyEngine
         try check(asked.banner(actions, visit: 5) == nil, "a notice from elsewhere never shows there either")
     }
 
-    /// The popover's readings carry the pages' lists in every build since 0.10.0 (`NewPopoverSwitch` on), built once per sample,
-    /// not per redraw.
-    private static func theSwitchOffReadsTodaysPopover() throws {
+    /// The popover's list is built once per sample, not per redraw; it carries every group's lead process for the search's Quit.
+    private static func theListIsBuiltOncePerSample() throws {
         let groups = [editor(), other("Slack", pid: 70, cpu: 5)]
-        let release = PopoverReadings(usage: nil, groups: groups, sessions: [], disk: nil, diskAlmostFull: false, lastScan: nil)
-        try check(NewPopoverSwitch.built && release.cpuList?.count == 2 && release.leads != nil, "a release builds the pages' lists")
-        try check(release.topCPU?.map(\.name) == ["Editor", "Slack"], "the top rows rank by CPU")
-        let redrawn = readings(groups)
-        try check(redrawn.topCPU?.map(\.name) == release.topCPU?.map(\.name) && redrawn.cpuList?.count == 2 && redrawn.leads != nil,
-                  "switch on: the pages' lists, and the same top rows")
+        let shown = readings(groups)
+        try check(shown.searchList?.map(\.name) == ["Editor", "Slack"] && shown.searchList?.first?.key == editor().popoverLead,
+                  "busiest first, each held by its lead process")
         let cache = PopoverListsCache()
         let key = PopoverListsKey(generation: 4, sessions: [])
-        for _ in 0..<3 { _ = cache.lists(key) { PopoverPageLists(groups: groups, sessions: [], usage: nil) } }
-        try check(cache.builds == 1, "redraws of one sample build the lists once")
-        _ = cache.lists(PopoverListsKey(generation: 5, sessions: [])) { PopoverPageLists(groups: groups, sessions: [], usage: nil) }
-        _ = cache.lists(PopoverListsKey(generation: 5, sessions: ["s1"])) { PopoverPageLists(groups: groups, sessions: [], usage: nil) }
-        try check(cache.builds == 3, "a new sample, or new sessions with it, builds them again")
+        for _ in 0..<3 { _ = cache.lists(key) { PopoverLists(groups: groups, sessions: []) } }
+        try check(cache.builds == 1, "redraws of one sample build the list once")
+        _ = cache.lists(PopoverListsKey(generation: 5, sessions: [])) { PopoverLists(groups: groups, sessions: []) }
+        _ = cache.lists(PopoverListsKey(generation: 5, sessions: ["s1"])) { PopoverLists(groups: groups, sessions: []) }
+        try check(cache.builds == 3, "a new sample, or new sessions with it, builds it again")
     }
 }
