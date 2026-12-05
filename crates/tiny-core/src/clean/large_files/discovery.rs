@@ -33,6 +33,7 @@ use crate::clean::fs_safe::PathFingerprint;
 use crate::clean::private_size::private_allocated_bytes;
 use crate::options::CleanOptions;
 use crate::progress::{report, ProgressCallback};
+use crate::scan::ignore::IgnoreRules;
 
 use super::archive_beside::{is_checked_archive, unpacked_beside};
 use super::copies::{find_pairs, CopyOf, VideoEntry, COPY_MIN_BYTES};
@@ -203,7 +204,6 @@ pub(super) fn scan_home_on(
 ) -> HomeScan {
     let mut scan = HomeScan::default();
     let mut seen_inodes: HashSet<(u64, u64)> = HashSet::new();
-    let mut pending = vec![walk.home.to_path_buf()];
     let min_bytes = walk
         .limits
         .only_copy_min_bytes
@@ -212,23 +212,114 @@ pub(super) fn scan_home_on(
     // big enough to be a Copies row (LV-L6).
     let mut videos: Vec<VideoEntry> = Vec::new();
     let mut archives: Vec<PathBuf> = Vec::new();
+    let mut files = Vec::new();
+    let mut frees_nothing = Vec::new();
+    let walked = walk_home_files(
+        &HomeWalker {
+            home: walk.home,
+            start: walk.home,
+            device,
+            ignore: None,
+        },
+        cancel,
+        progress,
+        &mut |path, meta| {
+            if allocated(meta) >= walk.limits.copy_min_bytes {
+                if is_video(path) {
+                    videos.push(VideoEntry {
+                        path: path.to_path_buf(),
+                        bytes: meta.len(),
+                        fingerprint: PathFingerprint::of(meta),
+                    });
+                } else if is_checked_archive(path) && !walk.claimed.contains(path) {
+                    archives.push(path.to_path_buf());
+                }
+            }
+            if allocated(meta) < min_bytes {
+                return;
+            }
+            files.extend(candidate(
+                path,
+                meta,
+                walk,
+                &mut seen_inodes,
+                &mut frees_nothing,
+            ));
+        },
+    );
+    scan.files = files;
+    scan.frees_nothing = frees_nothing;
+    scan.unreadable = walked.unreadable;
+    scan.visited = walked.visited;
+    scan.owned = walked.owned;
+    if walked.cancelled {
+        return scan;
+    }
+    add_copies(&mut scan, &videos, walk.limits.copy_min_bytes);
+    add_archive_copies(&mut scan, &archives, walk.limits.copy_min_bytes, cancel);
+    scan.files
+        .sort_by(|a, b| b.frees.bytes.cmp(&a.frees.bytes).then(a.path.cmp(&b.path)));
+    report(progress, "scan", scan.visited, None, "Done");
+    scan
+}
+
+/// Where one walk of the home goes, shared by Large Files and Duplicates.
+pub(crate) struct HomeWalker<'a> {
+    /// The trusted home: its `Library`, `Music/Music` and `Movies/TV` are
+    /// never entered, and it may hold dotfiles and a `.git` of its own.
+    pub home: &'a Path,
+    /// The folder the walk lists: the home, or one folder inside it.
+    pub start: &'a Path,
+    /// The volume walked; a folder on another one is left alone (NL1).
+    pub device: u64,
+    /// `.tinyignore` rules, when the caller honours them.
+    pub ignore: Option<&'a IgnoreRules>,
+}
+
+/// What a walk met besides the files it handed over.
+#[derive(Debug, Default)]
+pub(crate) struct WalkOutcome {
+    /// Folders that exist but could not be listed.
+    pub unreadable: Vec<PathBuf>,
+    /// Entries looked at, for progress and timing.
+    pub visited: u64,
+    /// Virtual machines and disk image bundles met, never entered (group 5).
+    pub owned: Vec<OwnedItem>,
+    /// The walk stopped at the cancel flag; what it handed over is partial.
+    pub cancelled: bool,
+}
+
+/// The read-only walk behind Large Files and Duplicates: every regular,
+/// non-placeholder file it may list goes to `on_file` with its metadata,
+/// and nothing it never enters or lists (NL1) does. Iterative, with no
+/// depth cap; an unreadable folder is recorded and skipped; the cancel
+/// flag is read per entry; progress is reported every `PROGRESS_EVERY`
+/// entries.
+pub(crate) fn walk_home_files(
+    walker: &HomeWalker<'_>,
+    cancel: Option<&AtomicBool>,
+    progress: ProgressCallback<'_>,
+    on_file: &mut dyn FnMut(&Path, &Metadata),
+) -> WalkOutcome {
+    let mut outcome = WalkOutcome::default();
+    let mut pending = vec![walker.start.to_path_buf()];
     while let Some(dir) = pending.pop() {
         let entries = match fs::read_dir(&dir) {
             Ok(entries) => entries.flatten().collect::<Vec<_>>(),
             Err(error) => {
                 if error.kind() != std::io::ErrorKind::NotFound {
-                    scan.unreadable.push(dir);
+                    outcome.unreadable.push(dir);
                 }
                 continue;
             }
         };
         // A git work tree is the developer's; the home itself may hold dotfiles.
-        if dir != walk.home && entries.iter().any(|e| e.file_name() == ".git") {
+        if dir != walker.home && entries.iter().any(|e| e.file_name() == ".git") {
             continue;
         }
         // A VirtualBox machine is one group 5 item, never its disk files.
         // Only materialize entry names when a `.vbox` file is actually present.
-        if dir != walk.home
+        if dir != walker.home
             && entries.iter().any(|e| {
                 let bytes = e.file_name();
                 let bytes = bytes.as_encoded_bytes();
@@ -243,13 +334,14 @@ pub(super) fn scan_home_on(
                 })
                 .collect();
             if let Some(item) = virtualbox_vm(&dir, &names) {
-                scan.owned.push(item);
+                outcome.owned.push(item);
                 continue;
             }
         }
         for entry in entries {
             if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
-                return scan;
+                outcome.cancelled = true;
+                return outcome;
             }
             let name = entry.file_name();
             let name = name.to_string_lossy();
@@ -260,51 +352,36 @@ pub(super) fn scan_home_on(
                 continue;
             };
             let path = entry.path();
-            scan.visited += 1;
-            if scan.visited % PROGRESS_EVERY == 0 {
-                report(progress, "scan", scan.visited, None, &dir.to_string_lossy());
+            outcome.visited += 1;
+            if outcome.visited % PROGRESS_EVERY == 0 {
+                report(
+                    progress,
+                    "scan",
+                    outcome.visited,
+                    None,
+                    &dir.to_string_lossy(),
+                );
             }
             if meta.is_dir() {
-                if meta.dev() != device || is_dataless(&meta) {
+                if meta.dev() != walker.device || is_dataless(&meta) {
                     continue;
                 }
                 if let Some(item) = owner_of_folder(&path) {
-                    scan.owned.push(item);
-                } else if !skips_folder(&path, &name, walk.home) {
+                    outcome.owned.push(item);
+                } else if !skips_folder(&path, &name, walker.home)
+                    && !walker.ignore.is_some_and(|rules| rules.skip_dir(&name))
+                {
                     pending.push(path);
                 }
-            } else if meta.is_file() && !is_dataless(&meta) {
-                if allocated(&meta) >= walk.limits.copy_min_bytes {
-                    if is_video(&path) {
-                        videos.push(VideoEntry {
-                            path: path.clone(),
-                            bytes: meta.len(),
-                            fingerprint: PathFingerprint::of(&meta),
-                        });
-                    } else if is_checked_archive(&path) && !walk.claimed.contains(&path) {
-                        archives.push(path.clone());
-                    }
-                }
-                if allocated(&meta) < min_bytes {
-                    continue;
-                }
-                let found = candidate(
-                    &path,
-                    &meta,
-                    walk,
-                    &mut seen_inodes,
-                    &mut scan.frees_nothing,
-                );
-                scan.files.extend(found);
+            } else if meta.is_file()
+                && !is_dataless(&meta)
+                && !walker.ignore.is_some_and(|rules| rules.skip_file(&name))
+            {
+                on_file(&path, &meta);
             }
         }
     }
-    add_copies(&mut scan, &videos, walk.limits.copy_min_bytes);
-    add_archive_copies(&mut scan, &archives, walk.limits.copy_min_bytes, cancel);
-    scan.files
-        .sort_by(|a, b| b.frees.bytes.cmp(&a.frees.bytes).then(a.path.cmp(&b.path)));
-    report(progress, "scan", scan.visited, None, "Done");
-    scan
+    outcome
 }
 
 /// Group 1 (CP1): a pair's row leaves groups 3 and 4, which it would

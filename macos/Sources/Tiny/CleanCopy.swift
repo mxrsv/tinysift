@@ -777,6 +777,7 @@ enum CleanCopy {
         case .missing: return "Skipped: it no longer exists"
         case .symlink: return "Skipped: it became a symbolic link"
         case .changed: return "Skipped: it changed since the scan"
+        case .keeperChanged: return "Skipped: the copy that stays changed since the scan"
         case .outsideScanRoots: return "Skipped: it is outside the scanned folders"
         case .protectedPath: return "Skipped: protected location"
         case .notOnHomeVolume: return "Skipped: not on your home volume, where Trash could delete it permanently"

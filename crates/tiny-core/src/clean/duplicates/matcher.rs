@@ -1,0 +1,312 @@
+//! Finding groups of identical files: one walk keeping regular files from
+//! the floor up, then size buckets, hard links folded into one member, a
+//! BLAKE3 hash of each file's first and last 16 KB, and a full BLAKE3 hash
+//! of what still matches. Reads are parallel on a pool of its own, never
+//! Rayon's global one. A file that changes identity or cannot be read to
+//! the end is left out and named in `unread_files`.
+
+use std::collections::HashMap;
+use std::fs::{File, Metadata};
+use std::io::{self, Read, Seek, SeekFrom};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
+
+use rayon::prelude::*;
+
+use crate::clean::freed_size::sharing_of;
+use crate::clean::fs_safe::PathFingerprint;
+use crate::clean::large_files::discovery::{walk_home_files, HomeWalker};
+use crate::progress::{report, Progress, ProgressCallback};
+use crate::scan::ignore::IgnoreRules;
+
+use super::keeper::suggest;
+use super::{DuplicateGroup, DuplicateScan, Kind, Member};
+
+/// 1 MB, decimal: smaller copies are many and free little (D6).
+pub const MIN_FILE_BYTES: u64 = 1_000_000;
+/// The head and the tail read for the partial hash.
+const EDGE_BYTES: u64 = 16 * 1024;
+const CHUNK_BYTES: usize = 1024 * 1024;
+/// Reads run on this many threads.
+const READ_THREADS: usize = 4;
+/// Bytes read between two "read" progress reports.
+const READ_REPORT_EVERY: u64 = 64 * 1024 * 1024;
+
+/// Where a scan looks.
+pub struct DuplicatesWalk<'a> {
+    /// The trusted home.
+    pub home: &'a Path,
+    /// The home, or one folder inside it (R1).
+    pub start: &'a Path,
+    /// Files shorter than this are not listed.
+    pub min_bytes: u64,
+    /// `.tinyignore` rules.
+    pub ignore: &'a IgnoreRules,
+}
+
+/// A regular file the walk kept.
+struct Seen {
+    path: PathBuf,
+    meta: Metadata,
+}
+
+/// Reads only. A cancelled scan returns `None`.
+pub fn scan_duplicates(
+    walk: &DuplicatesWalk<'_>,
+    cancel: Option<&AtomicBool>,
+    progress: ProgressCallback<'_>,
+) -> Option<DuplicateScan> {
+    let device = std::fs::metadata(walk.home).map_or(0, |meta| meta.dev());
+    scan_duplicates_on(walk, device, cancel, progress)
+}
+
+pub(super) fn scan_duplicates_on(
+    walk: &DuplicatesWalk<'_>,
+    device: u64,
+    cancel: Option<&AtomicBool>,
+    progress: ProgressCallback<'_>,
+) -> Option<DuplicateScan> {
+    let cancelled = || cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
+    let listing = |p: Progress| {
+        if let Some(callback) = progress {
+            callback(Progress {
+                operation: "list".into(),
+                ..p
+            });
+        }
+    };
+    let mut by_size: HashMap<u64, Vec<Seen>> = HashMap::new();
+    let walked = walk_home_files(
+        &HomeWalker {
+            home: walk.home,
+            start: walk.start,
+            device,
+            ignore: Some(walk.ignore),
+        },
+        cancel,
+        progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),
+        &mut |path, meta| {
+            if meta.len() >= walk.min_bytes.max(1) {
+                by_size.entry(meta.len()).or_default().push(Seen {
+                    path: path.to_path_buf(),
+                    meta: meta.clone(),
+                });
+            }
+        },
+    );
+    if walked.cancelled {
+        return None;
+    }
+    report(progress, "list", walked.visited, None, "Done");
+    let mut scan = DuplicateScan {
+        unreadable: walked.unreadable,
+        visited: walked.visited,
+        ..DuplicateScan::default()
+    };
+    // Buckets of two or more inodes; links of one inode are one member.
+    let mut buckets: Vec<Vec<Member>> = by_size
+        .into_values()
+        .map(fold_links)
+        .filter(|members| members.len() > 1)
+        .collect();
+    buckets.sort_by_key(|members| std::cmp::Reverse(members[0].length));
+    let candidates: u64 = buckets.iter().map(|b| b.len() as u64).sum();
+    report(progress, "compare", 0, Some(candidates), "Comparing");
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(READ_THREADS)
+        .thread_name(|i| format!("tiny-duplicates-{i}"))
+        .build()
+        .ok()?;
+    let unread = Mutex::new(Vec::new());
+    let read = AtomicU64::new(0);
+    let partial = pool.install(|| split(buckets, &unread, |m| partial_hash(m, cancel, &read)));
+    if cancelled() {
+        return None;
+    }
+    let to_read: u64 = partial.iter().flatten().map(|m| m.length).sum();
+    report(
+        progress,
+        "compare",
+        candidates,
+        Some(candidates),
+        "Compared",
+    );
+    let full_read = AtomicU64::new(0);
+    let reading = |done: u64| report(progress, "read", done, Some(to_read), "Reading");
+    reading(0);
+    let full = pool.install(|| {
+        split(partial, &unread, |m| {
+            full_hash(m, cancel, &full_read, &reading)
+        })
+    });
+    if cancelled() {
+        return None;
+    }
+    report(progress, "read", to_read, Some(to_read), "Done");
+    scan.bytes_read = read.load(Ordering::Relaxed) + full_read.load(Ordering::Relaxed);
+    let mut unread = unread.into_inner().unwrap_or_else(|e| e.into_inner());
+    unread.sort();
+    scan.unread_files = unread;
+    for mut members in full {
+        members.sort_by(|a, b| a.path.cmp(&b.path));
+        for member in &mut members {
+            member.sharing = sharing_of(&member.path);
+        }
+        let (keeper, keep_reason) = suggest(&members, walk.home);
+        let group = DuplicateGroup {
+            bytes: members[0].length,
+            kind: Kind::of_path(&members[0].path),
+            members,
+            keeper,
+            keep_reason,
+        };
+        let frees = group.evaluate(keeper, &group.all_copies(keeper)).frees;
+        if frees.bytes == 0 {
+            scan.shared_groups += 1;
+        } else {
+            scan.groups.push(group);
+        }
+    }
+    scan.groups.sort_by_cached_key(|g| {
+        (
+            std::cmp::Reverse(g.evaluate(g.keeper, &g.all_copies(g.keeper)).frees.bytes),
+            g.members[0].path.clone(),
+        )
+    });
+    Some(scan)
+}
+
+/// One member per inode, links in path order.
+fn fold_links(mut seen: Vec<Seen>) -> Vec<Member> {
+    seen.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut by_inode: HashMap<(u64, u64), usize> = HashMap::new();
+    let mut members: Vec<Member> = Vec::new();
+    for file in seen {
+        let key = (file.meta.dev(), file.meta.ino());
+        if let Some(&at) = by_inode.get(&key) {
+            members[at].other_links.push(file.path);
+            continue;
+        }
+        by_inode.insert(key, members.len());
+        members.push(Member {
+            fingerprint: PathFingerprint::of(&file.meta),
+            created: file.meta.created().ok(),
+            modified: file.meta.modified().ok(),
+            allocated: file.meta.blocks().saturating_mul(512),
+            nlink: file.meta.nlink(),
+            device: file.meta.dev(),
+            inode: file.meta.ino(),
+            length: file.meta.len(),
+            sharing: crate::clean::freed_size::Sharing::Unknown,
+            path: file.path,
+            other_links: Vec::new(),
+        });
+    }
+    members
+}
+
+/// Splits every bucket by `hash` in parallel: members with equal hashes
+/// stay together, a bucket left with one member is dropped, and a member
+/// `hash` could not read goes to `unread`.
+fn split(
+    buckets: Vec<Vec<Member>>,
+    unread: &Mutex<Vec<PathBuf>>,
+    hash: impl Fn(&Member) -> io::Result<Option<[u8; 32]>> + Sync,
+) -> Vec<Vec<Member>> {
+    buckets
+        .into_par_iter()
+        .flat_map_iter(|bucket| {
+            let mut by_hash: HashMap<[u8; 32], Vec<Member>> = HashMap::new();
+            for member in bucket {
+                match hash(&member) {
+                    Ok(Some(digest)) => by_hash.entry(digest).or_default().push(member),
+                    // Cancelled: the caller drops the whole result.
+                    Ok(None) => {}
+                    Err(_) => unread
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(member.path),
+                }
+            }
+            by_hash.into_values().filter(|members| members.len() > 1)
+        })
+        .collect()
+}
+
+/// Opens the member without following a symlink and checks it is still the
+/// inode the walk saw, at the same length.
+fn open_checked(member: &Member) -> io::Result<File> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&member.path)?;
+    let meta = file.metadata()?;
+    if meta.dev() != member.device || meta.ino() != member.inode || meta.len() != member.length {
+        return Err(io::Error::other("changed since the walk"));
+    }
+    Ok(file)
+}
+
+fn partial_hash(
+    member: &Member,
+    cancel: Option<&AtomicBool>,
+    read: &AtomicU64,
+) -> io::Result<Option<[u8; 32]>> {
+    if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Ok(None);
+    }
+    let mut file = open_checked(member)?;
+    let mut hasher = blake3::Hasher::new();
+    if member.length <= 2 * EDGE_BYTES {
+        let mut whole = Vec::with_capacity(member.length as usize);
+        file.read_to_end(&mut whole)?;
+        if whole.len() as u64 != member.length {
+            return Err(io::Error::other("short read"));
+        }
+        hasher.update(&whole);
+    } else {
+        let mut edge = vec![0u8; EDGE_BYTES as usize];
+        file.read_exact(&mut edge)?;
+        hasher.update(&edge);
+        file.seek(SeekFrom::Start(member.length - EDGE_BYTES))?;
+        file.read_exact(&mut edge)?;
+        hasher.update(&edge);
+    }
+    read.fetch_add(member.length.min(2 * EDGE_BYTES), Ordering::Relaxed);
+    Ok(Some(*hasher.finalize().as_bytes()))
+}
+
+fn full_hash(
+    member: &Member,
+    cancel: Option<&AtomicBool>,
+    read: &AtomicU64,
+    reading: &(dyn Fn(u64) + Sync),
+) -> io::Result<Option<[u8; 32]>> {
+    let mut file = open_checked(member)?;
+    let mut hasher = blake3::Hasher::new();
+    let mut chunk = vec![0u8; CHUNK_BYTES];
+    let mut total = 0u64;
+    loop {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            return Ok(None);
+        }
+        let n = match file.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        hasher.update(&chunk[..n]);
+        total += n as u64;
+        let before = read.fetch_add(n as u64, Ordering::Relaxed);
+        if before / READ_REPORT_EVERY != (before + n as u64) / READ_REPORT_EVERY {
+            reading(before + n as u64);
+        }
+    }
+    if total != member.length {
+        return Err(io::Error::other("length changed while reading"));
+    }
+    Ok(Some(*hasher.finalize().as_bytes()))
+}

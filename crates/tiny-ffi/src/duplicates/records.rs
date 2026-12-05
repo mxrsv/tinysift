@@ -1,0 +1,194 @@
+//! Records Swift sees for Duplicates. Paths cross only outward: Swift names
+//! group, member, preview and move IDs, never a path to act on.
+
+use tiny_core::clean::duplicates::{Lock, MemberFigure};
+
+use crate::clean::{FfiFailureCause, FfiItemOutcome, FfiStopReason};
+use crate::large_files::FfiUndoOutcome;
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicatesScan {
+    pub scan_id: String,
+    /// Largest figure first.
+    pub groups: Vec<FfiDuplicateGroup>,
+    /// Groups of identical files that free nothing (APFS clones, hard
+    /// links): counted for the page's foot, never listed.
+    pub shared_group_count: u64,
+    /// Folders that exist but could not be listed.
+    pub unreadable_folders: Vec<String>,
+    /// Files that could not be read to the end: never in a group.
+    pub unread_files: Vec<String>,
+    pub files_checked: u64,
+    pub bytes_read: u64,
+}
+
+/// Files with the same bytes, one of them the suggested keeper.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicateGroup {
+    /// Valid until the next scan.
+    pub id: String,
+    /// Each file's length.
+    pub bytes: u64,
+    /// "photo", "video", "document", "archive" or "other".
+    pub kind: String,
+    /// In path order.
+    pub members: Vec<FfiDuplicateMember>,
+    /// The suggested keeper (rule K1).
+    pub keeper_id: String,
+    /// Why it stays: "not_in_downloads_or_backup", "oldest_copy",
+    /// "shortest_path" or "first_by_path".
+    pub keep_reason: String,
+    /// What moving every copy but the suggested keeper frees.
+    pub frees_bytes: u64,
+    pub frees_is_exact: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicateMember {
+    /// Valid until the next scan.
+    pub id: String,
+    pub path: String,
+    /// Other hard links of the same file the scan met; a move takes them too.
+    pub other_links: Vec<String>,
+    /// Seconds since 1970.
+    pub created: Option<i64>,
+    pub modified: Option<i64>,
+    /// With the suggested keeper: what moving it alone frees.
+    pub frees_bytes: u64,
+    /// With the suggested keeper: why it cannot be picked.
+    pub lock: Option<FfiDuplicateLock>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiDuplicateLock {
+    /// An APFS clone of the copy that stays: its blocks stay too.
+    SharesBlocksWithKept,
+    /// A hard link or a clone of it lies outside this group and keeps its
+    /// blocks.
+    SharesBlocksOutside,
+}
+
+/// One group's pick: the copy that stays and the copies that go.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicatesSelection {
+    pub group_id: String,
+    pub keeper_id: String,
+    pub member_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicatesEvaluation {
+    /// What moving every picked copy frees once the Trash is emptied.
+    pub frees_bytes: u64,
+    pub frees_is_exact: bool,
+    pub groups: Vec<FfiDuplicateGroupEvaluation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicateGroupEvaluation {
+    pub group_id: String,
+    pub frees_bytes: u64,
+    pub frees_is_exact: bool,
+    /// Every member still listed, with the selection's keeper.
+    pub members: Vec<FfiDuplicateMemberFigure>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicateMemberFigure {
+    pub member_id: String,
+    pub frees_bytes: u64,
+    pub lock: Option<FfiDuplicateLock>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicatesPreview {
+    pub preview_id: String,
+    /// One per copy that moves, in selection order.
+    pub items: Vec<FfiDuplicatePreviewItem>,
+    /// What stays, one per group with a copy moving.
+    pub keepers: Vec<FfiDuplicateKeeper>,
+    /// Copies a saved "always keep" rule holds: left out.
+    pub held_ids: Vec<String>,
+    pub frees_bytes: u64,
+    pub frees_is_exact: bool,
+    pub expires_in_seconds: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicatePreviewItem {
+    pub group_id: String,
+    pub member_id: String,
+    pub path: String,
+    pub other_links: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicateKeeper {
+    pub group_id: String,
+    pub member_id: String,
+    pub path: String,
+    /// The scan's suggestion, not the user's pick.
+    pub suggested: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FfiDuplicateMoveResult {
+    pub group_id: String,
+    pub member_id: String,
+    /// One link of the copy; a copy with several links has one result each.
+    pub path: String,
+    pub outcome: FfiItemOutcome,
+    /// Set for a skip and a failure; `None` when it moved, was not attempted,
+    /// or a saved rule of the user kept it.
+    pub cause: Option<FfiFailureCause>,
+    pub raw_error: Option<String>,
+    pub bytes_moved: u64,
+    pub bytes_moved_is_upper_bound: bool,
+    pub trashed_path: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FfiDuplicatesMoveReport {
+    /// What Undo takes; `None` when nothing can be put back.
+    pub move_id: Option<String>,
+    pub results: Vec<FfiDuplicateMoveResult>,
+    /// Freed once the Trash is emptied, not now.
+    pub bytes_moved_to_trash: u64,
+    pub bytes_moved_is_upper_bound: bool,
+    pub moved_count: u64,
+    pub failed_count: u64,
+    pub skipped_count: u64,
+    pub not_attempted_count: u64,
+    pub stopped: Option<FfiStopReason>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicateUndoResult {
+    pub group_id: String,
+    pub member_id: String,
+    pub path: String,
+    pub outcome: FfiUndoOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicatesUndoReport {
+    pub results: Vec<FfiDuplicateUndoResult>,
+    pub restored_count: u64,
+}
+
+impl From<Lock> for FfiDuplicateLock {
+    fn from(lock: Lock) -> Self {
+        match lock {
+            Lock::SharesBlocksWithKept => Self::SharesBlocksWithKept,
+            Lock::SharesBlocksOutside => Self::SharesBlocksOutside,
+        }
+    }
+}
+
+pub(super) fn member_figure(member_id: &str, figure: &MemberFigure) -> FfiDuplicateMemberFigure {
+    FfiDuplicateMemberFigure {
+        member_id: member_id.to_string(),
+        frees_bytes: figure.frees,
+        lock: figure.lock.map(Into::into),
+    }
+}
