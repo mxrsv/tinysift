@@ -52,7 +52,7 @@ struct MenuBarReadingInputs: Sendable {
 
 /// One reading as the menu bar item draws it (BR2, BR4, BR11): its words and its colour. Built from figures the app already has, so
 /// a reading that is not measured has no value and is drawn as a dash, never as zero.
-struct MenuBarReadingValue: Equatable, Sendable {
+struct MenuBarReadingValue: Hashable, Sendable {
     /// What the item draws for a value that is not measured.
     static let dash = PopoverReadings.unavailable
 

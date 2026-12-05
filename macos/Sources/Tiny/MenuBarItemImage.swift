@@ -130,8 +130,28 @@ enum MenuBarItemImage {
 
     // MARK: Drawing
 
+    private struct ImageCacheKey: Hashable {
+        let state: MenuBarItemState
+        /// Only relevant while the image has colour; template images tint for every appearance.
+        let appearance: NSAppearance.Name?
+        let locale: String
+    }
+
+    @MainActor private static var imageCache: [ImageCacheKey: NSImage] = [:]
+    private static let maxCachedImages = 64
+
     /// The item's image for `appearance` (the status button's `effectiveAppearance`, which only matters while it is not a template).
-    static func image(_ state: MenuBarItemState, appearance: NSAppearance?) -> NSImage {
+    @MainActor static func image(_ state: MenuBarItemState, appearance: NSAppearance?) -> NSImage {
+        let appearanceKey = state.isTemplate ? nil : (appearance ?? NSAppearance.currentDrawing()).name
+        let key = ImageCacheKey(state: state, appearance: appearanceKey, locale: Locale.autoupdatingCurrent.identifier)
+        if let cached = imageCache[key] { return cached }
+        let built = render(state, appearance: appearance)
+        if imageCache.count >= maxCachedImages { imageCache.removeAll(keepingCapacity: true) }
+        imageCache[key] = built
+        return built
+    }
+
+    private static func render(_ state: MenuBarItemState, appearance: NSAppearance?) -> NSImage {
         guard !state.usesLogo else { return MenuBarGlyph.image(warning: state.warning, appearance: appearance) }
         let template = state.isTemplate
         let ink = template ? NSColor.black : MenuBarGlyph.resolved(.labelColor, under: appearance)

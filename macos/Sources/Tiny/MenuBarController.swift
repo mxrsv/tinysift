@@ -220,7 +220,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         let icon = DrawnIcon(state: state, appearance: state.isTemplate ? nil : appearance?.name)
         guard icon != drawnIcon else { return }
         drawnIcon = icon
-        item.button?.image = MenuBarItemImage.image(state, appearance: appearance)
+        let image = MenuBarItemImage.image(state, appearance: appearance)
+        if item.button?.image !== image { item.button?.image = image }
         item.button?.setAccessibilityLabel(state.accessibilityLabel)
     }
 

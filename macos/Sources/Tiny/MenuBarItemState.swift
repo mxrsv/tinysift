@@ -3,7 +3,7 @@ import Foundation
 /// What the status item draws, as one comparable value (BR2, BR4, MB1, SE-54): the style,
 /// the readings it shows, and whether the startup disk is almost full. The controller redraws when this changes and not otherwise;
 /// `MenuBarItemImage` draws it. Pure rules only.
-struct MenuBarItemState: Equatable, Sendable {
+struct MenuBarItemState: Hashable, Sendable {
     let style: MenuBarStyle
     let values: [MenuBarReadingValue]
     let warning: Bool

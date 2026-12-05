@@ -13,7 +13,8 @@ import TinyEngine
         try templateOnlyWhileNothingIsColoured()
         try theLabelNamesEachReading()
         try theDividerPartsTwoReadings()
-        print("PASS: 6 menu bar item image checks (width fixed across normal, warning, dash and widest values in every pair, the formatters' real memory, free space and rates fit their columns, triangle rule with Free disk, template vs coloured, VoiceOver label, a divider between two readings only with the same air on both sides at every value)")
+        try imageCacheReusesMatchingStateAndAppearance()
+        print("PASS: 7 menu bar item image checks (width fixed across normal, warning, dash and widest values in every pair, the formatters' real memory, free space and rates fit their columns, triangle rule with Free disk, template vs coloured, VoiceOver label, a divider between two readings only with the same air on both sides at every value, image cache hit/miss rules)")
     }
 
     private enum Sample { case normal, warning, dash, widest }
@@ -178,6 +179,30 @@ import TinyEngine
         let warned = try unwrap(bitmap(MenuBarItemImage.image(state(.numbers, [.cpu], .dash, warning: true), appearance: nil), scale: scale), "the item renders")
         let afterTriangle = Int(MenuBarGlyph.triangleSize.width + MenuBarItemImage.gap / 2) * scale
         try check(alpha(warned, x: afterTriangle, y: middle) == 0, "and none between the triangle and the first reading")
+    }
+
+    private static func imageCacheReusesMatchingStateAndAppearance() throws {
+        let light = NSAppearance(named: .aqua)
+        let dark = NSAppearance(named: .darkAqua)
+        let normal = state(.numbers, [.cpu, .ram], .normal)
+        let firstNormal = MenuBarItemImage.image(normal, appearance: light)
+        let secondNormal = MenuBarItemImage.image(normal, appearance: dark)
+        try check(firstNormal === secondNormal, "template images reuse one cached instance across appearances")
+
+        let warning = state(.numbers, [.cpu, .ram], .warning)
+        let warningLight = MenuBarItemImage.image(warning, appearance: light)
+        let warningLightAgain = MenuBarItemImage.image(warning, appearance: light)
+        let warningDark = MenuBarItemImage.image(warning, appearance: dark)
+        try check(warningLight === warningLightAgain, "coloured image hits cache for identical state and appearance")
+        try check(warningLight !== warningDark, "coloured image misses cache when appearance changes")
+        try check(warningLight !== firstNormal, "cache misses when severity or value changes")
+
+        let logo = state(.logo, [], .normal)
+        let logoWarned = state(.logo, [], .normal, warning: true)
+        try check(MenuBarItemImage.image(logo, appearance: light) === MenuBarItemImage.image(logo, appearance: dark),
+                  "template logo hits cache across appearances")
+        try check(MenuBarItemImage.image(logoWarned, appearance: light) !== MenuBarItemImage.image(logoWarned, appearance: dark),
+                  "warned logo misses cache when appearance changes")
     }
 
     private static func alpha(_ rep: NSBitmapImageRep, x: Int, y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
