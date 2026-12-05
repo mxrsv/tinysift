@@ -1,0 +1,91 @@
+//! Duplicates: files in the user's own folders whose bytes are identical,
+//! found read-only, one copy of each group kept and the others moved to the
+//! Trash only when picked. The walk is Large Files' (NL1: never inside an
+//! app bundle, a package library, a git work tree or an iCloud placeholder);
+//! the moves are Large Files' [`move_run`](super::large_files::move_run),
+//! each copy guarded by its group's keeper. The figure a group shows is what
+//! emptying the Trash would free: an APFS clone or a hard link that keeps
+//! the blocks elsewhere frees nothing, and is never counted as a copy.
+
+mod figures;
+mod keeper;
+mod kind;
+mod matcher;
+
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+use super::freed_size::Sharing;
+use super::fs_safe::PathFingerprint;
+
+pub use figures::{Evaluation, Lock, MemberFigure};
+pub use keeper::KeepReason;
+pub use kind::Kind;
+pub use matcher::{scan_duplicates, DuplicatesWalk, MIN_FILE_BYTES};
+
+/// What one scan found.
+#[derive(Debug, Clone, Default)]
+pub struct DuplicateScan {
+    /// Groups whose copies free something with the suggested keeper,
+    /// largest figure first.
+    pub groups: Vec<DuplicateGroup>,
+    /// Groups of identical files that free nothing (every copy shares its
+    /// blocks with what stays, or with a file outside the scan): counted,
+    /// never listed.
+    pub shared_groups: u64,
+    /// Folders that exist but could not be listed.
+    pub unreadable: Vec<PathBuf>,
+    /// Candidates that could not be read to the end: never in a group.
+    pub unread_files: Vec<PathBuf>,
+    /// Entries the walk looked at.
+    pub visited: u64,
+    /// Bytes hashed, partial and full reads together.
+    pub bytes_read: u64,
+}
+
+/// Files with the same bytes. Exactly one member is the keeper.
+#[derive(Debug, Clone)]
+pub struct DuplicateGroup {
+    /// Each member's length.
+    pub bytes: u64,
+    pub kind: Kind,
+    /// In path order of each member's first link.
+    pub members: Vec<Member>,
+    /// The suggested keeper (K1), an index into `members`.
+    pub keeper: usize,
+    pub keep_reason: KeepReason,
+}
+
+/// One file of a group: an inode, with every link of it the scan met.
+#[derive(Debug, Clone)]
+pub struct Member {
+    /// The first link in path order.
+    pub path: PathBuf,
+    /// The other links of the same inode the scan met, in path order. A
+    /// move takes every one of them.
+    pub other_links: Vec<PathBuf>,
+    /// The inode's link count: more than the links met means one lies
+    /// outside the scan, and moving these frees nothing.
+    pub nlink: u64,
+    /// The file as the scan saw it; every link has the same.
+    pub fingerprint: PathFingerprint,
+    pub created: Option<SystemTime>,
+    pub modified: Option<SystemTime>,
+    /// Allocated bytes, 512-byte blocks.
+    pub allocated: u64,
+    pub(crate) sharing: Sharing,
+    pub(crate) device: u64,
+    pub(crate) inode: u64,
+    /// Its length in bytes, the same for every member of a group.
+    pub(crate) length: u64,
+}
+
+impl Member {
+    /// Every link of the member, its own path first.
+    pub fn links(&self) -> impl Iterator<Item = &PathBuf> {
+        std::iter::once(&self.path).chain(&self.other_links)
+    }
+}
+
+#[cfg(test)]
+mod tests;
