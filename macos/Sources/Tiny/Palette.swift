@@ -474,15 +474,15 @@ extension Theme {
     /// and `hover` (NL-U54).
     enum Look {
         // Surfaces
-        static let page = Color(hex: 0x111113)
-        static let sidebar = Color(hex: 0x0C0C0E)
-        static let cardTop = Color(hex: 0x1F2023)
-        static let cardBottom = Color(hex: 0x19191C)
-        static let field = Color(hex: 0x252629)
-        static let quiet = Color(hex: 0x2B2C2F)
-        static let quietHover = Color(hex: 0x333437)
-        static let sunk = Color(hex: 0x161618)
-        static let well = Color(hex: 0x3F4043)
+        static let page = Color(hex: 0x1C1C1E)
+        static let sidebar = Color(hex: 0x161618)
+        static let cardTop = Color(hex: 0x28282B)
+        static let cardBottom = Color(hex: 0x252528)
+        static let field = Color(hex: 0x29292C)
+        static let quiet = Color(hex: 0x353538)
+        static let quietHover = Color(hex: 0x3C3C3F)
+        static let sunk = Color(hex: 0x202022)
+        static let well = Color(hex: 0x48484B)
 
         // Lines and fills that Increase Contrast raises
         static let border = contrasted(NSColor(white: 1, alpha: 0.12), raised: NSColor(white: 1, alpha: 0.32))
@@ -491,7 +491,7 @@ extension Theme {
         static let tileRim = contrasted(NSColor(white: 1, alpha: 0.4), raised: NSColor(white: 1, alpha: 0.6))
         /// A row or item under the pointer, and keyboard focus: tokens.md has no focus token, so focus is this tint (NL-U64).
         static let hover = contrasted(NSColor(white: 1, alpha: 0.04), raised: NSColor(white: 1, alpha: 0.12))
-        static let track = contrasted(NSColor(hex: 0x45464A), raised: NSColor(hex: 0x646569))
+        static let track = contrasted(NSColor(hex: 0x4E4E52), raised: NSColor(hex: 0x6C6C70))
 
         // Text
         static let ink = Color(hex: 0xF5F6F8)
@@ -510,7 +510,7 @@ extension Theme {
         static let parts: [Color] = [0x1F8DFB, 0x9B63FA, 0x22C3D6, 0xF062B0, 0x6F7DFF, 0xE0A8FF, 0x5ED4F0, 0xFF8FC4, 0xA9B6FF].map { Color(hex: $0) }
         /// What is free or idle: a ring's arc and a swatch, then Storage's bar.
         static let rest = Color(hex: 0x97989C)
-        static let restBar = Color(hex: 0x5B5C60)
+        static let restBar = Color(hex: 0x626266)
 
         /// The cast shadow of a floating surface (popover, search card, dialog); the older `Theme.panelShadow` in dark.
         static let shadow = Color(white: 0, opacity: 0.45)
@@ -598,11 +598,11 @@ extension Theme.Look {
         /// CPU: cyan, main `#22C3D6` (OKLCH 0.749 0.124 207.7).
         static let cpu = Ramp(hex: [0x2FA0AB, 0x22B2C1, 0x22C3D6, 0x68D8EA, 0xA1ECFA])
         /// Memory: purple, main `#9B63FA` (0.634 0.216 296.9), the same as `memory`.
-        static let memory = Ramp(hex: [0x7552C5, 0x8859E2, 0x9B63FA, 0xB085FE, 0xC5A5FE])
+        static let memory = Ramp(hex: [0x7E5AD4, 0x8859E2, 0x9B63FA, 0xB085FE, 0xC5A5FE])
         /// Network: pink, main `#F062B0` (0.698 0.192 349.2).
         static let network = Ramp(hex: [0xBE5492, 0xD859A2, 0xF062B0, 0xFE88C2, 0xFEB4D3])
         /// Storage: indigo, main `#6F7DFF` (0.644 0.191 275.1).
-        static let storage = Ramp(hex: [0x5266C8, 0x6071E5, 0x6F7DFF, 0x8D9AFF, 0xACB5FF])
+        static let storage = Ramp(hex: [0x586CD4, 0x6071E5, 0x6F7DFF, 0x8D9AFF, 0xACB5FF])
     }
 
     /// The CLEAN sidebar's icon tones: one muted identity tone per page, OKLCH L 0.76 and C 0.115 at hues 85, 180, 245 and 325,
@@ -681,18 +681,18 @@ extension Theme.Look {
     enum Glass {
         /// The shade over the window's glass: `sidebar` at 52%, so the sidebar's text keeps its contrast over a bright desktop (mock
         /// `.winbg`). The system glass's own tint barely darkens it, so the shade sits over the glass, under the content.
-        static let shell = Color(hex: 0x0C0C0E).opacity(0.52)
+        static let shell = Color(hex: 0x161618).opacity(0.52)
         /// The content panel on glass: `page` at 40% over the shell's glass, with no glass of its own (mock `.panel::before`). A shade,
         /// not a glass tint: a tint only lightens the glass, even a dark one (plan task 6, DESIGN.md).
-        static let panel = Color(hex: 0x111113).opacity(0.4)
+        static let panel = Color(hex: 0x1C1C1E).opacity(0.4)
         /// The shade over a sheet's or a popover's whole background, which sits on the system's own glass, unshaded: the panel's
         /// shade, as unshaded glass measured far below the panel's contrast (plan task 6).
         static let floating = panel
         /// The shade over a card's glass: `page` at 20%, the least that keeps `memory`'s bar at 3:1 with margin over the owner's
         /// wallpaper (3.3:1; 10% gave 3.06). Untinted, the card's glass is lighter than the panel's and `memory` fell to 2.1:1.
-        static let card = Color(hex: 0x111113).opacity(0.2)
+        static let card = Color(hex: 0x1C1C1E).opacity(0.2)
         /// A sticky row over content scrolling under it on the glass panel: `page` at 72% (mock `.hd::before`).
-        static let sticky = Color(hex: 0x111113).opacity(0.72)
+        static let sticky = Color(hex: 0x1C1C1E).opacity(0.72)
         /// A well sunk in a glass card or sheet: a shade, never a second glass.
         static let well = Color.black.opacity(0.18)
         /// The selected sidebar row on glass. Look v2 controls (mock match, 2026-11-22): `pickFill`, the same as Default's.
@@ -777,8 +777,8 @@ extension Theme.Look {
 }
 
 extension Theme.Look.Glass {
-    /// The content panel's shade on Liquid Glass: `page` at 88% (mock `.mat`, `#111113e0`), a standard material, never glass (LV-G2).
-    static let content = Color(hex: 0x111113).opacity(0.88)
+    /// The content panel's shade on Liquid Glass: `page` at 88% (mock `.mat`, `#1C1C1Ee0`), a standard material, never glass (LV-G2).
+    static let content = Color(hex: 0x1C1C1E).opacity(0.88)
     /// The shade over the blur under look v2's floating sidebar card on Liquid Glass: `#14161A` at 60%, which reads RGB 55, 56, 59 at
     /// every point of the column (measured over the owner's wallpaper, 2026-11-22), an even cool neutral grey. The blur below it
     /// (`LookBackdropBlur`, the system's sidebar material, desaturated) carries the other 40%, so the wallpaper shows as a soft colourless
