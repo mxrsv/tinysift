@@ -30,6 +30,8 @@ import TinyEngine
     /// A repo's sessions, and those of them that are idle (End reaches only these, still idle when it asks).
     let sessionIDs: [String]
     let idleIDs: [String]
+    /// The repo panel's own content (the Agents page's Review); `nil` for a session's panel.
+    var repo: AgentsRepoPanel?
 
     /// PO3. `session` is the session as read now, or its last live copy once it ended; `live` is the sampler's processes now.
     static func session(_ session: AgentSession, ports: [UInt16], ended: Bool, branch: String?, now: Date, limit: PopoverLimit?, parent: String?,
@@ -82,8 +84,52 @@ import TinyEngine
         return AgentsDetailPanelModel(
             subject: .repo(row.id), tools: content.tools, title: content.title, kind: content.subtitle, figure: content.figure, unit: content.unit,
             stats: content.stats, limit: content.limit, facts: [], linesNoun: "Sessions", measureHeader: "Now · Memory", lines: lines, quiet: folder,
-            strong: end, bound: nil, ended: false, sessionIDs: row.sessions.map(\.id), idleIDs: row.idleSessions.map(\.id))
+            strong: end, bound: nil, ended: false, sessionIDs: row.sessions.map(\.id), idleIDs: row.idleSessions.map(\.id), repo: AgentsRepoPanel(row))
     }
+}
+
+/// The repo panel the Agents page's Review opens: the folder's name and path, three facts, one line per session with its `End…`, and
+/// `End all N idle…` at its foot. Both buttons go through `AgentsEnd`'s requests and `ConfirmDialog`; a working session's `End…` stays in
+/// place, disabled.
+struct AgentsRepoPanel: Equatable, Sendable {
+    let name: String
+    /// The folder's path with the home as `~`; `nil` for the sessions whose folder could not be read.
+    let path: String?
+    /// `3 (1 working, 2 idle)`.
+    let sessions: String
+    let memory: String
+    /// What ending the idle sessions frees; `nil` with none idle, so no figure is claimed.
+    let frees: String?
+    let lines: [Line]
+    /// The idle sessions `End all N idle…` asks about; the button stays, disabled, at zero.
+    let idleCount: Int
+
+    struct Line: Identifiable, Equatable, Sendable {
+        let id: String
+        let tool: AgentTool
+        let label: String
+        /// `working 12%`, `idle 2h 05m`.
+        let state: String
+        let canEnd: Bool
+    }
+
+    init(_ row: AgentsSessionRow) {
+        name = row.name
+        path = row.id == AgentSessions.unknownFolder ? nil : (row.id as NSString).abbreviatingWithTildeInPath
+        let busy = row.working + row.aboveOneCore
+        let parts = [busy > 0 ? "\(busy) working" : nil, row.idle > 0 ? "\(row.idle) idle" : nil].compactMap { $0 }.joined(separator: ", ")
+        sessions = parts.isEmpty ? "\(row.sessions.count)" : "\(row.sessions.count) (\(parts))"
+        memory = row.memory.text
+        frees = row.idleSessions.isEmpty ? nil : row.idleMemory.text
+        lines = row.lines.map { line in
+            Line(id: line.id, tool: line.tool, label: line.label,
+                 state: line.working ? "working \(line.figure)" : line.figure == PopoverReadings.unavailable ? "idle" : line.figure,
+                 canEnd: line.canEnd)
+        }
+        idleCount = row.idleSessions.count
+    }
+
+    var endAllTitle: String { "End all \(idleCount) idle…" }
 }
 
 /// Runs the Agents panel's actions. Each only asks: `ConfirmDialog` shows before anything runs (PO5), and every action on a session is bound

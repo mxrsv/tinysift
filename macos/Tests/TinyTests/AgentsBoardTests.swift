@@ -34,7 +34,8 @@ import TinyEngine
         try aWaitingBoardKeepsItsPanelAndNeverClosesIt()
         try aSessionOfAToolSwitchedOffClosesItsPanel()
         try await anEndThatResolvesToNothingSaysSo()
-        print("PASS: 25 Agents board checks (a close that carries a stale token, landings that wait, a waiting board's panel, a tool switched off, End that sends nothing, a session panel's PIDs follow the list just read, split, minute average, one card and its minute, landings, repo popover, repo order, runway, cost, idle time, held order, states, open session, End copy, End all, End asks and busy, binding, session panel, panel actions, off path)")
+        try theListsLinesAndFiguresAddUp()
+        print("PASS: 26 Agents board checks (a repo's lines and their figures add up, a close that carries a stale token, landings that wait, a waiting board's panel, a tool switched off, End that sends nothing, a session panel's PIDs follow the list just read, split, minute average, one card and its minute, landings, repo popover, repo order, runway, cost, idle time, held order, states, open session, End copy, End all, End asks and busy, binding, session panel, panel actions, off path)")
     }
 
     // MARK: Fixtures
@@ -175,6 +176,44 @@ import TinyEngine
                   "End idle takes only a session idle by the average and under 5% now: 30% now is skipped")
     }
 
+    /// The 2026-12-06 list: a repo's lines are its sessions (working first), each with CPU or idle time and RAM; the RAM column, `about X GB
+    /// back` and the panel's `Frees if idle end` are sums of those lines; End is offered only where it can act, and its reason otherwise.
+    private static func theListsLinesAndFiguresAddUp() throws {
+        let all = sessions([(1, "x", 40), (2, "x", 0), (3, "x", 0), (4, "y", 0)])
+        let idle = AgentIdleTracker(idle: Dictionary(uniqueKeysWithValues: all.filter { $0.root.pid != 1 }.map { session in
+            (session.id, AgentIdleTracker.Span(since: now.addingTimeInterval(-Double(session.root.pid) * 600), exact: true))
+        }))
+        let page = model(all) { $0.idle = idle }
+        let row = try require(page.sessions.repos.first { $0.name == "x" }, "x is a row")
+        try check(row.lines.map(\.working) == [true, false, false] && row.lines.count == row.sessions.count, "one line per session, the working one first")
+        try check(row.lines[0].figure == ProcessPopoverModel.cpuFigure(40) + "%" && row.lines[1].figure.hasPrefix("idle ") && row.lines[2].figure == "idle 30 min",
+                  "a working line shows its CPU, an idle one its idle time: \(row.lines.map(\.figure))")
+        try check(row.cpuIdleText == ProcessPopoverModel.cpuFigure(40) + "%", "a repo with a working session shows CPU in the CPU · idle column")
+        let quiet = try require(page.sessions.repos.first { $0.name == "y" }, "y is a row")
+        try check(quiet.cpuIdleText == "idle 40 min", "an idle repo says idle before its time: \(quiet.cpuIdleText)")
+        try check(row.memory.bytes == row.lines.reduce(0) { $0 + $1.memory.bytes } && row.memory.text == "\(tenth(0.3)) GB",
+                  "the RAM column is the sum of the lines: \(row.memory.text)")
+        let idleLines = page.sessions.repos.flatMap(\.lines).filter { !$0.working }
+        try check(page.sessions.idleMemory.bytes == idleLines.reduce(0) { $0 + $1.memory.bytes } && idleLines.count == 3,
+                  "about X GB back is the sum of the idle lines' RAM")
+        try check(page.sessions.back == "about \(tenth(0.3)) GB back", "and writes that sum: \(page.sessions.back ?? "nil")")
+        try check(row.lines.map(\.canEnd) == [false, true, true], "End reaches idle sessions only")
+        try check(page.sessions.canEnd && page.sessions.endHelp == nil, "End Idle Sessions acts while one can end, with no reason shown")
+        let busy = model(sessions([(1, "x", 40)]))
+        try check(!busy.sessions.canEnd && busy.sessions.endHelp == "No idle sessions" && busy.sessions.back == nil,
+                  "no idle session: the button stays, disabled with its reason, and no figure is claimed")
+        let refused = model(sessions([(1, "x", 0)], refusal: .systemProcess))
+        try check(!refused.sessions.canEnd && refused.sessions.endHelp == "None of the idle sessions can be ended", "idle sessions core refuses keep it disabled")
+        let panel = try require(AgentsDetailPanelModel.repo(row, limit: nil).repo, "the repo panel has its content")
+        try check(panel.sessions == "3 (1 working, 2 idle)" && panel.memory == row.memory.text && panel.frees == "\(tenth(0.2)) GB",
+                  "the panel's facts: \(panel.sessions), \(panel.memory), \(panel.frees ?? "nil")")
+        try check(panel.lines.map(\.canEnd) == [false, true, true] && panel.lines[0].state.hasPrefix("working ") && panel.endAllTitle == "End all 2 idle…",
+                  "each line's End and End all N idle")
+        let hot = try require(AgentsDetailPanelModel.repo(try require(busy.sessions.repos.first, "a busy row"), limit: nil).repo, "busy panel")
+        try check(hot.frees == nil && hot.idleCount == 0 && hot.endAllTitle == "End all 0 idle…", "no idle session: no Frees figure, End all at zero")
+        try check(panel.path == "/dev/x", "the path is the folder's own")
+    }
+
     private static func reposAreOrderedByCountThenByTheLeastIdleTime() throws {
         let all = sessions([(1, "x", 0), (2, "x", 0), (3, "y", 0), (4, "y", 0), (5, "z", 0), (6, "w", 0)])
         func span(_ pid: UInt32, _ minutes: Double) -> (String, AgentIdleTracker.Span) {
@@ -199,8 +238,8 @@ import TinyEngine
         let mixed = sessions([(1, "x", 40), (2, "x", 0), (3, "x", 0), (4, "x", 0), (5, "x", 0), (6, "y", 0), (7, "y", 0), (8, "z", 30), (9, "w", 0)])
         let order = model(mixed).sessions
         try check(order.repos.map(\.name) == ["x", "z", "y", "w"], "repos with a working session first, then the most sessions: x and z lead y and w")
-        try check(order.repos[0].words == "1 working · 4 idle" && order.repos[0].last == ProcessPopoverModel.cpuFigure(40) + "%" && !order.repos[0].dimmed,
-                  "a row says 1 working · 4 idle and ends with CPU now")
+        try check(order.repos[0].words == "1 working, 4 idle" && order.repos[0].last == ProcessPopoverModel.cpuFigure(40) + "%" && !order.repos[0].dimmed,
+                  "a row says 1 working, 4 idle and ends with CPU now")
         try check(order.repos[2].dimmed && order.repos[3].dimmed && !order.repos[1].dimmed, "rows with only idle sessions step back")
         let many = model([]) { $0.ended = (0..<9).map { ended("e\($0)", minutesAgo: Double($0 + 1)) } }
         try check(many.sessions.ended.count == AgentsSessionsModel.endedShown && many.sessions.moreEnded == 3 && many.sessions.ended[0].when == "1 min ago",

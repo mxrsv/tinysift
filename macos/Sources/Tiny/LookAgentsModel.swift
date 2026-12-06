@@ -34,6 +34,31 @@ struct LookAgentsCounts: Equatable {
     var spoken: String { "\(working) working, \(idle) idle, \(ended) ended" }
 }
 
+/// The Live sessions card's shape: one square per session, working first, then idle, then ended. At most `rows` rows of `perRow`
+/// squares; past that the last place says `+N` for the sessions it leaves out. No session: three empty outlines.
+enum LookAgentsSquares {
+    enum Kind: Equatable { case working, idle, ended, empty }
+
+    static let rows = 2
+    static let emptyCount = 3
+
+    /// The squares and the count the `+N` names (0: no `+N`).
+    static func cells(_ counts: LookAgentsCounts, perRow: Int) -> (cells: [Kind], more: Int) {
+        let all = Array(repeating: Kind.working, count: counts.working) + Array(repeating: .idle, count: counts.idle)
+            + Array(repeating: .ended, count: counts.ended)
+        if all.isEmpty { return (Array(repeating: .empty, count: emptyCount), 0) }
+        let room = max(perRow, 1) * rows
+        if all.count <= room { return (all, 0) }
+        let shown = room - 1
+        return (Array(all.prefix(shown)), all.count - shown)
+    }
+
+    /// How many squares of `side` with `gap` between them fit across `width`.
+    static func perRow(width: Double, side: Double, gap: Double) -> Int {
+        max(Int(((width + gap) / (side + gap)).rounded(.down)), 1)
+    }
+}
+
 /// The page's status (LV-B4, owner item 36: the app's own words). The worst state wins: a window nearly spent, then a session above
 /// one core, then a projected run-out; otherwise the page says it is fine, or says what it does not know.
 enum LookAgentsStatus {

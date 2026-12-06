@@ -36,7 +36,8 @@ extension Main {
              agentWorktreesNone = "agents-worktrees-none", agentWorktreesNoGit = "agents-worktrees-no-git",
              agentWorktreesConfirm = "agents-worktrees-confirm", agentWorktreesMoving = "agents-worktrees-moving",
              agentWorktreesPartial = "agents-worktrees-partial", agentsBoardWorst = "agents-worst", agentsBoardPartial = "agents-partial",
-             agentsBoardEnded = "agents-ended-toast", agentWorktreesFailed = "agents-worktrees-failed"
+             agentsBoardEnded = "agents-ended-toast", agentWorktreesFailed = "agents-worktrees-failed",
+             agentsBoardCollapsed = "agents-collapsed", agentsBoardNoLimits = "agents-no-limits"
         // Storage and its Applications
         case newLookStorage = "storage", newLookStorageIdle = "storage-idle", newLookStorageScanning = "storage-scanning",
              newLookStorageOpening = "storage-opening", newLookStorageCancelled = "storage-cancelled",

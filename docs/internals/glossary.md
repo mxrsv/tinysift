@@ -378,7 +378,8 @@ never makes another screen's results stale.
 - **Detail panel** (`StatsDetailPanel`, `StatsDetailPanelFrame`) — The 400 pt panel a CPU or RAM tile opens over the right of
   the page: lead, facts, every process with a `helper` tag and a `⋯` menu, and the action bar. It is bound to one process (PID plus
   start time), not to a tile, so it survives a fold forming or breaking and says when the process ended. It replaced the detail
-  popover on the stats pages; Agents and Search open it too. Not: popover, inspector.
+  popover on the stats pages; Agents and Search open it too. On Agents it pushes the page aside instead of covering it, and a repo's
+  Review opens a 360 pt repo panel (`AgentsRepoPanelView`) in the same frame. Not: popover, inspector.
 - **Drop to quit** (`DropToQuit`, `DropToQuitZone`) — The zone that appears while a tile or a process line is dragged and asks to
   quit what is dropped on it; it never quits by itself. Not: a Quit button.
 - **Stats category** (`StatsCategory`, `StatsSplit`) — Apps, Agents, macOS, Tools, Other (and Compressed on RAM): how CPU's bar and

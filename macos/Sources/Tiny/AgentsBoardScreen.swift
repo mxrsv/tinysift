@@ -18,6 +18,13 @@ struct AgentsBoardActions {
     var moveWorktrees: () -> Void = {}
 }
 
+/// The Agents panel's width: the repo panel is narrower than a session's, which keeps the stats panel's.
+enum AgentsPanelWidth {
+    @MainActor static func of(_ panel: AgentsDetailPanelModel?) -> CGFloat {
+        panel?.repo == nil ? StatsDetailPanelLayout.width : LookAgentsLayout.panelWidth
+    }
+}
+
 /// The page's layout: the limits keep their own height (the mock's 122 pt), the warning card takes its content and the Sessions panel its
 /// rows. Layout only.
 enum AgentsBoardGrid {
@@ -27,8 +34,8 @@ enum AgentsBoardGrid {
     static let cardAnimation = Animation.easeOut(duration: 0.2)
 }
 
-/// The window's Agents page: `LookAgentsPage` on live state (`AppState`), and the detail panel a session's name or
-/// a repo's row opens laid over its right.
+/// The window's Agents page: `LookAgentsPage` on live state (`AppState`), and the detail panel the warning card's name or a repo's
+/// Review opens beside it, pushing the page aside.
 struct AgentsBoardPage: View {
     let state: AppState
     /// The session or repo whose panel is open.
@@ -55,10 +62,15 @@ struct AgentsBoardPage: View {
         LookAgentsPage(board: model, toolsOff: state.settings.agentToolsOn.isEmpty, open: open,
                        actions: actions, worktrees: state.agentWorktreesOn ? state.worktrees.model : nil)
             .padding(-Theme.Space.gap)
-        .statsDetailOverlay(isOpen: panel != nil) {
+        // The panel pushes the page aside (decision 6 of the 2026-12-06 mock): the list loses two columns, never a row under the panel.
+        .detailPanel(isOpen: panel != nil, width: AgentsPanelWidth.of(panel)) {
             if let panel {
                 AgentsDetailPanelView(model: panel, perform: { AgentsDetailActions.perform($0, panel: panel, state: state) },
-                                      performLine: { AgentsDetailActions.perform($0, line: $1, panel: panel, state: state) }, onClose: actions.close, refocus: opens)
+                                      performLine: { AgentsDetailActions.perform($0, line: $1, panel: panel, state: state) }, onClose: actions.close, refocus: opens,
+                                      endSession: { state.endIdleSessions([$0], scope: .session) },
+                                      quitSession: { id in
+                                          if let root = state.agentSessions.first(where: { $0.id == id })?.root { state.performAgents(.quit, on: root) }
+                                      })
             }
         }
         // Agents lists sessions and repos, no tiles: every drop here is a session, a repo or a session panel's line.

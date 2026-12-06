@@ -44,7 +44,7 @@ DMG from [tinysift.app](https://tinysift.app) or the
 | --- | --- |
 | **Overview** | CPU, memory and disk at a glance, the processes using the most, and what can be cleaned. |
 | **CPU and Memory** | Every app and background process ranked by what it uses, with Quit and Force Quit ([desktop guide](docs/user/desktop.md#cpu-and-ram)). |
-| **Agents** | Every Claude Code, Codex, Antigravity and OpenCode session, grouped by repository, with CPU, memory, limits and worktrees. |
+| **Agents** | Every Claude Code, Codex, Antigravity and OpenCode session, grouped by repository, with CPU, memory and limits. |
 | **Menu bar** | The same readings in a popover; right-click for Smart Clean, Settings and updates. |
 | **Smart Clean** | Developer caches, logs and leftovers: Xcode DerivedData, simulators, `node_modules`, npm, pnpm, cargo and [more](docs/user/clean.md#categories). |
 | **Browsers** | Per-profile browser cache cleanup and open tab inspection. |

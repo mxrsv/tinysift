@@ -1,11 +1,12 @@
 import SwiftUI
 
-// The Agents page: toolbar with its status, then two columns. Left, flexible: the live-sessions summary (count and stepped bar),
-// the warning card while a session stays above one core, and the Sessions card. Right: one card per limit window, and under them
-// the Agent worktrees card. `AgentsBoardPage` draws it and keeps the detail panel, the Drop to quit zone and the landings.
+// The Agents page (mock 2026-12-06 agents-page-axis): toolbar with its status, then one column: the top row of cards (Live sessions and
+// one per limit window, three to a row), the warning card while a session stays above one core and the Sessions card, with the Agent
+// worktrees card beside them on the right where that switch is on. `AgentsBoardPage` draws it and keeps the repo panel (which pushes this page aside), the
+// Drop to quit zone and the landings.
 //
 // Public API
-//   LookAgentsPage(board:toolsOff:open:actions:worktrees:)   the page; `board` is nil while every tool is off
+//   LookAgentsPage(board:toolsOff:open:actions:worktrees:collapsed:)   the page; `board` is nil while every tool is off
 
 struct LookAgentsPage: View {
     let board: AgentsBoardModel?
@@ -14,8 +15,10 @@ struct LookAgentsPage: View {
     /// The session or repo whose panel is open: its card name or row stays selected.
     let open: AgentsPopover?
     var actions = AgentsBoardActions()
-    /// Agent worktrees under the limits; nil keeps them out.
+    /// Agent worktrees beside Sessions; nil keeps them out.
     var worktrees: AgentWorktreesModel?
+    /// The repos whose sessions start listed (a scene); the window starts every repo collapsed.
+    var collapsed: Set<String> = []
     @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -35,30 +38,47 @@ struct LookAgentsPage: View {
         .lookSurface(.panel)
     }
 
+    /// A panel is open beside the page: the cards stack and the list keeps only its names and status.
+    private var compact: Bool { open != nil }
+
     private var columns: some View {
-        HStack(alignment: .top, spacing: LookFrame.columns) {
-            VStack(alignment: .leading, spacing: LookFrame.gap) {
-                LookAgentsSummary(counts: counts, total: total, unit: unit, waiting: board?.waiting ?? false)
-                if let card = board?.card {
-                    LookAgentsWarningCard(card: card, isOpen: open == .session(card.id), open: { actions.open(.session(card.id)) },
-                                          quit: { actions.performSession(.quit, card.session.root) },
-                                          forceQuit: { actions.performSession(.forceQuit, card.session.root) })
-                        .quitDraggable(.session(card.session.id))
-                        .transition(.opacity)
+        VStack(alignment: .leading, spacing: LookFrame.gap) {
+            LookAgentsTopRow(counts: counts, total: total, waiting: board?.waiting ?? false, sources: board?.limits ?? [], compact: compact,
+                             act: actions.limitAction)
+            // Agent worktrees keep their column on the right, beside Sessions; with the panel open they go under it.
+            if let worktrees {
+                let card = AgentWorktreesCard(model: worktrees, toggle: actions.toggleWorktree, toggleGroup: actions.toggleWorktreeGroup,
+                                              move: actions.moveWorktrees)
+                if compact {
+                    lists
+                    card
+                } else {
+                    HStack(alignment: .top, spacing: LookFrame.columns) {
+                        lists
+                        card.frame(width: LookAgentsLayout.worktreesWidth, alignment: .top)
+                    }
                 }
-                LookAgentsSessionsCard(model: sessions, empty: empty, endIdle: actions.endIdle, isOpen: { open == .repo($0.id) },
-                                       open: { actions.open(.repo($0.id)) }, settings: openAgentsSettings)
+            } else {
+                lists
             }
-            .frame(maxWidth: .infinity, alignment: .top)
-            VStack(alignment: .leading, spacing: LookFrame.gap) {
-                LookAgentsLimits(sources: board?.limits ?? [], act: actions.limitAction)
-                if let worktrees {
-                    AgentWorktreesCard(model: worktrees, toggle: actions.toggleWorktree, toggleGroup: actions.toggleWorktreeGroup,
-                                       move: actions.moveWorktrees)
-                }
-            }
-            .frame(width: worktrees == nil ? LookAgentsLayout.sideWidth : LookAgentsLayout.sideWidthWithWorktrees, alignment: .top)
         }
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    /// The warning card while a session stays above one core, then the Sessions card.
+    private var lists: some View {
+        VStack(alignment: .leading, spacing: LookFrame.gap) {
+            if let card = board?.card {
+                LookAgentsWarningCard(card: card, isOpen: open == .session(card.id), open: { actions.open(.session(card.id)) },
+                                      quit: { actions.performSession(.quit, card.session.root) },
+                                      forceQuit: { actions.performSession(.forceQuit, card.session.root) })
+                    .quitDraggable(.session(card.session.id))
+                    .transition(.opacity)
+            }
+            LookAgentsSessionsCard(model: sessions, empty: empty, endIdle: actions.endIdle, isOpen: { open == .repo($0.id) },
+                                   open: { actions.open(.repo($0.id)) }, settings: openAgentsSettings, compact: compact, collapsed: collapsed)
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
     }
 
     // MARK: What the page reads
@@ -66,7 +86,6 @@ struct LookAgentsPage: View {
     /// With every tool off there is no board: the summary and the list draw the same empty values a waiting one does.
     private var counts: LookAgentsCounts { board.map(LookAgentsCounts.init) ?? LookAgentsCounts(working: 0, idle: 0, ended: 0) }
     private var total: String { board?.verdict.total ?? PopoverReadings.unavailable }
-    private var unit: String { board?.verdict.unit ?? "live sessions" }
     private var sessions: AgentsSessionsModel { board?.sessions ?? Self.noSessions }
 
     /// An empty list says why: a sample is awaited, every tool is off, or nothing runs of the tools that are on.

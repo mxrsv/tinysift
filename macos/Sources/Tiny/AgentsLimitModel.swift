@@ -52,7 +52,9 @@ struct AgentsLimitCardModel: Identifiable, Equatable {
         self.runOut = runOut
         self.removable = removable
         let resets = window.resetsAt.map { OverviewLimit.clock($0, now: now, locale: locale) } ?? "in \(window.resetsIn)"
-        let line = runOut.map { "Out ~\(OverviewLimit.clock($0.runsOutAt, now: now, locale: locale)) · resets \(resets)" } ?? "Resets \(resets)"
+        // A window with nothing left says so first: its reset is when the tool works again.
+        let line = runOut.map { "Out ~\(OverviewLimit.clock($0.runsOutAt, now: now, locale: locale)) · resets \(resets)" }
+            ?? (percentLeft == 0 ? "Limit reached · resets \(resets)" : "Resets \(resets)")
         say = line + (window.age.map { " · \($0)" } ?? "")
     }
 }

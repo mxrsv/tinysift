@@ -22,7 +22,7 @@ AGENTS_SCENES=(agents-live agents agents-one agents-calm agents-panel-session ag
   agents-ended-toast agents-worktrees-failed agents-one-glass agents-calm-glass agents-panel-session-glass agents-panel-repo-glass
   agents-none-glass agents-limits-off-glass agents-waiting-glass agents-tools-off-glass agents-worst-glass agents-worktrees-glass
   agents-worktrees-none-glass agents-partial-glass agents-ended-toast-glass agents-worktrees-failed-glass agents-worst-1024
-  agents-worst-1024-glass)
+  agents-worst-1024-glass agents-collapsed agents-no-limits)
 # Storage and its Applications.
 STORAGE_SCENES=(storage storage-1024 storage-idle storage-scanning storage-opening storage-cancelled storage-failed
   storage-unavailable storage-partial storage-other storage-file storage-full storage-disk storage-disk-never storage-disk-saved
