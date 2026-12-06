@@ -613,6 +613,8 @@ extension Theme.Look {
     static let navSmartClean = Color(hex: 0xD3AB54)
     static let navLargeFiles = Color(hex: 0x4AC9B4)
     static let navBrowsers = Color(hex: 0x6FB8F5)
+    /// Projects' plum tone (spec 2026-12-04-projects-page, mock `--tone`), clear of the four hues above and the state colours.
+    static let navProjects = Color(hex: 0xA659B8)
     static let navApplications = Color(hex: 0xD697D9)
     static let navStorage = Ramp.storage(.main)
     /// Login Items: lavender, in the same band (OKLCH L about 0.69, C about 0.15, hue 300), clear of Storage's indigo and the state
@@ -653,6 +655,7 @@ extension Theme.Look {
 
         static let smartClean = HubTone(mark: navSmartClean, track: Color(hex: 0x716957), tick: Color(hex: 0x74623C))
         static let largeFiles = HubTone(mark: navLargeFiles, track: Color(hex: 0x4A7272), tick: Color(hex: 0x337169))
+        static let projects = HubTone(mark: navProjects, track: Color(hex: 0x5E4A68), tick: Color(hex: 0x6C4579))
         static let browsers = HubTone(mark: navBrowsers, track: Color(hex: 0x526C88), tick: Color(hex: 0x43688A))
     }
 

@@ -43,6 +43,9 @@ final class AppState {
         /// Browsers, in CLEAN after Large Files (R1, B21, B31): only where look v2's region
         /// `browsers` is on; it has no page in today's look (`NavigationSections.listed`).
         case browsers = "Browsers"
+        /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Dev builds
+        /// only (`ProjectsPageSwitch`); it takes Smart Clean's build-output cards when it is on.
+        case projects = "Projects"
         /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7): listed in development builds only
         /// (`LoginItemsSwitch`) until the maintainer turns it on for release.
         case loginItems = "Login Items"
@@ -77,6 +80,7 @@ final class AppState {
             case .smartClean: "sparkles"
             case .largeFiles: "doc.text.magnifyingglass"
             case .browsers: "globe"
+            case .projects: "shippingbox"
             case .loginItems: "power"
             }
         }
@@ -86,7 +90,7 @@ final class AppState {
         var showsPorts: Bool {
             switch self {
             case .overview, .agents, .cpu, .memory, .battery: true
-            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems: false
+            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems: false
             }
         }
 
@@ -100,14 +104,14 @@ final class AppState {
             case .battery: ""
             case .clean: "Caches, build output and leftovers you can clean."
             case .apps: "Installed apps and the files they leave behind."
-            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems: ""
+            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems: ""
             }
         }
 
         /// Clean and Storage scan with Full Disk Access; Clean and Uninstall move items to the Trash through Finder.
         var usesPermissions: Bool {
             switch self {
-            case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers: true
+            case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects: true
             case .overview, .agents, .cpu, .memory, .network, .battery, .loginItems: false
             }
         }
@@ -355,6 +359,8 @@ final class AppState {
     var largeFilesFolderLeaving: Task<Void, Never>?
     /// The Browsers page (look v2 only): a scan on a click, ticks per profile, one Clean.
     let browsers: BrowsersState
+    /// The Projects page's state (dev builds list the page; `ProjectsPageSwitch`). It shares Clean's scans, ticks and runs.
+    let projects: ProjectsState
     /// The Login Items page (development builds only, `LoginItemsSwitch`): one read on opening and on Refresh, one switch at a time.
     let loginItems: LoginItemsState
     /// Installed apps and the uninstall review; opening Apps lists, nothing previews or moves until asked.
@@ -458,6 +464,7 @@ final class AppState {
         let sharedActions = actions
         browsers = BrowsersState(engine: browsersEngine ?? engine, clean: clean, actions: sharedActions,
                                  tabs: browserTabSource.map { BrowserTabsState(source: $0, actions: sharedActions) }, now: now)
+        projects = ProjectsState(engine: cleanEngine ?? engine, clean: clean, actions: sharedActions, now: now)
         uninstall = UninstallState(engine: uninstallEngine ?? engine, actions: actions)
         loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
@@ -655,7 +662,7 @@ final class AppState {
         switch screen {
         case .cpu: .cpu
         case .memory: .memory
-        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems: sort
+        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems: sort
         }
     }
     /// The selected tab's groups. Search filters inside the tab; `tabCount` tells whether the other tab matches too.

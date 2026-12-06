@@ -80,6 +80,8 @@ struct ProcessesView: View {
                     if let page = state.newLookPage(for: state.screen) {
                         // The new look: the page draws its own margins and surface.
                         NewLookPageView(state: state, page: page)
+                    } else if state.screen == .projects {
+                        LookProjectsPage(state: state)
                     } else if state.screen == .smartClean {
                         CleanFlowScreen(state: state, kind: .smartClean)
                     } else if state.newStatsPage == .agents {

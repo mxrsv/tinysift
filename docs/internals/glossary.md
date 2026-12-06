@@ -411,3 +411,5 @@ never makes another screen's results stale.
   shown only once that sample is 60 s old. It compares totals, so it includes processes that
   started or exited, and it is partial when either end summed only some of the app's
   processes. Not: delta since launch, leak.
+- **Sleeping** — A project with no commit and no uncommitted change for 90 days, with git answering. Core sets `FfiProject.sleeping`; the
+  Projects page ticks only these (`ProjectsModel.initialTicks`). Not: a project outside git or one whose git check timed out.

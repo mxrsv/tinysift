@@ -197,6 +197,7 @@ extension AppState.Screen {
         case .smartClean: Theme.Look.navSmartClean
         case .largeFiles: Theme.Look.navLargeFiles
         case .browsers: Theme.Look.navBrowsers
+        case .projects: Theme.Look.navProjects
         case .apps: Theme.Look.navApplications
         case .storage: Theme.Look.navStorage
         case .loginItems: Theme.Look.navLoginItems

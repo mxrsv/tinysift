@@ -38,7 +38,7 @@ extension AppState.Screen {
         case .cpu: .cpu
         case .memory: .ram
         case .agents: .agents
-        case .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems: nil
+        case .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems: nil
         }
     }
 }
