@@ -203,6 +203,8 @@ final class DuplicatesState {
     @ObservationIgnored private var beforeScan: (phase: Phase, groups: [DuplicatesGroup])?
     /// The groups as they were before the last move: Undo lists the copies it put back again.
     @ObservationIgnored private var beforeMove: [DuplicatesGroup] = []
+    /// The copies the last move took (`group/member`) that Undo has not put back.
+    @ObservationIgnored private var movedOut: Set<String> = []
     /// The preview whose confirmation is open: only it can run, and only once.
     @ObservationIgnored private var previewed: FfiDuplicatesPreview?
 
@@ -285,6 +287,7 @@ final class DuplicatesState {
         lastRun = nil
         skippedGroups = []
         beforeMove = []
+        movedOut = []
         notice = nil
         phase = groups.isEmpty ? .empty : .results
     }
@@ -563,6 +566,7 @@ final class DuplicatesState {
             let sa = skippedGroups.contains(a.id), sb = skippedGroups.contains(b.id)
             return sa != sb ? sa : Self.largestFirst(a, b)
         }
+        movedOut = Set(gone.flatMap { group, members in members.map { "\(group)/\($0)" } })
         let movedCopies = gone.values.reduce(0) { $0 + $1.count }
         let summary = DuplicatesRunSummary(
             moveID: report.moveId, movedCopies: movedCopies, movedGroups: gone.count,
@@ -614,13 +618,12 @@ final class DuplicatesState {
 
     /// Lists again the copies Undo put back, from the groups as they were before the move.
     private func restore(_ back: Set<String>) {
+        movedOut.subtract(back)
         var restored: [DuplicatesGroup] = []
         for before in beforeMove {
-            let current = groups.first { $0.id == before.id }
-            let listed = Set(current?.members.map(\.id) ?? [])
             var group = before
             group.picked = []
-            group.members = before.members.filter { listed.contains($0.id) || back.contains("\(before.id)/\($0.id)") }
+            group.members = before.members.filter { !movedOut.contains("\(before.id)/\($0.id)") }
             let left = Set(before.members.map(\.id)).subtracting(group.members.map(\.id))
             group.figures = before.figures.without(left)
             if group.members.count > 1 { restored.append(group) }
