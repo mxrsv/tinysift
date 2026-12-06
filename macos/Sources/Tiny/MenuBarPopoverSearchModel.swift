@@ -63,11 +63,16 @@ enum PopoverSearch {
     static func text(_ typed: String) -> String { typed.trimmingCharacters(in: .whitespaces) }
 
     /// `apps` whose name matches `query` by the window search's rule (`SearchIndex.score`), better matches first; equal matches keep
-    /// the order given, which is by CPU.
+    /// the order given, which is by CPU. A typo is forgiven only when nothing matched as typed, as in the window.
     static func matches(_ apps: [PopoverSearchApp], query: String) -> [PopoverSearchApp] {
         let query = text(query)
         guard !query.isEmpty else { return [] }
-        return apps.enumerated().map { (index: $0.offset, app: $0.element, score: SearchIndex.score($0.element.name, query: query)) }
+        let exact = matches(apps, query: query, typos: false)
+        return exact.isEmpty ? matches(apps, query: query, typos: true) : exact
+    }
+
+    private static func matches(_ apps: [PopoverSearchApp], query: String, typos: Bool) -> [PopoverSearchApp] {
+        apps.enumerated().map { (index: $0.offset, app: $0.element, score: SearchIndex.score($0.element.name, query: query, typos: typos)) }
             .filter { $0.score > 0 }.sorted { ($1.score, $0.index) < ($0.score, $1.index) }.map(\.app)
     }
 
