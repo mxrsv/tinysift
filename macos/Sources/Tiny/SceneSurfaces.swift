@@ -107,6 +107,8 @@ enum SceneSurface: Equatable {
         (.window(.duplicates), ["duplicates", "duplicates-none", "duplicates-modal", "duplicates-family", "duplicates-confirm",
             "duplicates-moving", "duplicates-done", "duplicates-idle", "duplicates-scanning", "duplicates-empty", "duplicates-empty-blocked",
             "duplicates-worst", "duplicates-worst-modal"]),
+        (.window(.projects), ["projects", "projects-part", "projects-worktrees", "projects-confirm", "projects-modal",
+            "projects-worktree-modal", "projects-sleeping", "projects-idle", "projects-scanning", "projects-empty", "projects-worst"]),
         (.view("SearchModalView"), ["search-results", "search-actions", "search-confirm", "search-none"]),
         (.view("ProcessDetailClustersView"), ["process-detail-chrome", "process-detail-chrome-open", "process-detail-code-cpu",
             "process-detail-safari", "process-detail-ended", "process-detail-protected", "process-detail-fold", "process-detail-session",

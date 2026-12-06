@@ -19,7 +19,7 @@ enum ProjectsModel {
 
     enum Tick: Equatable {
         case on, mixed, off
-        /// Nothing in the row can be cleaned (all of it kept).
+        /// Nothing in the row can be cleaned (all of it kept, and no worktree that can go).
         case disabled
     }
 
@@ -30,19 +30,69 @@ enum ProjectsModel {
         let detail: String
         let when: String
         let mark: Mark
+        /// What the row's tick takes (D15): its cleanable folders plus its unlocked worktrees whose size is known.
         let bytes: UInt64
+        /// Over the cleanable folders and the unlocked worktrees.
         let tick: Tick
         /// The clean candidates a click on the row ticks or unticks: its cleanable folders.
         let candidateIDs: [String]
+        /// The worktrees a click on the row ticks or unticks: every one under it that is not locked and not unmeasurable.
+        let worktreeIDs: [String]
+        /// Every worktree of the project, locked ones too, largest first (unmeasured last).
+        let worktrees: [WorktreeRow]
         let sleeping: Bool
     }
 
+    /// An agent worktree under its project (D12, D15): ticked by itself or by its project's tick, never when locked.
+    struct WorktreeRow: Equatable, Identifiable {
+        /// The worktree's folder.
+        let id: String
+        /// The root of the project it sits under.
+        let project: String
+        /// The repo's name as core lists it.
+        let repo: String
+        /// The branch, `(detached) <sha>`, or a tool-managed worktree's path (`AgentWorktreesCopy.title`).
+        let title: String
+        let tool: AgentTool?
+        /// The app's status words (`AgentWorktreesCopy.status`).
+        let status: String
+        /// Why it cannot be ticked, for the lock's hover; nil when it can (`AgentWorktreesCopy.reason`).
+        let lockReason: String?
+        /// nil until measured, and for good when core could not measure it (`unmeasurable`).
+        let bytes: UInt64?
+        /// Only Merged and Last change can be ticked.
+        let locked: Bool
+        /// Sizing finished and core could not measure it: the view shows a quiet dash, a project click leaves it, and Clean waits
+        /// while it is ticked by hand.
+        let unmeasurable: Bool
+        let ticked: Bool
+    }
+
+    /// One listed worktree with its repo's name, as `AgentWorktreesState` holds it.
+    struct Attached: Equatable {
+        let repo: String
+        let row: AgentWorktreeRow
+        /// The size read has ended and gave this worktree none.
+        var unmeasurable = false
+
+        /// Its project's tick takes it: unlocked, and measured or still being measured.
+        var takeable: Bool { !row.locked && !unmeasurable }
+    }
+
     struct Totals: Equatable {
-        /// Projects with something ticked, of the projects that have something to clean.
+        /// Projects with build output ticked, of the projects that have build output to clean.
         var pickedProjects = 0
         var cleanableProjects = 0
+        /// Ticked build output plus ticked worktrees: the button's, the hero's and the sidebar's figure.
         var pickedBytes: UInt64 = 0
-        /// What Clean leaves: cleanable output not ticked.
+        var pickedOutputBytes: UInt64 = 0
+        var pickedWorktrees = 0
+        var pickedWorktreeBytes: UInt64 = 0
+        /// A ticked worktree has no size yet: Clean waits until it is measured, as the Agents card does.
+        var unmeasuredWorktrees = false
+        /// A worktree ticked by hand that core could not measure: Clean waits until it is unticked.
+        var unmeasurableWorktrees = false
+        /// What Clean leaves: cleanable output and unlocked worktrees not ticked.
         var staysBytes: UInt64 = 0
         var sleepingProjects = 0
         var allProjects = 0
@@ -54,7 +104,7 @@ enum ProjectsModel {
     }
 
     /// What a scan ticks for the user (D5): a proven sleeping project's folders, never one a running process holds. A project
-    /// outside git, with git unable to answer, active, or kept is ticked by hand.
+    /// outside git, with git unable to answer, active, or kept is ticked by hand. No scan ticks a worktree.
     static func initialTicks(_ projects: [FfiProject]) -> Set<String> {
         var ids = Set<String>()
         for project in projects where project.sleeping && project.activityProven {
@@ -63,49 +113,154 @@ enum ProjectsModel {
         return ids
     }
 
+    // MARK: Worktrees under their projects
+
+    /// Each listed worktree under the project at its repo's root, by project root. A repo's git directory is its main checkout's `.git`
+    /// (core's common dir), so it belongs to the project whose standardised root is that checkout: a monorepo whose project sits at the
+    /// repo root matches, a package deeper in it does not, and a repo at the home folder (dotfiles) captures nothing. A flagged linked
+    /// worktree (`linkedWorktree`) owns no repo. A repo with worktrees but no project at its root (no build output there, a bare repo)
+    /// is not shown, so its worktrees cannot be reached from this page (spec Inferred: not decided). `sized`: the size read has ended,
+    /// so a worktree still without a size is unmeasurable.
+    static func attach(_ groups: [AgentWorktreeGroup], to projects: [FfiProject], sized: Bool = false) -> [String: [Attached]] {
+        var owners: [String: FfiProject] = [:]
+        for project in projects where !project.linkedWorktree {
+            let root = normalized(project.root)
+            if owners[root] == nil { owners[root] = project }
+        }
+        var attached: [String: [Attached]] = [:]
+        for group in groups {
+            let gitDir = normalized(group.id)
+            guard gitDir.hasSuffix("/.git"), let owner = owners[String(gitDir.dropLast("/.git".count))] else { continue }
+            attached[owner.root, default: []] += group.rows.map { Attached(repo: group.name, row: $0, unmeasurable: sized && $0.bytes == nil) }
+        }
+        return attached
+    }
+
+    private static func normalized(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.path
+    }
+
+    /// The projects the page shows (B1): every project, except a flagged linked worktree whose folder is a worktree row shown here that
+    /// can be ticked and has a size; that row's size holds its output, so it is not a second row and no figure counts it twice. A
+    /// flagged project whose worktree is locked, unmeasured, unlisted or unmatched stays a row, so its output can still be cleaned.
+    static func visible(_ projects: [FfiProject], attached: [String: [Attached]]) -> [FfiProject] {
+        let covering = Set(attached.values.joined().filter { !$0.row.locked && $0.row.bytes != nil }.map { normalized($0.row.id) })
+        guard !covering.isEmpty else { return projects }
+        return projects.filter { !$0.linkedWorktree || !covering.contains(normalized($0.root)) }
+    }
+
+    /// The worktrees of a project that can be ticked (by hand): not locked.
+    static func unlocked(_ attached: [Attached]) -> [Attached] { attached.filter { !$0.row.locked } }
+
+    /// The worktrees a project's tick takes: not locked, and not unmeasurable.
+    static func takeable(_ attached: [Attached]) -> [Attached] { attached.filter(\.takeable) }
+
+    static func worktreeRows(_ attached: [Attached], project: String, ticked: Set<String>) -> [WorktreeRow] {
+        let rows = attached.enumerated().map { index, item in
+            (index, WorktreeRow(id: item.row.id, project: project, repo: item.repo, title: item.row.title, tool: item.row.tool,
+                                status: item.row.statusText, lockReason: item.row.lockReason, bytes: item.row.bytes,
+                                locked: item.row.locked, unmeasurable: item.unmeasurable,
+                                ticked: !item.row.locked && ticked.contains(item.row.id)))
+        }
+        return rows.sorted { a, b in
+            switch (a.1.bytes, b.1.bytes) {
+            case let (x?, y?) where x != y: x > y
+            case (_?, nil): true
+            case (nil, _?): false
+            default: a.0 < b.0
+            }
+        }.map(\.1)
+    }
+
+    // MARK: Ticks and figures
+
     static func mark(_ project: FfiProject) -> Mark {
         if cleanable(project).isEmpty { return .kept }
         if project.activitySource == .uncommitted || !project.activityProven { return .unproven }
         return project.sleeping ? .sleeping : .active
     }
 
-    static func tick(_ project: FfiProject, ticked: Set<String>) -> Tick {
-        let ids = cleanable(project).compactMap(\.candidateId)
-        guard !ids.isEmpty else { return .disabled }
-        let on = ids.filter(ticked.contains).count
-        return on == ids.count ? .on : on == 0 ? .off : .mixed
+    /// On, mixed or off over the cleanable folders and the worktrees the tick takes; disabled when there is neither.
+    static func tick(_ project: FfiProject, ticked: Set<String>, attached: [Attached] = [], tickedWorktrees: Set<String> = []) -> Tick {
+        let folders = cleanable(project).compactMap(\.candidateId)
+        let worktrees = takeable(attached).map(\.row.id)
+        let all = folders.count + worktrees.count
+        guard all > 0 else { return .disabled }
+        let on = folders.filter(ticked.contains).count + worktrees.filter(tickedWorktrees.contains).count
+        return on == all ? .on : on == 0 ? .off : .mixed
     }
 
-    static func rows(_ projects: [FfiProject], ticked: Set<String>, filter: Filter, home: String = NSHomeDirectory(),
-                     now: Date = Date()) -> [Row] {
-        projects
-            .filter { filter == .all || $0.sleeping }
-            .map { project in
-                Row(id: project.root, name: project.name, detail: detail(project, home: home), when: whenText(project, now: now),
-                    mark: mark(project), bytes: project.totalBytes, tick: tick(project, ticked: ticked),
-                    candidateIDs: cleanable(project).compactMap(\.candidateId), sleeping: project.sleeping)
-            }
+    /// What a project row's tick takes: its cleanable folders and its takeable, measured worktrees.
+    static func takes(_ project: FfiProject, attached: [Attached]) -> UInt64 {
+        cleanable(project).reduce(UInt64(0)) { $0 + $1.sizeBytes } + takeable(attached).reduce(UInt64(0)) { $0 + ($1.row.bytes ?? 0) }
     }
 
-    static func totals(_ projects: [FfiProject], ticked: Set<String>) -> Totals {
+    /// The rows, largest first by what each row's tick takes (core's order breaks a tie).
+    static func rows(_ projects: [FfiProject], ticked: Set<String>, filter: Filter, worktrees: [String: [Attached]] = [:],
+                     tickedWorktrees: Set<String> = [], home: String = NSHomeDirectory(), now: Date = Date()) -> [Row] {
+        let shown = projects.filter { filter == .all || $0.sleeping }
+        var rows: [Row] = []
+        for project in shown {
+            let attached = worktrees[project.root] ?? []
+            let state = tick(project, ticked: ticked, attached: attached, tickedWorktrees: tickedWorktrees)
+            rows.append(Row(id: project.root, name: project.name, detail: detail(project, home: home), when: whenText(project, now: now),
+                            mark: mark(project), bytes: takes(project, attached: attached), tick: state,
+                            candidateIDs: cleanable(project).compactMap(\.candidateId), worktreeIDs: takeable(attached).map(\.row.id),
+                            worktrees: worktreeRows(attached, project: project.root, ticked: tickedWorktrees), sleeping: project.sleeping))
+        }
+        let order = Dictionary(rows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rows.sorted { a, b in a.bytes != b.bytes ? a.bytes > b.bytes : (order[a.id] ?? 0) < (order[b.id] ?? 0) }
+    }
+
+    static func totals(_ projects: [FfiProject], ticked: Set<String>, worktrees: [String: [Attached]] = [:],
+                       tickedWorktrees: Set<String> = []) -> Totals {
         var totals = Totals(sleepingProjects: projects.filter(\.sleeping).count, allProjects: projects.count)
         for project in projects {
             let outputs = cleanable(project)
-            guard !outputs.isEmpty else { continue }
-            totals.cleanableProjects += 1
-            let on = outputs.filter { $0.candidateId.map(ticked.contains) ?? false }
-            if !on.isEmpty { totals.pickedProjects += 1 }
-            let picked = on.reduce(UInt64(0)) { $0 + $1.sizeBytes }
-            totals.pickedBytes += picked
-            totals.staysBytes += outputs.reduce(UInt64(0)) { $0 + $1.sizeBytes } - picked
+            if !outputs.isEmpty {
+                totals.cleanableProjects += 1
+                let on = outputs.filter { $0.candidateId.map(ticked.contains) ?? false }
+                if !on.isEmpty { totals.pickedProjects += 1 }
+                let picked = on.reduce(UInt64(0)) { $0 + $1.sizeBytes }
+                totals.pickedOutputBytes += picked
+                totals.staysBytes += outputs.reduce(UInt64(0)) { $0 + $1.sizeBytes } - picked
+            }
+            for item in unlocked(worktrees[project.root] ?? []) {
+                if tickedWorktrees.contains(item.row.id) {
+                    totals.pickedWorktrees += 1
+                    if let bytes = item.row.bytes { totals.pickedWorktreeBytes += bytes }
+                    else if item.unmeasurable { totals.unmeasurableWorktrees = true }
+                    else { totals.unmeasuredWorktrees = true }
+                } else {
+                    totals.staysBytes += item.row.bytes ?? 0
+                }
+            }
         }
+        totals.pickedBytes = totals.pickedOutputBytes + totals.pickedWorktreeBytes
         return totals
     }
 
-    /// Every cleanable candidate ID in `projects`, the ticks a hidden filter keeps are among them (`hiddenPicks`).
-    static func hiddenPicks(_ projects: [FfiProject], ticked: Set<String>, filter: Filter) -> Int {
-        guard filter == .sleeping else { return 0 }
-        return projects.filter { !$0.sleeping && tick($0, ticked: ticked) != .off && tick($0, ticked: ticked) != .disabled }.count
+    /// Projects the filter hides that hold a tick (folders or worktrees): the status line counts them, so Clean never takes what the
+    /// list does not show unsaid.
+    static func hiddenPicks(_ projects: [FfiProject], ticked: Set<String>, filter: Filter, worktrees: [String: [Attached]] = [:],
+                            tickedWorktrees: Set<String> = []) -> Int {
+        hidden(projects, filter: filter).filter { project in
+            let state = tick(project, ticked: ticked, attached: worktrees[project.root] ?? [], tickedWorktrees: tickedWorktrees)
+            return state != .off && state != .disabled
+        }.count
+    }
+
+    /// The ticked worktrees under projects the filter hides.
+    static func hiddenWorktreePicks(_ projects: [FfiProject], filter: Filter, worktrees: [String: [Attached]],
+                                    tickedWorktrees: Set<String>) -> Int {
+        hidden(projects, filter: filter).reduce(0) { sum, project in
+            sum + unlocked(worktrees[project.root] ?? []).filter { tickedWorktrees.contains($0.row.id) }.count
+        }
+    }
+
+    /// The projects a filter leaves out of the list.
+    static func hidden(_ projects: [FfiProject], filter: Filter) -> [FfiProject] {
+        filter == .sleeping ? projects.filter { !$0.sleeping } : []
     }
 
     // MARK: Ecosystem tile and detail

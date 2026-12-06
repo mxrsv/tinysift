@@ -176,7 +176,7 @@ offered and refused into one record per project for the Projects page; the folde
 clean candidates, so preview, consent and the busy gate are unchanged. FFI `clean_projects`
 returns `FfiProject` records from the last scan's results (the home's, or the folder scan's),
 read-only and outside the operation gate. A project is the git work tree holding the output (an
-agent worktree is its own project, named `<project> · <worktree>` under a `workspaces` folder), or,
+agent worktree is its own project, named `<project> · <worktree>` under a `workspaces` folder; a linked git worktree, whose `.git` is a file whose `gitdir:` names an admin folder holding `commondir`, is flagged `linked_worktree` / Swift `linkedWorktree`, and a submodule is not; the app hides a flagged project only while it shows that worktree's own row, so nothing is counted twice and nothing becomes unreachable), or,
 outside git or when the work tree reaches up to the home, the nearest folder holding a manifest.
 `xcode-derived` is offered one folder per project (`<Name>-<hash>`, not the whole DerivedData root) so the Projects page
 can file each under its project: the `WorkspacePath` in the folder's `info.plist` names the workspace, and the

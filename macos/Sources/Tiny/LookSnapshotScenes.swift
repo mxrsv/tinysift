@@ -31,6 +31,8 @@ extension Main {
         if lookLoginItemsScenes.contains(scene) { try await renderLookLoginItems(scene, markers: markers, to: url); return true }
         // Duplicates
         if lookDuplicatesScenes.contains(scene) { try await renderLookDuplicates(scene, markers: markers, to: url); return true }
+        // Projects
+        if lookProjectsScenes.contains(scene) { try await renderLookProjects(scene, markers: markers, to: url); return true }
         // Smart Clean and Large Files on one folder
         if folderScopeScenes.contains(scene) { try await renderFolderScope(scene, markers: markers, to: url); return true }
         // Missing-permission warnings

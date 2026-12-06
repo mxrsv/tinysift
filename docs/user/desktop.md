@@ -363,9 +363,16 @@ list (✕ on the folder chip goes back). What it finds, what it never reads, whi
 output (`node_modules`, `target`, `.next`, `Pods`, build folders, virtualenvs, Xcode DerivedData) one row per project, largest first,
 with when it was last touched and a dot: green **Sleeping** (no commit and nothing uncommitted for 90 days, proven by git), blue
 **Active**, orange **Not checked** (outside git, or uncommitted changes) and red **Kept** (git tracks files inside the folder).
-A scan ticks only proven sleeping projects; everything else you tick by hand. A click on a row ticks all of its folders, **›** opens the
-folders one by one. The hero figure, the bar, the sidebar mark and **Clean** all add up the same ticked folders. While the page is on,
-Smart Clean no longer offers Project Output, Recent Projects or DerivedData.
+Agent worktrees (the copies Claude Code, Codex and similar tools make of a project) are rows under their project, not projects of
+their own. A worktree that is locked (uncommitted changes, unpushed commits, an active session, managed by its agent, on another
+disk than the Trash, or not checked by git) shows why on hover and can never be ticked.
+A scan ticks only proven sleeping projects' build output and never a worktree; everything else you tick by hand. A click on a row ticks
+all of its folders and every unlocked worktree under it, **›** opens them one by one. The hero figure, the bar, the sidebar mark and the
+one **Clean** button in the summary banner all add up the same ticked folders and worktrees. One confirmation, `Move <size> to Trash?`,
+names both kinds; build output moves to the Trash only while the Settings switch for rebuilt items is on, otherwise it is deleted for
+good and the dialog reads `Clean <size>?`. A worktree always goes to the Trash, and git forgets it, so Put Back restores the files only.
+The Agents page still shows its own worktrees card. While the page is on, Smart Clean no longer offers Project Output, Recent Projects
+or DerivedData.
 
 ## Smart Clean
 

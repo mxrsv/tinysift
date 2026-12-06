@@ -2,7 +2,7 @@ import SwiftUI
 import TinyEngine
 
 // The Projects page (spec 2026-12-04-projects-page; mock `index.html` state `results`): one row per project's build output with when
-// it was last touched, a sleeping flag and a tick; the toolbar's Clean takes exactly what is ticked. Before a scan and while one
+// it was last touched, a sleeping flag and a tick; the hero's Clean button takes exactly what is ticked. Before a scan and while one
 // runs the page is a hub (as Browsers'); a scan with nothing found says so. The page draws `ProjectsModel`'s rows and `ProjectsState`'s
 // ticks; nothing here runs a cleanup except `ProjectsState.requestClean`, Clean's one path (fresh preview, confirmation, run).
 //
@@ -12,13 +12,15 @@ import TinyEngine
 struct LookProjectsPage: View {
     let state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The hero has scrolled away: the folded line shows.
+    @State private var folded = false
 
     private var projects: ProjectsState { state.projects }
 
     var body: some View {
         let totals = projects.totals
         VStack(alignment: .leading, spacing: 0) {
-            LookPageToolbar(title: AppState.Screen.projects.title, primary: primary(totals), status: {
+            LookPageToolbar(title: AppState.Screen.projects.title, status: {
                 Text(status(totals))
             }, controls: {
                 if projects.phase != .idle {
@@ -40,11 +42,11 @@ struct LookProjectsPage: View {
         .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
-        .lookReviewModal(isOpen: projects.selectedProject != nil, onClose: { projects.select(nil) }) { modal }
+        .lookReviewModal(isOpen: projects.selectedProject != nil || projects.openedWorktree != nil, onClose: closeModal) { modal }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: projects.phase)
     }
 
-    // MARK: Toolbar
+    // MARK: Toolbar (the status and Scan Again; Clean lives in the hero)
 
     private var scanHeld: String? {
         if projects.isScanning { return "Scanning…" }
@@ -62,16 +64,6 @@ struct LookProjectsPage: View {
             if totals.allProjects == 0 { return "No projects found" }
             return "Ready to review"
         }
-    }
-
-    private func primary(_ totals: ProjectsModel.Totals) -> LookToolbarPrimary? {
-        guard projects.phase == .ready, totals.cleanableProjects > 0 else { return nil }
-        if projects.cleaning {
-            return LookToolbarPrimary(title: "Cleaning…", symbol: "trash.fill", enabled: false, help: "Cleaning", tile: Theme.Look.pageTile(.projects)) {}
-        }
-        let held = projects.cleanHeld
-        return LookToolbarPrimary(title: "Clean", figure: CleanFigure(bytes: totals.pickedBytes), symbol: "trash.fill",
-                                  enabled: held == nil, help: held, tile: Theme.Look.pageTile(.projects)) { requestClean() }
     }
 
     private func requestClean() {
@@ -98,10 +90,10 @@ struct LookProjectsPage: View {
                         spoken: "Projects", symbol: AppState.Screen.projects.icon)
                 .padding(.bottom, Theme.Space.s1)
             Text(failure != nil ? "Could not read your projects" : scanning ? (projects.waitingForClean ? "Waiting for Smart Clean's scan…" : "Scanning your projects…") : empty ? "No projects found"
-                 : "Find your projects' build output")
+                 : "Find your projects' build output and agent worktrees")
                 .font(.scaled(LookScanHeroLayout.titleStep, .title)).lineLimit(1).accessibilityAddTraits(.isHeader)
-            Text(failure ?? (empty ? "Nothing in node_modules, target, .next, Pods, build folders or virtualenvs was found."
-                 : "Checks your project folders for node_modules, target, .next, Pods, build folders and virtualenvs. Nothing is removed until you clean."))
+            Text(failure ?? (empty ? "Nothing in node_modules, target, .next, Pods, build folders, virtualenvs or agent worktrees was found."
+                 : "Checks your project folders for node_modules, target, .next, Pods, build folders, virtualenvs and agent worktrees. Nothing is removed until you clean."))
                 .font(.scaled(.base)).foregroundStyle(Theme.Look.ink2)
                 .lineLimit(LookLargeFilesHub.sentenceLines).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: LookMessageCard<EmptyView>.textWidth)
@@ -121,19 +113,57 @@ struct LookProjectsPage: View {
     // MARK: Results
 
     private func results(_ totals: ProjectsModel.Totals) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s3) {
-            LookProjectsSummary(totals: totals, cleanedBytes: projects.cleanedBytes)
-            LookProjectsFilter(projects: projects, totals: totals)
-            LookProjectsList(projects: projects)
+        ZStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: Theme.Space.s3) {
+                LookProjectsHero(projects: projects, totals: totals, folded: false, clean: requestClean)
+                    .background {
+                        // The hero's foot in the page's own space: once it is above the top, the folded line shows.
+                        GeometryReader { geometry in
+                            Color.clear.preference(key: ProjectsHeroFoot.self, value: geometry.frame(in: .named(Self.space)).maxY)
+                        }
+                    }
+                if let problem = projects.problem {
+                    Text(verbatim: problem).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2).lineLimit(2).truncationMode(.tail).help(problem)
+                }
+                LookProjectsFilter(projects: projects, totals: totals)
+                LookProjectsList(projects: projects, openWorktree: { projects.openWorktree($0) })
+            }
+            .padding(.top, Theme.Space.s1)
+            .lookTableScroll(rows: projects.rows.count + projects.rows.reduce(0) { $0 + $1.worktrees.count })
+            if folded {
+                LookProjectsHero(projects: projects, totals: totals, folded: true, clean: requestClean)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -Theme.Space.s2)))
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .coordinateSpace(.named(Self.space))
+        .onPreferenceChange(ProjectsHeroFoot.self) { foot in
+            let fold = foot < 0
+            guard fold != folded else { return }
+            withAnimation(reduceMotion ? nil : Theme.Motion.quick) { folded = fold }
+        }
     }
+
+    private static let space = "projects-page"
 
     // MARK: Detail modal
 
+    private func closeModal() {
+        projects.select(nil)
+        projects.openWorktree(nil)
+    }
+
     @ViewBuilder private var modal: some View {
-        if let project = projects.selectedProject {
+        if let id = projects.openedWorktree, let worktree = projects.rows.flatMap(\.worktrees).first(where: { $0.id == id }) {
+            LookProjectsWorktreeModal(worktree: worktree, projects: projects, close: closeModal)
+        } else if let project = projects.selectedProject {
             LookProjectsModal(project: project, projects: projects)
         }
     }
+}
+
+/// The hero's foot in the page's space, for the folded line.
+private struct ProjectsHeroFoot: PreferenceKey {
+    static let defaultValue: CGFloat = .infinity
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
 }

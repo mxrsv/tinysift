@@ -153,6 +153,9 @@ final class AppState {
             if oldValue == .storage && screen != .storage { cancelPendingStorageFolder() }
             // CA2: the first open of a Clean surface after a scheduled scan ticks what a hand scan would have.
             if screen.isCleanSurface { clean.applyDeferredStart() }
+            // Projects lists the agent worktrees each time it opens, as the Agents page does. A turn later, so the Agents page's
+            // closing (its `onDisappear` drops a read still running) cannot drop this one.
+            if screen == .projects { Task { @MainActor [weak self] in await Task.yield(); self?.projects.open() } }
         }
     }
     /// The outcome each CLEAN row's page last showed (`AppStateJobs`).
@@ -484,11 +487,12 @@ final class AppState {
         let sharedActions = actions
         browsers = BrowsersState(engine: browsersEngine ?? engine, clean: clean, actions: sharedActions,
                                  tabs: browserTabSource.map { BrowserTabsState(source: $0, actions: sharedActions) }, now: now)
-        projects = ProjectsState(engine: cleanEngine ?? engine, clean: clean, actions: sharedActions, now: now)
+        worktrees = AgentWorktreesState(engine: worktreeEngine ?? engine, actions: actions)
+        // Projects lists the agent worktrees under their projects and moves them with its one Clean, through the Agents card's state.
+        projects = ProjectsState(engine: cleanEngine ?? engine, clean: clean, actions: sharedActions, worktrees: worktrees, now: now)
         uninstall = UninstallState(engine: uninstallEngine ?? engine, actions: actions)
         loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
-        worktrees = AgentWorktreesState(engine: worktreeEngine ?? engine, actions: actions)
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
         // Core runs scans of different features together and gives a write its gate alone
@@ -532,6 +536,8 @@ final class AppState {
         cask.scanElsewhere = { [weak self] in self?.runningScan(besides: .caskList)?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
+        projects.sessions = { [weak self] in self?.agentSessions ?? [] }
+        projects.readsWorktrees = { [weak self] in self?.agentWorktreesOn == true }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.

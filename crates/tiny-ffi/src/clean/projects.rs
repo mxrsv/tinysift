@@ -63,6 +63,8 @@ pub struct FfiProject {
     pub sleeping: bool,
     /// Git answered: false outside git or when git timed out.
     pub activity_proven: bool,
+    /// The root is a linked git worktree; the app hides it only while it shows that worktree's own row.
+    pub linked_worktree: bool,
 }
 
 impl From<ActivitySource> for FfiActivitySource {
@@ -100,6 +102,7 @@ impl From<Project> for FfiProject {
             activity_source: project.activity_source.into(),
             sleeping: project.sleeping,
             activity_proven: project.activity_proven,
+            linked_worktree: project.linked_worktree,
         }
     }
 }
@@ -277,6 +280,7 @@ mod tests {
             activity_source: ActivitySource::Commit,
             sleeping: true,
             activity_proven: true,
+            linked_worktree: false,
         };
         let ffi = FfiProject::from(project);
         assert_eq!(ffi.outputs[0].candidate_id.as_deref(), Some("d1-0"));
