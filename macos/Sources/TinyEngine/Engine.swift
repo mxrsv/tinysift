@@ -122,9 +122,11 @@ public actor Engine {
         }
     }
 
-    /// Read-only `lsof` probe followed by a sample, so it keeps the sampling spacing.
-    public func listeners() async throws -> FfiListeners {
-        try await spacedProcessCall { try $0.processListeners() }
+    /// Read-only `lsof` probe followed by a PID-scoped lookup on its own core reader,
+    /// so it never contends with or resets the full process sampler's CPU intervals.
+    public nonisolated func listeners() async throws -> FfiListeners {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.telemetryQueue) { try session.processListeners() }
     }
 
     /// Whole-machine usage without a process walk, for the menu bar's background record. Off this actor so it never

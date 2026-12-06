@@ -28,6 +28,8 @@ final class MachineRecorder {
     /// The new look's 24 hours across Quit (`LookDayRecord`): a minute at a time from `record`. Empty, and never written, while the new
     /// look is off (a release).
     private(set) var dayRecord = LookDayRecord()
+    /// Monotonic counter bumped whenever `record` or `dayRecord` changes so chart caches invalidate only on 10 s history updates.
+    private(set) var historyRevision: UInt64 = 0
     /// Mac asleep: no reads, and the stretch shows as a gap.
     private(set) var asleep = false
     /// The newest battery answer, for the popover to show on opening without a read of its own. `nil` before the first tick.
@@ -66,6 +68,12 @@ final class MachineRecorder {
     @ObservationIgnored private var unkeptRead: MenuRead?
     /// When core was last called, by this recorder or by the menu bar's reads.
     @ObservationIgnored private var lastCallAt: Date?
+    /// Most recent whole-machine reading and its timestamp, reused by the window's totals tick while the menu bar polls.
+    @ObservationIgnored private var latestRead: (usage: FfiSystemUsage, at: Date)?
+    @ObservationIgnored private var cachedHistory: (revision: UInt64, history: LookHistory)?
+    @ObservationIgnored private var cachedCPULane: (revision: UInt64, range: LookRange, line: LookLine, span: TimeInterval)?
+    @ObservationIgnored private var cachedMemoryLane: (revision: UInt64, range: LookRange, totalBytes: UInt64, line: LookLine, span: TimeInterval)?
+    @ObservationIgnored private var cachedOverviewLanes: (revision: UInt64, range: LookRange, totalBytes: UInt64, cpu: LookLine, memory: LookLine, axis: [String])?
 
     /// `diskStore` replaces the app's file for a check; it is used only while `regions` holds Overview. `dayStore` is the new look's
     /// file: the app passes `LookDayRecordStore.standard()`; checks and scenes pass their own or none, so they write nothing.
@@ -97,8 +105,70 @@ final class MachineRecorder {
         // A clock that stands still or goes back counts as a very short read, never a negative weight.
         let span = lastCallAt.map { max(at.timeIntervalSince($0), Self.minimumSpan) } ?? MachineRecord.sampleInterval
         lastCallAt = at
+        latestRead = (usage, at)
         unkeptRead = MenuRead(usage: usage, span: span)
         return usage
+    }
+
+    /// Reuses a fresh menu-bar whole-machine reading when the menu bar is already polling at the same cadence,
+    /// avoiding duplicate FFI calls and shortened rate windows for CPU and network.
+    func recentMenuUsage(maxAge: TimeInterval) -> FfiSystemUsage? {
+        guard isFedByMenuBar, let latestRead else { return nil }
+        let age = now().timeIntervalSince(latestRead.at)
+        guard age >= 0, age <= maxAge else { return nil }
+        return latestRead.usage
+    }
+
+    /// Cached `LookHistory` for the current `historyRevision` so 2 s totals ticks do not rebuild history structs.
+    func lookHistory() -> LookHistory {
+        let revision = historyRevision
+        if let cached = cachedHistory, cached.revision == revision { return cached.history }
+        let built = LookHistory(record, day: dayRecord)
+        cachedHistory = (revision, built)
+        return built
+    }
+
+    /// Cached CPU lane line and drawn span, recomputed only when history advances or the picked range changes.
+    func cpuLane(range: LookRange) -> (line: LookLine, span: TimeInterval) {
+        let revision = historyRevision
+        if let cached = cachedCPULane, cached.revision == revision, cached.range == range {
+            return (cached.line, cached.span)
+        }
+        let history = lookHistory()
+        let span = history.drawnSpan(for: range, of: .cpu)
+        let line = LookOverviewModel.cpuLine(history, span: span)
+        cachedCPULane = (revision, range, line, span)
+        return (line, span)
+    }
+
+    /// Cached Memory lane line and drawn span, recomputed only when history, range, or total RAM changes.
+    func memoryLane(range: LookRange, totalBytes: UInt64) -> (line: LookLine, span: TimeInterval) {
+        let revision = historyRevision
+        if let cached = cachedMemoryLane, cached.revision == revision, cached.range == range, cached.totalBytes == totalBytes {
+            return (cached.line, cached.span)
+        }
+        let history = lookHistory()
+        let span = history.drawnSpan(for: range, of: .memoryUsed)
+        let line = LookLine(runs: history.runs(last: span, of: .memoryUsed), span: span, newest: history.newest, ceiling: Double(totalBytes))
+        cachedMemoryLane = (revision, range, totalBytes, line, span)
+        return (line, span)
+    }
+
+    /// Cached Overview CPU and Memory lanes plus shared axis, recomputed only on 10 s history ticks or range changes.
+    func overviewLanes(range picked: LookRange, totalBytes: UInt64) -> (cpu: LookLine, memory: LookLine, axis: [String]) {
+        let revision = historyRevision
+        if let cached = cachedOverviewLanes, cached.revision == revision, cached.range == picked, cached.totalBytes == totalBytes {
+            return (cached.cpu, cached.memory, cached.axis)
+        }
+        let history = lookHistory()
+        let effective = LookRange.effective(picked, covered: history.covered)
+        let span = history.drawnSpan(for: effective, sharedBy: LookOverviewModel.lanes)
+        let silences = history.silences(last: span)
+        let cpu = LookLine(runs: history.runs(last: span, of: .cpu), span: span, newest: history.newest, ceiling: 100, silences: silences)
+        let memory = LookLine(runs: history.runs(last: span, of: .memoryUsed), span: span, newest: history.newest, ceiling: Double(totalBytes), silences: silences)
+        let axis = history.newest == nil ? [] : LookOverviewAxis.labels(span: span)
+        cachedOverviewLanes = (revision, picked, totalBytes, cpu, memory, axis)
+        return (cpu, memory, axis)
     }
 
     /// The read just made is one the menu bar kept (not thrown away after waking): the next tick averages it with the others.
@@ -164,7 +234,9 @@ final class MachineRecorder {
             usage = averaged
         } else {
             usage = await engine.machineUsage()
-            lastCallAt = now()
+            let at = now()
+            lastCallAt = at
+            latestRead = (usage, at)
         }
         menuReads = []
         let readDisk = ticks % Self.diskEvery == 0
@@ -183,6 +255,7 @@ final class MachineRecorder {
                                     networkReceived: network.map { Double($0.receivedBytesPerSecond) }, networkSent: network.map { Double($0.sentBytesPerSecond) },
                                     swapUsed: regions.contains(.ram) ? usage.swapUsedBytes : nil))
         recordMinute()
+        historyRevision &+= 1
         onSample()
     }
 

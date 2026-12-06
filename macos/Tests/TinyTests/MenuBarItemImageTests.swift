@@ -14,7 +14,8 @@ import TinyEngine
         try theLabelNamesEachReading()
         try theDividerPartsTwoReadings()
         try imageCacheReusesMatchingStateAndAppearance()
-        print("PASS: 7 menu bar item image checks (width fixed across normal, warning, dash and widest values in every pair, the formatters' real memory, free space and rates fit their columns, triangle rule with Free disk, template vs coloured, VoiceOver label, a divider between two readings only with the same air on both sides at every value, image cache hit/miss rules)")
+        try renderedImagesAreBackedByRetinaBitmaps()
+        print("PASS: 8 menu bar item image checks (width fixed across normal, warning, dash and widest values in every pair, the formatters' real memory, free space and rates fit their columns, triangle rule with Free disk, template vs coloured, VoiceOver label, a divider between two readings only with the same air on both sides at every value, image cache hit/miss rules, Retina bitmap backing)")
     }
 
     private enum Sample { case normal, warning, dash, widest }
@@ -203,6 +204,25 @@ import TinyEngine
                   "template logo hits cache across appearances")
         try check(MenuBarItemImage.image(logoWarned, appearance: light) !== MenuBarItemImage.image(logoWarned, appearance: dark),
                   "warned logo misses cache when appearance changes")
+    }
+
+    private static func renderedImagesAreBackedByRetinaBitmaps() throws {
+        let dark = NSAppearance(named: .darkAqua)
+        let samples: [NSImage] = [
+            MenuBarItemImage.image(state(.numbers, [.cpu, .ram], .normal), appearance: dark),
+            MenuBarItemImage.image(state(.numbers, [.cpu, .ram], .warning, warning: true), appearance: dark),
+            MenuBarItemImage.image(state(.logo, [], .normal), appearance: dark),
+            MenuBarItemImage.image(state(.logo, [], .normal, warning: true), appearance: dark),
+        ]
+        for rendered in samples {
+            let hasBitmap = rendered.representations.contains { $0 is NSBitmapImageRep }
+            let hasCustom = rendered.representations.contains { $0 is NSCustomImageRep }
+            try check(hasBitmap && !hasCustom, "menu bar image is pre-rasterized as NSBitmapImageRep, not NSCustomImageRep")
+        }
+        let firstTriangle = try unwrap(MenuBarGlyph.triangle(appearance: dark), "triangle renders")
+        let secondTriangle = try unwrap(MenuBarGlyph.triangle(appearance: dark), "triangle caches")
+        try check(firstTriangle === secondTriangle, "warning triangle caches per appearance")
+        try check(firstTriangle.representations.contains { $0 is NSBitmapImageRep }, "warning triangle is pre-rasterized")
     }
 
     private static func alpha(_ rep: NSBitmapImageRep, x: Int, y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }

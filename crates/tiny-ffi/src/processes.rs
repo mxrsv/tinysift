@@ -305,9 +305,13 @@ impl TinySession {
         Ok(owners.into())
     }
 
-    /// Read-only: every visible listening TCP socket. Bypasses the gate.
+    /// Read-only: every visible listening TCP socket. Bypasses the gate and
+    /// inspects only the PIDs returned by `lsof` so full-list CPU intervals
+    /// stay untouched.
     pub fn process_listeners(&self) -> Result<FfiListeners, FfiError> {
-        let found = processes::listeners(&RealRunner, || self.sampler().sample())?;
+        let found = processes::listeners_for_pids(&RealRunner, |pids| {
+            self.listeners_sampler().sample_pids_snapshot(pids)
+        })?;
         Ok(found.into())
     }
 }
@@ -827,6 +831,18 @@ mod tests {
         assert_eq!(mine.pid, child.id());
         assert!(mine.actionable);
         assert!(!found.visibility_caveat.is_empty());
+    }
+
+    #[test]
+    fn listeners_do_not_advance_full_list_warmup() {
+        let session = TinySession::new();
+        assert!(!session.process_list().unwrap().cpu_measured);
+        for _ in 0..3 {
+            let _ = session.process_listeners().unwrap();
+        }
+        // Listener probes sample only discovered PIDs on their own reader, so the
+        // full list is still only on its second sample and not yet measured.
+        assert!(!session.process_list().unwrap().cpu_measured);
     }
 
     fn sysinfo_interval() -> std::time::Duration {

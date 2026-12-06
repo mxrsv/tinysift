@@ -343,8 +343,19 @@ import TinyEngine
             _ = await recorder.readUsageNow()
             recorder.keepMenuRead()
         }
+        try check(recorder.recentMenuUsage(maxAge: 2)?.cpuPercent == 70, "fresh menu-bar reading is reusable within maxAge")
+        clock = begin.addingTimeInterval(15)
+        try check(recorder.recentMenuUsage(maxAge: 2) == nil, "stale menu-bar reading expires after maxAge")
+        clock = begin.addingTimeInterval(10)
         let calls = engine.callCount
+        let revisionBefore = recorder.historyRevision
         await recorder.sampleOnce()
+        try check(recorder.historyRevision == revisionBefore + 1, "history revision advances on recorded sample")
+        let cachedCPU = recorder.cpuLane(range: .quarter)
+        let directHistory = LookHistory(recorder.record, day: recorder.dayRecord)
+        let directSpan = directHistory.drawnSpan(for: .quarter, of: .cpu)
+        try check(cachedCPU.line == LookOverviewModel.cpuLine(directHistory, span: directSpan) && cachedCPU.span == directSpan,
+                  "cached CPU lane matches direct LookHistory derivation")
         let sample = try require(recorder.record.samples.last, "the tick recorded")
         try check(engine.callCount == calls, "while the menu bar reads, the tick makes no call of its own")
         try check(abs((sample.cpu ?? -1) - 58) < 0.001, "CPU is each read's percent weighted by its time: 58, got \(String(describing: sample.cpu))")
@@ -361,6 +372,7 @@ import TinyEngine
         _ = await recorder.readUsageNow()
         recorder.keepMenuRead()
         recorder.feedFromMenuBar(false)
+        try check(recorder.recentMenuUsage(maxAge: 60) == nil, "stopped menu bar feed never returns cached menu usage")
         clock = begin.addingTimeInterval(30)
         engine.answer(cpu: 20)
         let before = engine.callCount

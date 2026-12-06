@@ -837,9 +837,17 @@ final class AppState {
         totalsTask = Task { [weak self] in
             guard let self else { return }
             defer { totalsTask = nil }
-            guard let usage = await processEngine.totals(), !Task.isCancelled, interval == visibleInterval, !refreshing,
+            let usage: FfiSystemUsage?
+            if let fresh = machine?.recentMenuUsage(maxAge: Double(settings.refreshInterval)) {
+                usage = fresh
+            } else {
+                usage = await processEngine.totals()
+            }
+            guard let usage, !Task.isCancelled, interval == visibleInterval, !refreshing,
                   generation == listGeneration else { return }
-            systemUsage = usage
+            if systemUsage != usage {
+                systemUsage = usage
+            }
             // The open panel's PIDs at the same pace: the group's membership changes only on a list read (SP96).
             guard !members.isEmpty else { return }
             let rows = await processEngine.listFor(members.map(\.pid))

@@ -21,8 +21,8 @@ use crate::runner::CommandRunner;
 pub use machine::MachineSampler;
 pub use network::{NetworkCounters, NetworkReading, NetworkThroughput};
 pub use ports::{
-    listeners, port_owners, Listener, Listeners, ListeningPort, PortOwner, PortOwners,
-    PORT_VISIBILITY_CAVEAT,
+    listeners, listeners_for_pids, port_owners, Listener, Listeners, ListeningPort, PortOwner,
+    PortOwners, PORT_VISIBILITY_CAVEAT,
 };
 pub use pressure::MemoryPressure;
 pub use role::{ProcessRole, RoleCache};

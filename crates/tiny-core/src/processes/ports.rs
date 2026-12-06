@@ -120,7 +120,7 @@ pub fn port_owners(
     let snapshot = sample();
     let owners = pids
         .into_iter()
-        .map(|pid| port_owner(pid, &snapshot, lookup_started))
+        .map(|pid| port_owner(pid, &snapshot.processes, lookup_started))
         .collect();
     Ok(PortOwners {
         port,
@@ -133,8 +133,8 @@ pub fn port_owners(
 
 /// `lookup_started` is the Unix time just before `lsof` ran. A sampled process
 /// that started later may hold a reused PID, so it is never actionable.
-fn port_owner(pid: u32, snapshot: &ProcessSnapshot, lookup_started: u64) -> PortOwner {
-    let process = snapshot.processes.iter().find(|p| p.pid == pid).cloned();
+fn port_owner(pid: u32, processes: &[ProcessInfo], lookup_started: u64) -> PortOwner {
+    let process = processes.iter().find(|p| p.pid == pid).cloned();
     let refusal = process.as_ref().and_then(|process| {
         if process.start_time > lookup_started {
             Some(Refusal::IdentityUncertain)
@@ -179,18 +179,34 @@ pub fn listeners(
     runner: &dyn CommandRunner,
     sample: impl FnOnce() -> ProcessSnapshot,
 ) -> Result<Listeners> {
+    listeners_for_pids(runner, |_| {
+        let snapshot = sample();
+        (snapshot.processes, snapshot.sampled_at)
+    })
+}
+
+/// Every visible listening TCP socket, sampling only the unique PIDs reported
+/// by `lsof`. Avoids walking the entire process table and keeps full-list CPU
+/// baselines untouched.
+pub fn listeners_for_pids(
+    runner: &dyn CommandRunner,
+    sample_pids: impl FnOnce(&[u32]) -> (Vec<ProcessInfo>, u64),
+) -> Result<Listeners> {
     let lookup_started = unix_now();
     let stdout = run_lsof(&["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], runner)
         .map_err(|detail| Error::Operation(format!("listener lookup failed: {detail}")))?;
     let mut entries = parse_lsof(&stdout.unwrap_or_default());
+    let mut unique_pids: Vec<u32> = entries.iter().map(|(pid, _)| *pid).collect();
+    unique_pids.sort_unstable();
+    unique_pids.dedup();
     entries.sort_by(|(a_pid, a), (b_pid, b)| {
         (a.port, a_pid, &a.address).cmp(&(b.port, b_pid, &b.address))
     });
-    let snapshot = sample();
+    let (processes, sampled_at) = sample_pids(&unique_pids);
     let listeners = entries
         .into_iter()
         .map(|(pid, socket)| {
-            let owner = port_owner(pid, &snapshot, lookup_started);
+            let owner = port_owner(pid, &processes, lookup_started);
             Listener {
                 port: socket.port,
                 address: socket.address,
@@ -204,7 +220,7 @@ pub fn listeners(
     Ok(Listeners {
         listeners,
         visibility_caveat: PORT_VISIBILITY_CAVEAT.to_string(),
-        sampled_at: snapshot.sampled_at,
+        sampled_at,
     })
 }
 
@@ -481,5 +497,23 @@ mod tests {
             listeners_with(Err(timeout)),
             Err(Error::Operation(d)) if d.contains("did not finish")
         ));
+    }
+
+    #[test]
+    fn listeners_for_pids_requests_only_unique_discovered_pids() {
+        let stdout = "p4200\nf4\nn*:8080\np4100\nf5\nn127.0.0.1:5173\nf6\nn[::1]:5173\n";
+        let runner =
+            MockRunner::new().with_output(LSOF, &LISTENER_ARGS, Ok(outcome(0, stdout, "")));
+        let mut requested = Vec::new();
+        let found = listeners_for_pids(&runner, |pids| {
+            requested = pids.to_vec();
+            (vec![sampled(4100, true), sampled(4200, false)], 19)
+        })
+        .unwrap();
+        assert_eq!(requested, vec![4100, 4200]);
+        assert_eq!(found.sampled_at, 19);
+        assert_eq!(found.listeners.len(), 3);
+        assert!(found.listeners[0].actionable);
+        assert_eq!(found.listeners[2].refusal, Some(Refusal::OtherUser));
     }
 }

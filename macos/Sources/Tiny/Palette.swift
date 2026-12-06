@@ -475,7 +475,7 @@ extension Theme {
     enum Look {
         // Surfaces
         static let page = Color(hex: 0x1C1C1E)
-        static let sidebar = Color(hex: 0x161618)
+        static let sidebar = Color(hex: 0x262628)
         static let cardTop = Color(hex: 0x28282B)
         static let cardBottom = Color(hex: 0x252528)
         static let field = Color(hex: 0x29292C)
@@ -681,7 +681,7 @@ extension Theme.Look {
     enum Glass {
         /// The shade over the window's glass: `sidebar` at 52%, so the sidebar's text keeps its contrast over a bright desktop (mock
         /// `.winbg`). The system glass's own tint barely darkens it, so the shade sits over the glass, under the content.
-        static let shell = Color(hex: 0x161618).opacity(0.52)
+        static let shell = Color(hex: 0x262628).opacity(0.52)
         /// The content panel on glass: `page` at 40% over the shell's glass, with no glass of its own (mock `.panel::before`). A shade,
         /// not a glass tint: a tint only lightens the glass, even a dark one (plan task 6, DESIGN.md).
         static let panel = Color(hex: 0x1C1C1E).opacity(0.4)

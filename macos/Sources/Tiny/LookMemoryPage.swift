@@ -101,12 +101,12 @@ private struct LookMemoryLaneView: View {
     let state: AppState
 
     var body: some View {
-        let history = LookHistory(state.machine?.record ?? MachineRecord(), day: state.machine?.dayRecord ?? LookDayRecord())
-        let span = history.drawnSpan(for: state.lookRange, of: .memoryUsed)
-        let line = LookOverviewModel.memoryLine(history, span: span, usage: state.systemUsage)
-        let (usage, _) = LookMemoryModel.reading(state.systemUsage, line: line)
+        let totalBytes = state.systemUsage?.memoryTotalBytes ?? 0
+        let cached = state.machine?.memoryLane(range: state.lookRange, totalBytes: totalBytes)
+            ?? (line: LookLine.empty, span: LookRange.effective(state.lookRange, covered: 0).span)
+        let (usage, _) = LookMemoryModel.reading(state.systemUsage, line: cached.line)
         LookLaneChart(lanes: [LookRegionLanes.memory(usage)],
-                      axis: LookLaneAxis.relative(span: span),
+                      axis: LookLaneAxis.relative(span: cached.span),
                       chartHeight: LookLaneLayout.chartHeight)
     }
 }

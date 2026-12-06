@@ -45,9 +45,13 @@ enum MenuBarItemImage {
     private static let boltGap: CGFloat = 2
     private static let pairGap: CGFloat = 4
 
-    static func labelFont() -> NSFont { NSFont.systemFont(ofSize: TypeScale.size(fitted: labelDesignSize), weight: .regular) }
-    static func valueFont() -> NSFont { NSFont.monospacedDigitSystemFont(ofSize: TypeScale.size(fitted: valueDesignSize), weight: .regular) }
-    static func pairFont() -> NSFont { valueFont() }
+    // Immutable `NSFont` instances created once to avoid repeated CoreText descriptor lookups.
+    private nonisolated(unsafe) static let cachedLabelFont = NSFont.systemFont(ofSize: TypeScale.size(fitted: labelDesignSize), weight: .regular)
+    private nonisolated(unsafe) static let cachedValueFont = NSFont.monospacedDigitSystemFont(ofSize: TypeScale.size(fitted: valueDesignSize), weight: .regular)
+
+    static func labelFont() -> NSFont { cachedLabelFont }
+    static func valueFont() -> NSFont { cachedValueFont }
+    static func pairFont() -> NSFont { cachedValueFont }
 
     // MARK: Widths (BR5)
 
@@ -119,7 +123,7 @@ enum MenuBarItemImage {
 
     /// The image's width for a state: the triangle, then the columns, whatever the values are.
     static func width(of state: MenuBarItemState) -> CGFloat {
-        if state.usesLogo { return MenuBarGlyph.image(warning: state.warning).size.width }
+        if state.usesLogo { return MenuBarGlyph.width(warning: state.warning) }
         var total: CGFloat = state.showsTriangle ? MenuBarGlyph.triangleSize.width : 0
         for (index, value) in state.values.enumerated() {
             if index > 0 { total += readingGap } else if state.showsTriangle { total += gap }
@@ -151,7 +155,7 @@ enum MenuBarItemImage {
         return built
     }
 
-    private static func render(_ state: MenuBarItemState, appearance: NSAppearance?) -> NSImage {
+    @MainActor private static func render(_ state: MenuBarItemState, appearance: NSAppearance?) -> NSImage {
         guard !state.usesLogo else { return MenuBarGlyph.image(warning: state.warning, appearance: appearance) }
         let template = state.isTemplate
         let ink = template ? NSColor.black : MenuBarGlyph.resolved(.labelColor, under: appearance)
@@ -162,14 +166,14 @@ enum MenuBarItemImage {
             value.tool.flatMap { logoImage($0, ink: ink) }.map { (value.reading, $0) }
         }, uniquingKeysWith: { first, _ in first })
         let paint = Paint(ink: ink, warning: warn, critical: critical)
-        let image = NSImage(size: NSSize(width: width(of: state), height: height), flipped: true) { _ in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+        let size = NSSize(width: width(of: state), height: height)
+        return MenuBarGlyph.rasterized(size: size, flipped: true, template: template) { context in
             var x: CGFloat = 0
             if let triangle {
-                let size = MenuBarGlyph.triangleSize
-                triangle.draw(in: NSRect(x: 0, y: (height - size.height) / 2, width: size.width, height: size.height),
+                let triangleSize = MenuBarGlyph.triangleSize
+                triangle.draw(in: NSRect(x: 0, y: (height - triangleSize.height) / 2, width: triangleSize.width, height: triangleSize.height),
                               from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-                x = size.width + gap
+                x = triangleSize.width + gap
             }
             for (index, value) in state.values.enumerated() {
                 if index > 0 {
@@ -179,10 +183,7 @@ enum MenuBarItemImage {
                 draw(value, at: x, trailing: index == 0 && state.values.count > 1, paint: paint, logo: logos[value.reading], in: context)
                 x += textWidth(value.reading)
             }
-            return true
         }
-        image.isTemplate = template
-        return image
     }
 
     /// The colours one image draws with, resolved for its appearance.
@@ -293,11 +294,12 @@ enum MenuBarItemImage {
     /// The tool's logo as a small mask the item tints with its ink; `nil` if the vector cannot be decoded (the label alone is drawn).
     private static func logoImage(_ tool: AgentTool, ink: NSColor) -> NSImage? {
         guard let svg = decodedLogo(tool) else { return nil }
-        return NSImage(size: NSSize(width: logoSide, height: logoSide), flipped: false) { rect in
+        let size = NSSize(width: logoSide, height: logoSide)
+        let rect = NSRect(origin: .zero, size: size)
+        return MenuBarGlyph.rasterized(size: size, flipped: false) { _ in
             svg.draw(in: rect)
             ink.set()
             rect.fill(using: .sourceIn)
-            return true
         }
     }
 

@@ -62,6 +62,7 @@ pub struct TinySession {
     gate: AtomicU8,
     sampler: Mutex<Sampler>,
     pid_sampler: Mutex<PidSampler>,
+    listeners_sampler: Mutex<PidSampler>,
     machine: Mutex<MachineSampler>,
     pub(crate) clean: Mutex<CleanState>,
     pub(crate) uninstall: Mutex<UninstallState>,
@@ -137,6 +138,14 @@ impl TinySession {
     /// behind a full `process_list` walk.
     pub(crate) fn pid_sampler(&self) -> MutexGuard<'_, PidSampler> {
         self.pid_sampler
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Dedicated PID-set sampler for `process_listeners`, kept apart from both
+    /// `sampler` (full process table) and `pid_sampler` (detail panel's followed PIDs).
+    pub(crate) fn listeners_sampler(&self) -> MutexGuard<'_, PidSampler> {
+        self.listeners_sampler
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }

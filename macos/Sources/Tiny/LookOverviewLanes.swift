@@ -12,7 +12,12 @@ import SwiftUI
 
 enum LookOverviewLanes {
     static func make(_ model: LookOverviewModel, openCPU: @escaping () -> Void, openMemory: @escaping () -> Void) -> [LookLaneChart.Lane] {
-        [cpu(model, open: openCPU), memory(model, open: openMemory)]
+        make(cpu: model.cpu, memory: model.memory, openCPU: openCPU, openMemory: openMemory)
+    }
+
+    static func make(cpu cpuReading: LookReading, memory memoryReading: LookReading,
+                     openCPU: @escaping () -> Void, openMemory: @escaping () -> Void) -> [LookLaneChart.Lane] {
+        [cpu(cpuReading, open: openCPU), memory(memoryReading, open: openMemory)]
     }
 
     /// Nothing recorded yet draws no labels: there is no span to name.
@@ -28,18 +33,18 @@ enum LookOverviewLanes {
         return reading
     }
 
-    private static func cpu(_ model: LookOverviewModel, open: @escaping () -> Void) -> LookLaneChart.Lane {
-        LookLaneChart.Lane(name: "CPU", symbol: "cpu", reading: apart(model.cpu),
-                           series: [.init(name: "CPU", line: model.cpu.line, tone: Theme.Look.cpu, format: { ResourceFormat.percent($0) })],
-                           unit: unit(model.cpu), open: open)
+    private static func cpu(_ reading: LookReading, open: @escaping () -> Void) -> LookLaneChart.Lane {
+        LookLaneChart.Lane(name: "CPU", symbol: "cpu", reading: apart(reading),
+                           series: [.init(name: "CPU", line: reading.line, tone: Theme.Look.cpu, format: { ResourceFormat.percent($0) })],
+                           unit: unit(reading), open: open)
     }
 
     /// The unit follows a figure (`%`, `GB`): while the reading warms up or is unavailable the lane draws `—` or the word alone.
     private static func unit(_ reading: LookReading) -> String? { reading.figure.flatMap { LookOverviewFigure.split($0).unit } }
 
-    private static func memory(_ model: LookOverviewModel, open: @escaping () -> Void) -> LookLaneChart.Lane {
-        LookLaneChart.Lane(name: "Memory", symbol: "memorychip", reading: apart(model.memory),
-                           series: [.init(name: "Memory", line: model.memory.line, tone: Theme.Look.memory, format: { ResourceFormat.bytes($0) })],
-                           unit: unit(model.memory), open: open)
+    private static func memory(_ reading: LookReading, open: @escaping () -> Void) -> LookLaneChart.Lane {
+        LookLaneChart.Lane(name: "Memory", symbol: "memorychip", reading: apart(reading),
+                           series: [.init(name: "Memory", line: reading.line, tone: Theme.Look.memory, format: { ResourceFormat.bytes($0) })],
+                           unit: unit(reading), open: open)
     }
 }

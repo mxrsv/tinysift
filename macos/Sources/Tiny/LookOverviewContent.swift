@@ -73,15 +73,24 @@ private struct LookOverviewToolbar: View {
 
     var body: some View {
         let now = state.sampledAt.map { _ in Date() } ?? Date()
-        let inputs = state.overviewBoardInputs(ranking: OverviewRanking(), locked: false, now: now)
-        let model = LookOverviewModel(inputs, day: state.machine?.dayRecord ?? LookDayRecord(), range: state.lookRange, sessions: [], working: [])
-        let action: (() -> Void)? = model.attention.first.map { first in { state.performOverview(first.action) } }
+        let phase: OverviewPhase = state.systemUsage != nil ? .ready : state.sampledAt == nil && state.listError == nil ? .connecting : .unavailable
+        let attention = LookAttention(OverviewBoardModel.attention(state.overviewAttentionInputs(now: now), locked: false))
+        let action: (() -> Void)? = attention.first.map { first in { state.performOverview(first.action) } }
         let menu = [LookMenuItem(title: "Open in Activity Monitor") { LookActivityMonitor.open() },
                     LookMenuItem(title: "Monitor Settings…", action: openMonitorSettings)]
-        LookPageToolbar(title: AppState.Screen.overview.title, status: LookOverviewStatus.make(attention: model.attention, phase: inputs.phase),
+        LookPageToolbar(title: AppState.Screen.overview.title, status: LookOverviewStatus.make(attention: attention, phase: phase),
                         statusAction: action, menu: menu) {
-            LookOverviewRange(state: state, history: model.history)
+            LookOverviewLiveRange(state: state)
         }
+    }
+}
+
+private struct LookOverviewLiveRange: View {
+    let state: AppState
+
+    var body: some View {
+        let history = state.machine?.lookHistory() ?? LookHistory(MachineRecord(), day: LookDayRecord())
+        LookOverviewRange(state: state, history: history)
     }
 }
 
@@ -89,10 +98,14 @@ private struct LookOverviewLanesView: View {
     let state: AppState
 
     var body: some View {
-        let inputs = state.overviewBoardInputs(ranking: OverviewRanking(), locked: false, now: Date())
-        let model = LookOverviewModel(inputs, day: state.machine?.dayRecord ?? LookDayRecord(), range: state.lookRange, sessions: [], working: [])
-        LookLaneChart(lanes: LookOverviewLanes.make(model, openCPU: { state.screen = .cpu }, openMemory: { state.screen = .memory }),
-                      axis: LookOverviewLanes.axis(model), chartHeight: LookOverviewGridLayout.chartHeight)
+        let usage = state.systemUsage
+        let totalBytes = usage?.memoryTotalBytes ?? 0
+        let cached = state.machine?.overviewLanes(range: state.lookRange, totalBytes: totalBytes)
+            ?? (cpu: LookLine.empty, memory: LookLine.empty, axis: [])
+        let cpu = LookOverviewModel.cpu(usage, line: cached.cpu)
+        let memory = LookOverviewModel.memory(usage, line: cached.memory)
+        LookLaneChart(lanes: LookOverviewLanes.make(cpu: cpu, memory: memory, openCPU: { state.screen = .cpu }, openMemory: { state.screen = .memory }),
+                      axis: cached.axis, chartHeight: LookOverviewGridLayout.chartHeight)
     }
 }
 
@@ -100,18 +113,23 @@ private struct LookOverviewSideColumn: View {
     let state: AppState
 
     var body: some View {
+        // Reads only Storage, Cleanup, and Agents state so 2 s `systemUsage` and 10 s history ticks do not invalidate this column.
         let now = state.sampledAt.map { _ in Date() } ?? Date()
-        let inputs = state.overviewBoardInputs(ranking: OverviewRanking(), locked: false, now: now)
+        let disk = state.storage.diskCapacity ?? state.machine?.disk
+        let apps = LookStorage.appsBytes(state.uninstall.apps) ?? state.lookStorage.savedAppsBytes
+        let storage = disk.flatMap { LookStorage($0, apps: apps, system: state.lookStorage.systemBytes) }
+        let diskSeverity: Severity = if let disk, disk.totalBytes > 0 {
+            Severity.disk(usedBytes: disk.totalBytes - min(disk.availableBytes, disk.totalBytes), totalBytes: disk.totalBytes)
+        } else {
+            .normal
+        }
         let sessions = state.readsAgents ? state.agentSessions : []
-        let apps = LookStorage.appsBytes(state.uninstall.apps)
-        let model = LookOverviewModel(inputs, day: state.machine?.dayRecord ?? LookDayRecord(), range: state.lookRange,
-                                      sessions: sessions, working: state.workingAgentIDs,
-                                      apps: apps ?? state.lookStorage.savedAppsBytes, system: state.lookStorage.systemBytes)
+        let limits = state.agentLimits.tiles(at: now, offerCollapsed: state.claudeOfferCollapsed, note: state.claudeLimitsError)
+        let agents = LookAgents(sessions: sessions, tiles: limits, working: state.workingAgentIDs)
         VStack(spacing: LookFrame.gap) {
-            LookOverviewStorage(storage: model.storage, severity: model.disk.unavailable ? .normal : model.disk.severity,
-                                collecting: state.awaitsDiskReading)
+            LookOverviewStorage(storage: storage, severity: diskSeverity, collecting: state.awaitsDiskReading)
             LookCleanupCard(cleanup: LookCleanup(clean: state.clean, now: now)) { state.openCleanReview() }
-            LookAgentsCard(agents: model.agents) { state.openAgents(.limits) }
+            LookAgentsCard(agents: agents) { state.openAgents(.limits) }
         }
     }
 }
