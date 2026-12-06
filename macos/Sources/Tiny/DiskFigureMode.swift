@@ -22,7 +22,7 @@ struct DiskFigureToggle: View {
 
     var body: some View {
         let mode = DiskFigureMode(rawValue: raw) ?? .used
-        LookIconButton(symbol: "arrow.left.arrow.right", label: mode.toggleLabel, height: Theme.LookSize.smallControl) {
+        LookIconButton(symbol: "arrow.left.arrow.right", label: mode.toggleLabel, height: Theme.LookSize.smallControl, tint: Theme.Look.ink3) {
             raw = mode.toggled.rawValue
         }
     }

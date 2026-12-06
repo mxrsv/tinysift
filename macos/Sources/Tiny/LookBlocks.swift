@@ -335,13 +335,15 @@ struct LookIconButton: View {
     var boxed = false
     /// The face's height: the toolbar's and the floating notice's are `LookToolbarLayout.control`, a 28 pt hit area at least.
     var height = LookIconButton.defaultHeight
+    /// The symbol's colour; the quiet grey for a secondary control that must not compete with its card's figure.
+    var tint = Theme.Look.ink
     let action: () -> Void
     @Environment(\.lookMaterial) private var material
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
 
     var body: some View {
-        LookIconFace(symbol: symbol, boxed: boxed, height: height, lit: hovering && enabled)
+        LookIconFace(symbol: symbol, boxed: boxed, height: height, lit: hovering && enabled, tint: tint)
             .onHover { hovering = $0 }
             .statsActivatable(cornerRadius: Theme.Radius.controlFace, focusTint: Theme.Look.focus(material), action: action)
             .accessibilityLabel(label)
@@ -362,11 +364,12 @@ struct LookIconFace: View {
     var height = Theme.LookSize.control
     /// The pointer is over it: the soft fill an icon shows on hover only, one step up for a boxed face.
     var lit = false
+    var tint = Theme.Look.ink
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         // Look v2 controls (mock match, 2026-11-22; mock diff S6, S7): a boxed face is the quiet circle (mock `.nc.ib`, index.html:251).
-        Image(systemName: symbol).font(.icon(.medium, weight: .medium)).foregroundStyle(enabled ? Theme.Look.ink : Theme.Look.iconOff)
+        Image(systemName: symbol).font(.icon(.medium, weight: .medium)).foregroundStyle(enabled ? tint : Theme.Look.iconOff)
             .frame(width: height, height: height)
             .lookSurface(.control(boxed ? (lit ? .lit : .quiet) : (lit ? .bareLit : .bare)),
                          in: RoundedRectangle(cornerRadius: Theme.Radius.controlFace))
