@@ -14,6 +14,7 @@ use crate::browsers::BrowsersState;
 use crate::cask::CaskState;
 use crate::clean::CleanState;
 use crate::large_files::LargeFilesState;
+use crate::login_items::LoginItemsState;
 use crate::uninstall::UninstallState;
 use crate::worktrees::WorktreesState;
 use crate::FfiError;
@@ -34,6 +35,8 @@ pub(crate) enum ScanSlot {
     Casks,
     /// `browsers_scan`.
     Browsers,
+    /// `login_items`: the first paint only; `login_item_signatures` takes no slot.
+    LoginItems,
 }
 
 impl ScanSlot {
@@ -45,6 +48,7 @@ impl ScanSlot {
             Self::Apps => 1 << 3,
             Self::Casks => 1 << 4,
             Self::Browsers => 1 << 5,
+            Self::LoginItems => 1 << 6,
         }
     }
 }
@@ -72,6 +76,8 @@ pub struct TinySession {
     pub(crate) browsers: Mutex<BrowsersState>,
     /// Agent worktrees' last listing and size cache; read-only work, outside the gate.
     pub(crate) worktrees: Mutex<WorktreesState>,
+    /// The last Login Items read and the signature cache.
+    pub(crate) login_items: Mutex<LoginItemsState>,
 }
 
 #[uniffi::export]
@@ -220,13 +226,14 @@ mod tests {
     use super::*;
     use std::panic::{catch_unwind, AssertUnwindSafe};
 
-    const SLOTS: [ScanSlot; 6] = [
+    const SLOTS: [ScanSlot; 7] = [
         ScanSlot::Clean,
         ScanSlot::Storage,
         ScanSlot::LargeFiles,
         ScanSlot::Apps,
         ScanSlot::Casks,
         ScanSlot::Browsers,
+        ScanSlot::LoginItems,
     ];
 
     #[test]

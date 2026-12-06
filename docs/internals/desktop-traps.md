@@ -36,6 +36,15 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
   has hardened runtime off. `--distribution` enables it and includes the
   [Finder Automation entitlement](../../macos/Resources/Tiny.entitlements), with Sparkle's
   nested helpers signed first ([build script](../../scripts/build-native-app.sh)).
+- **"Development build only" means `TINY_SNAPSHOTS`.** A switch such as
+  [`LoginItemsSwitch`](../../macos/Sources/Tiny/LoginItemsModel.swift) is `true` under `#if TINY_SNAPSHOTS`, which the dev app and
+  its scenes compile and `--distribution` and the native checks do not: a check of the release path (no **Login Items** row, AC8)
+  passes in `native-checks`, while a plain `swift build` without the flag also hides the page. A page listed only in development is
+  named in [`NavigationSections.developmentOnly`](../../macos/Sources/Tiny/NavigationSections.swift), so its scenes still count as
+  reached ([`SceneSurface`](../../macos/Sources/Tiny/SceneSurfaces.swift)).
+- **Login Items' Refresh waits for a running switch.** A turn off or on takes core's write gate and the read takes a scan slot, so
+  core answers a read beside a write with `Busy`; [`LoginItemsState`](../../macos/Sources/Tiny/LoginItemsState.swift) holds the
+  Refresh and reads once the change ends.
 
 ## Live resource rendering
 

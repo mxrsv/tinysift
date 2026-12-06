@@ -7,6 +7,8 @@ enum NewLookPage: String, CaseIterable, Sendable {
     case overview, memory, cpu, storage, largeFiles
     /// Browsers (task 08).
     case browsers
+    /// Login Items (spec 2026-12-04-login-items-page), development builds only (`LoginItemsSwitch`).
+    case loginItems
 
     /// The Memory page's name, in its title and the sidebar (spec section 2, `[I 3]`).
     static let memoryTitle = "Memory"
@@ -22,6 +24,8 @@ extension AppState.Screen {
         case .storage: .storage
         case .largeFiles: .largeFiles
         case .browsers: .browsers
+        // A release build neither lists nor draws it (AC8).
+        case .loginItems: LoginItemsSwitch.built ? .loginItems : nil
         case .apps, .network, .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean, .projects: nil
         }
     }

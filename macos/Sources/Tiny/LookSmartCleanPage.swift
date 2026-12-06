@@ -21,7 +21,7 @@ struct LookSmartCleanPage<Panel: View>: View {
     static var cleanTitle: String { "Clean" }
     static var nothingTicked: String { "Tick a category to clean it." }
     static var stop: String { "Stop" }
-    static var scanAgain: String { "Scan Again" }
+    static var scanAgain: String { "Scan again" }
 
     var body: some View {
         // Mock `.note` (index.html:391; owner, 2026-11-22): on Results the notice is a line right under the list; on every other state
@@ -69,17 +69,28 @@ struct LookSmartCleanPage<Panel: View>: View {
 
     /// LV-S1: `Clean 3.26 GB+`, the band's figure, on Results and Done (for what is ticked now, owner item 23); the broom before it.
     private var primary: LookToolbarPrimary? {
-        let table: SmartCleanRefreshResults? = switch page.drawn {
-        case .results(let results): results
-        case .done(let done): done.table
-        case .idle, .scanning, .cleaning: nil
-        }
-        guard let table else { return nil }
+        // On Results the Clean button is the hero's forward button, beside the figure it acts on; the toolbar keeps it on Done only.
+        guard case .done(let done) = page.drawn else { return nil }
+        return cleanButton(for: done.table)
+    }
+
+    /// Clean for the ticked set of `table`, in the toolbar (Done) or the hero's forward button (Results).
+    private func cleanButton(for table: SmartCleanRefreshResults) -> LookToolbarPrimary {
         let band = table.band
         let inert = cleanInertReason
         return LookToolbarPrimary(title: Self.cleanTitle, figure: band.bytes > 0 ? band.figure : nil,
-                                  enabled: band.canClean && inert == nil, help: inert ?? (band.canClean ? nil : Self.nothingTicked),
-                                  glyph: .broom, keepsPanel: true) { [actions = page.actions] in actions.cleanRoundButton(table.layout.selection) }
+                                  symbol: removesForGood(table) ? Self.removeSymbol : Self.trashSymbol,
+                                  enabled: band.canClean && inert == nil, help: inert ?? (band.canClean ? nil : Self.nothingTicked), keepsPanel: true) { [actions = page.actions] in actions.cleanRoundButton(table.layout.selection) }
+    }
+
+    static var trashSymbol: String { "trash" }
+    static var removeSymbol: String { "xmark.bin" }
+
+    /// DESIGN.md: `trash` when everything goes to the Trash, `xmark.bin` when something is removed for good. Read from what is known
+    /// before the preview: the Trash switch, and the Trash category itself, which Empty Trash always deletes; the confirmation sheet
+    /// has the exact split.
+    private func removesForGood(_ table: SmartCleanRefreshResults) -> Bool {
+        !page.clean.trashesRebuilt || table.rows.contains { $0.id == SmartCleanRefreshResults.trashCardID && $0.check != .off }
     }
 
     /// The folder the page lists, with its way back to the whole home (folder-scope FS7, FS8); not while its Clean or rule change runs, its
@@ -105,7 +116,7 @@ struct LookSmartCleanPage<Panel: View>: View {
             // R1: the guide left of the rescan, only where it has something to do (R8); the toolbar grows to the left, so ↻ and Clean
             // keep their place.
             if let permissions, !unread.isEmpty, access.offersReview { ReviewPermissionsButton(permissions: permissions) }
-            LookIconButton(symbol: "arrow.clockwise", label: Self.scanAgain, boxed: true, height: LookToolbarLayout.control) {
+            LookButton(title: Self.scanAgain, height: LookToolbarLayout.control, bare: true) {
                 if blocked == nil { page.actions.scan() }
             }
             .disabled(blocked != nil).help(blocked ?? Self.scanAgain)
@@ -174,9 +185,10 @@ struct LookSmartCleanPage<Panel: View>: View {
                 .padding(.bottom, footRoom)
         case .results(let results):
             LookSmartCleanResults(results: results, clean: page.clean, scanBlockedReason: page.scanBlockedReason, actions: page.actions,
-                                  reviewing: page.reviewing?.groupID, reviewSelected: page.reviewSelected,
+                                  reviewing: page.reviewing?.groupID,
                                   enters: page.entering == .results, freeNow: page.disk?.free, notice: notice,
-                                  heroLabel: folder == nil ? SmartCleanBand.label : FolderScopeCopy.heroLabel)
+                                  heroLabel: folder == nil ? SmartCleanBand.label : FolderScopeCopy.heroLabel,
+                                  forward: cleanButton(for: results))
                 .padding(.bottom, footRoom)
         case .cleaning(_, let plan, _):
             LookSmartCleanHub.Cleaning(plan: plan, meter: page.meter)

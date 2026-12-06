@@ -236,6 +236,8 @@ import TinyEngine
         state.sidebarWidth = AppState.savedSidebarWidth
 #if !TINY_LOGIC_CHECKS
         if state.alertsOn { makeAlerts() }
+        // Login Items lists TinySift's own Open at login item with the switch Settings › General shows.
+        state.loginItems.ownItem = launchAtLogin
 #endif
     }
 

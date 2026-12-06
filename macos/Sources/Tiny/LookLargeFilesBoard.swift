@@ -27,7 +27,7 @@ struct LookLargeFilesBoard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            LookPageToolbar(title: AppState.Screen.largeFiles.title, menu: menu, primary: primary, scope: chip) {
+            LookPageToolbar(title: AppState.Screen.largeFiles.title, menu: menu, primary: nil, scope: chip) {
                 leading
             } controls: {
                 controls
@@ -111,7 +111,7 @@ struct LookLargeFilesBoard: View {
             ReviewPermissionsButton(permissions: permissions)
         }
         if listed {
-            LookIconButton(symbol: "arrow.clockwise", label: "Scan again", boxed: true, height: LookToolbarLayout.control) { files.scan() }
+            LookButton(title: "Scan again", height: LookToolbarLayout.control) { files.scan() }
                 .disabled(files.scanBlocked).help(files.scanHeldReason ?? "Scan again")
                 .background { Self.shortcut("Scan again", KeyboardShortcut("r", modifiers: .command), enabled: !files.scanBlocked) { files.scan() } }
         }
@@ -130,16 +130,15 @@ struct LookLargeFilesBoard: View {
         })
     }
 
-    /// `Move to Trash…` over a list, whose count and figure the picked line carries (every pick, shown or not). With no list there is
-    /// none: Idle's `Start Scan` is in the hub's body (LV-B1's second exception, LV-L8).
-    private var primary: LookToolbarPrimary? {
-        guard listed else { return nil }
-        let help = files.moveBlockedReason ?? (files.picked.isEmpty ? "Pick the files to move first" : files.pickLine.figureText)
-        return LookToolbarPrimary(title: "Move to Trash…", symbol: "trash", enabled: files.canMove, help: help) {
-            // After the dialog, Space must stay the list's Quick Look, not a second move.
-            listFocused = true
-            requestMove()
-        }
+    /// `Move to Trash…`'s tooltip over a list; the button itself is the hero's forward button (visual-axis fixes, 2026-12-05).
+    private var moveHelp: String {
+        files.moveBlockedReason ?? (files.picked.isEmpty ? "Pick the files to move first" : files.pickLine.figureText)
+    }
+
+    private func moveFromHero() {
+        // After the dialog, Space must stay the list's Quick Look, not a second move.
+        listFocused = true
+        requestMove()
     }
 
     // MARK: Found (mock `.ncol`: strip, chips, groups)
@@ -150,7 +149,7 @@ struct LookLargeFilesBoard: View {
             VStack(alignment: .leading, spacing: Theme.Space.gap) {
                 VStack(alignment: .leading, spacing: Theme.Space.s2) {
                     // The figure is what Move to Trash could take at this size; a kind chip never changes it. Smart Clean's hero (RM9).
-                    LookLargeFilesFoundHero(state: files)
+                    LookLargeFilesFoundHero(state: files, moveHelp: moveHelp, move: moveFromHero)
                     LookKindChips(chips: chips, shown: files.filter.kind, size: sizeFilter) {
                         files.showKind($0)
                     }

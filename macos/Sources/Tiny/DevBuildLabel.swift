@@ -5,8 +5,11 @@ import AppKit
 enum DevBuildLabel {
     static let maxBadgeLength = 14
 
+    /// A snapshot render draws the app as users see it, so it never carries the label.
+    private static let isSnapshotRun = CommandLine.arguments.contains("--snapshot")
+
     static var name: String? {
-        guard let value = Bundle.main.object(forInfoDictionaryKey: "TinyDevLabel") as? String, !value.isEmpty else { return nil }
+        guard !isSnapshotRun, let value = Bundle.main.object(forInfoDictionaryKey: "TinyDevLabel") as? String, !value.isEmpty else { return nil }
         return value
     }
 

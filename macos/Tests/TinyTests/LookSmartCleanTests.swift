@@ -77,10 +77,10 @@ import TinyEngine
                 try check(hero.tone(ofRow: row.id) == nil && segment == nil, "\(label): unticked \(row.name) is neutral and has no segment")
             }
         }
-        let steps = Theme.Look.actionSteps
+        let steps = Theme.Look.diskSpaceSteps
         try check(hero.steps.segments.count <= steps.count
                   && hero.steps.segments.enumerated().allSatisfy { $0.element.tone == steps[$0.offset] },
-                  "\(label): the segments take the action steps in order, largest first")
+                  "\(label): the segments take the disk-space blue steps in order, largest first")
         let sum = hero.steps.segments.reduce(0.0) { $0 + $1.value }
         try check(UInt64(sum.rounded()) == shown.band.bytes && hero.bytes == shown.band.bytes && hero.figure == shown.band.figure
                   && shown.band.bytes == shown.layout.sumBytes,

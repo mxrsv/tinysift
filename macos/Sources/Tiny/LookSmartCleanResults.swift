@@ -14,7 +14,6 @@ struct LookSmartCleanResults: View {
     var scanBlockedReason: String?
     let actions: SmartCleanActions
     var reviewing: String?
-    var reviewSelected: () -> Void = {}
     /// Results just arrived from the hub's scan (SC-M05): the figure counts up.
     var enters = false
     /// The disk's free space now (`Free now`), nil without a reading.
@@ -23,6 +22,8 @@ struct LookSmartCleanResults: View {
     var notice: LookFloatingNotice?
     /// The hero's label: `Ready to clean`, or on a folder `Build output to clean` (folder-scope FS9).
     var heroLabel = SmartCleanBand.label
+    /// Clean for the ticked set: the forward button at the hero row's right end.
+    var forward: LookToolbarPrimary?
     @State private var arrived = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -34,7 +35,7 @@ struct LookSmartCleanResults: View {
                 .animation(counts ? SmartCleanRefreshEntrance.countCurve : nil, value: arrived)
             if !results.rows.isEmpty {
                 LookSmartCleanTable(results: results, hero: hero, clean: clean, reviewing: reviewing, review: actions.review,
-                                    openPage: actions.openPage, reviewSelected: reviewSelected)
+                                    openPage: actions.openPage)
                     .frame(maxHeight: .infinity, alignment: .top)
                     .layoutPriority(-1)
             }
@@ -52,9 +53,8 @@ struct LookSmartCleanResults: View {
 
     private func heroBlock(_ hero: LookSmartCleanHero, counting: Bool) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            // No icon tile: the title, the figure, the bar and the list share one left edge (visual-axis spec, 2026-12-05).
             HStack(spacing: Theme.Space.s3) {
-                // The one boxed icon of the app (LV-S2): the broom on a faint tile.
-                heroTile
                 VStack(alignment: .leading, spacing: 0) {
                     Text(heroLabel).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
@@ -64,18 +64,16 @@ struct LookSmartCleanResults: View {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(heroLabel), \(hero.figure.spoken), \(hero.count)")
+                Spacer(minLength: Theme.Space.s3)
+                if let forward {
+                    LookHeroForwardButton(title: [forward.title, forward.written].compactMap { $0 }.joined(separator: " "),
+                                          symbol: forward.symbol ?? "trash", enabled: forward.enabled, help: forward.help, action: forward.action)
+                }
             }
             LookSteppedBar(steps: hero.steps, format: Self.bytes, height: Theme.LookSize.storageBar, spoken: "Selected for cleaning")
             legend(hero)
         }
         .padding(.leading, Theme.Space.s2)
-    }
-
-    /// Mock `.sum.mk .idm.bx` (index.html:491): 52 pt, radius 14, white 7%.
-    private var heroTile: some View {
-        BroomGlyph(text: .total, weight: TypeScale.weight(.title))
-            .frame(width: Theme.LookSize.heroTile, height: Theme.LookSize.heroTile)
-            .background(Theme.Look.tile, in: RoundedRectangle(cornerRadius: Theme.Radius.heroTile)).accessibilityHidden(true)
     }
 
     private func legend(_ hero: LookSmartCleanHero) -> some View {
@@ -174,7 +172,6 @@ struct LookSmartCleanTable: View {
     let review: (String) -> Void
     /// A group's own page (B7), opened by its click in place of Review.
     var openPage: (AppState.Screen) -> Void = { _ in }
-    var reviewSelected: () -> Void = {}
     @State private var sort = LookSmartCleanSort()
     @State private var width = CGFloat.infinity
     /// The rows' natural height, which caps the scroll so a short table does not stretch the card.
@@ -197,11 +194,6 @@ struct LookSmartCleanTable: View {
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { listHeight = $0 }
                 .lookTableScroll(target: focusedRow)
                 .frame(maxHeight: listHeight)
-            LookSmartCleanFooter(text: results.footer, canReview: results.canReviewSelected) {
-                // Review Selected has no row to give focus back to.
-                openedFrom = nil
-                reviewSelected()
-            }
         }
         .padding(.horizontal, Theme.Space.s2)
         .lookCard()
@@ -343,7 +335,7 @@ struct LookSmartCleanRow: View {
                 // UR-M5: the bar sits in one fixed column and the figure is right-aligned in its own, so the bars line up down the table
                 // whatever the figure's width. `of <total>` gives way as a whole before a figure is ever cut.
                 HStack(spacing: Theme.Space.s2) {
-                    LookBar(share: share > 0 ? share : nil, color: tone ?? Theme.Look.idle).frame(width: Layout.barWidth)
+                    LookBar(share: share > 0 ? share : nil, color: tone == nil ? Theme.Look.idle : Theme.Look.neutralMark).frame(width: Layout.barWidth)
                     ViewThatFits(in: .horizontal) {
                         figure(withTotal: true)
                         figure(withTotal: false)

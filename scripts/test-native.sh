@@ -542,6 +542,11 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BrowserTabsState.swift"
   "$ROOT/macos/Sources/Tiny/BrowserUsage.swift"
   # End of look v2 region browsers
+  # Login Items: the switch, the rows and groups, the page's words and state
+  "$ROOT/macos/Sources/Tiny/LoginItemsCopy.swift"
+  "$ROOT/macos/Sources/Tiny/LoginItemsModel.swift"
+  "$ROOT/macos/Sources/Tiny/LoginItemsState.swift"
+  # End of Login Items
   # Scan-prep heroes: what each hub draws before and during a scan, the hero's ring and Browsers' hub
   "$ROOT/macos/Sources/Tiny/ScanHeroModel.swift"
   "$ROOT/macos/Sources/Tiny/LookScanHero.swift"
@@ -625,6 +630,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookLargeFilesHubTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScanHeroTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesFilterTests.swift" \

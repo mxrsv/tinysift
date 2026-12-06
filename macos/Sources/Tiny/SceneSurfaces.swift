@@ -21,8 +21,10 @@ enum SceneSurface: Equatable {
     var unreachable: String? {
         switch self {
         case .window(let screen):
-            // `.apps` is the Applications opener: `AppState.screen` turns it into Storage at its Applications level.
-            AppState.Screen.listed.contains(screen == .apps ? .storage : screen) ? nil : "the sidebar does not list \(screen.rawValue)"
+            // `.apps` is the Applications opener: `AppState.screen` turns it into Storage at its Applications level. Scenes render
+            // from a development build, whose sidebar also lists `NavigationSections.developmentOnly`.
+            AppState.Screen.listed.contains(screen == .apps ? .storage : screen) || NavigationSections.developmentOnly.contains(screen)
+                ? nil : "the sidebar does not list \(screen.rawValue)"
         case .popover:
             nil
         case .settings(let section):
@@ -99,6 +101,8 @@ enum SceneSurface: Equatable {
             "browsers-failed", "browsers-failed-worst", "browsers-idle-eight", "browsers-idle-one", "browsers-idle-zero",
             "browsers-tabs", "browsers-tabs-ask", "browsers-tabs-denied", "browsers-tabs-firefox", "browsers-tabs-timeout",
             "browsers-tabs-worst"]),
+        (.window(.loginItems), ["login-items", "login-items-pending", "login-items-undo", "login-items-empty", "login-items-worst",
+            "login-items-reading"]),
         (.view("SearchModalView"), ["search-results", "search-actions", "search-confirm", "search-none"]),
         (.view("ProcessDetailClustersView"), ["process-detail-chrome", "process-detail-chrome-open", "process-detail-code-cpu",
             "process-detail-safari", "process-detail-ended", "process-detail-protected", "process-detail-fold", "process-detail-session",

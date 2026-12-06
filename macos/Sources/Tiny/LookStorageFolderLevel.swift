@@ -20,7 +20,12 @@ struct LookStorageFolderLevel: View {
         VStack(alignment: .leading, spacing: 0) {
             StorageLevelToolbar(state: state, menu: menu(shown)) { controls(shown) }
             Group {
-                if let shown { list(shown) } else { hero }
+                if let shown {
+                    VStack(spacing: LookFrame.gap) {
+                        folderHero(shown)
+                        list(shown)
+                    }
+                } else { hero }
             }
             .padding(.top, LookFrame.gap)
             .frame(maxHeight: .infinity, alignment: .top)
@@ -42,15 +47,18 @@ struct LookStorageFolderLevel: View {
 
     // MARK: Toolbar (A13)
 
+    /// `Find Large Files` as a text button and `Scan again`; `Clean Inside …` is the hero's forward button.
     @ViewBuilder private func controls(_ shown: FfiStorageReport?) -> some View {
-        if let path = current, shown != nil, let entry = scope(for: path, opaque: false) {
-            ForEach(Array(entry.rows.enumerated()), id: \.offset) { _, row in
-                LookButton(title: row.tool == .smartClean ? "Clean Inside…" : LargeFilesEntry.toolbarTitle, height: LookToolbarLayout.control) {
-                    run(row.tool, path)
-                }
+        if let path = current, shown != nil, let entry = scope(for: path, opaque: false),
+           let row = entry.rows.first(where: { $0.tool == .largeFiles }) {
+            LookButton(title: LargeFilesEntry.toolbarTitle, height: LookToolbarLayout.control) { run(row.tool, path) }
                 .disabled(!row.enabled)
-                .help(row.help ?? (entry.explains ? entry.label : row.tool == .smartClean ? "Smart Clean inside this folder" : "Find large files in this folder"))
-            }
+                .help(row.help ?? (entry.explains ? entry.label : "Find large files in this folder"))
+        }
+        if shown != nil {
+            let storage = state.storage
+            LookButton(title: "Scan again", height: LookToolbarLayout.control) { storage.scanAgain() }
+                .disabled(storage.scanBlocked || storage.isScanning).help(storage.scanHeldReason ?? "Scan this folder again")
         }
     }
 
@@ -64,9 +72,11 @@ struct LookStorageFolderLevel: View {
                 if !searching { query = "" }
             })
         }
-        items.append(storage.lastRequestedPath == nil
-            ? LookMenuItem(title: "Scan Home Folder", enabled: free) { storage.scan(NSHomeDirectory()) }
-            : LookMenuItem(title: "Scan Again", enabled: free) { storage.scanAgain() })
+        if storage.lastRequestedPath == nil || shown == nil {
+            items.append(storage.lastRequestedPath == nil
+                ? LookMenuItem(title: "Scan Home Folder", enabled: free) { storage.scan(NSHomeDirectory()) }
+                : LookMenuItem(title: "Scan Again", enabled: free) { storage.scanAgain() })
+        }
         items.append(LookMenuItem(title: "Choose Folder…", enabled: !storage.scanBlocked) { StorageFolderPicker.choose(then: storage) })
         if let shown, shown.skippedCount > 0, let permissions {
             items.append(LookMenuItem(title: "\(PermissionCopy.scanWarningAction)…") { StorageReview.permissions(permissions) })
@@ -92,6 +102,53 @@ struct LookStorageFolderLevel: View {
     private static let reads = "TinySift adds up folder sizes so you can find what is large. Open a folder to measure it."
     private static let progressWidth: CGFloat = 240
 
+    // MARK: Hero
+
+    private func folderName(_ report: FfiStorageReport) -> String { current.map { StorageState.displayName($0) } ?? report.root.name }
+
+    /// The folder's total, its largest folders as the strip in the disk-space blue, and `Clean Inside …` at the row's right end.
+    private func folderHero(_ report: FfiStorageReport) -> some View {
+        let name = folderName(report)
+        let cells = StorageRows.cells(for: report)
+        let parts = cells.filter { $0.node != nil && !$0.opaque }.prefix(3).map {
+            LookSteps.Part(name: $0.name, value: Double($0.bytes))
+        }
+        let named = parts.reduce(0) { $0 + $1.value }
+        let steps = LookSteps(parts: Array(parts), tones: .diskSpace,
+                              rest: LookSteps.Part(name: "Other", value: max(0, Double(report.root.bytes) - named)))
+        let figure = CleanFigure(bytes: report.root.bytes)
+        let items = report.root.children.count
+        let clean = current.flatMap { scope(for: $0, opaque: false) }?.rows.first { $0.tool == .smartClean }
+        return VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            HStack(spacing: Theme.LookSize.captionGap) {
+                LookItemIcon(name: name, directory: true, size: Theme.LookSize.rowMark)
+                Text(name).lineLimit(1)
+                Spacer(minLength: Theme.Space.s2)
+                if searching {
+                    LookFilterField(text: $query, prompt: "Search in \(name)").frame(width: Theme.LookSize.crumbSearch)
+                }
+            }
+            .font(.scaled(.second)).foregroundStyle(Theme.Look.ink3)
+            .frame(height: Theme.LookSize.smallControl)
+            HStack(alignment: .center, spacing: Theme.Space.s3) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    LookSmartCleanFigure(figure: figure, step: .hero)
+                    Text("in \(items) \(items == 1 ? "item" : "items")").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(name), \(figure.spoken), \(items) items")
+                Spacer(minLength: Theme.Space.s3)
+                if let path = current, let clean {
+                    LookHeroForwardButton(title: "Clean Inside \(name)…", symbol: "xmark.bin", enabled: clean.enabled,
+                                          help: clean.help ?? "Smart Clean inside this folder") { run(.smartClean, path) }
+                }
+            }
+            LookSteppedBar(steps: steps, format: LookSmartCleanResults.bytes, height: Theme.LookSize.storageBar, spoken: "Largest folders")
+        }
+        .padding(.leading, Theme.Space.s2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     // MARK: The list
 
     private func list(_ report: FfiStorageReport) -> some View {
@@ -100,19 +157,8 @@ struct LookStorageFolderLevel: View {
         let cells = typed || showsSmaller ? StorageRows.everyCell(for: report) : StorageRows.cells(for: report)
         let rows = LookStorageList.rows(cells, order: order, query: query)
         let whole = Double(max(report.root.bytes, 1))
-        let name = current.map { StorageState.displayName($0) } ?? report.root.name
+        let name = folderName(report)
         return VStack(spacing: 0) {
-            HStack(spacing: Theme.Space.s2) {
-                LookItemIcon(name: name, directory: true, size: Theme.LookSize.rowMark)
-                Text(name).font(.scaled(.label, .value)).lineLimit(1)
-                Spacer(minLength: Theme.Space.s2)
-                if searching {
-                    LookFilterField(text: $query, prompt: "Search in \(name)").frame(width: Theme.LookSize.crumbSearch)
-                }
-                Text(ResourceFormat.fileBytes(report.root.bytes)).font(.scaled(.label)).foregroundStyle(Theme.Look.ink3).numerals()
-            }
-            .frame(height: Theme.LookSize.smallControl + Theme.Space.s2)
-            .padding(.horizontal, Theme.Space.s2)
             LookStorageColumns(order: $order)
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {

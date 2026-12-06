@@ -58,8 +58,8 @@ extension Theme {
     static let outline = reskin(Look.border, adaptive(dark: NSColor(white: 1, alpha: 0.40), light: NSColor(white: 0, alpha: 0.45)))
 
     // Primary is neutral (D3): near-white on dark, near-black on light. `accentFill` carries `accentInk`.
-    static let accentFill = reskin(Look.action, adaptive(dark: NSColor(hex: 0xF1F3F5), light: NSColor(hex: 0x0A0A0A)))
-    static let accentInk = reskin(Look.onFill, adaptive(dark: NSColor(hex: 0x0A0A0A), light: NSColor(hex: 0xFFFFFF)))
+    static let accentFill = adaptive(dark: NSColor(hex: 0xF1F3F5), light: NSColor(hex: 0x0A0A0A))
+    static let accentInk = adaptive(dark: NSColor(hex: 0x0A0A0A), light: NSColor(hex: 0xFFFFFF))
     /// Neutral icons, strokes and link text: the primary colour used as ink on a tile.
     static let ink = text
     /// Destructive action faces carry white text in both appearances.
@@ -67,8 +67,8 @@ extension Theme {
     static let destructivePressed = Color(hex: 0x8E2D27)
     /// The forward action: a near-white face on dark, near-black on light; its symbol ring takes the ink colour.
     static let forwardFill = accentFill
-    static let forwardHover = reskin(Look.dataLight, adaptive(dark: NSColor(hex: 0xFFFFFF), light: NSColor(hex: 0x262626)))
-    static let forwardPressed = reskin(Look.dataDeep, adaptive(dark: NSColor(hex: 0xD3D6DA), light: NSColor(hex: 0x000000)))
+    static let forwardHover = adaptive(dark: NSColor(hex: 0xFFFFFF), light: NSColor(hex: 0x262626))
+    static let forwardPressed = adaptive(dark: NSColor(hex: 0xD3D6DA), light: NSColor(hex: 0x000000))
     static let forwardInk = accentInk
 
     // Data is system Blue (D4); nothing else is blue. Severity below uses system Orange and Red.
@@ -503,6 +503,8 @@ extension Theme {
         /// The two ends of a bar's or a ticked box's fill, top to bottom.
         static let dataLight = Color(hex: 0x2C97FF)
         static let dataDeep = Color(hex: 0x0A74EE)
+        /// The disk-space blue's four steps, main first: the hero strip on every Clean page and Overview's Disk bar.
+        static let diskSpaceSteps: [Color] = [0x1F8DFB, 0x5AA8FC, 0x94C4FD, 0xC4DCFE].map { Color(hex: $0) }
         static let memory = Color(hex: 0x9B63FA)
         /// Disk's and Network's lines, upload, and `Files` on Overview's Storage card (DS59).
         static let disk = Color(hex: 0x35D95B)
@@ -615,6 +617,21 @@ extension Theme.Look {
     static let navProjects = Color(hex: 0xA659B8)
     static let navApplications = Color(hex: 0xD697D9)
     static let navStorage = Ramp.storage(.main)
+    /// Login Items: lavender, in the same band (OKLCH L about 0.69, C about 0.15, hue 300), clear of Storage's indigo and the state
+    /// colours. The 2026-12-05 sidebar (D13) replaces every tone here in its own change.
+    static let navLoginItems = Color(hex: 0xA98BF0)
+    /// Login Items' three state cards and the folded line's counts (spec 2026-12-04-login-items-page, D10, D11): running the state
+    /// green, waiting the readings' info blue, off the readings' red (kept although red is critical elsewhere, owner 2026-12-05).
+    static let loginRunning = ok
+    static let loginWaiting = Color(hex: ReadingHue.blue.dark)
+    static let loginOff = Color(hex: ReadingHue.criticalTone.dark)
+    /// An item that is off: its logo, name and second line at half strength (mock `.row.off`).
+    static let offShare = 0.5
+    /// The white forward button of a hero that leaves TinySift (Login Items' `System Settings`, mock `.fwd`): near-white with dark ink,
+    /// one step down while pressed.
+    static let forwardFace = ink
+    static let forwardFacePressed = ink2
+    static let forwardFaceInk = page
     /// The shade over the lower part of a CLEAN row's tile in its tone, so the white
     /// glyph keeps its edge on the lighter tones, as System Settings' sidebar tiles darken toward the bottom.
     static let navTileShade = Color.black.opacity(0.22)

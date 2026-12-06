@@ -50,7 +50,7 @@ struct LookSmartCleanHero: Equatable {
         let rest = shown.reduce(UInt64(0)) { total, pair in
             total.saturatingAdd(pair.card.availableBytes > pair.card.selectedBytes ? pair.card.availableBytes - pair.card.selectedBytes : 0)
         }
-        steps = LookSteps(parts: parts, tones: .action, rest: LookSteps.Part(name: Self.notSelectedName, value: Double(rest)))
+        steps = LookSteps(parts: parts, tones: .diskSpace, rest: LookSteps.Part(name: Self.notSelectedName, value: Double(rest)))
         figure = results.band.figure
         bytes = results.band.bytes
         notSelected = rest

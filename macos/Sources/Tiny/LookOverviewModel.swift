@@ -132,7 +132,7 @@ struct LookNetwork: Equatable {
     let down: String?
     let up: String?
     let line: LookLine
-    /// Look v2's lane (`LookOverviewLanes`): download solid and upload dashed over it, on one scale, the ceiling 1.15 × the peak of both.
+    /// Look v2's lane (`LookOverviewTiles`): download solid and upload dashed over it, on one scale, the ceiling 1.15 × the peak of both.
     let downLane: LookLine
     let upLane: LookLine
 

@@ -200,6 +200,7 @@ extension AppState.Screen {
         case .projects: Theme.Look.navProjects
         case .apps: Theme.Look.navApplications
         case .storage: Theme.Look.navStorage
+        case .loginItems: Theme.Look.navLoginItems
         default: nil
         }
     }

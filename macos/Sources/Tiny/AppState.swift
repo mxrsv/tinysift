@@ -46,6 +46,9 @@ final class AppState {
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Dev builds
         /// only (`ProjectsPageSwitch`); it takes Smart Clean's build-output cards when it is on.
         case projects = "Projects"
+        /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7): listed in development builds only
+        /// (`LoginItemsSwitch`) until the maintainer turns it on for release.
+        case loginItems = "Login Items"
 
         /// A page that shows Clean's ticks, figure or result: the Clean page, the three card screens and Smart Clean.
         var isCleanSurface: Bool { [.clean, .cachesLogs, .developer, .filesTrash, .smartClean].contains(self) }
@@ -78,6 +81,7 @@ final class AppState {
             case .largeFiles: "doc.text.magnifyingglass"
             case .browsers: "globe"
             case .projects: "shippingbox"
+            case .loginItems: "power"
             }
         }
 
@@ -86,7 +90,7 @@ final class AppState {
         var showsPorts: Bool {
             switch self {
             case .overview, .agents, .cpu, .memory, .battery: true
-            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects: false
+            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems: false
             }
         }
 
@@ -100,7 +104,7 @@ final class AppState {
             case .battery: ""
             case .clean: "Caches, build output and leftovers you can clean."
             case .apps: "Installed apps and the files they leave behind."
-            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects: ""
+            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems: ""
             }
         }
 
@@ -108,7 +112,7 @@ final class AppState {
         var usesPermissions: Bool {
             switch self {
             case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects: true
-            case .overview, .agents, .cpu, .memory, .network, .battery: false
+            case .overview, .agents, .cpu, .memory, .network, .battery, .loginItems: false
             }
         }
     }
@@ -357,6 +361,8 @@ final class AppState {
     let browsers: BrowsersState
     /// The Projects page's state (dev builds list the page; `ProjectsPageSwitch`). It shares Clean's scans, ticks and runs.
     let projects: ProjectsState
+    /// The Login Items page (development builds only, `LoginItemsSwitch`): one read on opening and on Refresh, one switch at a time.
+    let loginItems: LoginItemsState
     /// Installed apps and the uninstall review; opening Apps lists, nothing previews or moves until asked.
     let uninstall: UninstallState
     /// Get apps and Updates on Homebrew; the Applications page draws Updates in every build. Without `appUpdatesOn` nothing asks
@@ -432,7 +438,7 @@ final class AppState {
     init(engine: Engine = Engine(), processEngine: (any ProcessEngine)? = nil, cleanEngine: (any CleanEngine)? = nil,
          storageEngine: (any StorageEngine)? = nil, largeFilesEngine: (any LargeFilesEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
          caskEngine: (any CaskEngine)? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
-         browserTabSource: (any BrowserTabSource)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
+         browserTabSource: (any BrowserTabSource)? = nil, loginItemsEngine: (any LoginItemsEngine)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
          cleanDefaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
          limitReader: @escaping @Sendable (Set<AgentTool>) -> AgentLimitReads = { AgentLimitReads.read(tools: $0) },
          limitsHome: URL = FileManager.default.homeDirectoryForCurrentUser, settings: AppSettings? = nil,
@@ -460,6 +466,7 @@ final class AppState {
                                  tabs: browserTabSource.map { BrowserTabsState(source: $0, actions: sharedActions) }, now: now)
         projects = ProjectsState(engine: cleanEngine ?? engine, clean: clean, actions: sharedActions, now: now)
         uninstall = UninstallState(engine: uninstallEngine ?? engine, actions: actions)
+        loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
         worktrees = AgentWorktreesState(engine: worktreeEngine ?? engine, actions: actions)
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
@@ -581,6 +588,7 @@ final class AppState {
         if own != .appList, uninstall.phase == .executing || uninstall.previewLoading { return "the uninstall" }
         if own != .caskList, cask.isExecuting || cask.previewLoading { return "Homebrew" }
         if worktrees.isMoving { return "the worktree move" }
+        if loginItems.isChanging { return "Login Items" }
         return nil
     }
 
@@ -654,7 +662,7 @@ final class AppState {
         switch screen {
         case .cpu: .cpu
         case .memory: .memory
-        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects: sort
+        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems: sort
         }
     }
     /// The selected tab's groups. Search filters inside the tab; `tabCount` tells whether the other tab matches too.
