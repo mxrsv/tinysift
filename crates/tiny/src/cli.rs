@@ -32,6 +32,16 @@ pub enum Commands {
 
     /// List, inspect and quit your processes
     Processes(ProcessesOpts),
+
+    /// List everything that starts on its own: login items, launch agents and daemons (read-only)
+    LoginItems(LoginItemsOpts),
+}
+
+#[derive(Args, Debug)]
+pub struct LoginItemsOpts {
+    /// Emit a machine-readable JSON report on stdout instead of text.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Args, Debug)]
