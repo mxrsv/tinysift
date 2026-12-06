@@ -67,11 +67,11 @@ struct LookProjectsPage: View {
     private func primary(_ totals: ProjectsModel.Totals) -> LookToolbarPrimary? {
         guard projects.phase == .ready, totals.cleanableProjects > 0 else { return nil }
         if projects.cleaning {
-            return LookToolbarPrimary(title: "Cleaning…", symbol: "trash.fill", enabled: false, help: "Cleaning", tile: Theme.Look.navProjects) {}
+            return LookToolbarPrimary(title: "Cleaning…", symbol: "trash.fill", enabled: false, help: "Cleaning", tile: Theme.Look.pageTile(.projects)) {}
         }
         let held = projects.cleanHeld
         return LookToolbarPrimary(title: "Clean", figure: CleanFigure(bytes: totals.pickedBytes), symbol: "trash.fill",
-                                  enabled: held == nil, help: held, tile: Theme.Look.navProjects) { requestClean() }
+                                  enabled: held == nil, help: held, tile: Theme.Look.pageTile(.projects)) { requestClean() }
     }
 
     private func requestClean() {

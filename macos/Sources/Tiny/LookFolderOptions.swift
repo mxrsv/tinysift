@@ -72,7 +72,7 @@ private struct LookFolderOptionRow: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.group)
         HStack(spacing: Theme.Space.s3) {
-            GlyphImage(option.screen.glyph, icon: .medium).foregroundStyle(option.screen.navTone ?? Theme.Look.ink2)
+            GlyphImage(option.screen.glyph, icon: .medium).foregroundStyle(Theme.Look.pageTile(option.screen))
                 .frame(width: Theme.LookSize.folderOptionIcon, height: Theme.LookSize.folderOptionIcon).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(option.title).font(.scaled(.body, .title)).foregroundStyle(Theme.Look.ink).lineLimit(1)

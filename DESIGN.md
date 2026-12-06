@@ -630,8 +630,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
     a copy of Shedi.
   - This tile, the category tile above and the Clean button's tile below are this product's exceptions to the global rulebook's "Icons stand alone. No
     permanent box around an icon" (`~/.claude/rules/frontend.md` §5); this file wins over it.
-  - Until the sidebar change ships, the app still draws the 2026-12-03 look (tiles on CLEAN rows only, in `SidebarRowFace` and
-    `Theme.Look.nav*`); that change follows this rule. Doc only: nothing checks it.
+  - Built (2026-12-06): `SidebarRowFace` draws every row's tile and `Theme.Look.pageTile` holds the nine tones; search results and the folder options reuse them. The scan heroes keep their older tones for now. Doc only: nothing checks it.
 - **A button that opens another macOS app shows that app's own icon (owner, 2026-12-05).** The icon is read from the
   installed app at runtime (`NSWorkspace.icon(forFile:)`), never bundled and never an SF Symbol: the `System Settings`
   button wears System Settings' icon, 24 pt (20 pt on a folded line). Why: the app's icon says the click leaves TinySift

@@ -607,19 +607,6 @@ extension Theme.Look {
         static let storage = Ramp(hex: [0x586CD4, 0x6071E5, 0x6F7DFF, 0x8D9AFF, 0xACB5FF])
     }
 
-    /// The CLEAN sidebar's icon tones: one muted identity tone per page, OKLCH L 0.76 and C 0.115 at hues 85, 180, 245 and 325,
-    /// clear of the four data ramps, the state colours and the action blue. Storage Explorer takes Storage's own ramp tone.
-    /// The icon only; the name and the figure stay neutral.
-    static let navSmartClean = Color(hex: 0xD3AB54)
-    static let navLargeFiles = Color(hex: 0x4AC9B4)
-    static let navBrowsers = Color(hex: 0x6FB8F5)
-    /// Projects' plum tone (spec 2026-12-04-projects-page, mock `--tone`), clear of the four hues above and the state colours.
-    static let navProjects = Color(hex: 0xA659B8)
-    static let navApplications = Color(hex: 0xD697D9)
-    static let navStorage = Ramp.storage(.main)
-    /// Login Items: lavender, in the same band (OKLCH L about 0.69, C about 0.15, hue 300), clear of Storage's indigo and the state
-    /// colours. The 2026-12-05 sidebar (D13) replaces every tone here in its own change.
-    static let navLoginItems = Color(hex: 0xA98BF0)
     /// Login Items' three state cards and the folded line's counts (spec 2026-12-04-login-items-page, D10, D11): running the state
     /// green, waiting the readings' info blue, off the readings' red (kept although red is critical elsewhere, owner 2026-12-05).
     static let loginRunning = ok
@@ -634,6 +621,23 @@ extension Theme.Look {
     static let forwardFaceInk = page
     /// The shade over the lower part of a CLEAN row's tile in its tone, so the white
     /// glyph keeps its edge on the lighter tones, as System Settings' sidebar tiles darken toward the bottom.
+    /// A page's tile tone as the owner set it on 2026-12-05 (DESIGN.md "Sidebar rows lead with a deep System Settings tile"): the
+    /// sidebar's tile and every other mark of that page (search, the folder options). A page not named takes Overview's blue.
+    static func pageTile(_ screen: AppState.Screen) -> Color {
+        switch screen {
+        case .cpu: Color(hex: 0x6E7687)
+        case .memory: Color(hex: 0x2A9DB3)
+        case .agents: Color(hex: 0x7B61D9)
+        case .smartClean: Color(hex: 0xB8742A)
+        case .largeFiles: Color(hex: 0x1F8F7A)
+        case .browsers: Color(hex: 0x2F86D6)
+        case .storage: Color(hex: 0x5B63D3)
+        case .loginItems: Color(hex: 0xC25C8E)
+        // Projects' plum from its spec (2026-12-04-projects-page); the 2026-12-05 list does not name it.
+        case .projects: Color(hex: 0xA659B8)
+        default: Color(hex: 0x3F6FE0)
+        }
+    }
     static let navTileShade = Color.black.opacity(0.22)
 
     /// A page's hub in its identity tone before and during a scan: the sidebar icon's tone on the mark and on what turns,
@@ -653,10 +657,10 @@ extension Theme.Look {
         /// The glow's side around the 140 pt ring.
         static let glowSide: CGFloat = 320
 
-        static let smartClean = HubTone(mark: navSmartClean, track: Color(hex: 0x716957), tick: Color(hex: 0x74623C))
-        static let largeFiles = HubTone(mark: navLargeFiles, track: Color(hex: 0x4A7272), tick: Color(hex: 0x337169))
-        static let projects = HubTone(mark: navProjects, track: Color(hex: 0x5E4A68), tick: Color(hex: 0x6C4579))
-        static let browsers = HubTone(mark: navBrowsers, track: Color(hex: 0x526C88), tick: Color(hex: 0x43688A))
+        static let smartClean = HubTone(mark: Color(hex: 0xD3AB54), track: Color(hex: 0x716957), tick: Color(hex: 0x74623C))
+        static let largeFiles = HubTone(mark: Color(hex: 0x4AC9B4), track: Color(hex: 0x4A7272), tick: Color(hex: 0x337169))
+        static let projects = HubTone(mark: Color(hex: 0xA659B8), track: Color(hex: 0x5E4A68), tick: Color(hex: 0x6C4579))
+        static let browsers = HubTone(mark: Color(hex: 0x6FB8F5), track: Color(hex: 0x526C88), tick: Color(hex: 0x43688A))
     }
 
     /// A remainder of a whole (Free, Idle, Other) and an idle session: neutral (mock `--idle`).

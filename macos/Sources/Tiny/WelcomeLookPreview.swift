@@ -159,7 +159,7 @@ private struct WelcomeLookSidebar: View {
                 SidebarSectionStack(listed: NavigationSections.listed.filter { $0 != .battery }) { screen in
                     SidebarRowFace(glyph: screen.glyph, title: screen == .memory ? NewLookPage.memoryTitle : screen.navigationTitle,
                                    value: LookSample.sidebarValues[screen], mark: LookSample.sidebarMarks[screen], severity: .normal,
-                                   selected: screen == .overview, tone: screen.navTone)
+                                   selected: screen == .overview, tone: Theme.Look.pageTile(screen))
                 }
             }
         }
