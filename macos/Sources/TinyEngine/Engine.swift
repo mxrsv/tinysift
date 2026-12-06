@@ -413,6 +413,51 @@ public actor Engine {
         return try await Self.onQueueThrowing(Self.ioQueue) { try session.largeFilesUndo(moveId: moveId) }
     }
 
+    /// Files with identical bytes, 1 MB and up, in the home (`root` nil) or one folder of it. Read-only: listing, comparing, then
+    /// reading; progress names the stage (`list`, `compare`, `read`). Takes the Duplicates scan slot, so a second one or a write gets
+    /// `busy`. A folder's list is kept apart from the home's. Off this actor so sampling continues.
+    public nonisolated func duplicatesScan(root: String?, token: CancellationToken,
+                                           progress: any ProgressListener) async throws -> FfiDuplicatesScan {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            if let root { return try session.duplicatesScanIn(root: root, token: token, progress: progress) }
+            return try session.duplicatesScan(token: token, progress: progress)
+        }
+    }
+
+    /// What a pick frees, per group and in all, with each copy's figure and lock for the chosen keeper. Reads nothing; ungated.
+    public nonisolated func duplicatesEvaluate(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesEvaluation {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.duplicatesEvaluate(selections: selections) }
+    }
+
+    /// A single-use preview of the picked copies, each group's keeper named; replaces any earlier one. Ungated.
+    public nonisolated func duplicatesPreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesPreview {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.duplicatesPreview(selections: selections) }
+    }
+
+    /// Moves a confirmed preview's copies to the Trash, once, each only while its keeper is still the file the scan saw. Takes the gate.
+    public nonisolated func duplicatesMove(_ previewId: String, token: CancellationToken,
+                                           progress: any ProgressListener) async throws -> FfiDuplicatesMoveReport {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            try session.duplicatesMove(previewId: previewId, token: token, progress: progress)
+        }
+    }
+
+    /// Puts the copies of a move back where they were; nothing is replaced. Takes the gate.
+    public nonisolated func duplicatesUndo(_ moveId: String) async throws -> FfiDuplicatesUndoReport {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.duplicatesUndo(moveId: moveId) }
+    }
+
+    /// Forgets the folder scan's list, preview and Undo; the home's stay. Ungated.
+    public nonisolated func duplicatesDiscardFolder() async {
+        let session = self.session
+        await Self.onQueue(Self.ioQueue) { session.duplicatesDiscardFolder() }
+    }
+
     /// Installed apps for the Apps screen. Read-only, but it takes the session gate (it sizes every bundle),
     /// so an overlap gets `busy`. It replaces the earlier listing and any uninstall preview.
     public nonisolated func uninstallListApps() async throws -> [FfiInstalledApp] {
