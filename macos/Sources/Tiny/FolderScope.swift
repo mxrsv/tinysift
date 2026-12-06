@@ -84,7 +84,7 @@ struct FolderScopeEntry: Equatable {
         let inside = FolderScopePath.isInsideHome(path, home: home)
         let toolFolder = inside && !FolderScopePath.smartCleanAllows(path, home: home, isPackage: isPackage)
         var note: String?
-        let rows: [Row] = [Tool.smartClean, .largeFiles].compactMap { tool in
+        let rows: [Row] = [Tool.smartClean, .largeFiles, .duplicates].compactMap { tool in
             guard let reason = held[tool] else { return nil }
             if tool == .smartClean, toolFolder {
                 note = FolderScopeCopy.toolFolder

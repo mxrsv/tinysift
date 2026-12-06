@@ -84,11 +84,12 @@ struct LookStorageFolderLevel: View {
         return items
     }
 
-    /// Smart Clean and Large Files on `path`, each only where its page is in the sidebar (FS4, FS5); nil for a file.
+    /// Smart Clean, Large Files and Duplicates on `path`, each only where its page is in the sidebar (FS4, FS5); nil for a file.
     private func scope(for path: String, opaque: Bool) -> FolderScopeEntry? {
         var held: [FolderScopeEntry.Tool: String?] = [:]
         if state.listedScreens.contains(.smartClean) { held[.smartClean] = .some(state.smartCleanFolderHeldReason) }
         if state.listedScreens.contains(.largeFiles) { held[.largeFiles] = .some(state.largeFilesFolderHeldReason) }
+        if state.listedScreens.contains(.duplicates) { held[.duplicates] = .some(state.duplicatesFolderHeldReason) }
         return FolderScopeEntry.of(path: path, isDirectory: true, opaque: opaque, held: held)
     }
 

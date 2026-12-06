@@ -76,6 +76,8 @@ struct DuplicatesGroup: Identifiable, Equatable, Sendable {
     var figures: DuplicatesFigures
     /// The copies that go; empty while the group is unticked.
     var picked: Set<String> = []
+    /// Core's figure for exactly `picked` with this keeper (`duplicates_evaluate`), once it has answered; the local sum shows until then.
+    var core: DuplicatesCoreFigure?
 
     init(_ group: FfiDuplicateGroup) {
         id = group.id
@@ -100,17 +102,32 @@ struct DuplicatesGroup: Identifiable, Equatable, Sendable {
         return all.allSatisfy(picked.contains) ? .on : .mixed
     }
     var isTicked: Bool { !picked.isEmpty }
-    /// What moving the ticked copies frees once the Trash is emptied.
-    var frees: UInt64 { figures.frees(picked) }
+    /// Core's answer, while it still describes these ticks and this keeper.
+    private var coreNow: DuplicatesCoreFigure? { core.flatMap { $0.picked == picked && $0.keeper == keeper ? $0 : nil } }
+    /// What moving the ticked copies frees once the Trash is emptied: core's figure for these ticks when it has answered, else the sum
+    /// of each copy's own figure (the same number for a group with no clone family and no hard links).
+    var frees: UInt64 { coreNow?.bytes ?? figures.frees(picked) }
     /// What moving every extra copy would free: the group's figure before a tick.
     var extra: UInt64 { figures.frees(Set(tickable)) }
-    var isExact: Bool { figures.exact }
+    var isExact: Bool { coreNow?.exact ?? figures.exact }
+    /// Where the local sum can miss what core counts: a clone family, a copy with links outside the group, or a locked copy.
+    var asksCore: Bool {
+        !figures.together.isEmpty || members.contains { !$0.otherLinks.isEmpty || figures.copies[$0.id]?.lock != nil }
+    }
     /// What a tick of the group would hand core: the keeper and the ticked copies in core's order.
     var selection: FfiDuplicatesSelection {
         FfiDuplicatesSelection(groupId: id, keeperId: keeper, memberIds: members.map(\.id).filter(picked.contains))
     }
     /// The file name the row shows: the keeper's.
     var name: String { ((keeperMember?.path ?? members.first?.path ?? "") as NSString).lastPathComponent }
+}
+
+/// Core's figure for one group's ticks with one keeper (`duplicates_evaluate`).
+struct DuplicatesCoreFigure: Equatable, Sendable {
+    let picked: Set<String>
+    let keeper: String
+    let bytes: UInt64
+    let exact: Bool
 }
 
 /// The scan's progress in its three stages (R10).
@@ -363,12 +380,14 @@ final class DuplicatesState {
         guard canEdit, let index = groups.firstIndex(where: { $0.id == id }) else { return }
         let group = groups[index]
         groups[index].picked = group.isTicked ? [] : Set(group.tickable)
+        refine([id])
     }
 
     /// The modal's foot tick: every copy but the keeper, or none.
     func setGroup(_ id: String, on: Bool) {
         guard canEdit, let index = groups.firstIndex(where: { $0.id == id }) else { return }
         groups[index].picked = on ? Set(groups[index].tickable) : []
+        refine([id])
     }
 
     /// A copy's tick inside the group. A copy that frees nothing and the keeper never tick; a clone family whose keeper is outside it
@@ -379,6 +398,7 @@ final class DuplicatesState {
         guard group.figures.tickable(member) else { return }
         let together = group.figures.together.contains(member) ? group.figures.together : [member]
         if group.picked.contains(member) { groups[index].picked.subtract(together) } else { groups[index].picked.formUnion(together) }
+        refine([id])
     }
 
     /// Select all: every group the chip shows, or none of them when they are all ticked already; a hand-unticked copy is reset only
@@ -389,6 +409,30 @@ final class DuplicatesState {
         let on = selectAllTick != .on
         for index in groups.indices where shown.contains(groups[index].id) {
             groups[index].picked = on ? Set(groups[index].tickable) : []
+        }
+        refine(Array(shown))
+    }
+
+    /// Asks core what the ticks of `ids` free, for the groups among them whose figure the local sum can miss (`asksCore`) and only those,
+    /// never the whole list. The local sum shows at once; core's answer replaces it when it comes and still matches the ticks. A refusal
+    /// leaves the local sum: the move's own preview counts again.
+    private func refine(_ ids: [String]) {
+        let wanted = Set(ids)
+        let selections = groups.filter { wanted.contains($0.id) && $0.asksCore && !$0.picked.isEmpty }.map(\.selection)
+        guard !selections.isEmpty else { return }
+        let engine = engine
+        Task { [weak self] in
+            guard let answer = try? await engine.duplicatesEvaluate(selections) else { return }
+            self?.take(answer, for: selections)
+        }
+    }
+
+    private func take(_ answer: FfiDuplicatesEvaluation, for selections: [FfiDuplicatesSelection]) {
+        for figure in answer.groups {
+            guard let asked = selections.first(where: { $0.groupId == figure.groupId }),
+                  let index = groups.firstIndex(where: { $0.id == figure.groupId }) else { continue }
+            groups[index].core = DuplicatesCoreFigure(picked: Set(asked.memberIds), keeper: asked.keeperId, bytes: figure.freesBytes,
+                                                      exact: figure.freesIsExact)
         }
     }
 
@@ -430,6 +474,7 @@ final class DuplicatesState {
                 next.picked = picked
                 groups[index] = next
                 problem = nil
+                refine([id])
             } catch {
                 problem = Self.refusal(error)
                 if case .PreviewInvalid = error as? FfiError { outOfDate() }
@@ -522,7 +567,8 @@ final class DuplicatesState {
         let relay = ProgressRelay { update in
             Task { @MainActor [weak self] in
                 guard let self, phase == .moving, update.operation == "trash" else { return }
-                // Core counts links; a copy with several links counts once it is through, so the figure never passes the copies.
+                // An estimate: core's `trash` progress counts links, not copies, so the copies done are its share of the links scaled to
+                // the copies. A copy with several links is counted once it is through, and the figure never passes the copies.
                 let total = max(update.total ?? 0, 1)
                 moved.done = min(copies, Int(clamping: update.completed * UInt64(copies) / total))
             }
