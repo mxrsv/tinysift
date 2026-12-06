@@ -125,7 +125,7 @@ extension AppState {
         case .cpu: cpuSeverity
         case .memory: memorySeverity
         case .storage: diskSeverity
-        case .overview, .agents, .network, .battery, .clean, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers: .normal
+        case .overview, .agents, .network, .battery, .clean, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects: .normal
         }
     }
 

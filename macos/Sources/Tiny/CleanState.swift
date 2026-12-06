@@ -21,10 +21,13 @@ protocol CleanEngine: Sendable {
     /// How many places a scan checks: the core's list of desktop-visible categories. Nil while the core does not export
     /// that list, so no screen invents a number (waiting-states spec, data truth).
     func visibleCleanPlaceCount() async -> Int?
+    /// The last scan's build output grouped by project (Projects page). Empty while the engine has none.
+    func cleanProjects(inFolder: Bool, token: CancellationToken) async throws -> [FfiProject]
 }
 
 extension CleanEngine {
     func visibleCleanPlaceCount() async -> Int? { nil }
+    func cleanProjects(inFolder: Bool, token: CancellationToken) async throws -> [FfiProject] { [] }
 }
 
 extension Engine: CleanEngine {

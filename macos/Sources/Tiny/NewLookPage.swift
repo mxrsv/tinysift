@@ -22,7 +22,7 @@ extension AppState.Screen {
         case .storage: .storage
         case .largeFiles: .largeFiles
         case .browsers: .browsers
-        case .apps, .network, .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean: nil
+        case .apps, .network, .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean, .projects: nil
         }
     }
 }

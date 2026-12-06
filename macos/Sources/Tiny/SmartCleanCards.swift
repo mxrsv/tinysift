@@ -44,12 +44,27 @@ extension CleanCatalog {
                                      categoryIDs: ["node-modules", "rust-targets", "build-folders"], isGroup: true)
 
     /// Every Smart Clean card with its family and the build output it holds, in catalogue order: Recent Projects follows Project Output.
-    static let smartCards: [(card: Card, family: Screen, part: CleanBuildOutputPart)] =
-        Screen.allCases.flatMap { screen in
-            (cards[screen] ?? []).flatMap { card in
-                card.id == "out" ? [(card, screen, .idle), (recentProjects, screen, .recent)] : [(card, screen, CleanBuildOutputPart.idle)]
+    /// While the Projects page is on (`ProjectsPageSwitch`, spec D9) Project Output and Recent Projects are gone, and Xcode & Simulators
+    /// no longer holds the build files of one project (`xcode-derived`): the page owns them, so no cleanup is offered twice.
+    static var smartCards: [(card: Card, family: Screen, part: CleanBuildOutputPart)] {
+        let projectsOn = ProjectsPageSwitch.isOn
+        return Screen.allCases.flatMap { screen in
+            (cards[screen] ?? []).flatMap { card -> [(card: Card, family: Screen, part: CleanBuildOutputPart)] in
+                if card.id == "out" { return projectsOn ? [] : [(card, screen, .idle), (recentProjects, screen, .recent)] }
+                if projectsOn, card.categoryIDs.contains("xcode-derived") {
+                    let kept = Card(id: card.id, title: card.title, pill: card.pill, tone: card.tone, caption: card.caption,
+                                    categoryIDs: card.categoryIDs.filter { $0 != "xcode-derived" }, isGroup: card.isGroup)
+                    return [(kept, screen, .idle)]
+                }
+                return [(card, screen, CleanBuildOutputPart.idle)]
             }
         }
+    }
+
+    /// The categories Smart Clean scans and sums: every one the card screens offer, less the Projects page's while it is on.
+    static var smartCleanIDs: [String] {
+        ProjectsPageSwitch.isOn ? offeredIDs.filter { !ProjectsPageSwitch.categoryIDs.contains($0) } : offeredIDs
+    }
 }
 
 struct SmartCleanCard: Equatable, Identifiable {

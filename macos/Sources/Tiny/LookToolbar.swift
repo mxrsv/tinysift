@@ -129,7 +129,13 @@ struct LookToolbarPrimaryButton: View {
     var body: some View {
         LookButtonFace(filled: true, lively: true, lit: focusLit, enabled: primary.enabled, height: LookToolbarLayout.control, font: .label) {
             HStack(spacing: Theme.Space.s1) {
-                if let glyph = primary.drawnGlyph { GlyphImage(glyph, icon: .small, weight: TypeScale.weight(.value)) }
+                if let glyph = primary.drawnGlyph {
+                    if let tone = primary.tile {
+                        LookCategoryTile(glyph: glyph, size: LookToolbarLayout.tile, icon: .small, radius: Theme.Radius.small + 1, tone: tone)
+                    } else {
+                        GlyphImage(glyph, icon: .small, weight: TypeScale.weight(.value))
+                    }
+                }
                 Text(primary.title)
                 if let written = primary.written { Text(written).numerals() }
             }
