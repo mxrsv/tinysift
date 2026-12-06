@@ -119,6 +119,11 @@ extension Main {
              duplicatesDone = "duplicates-done", duplicatesIdle = "duplicates-idle", duplicatesScanning = "duplicates-scanning",
              duplicatesEmpty = "duplicates-empty", duplicatesEmptyBlocked = "duplicates-empty-blocked", duplicatesWorst = "duplicates-worst",
              duplicatesWorstModal = "duplicates-worst-modal"
+        // Projects
+        case projects = "projects", projectsPart = "projects-part", projectsWorktrees = "projects-worktrees",
+             projectsConfirm = "projects-confirm", projectsModal = "projects-modal", projectsWorktreeModal = "projects-worktree-modal",
+             projectsSleeping = "projects-sleeping", projectsIdle = "projects-idle", projectsScanning = "projects-scanning",
+             projectsEmpty = "projects-empty", projectsWorst = "projects-worst"
         // Folder scope
         case folderStorage = "folder-storage", folderStorageOutside = "folder-storage-outside",
              folderStorageOpaque = "folder-storage-opaque", folderStorageGuarded = "folder-storage-guarded",

@@ -163,7 +163,7 @@ import TinyEngine
                   && totals.pickedOutputBytes == 1000 * mb, "hero: folders plus worktrees: \(totals)")
         try check(totals.staysBytes == (500 + 100 + 200) * mb, "a kept project's ticked worktree leaves Stays: \(totals.staysBytes)")
         try check(state.scope.bytes == totals.pickedOutputBytes, "Clean's own scope is the build output part: \(state.scope.bytes)")
-        try check(state.sidebarFigure == ResourceFormat.bytes(Double(1470 * mb)), "the sidebar mark is the same sum: \(state.sidebarFigure ?? "nil")")
+        try check(state.sidebarFigure == SmartCleanBand.sidebarFigure(bytes: 1470 * mb, mark: .exact), "the sidebar mark is the same sum: \(state.sidebarFigure ?? "nil")")
         var shown: ConfirmationCopy?
         state.requestClean { copy, decide in shown = copy; decide(false) }
         for _ in 0..<400 where shown == nil { try await Task.sleep(for: .milliseconds(5)) }

@@ -151,7 +151,7 @@ private struct LookWorktreeRow: View {
     @ViewBuilder private var mark: some View {
         if let reason = worktree.lockReason, worktree.locked {
             Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.ink3)
-                .frame(width: LookTickBox.side, height: LookTickBox.side).help(reason).accessibilityHidden(true)
+                .frame(width: Theme.LookSize.pickCircle, height: Theme.LookSize.pickCircle).help(reason).accessibilityHidden(true)
         } else {
             LookTickBox(mark: worktree.ticked ? .on : .off, pickCircle: true)
         }

@@ -120,7 +120,7 @@ import TinyEngine
         try check(totals.staysBytes == 800 * mb, "strip: what stays is the other cleanable output: \(totals.staysBytes)")
         try check(state.scope.bytes == totals.pickedBytes, "the button's scope is the same sum: \(state.scope.bytes)")
         try check(state.scope.candidateIDs == ["s-node", "s-next"], "and the same folders: \(state.scope.candidateIDs.sorted())")
-        try check(state.sidebarFigure == ResourceFormat.bytes(Double(totals.pickedBytes)), "the sidebar mark says it too: \(state.sidebarFigure ?? "nil")")
+        try check(state.sidebarFigure == SmartCleanBand.sidebarFigure(bytes: totals.pickedBytes, mark: .exact), "the sidebar mark says it too: \(state.sidebarFigure ?? "nil")")
         state.toggle(row: row(state, "busy"))
         try check(state.totals.pickedBytes == 1500 * mb && state.scope.bytes == 1500 * mb, "a tick moves every figure together")
         try check(state.totals.cleanableProjects == 3, "the kept project has nothing to clean: \(state.totals.cleanableProjects)")

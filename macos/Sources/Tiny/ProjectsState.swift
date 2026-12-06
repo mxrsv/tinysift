@@ -31,6 +31,8 @@ final class ProjectsState {
     private(set) var filter: ProjectsModel.Filter = .all
     /// The project whose detail is open, by root.
     private(set) var selected: String?
+    /// The worktree whose modal is open, by folder (held here so a scene can open it).
+    private(set) var openedWorktree: String?
     private(set) var scannedAt: Date?
     /// A Clean is under way, from the confirmation until both of its parts have ended.
     private(set) var cleaning = false
@@ -110,7 +112,7 @@ final class ProjectsState {
     var sidebarFigure: String? {
         guard phase != .scanning else { return nil }
         let bytes = totals.pickedBytes
-        return bytes > 0 ? ResourceFormat.bytes(Double(bytes)) : nil
+        return bytes > 0 ? SmartCleanBand.sidebarFigure(bytes: bytes, mark: .exact) : nil
     }
 
     // MARK: Scan
@@ -186,6 +188,8 @@ final class ProjectsState {
     func setFilter(_ next: ProjectsModel.Filter) { filter = next }
 
     func select(_ root: String?) { selected = root }
+
+    func openWorktree(_ id: String?) { openedWorktree = id }
 
     private var canTick: Bool { phase == .ready && !cleaning }
 

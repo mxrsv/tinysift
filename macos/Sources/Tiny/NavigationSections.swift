@@ -27,7 +27,7 @@ enum NavigationSections {
     }
 
     /// The pages only a development build lists. A scene of one draws a page the development app reaches (`SceneSurface`).
-    static let developmentOnly: [AppState.Screen] = [.duplicates]
+    static let developmentOnly: [AppState.Screen] = [.duplicates, .projects]
 
     /// What the sidebar lists, in order: the Monitor/Clean sections every build has since the owner approved them (2026-11-08).
     static var listed: [AppState.Screen] { sections.flatMap(\.screens) }

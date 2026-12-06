@@ -14,8 +14,6 @@ struct LookProjectsPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The hero has scrolled away: the folded line shows.
     @State private var folded = false
-    /// The worktree whose modal is open (a project's modal is `ProjectsState.selected`).
-    @State private var openedWorktree: String?
 
     private var projects: ProjectsState { state.projects }
 
@@ -44,7 +42,7 @@ struct LookProjectsPage: View {
         .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
-        .lookReviewModal(isOpen: projects.selectedProject != nil || openedWorktree != nil, onClose: closeModal) { modal }
+        .lookReviewModal(isOpen: projects.selectedProject != nil || projects.openedWorktree != nil, onClose: closeModal) { modal }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: projects.phase)
     }
 
@@ -128,7 +126,7 @@ struct LookProjectsPage: View {
                     Text(verbatim: problem).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2).lineLimit(2).truncationMode(.tail).help(problem)
                 }
                 LookProjectsFilter(projects: projects, totals: totals)
-                LookProjectsList(projects: projects, openWorktree: { openedWorktree = $0 })
+                LookProjectsList(projects: projects, openWorktree: { projects.openWorktree($0) })
             }
             .padding(.top, Theme.Space.s1)
             .lookTableScroll(rows: projects.rows.count + projects.rows.reduce(0) { $0 + $1.worktrees.count })
@@ -152,11 +150,11 @@ struct LookProjectsPage: View {
 
     private func closeModal() {
         projects.select(nil)
-        openedWorktree = nil
+        projects.openWorktree(nil)
     }
 
     @ViewBuilder private var modal: some View {
-        if let id = openedWorktree, let worktree = projects.rows.flatMap(\.worktrees).first(where: { $0.id == id }) {
+        if let id = projects.openedWorktree, let worktree = projects.rows.flatMap(\.worktrees).first(where: { $0.id == id }) {
             LookProjectsWorktreeModal(worktree: worktree, projects: projects, close: closeModal)
         } else if let project = projects.selectedProject {
             LookProjectsModal(project: project, projects: projects)
