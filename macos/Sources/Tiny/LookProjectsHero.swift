@@ -22,7 +22,13 @@ struct LookProjectsHero: View {
     private var cleanedBytes: UInt64? { projects.cleanedBytes }
     private var bytes: UInt64 { cleanedBytes ?? totals.pickedBytes }
     private var figure: CleanFigure { CleanFigure(bytes: bytes) }
-    private var count: String { "\(totals.pickedProjects) of \(totals.cleanableProjects) projects" }
+    /// `<picked> of <cleanable> projects · <k> worktrees`; with only worktrees ticked just `<k> worktrees` (mock).
+    private var count: String {
+        let worktrees = totals.pickedWorktrees == 1 ? "1 worktree" : "\(totals.pickedWorktrees) worktrees"
+        let projects = "\(totals.pickedProjects) of \(totals.cleanableProjects) projects"
+        if totals.pickedWorktrees == 0 { return projects }
+        return totals.pickedProjects == 0 ? worktrees : "\(projects) · \(worktrees)"
+    }
 
     private var full: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
@@ -66,7 +72,7 @@ struct LookProjectsHero: View {
     /// `Clean <size>…` with its trash glyph in the page's tile (DESIGN.md); `Cleaning…` and off while the run goes; nothing before there is
     /// something to clean.
     @ViewBuilder private var button: some View {
-        if totals.cleanableProjects > 0 {
+        if totals.cleanableProjects > 0 || totals.pickedWorktrees > 0 {
             let held = projects.cleanHeld
             let title = projects.cleaning ? "Cleaning…" : "Clean \(CleanFigure.sizeText(totals.pickedBytes))…"
             LookHeroForwardButton(title: title, symbol: "trash", enabled: held == nil && !projects.cleaning,

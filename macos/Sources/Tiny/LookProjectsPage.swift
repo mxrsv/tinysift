@@ -14,6 +14,8 @@ struct LookProjectsPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The hero has scrolled away: the folded line shows.
     @State private var folded = false
+    /// The worktree whose modal is open (a project's modal is `ProjectsState.selected`).
+    @State private var openedWorktree: String?
 
     private var projects: ProjectsState { state.projects }
 
@@ -42,7 +44,7 @@ struct LookProjectsPage: View {
         .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
-        .lookReviewModal(isOpen: projects.selectedProject != nil, onClose: { projects.select(nil) }) { modal }
+        .lookReviewModal(isOpen: projects.selectedProject != nil || openedWorktree != nil, onClose: closeModal) { modal }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: projects.phase)
     }
 
@@ -90,10 +92,10 @@ struct LookProjectsPage: View {
                         spoken: "Projects", symbol: AppState.Screen.projects.icon)
                 .padding(.bottom, Theme.Space.s1)
             Text(failure != nil ? "Could not read your projects" : scanning ? (projects.waitingForClean ? "Waiting for Smart Clean's scan…" : "Scanning your projects…") : empty ? "No projects found"
-                 : "Find your projects' build output")
+                 : "Find your projects' build output and agent worktrees")
                 .font(.scaled(LookScanHeroLayout.titleStep, .title)).lineLimit(1).accessibilityAddTraits(.isHeader)
-            Text(failure ?? (empty ? "Nothing in node_modules, target, .next, Pods, build folders or virtualenvs was found."
-                 : "Checks your project folders for node_modules, target, .next, Pods, build folders and virtualenvs. Nothing is removed until you clean."))
+            Text(failure ?? (empty ? "Nothing in node_modules, target, .next, Pods, build folders, virtualenvs or agent worktrees was found."
+                 : "Checks your project folders for node_modules, target, .next, Pods, build folders, virtualenvs and agent worktrees. Nothing is removed until you clean."))
                 .font(.scaled(.base)).foregroundStyle(Theme.Look.ink2)
                 .lineLimit(LookLargeFilesHub.sentenceLines).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: LookMessageCard<EmptyView>.textWidth)
@@ -122,11 +124,14 @@ struct LookProjectsPage: View {
                             Color.clear.preference(key: ProjectsHeroFoot.self, value: geometry.frame(in: .named(Self.space)).maxY)
                         }
                     }
+                if let problem = projects.problem {
+                    Text(verbatim: problem).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2).lineLimit(2).truncationMode(.tail).help(problem)
+                }
                 LookProjectsFilter(projects: projects, totals: totals)
-                LookProjectsList(projects: projects)
+                LookProjectsList(projects: projects, openWorktree: { openedWorktree = $0 })
             }
             .padding(.top, Theme.Space.s1)
-            .lookTableScroll(rows: projects.rows.count)
+            .lookTableScroll(rows: projects.rows.count + projects.rows.reduce(0) { $0 + $1.worktrees.count })
             if folded {
                 LookProjectsHero(projects: projects, totals: totals, folded: true, clean: requestClean)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -Theme.Space.s2)))
@@ -145,8 +150,15 @@ struct LookProjectsPage: View {
 
     // MARK: Detail modal
 
+    private func closeModal() {
+        projects.select(nil)
+        openedWorktree = nil
+    }
+
     @ViewBuilder private var modal: some View {
-        if let project = projects.selectedProject {
+        if let id = openedWorktree, let worktree = projects.rows.flatMap(\.worktrees).first(where: { $0.id == id }) {
+            LookProjectsWorktreeModal(worktree: worktree, projects: projects, close: closeModal)
+        } else if let project = projects.selectedProject {
             LookProjectsModal(project: project, projects: projects)
         }
     }
