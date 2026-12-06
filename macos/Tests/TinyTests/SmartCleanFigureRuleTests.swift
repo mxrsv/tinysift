@@ -193,7 +193,8 @@ import TinyEngine
         defer { cleanup() }
         let all = Set(clean.categories.map(\.id))
         let cards = results(clean).cards
-        try check(cards.count >= 3, "\(fixture): the fixture draws cards: \(cards.map(\.id))")
+        // With the Projects page on, the owner's Mac keeps two cards (its project output is the Projects page's).
+        try check(cards.count >= 2, "\(fixture): the fixture draws cards: \(cards.map(\.id))")
         for card in cards {
             clean.setTicks(in: all, to: [])
             clean.toggle(card: card.id)
@@ -252,6 +253,9 @@ import TinyEngine
     /// AC-H17: the owner's 34.86 GB card becomes Project Output (the 7 idle projects) and Recent Projects (the rest), both selected
     /// (owner, 2026-12-02), and one click on Recent Projects takes exactly its figure off.
     private static func theOwnersProjectsSplit() async throws {
+        // Old Smart Clean build-output cards; deleted at the D9 cut-over.
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
         let (clean, cleanup) = await scanned(ownerMac())
         defer { cleanup() }
         let before = results(clean)

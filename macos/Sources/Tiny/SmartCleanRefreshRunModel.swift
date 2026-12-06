@@ -146,13 +146,13 @@ struct SmartCleanRefreshRunPlan: Equatable {
     @MainActor init(clean: CleanState) {
         let whole = CleanHeadroomBasis(categories: clean.categories, held: [], gone: [], mode: clean.deleteMode)
         let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
-        self.init(cardOf: Self.cards(of: SmartCleanCards.groups(whole)), totalBytes: layout.sumBytes, totalMark: layout.sum.mark)
+        self.init(cardOf: Self.cards(of: SmartCleanCards.groups(whole, clean.smartCards), in: clean.smartCards), totalBytes: layout.sumBytes, totalMark: layout.sum.mark)
     }
 
     /// Item to card, in catalogue order: no item sits in two cards (Project Output and Recent Projects split their categories by part).
-    static func cards(of groups: [String: Set<String>]) -> [String: String] {
+    static func cards(of groups: [String: Set<String>], in entries: [CleanCatalog.SmartEntry]) -> [String: String] {
         var cardOf: [String: String] = [:]
-        for entry in CleanCatalog.smartCards {
+        for entry in entries {
             for item in groups[entry.card.id] ?? [] where cardOf[item] == nil { cardOf[item] = entry.card.id }
         }
         return cardOf

@@ -301,8 +301,8 @@ struct SmartCleanRefreshResults: Equatable {
     @MainActor static func make(clean: CleanState, basis: CleanHeadroomBasis? = nil, appName: OpenAppName = .system) -> SmartCleanRefreshResults {
         let basis = basis ?? clean.cachedHeadroomBasis
         let layout = SmartCleanCards.make(clean: clean, basis: basis)
-        let entries = Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let held = inUse(clean: clean, groups: SmartCleanCards.groups(basis), appName: appName)
+        let entries = Dictionary(clean.smartCards.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let held = inUse(clean: clean, groups: SmartCleanCards.groups(basis, clean.smartCards), appName: appName)
         let rows = layout.cards.compactMap { card -> SmartCleanResultRow? in
             guard let entry = entries[card.id] else { return nil }
             var count = basis.ownClean(in: Set(entry.card.categoryIDs), part: entry.part).totals.count
@@ -439,10 +439,11 @@ struct SmartCleanSelectedToClean: Equatable {
     /// footer counts them: a private-looking item ticked by hand adds to both), then the band's figure, what Clean takes.
     @MainActor func footer(in results: SmartCleanRefreshResults, clean: CleanState, basis: CleanHeadroomBasis? = nil) -> String {
         let basis = basis ?? clean.cachedHeadroomBasis
-        let listed = cardIDs.compactMap { id in CleanCatalog.smartCards.first { $0.card.id == id } }
+        let cards = clean.smartCards
+        let listed = cardIDs.compactMap { id in cards.first { $0.card.id == id } }
         let members = Dictionary(listed.map { ($0.card.id, basis.members(of: Set($0.card.categoryIDs), part: $0.part)) },
                                  uniquingKeysWith: { first, _ in first })
-        let parts = basis.selection(clean.selection, in: SmartCleanPlaces.scanSet, groups: members).byGroup
+        let parts = basis.selection(clean.selection, in: clean.smartScanSet, groups: members).byGroup
         var ticked = 0, total = 0
         for entry in listed {
             let click = basis.ownClean(in: Set(entry.card.categoryIDs), part: entry.part)

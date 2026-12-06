@@ -208,8 +208,6 @@ import TinyEngine
         [
             T.category("user-caches", candidates: [item("uc-1", 100, "/c/a/one"), item("uc-2", 200, "/c/a/two")]),
             T.category("cargo", candidates: [item("cargo-1", 300, "/d/cargo")]),
-            T.category("node-modules", risk: .review, candidates: [item("nm-idle", 500, "/p/idle/node_modules"),
-                                                                  item("nm-active", 700, "/p/active/node_modules", risk: .review)]),
             T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
             T.category("puppeteer", candidates: [item("pp-1", 50, "/h/puppeteer")], comesBack: .redownload),
             T.category("docker", risk: .review, desktop: .removeWithTool, candidates: [item("docker-1", 5000, "<docker:images>", risk: .review)],
@@ -245,14 +243,14 @@ import TinyEngine
         defer { cleanup() }
         let shown = results(clean)
         let added = shown.layout.cards.reduce(UInt64(0)) { $0 + $1.selectedBytes }
-        try check(shown.band.bytes == 300 + 300 + 500 + 700 + 50 && shown.band.bytes == added && shown.band.bytes == shown.layout.sumBytes,
+        try check(shown.band.bytes == 300 + 300 + 50 && shown.band.bytes == added && shown.band.bytes == shown.layout.sumBytes,
                   "FG4/HC32: the band is the selected groups' figures added up: \(shown.band.bytes)")
-        try check(shown.band.figureText == CleanFigure.amount(1_850, mark: .exact) && shown.band.cleanTitle == "Clean \(shown.band.figureText)"
+        try check(shown.band.figureText == CleanFigure.amount(650, mark: .exact) && shown.band.cleanTitle == "Clean \(shown.band.figureText)"
                   && shown.band.canClean && SmartCleanBand.label == "Ready to clean", "the band reads the figure, its label and Clean <figure>")
         clean.toggle(card: "docker")
         let prune = results(clean).band
         try check(prune.figure.mark == .upTo && prune.figureText.hasPrefix("up to ") && prune.cleanTitle == "Clean \(prune.figureText)"
-                  && prune.bytes == 1_850 + 5_000, "FG5: a ticked prune makes the band and Clean read up to: \(prune.cleanTitle)")
+                  && prune.bytes == 650 + 5_000, "FG5: a ticked prune makes the band and Clean read up to: \(prune.cleanTitle)")
         for row in results(clean).rows where row.check != .off { clean.toggle(card: row.id) }
         let none = results(clean).band
         try check(none.figureText == "0 KB" && none.cleanTitle == "Clean" && !none.canClean && none.sidebarWords == nil,
@@ -269,7 +267,7 @@ import TinyEngine
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let shown = results(clean)
-        try check(shown.rows.map(\.id) == ["docker", "ai", "trash", "downloads-old", "recent", "out", "user-caches", "pkg"]
+        try check(shown.rows.map(\.id) == ["docker", "ai", "trash", "downloads-old", "user-caches", "pkg"]
                   && shown.rows.map(\.id) == shown.layout.cards.map(\.id), "SL4: one row per group with something found, largest first")
         let caches = try row(shown, "user-caches")
         try check(caches.name == "App Caches" && caches.line == .caption("Apps recreate these when needed") && caches.items == "2 items"
@@ -280,10 +278,10 @@ import TinyEngine
                   "SL5: a partly ticked group reads x of y: \(ai.figure) \(ai.of ?? "")")
         let docker = try row(shown, "docker")
         try check(docker.figure.hasPrefix("up to ") && docker.check == .off, "FG5: a prune reads up to and starts unticked (HC13)")
-        let trash = try row(shown, "trash"), output = try row(shown, "out")
-        try check(trash.itemCount == 10 && output.items == "1 item",
+        let trash = try row(shown, "trash"), packages = try row(shown, "pkg")
+        try check(trash.itemCount == 10 && packages.items == "1 item",
                   "the Trash counts its top-level items, as Review lists them; a folder group its folders")
-        try check(shown.allCheck == .mixed && shown.selectedCount == 5 && shown.footer == "5 of 8 selected · \(shown.band.figureText)"
+        try check(shown.allCheck == .mixed && shown.selectedCount == 3 && shown.footer == "3 of 6 selected · \(shown.band.figureText)"
                   && shown.canReviewSelected, "the footer: N of M selected · the band's figure")
     }
 
@@ -304,7 +302,7 @@ import TinyEngine
         clean.toggle(card: "docker")
         try check(results(clean).rows.map(\.id) == order, "SL4: ticks never move a row: \(results(clean).rows.map(\.id))")
         let names = results(clean).rows(sortedBy: .name).map(\.name)
-        try check(names == ["AI & Automation", "App Caches", "Docker", "Old Downloads", "Package Caches", "Project Output", "Recent Projects", "Trash"]
+        try check(names == ["AI & Automation", "App Caches", "Docker", "Old Downloads", "Package Caches", "Trash"]
                   && SmartCleanSort.name.title == "Sort by Name", "Sort by Name: A to Z: \(names)")
     }
 
@@ -316,15 +314,15 @@ import TinyEngine
         for row in results(clean).rows { SmartCleanRefreshResults.perform(row.click, in: clean) { opened.append($0) } }
         try check(opened == results(clean).rows.map(\.id) && clean.selection == before,
                   "RM3: a row's `›` and Return (`row.click`) open Review on that group and change no tick (the page wires a click anywhere else on the row, and Space, to the tick box, RM2)")
-        let shown = try row(results(clean), "out")
+        let shown = try row(results(clean), "user-caches")
         try check(shown.itemsAction == "Show items", "RM3: the `›` tooltip reads Show items")
-        let output = try row(results(clean), "out")
+        let output = try row(results(clean), "user-caches")
         SmartCleanRefreshResults.perform(output.tickBox, in: clean) { opened.append($0) }
-        let clicked = try row(results(clean), "out")
-        try check(!clean.selection.contains("nm-idle") && clicked.check == .off && opened.count == results(clean).rows.count,
+        let clicked = try row(results(clean), "user-caches")
+        try check(clean.selection.isDisjoint(with: ["uc-1", "uc-2"]) && clean.selection.contains("cargo-1") && clicked.check == .off && opened.count == results(clean).rows.count,
                   "SL6, RM2: the tick box, which a click anywhere on the row now is, clears a ticked group and opens nothing")
         SmartCleanRefreshResults.perform(output.tickBox, in: clean) { _ in }
-        try check(clean.selection.contains("nm-idle") && clean.selection.contains("nm-active"), "and ticks what its figure counts again while keeping Recent Projects")
+        try check(clean.selection.isSuperset(of: ["uc-1", "uc-2", "cargo-1"]), "and ticks what its figure counts again while keeping the other groups")
         await engine.holdDiscovery()
         let rescan = clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
         let locked = clean.selection
@@ -396,12 +394,12 @@ import TinyEngine
         await engine.answerRemoval(with: report)
         await clean.finishConfirmation(true, previewId: preview.previewId)?.value
         let after = Self.results(clean)
-        let caches = try row(after, "user-caches"), packages = try row(after, "pkg"), output = try row(after, "out")
+        let caches = try row(after, "user-caches"), packages = try row(after, "pkg"), untouched = try row(after, "downloads-old")
         try check(caches.line == .inUse("\(CleanCopy.bytes(100)) in use by Slack"),
                   "HC4/SC-U71: what an open app kept reads <size> in use by <app>: \(caches.line.text)")
         try check(packages.line == .inUse("\(CleanCopy.bytes(300)) in use by an open app"),
                   "a busy item with no app named reads an open app")
-        try check(output.line == .caption("node_modules, Rust target, build folders, Python environments"),
+        try check(untouched.line == .caption("Not opened for 30+ days · moves to the Trash"),
                   "a group the run did not touch keeps its caption")
         let named = SmartCleanRefreshResults.make(clean: clean, appName: OpenAppName { $0 == "Slack" ? "Slack Beta" : nil })
         let renamed = try row(named, "user-caches")
@@ -417,13 +415,13 @@ import TinyEngine
         defer { cleanup() }
         let opened = results(clean)
         let list = SmartCleanSelectedToClean(opening: opened)
-        try check(list.cardIDs == ["ai", "recent", "out", "user-caches", "pkg"], "SC-F40: exactly the groups selected when it opened, in the table's order")
+        try check(list.cardIDs == ["ai", "user-caches", "pkg"], "SC-F40: exactly the groups selected when it opened, in the table's order")
         let sections = list.sections(in: opened, clean: clean)
         try check(sections.map(\.row.id) == list.cardIDs && sections.allSatisfy { $0.review.cardID == $0.row.id },
                   "each a section with its folders as Review builds them")
         try check(Set(sections.first { $0.row.id == "ai" }?.review.sections.flatMap(\.rows).map(\.id) ?? []) == ["cx-1", "pp-1"],
                   "a section lists its group's items, ticked or not")
-        try check(list.footer(in: opened, clean: clean) == "6 of 7 folders · \(opened.band.figureText)",
+        try check(list.footer(in: opened, clean: clean) == "4 of 5 folders · \(opened.band.figureText)",
                   "the footer: N of M folders · the band's figure")
         let packages = try row(opened, "pkg")
         SmartCleanRefreshResults.perform(packages.tickBox, in: clean) { _ in }
@@ -431,8 +429,8 @@ import TinyEngine
         let kept = list.sections(in: unticked, clean: clean)
         try check(kept.map(\.row.id) == list.cardIDs && kept.first { $0.row.id == "pkg" }?.row.check == .off,
                   "a group unticked there keeps its section until the panel closes")
-        try check(list.footer(in: unticked, clean: clean) == "5 of 7 folders · \(unticked.band.figureText)"
-                  && SmartCleanSelectedToClean(opening: unticked).cardIDs == ["ai", "recent", "out", "user-caches"], "only a new opening drops it")
+        try check(list.footer(in: unticked, clean: clean) == "3 of 5 folders · \(unticked.band.figureText)"
+                  && SmartCleanSelectedToClean(opening: unticked).cardIDs == ["ai", "user-caches"], "only a new opening drops it")
         guard let ai = kept.first(where: { $0.row.id == "ai" }), let model = ai.review.sections.flatMap(\.rows).first(where: { $0.id == "cx-1" }) else {
             throw CheckFailure(message: "the model's row")
         }
@@ -450,7 +448,7 @@ import TinyEngine
         var column = SmartCleanReviewColumn(card: "trash")
         column.reviewSelected(results(clean))
         let opened = SmartCleanSelectedToClean(opening: results(clean))
-        try check(column.card == nil && column.selected?.cardIDs == ["ai", "recent", "out", "user-caches", "pkg"]
+        try check(column.card == nil && column.selected?.cardIDs == ["ai", "user-caches", "pkg"]
                   && column.shown(table: true, phase: clean.phase, cards: cards()) == .selected(opened),
                   "Review Selected… opens Selected to clean on the groups ticked now, and the group's panel gives way")
         let before = results(clean).band.bytes
@@ -465,9 +463,9 @@ import TinyEngine
         try check(column.selected == nil && column.shown(table: true, phase: clean.phase, cards: cards()) == .group("trash"),
                   "RM3: a row's `›` in the table switches the modal to that group")
         column.reviewSelected(results(clean))
-        try check(column.selected?.cardIDs == ["ai", "recent", "out", "pkg"], "opening again lists what is selected then")
+        try check(column.selected?.cardIDs == ["ai", "pkg"], "opening again lists what is selected then")
         try check(column.shown(table: true, phase: .executing, cards: cards()) == nil && column.shown(table: false, phase: clean.phase, cards: cards()) == nil
-                  && column.shown(table: true, phase: clean.phase, cards: cards().filter { !["ai", "recent", "out", "pkg"].contains($0.id) }) == nil,
+                  && column.shown(table: true, phase: clean.phase, cards: cards().filter { !["ai", "pkg"].contains($0.id) }) == nil,
                   "RP13: nothing shows while a run goes, while the table is off screen, or once none of its groups is in the table")
         column.close()
         try check(column == SmartCleanReviewColumn() && column.shown(table: true, phase: clean.phase, cards: cards()) == nil, "✕ closes it")

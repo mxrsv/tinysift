@@ -46,8 +46,8 @@ final class AppState {
         /// Browsers, in CLEAN after Large Files (R1, B21, B31): only where look v2's region
         /// `browsers` is on; it has no page in today's look (`NavigationSections.listed`).
         case browsers = "Browsers"
-        /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Dev builds
-        /// only (`ProjectsPageSwitch`); it takes Smart Clean's build-output cards when it is on.
+        /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
+        /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
         case projects = "Projects"
         /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7).
         case loginItems = "Login Items"
@@ -375,7 +375,7 @@ final class AppState {
     var duplicatesFolderLeaving: Task<Void, Never>?
     /// The Browsers page (look v2 only): a scan on a click, ticks per profile, one Clean.
     let browsers: BrowsersState
-    /// The Projects page's state (dev builds list the page; `ProjectsPageSwitch`). It shares Clean's scans, ticks and runs.
+    /// The Projects page's state (every build lists the page; `ProjectsPageSwitch`). It shares Clean's scans, ticks and runs.
     let projects: ProjectsState
     /// The Login Items page: one read on opening and on Refresh, one switch at a time.
     let loginItems: LoginItemsState

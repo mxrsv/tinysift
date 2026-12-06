@@ -2,7 +2,7 @@
 
 TinySift is the native Mac app (a local build is named TinySift Dev). Its [sidebar](../../macos/Sources/Tiny/SidebarSections.swift) has two
 [sections](../../macos/Sources/Tiny/NavigationSections.swift): **MONITOR** (Overview, CPU, RAM and Agents) and **CLEAN** (Smart
-Clean, Large Files, Browsers and Storage; Duplicates and Login Items; Projects is still in development builds: see [Duplicates](#duplicates), [Projects](#projects-development-builds) and [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
+Clean, Large Files, Browsers and Storage; Duplicates, Projects and Login Items: see [Duplicates](#duplicates), [Projects](#projects) and [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
 a row shows a short [value](../../macos/Sources/Tiny/AppStateSidebar.swift): CPU its load, RAM the memory pressure (**Normal**,
 **Warning** or **Critical**) and Agents how many sessions run. A dot on CPU, RAM or Storage means that reading is not normal
 (yellow warning, red critical). Choosing a row never scans. **Search** (⌘F) above the rows opens one search over apps,
@@ -357,9 +357,9 @@ list (✕ on the folder chip goes back). What it finds, what it never reads, whi
 - While the move runs, a notice counts the copies with **Stop**; afterwards it says what went to the Trash, with **Undo**, and a
   group whose copy that stays changed is listed first with a warning and why.
 
-## Projects (development builds)
+## Projects
 
-**Projects** sits in CLEAN after Duplicates, in development builds only (`TINY_PROJECTS_PAGE=0` hides it). It lists every project's build
+**Projects** sits in CLEAN after Duplicates, in every build (a switch, `ProjectsPageSwitch`, still exists). It lists every project's build
 output (`node_modules`, `target`, `.next`, `Pods`, build folders, virtualenvs, Xcode DerivedData) one row per project, largest first,
 with when it was last touched and a dot: green **Sleeping** (no commit and nothing uncommitted for 90 days, proven by git), blue
 **Active**, orange **Not checked** (outside git, or uncommitted changes) and red **Kept** (git tracks files inside the folder).
@@ -426,11 +426,9 @@ out. A check means selected, an empty circle not selected, a dash partly selecte
 Homebrew's cleanup, Xcode Previews, the Bun, pip and conda caches, simulators Xcode reports unavailable, Electron apps' and
 Chromium browsers' GPU and code caches and coding agent logs included. Old coding agent releases start selected only where TinySift
 marks them safe; one it marks for review, such as a Claude Code backup, waits for your tick and goes to the Trash in either mode. Project build
-folders (`node_modules`, Rust `target`, and `.next`, `Pods`, `build` or `dist` when the project's manifest names them as output)
-are split in two cards: **Project Output** holds those of projects idle for more than 7 days (the default of **Build output is
-idle after**), with idle Python environments, and starts selected; **Recent Projects** holds those of projects edited, committed
-or changed within that time (or whose activity git cannot tell) and starts selected too, and clicking it leaves all of them: they
-come back on the project's next install or build. A folder that holds files git tracks is never offered, and nor is a Rust
+folders (`node_modules`, Rust `target`, `.next`, `Pods`, `build` or `dist`, Python environments and Xcode's DerivedData) are not
+here: they live on the [Projects](#projects) page, except when Smart Clean scans [one folder](#smart-clean), which still shows
+them. A folder that holds files git tracks is never offered, and nor is a Rust
 `target/deploy` that holds a program keypair (the program's on-chain id): the rest of that `target` is offered. Your files (agent
 transcripts among them), the Trash, Xcode archives and device support, AI models, Codex, old toolchains, device
 updates and macOS installers, Android, Gatekeeper history and Docker start unselected. Xcode's simulator systems (runtimes) are
@@ -480,8 +478,7 @@ added up, what moves to the Trash included; the menu bar popover's "to clean" sa
 cache only its tool empties (Docker's images and build cache unused for a week, or uv, pnpm, Bun and pip on their own), the
 figure reads `up to` before it. With nothing selected the button reads **Pick a
 card**, and **Scan** when the scan found nothing. Its ring has one arc per family with a selection. The confirmation says what is
-deleted for good, what moves to the Trash and, with the Trash card selected, that the Trash is emptied; with Recent Projects
-selected it names the projects that rebuild on their next install or build. While Clean runs, a grey level rises in the button;
+deleted for good, what moves to the Trash and, with the Trash card selected, that the Trash is emptied. While Clean runs, a grey level rises in the button;
 under the pointer it turns into **Stop**, which ends the run before the next item.
 
 ### Review

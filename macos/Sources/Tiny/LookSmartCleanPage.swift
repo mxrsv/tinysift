@@ -58,7 +58,7 @@ struct LookSmartCleanPage<Panel: View>: View {
     /// The groups the last scan could not read in full, on Results only (R1).
     private var unread: [String] {
         guard isResults else { return [] }
-        return SmartCleanUnread.names(categories: page.clean.categories, rowOrder: page.drawn.table?.rows.map(\.id) ?? [])
+        return SmartCleanUnread.names(categories: page.clean.categories, rowOrder: page.drawn.table?.rows.map(\.id) ?? [], cards: page.clean.smartCards)
     }
 
     /// What Full Disk Access reads (R8); unknown without the guides (snapshot fixtures that draw none).

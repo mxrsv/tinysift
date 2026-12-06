@@ -159,11 +159,11 @@ enum LookSmartCleanStatus {
 /// figure is a floor (`CleanCopy.isLowerBound`). Named as the table names them, each group once: first the groups left out entirely, which
 /// have no row to show it (UR-M4's `<names> were left out`, now said here), in the catalogue's order; then the table's rows in its order.
 enum SmartCleanUnread {
-    static func names(categories: [FfiCleanCategory], rowOrder: [String]) -> [String] {
+    static func names(categories: [FfiCleanCategory], rowOrder: [String], cards: [CleanCatalog.SmartEntry]) -> [String] {
         let unread = Set(categories.filter(CleanCopy.isLowerBound).map(\.id))
         guard !unread.isEmpty else { return [] }
         var seen: Set<String> = []
-        let groups = CleanCatalog.smartCards.compactMap { entry -> (id: String, name: String)? in
+        let groups = cards.compactMap { entry -> (id: String, name: String)? in
             guard seen.insert(entry.card.id).inserted, !unread.isDisjoint(with: entry.card.categoryIDs) else { return nil }
             return (entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title)
         }

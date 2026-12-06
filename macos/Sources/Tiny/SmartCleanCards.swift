@@ -46,10 +46,14 @@ extension CleanCatalog {
     /// Every Smart Clean card with its family and the build output it holds, in catalogue order: Recent Projects follows Project Output.
     /// While the Projects page is on (`ProjectsPageSwitch`, spec D9) Project Output and Recent Projects are gone, and Xcode & Simulators
     /// no longer holds the build files of one project (`xcode-derived`): the page owns them, so no cleanup is offered twice.
-    static var smartCards: [(card: Card, family: Screen, part: CleanBuildOutputPart)] {
-        let projectsOn = ProjectsPageSwitch.isOn
-        return Screen.allCases.flatMap { screen in
-            (cards[screen] ?? []).flatMap { card -> [(card: Card, family: Screen, part: CleanBuildOutputPart)] in
+    /// A folder's Smart Clean keeps them all (`CleanState.smartCards`): the page lists the whole home only.
+    static var smartCards: [SmartEntry] { smartCards(projectsOn: ProjectsPageSwitch.isOn) }
+
+    typealias SmartEntry = (card: Card, family: Screen, part: CleanBuildOutputPart)
+
+    static func smartCards(projectsOn: Bool) -> [SmartEntry] {
+        Screen.allCases.flatMap { screen in
+            (cards[screen] ?? []).flatMap { card -> [SmartEntry] in
                 if card.id == "out" { return projectsOn ? [] : [(card, screen, .idle), (recentProjects, screen, .recent)] }
                 if projectsOn, card.categoryIDs.contains("xcode-derived") {
                     let kept = Card(id: card.id, title: card.title, pill: card.pill, tone: card.tone, caption: card.caption,
@@ -62,8 +66,10 @@ extension CleanCatalog {
     }
 
     /// The categories Smart Clean scans and sums: every one the card screens offer, less the Projects page's while it is on.
-    static var smartCleanIDs: [String] {
-        ProjectsPageSwitch.isOn ? offeredIDs.filter { !ProjectsPageSwitch.categoryIDs.contains($0) } : offeredIDs
+    static var smartCleanIDs: [String] { smartCleanIDs(projectsOn: ProjectsPageSwitch.isOn) }
+
+    static func smartCleanIDs(projectsOn: Bool) -> [String] {
+        projectsOn ? offeredIDs.filter { !ProjectsPageSwitch.categoryIDs.contains($0) } : offeredIDs
     }
 }
 
@@ -138,9 +144,9 @@ enum SmartCleanCards {
     }
 
     @MainActor static func make(clean: CleanState, basis: CleanHeadroomBasis) -> Layout {
-        let entries = CleanCatalog.smartCards
-        let scope = SmartCleanPlaces.scanSet
-        let cardItems = groups(basis)
+        let entries = clean.smartCards
+        let scope = clean.smartScanSet
+        let cardItems = groups(basis, entries)
         let (selection, selectedByGroup) = basis.selection(clean.selection, in: scope, groups: cardItems)
         let ticked = clean.selection
         var ranked: [(index: Int, card: SmartCleanCard)] = []
@@ -234,8 +240,8 @@ enum SmartCleanCards {
     static let rebuildNoteNames = 3
 
     /// Every Smart Clean card's items by card ID: how one whole-selection pass is split per card.
-    @MainActor static func groups(_ basis: CleanHeadroomBasis) -> [String: Set<String>] {
-        Dictionary(uniqueKeysWithValues: CleanCatalog.smartCards.map { ($0.card.id, basis.members(of: Set($0.card.categoryIDs), part: $0.part)) })
+    @MainActor static func groups(_ basis: CleanHeadroomBasis, _ entries: [CleanCatalog.SmartEntry]) -> [String: Set<String>] {
+        Dictionary(uniqueKeysWithValues: entries.map { ($0.card.id, basis.members(of: Set($0.card.categoryIDs), part: $0.part)) })
     }
 }
 
@@ -255,7 +261,7 @@ extension CleanState {
     /// figure counts: its `ownClean`, never private-looking items, Kept paths or report-only categories, and the build output of projects
     /// in use only on Recent Projects.
     func toggle(card id: String) {
-        guard let entry = CleanCatalog.smartCards.first(where: { $0.card.id == id }) else { return }
+        guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
         let ids = Set(entry.card.categoryIDs)
         let basis = cachedHeadroomBasis
         let members = basis.members(of: ids, part: entry.part)

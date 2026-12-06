@@ -200,6 +200,13 @@ final class CleanState {
     /// Overview and `Scan automatically`, stays the whole home's. Such a state neither reads, writes nor forgets the saved figure.
     @ObservationIgnored let recordsLastScan: Bool
 
+    /// Smart Clean's cards for this state. The Projects page lists the whole home's build output (`ProjectsPageSwitch`), so only the
+    /// whole home's state drops those cards; a folder's state keeps them, since build output is what a folder scan looks for.
+    var smartCards: [CleanCatalog.SmartEntry] { CleanCatalog.smartCards(projectsOn: projectsOwnBuildOutput) }
+    /// The categories this state's cards sum: `smartCards`' scope.
+    var smartScanSet: Set<String> { Set(CleanCatalog.smartCleanIDs(projectsOn: projectsOwnBuildOutput)) }
+    private var projectsOwnBuildOutput: Bool { ProjectsPageSwitch.isOn && recordsLastScan }
+
     /// Checks and fixtures pass their own defaults; the app reads and writes the standard ones.
     init(engine: any CleanEngine, actions: ActionState, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
          recordsLastScan: Bool = true) {

@@ -53,7 +53,8 @@ import TinyEngine
 
     private static func places() throws {
         let scan = SmartCleanPlaces.scanIDs
-        try check(!scan.isEmpty && Set(scan).count == scan.count && scan == C.offeredIDs, "one scan names every offered category once, never an empty list")
+        try check(!scan.isEmpty && Set(scan).count == scan.count && scan == C.offeredIDs.filter { !ProjectsPageSwitch.categoryIDs.contains($0) },
+                  "one scan names every offered category but Projects' once, never an empty list")
         try check(!scan.contains { C.neverOffered.contains($0) }, "SC1: nothing the cards never offer")
         try check(SmartCleanPlaces.placeCount == scan.count && SmartCleanPlaces.idleLine == "\(scan.count) places · read-only",
                   "idle and scanning count the same places: \(SmartCleanPlaces.idleLine)")
@@ -172,10 +173,10 @@ import TinyEngine
         clean.setTrashesRebuilt(true)
         let disk = SmartCleanDisk(FfiDiskCapacity(name: "x", mountPoint: "/", totalBytes: 20_000, availableBytes: 4000))
         let reading = smart(clean, disk: disk).reading
-        // The start selection: App Caches 300, Cargo 300, DerivedData 900, idle project 500 and active project 700 (2700 total).
-        try check(reading?.freeAfterClean == 4000 && reading?.freeAfterEmptyingTrash == 6700, "Free after Clean ignores Trash-bound bytes; the Trash mark has them")
+        // The start selection: App Caches 300 and Cargo 300 (600 total); DerivedData and the projects belong to the Projects page.
+        try check(reading?.freeAfterClean == 4000 && reading?.freeAfterEmptyingTrash == 4600, "Free after Clean ignores Trash-bound bytes; the Trash mark has them")
         let button = smart(clean, disk: disk).button
-        try check(button == .clean(CleanFigure(bytes: 2700)) && button.isClean,
+        try check(button == .clean(CleanFigure(bytes: 600)) && button.isClean,
                   "HC32: the button is the selected cards added up, Trash-bound included; Free after Clean is not: \(button)")
     }
 }

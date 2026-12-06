@@ -132,11 +132,12 @@ not slowed in the engine.
 
 ## Projects page
 
-`ProjectsPageSwitch` lists the page in development builds. `ProjectsState` shares Clean's `CleanState` (scan queue, ticks, Kept paths, preview,
+`ProjectsPageSwitch` lists the page in every build (on since 2026-12-06). `ProjectsState` shares Clean's `CleanState` (scan queue, ticks, Kept paths, preview,
 confirmation, run): it scans the five project categories, asks core to group them (`cleanProjects`), then sets the ticks itself
 (`ProjectsModel.initialTicks`). A row tick is the set of its folders' candidate IDs; a kept folder has no candidate. Smart Clean drops the
 Project Output and Recent Projects cards, and `xcode-derived` from its Xcode card, while the switch is on (`CleanCatalog.smartCards`,
-`smartCleanIDs`).
+`smartCleanIDs`). Only the whole home's state drops them: a folder's state (`recordsLastScan` false) keeps every card, since the page
+lists the whole home only (`CleanState.smartCards`, `smartScanSet`).
 
 One `Clean` covers build output and agent worktrees ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). It reads the
 Agents card's worktree list, and [`ProjectsModel.attach`](../../macos/Sources/Tiny/ProjectsModel.swift) files each worktree under its

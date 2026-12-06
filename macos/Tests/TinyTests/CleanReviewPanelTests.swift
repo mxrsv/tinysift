@@ -12,10 +12,12 @@ import TinyEngine
 
     static func run() async throws {
         try await theHeaderIsTheCardsFigureAndCount()
+        try await theOldBuildOutputHeaderCounts()
         try await tickAllIsACardClick()
         try await aPanelTickMovesTheCardAndTheButton()
         try await heldAndReportOnlyAreNeverTicked()
         try await rowsSayFactsFirstAndTodayIsToday()
+        try await oldProjectRowsSayFactsFirst()
         try await theTrashListsItsLargestItems()
         try await ticksWaitForARunningScan()
         try boxLinesNeverPromisePutBack()
@@ -25,7 +27,7 @@ import TinyEngine
         try await rowsShowWhatTheItemIs()
         try await aRefusedPathIsToldUnderItsSection()
         try await theModalDrawsAndWalksOneFlatOrder()
-        print("PASS: 13 CleanReviewPanel checks (a refused path is told under its section with core's reason, a cache no app claims gets the Trash line, a row offers Always keep only where Rust gives a scope and it is not kept, off with the app's reason while the rules are held, the box says first when Clean deletes for good, once, and never when the items go to the Trash, row icons: a video's frame, a dataless file's Finder icon, a photo's thumbnail, a Finder icon, a runtime's symbol; figure and count equal the card's click, Tick all is a card click, a tick by hand counts in the total, a panel tick moves the card, the button and Free after Clean, held reads a trailing + and report only is never counted, sections and rows largest first, facts first and age 0 reads today, the Trash's five largest with dates and the rest, ticks lock while a scan runs, no Put Back, folders keep their last component)")
+        print("PASS: 15 CleanReviewPanel checks (the old Project Output and Recent Projects rows say their facts first, the old Project Output, Xcode and Recent Projects panels with the Projects switch off, a refused path is told under its section with core's reason, a cache no app claims gets the Trash line, a row offers Always keep only where Rust gives a scope and it is not kept, off with the app's reason while the rules are held, the box says first when Clean deletes for good, once, and never when the items go to the Trash, row icons: a video's frame, a dataless file's Finder icon, a photo's thumbnail, a Finder icon, a runtime's symbol; figure and count equal the card's click, Tick all is a card click, a tick by hand counts in the total, a panel tick moves the card, the button and Free after Clean, held reads a trailing + and report only is never counted, sections and rows largest first, facts first and age 0 reads today, the Trash's five largest with dates and the rest, ticks lock while a scan runs, no Put Back, folders keep their last component)")
     }
 
     // MARK: Fixtures
@@ -108,6 +110,19 @@ import TinyEngine
             let model = try panel(clean, card.id)
             try check(model.figure == card.available.text, "\(card.id): the header reads the card's figure: \(model.figure) vs \(card.available.text)")
         }
+        let downloads = try panel(clean, "downloads-old")
+        try check(downloads.count == "2 items", "the count is what a click takes: no private-looking file")
+        try check(CleanReviewPanelModel(clean: clean, cardID: "out", home: home) == nil && CleanReviewPanelModel(clean: clean, cardID: "recent", home: home) == nil,
+                  "with the Projects page on, Smart Clean has no Project Output or Recent Projects panel")
+    }
+
+    /// Old Smart Clean build-output cards; deleted at the D9 cut-over. The counts of Project Output, Xcode and Recent Projects leave out a
+    /// Kept project, a held simulator and a report-only cache.
+    private static func theOldBuildOutputHeaderCounts() async throws {
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
         let counts = try ["downloads-old", "out", "xc", "recent"].map { try panel(clean, $0).count }
         try check(counts == ["2 items", "1 folder", "2 items", "1 folder"],
                   "the count is what a click takes: no private-looking file, Kept project, held simulator or report-only cache: \(counts)")
@@ -116,6 +131,9 @@ import TinyEngine
     /// RM5: the modal draws one flat list (what Clean can take first, then held, then report only) and the arrow keys walk that same
     /// list; the foot's tick-all takes what the card's click takes and reads `N of M`.
     private static func theModalDrawsAndWalksOneFlatOrder() async throws {
+        // Old Smart Clean build-output cards; deleted at the D9 cut-over.
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let model = try panel(clean, "xc")
@@ -184,6 +202,9 @@ import TinyEngine
 
     /// AC-R3, RP8: a held category reads a trailing + and has no checkbox; report only is listed, never ticked or counted.
     private static func heldAndReportOnlyAreNeverTicked() async throws {
+        // Old Smart Clean build-output cards; deleted at the D9 cut-over.
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let model = try panel(clean, "xc")
@@ -221,6 +242,16 @@ import TinyEngine
         let rows = Dictionary(uniqueKeysWithValues: (downloads.sections.first?.rows ?? []).map { ($0.id, $0) })
         try check(rows["dl-new"]?.fact == "Modified today" && rows["dl-old"]?.fact == "Not opened for 41 days", "facts: \(rows.mapValues(\.fact))")
         try check(rows.values.allSatisfy { $0.folder == nil && $0.line == $0.fact }, "every row sits in ~/Downloads, so no folder is shown")
+        let every = CleanCatalog.smartCards.compactMap { CleanReviewPanelModel(clean: clean, cardID: $0.card.id, home: home) }
+        try check(!every.flatMap(\.sections).flatMap(\.rows).contains { $0.fact.contains("0 days") }, "no row says 0 days")
+    }
+
+    /// Old Smart Clean build-output cards; deleted at the D9 cut-over: Project Output and Recent Projects rows say their facts first.
+    private static func oldProjectRowsSayFactsFirst() async throws {
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
         let output = try panel(clean, "out")
         let kept = output.sections.flatMap(\.rows).first { $0.id == "nm-kept" }
         try check(kept?.fact == "Kept" && kept?.showsCheckbox == false, "a Kept project: no checkbox, its fact reads Kept: \(String(describing: kept))")
@@ -345,6 +376,9 @@ import TinyEngine
     /// mxrsv/tinysift#32, CE-A2: build output whose `deploy/` holds a program keypair is never offered; its section says so, with core's
     /// reason, and the rest of `target` is offered.
     private static func aRefusedPathIsToldUnderItsSection() async throws {
+        // Old Smart Clean build-output cards; deleted at the D9 cut-over.
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
         let (clean, engine, _, cleanup) = T.make(now: { now })
         defer { cleanup() }
         let idle = [FfiEvidence.manifestModified(file: "Cargo.toml", at: ago(41)), .lastCommit(at: ago(45))]
