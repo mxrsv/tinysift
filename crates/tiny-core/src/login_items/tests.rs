@@ -92,6 +92,15 @@ fn owners_come_from_the_app_then_associated_ids_else_gone_or_unknown() {
         "<key>AssociatedBundleIdentifiers</key><string>com.example.removed</string>",
     );
     fx.user_agent("dev.t.nobody", "/opt/homebrew/bin/tool", "");
+    fx.put(
+        &fx.roots.global_daemons,
+        "com.example.beta.helper.plist",
+        &job(
+            "com.example.beta.helper",
+            "/Library/PrivilegedHelperTools/b",
+            "",
+        ),
+    );
     let mac = FakeMac::default();
     let list = MemoryList::with(&[]);
     let report = discover(&fx.env(&mac, &list));
@@ -871,4 +880,27 @@ fn real_launchd_turns_a_test_agent_off_and_on() {
     assert!(!off.enabled && off.pid.is_none());
     assert_eq!(on.outcome, ChangeOutcome::On, "{on:?}");
     assert!(on.enabled && on.loaded);
+}
+
+/// Reads (never changes) this Mac's real launch folders, launchd and Open
+/// at Login list, and prints how long the first paint took. Run with
+/// `cargo test -p tiny-core --release -- --ignored real_first_paint --nocapture`.
+#[test]
+#[ignore = "reads the real Mac; run by hand"]
+fn real_first_paint_timing() {
+    use crate::runner::RealRunner;
+    let home = crate::clean::trash_plan::account_home().unwrap();
+    let runner = RealRunner;
+    let list = SessionList;
+    let env = Env::for_home(&home, &runner, &list);
+    let started = Instant::now();
+    let report = discover(&env);
+    let first = started.elapsed();
+    let checks = check_signatures(&report, &runner, &SignatureCache::default());
+    eprintln!(
+        "first paint: {} items in {first:?}; signatures: {} checks in {:?}",
+        report.items.len(),
+        checks.len(),
+        started.elapsed() - first
+    );
 }

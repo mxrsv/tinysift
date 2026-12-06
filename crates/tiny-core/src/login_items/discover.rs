@@ -228,6 +228,13 @@ impl Reader {
                     &plist.associated_bundle_ids,
                     bundled_in,
                 );
+                if item.owner.state == OwnerState::Unknown {
+                    // Last cheap try: a label that extends an installed
+                    // app's bundle id (`<app id>.helper`).
+                    if let Some(app) = self.index.by_label_prefix(&label) {
+                        item.owner = Owner::installed(app);
+                    }
+                }
                 self.set_launchd_state(&mut item, &label, plist.disabled);
                 if location == Location::AppBundle
                     && !item.loaded
