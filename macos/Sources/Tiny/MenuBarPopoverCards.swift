@@ -12,29 +12,32 @@ struct PopoverDiskCard: View {
     let review: () -> Void
     let open: () -> Void
     @State private var lit: String?
+    @AppStorage(DiskFigureMode.key) private var figureMode = DiskFigureMode.used.rawValue
 
     var body: some View {
         let warns = readings.diskSeverity != .normal
+        let mode = DiskFigureMode(rawValue: figureMode) ?? .used
         VStack(alignment: .leading, spacing: PopoverLayout.diskStep) {
             HStack(spacing: Theme.Space.s2) {
                 Text("Disk").font(.scaled(.body)).foregroundStyle(Theme.Look.ink2)
                 Spacer(minLength: 0)
                 if let full = readings.diskFullWords { PopoverWarningPill(text: full, compact: true) }
+                if readings.diskUsed != nil { DiskFigureToggle() }
             }
             .frame(height: PopoverLayout.labelLine)
             HStack(alignment: .lastTextBaseline, spacing: Theme.Space.s3) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
-                    if let used = readings.diskUsed {
-                        Text("\(LookOverviewModel.decimalGB(used)) GB").font(Theme.number(.total))
+                    if let figure = mode == .used ? readings.diskUsed : readings.diskFree {
+                        Text("\(LookOverviewModel.decimalGB(figure)) GB").font(Theme.number(.total))
                             .foregroundStyle(warns ? Theme.Look.warning : Theme.Look.ink)
-                        Text("used").font(.scaled(.label)).foregroundStyle(Theme.Look.ink2)
+                        Text(mode.word).font(.scaled(.label)).foregroundStyle(Theme.Look.ink2)
                     } else {
                         Text(PopoverReadings.unavailable).font(Theme.number(.total)).foregroundStyle(Theme.Look.ink3)
                     }
                 }
                 .lineLimit(1).fixedSize()
                 Spacer(minLength: 0)
-                Text(readings.diskFreeLine ?? "").font(.scaled(.body)).foregroundStyle(Theme.Look.ink2).lineLimit(1).truncationMode(.head)
+                Text((mode == .used ? readings.diskFreeLine : readings.diskUsedLine) ?? "").font(.scaled(.body)).foregroundStyle(Theme.Look.ink2).lineLimit(1).truncationMode(.head)
             }
             .frame(height: PopoverLayout.diskFigure)
             .modifier(LookActivation<Int>(enabled: true, cornerRadius: Theme.Radius.control, action: open))

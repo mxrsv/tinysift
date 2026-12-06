@@ -176,6 +176,12 @@ struct PopoverReadings: Equatable, Sendable {
         return "\(LookOverviewModel.decimalGB(free)) GB free of \(LookOverviewModel.decimalGB(total)) GB"
     }
 
+    /// `476 GB used of 494 GB`, the line under the figure while the card leads with what is available.
+    var diskUsedLine: String? {
+        guard let used = diskUsed, let total = diskTotal else { return nil }
+        return "\(LookOverviewModel.decimalGB(used)) GB used of \(LookOverviewModel.decimalGB(total)) GB"
+    }
+
     /// Memory's figure, `11.2` (GB), and its share of the Mac for the bar.
     var memoryFigure: String? { memoryUsed.map { LookOverviewModel.gigabytes(Double($0)) } }
     var memoryShare: Double? {

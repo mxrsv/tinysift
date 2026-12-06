@@ -201,17 +201,21 @@ struct LookOverviewDiskTile: View {
     var collecting = false
     let open: () -> Void
     @State private var lit: String?
+    @AppStorage(DiskFigureMode.key) private var figureMode = DiskFigureMode.used.rawValue
 
     var body: some View {
         let warns = severity != .normal
+        let mode = DiskFigureMode(rawValue: figureMode) ?? .used
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.group)
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             LookOverviewTileHead(symbol: "internaldrive", name: "Disk", severity: severity) {
                 if warns, let storage { PopoverWarningPill(text: "\(storage.percent) full", severity: severity, compact: true) }
+                if storage != nil { DiskFigureToggle() }
             }
             if let storage {
-                let split = LookOverviewFigure.split(storage.used)
-                LookOverviewFigureLine(figure: split.number, unit: split.unit.map { "\($0) used" }, second: "\(storage.free) free of \(storage.total)",
+                let split = LookOverviewFigure.split(mode == .used ? storage.used : storage.free)
+                let second = mode == .used ? "\(storage.free) free of \(storage.total)" : "\(storage.used) used of \(storage.total)"
+                LookOverviewFigureLine(figure: split.number, unit: split.unit.map { "\($0) \(mode.word)" }, second: second,
                                        tone: severity.lookInk)
                 Spacer(minLength: Theme.Space.s2)
                 LookStackedBar(segments: LookOverviewDiskRamp.segments(storage, nearlyFull: warns), swatch: .dot, lit: $lit,
