@@ -273,6 +273,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AgentSessionCost.swift"
   "$ROOT/macos/Sources/Tiny/AgentLimits.swift"
   "$ROOT/macos/Sources/Tiny/ClaudeLimitsTap.swift"
+  "$ROOT/macos/Sources/Tiny/ClaudeUsage.swift"
   "$ROOT/macos/Sources/Tiny/ClaudeLimitsSetup.swift"
   "$ROOT/macos/Sources/Tiny/ClaudeLimitsSwitch.swift"
   "$ROOT/macos/Sources/Tiny/BatteryReading.swift"
@@ -582,6 +583,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/MachineRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentSessionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentLimitTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/ClaudeUsageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BatteryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BatteryPageTests.swift" \

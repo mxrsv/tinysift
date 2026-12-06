@@ -179,10 +179,11 @@ enum CodexLimits {
     /// Day folders looked at, newest first: logs live in `yyyy/mm/dd`.
     static let maximumDays = 3
 
-    /// The newest reading under `root` (`~/.codex/sessions`), reading only the end of at most `maximumFiles` files.
-    static func latest(in root: URL) -> AgentLimitOutcome {
+    /// The newest reading under `root` (`~/.codex/sessions`) and `archive` (`~/.codex/archived_sessions`, where Codex moves a
+    /// session's log once it is archived, sometimes minutes after its last reply), reading only the end of at most `maximumFiles` files.
+    static func latest(in root: URL, archive: URL? = nil) -> AgentLimitOutcome {
         var result = AgentLimitOutcome.noReading
-        for file in newestLogs(in: root) {
+        for file in newestLogs(in: root, archive: archive) {
             switch read(file) {
             case .reading(let reading): return .reading(reading)
             case .unrecognised: result = .unrecognised
@@ -195,8 +196,8 @@ enum CodexLimits {
     /// Every timestamped reading in the tail of the newest log that has any (D4's run-out projection), oldest first; empty when no
     /// log under `root` holds one. One log only: sessions of one account repeat the same figures, and one file keeps the history
     /// of one stretch of use.
-    static func recentReadings(in root: URL) -> [AgentLimitReading] {
-        for file in newestLogs(in: root) {
+    static func recentReadings(in root: URL, archive: URL? = nil) -> [AgentLimitReading] {
+        for file in newestLogs(in: root, archive: archive) {
             let found = scanTail(of: file, none: [], parse: { data, _ in parseAll(tail: data) }, found: { !$0.isEmpty })
             if !found.isEmpty { return found }
         }
@@ -228,7 +229,7 @@ enum CodexLimits {
         return outcome
     }
 
-    private static func newestLogs(in root: URL) -> [(url: URL, modified: Date)] {
+    private static func newestLogs(in root: URL, archive: URL?) -> [(url: URL, modified: Date)] {
         func children(_ url: URL) -> [URL] {
             ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [])
                 .sorted { $0.lastPathComponent > $1.lastPathComponent }
@@ -242,11 +243,11 @@ enum CodexLimits {
                 }
             }
         }
-        let logs = days.flatMap { day in
-            children(day).filter { $0.pathExtension == "jsonl" }.compactMap { url -> (url: URL, modified: Date)? in
-                guard let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
-                return (url, date)
-            }
+        // The archive is one flat folder that only grows; its names start with the session's date, so the newest names are enough.
+        let archived = archive.map { children($0).filter { $0.pathExtension == "jsonl" }.prefix(maximumFiles) } ?? []
+        let logs = (days.flatMap { day in children(day).filter { $0.pathExtension == "jsonl" } } + archived).compactMap { url -> (url: URL, modified: Date)? in
+            guard let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
+            return (url, date)
         }
         return Array(logs.sorted { $0.modified > $1.modified }.prefix(maximumFiles))
     }
