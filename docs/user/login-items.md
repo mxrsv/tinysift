@@ -40,7 +40,8 @@ own Login Items switches say is not read.
   item), or `can't read` (its plist is a symbolic link, malformed or not readable; it is still listed).
 
 TinySift's own Open at Login setting (Settings › General) is made through macOS's login item service,
-not the Open at Login list, so it does not appear here.
+not the Open at Login list, so it does not appear here; the desktop app's Login Items page adds it
+([desktop guide](desktop.md#login-items)).
 
 ## JSON output
 

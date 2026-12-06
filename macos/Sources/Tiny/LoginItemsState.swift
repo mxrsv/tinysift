@@ -1,0 +1,258 @@
+import Foundation
+import Observation
+import ServiceManagement
+import TinyEngine
+
+// The Login Items page's state (spec 2026-12-04-login-items-page): one read on opening and on Refresh, the signature step after the
+// first paint, and one switch press at a time through the app's shared action guard and its in-flight marker. Core decides and reads
+// every change back; this keeps the rows, the notice and Undo. TinySift's own item is switched here, through `LaunchAtLogin`, as
+// Settings › General does (Inferred: a named exception to "every operation lives in core").
+//
+// Public API
+//   LoginItemsEngine                       core's read, signature step and two switches; `Engine` in the app, a fake in checks
+//   LoginItemsState                        the page's rows, phase, notice and switch presses
+//   LoginItemsNotice                       the one toast at the page's foot (pending, done with Undo, a problem, a locked press)
+
+protocol LoginItemsEngine: Sendable {
+    func loginItems() async throws -> FfiLoginItemsReport
+    func loginItemSignatures() async -> [FfiLoginItemCheck]
+    func loginItemTurnOff(_ id: String) async throws -> FfiLoginItemChange
+    func loginItemTurnOn(_ id: String) async throws -> FfiLoginItemChange
+}
+
+extension Engine: LoginItemsEngine {}
+
+/// The toast at the page's foot. A new notice replaces the last; `id` restarts its linger.
+struct LoginItemsNotice: Equatable {
+    /// nil while the change still runs (the spinner).
+    let tone: ActionNotice.Tone?
+    let text: String
+    /// The item Undo turns back on.
+    var undoID: String?
+    /// The notice offers `Open Login Items` (a press on a locked switch).
+    var opensSettings = false
+    var id = UUID()
+
+    var running: Bool { tone == nil }
+}
+
+@MainActor @Observable
+final class LoginItemsState {
+    enum Direction: Equatable, Sendable { case off, on }
+
+    enum Phase: Equatable {
+        /// Nothing read yet in this session.
+        case idle
+        /// A read runs; the rows of the last read stay on screen while it does.
+        case reading
+        case loaded
+        /// The read failed with nothing read before it.
+        case failed(String)
+    }
+
+    private(set) var phase = Phase.idle
+    /// Core's rows of the last read, the signature step's verdicts folded in.
+    private(set) var coreRows: [LoginItemRow] = []
+    private(set) var readAt: Date?
+    /// The items whose change runs now, and which way. A Refresh keeps them (Inferred).
+    private(set) var changing: [String: Direction] = [:]
+    private(set) var notice: LoginItemsNotice?
+    /// TinySift's own Open at Login item; the app delegate hands over the one Settings › General switches. Nil in checks and scenes
+    /// that give none.
+    var ownItem: LaunchAtLogin? {
+        didSet { ownListed = ownItem.map { $0.isOn || $0.needsApproval } ?? false }
+    }
+    /// Opens System Settings › General › Login Items; a check replaces it.
+    @ObservationIgnored var openSystemSettings: @MainActor () -> Void = { SMAppService.openSystemSettingsLoginItems() }
+    /// What the clock says, for `Read 2 minutes ago`.
+    var currentDate: Date { now() }
+
+    @ObservationIgnored private let engine: any LoginItemsEngine
+    @ObservationIgnored private let actions: ActionState
+    @ObservationIgnored private let now: () -> Date
+    /// TinySift's own row is listed once it is on, waits for approval, or was switched here this session (so its switch can turn it back).
+    private var ownListed = false
+    /// A Refresh asked while a change ran: it reads once the change ends, since core's gate refuses a read beside a write.
+    @ObservationIgnored private var rereadAfterChange = false
+    /// Bumped by each read, so a slow signature step from an older read is dropped.
+    @ObservationIgnored private var generation = 0
+
+    init(engine: any LoginItemsEngine, actions: ActionState, now: @escaping () -> Date = Date.init) {
+        self.engine = engine
+        self.actions = actions
+        self.now = now
+    }
+
+    static let ownID = "tinysift:main-app"
+
+    /// Every row the page draws: core's, and TinySift's own unless core lists it (`is_tinysift`).
+    var rows: [LoginItemRow] {
+        guard let own = ownRow, !coreRows.contains(where: { $0.isTinySift && $0.section == .openAtLogin }) else { return coreRows }
+        return coreRows + [own]
+    }
+
+    var page: LoginItemsPage { LoginItemsPage(rows: rows) }
+
+    var isReading: Bool { phase == .reading }
+    var isChanging: Bool { !changing.isEmpty }
+
+    /// The sidebar's figure: how many run now, from the last read; nothing before a read or when none runs (mock `nav(running || '')`).
+    var sidebarFigure: String? {
+        guard readAt != nil else { return nil }
+        let running = page.running
+        return running == 0 ? nil : String(running)
+    }
+
+    private var ownRow: LoginItemRow? {
+        guard let ownItem, ownListed else { return nil }
+        let bundle = Bundle.main.bundlePath
+        let name = (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "TinySift"
+        return LoginItemRow(id: Self.ownID, section: .openAtLogin, name: name, detail: bundle, ownerName: name, ownerKey: Self.ownID,
+                            iconPath: bundle, on: ownItem.isOn, running: true, isTinySift: true)
+    }
+
+    // MARK: Reading
+
+    /// Reads once when the page first shows; a later visit keeps the list until Refresh.
+    func readIfNeeded() {
+        if phase == .idle { refresh() }
+    }
+
+    /// Reads everything that starts on its own again (⌘R). During a change it waits for the change to end; a read already running
+    /// is not started twice.
+    @discardableResult
+    func refresh() -> Task<Void, Never>? {
+        guard phase != .reading else { return nil }
+        if isChanging {
+            rereadAfterChange = true
+            return nil
+        }
+        let firstRead = readAt == nil
+        phase = .reading
+        generation += 1
+        let read = generation
+        ownItem?.refresh()
+        if let ownItem, ownItem.isOn || ownItem.needsApproval { ownListed = true }
+        return Task {
+            do {
+                let report = try await engine.loginItems()
+                guard read == generation else { return }
+                coreRows = report.items.map { LoginItemRow($0, listAvailable: report.openAtLoginAvailable) }
+                readAt = now()
+                phase = .loaded
+                await signatures(read)
+            } catch {
+                guard read == generation else { return }
+                // A read refused or failed after an earlier one keeps that list and says why; with nothing read, the page says it.
+                if firstRead {
+                    phase = .failed(ActionCopy.describe(error))
+                } else {
+                    phase = .loaded
+                    notice = LoginItemsNotice(tone: .warning, text: "\(LoginItemsCopy.readFailedTitle). \(ActionCopy.describe(error))")
+                }
+            }
+        }
+    }
+
+    /// The slow step after the first paint: drops what Apple signed, marks `com.apple.*` items Apple did not sign, and names a better
+    /// owner where the developer's team id found one.
+    private func signatures(_ read: Int) async {
+        let checks = await engine.loginItemSignatures()
+        guard read == generation, !checks.isEmpty else { return }
+        let byID = Dictionary(checks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        coreRows = coreRows.compactMap { row in
+            guard let check = byID[row.id] else { return row }
+            if check.apple { return nil }
+            var row = row
+            row.notAppleSigned = check.notAppleSigned
+            return row
+        }
+    }
+
+    // MARK: Switching
+
+    /// A switch press. A locked switch says why and offers System Settings; a switchable one turns the item the other way, one change
+    /// at a time through the app's action guard, and the row shows what core read back.
+    @discardableResult
+    func toggle(_ id: String) -> Task<Void, Never>? {
+        guard let row = rows.first(where: { $0.id == id }), changing[id] == nil else { return nil }
+        if let lock = row.lock {
+            // System Settings can act on every locked item but one TinySift cannot read.
+            var opens = true
+            if case .unreadable = lock { opens = false }
+            notice = LoginItemsNotice(tone: .info, text: LoginItemsCopy.lockedPress(row.name, lock: lock), opensSettings: opens)
+            return nil
+        }
+        let direction: Direction = row.on ? .off : .on
+        let summary = LoginItemsCopy.turning(direction, row.name)
+        let marker = UUID()
+        guard actions.beginTracked(marker, summary: summary) else {
+            notice = LoginItemsNotice(tone: .warning, text: actions.notice?.text ?? ActionCopy.busy.text)
+            return nil
+        }
+        changing[id] = direction
+        notice = LoginItemsNotice(tone: nil, text: "\(summary)…")
+        if row.isTinySift {
+            switchOwn(direction, name: row.name)
+            finish(id, marker: marker)
+            return nil
+        }
+        let engine = engine
+        return Task {
+            defer { finish(id, marker: marker) }
+            do {
+                let change = direction == .off ? try await engine.loginItemTurnOff(id) : try await engine.loginItemTurnOn(id)
+                apply(change)
+                let said = LoginItemsCopy.outcome(change, name: row.name, direction: direction, openAtLogin: row.section == .openAtLogin)
+                // Undo is the way back whenever the item ended up off, a half state included (still running): the switch stays the
+                // lasting Undo (D4). A refusal changed nothing.
+                let undo = direction == .off && change.outcome != .refused && !change.enabled ? id : nil
+                notice = LoginItemsNotice(tone: said.tone, text: said.text, undoID: undo)
+            } catch {
+                notice = LoginItemsNotice(tone: .failure, text: LoginItemsCopy.failed(direction, row.name, error))
+            }
+        }
+    }
+
+    /// Undo on the toast: turns the item back on, through the same path as its switch.
+    @discardableResult
+    func undo() -> Task<Void, Never>? {
+        guard let id = notice?.undoID, let row = rows.first(where: { $0.id == id }), !row.on else { return nil }
+        return toggle(id)
+    }
+
+    func dismissNotice() {
+        guard notice?.running != true else { return }
+        notice = nil
+    }
+
+    /// `Open Login Items` on a locked press's toast, and the hero's `System Settings`.
+    func openLoginItems() {
+        openSystemSettings()
+        if notice?.opensSettings == true { notice = nil }
+    }
+
+    /// The row takes what core read back, whatever was asked: the switch matches the real state.
+    private func apply(_ change: FfiLoginItemChange) {
+        guard change.outcome != .refused, let index = coreRows.firstIndex(where: { $0.id == change.id }) else { return }
+        coreRows[index].on = change.enabled
+        coreRows[index].running = change.pid != nil
+    }
+
+    private func switchOwn(_ direction: Direction, name: String) {
+        guard let ownItem else { return }
+        ownItem.set(direction == .on)
+        ownListed = true
+        let said = LoginItemsCopy.ownOutcome(ownItem.isOn, name: name, failure: ownItem.failure)
+        notice = LoginItemsNotice(tone: said.tone, text: said.text, undoID: direction == .off && !ownItem.isOn ? Self.ownID : nil)
+    }
+
+    private func finish(_ id: String, marker: UUID) {
+        actions.endTracked(marker)
+        changing[id] = nil
+        if rereadAfterChange, changing.isEmpty {
+            rereadAfterChange = false
+            refresh()
+        }
+    }
+}
