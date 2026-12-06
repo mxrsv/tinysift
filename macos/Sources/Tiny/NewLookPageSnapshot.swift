@@ -193,27 +193,37 @@ enum NewLookPageFixture {
 
     /// The whole fixture state, read through the app's paths. `splitRead` false leaves Storage's split at the disk's used and free parts only
     /// (neither the Apps nor the System read has come in).
-    @MainActor static func state(hot: Bool, worst: Bool = false, fault: Fault = .none, splitRead: Bool = true, crowded: Bool = false) async throws -> AppState {
+    /// `sealed` is for a stage recording (`StageTour.swift`): every engine is a fixture, Quit and Force Quit refuse, Claude Code's settings
+    /// live in a temporary folder and the permission checks answer granted.
+    @MainActor static func state(hot: Bool, worst: Bool = false, fault: Fault = .none, splitRead: Bool = true, crowded: Bool = false,
+                                 sealed: Bool = false) async throws -> AppState {
         let defaults = Main.cleanDefaults
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-new-look-\(ProcessInfo.processInfo.processIdentifier)")
         try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
-        let disk = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/System/Volumes/Data", totalBytes: 494_000_000_000,
-                                   availableBytes: hot ? 19_000_000_000 : 248_000_000_000)
+        // A stage recording measures the disk too, so the whole app shows the measured disk's figures.
+        let measured = sealed ? DisplayDiskEngine.report(access: true) : nil
+        let disk = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/System/Volumes/Data", totalBytes: measured?.containerBytes ?? 494_000_000_000,
+                                   availableBytes: measured?.availableBytes ?? (hot ? 19_000_000_000 : 248_000_000_000))
         let engine = NewLookProcessEngine(hot: hot, worst: worst, fault: fault, crowded: crowded)
         let limits = AgentLimitReads(claudeCode: .reading(AgentLimitReading(tool: .claudeCode, windows: [
             .init(minutes: 300, usedPercent: hot ? 88 : 50, resetsAt: now.addingTimeInterval(7200)),
             .init(minutes: 10080, usedPercent: hot ? 91 : 30, resetsAt: now.addingTimeInterval(3 * 86_400))], readAt: now)),
                                      codex: .reading(AgentLimitReading(tool: .codex, windows: [
             .init(minutes: 300, usedPercent: 23, resetsAt: now.addingTimeInterval(9000))], readAt: now)))
+        let seal = sealed ? Main.stageSeal(defaults: defaults, folder: markers) : nil
         let state = AppState(processEngine: engine, cleanEngine: DisplayCleanEngine(data: .matrix, protection: .rules(ReviewFixture.rules())),
-                             storageEngine: DisplayStorageEngine(capacity: disk),
-                             uninstallEngine: DisplayUninstallEngine(listing: .stalls),
-                             markerDirectory: markers, cleanDefaults: defaults,
+                             storageEngine: measured.map { Main.stageStorage(disk: disk, report: $0) } ?? DisplayStorageEngine(capacity: disk),
+                             largeFilesEngine: seal?.largeFiles, duplicatesEngine: seal?.duplicates,
+                             uninstallEngine: DisplayUninstallEngine(listing: sealed ? .apps : .stalls),
+                             caskEngine: seal?.cask, worktreeEngine: seal?.worktrees, browsersEngine: seal?.browsers,
+                             browserTabSource: seal?.tabs, loginItemsEngine: seal?.loginItems,
+                             markerDirectory: markers, permissions: seal?.permissions, cleanDefaults: defaults,
                              limitReader: { tools in
                                  var reads = limits
                                  reads.tools = tools
                                  return reads
-                             }, limitsHome: FileManager.default.homeDirectoryForCurrentUser)
+                             }, limitsHome: seal?.home ?? FileManager.default.homeDirectoryForCurrentUser,
+                             terminate: seal?.terminate, quitApp: seal?.quitApp)
         state.readsAgents = true
         state.sidebarWidth = AppState.clampSidebar(ProcessInfo.processInfo.environment["TINY_SNAPSHOT_SIDEBAR_WIDTH"].flatMap(Double.init) ?? 200)
         // Five minutes of list reads at the 25 s pace, for the tables' order and `Last 5 min`.

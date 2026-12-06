@@ -123,7 +123,7 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
 - [App groups](macos/Sources/Tiny/AppGroups.swift) use conservative bundle/owner ancestry;
   nested helper metadata must not replace an outer app's identity.
 - [Packaging](scripts/build-native-app.sh) excludes debug/smoke hooks by default.
-  `--smoke-hooks` is development-only; `--snapshot` scenes are development builds only. Distribution signs Sparkle helpers, enables hardened
+  `--smoke-hooks` is development-only; `--snapshot` scenes and the `--stage <tour>` marketing recording ([StageTour.swift](macos/Sources/Tiny/StageTour.swift), driven by tiny-cli's `marketing/tools/stage-*.sh`) are development builds only. Distribution signs Sparkle helpers, enables hardened
   runtime and includes the [Finder Automation entitlement](macos/Resources/Tiny.entitlements).
 - `scripts/snapshot-native.sh` scenes render SwiftUI views in-process: good for iterating, but not the running app.
   A change handed over for eye review gets a screenshot of the real app window (`screencapture -l <window id>`),
