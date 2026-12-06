@@ -58,8 +58,8 @@ extension Theme {
     static let outline = reskin(Look.border, adaptive(dark: NSColor(white: 1, alpha: 0.40), light: NSColor(white: 0, alpha: 0.45)))
 
     // Primary is neutral (D3): near-white on dark, near-black on light. `accentFill` carries `accentInk`.
-    static let accentFill = reskin(Look.action, adaptive(dark: NSColor(hex: 0xF1F3F5), light: NSColor(hex: 0x0A0A0A)))
-    static let accentInk = reskin(Look.onFill, adaptive(dark: NSColor(hex: 0x0A0A0A), light: NSColor(hex: 0xFFFFFF)))
+    static let accentFill = adaptive(dark: NSColor(hex: 0xF1F3F5), light: NSColor(hex: 0x0A0A0A))
+    static let accentInk = adaptive(dark: NSColor(hex: 0x0A0A0A), light: NSColor(hex: 0xFFFFFF))
     /// Neutral icons, strokes and link text: the primary colour used as ink on a tile.
     static let ink = text
     /// Destructive action faces carry white text in both appearances.
@@ -67,8 +67,8 @@ extension Theme {
     static let destructivePressed = Color(hex: 0x8E2D27)
     /// The forward action: a near-white face on dark, near-black on light; its symbol ring takes the ink colour.
     static let forwardFill = accentFill
-    static let forwardHover = reskin(Look.dataLight, adaptive(dark: NSColor(hex: 0xFFFFFF), light: NSColor(hex: 0x262626)))
-    static let forwardPressed = reskin(Look.dataDeep, adaptive(dark: NSColor(hex: 0xD3D6DA), light: NSColor(hex: 0x000000)))
+    static let forwardHover = adaptive(dark: NSColor(hex: 0xFFFFFF), light: NSColor(hex: 0x262626))
+    static let forwardPressed = adaptive(dark: NSColor(hex: 0xD3D6DA), light: NSColor(hex: 0x000000))
     static let forwardInk = accentInk
 
     // Data is system Blue (D4); nothing else is blue. Severity below uses system Orange and Red.
@@ -503,6 +503,8 @@ extension Theme {
         /// The two ends of a bar's or a ticked box's fill, top to bottom.
         static let dataLight = Color(hex: 0x2C97FF)
         static let dataDeep = Color(hex: 0x0A74EE)
+        /// The disk-space blue's four steps, main first: the hero strip on every Clean page and Overview's Disk bar.
+        static let diskSpaceSteps: [Color] = [0x1F8DFB, 0x5AA8FC, 0x94C4FD, 0xC4DCFE].map { Color(hex: $0) }
         static let memory = Color(hex: 0x9B63FA)
         /// Disk's and Network's lines, upload, and `Files` on Overview's Storage card (DS59).
         static let disk = Color(hex: 0x35D95B)
