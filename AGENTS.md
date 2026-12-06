@@ -9,19 +9,48 @@ the [`tiny-ffi` UniFFI boundary](crates/tiny-ffi/src/lib.rs), and the native Swi
 The marketing website (`site/`) stays in a separate private site repository (`../tiny-cli/site`
 locally) and syncs app metadata from [`docs/app-metadata.json`](docs/app-metadata.json).
 
+## Rules that protect user data and readings
+
+File deletion:
+
+- Treat `uninstall --hard -y` as permanent with no prompt: it deletes the app and its leftovers on the flags alone, so run it only with `--dry-run`.
+- Do not describe Move to Trash as recoverable: Finder may delete later, so skip paths off the home volume.
+- A category that runs its tool ignores Trash (`pnpm`, `uv`, `docker`, `homebrew` and others); list a new tool-backed id in the CLI warning in `render/clean/mod.rs`.
+- Register a new category in every registry function and the `SECTIONS` test, because `category_family` panics on an unknown id.
+- Repeat the fingerprint, home-volume and root checks right before acting and pin the deletion root to the fingerprinted device and inode, or a replaced folder or a mounted disk image at the path gets deleted.
+- Permanent deletion refuses symlinked ancestors; tests canonicalize their own fixture roots, never production cleanup targets.
+- Pass administrator-deletion paths after `--` through `quoted form of`, and never splice a name into the script.
+- A root cache has no Trash and no unprivileged retry: a cancelled administrator deletion is final for that run.
+
+Details and the rest: [docs/internals/traps.md#deletion](docs/internals/traps.md#deletion), [docs/internals/traps.md#administrator-deletion](docs/internals/traps.md#administrator-deletion).
+
+Scan and readings:
+
+- Skip `/System/Volumes/Data` from every root above it (`/`, `/System`, `/System/Volumes`), or the data volume counts twice.
+- `unreadable` and `depth_limited` make `bytes` a lower bound and set `incomplete`; `omitted_*` only hides entries still in the totals.
+- Take every number in Storage's summary from one measurement; mixing a fresh capacity sample with saved group sizes contradicts the bar.
+- Read an APFS volume's own use from `ATTR_VOL_SPACEUSED`, never `f_blocks - f_bfree` (that is the whole container's use).
+- File an `EPERM` outside the home under `Refusal::System` (System Integrity Protection), so the app never promises Full Disk Access will measure it.
+- Count a full clone family and a hard-linked inode once, at the end, never by summing `private_size` over the volume.
+- Convert `proc_pid_rusage` times through `mach_timebase_info`; raw they read 41 times too small on Apple silicon.
+- Look up `responsibility_get_pid_responsible_for_pid` with `dlsym` and keep a fallback for `None`.
+
+Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/traps.md#storage-scan), [#disk-breakdown](docs/internals/traps.md#disk-breakdown), [#process-readings](docs/internals/traps.md#process-readings).
+
 ## Map
 
-- Repos: this public monorepo holds the Rust engine, the `sift` CLI, the FFI, the native macOS SwiftUI app, app/CLI release scripts, and public Releases; the marketing website (`site/`) lives in a separate private site repository.
-- Code: [`tiny-core`](crates/tiny-core/src/) runs every operation; [`tiny`](crates/tiny/src/) (`sift`) parses, prints and draws the [TUI](crates/tiny/src/tui/); [`tiny-ffi`](crates/tiny-ffi/src/) owns records, consent and the session gate; [`macos/`](macos/Package.swift) holds the native SwiftUI app; [`scripts/`](scripts/) builds bindings, dev/distribution apps, and CLI archives.
-- New command or FFI method → [adding a command](docs/internals/overview.md#adding-a-command), then [native macOS app](docs/operations/development.md#native-macos-app) for bindings.
-- Clean or uninstall (paths, categories, Trash/delete routes, consent) → [clean contract](docs/internals/clean.md) and [deletion traps](docs/internals/traps.md#deletion) first.
-- `scan`, Storage, disk or process readings → [traps](docs/internals/traps.md#storage-scan) and [platform](docs/internals/overview.md#platform) (thread pools, macOS tools).
-- CLI flags, output, TUI or `--json` keys → the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), same commit.
-- A term → the one [glossary](docs/internals/glossary.md). Release (app DMG or CLI archive) → [release guide](docs/operations/release.md). Commit or PR → [CONTRIBUTING](CONTRIBUTING.md#commits).
-- Done check: `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
-- Traps: [docs/internals/traps.md](docs/internals/traps.md), before touching any area it lists.
-- Desktop app (`macos/`): [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md), [build traps](docs/internals/desktop-traps.md).
-- UI & visual rules: [DESIGN.md](DESIGN.md) and [desktop guide](docs/user/desktop.md).
+- Before choosing where code goes, read this: the public monorepo holds the Rust engine, the `sift` CLI, the FFI, the native macOS SwiftUI app, app/CLI release scripts, and public Releases; the marketing website (`site/`) lives in a separate private site repository.
+- Before editing code, find its home: [`tiny-core`](crates/tiny-core/src/) runs every operation; [`tiny`](crates/tiny/src/) (`sift`) parses, prints and draws the [TUI](crates/tiny/src/tui/); [`tiny-ffi`](crates/tiny-ffi/src/) owns records, consent and the session gate; [`macos/`](macos/Package.swift) holds the native SwiftUI app; [`scripts/`](scripts/) builds bindings, dev/distribution apps, and CLI archives.
+- Before adding a command or FFI method, read [adding a command](docs/internals/overview.md#adding-a-command), then [native macOS app](docs/operations/development.md#native-macos-app) for bindings.
+- Before touching clean or uninstall (paths, categories, Trash/delete routes, consent), read the [clean contract](docs/internals/clean.md) and [deletion traps](docs/internals/traps.md#deletion).
+- Before touching `scan`, Storage, disk or process readings, read [traps](docs/internals/traps.md#storage-scan) and [platform](docs/internals/overview.md#platform) (thread pools, macOS tools).
+- Before changing CLI flags, output, TUI or `--json` keys, read the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), and update them in the same commit.
+- When you meet a term, read the one [glossary](docs/internals/glossary.md). Before a release (app DMG or CLI archive), read the [release guide](docs/operations/release.md). Before a commit or PR, read [CONTRIBUTING](CONTRIBUTING.md#commits).
+- Before saying a task is done, run: `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
+- Before touching any area the traps file lists (deletion, cleanup sizes, desktop protection, running locally, scan, disk breakdown, process readings, login items, native integration), read [docs/internals/traps.md](docs/internals/traps.md).
+- Before editing the desktop app (`macos/`), read [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md) and [build traps](docs/internals/desktop-traps.md).
+- Before changing any UI or visual rule, read [DESIGN.md](DESIGN.md) and the [desktop guide](docs/user/desktop.md).
+- Before editing `../tiny-cli` (the private app/site repo), read `../tiny-cli/AGENTS.md`.
 
 ## Common commands
 
