@@ -206,13 +206,13 @@ struct LookOverviewDiskTile: View {
         let warns = severity != .normal
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.group)
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
-            LookOverviewTileHead(symbol: "internaldrive", name: "Disk") {
+            LookOverviewTileHead(symbol: "internaldrive", name: "Disk", severity: severity) {
                 if warns, let storage { PopoverWarningPill(text: "\(storage.percent) full", severity: severity, compact: true) }
             }
             if let storage {
                 let split = LookOverviewFigure.split(storage.used)
                 LookOverviewFigureLine(figure: split.number, unit: split.unit.map { "\($0) used" }, second: "\(storage.free) free of \(storage.total)",
-                                       tone: warns ? Theme.Look.warning : Theme.Look.ink)
+                                       tone: severity.lookInk)
                 Spacer(minLength: Theme.Space.s2)
                 LookStackedBar(segments: LookOverviewDiskRamp.segments(storage, nearlyFull: warns), swatch: .dot, lit: $lit,
                                gap: LookSteppedBar.gap, minimum: LookSteppedBar.minimum)

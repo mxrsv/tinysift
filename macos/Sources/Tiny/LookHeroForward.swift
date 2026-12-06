@@ -17,7 +17,7 @@ struct LookHeroForwardButton: View {
     @State private var focusLit = false
 
     var body: some View {
-        LookButtonFace(filled: true, fill: Theme.accentFill, ink: Theme.accentInk, lively: true, lit: focusLit, enabled: enabled,
+        LookButtonFace(filled: true, fill: Theme.accentFill, pressedFill: Theme.forwardPressed, ink: Theme.accentInk, lively: true, lit: focusLit, enabled: enabled,
                        height: LookButtonFace<EmptyView>.forwardHeight, font: .label) {
             HStack(spacing: Theme.Space.s2) {
                 Image(systemName: symbol).font(.icon(.small))

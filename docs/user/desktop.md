@@ -183,9 +183,8 @@ share left, as the bar shows and VoiceOver says.
 ### Overview
 
 [Overview](../../macos/Sources/Tiny/LookOverviewPage.swift) is one page under a toolbar, in
-[two columns](../../macos/Sources/Tiny/LookOverviewContent.swift). Left: **CPU** and **Memory** as two
-[lane charts](../../macos/Sources/Tiny/LookOverviewLanes.swift) on one time axis, then **Top Processes**. Right: **Storage**,
-**Cleanup** and **Active Agents**. There is no Network or Battery lane. When the window is too short the page scrolls.
+[three columns](../../macos/Sources/Tiny/LookOverviewContent.swift). Top row: **CPU**, **Memory** and **Disk** as three
+[tiles](../../macos/Sources/Tiny/LookOverviewTiles.swift); the Disk tile carries the warning when the startup disk is getting full and opens Storage. Below: **Top Processes** on the left, **Cleanup** and **Active Agents** on the right. There is no Network or Battery lane. When the window is too short the page scrolls.
 
 - The toolbar holds the page's [status](../../macos/Sources/Tiny/LookOverviewStatus.swift) after **Overview**, the range
   control (**15m**, **1h**, **6h**, **24h**, with **Since HH:MM** beside it while the record is shorter than the range) and a
@@ -205,7 +204,7 @@ share left, as the bar shows and VoiceOver says.
   because some of that app's processes could not be read. Clicking a row opens its detail panel (an agent session opens its
   session panel); the table's **⋯** has **View Details** and **Reveal in Finder**. There is no Quit in the list: drag a row to
   **Drop to quit**, or quit from its panel.
-- **Storage** ([block](../../macos/Sources/Tiny/LookOverviewStorage.swift)) shows the startup disk's total, the used figure with
+- **Disk** ([tile](../../macos/Sources/Tiny/LookOverviewTiles.swift)) shows the startup disk's total, the used figure with
   its share, and a bar of **Apps**, **System**, **Files** and **Free** with a legend; until Apps and System are read the bar is
   only used and free. The disk's state shows as an icon beside the name and the colour of the used figure.
 - **Cleanup** ([card](../../macos/Sources/Tiny/LookOverviewCards.swift)) only shows: the total Smart Clean found, its ticked
