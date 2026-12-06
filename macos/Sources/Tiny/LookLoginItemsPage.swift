@@ -17,11 +17,14 @@ struct LookLoginItemsPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The hero has scrolled away: the folded line shows.
     @State private var folded = false
+    /// Nudges the toolbar's relative timestamp once a minute while visible without a frame loop.
+    @State private var statusTick = 0
 
     private var items: LoginItemsState { state.loginItems }
 
     var body: some View {
         let page = items.page
+        let _ = statusTick
         VStack(alignment: .leading, spacing: 0) {
             LookPageToolbar(title: AppState.Screen.loginItems.title, status: status) {
                 LookButton(title: LoginItemsCopy.refresh, height: LookToolbarLayout.control) { items.refresh() }
@@ -40,6 +43,14 @@ struct LookLoginItemsPage: View {
         .animation(reduceMotion ? nil : Theme.Motion.base, value: items.notice)
         .onChange(of: windowVisible, initial: true) { _, visible in
             if visible { items.readIfNeeded() }
+        }
+        .task(id: windowVisible) {
+            guard windowVisible else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard !Task.isCancelled else { break }
+                if items.readAt != nil, !items.isReading { statusTick &+= 1 }
+            }
         }
     }
 

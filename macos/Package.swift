@@ -15,7 +15,7 @@ let package = Package(
         .systemLibrary(name: "tiny_ffiFFI", path: "Generated"),
         .target(name: "TinyEngine", dependencies: ["tiny_ffiFFI"], linkerSettings: [
             .unsafeFlags(["-L", generated, "-ltiny_ffi"]),
-            .linkedFramework("CoreFoundation"), .linkedFramework("IOKit"),
+            .linkedFramework("CoreFoundation"), .linkedFramework("CoreServices"), .linkedFramework("IOKit"),
             .linkedLibrary("objc"), .linkedLibrary("iconv"),
             .linkedLibrary("System"), .linkedLibrary("c"), .linkedLibrary("m")
         ]),
