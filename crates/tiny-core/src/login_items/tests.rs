@@ -232,6 +232,11 @@ fn running_pid_and_overrides_come_from_one_read_each() {
     fx.user_agent("dev.t.off", "/opt/c", "");
     fx.user_agent("dev.t.plistoff", "/opt/d", "<key>Disabled</key><true/>");
     fx.user_agent("dev.t.forcedon", "/opt/e", "<key>Disabled</key><true/>");
+    fx.put(
+        &fx.roots.global_daemons,
+        "dev.t.daemonoff.plist",
+        &job("dev.t.daemonoff", "/opt/f", ""),
+    );
     let mac = FakeMac::default().with(|s| {
         s.gui.insert("dev.t.running".into(), Some(4242));
         s.gui.insert("dev.t.idle".into(), None);
@@ -244,6 +249,8 @@ fn running_pid_and_overrides_come_from_one_read_each() {
             .insert("dev.t.oldhelper".into(), Override::Disabled);
         s.overrides
             .insert("com.apple.something".into(), Override::Enabled);
+        s.system_overrides
+            .insert("dev.t.daemonoff".into(), Override::Disabled);
     });
     let list = MemoryList::with(&[]);
     let report = discover(&fx.env(&mac, &list));
@@ -254,6 +261,7 @@ fn running_pid_and_overrides_come_from_one_read_each() {
     assert!(!item(&report, "dev.t.off").enabled);
     assert!(!item(&report, "dev.t.plistoff").enabled);
     assert!(item(&report, "dev.t.forcedon").enabled);
+    assert!(!item(&report, "dev.t.daemonoff").enabled);
     let helper = item(&report, "dev.t.loginhelper");
     assert_eq!(helper.kind, ItemKind::LaunchdOverride);
     assert_eq!(helper.control, Control::Switchable);
@@ -265,7 +273,8 @@ fn running_pid_and_overrides_come_from_one_read_each() {
         vec![
             "launchctl print gui/501",
             "launchctl print system",
-            "launchctl print-disabled gui/501"
+            "launchctl print-disabled gui/501",
+            "launchctl print-disabled system"
         ]
     );
     assert_eq!(mac.codesign_calls(), 0, "no signature on the first paint");
@@ -786,6 +795,93 @@ fn symlinked_malformed_and_closed_plists_are_unreadable_rows() {
         assert_eq!(closed_row.control, Control::Unreadable);
     }
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o600)).unwrap();
+}
+
+#[test]
+fn plists_without_label_or_program_are_unreadable_matching_actions() {
+    let fx = Fixture::new();
+    let no_label = fx.put(
+        &fx.roots.user_agents,
+        "dev.t.nolabel.plist",
+        &fake::xml("<key>Program</key><string>/opt/x</string>"),
+    );
+    let no_program = fx.put(
+        &fx.roots.user_agents,
+        "dev.t.noprogram.plist",
+        &fake::xml("<key>Label</key><string>dev.t.noprogram</string>"),
+    );
+    let mac = FakeMac::default();
+    let list = MemoryList::with(&[]);
+    let env = fx.env(&mac, &list);
+    let report = discover(&env);
+    assert_eq!(item(&report, "dev.t.nolabel").control, Control::Unreadable);
+    assert_eq!(
+        item(&report, "dev.t.noprogram").control,
+        Control::Unreadable
+    );
+    assert!(matches!(
+        turn_off(&env, &SignatureCache::default(), &agent_id(&no_label)),
+        Err(LoginItemError::Refused {
+            why: Refusal::Unreadable,
+            ..
+        })
+    ));
+    assert!(matches!(
+        turn_off(&env, &SignatureCache::default(), &agent_id(&no_program)),
+        Err(LoginItemError::Refused {
+            why: Refusal::Unreadable,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn failed_turn_on_of_plist_disabled_agent_stays_disabled() {
+    let fx = Fixture::new();
+    let plist = fx.user_agent("dev.t.plistoff", "/opt/d", "<key>Disabled</key><true/>");
+    let mac = FakeMac::default().with(|s| {
+        s.failing.insert("enable");
+    });
+    let list = MemoryList::with(&[]);
+    let env = fx.env(&mac, &list);
+    let done = turn_on(&env, &SignatureCache::default(), &agent_id(&plist)).unwrap();
+    assert_eq!(done.outcome, ChangeOutcome::NotChanged);
+    assert!(!done.enabled);
+}
+
+#[test]
+fn exact_bundle_id_label_and_wrapper_agents_are_resolved() {
+    let fx = Fixture::new();
+    fx.app("ExactApp", "com.example.exact");
+    fx.user_agent("com.example.exact", "/opt/external/bin", "");
+    fx.put(
+        &fx.roots.user_agents,
+        "dev.t.env.plist",
+        &fake::xml(
+            "<key>Label</key><string>dev.t.env</string>\
+             <key>ProgramArguments</key><array><string>/usr/bin/env</string><string>node</string><string>/opt/app/index.js</string></array>",
+        ),
+    );
+    fx.put(
+        &fx.roots.user_agents,
+        "dev.t.open.plist",
+        &fake::xml(
+            "<key>Label</key><string>dev.t.open</string>\
+             <key>ProgramArguments</key><array><string>/usr/bin/open</string><string>-a</string><string>ExactApp</string></array>",
+        ),
+    );
+    let mac = FakeMac::default().with(|s| {
+        s.apple_signed.insert(PathBuf::from("/usr/bin/env"));
+        s.apple_signed.insert(PathBuf::from("/usr/bin/open"));
+    });
+    let list = MemoryList::with(&[]);
+    let report = super::list(&fx.env(&mac, &list), &SignatureCache::default());
+    assert_eq!(
+        item(&report, "com.example.exact").owner.name.as_deref(),
+        Some("ExactApp")
+    );
+    assert!(listed(&report, "dev.t.env"));
+    assert!(listed(&report, "dev.t.open"));
 }
 
 // ---------- AC10: first paint ----------

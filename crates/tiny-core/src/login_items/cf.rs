@@ -281,13 +281,14 @@ impl SessionLoginItems {
     pub fn insert(&self, app: &Path) -> Result<(), String> {
         let (_snapshot, entries) = self.snapshot_raw()?;
         let bytes = app.as_os_str().as_bytes();
+        let is_dir = u8::from(app.is_dir());
         // SAFETY: `bytes` is valid for its length; the URL is released by `Owned`.
         let url = Owned::new(unsafe {
             CFURLCreateFromFileSystemRepresentation(
                 std::ptr::null(),
                 bytes.as_ptr(),
                 bytes.len() as CFIndex,
-                1,
+                is_dir,
             )
         })
         .ok_or("could not make a URL for the app")?;

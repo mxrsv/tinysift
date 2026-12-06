@@ -15,6 +15,7 @@ struct LaunchdView {
     gui: launchd::Services,
     system: launchd::Services,
     overrides: HashMap<String, Override>,
+    system_overrides: HashMap<String, Override>,
     /// Running apps by bundle id, from `application.<id>.<n>.<n>` labels.
     running_apps: HashMap<String, u32>,
 }
@@ -35,6 +36,10 @@ impl LaunchdView {
             warn(e);
             Default::default()
         });
+        let system_overrides = launchctl.system_overrides().unwrap_or_else(|e| {
+            warn(e);
+            Default::default()
+        });
         let running_apps = gui
             .iter()
             .filter_map(|(label, service)| Some((running_app_id(label)?, service.pid?)))
@@ -43,6 +48,7 @@ impl LaunchdView {
             gui,
             system,
             overrides,
+            system_overrides,
             running_apps,
         }
     }
@@ -51,6 +57,14 @@ impl LaunchdView {
         match domain {
             Domain::System => &self.system,
             _ => &self.gui,
+        }
+    }
+
+    fn overrides(&self, domain: Domain) -> Option<&HashMap<String, Override>> {
+        match domain {
+            Domain::Gui => Some(&self.overrides),
+            Domain::System => Some(&self.system_overrides),
+            Domain::Session => None,
         }
     }
 }
@@ -171,10 +185,10 @@ impl Reader {
         let service = self.launchd.services(item.domain).get(label);
         item.loaded = service.is_some();
         item.pid = service.and_then(|s| s.pid);
-        let override_value = match item.domain {
-            Domain::Gui => self.launchd.overrides.get(label).copied(),
-            _ => None,
-        };
+        let override_value = self
+            .launchd
+            .overrides(item.domain)
+            .and_then(|map| map.get(label).copied());
         item.enabled = match override_value {
             Some(Override::Disabled) => false,
             Some(Override::Enabled) => true,
@@ -213,7 +227,13 @@ impl Reader {
                     item.owner = owner::resolve(&self.index, None, &[], Some(app));
                 }
                 self.set_launchd_state(&mut item, &label, false);
-                if location == Location::AppBundle && !item.loaded {
+                if location == Location::AppBundle
+                    && !item.loaded
+                    && !self
+                        .launchd
+                        .overrides(domain)
+                        .is_some_and(|map| map.contains_key(&label))
+                {
                     return None;
                 }
                 item.label = Some(label);
@@ -229,34 +249,53 @@ impl Reader {
                     bundled_in,
                 );
                 if item.owner.state == OwnerState::Unknown {
-                    // Last cheap try: a label that extends an installed
-                    // app's bundle id (`<app id>.helper`).
-                    if let Some(app) = self.index.by_label_prefix(&label) {
+                    // Last cheap try: exact bundle id or a label that extends
+                    // an installed app's bundle id (`<app id>.helper`).
+                    if let Some(app) = self
+                        .index
+                        .by_bundle_id(&label)
+                        .or_else(|| self.index.by_label_prefix(&label))
+                    {
                         item.owner = Owner::installed(app);
                     }
                 }
                 self.set_launchd_state(&mut item, &label, plist.disabled);
                 if location == Location::AppBundle
                     && !item.loaded
-                    && !self.launchd.overrides.contains_key(&label)
+                    && !self
+                        .launchd
+                        .overrides(domain)
+                        .is_some_and(|map| map.contains_key(&label))
                 {
                     return None;
                 }
+                let subject = deny::subject(program.as_deref(), &plist.arguments);
                 item.runs_app_executable = is_app_executable(program.as_deref());
-                item.check_path = match deny::subject(program.as_deref(), &plist.arguments) {
-                    deny::Subject::File(path) => Some(path),
+                item.check_path = match &subject {
+                    deny::Subject::File(path) => Some(path.clone()),
                     _ => None,
                 };
-                item.not_apple_signed = label.starts_with("com.apple.")
-                    && deny::subject(program.as_deref(), &plist.arguments)
-                        == deny::Subject::NotApple;
+                item.not_apple_signed =
+                    label.starts_with("com.apple.") && subject == deny::Subject::NotApple;
                 item.name = label.clone();
                 item.label = Some(label);
                 item.program = program;
                 item.arguments = plist.arguments.clone();
                 item.start = start_kind(&plist);
                 item.keep_alive = plist.keep_alive;
-                item.control = control_for(kind, location, &plist);
+                let mut control = control_for(kind, location, &plist);
+                // Keep discover aligned with actions::locate_gui so a row never
+                // renders a switch that core would immediately refuse as unreadable.
+                if control == Control::Switchable {
+                    if plist.label.is_none() {
+                        control = Control::Unreadable;
+                        item.unreadable = Some("the plist has no Label".into());
+                    } else if subject == deny::Subject::Unknown {
+                        control = Control::Unreadable;
+                        item.unreadable = Some("it names no program".into());
+                    }
+                }
+                item.control = control;
                 item.is_tinysift = is_tinysift(&item.owner);
                 Some(item)
             }

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// A launchd plist is a few kilobytes; anything far larger is not one.
 const MAX_PLIST_BYTES: u64 = 1 << 20;
@@ -94,7 +94,10 @@ impl LaunchPlist {
         };
         let mut program_arguments = strings("ProgramArguments");
         let first_argument = (!program_arguments.is_empty()).then(|| program_arguments.remove(0));
-        let program = string("Program").or(first_argument);
+        let program = string("Program")
+            .filter(|p| !p.is_empty())
+            .or(first_argument)
+            .filter(|p| !p.is_empty());
         let keep_alive = match get("KeepAlive") {
             Some(Value::Dict(conditions)) => !conditions.is_empty(),
             Some(other) => other.truthy(),
@@ -103,7 +106,7 @@ impl LaunchPlist {
         let present = |key: &str| get(key).is_some();
         Some(Self {
             label: string("Label").filter(|l| !l.trim().is_empty()),
-            program: program.filter(|p| !p.is_empty()),
+            program,
             bundle_program: string("BundleProgram"),
             arguments: program_arguments,
             run_at_load: get("RunAtLoad").is_some_and(Value::truthy),
@@ -157,13 +160,25 @@ fn parse(_bytes: &[u8]) -> Result<Value, String> {
 }
 
 /// The program `plist` names, made absolute against `app` for an
-/// SMAppService `BundleProgram`.
+/// SMAppService `BundleProgram`. Rejects absolute paths or `..` so a
+/// `BundleProgram` cannot escape its app bundle.
 pub fn program_path(plist: &LaunchPlist, app: Option<&Path>) -> Option<PathBuf> {
     if let Some(program) = &plist.program {
         return Some(PathBuf::from(program));
     }
     let relative = plist.bundle_program.as_deref()?;
-    Some(app?.join(relative))
+    let rel_path = Path::new(relative);
+    if relative.is_empty()
+        || rel_path.components().any(|component| {
+            matches!(
+                component,
+                Component::RootDir | Component::Prefix(_) | Component::ParentDir
+            )
+        })
+    {
+        return None;
+    }
+    Some(app?.join(rel_path))
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -237,5 +252,45 @@ mod tests {
         assert!(status.success());
         let plist = read(&path).unwrap();
         assert_eq!(plist.program.as_deref(), Some("/opt/b"));
+    }
+
+    #[test]
+    fn empty_program_falls_back_and_bundle_program_cannot_escape() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write(
+            dir.path(),
+            "empty.plist",
+            &xml("<key>Label</key><string>dev.test.empty</string>\
+                  <key>Program</key><string></string>\
+                  <key>ProgramArguments</key><array><string>/opt/fallback</string><string>--run</string></array>"),
+        );
+        let plist = read(&path).unwrap();
+        assert_eq!(plist.program.as_deref(), Some("/opt/fallback"));
+        assert_eq!(plist.arguments, vec!["--run".to_string()]);
+
+        let escaping = LaunchPlist {
+            bundle_program: Some("../../tmp/evil".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            program_path(&escaping, Some(Path::new("/Applications/A.app"))),
+            None
+        );
+        let absolute = LaunchPlist {
+            bundle_program: Some("/tmp/evil".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            program_path(&absolute, Some(Path::new("/Applications/A.app"))),
+            None
+        );
+        let valid = LaunchPlist {
+            bundle_program: Some("Contents/MacOS/Helper".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            program_path(&valid, Some(Path::new("/Applications/A.app"))),
+            Some(PathBuf::from("/Applications/A.app/Contents/MacOS/Helper"))
+        );
     }
 }

@@ -5,12 +5,23 @@
 //! true afterwards, half states included.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::launchd::{CallFailure, LabelState, Override};
-use super::open_at_login::ListKey;
+use super::launchd::{CallFailure, LabelState, Launchctl, Override};
+use super::open_at_login::{ListKey, LoginItemsList};
 use super::{deny, launch_plist, Control, Env, ItemKind, SignatureCache, TurnedOff};
+
+/// Bounded wait after a successful `launchctl bootout`, because launchd
+/// delivers `SIGTERM` and returns before the process finishes exiting.
+const STOP_POLL_ATTEMPTS: usize = 6;
+const STOP_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Bounded wait after a successful `LSSharedFileList` write, because
+/// `sharedfilelistd` commits changes asynchronously across XPC.
+const LIST_POLL_ATTEMPTS: usize = 5;
+const LIST_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Why an item cannot be switched from TinySift.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,6 +130,7 @@ enum Target {
         plist: PathBuf,
         keep_alive: bool,
         runs_app_executable: bool,
+        plist_disabled: bool,
     },
     /// A label switched by its override alone: a `LoginItems` helper app or
     /// an override with no plist.
@@ -251,6 +263,7 @@ fn locate_gui(
         plist: path.to_path_buf(),
         keep_alive: plist.keep_alive,
         runs_app_executable,
+        plist_disabled: plist.disabled,
     })
 }
 
@@ -258,17 +271,62 @@ fn report(
     id: &str,
     outcome: ChangeOutcome,
     state: Option<LabelState>,
+    plist_disabled: bool,
     detail: Option<String>,
 ) -> ChangeReport {
+    let enabled = state.is_some_and(|s| match s.override_value {
+        Some(Override::Disabled) => false,
+        Some(Override::Enabled) => true,
+        None => !plist_disabled,
+    });
     ChangeReport {
         id: id.to_string(),
         outcome,
-        enabled: state.is_some_and(|s| !s.disabled()),
+        enabled,
         loaded: state.is_some_and(|s| s.loaded()),
         pid: state.and_then(|s| s.pid()),
         detail,
         record_error: None,
     }
+}
+
+fn read_after_bootout(
+    launchctl: &Launchctl<'_>,
+    label: &str,
+    wait_for_exit: bool,
+) -> Option<LabelState> {
+    let mut state = launchctl.label_state(label).ok()?;
+    if !wait_for_exit || state.pid().is_none() {
+        return Some(state);
+    }
+    for _ in 0..STOP_POLL_ATTEMPTS {
+        std::thread::sleep(STOP_POLL_INTERVAL);
+        state = launchctl.label_state(label).ok()?;
+        if state.pid().is_none() {
+            return Some(state);
+        }
+    }
+    Some(state)
+}
+
+fn read_list_presence(
+    list: &dyn LoginItemsList,
+    key: &ListKey,
+    expected_listed: bool,
+    wait_for_commit: bool,
+) -> Result<bool, String> {
+    let mut listed = list.apps()?.iter().any(|app| key.matches(app));
+    if !wait_for_commit || listed == expected_listed {
+        return Ok(listed);
+    }
+    for _ in 0..LIST_POLL_ATTEMPTS {
+        std::thread::sleep(LIST_POLL_INTERVAL);
+        listed = list.apps()?.iter().any(|app| key.matches(app));
+        if listed == expected_listed {
+            return Ok(listed);
+        }
+    }
+    Ok(listed)
 }
 
 fn now_unix() -> i64 {
@@ -295,13 +353,23 @@ pub fn turn_off(
             label,
             keep_alive,
             runs_app_executable,
+            plist_disabled,
             ..
         } => {
             let before = read_before(env, &label)?;
             let launchctl = env.launchctl();
             let disabled = launchctl.disable(&label);
             let mid = launchctl.label_state(&label).ok();
-            if !mid.is_some_and(|s| s.disabled()) {
+            let Some(mid) = mid else {
+                return Ok(report(
+                    id,
+                    ChangeOutcome::Unconfirmed,
+                    None,
+                    plist_disabled,
+                    disabled.err().map(|e| e.0),
+                ));
+            };
+            if !mid.disabled() {
                 let detail = disabled
                     .err()
                     .map(|e| e.0)
@@ -309,17 +377,21 @@ pub fn turn_off(
                 return Ok(report(
                     id,
                     ChangeOutcome::NotChanged,
-                    mid.or(Some(before)),
+                    Some(mid),
+                    plist_disabled,
                     detail,
                 ));
             }
             let mut detail = None;
-            let stop =
-                mid.is_some_and(|s| s.loaded()) && stops_now(keep_alive, runs_app_executable);
+            let stop = mid.loaded() && stops_now(keep_alive, runs_app_executable);
+            let mut bootout_ok = false;
             if stop {
-                detail = launchctl.bootout(&label).err().map(|e| e.0);
+                match launchctl.bootout(&label) {
+                    Ok(()) => bootout_ok = true,
+                    Err(error) => detail = Some(error.0),
+                }
             }
-            let after = launchctl.label_state(&label).ok();
+            let after = read_after_bootout(&launchctl, &label, stop && bootout_ok);
             let outcome = match after {
                 None => ChangeOutcome::Unconfirmed,
                 Some(state) if stop && state.pid().is_some() => ChangeOutcome::OffButStillRunning,
@@ -330,9 +402,11 @@ pub fn turn_off(
             if outcome != ChangeOutcome::OffButStillRunning {
                 detail = None;
             }
-            let mut done = report(id, outcome, after, detail);
-            done.record_error =
-                record_off(env, id, ItemKind::LaunchAgent, Some(&label), None, None);
+            let mut done = report(id, outcome, after, plist_disabled, detail);
+            if outcome != ChangeOutcome::Unconfirmed {
+                done.record_error =
+                    record_off(env, id, ItemKind::LaunchAgent, Some(&label), None, None);
+            }
             Ok(done)
         }
         Target::Override { label, kind } => {
@@ -357,8 +431,11 @@ pub fn turn_off(
                     .map(|e| e.0)
                     .unwrap_or("launchd still has it enabled".into())
             });
-            let mut done = report(id, outcome, after.or(Some(before)), detail);
-            if outcome != ChangeOutcome::NotChanged {
+            let mut done = report(id, outcome, after.or(Some(before)), false, detail);
+            if !matches!(
+                outcome,
+                ChangeOutcome::NotChanged | ChangeOutcome::Unconfirmed
+            ) {
                 done.record_error = record_off(env, id, kind, Some(&label), None, None);
             }
             Ok(done)
@@ -370,10 +447,7 @@ pub fn turn_off(
         } => {
             env.list.apps().map_err(LoginItemError::Unavailable)?;
             let removed = env.list.remove(&key);
-            let listed = env
-                .list
-                .apps()
-                .map(|apps| apps.iter().any(|a| key.matches(a)));
+            let listed = read_list_presence(env.list, &key, false, removed.is_ok());
             let (outcome, enabled, detail) = match (&removed, listed) {
                 (_, Ok(false)) => (ChangeOutcome::Off, false, None),
                 (Err(why), Ok(true)) => (ChangeOutcome::NotChanged, true, Some(why.clone())),
@@ -416,12 +490,31 @@ pub fn turn_on(
     id: &str,
 ) -> Result<ChangeReport, LoginItemError> {
     match locate(env, cache, id)? {
-        Target::Agent { label, plist, .. } => {
-            let before = read_before(env, &label)?;
+        Target::Agent {
+            label,
+            plist,
+            plist_disabled,
+            ..
+        } => {
+            let _before = read_before(env, &label)?;
             let launchctl = env.launchctl();
             let enabled = launchctl.enable(&label);
             let mid = launchctl.label_state(&label).ok();
-            if mid.is_none_or(|s| s.disabled()) {
+            let Some(mid) = mid else {
+                return Ok(report(
+                    id,
+                    ChangeOutcome::Unconfirmed,
+                    None,
+                    plist_disabled,
+                    enabled.err().map(|e| e.0),
+                ));
+            };
+            let mid_enabled = match mid.override_value {
+                Some(Override::Disabled) => false,
+                Some(Override::Enabled) => true,
+                None => !plist_disabled,
+            };
+            if !mid_enabled {
                 let detail = enabled
                     .err()
                     .map(|e| e.0)
@@ -429,12 +522,13 @@ pub fn turn_on(
                 return Ok(report(
                     id,
                     ChangeOutcome::NotChanged,
-                    mid.or(Some(before)),
+                    Some(mid),
+                    plist_disabled,
                     detail,
                 ));
             }
             let mut detail = None;
-            if !mid.is_some_and(|s| s.loaded()) {
+            if !mid.loaded() {
                 detail = launchctl.bootstrap(&plist).err().map(|e| e.0);
             }
             let after = launchctl.label_state(&label).ok();
@@ -446,8 +540,10 @@ pub fn turn_on(
             if outcome == ChangeOutcome::On {
                 detail = None;
             }
-            let mut done = report(id, outcome, after, detail);
-            done.record_error = env.store.remove(id).err();
+            let mut done = report(id, outcome, after, plist_disabled, detail);
+            if outcome != ChangeOutcome::Unconfirmed {
+                done.record_error = env.store.remove(id).err();
+            }
             Ok(done)
         }
         Target::Override { label, .. } => {
@@ -471,7 +567,7 @@ pub fn turn_on(
                     .map(|e| e.0)
                     .unwrap_or("launchd still has it disabled".into())
             });
-            let mut done = report(id, outcome, after.or(Some(before)), detail);
+            let mut done = report(id, outcome, after.or(Some(before)), false, detail);
             if outcome == ChangeOutcome::On {
                 done.record_error = env.store.remove(id).err();
             }
@@ -487,10 +583,7 @@ pub fn turn_on(
             } else {
                 env.list.add(&app)
             };
-            let listed = env
-                .list
-                .apps()
-                .map(|apps| apps.iter().any(|a| key.matches(a)));
+            let listed = read_list_presence(env.list, &key, true, added.is_ok());
             let (outcome, enabled, detail) = match (added, listed) {
                 (_, Ok(true)) => (ChangeOutcome::On, true, None),
                 (Err(why), Ok(false)) => (ChangeOutcome::NotChanged, false, Some(why)),

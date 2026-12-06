@@ -43,12 +43,19 @@ pub fn parse_services(text: &str) -> Services {
         if line == "\t}" {
             break;
         }
-        let mut fields = line.split_whitespace();
-        let (Some(pid), Some(_status), Some(label)) = (fields.next(), fields.next(), fields.next())
-        else {
+        let trimmed = line.trim_start();
+        let Some((pid_str, rest)) = trimmed.split_once(char::is_whitespace) else {
             continue;
         };
-        let pid = pid.parse::<u32>().ok().filter(|pid| *pid > 0);
+        let rest = rest.trim_start();
+        let Some((_status, label)) = rest.split_once(char::is_whitespace) else {
+            continue;
+        };
+        let label = label.trim();
+        if label.is_empty() {
+            continue;
+        }
+        let pid = pid_str.parse::<u32>().ok().filter(|pid| *pid > 0);
         services.insert(label.to_string(), Service { pid });
     }
     services
@@ -133,6 +140,12 @@ impl Launchctl<'_> {
             .map(|text| parse_overrides(&text))
     }
 
+    /// The system domain's overrides (`print-disabled system`), readable without root.
+    pub fn system_overrides(&self) -> Result<HashMap<String, Override>, CallFailure> {
+        self.call(&["print-disabled", "system"])
+            .map(|text| parse_overrides(&text))
+    }
+
     pub fn disable(&self, label: &str) -> Result<(), CallFailure> {
         self.call(&["disable", &format!("{}/{label}", self.gui())])
             .map(drop)
@@ -200,6 +213,13 @@ mod tests {
         assert_eq!(services["com.example.running"].pid, Some(3448));
         assert_eq!(services["com.example.idle"].pid, None);
         assert!(!services.contains_key("x"));
+    }
+
+    #[test]
+    fn service_labels_with_spaces_are_not_truncated() {
+        let text = "gui/501 = {\n\tservices = {\n\t\t    1234      0 \tMy Custom Agent\n\t}\n}\n";
+        let services = parse_services(text);
+        assert_eq!(services["My Custom Agent"].pid, Some(1234));
     }
 
     #[test]

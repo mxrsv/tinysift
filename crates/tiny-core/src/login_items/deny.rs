@@ -8,7 +8,7 @@
 //! by path + modification time ([`SignatureCache`]).
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
@@ -54,26 +54,80 @@ pub enum Subject {
     Unknown,
 }
 
-/// The tentative interpreter rule in one place: an interpreter's subject
-/// is its first argument that is not an option; an inline command (`-c`,
-/// `-e`) or a relative script is never Apple's.
+/// Apple-signed wrappers that launch another program; unwrap them so
+/// `/usr/bin/env node ...` or `/usr/bin/open -a MyApp` are never mistaken
+/// for Apple's own system services.
+const MAX_WRAPPER_DEPTH: usize = 8;
+
+/// An interpreter or launcher wrapper's subject: unwraps `env`, `nohup`,
+/// `caffeinate` and `open`, then judges an interpreter by its script file.
+/// Inline commands (`-c`, `-e`, `-lc`) and relative paths are never Apple's.
 pub fn subject(program: Option<&Path>, arguments: &[String]) -> Subject {
-    let Some(program) = program else {
+    let Some(initial) = program else {
         return Subject::Unknown;
     };
-    let is_interpreter = program
+    let mut current: PathBuf = initial.to_path_buf();
+    let mut args = arguments;
+
+    for _ in 0..MAX_WRAPPER_DEPTH {
+        let Some(name) = current.file_name().and_then(|n| n.to_str()) else {
+            return Subject::File(current);
+        };
+        match name {
+            "open" => return Subject::NotApple,
+            "env" => {
+                let Some((cmd, rest)) = unwrap_env(args) else {
+                    return Subject::NotApple;
+                };
+                current = PathBuf::from(cmd);
+                args = rest;
+                continue;
+            }
+            "nohup" => {
+                let Some((cmd, rest)) = args.split_first() else {
+                    return Subject::NotApple;
+                };
+                current = PathBuf::from(cmd);
+                args = rest;
+                continue;
+            }
+            "caffeinate" => {
+                let Some((cmd, rest)) = unwrap_caffeinate(args) else {
+                    return Subject::NotApple;
+                };
+                current = PathBuf::from(cmd);
+                args = rest;
+                continue;
+            }
+            _ => break,
+        }
+    }
+
+    let Some(interpreter_name) = current
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|name| INTERPRETERS.contains(&name));
-    if !is_interpreter {
-        return Subject::File(program.to_path_buf());
-    }
-    for arg in arguments {
-        if arg == "-c" || arg == "-e" {
-            return Subject::NotApple;
-        }
-        if arg.starts_with('-') {
-            continue;
+        .filter(|name| INTERPRETERS.contains(name))
+    else {
+        return if current.is_absolute() {
+            Subject::File(current)
+        } else {
+            Subject::NotApple
+        };
+    };
+
+    let mut after_double_dash = false;
+    for arg in args {
+        if !after_double_dash {
+            if arg == "--" {
+                after_double_dash = true;
+                continue;
+            }
+            if is_inline_code_flag(interpreter_name, arg) {
+                return Subject::NotApple;
+            }
+            if arg.starts_with('-') {
+                continue;
+            }
         }
         let script = Path::new(arg);
         return if script.is_absolute() {
@@ -86,8 +140,69 @@ pub fn subject(program: Option<&Path>, arguments: &[String]) -> Subject {
     Subject::NotApple
 }
 
-/// The path rule: a subject under a system folder is Apple's.
+fn is_inline_code_flag(interpreter: &str, arg: &str) -> bool {
+    let inline_flag = match interpreter {
+        "node" | "ruby" | "perl" | "osascript" => b'e',
+        // POSIX shells and Python use `-c` for inline code (`-e` in shells is `errexit`).
+        _ => b'c',
+    };
+    arg.starts_with('-')
+        && !arg.starts_with("--")
+        && arg.len() > 1
+        && arg[1..].bytes().all(|b| b.is_ascii_alphabetic())
+        && arg[1..].bytes().any(|b| b == inline_flag)
+}
+
+fn unwrap_env(args: &[String]) -> Option<(&str, &[String])> {
+    let mut index = 0;
+    while let Some(arg) = args.get(index) {
+        if arg == "--" {
+            let cmd = args.get(index + 1)?;
+            return Some((cmd.as_str(), &args[index + 2..]));
+        }
+        if matches!(arg.as_str(), "-u" | "-C" | "-P" | "-S") {
+            // `-S` splits one string into arguments; we cannot safely locate a
+            // signed Apple target inside it, so treat it as user-defined.
+            if arg == "-S" {
+                return None;
+            }
+            index += 2;
+            continue;
+        }
+        if arg.starts_with('-') || arg.contains('=') {
+            index += 1;
+            continue;
+        }
+        return Some((arg.as_str(), &args[index + 1..]));
+    }
+    None
+}
+
+fn unwrap_caffeinate(args: &[String]) -> Option<(&str, &[String])> {
+    let mut index = 0;
+    while let Some(arg) = args.get(index) {
+        if matches!(arg.as_str(), "-t" | "-w") {
+            index += 2;
+            continue;
+        }
+        if arg.starts_with('-') {
+            index += 1;
+            continue;
+        }
+        return Some((arg.as_str(), &args[index + 1..]));
+    }
+    None
+}
+
+/// The path rule: a subject under a system folder is Apple's. Rejects `..`
+/// segments so `/System/../tmp/x` is never treated as a system path.
 pub fn under_system_dir(path: &Path) -> bool {
+    if path
+        .components()
+        .any(|component| matches!(component, Component::ParentDir))
+    {
+        return false;
+    }
     let text = path.to_string_lossy();
     SYSTEM_DIRS.iter().any(|dir| text.starts_with(dir))
 }
@@ -148,7 +263,7 @@ pub fn check(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) ->
     let apple = runner
         .output(
             CODESIGN,
-            &["--verify", "-R=anchor apple", &path_text],
+            &["--verify", "-R=anchor apple", "--", &path_text],
             CODESIGN_TIMEOUT,
         )
         .is_ok_and(|outcome| outcome.success());
@@ -158,7 +273,7 @@ pub fn check(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) ->
         runner
             .output(
                 CODESIGN,
-                &["-dv", "--verbose=2", &path_text],
+                &["-dv", "--verbose=2", "--", &path_text],
                 CODESIGN_TIMEOUT,
             )
             .ok()
@@ -170,30 +285,45 @@ pub fn check(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) ->
 }
 
 /// Checks every path, `CHECK_THREADS` at a time, on a pool of its own so
-/// nothing queues behind or ahead of Rayon's global pool.
+/// nothing queues behind or ahead of Rayon's global pool. Paths already in
+/// `cache` are answered without spawning any threads.
 pub fn check_all(
     paths: &[PathBuf],
     runner: &dyn CommandRunner,
     cache: &SignatureCache,
 ) -> HashMap<PathBuf, Signature> {
     use rayon::prelude::*;
-    let run = || {
-        paths
-            .par_iter()
-            .map(|path| (path.clone(), check(path, runner, cache)))
-            .collect()
-    };
-    match rayon::ThreadPoolBuilder::new()
-        .num_threads(CHECK_THREADS)
+    let mut results = HashMap::with_capacity(paths.len());
+    let mut uncached = Vec::new();
+    for path in paths {
+        if let Some(found) = cache.get(path) {
+            results.insert(path.clone(), found);
+        } else {
+            uncached.push(path);
+        }
+    }
+    if uncached.is_empty() {
+        return results;
+    }
+    let threads = uncached.len().min(CHECK_THREADS);
+    let fresh: HashMap<PathBuf, Signature> = match rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
         .thread_name(|i| format!("tiny-login-sign-{i}"))
         .build()
     {
-        Ok(pool) => pool.install(run),
-        Err(_) => paths
+        Ok(pool) => pool.install(|| {
+            uncached
+                .par_iter()
+                .map(|path| ((*path).clone(), check(path, runner, cache)))
+                .collect()
+        }),
+        Err(_) => uncached
             .iter()
-            .map(|path| (path.clone(), check(path, runner, cache)))
+            .map(|path| ((*path).clone(), check(path, runner, cache)))
             .collect(),
-    }
+    };
+    results.extend(fresh);
+    results
 }
 
 fn parse_team_id(text: &str) -> Option<String> {
@@ -235,12 +365,81 @@ mod tests {
     }
 
     #[test]
+    fn wrappers_and_combined_inline_flags_are_never_hidden_as_apple() {
+        assert_eq!(
+            subject(
+                Some(Path::new("/usr/bin/env")),
+                &args(&["FOO=1", "node", "/Users/a/server.js"])
+            ),
+            Subject::File("/Users/a/server.js".into())
+        );
+        assert_eq!(
+            subject(
+                Some(Path::new("/usr/bin/env")),
+                &args(&["python3", "-c", "import time"])
+            ),
+            Subject::NotApple
+        );
+        assert_eq!(
+            subject(Some(Path::new("/usr/bin/open")), &args(&["-a", "MyApp"])),
+            Subject::NotApple
+        );
+        assert_eq!(
+            subject(
+                Some(Path::new("/usr/bin/nohup")),
+                &args(&["/opt/tool/daemon"])
+            ),
+            Subject::File("/opt/tool/daemon".into())
+        );
+        assert_eq!(
+            subject(
+                Some(Path::new("/usr/bin/caffeinate")),
+                &args(&["-i", "/opt/tool/daemon"])
+            ),
+            Subject::File("/opt/tool/daemon".into())
+        );
+        assert_eq!(
+            subject(
+                Some(Path::new("/bin/sh")),
+                &args(&["-lc", "/System/Library/CoreServices/foo"])
+            ),
+            Subject::NotApple
+        );
+        assert_eq!(
+            subject(
+                Some(Path::new("/bin/sh")),
+                &args(&["-e", "/System/Library/CoreServices/foo.sh"])
+            ),
+            Subject::File("/System/Library/CoreServices/foo.sh".into())
+        );
+        assert_eq!(
+            subject(
+                Some(Path::new("/bin/bash")),
+                &args(&["-eu", "/Users/a/run.sh"])
+            ),
+            Subject::File("/Users/a/run.sh".into())
+        );
+        assert_eq!(
+            subject(
+                Some(Path::new("/usr/bin/osascript")),
+                &args(&["-e", "display dialog \"hi\""])
+            ),
+            Subject::NotApple
+        );
+        assert_eq!(
+            subject(Some(Path::new("/usr/bin/perl")), &args(&["-ne", "print"])),
+            Subject::NotApple
+        );
+    }
+
+    #[test]
     fn system_dirs_are_prefix_matched_on_whole_folders() {
         assert!(under_system_dir(Path::new("/System/Library/x")));
         assert!(under_system_dir(Path::new("/usr/libexec/x")));
         assert!(under_system_dir(Path::new("/usr/sbin/x")));
         assert!(!under_system_dir(Path::new("/usr/sbinx/x")));
         assert!(!under_system_dir(Path::new("/usr/bin/python3")));
+        assert!(!under_system_dir(Path::new("/System/../tmp/evil")));
     }
 
     #[test]

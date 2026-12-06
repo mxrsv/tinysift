@@ -24,6 +24,7 @@ pub struct State {
     pub gui: HashMap<String, Option<u32>>,
     pub system: HashMap<String, Option<u32>>,
     pub overrides: HashMap<String, Override>,
+    pub system_overrides: HashMap<String, Override>,
     /// Verbs that fail without changing anything (`disable`, `bootout`, …).
     pub failing: HashSet<&'static str>,
     pub apple_signed: HashSet<PathBuf>,
@@ -53,6 +54,21 @@ fn table(name: &str, services: &HashMap<String, Option<u32>>) -> String {
         out.push_str(&format!("\t\t{:>8}      - \t{label}\n", pid.unwrap_or(0)));
     }
     out.push_str("\t}\n}\n");
+    out
+}
+
+fn overrides_table(overrides: &HashMap<String, Override>) -> String {
+    let mut out = "\tdisabled services = {\n".to_string();
+    let mut entries: Vec<_> = overrides.iter().collect();
+    entries.sort_by_key(|(label, _)| label.to_string());
+    for (label, value) in entries {
+        let value = match value {
+            Override::Enabled => "enabled",
+            Override::Disabled => "disabled",
+        };
+        out.push_str(&format!("\t\t\"{label}\" => {value}\n"));
+    }
+    out.push_str("\t}\n");
     out
 }
 
@@ -97,19 +113,9 @@ impl FakeMac {
             ["print", domain] if *domain == gui => exit(0, table(domain, &state.gui), ""),
             ["print", "system"] => exit(0, table("system", &state.system), ""),
             ["print-disabled", domain] if *domain == gui => {
-                let mut out = "\tdisabled services = {\n".to_string();
-                let mut entries: Vec<_> = state.overrides.iter().collect();
-                entries.sort_by_key(|(label, _)| label.to_string());
-                for (label, value) in entries {
-                    let value = match value {
-                        Override::Enabled => "enabled",
-                        Override::Disabled => "disabled",
-                    };
-                    out.push_str(&format!("\t\t\"{label}\" => {value}\n"));
-                }
-                out.push_str("\t}\n");
-                exit(0, out, "")
+                exit(0, overrides_table(&state.overrides), "")
             }
+            ["print-disabled", "system"] => exit(0, overrides_table(&state.system_overrides), ""),
             [verb @ ("disable" | "enable"), target] => {
                 let Some(label) = label_of(target) else {
                     return exit(64, String::new(), "Unrecognized target");
@@ -159,14 +165,14 @@ impl FakeMac {
     fn codesign(&self, args: &[&str]) -> Result<CommandOutcome, CommandError> {
         let state = self.state.lock().unwrap();
         match args {
-            ["--verify", "-R=anchor apple", path] => {
+            ["--verify", "-R=anchor apple", "--", path] => {
                 if state.apple_signed.contains(Path::new(path)) {
                     exit(0, String::new(), "")
                 } else {
                     exit(3, String::new(), "test-requirement: code failed to satisfy")
                 }
             }
-            ["-dv", "--verbose=2", path] => match state.teams.get(Path::new(path)) {
+            ["-dv", "--verbose=2", "--", path] => match state.teams.get(Path::new(path)) {
                 Some(team) => exit(0, String::new(), &format!("TeamIdentifier={team}\n")),
                 None => exit(1, String::new(), "code object is not signed at all"),
             },
