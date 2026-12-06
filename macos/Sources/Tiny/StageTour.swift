@@ -6,7 +6,7 @@ import TinyEngine
 import Vision
 
 /// Development only: TinySift's stage adapter for video-kit's stage kit (`stage/contract.md`). `Tiny --stage <tour file>` opens the
-/// real window on the sealed look v2 fixture (`NewLookPageFixture.state(sealed:)`), behind every other app, and plays the tour, so the
+/// real window on the sealed, busy look v2 fixture (`NewLookPageFixture.state(hot: true, sealed: true)`), behind every other app, and plays the tour, so the
 /// kit's recorder can film the app as it really draws and moves. A tour file has one step per line, its seconds to hold last:
 /// - `open <screen> <s>`: a screen's case name (`overview`, `cpu`, `smartClean`…), shown without a pointer; use it first.
 /// - `click [sidebar:|content:]<label> <s>`: the pointer travels to the words `<label>` on screen (a sidebar row, a button) and a
@@ -78,7 +78,7 @@ extension Main {
         // A recording of a window behind other apps must not be throttled by App Nap.
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Stage recording")
 
-        let state = try await NewLookPageFixture.state(hot: false, sealed: true)
+        let state = try await NewLookPageFixture.state(hot: true, sealed: true)
         // A recording must never reach this Mac's data: refuse to run while any part of the state still talks to the real engine.
         let leaks = stageRealEngines(in: state)
         guard leaks.isEmpty else {
