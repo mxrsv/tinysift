@@ -431,12 +431,17 @@ fn cpu_over_a_long_interval_is_the_average_not_a_spike() {
     let after = sampler.sample_pids(&[pid]);
     busy.kill().unwrap();
     busy.wait().unwrap();
-    assert!(cpu_of(&warmed, pid).is_some_and(|cpu| cpu > 50.0));
-    // Busy for half the interval, stopped for the other half.
+    // How much CPU a busy child gets depends on how loaded the machine is (a CI runner running
+    // hundreds of tests gives it well under one core), so the reading is judged against the
+    // child's own rate while it ran, never against a fixed percentage.
+    let busy_rate = cpu_of(&warmed, pid).expect("the child is measured while busy");
+    assert!(busy_rate > 0.0, "the busy child got no CPU time");
+    // Busy for half the interval, stopped for the other half: about half the busy rate.
     let cpu = cpu_of(&after, pid).expect("the child is measured");
+    let share = cpu / busy_rate;
     assert!(
-        (15.0..=85.0).contains(&cpu),
-        "expected about 50%, read {cpu}%"
+        (0.2..=0.85).contains(&share),
+        "expected about half of the busy rate {busy_rate}%, read {cpu}% (share {share})"
     );
 }
 
