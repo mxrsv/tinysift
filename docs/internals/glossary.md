@@ -164,6 +164,12 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Duplicate group** (`DuplicateGroup`, `FfiDuplicateGroup`) — Files of 1 MB and up with identical bytes, one of them
   the **keeper** (the copy that stays; the scan suggests one by rule K1, the user may pick another). Rules:
   [Duplicates](clean.md#duplicates).
+- **Keeper** (`keeper_id`, `DuplicatesGroup.keeper`) — The one copy of a duplicate group that stays: core suggests it by rule K1
+  (outside Downloads, Desktop and copy-named folders; oldest; shortest path; path order) with its reason, the user may pick another
+  ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs)). Never ticked.
+- **Clone family** (`DuplicatesFigures.together`) — Copies of a group that are APFS clones of each other and share their blocks. With
+  the keeper inside the family, the others free nothing (locked); with the keeper outside, they free one copy's size only when all
+  of them go, so the page ticks them together.
 - **Member** (`Member`) — One file of a group: an inode with every hard link the scan met. A move takes every link.
 - **Lock** (`Lock`, `FfiDuplicateLock`) — Why a copy cannot be picked with the chosen keeper: it is an APFS clone of the
   keeper, or a link or clone of it lies outside the group. Either way moving it frees nothing.
