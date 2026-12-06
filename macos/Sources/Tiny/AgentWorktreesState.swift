@@ -11,6 +11,8 @@ final class AgentWorktreesState {
     private(set) var model = AgentWorktreesModel.waiting
     /// Another feature's running scan, in its own words ("Clean is scanning"); core refuses a write while one runs. Set by `AppState`.
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
+    /// Called after each list or size read lands (the Projects page drops ticks the new list no longer allows).
+    @ObservationIgnored var listed: @MainActor () -> Void = {}
     @ObservationIgnored private let engine: any WorktreeEngine
     @ObservationIgnored private let actions: ActionState
     /// The sessions last passed to core, so a sample that changes nothing passes nothing.
@@ -88,21 +90,50 @@ final class AgentWorktreesState {
         guard let request = pending, request.id == id else { return nil }
         pending = nil
         guard confirmed else { return nil }
+        switch start(request.rows.map(\.row)) {
+        case .refused(let reason):
+            model.problem = reason
+            return nil
+        case .started(let move):
+            return Task { _ = await move.value }
+        }
+    }
+
+    /// What a confirmed move did, from core's report: the worktrees that went to the Trash and the one line for those that stayed.
+    struct ConfirmedMove: Equatable {
+        let moved: Set<String>
+        let line: String?
+    }
+
+    enum ConfirmedStart {
+        case started(Task<ConfirmedMove, Never>)
+        /// Nothing was sent to core; the reason in the app's words.
+        case refused(String)
+    }
+
+    /// Another page's one confirmation already named these rows (the Projects page's Clean): they move as that dialog showed them,
+    /// with the branch and commit it showed (core checks each again). No dialog of its own, no size gate, and the card's ticks stay as
+    /// they are.
+    func moveConfirmed(_ rows: [AgentWorktreeRow]) -> ConfirmedStart {
+        guard !rows.isEmpty else { return .refused(ActionCopy.busy.text) }
+        return start(rows)
+    }
+
+    /// Claims the shared action guard and its in-flight marker, then asks core to move exactly `rows`; each that goes leaves the card,
+    /// and the list is read again after.
+    private func start(_ rows: [AgentWorktreeRow]) -> ConfirmedStart {
         // A scan may have started while the dialog was open.
-        if let refusal = waitReason() { model.problem = refusal; return nil }
-        let count = request.rows.count
+        if let refusal = waitReason() { return .refused(refusal) }
+        let count = rows.count
         let summary = AgentWorktreesMoveCopy.summary(count)
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: summary) else {
-            model.problem = actions.notice?.text ?? ActionCopy.busy.text
-            return nil
-        }
+        guard actions.beginTracked(marker, summary: summary) else { return .refused(actions.notice?.text ?? ActionCopy.busy.text) }
         close()
         model.problem = nil
         model.moving = AgentWorktreesModel.Moving(total: count)
         // Each row as the dialog showed it: a list read while it was open never changes what core checks the move against.
-        let items = request.rows.map { FfiWorktreeMoveItem(path: $0.row.id, branch: $0.row.branch, head: $0.row.head) }
-        let titles = Dictionary(request.rows.map { ($0.row.id, $0.row.title) }, uniquingKeysWith: { first, _ in first })
+        let items = rows.map { FfiWorktreeMoveItem(path: $0.id, branch: $0.branch, head: $0.head) }
+        let titles = Dictionary(rows.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         let processes = Self.processes(sessions)
         let relay = ProgressRelay { update in
             guard update.operation == AgentWorktreesMoveCopy.movedStep else { return }
@@ -110,11 +141,13 @@ final class AgentWorktreesState {
         }
         let token = CancellationToken()
         let engine = engine
-        return Task {
+        return .started(Task {
             var line: String?
+            var moved = Set<String>()
             do {
                 let report = try await engine.worktreeMove(items, sessions: processes, token: token, progress: relay)
-                model.remove(Set(report.results.filter { $0.outcome == .moved }.map(\.path)))
+                moved = Set(report.results.filter { $0.outcome == .moved }.map(\.path))
+                model.remove(moved)
                 line = AgentWorktreesMoveCopy.line(report, titles: titles)
             } catch let error as FfiError {
                 line = AgentWorktreesMoveCopy.refusal(error)
@@ -127,7 +160,8 @@ final class AgentWorktreesState {
             model.moving = nil
             model.problem = line
             await read(keeping: line).value
-        }
+            return ConfirmedMove(moved: moved, line: line)
+        })
     }
 
     /// The dialog could not be shown: the request is dropped, and the footer says nothing was sent.
@@ -169,11 +203,13 @@ final class AgentWorktreesState {
             guard !Task.isCancelled, request == generation else { return }
             model = AgentWorktreesModel(list: list)
             model.problem = line
+            listed()
             guard model.measuring else { return }
             let sizes = await engine.worktreeSizes()
             guard !Task.isCancelled, request == generation else { return }
             model.apply(sizes)
             model.sized = true
+            listed()
         }
         reading = task
         return task

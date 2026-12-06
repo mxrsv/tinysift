@@ -111,7 +111,7 @@ private struct LookWorktreeRow: View {
     @State private var hovering = false
 
     var body: some View {
-        let size = worktree.bytes.map(CleanFigure.sizeText) ?? "…"
+        let size = worktree.bytes.map(CleanFigure.sizeText) ?? (worktree.unmeasurable ? "–" : "…")
         HStack(spacing: Theme.Space.s3) {
             mark
             tile
