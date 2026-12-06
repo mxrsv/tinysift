@@ -24,23 +24,21 @@ struct SearchKeyCap: View {
     }
 }
 
-/// The mark in front of a result: a tool's logo for a session, a symbol for the rest.
+/// The mark in front of a result: a page wears its System Settings tile in the page's tone (DESIGN.md "Sidebar rows lead with a deep
+/// System Settings tile"), an app its own icon, a tool its logo, a process or a port a filled symbol with no tile.
 struct SearchResultMark: View {
     let mark: SearchMark
-    var size: CGFloat = 16
+    var size = Theme.LookSize.searchMark
 
     var body: some View {
         switch mark {
-        case .tool(let tool): ToolLogo(tool: tool, size: size)
-        case .process: glyph(.symbol("cpu"))
-        case .app(let path): ItemIcon(source: .app(bundlePath: path), size: CGSize(width: size, height: size))
-        case .port: glyph(.symbol("arrow.up.arrow.down"))
-        case .page(let screen): glyph(screen.glyph)
+        case .tool(let tool): StatsRowIconView(icon: .tool(tool), size: size)
+        case .process: StatsRowIconView(icon: .item(.symbol("cpu.fill")), size: size)
+        case .app(let path): StatsRowIconView(icon: .item(.app(bundlePath: path)), size: size)
+        case .port: StatsRowIconView(icon: .item(.symbol("arrow.up.arrow.down")), size: size)
+        case .page(let screen):
+            LookCategoryTile(glyph: SidebarRowFace.filled(screen.glyph), size: size, icon: .medium, tone: Theme.Look.pageTile(screen))
         }
-    }
-
-    private func glyph(_ glyph: Glyph) -> some View {
-        GlyphImage(glyph, icon: .medium).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
     }
 }
 
@@ -74,7 +72,7 @@ struct SearchResultRow: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
         HStack(spacing: 10) {
-            SearchResultMark(mark: item.mark).frame(width: 20)
+            SearchResultMark(mark: item.mark).frame(width: Theme.LookSize.searchMark)
             Text(SearchHighlight.attributed(item.title, query: query, step: .body, base: Theme.text, matched: Theme.text))
                 .lineLimit(1).truncationMode(.tail)
             if let detail = item.detail {
@@ -87,7 +85,7 @@ struct SearchResultRow: View {
             }
             if selected { SearchKeyCap(key: "↵") }
         }
-        .padding(.horizontal, 10).frame(height: 36)
+        .padding(.horizontal, 10).frame(height: Theme.LookSize.searchRow)
         .background(selected ? Theme.Selection.pickRow : .clear, in: shape)
         .padding(.horizontal, Theme.Space.s2)
         .contentShape(shape).handCursor()

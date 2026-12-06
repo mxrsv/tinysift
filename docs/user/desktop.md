@@ -329,6 +329,16 @@ Finder and Copy PID. Every Quit and Force Quit asks first, with Cancel as the de
 TinySift itself, its parent, PID 0 and 1, other users' processes and protected system processes
 such as Finder and the Dock cannot be quit; the menu says why.
 
+## Projects (development builds)
+
+**Projects** sits in CLEAN after Browsers, in development builds only (`TINY_PROJECTS_PAGE=0` hides it). It lists every project's build
+output (`node_modules`, `target`, `.next`, `Pods`, build folders, virtualenvs, Xcode DerivedData) one row per project, largest first,
+with when it was last touched and a dot: green **Sleeping** (no commit and nothing uncommitted for 90 days, proven by git), blue
+**Active**, orange **Not checked** (outside git, or uncommitted changes) and red **Kept** (git tracks files inside the folder).
+A scan ticks only proven sleeping projects; everything else you tick by hand. A click on a row ticks all of its folders, **›** opens the
+folders one by one. The hero figure, the bar, the sidebar mark and **Clean** all add up the same ticked folders. While the page is on,
+Smart Clean no longer offers Project Output, Recent Projects or DerivedData.
+
 ## Smart Clean
 
 CLEAN in the sidebar lists **Smart Clean**, **Large Files**, **Browsers** and **Storage**.

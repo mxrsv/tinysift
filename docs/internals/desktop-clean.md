@@ -129,3 +129,10 @@ measured bytes ([`CleanDoneModel`](../../macos/Sources/Tiny/CleanDoneModel.swift
 the view's pace (the run view waits for it before the check), so a fast run is
 not slowed in the engine.
 
+## Projects page
+
+`ProjectsPageSwitch` lists the page in development builds. `ProjectsState` shares Clean's `CleanState` (scan queue, ticks, Kept paths, preview,
+confirmation, run): it scans the five project categories, asks core to group them (`cleanProjects`), then sets the ticks itself
+(`ProjectsModel.initialTicks`). A row tick is the set of its folders' candidate IDs; a kept folder has no candidate. Smart Clean drops the
+Project Output and Recent Projects cards, and `xcode-derived` from its Xcode card, while the switch is on (`CleanCatalog.smartCards`,
+`smartCleanIDs`).

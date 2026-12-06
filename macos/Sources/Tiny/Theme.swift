@@ -68,6 +68,10 @@ enum Theme {
         /// A mark's square in a table's row (`StatsRowIconView`): an app icon whose artwork, like a tool's logo and a symbol's ink
         /// beside it, is 16 pt (`IconArtwork.share`; the owner's call on 2026-11-22, 14.4 pt in an 18 pt square before).
         static let rowMark: CGFloat = 20
+        /// A search result's row and the mark that leads it (the ⌘K list): larger than a table row, so the page tile and the logo read at a glance.
+        static let searchRow: CGFloat = 46, searchMark: CGFloat = 28
+        /// A sidebar row's tile and the row that holds it (DESIGN.md: a 24 pt tile, rows 8 pt apart).
+        static let sidebarTile: CGFloat = 24, sidebarRow: CGFloat = 32
         /// A page header's height, and on Applications and Storage (NL-U03).
         static let header: CGFloat = 92, detailHeader: CGFloat = 84
         /// Applications (mock `dd-*`): a header tab's least width; the detail card's logo, its quiet and filled buttons, a fact's label

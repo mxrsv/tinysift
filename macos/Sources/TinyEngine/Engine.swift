@@ -184,6 +184,13 @@ public actor Engine {
         }
     }
 
+    /// The Projects page's reading (spec 2026-12-04-projects-page): the build output of the last scan grouped by project, each with its
+    /// last-touched date and sleeping flag. Read-only; call it after a scan of the same scope (`inFolder` picks the folder scan's).
+    public nonisolated func cleanProjects(inFolder: Bool, token: CancellationToken) async throws -> [FfiProject] {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanProjects(inFolder: inFolder, token: token) }
+    }
+
     /// `cleanProtection` about the folder scan's candidates. Read-only and ungated.
     public nonisolated func cleanFolderProtection() async throws -> FfiProtection {
         let session = self.session

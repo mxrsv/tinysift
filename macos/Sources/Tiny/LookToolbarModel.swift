@@ -10,6 +10,8 @@ enum LookToolbarLayout {
     static let control = Theme.LookSize.cardButton
     static let height = control + 2 * Theme.Space.s3
     static let under = Theme.Space.s1
+    /// A tile in the primary button (Projects' Clean): 20 pt inside the 28 pt control.
+    static let tile: CGFloat = 20
     /// What the toolbar takes from the top of the page: the bar and the room under it.
     static let drawn = height + under
 }
@@ -90,6 +92,8 @@ struct LookToolbarPrimary {
     var glyph: Glyph?
     /// Its press leaves an open detail panel open (Smart Clean's Clean: the confirmation's Cancel keeps Review, AC-R6).
     var keepsPanel = false
+    /// The glyph wears a tile in this tone, as the sidebar's rows do (Projects' Clean, owner 2026-12-06; DESIGN.md).
+    var tile: Color?
     let action: () -> Void
 
     /// What draws before the title: `glyph`, else `symbol`.

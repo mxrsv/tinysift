@@ -153,6 +153,13 @@ actor FakeCleanEngine: CleanEngine {
         heldRemoval = nil
     }
     func failDiscover(with error: FfiError?) { discoverError = error }
+    /// What the Projects page's grouping returns (`cleanProjects`).
+    private var scriptedProjects: [FfiProject] = []
+    func useProjects(_ projects: [FfiProject]) { scriptedProjects = projects }
+    func cleanProjects(inFolder: Bool, token: CancellationToken) async throws -> [FfiProject] {
+        callLog.append("projects")
+        return scriptedProjects
+    }
     func failPreview(with error: FfiError?) { previewError = error }
     func useCategories(_ categories: [FfiCleanCategory]) { self.categories = categories }
     func panicExecute() { panics = true }

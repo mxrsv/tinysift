@@ -19,7 +19,7 @@ struct SidebarRow: View {
         let mark = Self.mark(state, screen: screen)
         Button { state.screen = screen } label: {
             SidebarRowFace(glyph: screen.glyph, title: title, value: value, mark: mark, severity: severity, selected: selected,
-                           hovered: hovering, tone: screen.navTone)
+                           hovered: hovering, tone: Theme.Look.pageTile(screen))
         }
         .buttonStyle(.handPlain)
         .onHover { hovering = $0 }
@@ -60,7 +60,7 @@ struct SidebarRowFace: View {
     let selected: Bool
     /// The pointer is over the row, which lifts it (mock `.nnav:hover`).
     var hovered = false
-    /// The icon's own colour (`AppState.Screen.navTone`); nil keeps it neutral.
+    /// The page's tile tone (`Theme.Look.pageTile`); nil draws a plain glyph (a picture of a row with no page).
     var tone: Color?
     @Environment(\.lookMaterial) private var material
 
@@ -75,16 +75,16 @@ struct SidebarRowFace: View {
         let quiet = material == .glass ? Theme.Look.ink2 : Theme.Look.ink3
         let state = LookPageStatus.severity(severity, "").mark
         return HStack(spacing: 9) {
-            // A CLEAN row's icon is a tile in its page's tone, as System Settings' sidebar draws its items; the other rows keep their plain glyph in the same column, so every name lines up.
+            // Every row's icon is a tile in its page's tone, as System Settings' sidebar draws its items (DESIGN.md).
             Group {
                 if let tone {
-                    LookCategoryTile(glyph: Self.filled(glyph), tone: tone)
+                    LookCategoryTile(glyph: Self.filled(glyph), size: Theme.LookSize.sidebarTile, icon: .medium, tone: tone)
                 } else {
                     GlyphImage(glyph, icon: .medium, weight: selected ? .medium : .regular)
                         .foregroundStyle(selected ? Theme.Look.ink : Theme.Look.ink2)
                 }
             }
-            .frame(width: Theme.LookSize.rowMark)
+            .frame(width: Theme.LookSize.sidebarTile)
             // The mock's grid gap (9) between the name and the figure, and no more.
             HStack(spacing: 0) {
                 Text(title).lineLimit(1).layoutPriority(1)
@@ -107,8 +107,8 @@ struct SidebarRowFace: View {
                 .layoutPriority(resultFigure ? 2 : 0)
             }
         }
-        .font(.scaled(.base, weight: selected ? .medium : .regular))
-        .padding(.horizontal, 10).frame(height: 30)
+        .font(.scaled(.base, weight: .medium))
+        .padding(.horizontal, 10).frame(height: Theme.LookSize.sidebarRow)
         .foregroundStyle(selected ? Theme.Look.ink : Theme.Look.ink2)
         .background(selected ? Theme.Look.pickFill : hovered ? Theme.Look.hover(material) : .clear, in: shape)
         .overlay(alignment: .leading) { if selected { LookPickBar().padding(.leading, 2) } }
@@ -133,7 +133,7 @@ struct SidebarSectionStack<Row: View>: View {
 
     /// Mock `.nsec`: sentence case in quiet `second`, `ink2` on Liquid Glass, 12 above and 4 under; rows 1 apart.
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
             ForEach(NavigationSections.sections, id: \.title) { section in
                 Text(section.title.capitalized)
                     .font(.scaled(.second)).foregroundStyle(material == .glass ? Theme.Look.ink2 : Theme.Look.ink3)
@@ -187,21 +187,5 @@ extension SidebarRowFace {
         guard case .symbol(let name) = glyph, !name.hasSuffix(".fill") else { return glyph }
         let fill = name + ".fill"
         return NSImage(systemSymbolName: fill, accessibilityDescription: nil) == nil ? glyph : .symbol(fill)
-    }
-}
-
-extension AppState.Screen {
-    /// The CLEAN pages' icon colour (owner, 2026-11-28); nil for every other row, which stays neutral.
-    var navTone: Color? {
-        switch self {
-        case .smartClean: Theme.Look.navSmartClean
-        case .largeFiles: Theme.Look.navLargeFiles
-        case .duplicates: Theme.Look.navDuplicates
-        case .browsers: Theme.Look.navBrowsers
-        case .apps: Theme.Look.navApplications
-        case .storage: Theme.Look.navStorage
-        case .loginItems: Theme.Look.navLoginItems
-        default: nil
-        }
     }
 }

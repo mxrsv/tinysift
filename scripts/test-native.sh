@@ -531,6 +531,11 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BrowsersModel.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersCopy.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersState.swift"
+  # Look v2 region projects: the page's switch, model and state
+  "$ROOT/macos/Sources/Tiny/ProjectsPageSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/ProjectsModel.swift"
+  "$ROOT/macos/Sources/Tiny/ProjectsState.swift"
+  # End of look v2 region projects
   # Open tabs and whole-browser usage
   "$ROOT/macos/Sources/Tiny/BrowserTabSource.swift"
   "$ROOT/macos/Sources/Tiny/BrowserTabScripts.swift"
@@ -627,6 +632,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LargeFilesPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FolderScopeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DuplicatesTests.swift" \
