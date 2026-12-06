@@ -10,3 +10,4 @@ LookApplicationsLevel.swift storage-apps-long  # Storage's Applications table, 6
 LookSmartCleanResults.swift smart-clean-results 21  # one row per group found; the catalog has 24 groups, so 60 cannot happen
 LookLoginItemsPage.swift login-items-worst  # 80 login items
 LookDuplicatesPage.swift duplicates  # 312 duplicate groups (development builds only)
+LookProjectsPage.swift projects-worst-1024  # 1,208 projects (development builds only)

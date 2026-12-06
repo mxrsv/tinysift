@@ -269,9 +269,11 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ResourceHistory.swift"
   "$ROOT/macos/Sources/Tiny/MachineRecord.swift"
   "$ROOT/macos/Sources/Tiny/AgentSessions.swift"
+  "$ROOT/macos/Sources/Tiny/UnseenClaudeCheck.swift"
   "$ROOT/macos/Sources/Tiny/AgentSessionCost.swift"
   "$ROOT/macos/Sources/Tiny/AgentLimits.swift"
   "$ROOT/macos/Sources/Tiny/ClaudeLimitsTap.swift"
+  "$ROOT/macos/Sources/Tiny/ClaudeUsage.swift"
   "$ROOT/macos/Sources/Tiny/ClaudeLimitsSetup.swift"
   "$ROOT/macos/Sources/Tiny/ClaudeLimitsSwitch.swift"
   "$ROOT/macos/Sources/Tiny/BatteryReading.swift"
@@ -539,6 +541,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ProjectsPageSwitch.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsModel.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsState.swift"
+  "$ROOT/macos/Sources/Tiny/ProjectsCleanCopy.swift"
   # End of look v2 region projects
   # Open tabs and whole-browser usage
   "$ROOT/macos/Sources/Tiny/BrowserTabSource.swift"
@@ -582,6 +585,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/MachineRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentSessionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentLimitTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/ClaudeUsageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BatteryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BatteryPageTests.swift" \
@@ -638,6 +642,8 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersTableHeroTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DuplicatesTests.swift" \

@@ -9,9 +9,11 @@ import TinyEngine
         try unreadableFolderIsSaidNotGuessed()
         try reusedPidsAndPartialTotals()
         try sessionCostSumsCumulativeCpuTime()
+        try releaseNumberedInstallsAreSessions()
+        try unseenClaudeWarnsOnlyOnTwoFreshReads()
         try AgentLimitTests.run()
         try AgentsPageTests.run()
-        print("PASS: 6 agent session checks (tree and folder, browser helper and detached, same folder, unknown folder, PID reuse and partial totals, CPU time cost)")
+        print("PASS: 8 agent session checks (tree and folder, browser helper and detached, same folder, unknown folder, PID reuse and partial totals, CPU time cost, release-numbered installs, unseen Claude Code)")
     }
 
     private static func row(_ pid: UInt32, _ name: String, parent: UInt32?, start: UInt64 = 100, cpu: Float? = 1,
@@ -19,6 +21,49 @@ import TinyEngine
         FfiProcessInfo(pid: pid, name: name, user: nil, isCurrentUser: true, parentPid: parent, startTime: start,
                        cpuPercent: cpu, cpuMeasured: cpu != nil, memoryBytes: memory, executablePath: path,
                        cpuTimeNs: cpuTimeNs, refusal: nil)
+    }
+
+    /// Claude Code's native installer runs `~/.local/share/claude/versions/2.1.337`: a session whether core named it by its launch
+    /// name or could only give the file's own.
+    private static func releaseNumberedInstallsAreSessions() throws {
+        let native = "/Users/me/.local/share/claude/versions/2.1.337"
+        let rows = [
+            row(10, "zsh", parent: 1, start: 50),
+            row(20, "claude", parent: 10, start: 100, path: native),
+            row(30, "2.1.337", parent: 10, start: 110, path: native),
+            row(40, "2.1.337", parent: 10, start: 120, path: "/opt/tools/versions/2.1.337"),
+            row(50, "node", parent: 10, start: 130, path: "/Users/me/.nvm/versions/node/v22.1.0/bin/node"),
+        ]
+        try check(AgentSessions.roots(in: rows).map(\.row.pid) == [20, 30], "a release-numbered claude is a session; another tool's versions folder is not")
+        try check(AgentSessions.roots(in: rows, tools: [.codex]).isEmpty, "a tool switched off starts no session")
+    }
+
+    private static func unseenClaudeWarnsOnlyOnTwoFreshReads() throws {
+        let fm = FileManager.default
+        let projects = fm.temporaryDirectory.appending(path: "unseen-claude-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: projects) }
+        let project = projects.appending(path: "-Users-me-app")
+        try fm.createDirectory(at: project, withIntermediateDirectories: true)
+        let transcript = project.appending(path: "session.jsonl")
+        try Data("{}".utf8).write(to: transcript)
+        let now = Date()
+        try fm.setAttributes([.modificationDate: now.addingTimeInterval(-10)], ofItemAtPath: transcript.path)
+        try check(UnseenClaudeCheck.recentlyWritten(projects: projects, now: now), "a transcript written 10 s ago is a running session")
+        try fm.setAttributes([.modificationDate: now.addingTimeInterval(-300)], ofItemAtPath: transcript.path)
+        try check(!UnseenClaudeCheck.recentlyWritten(projects: projects, now: now), "a transcript left 5 min ago is no running session")
+        try check(!UnseenClaudeCheck.recentlyWritten(projects: projects.appending(path: "missing"), now: now), "no folder is no write")
+
+        var unseen = UnseenClaudeCheck()
+        try check(unseen.due(at: now), "the first read is due at once")
+        unseen.record(written: true, at: now)
+        try check(!unseen.warns && !unseen.due(at: now.addingTimeInterval(30)), "one fresh read does not warn; the next waits a minute")
+        unseen.record(written: true, at: now.addingTimeInterval(60))
+        try check(unseen.warns, "two fresh reads a minute apart warn")
+        unseen.record(written: false, at: now.addingTimeInterval(120))
+        try check(!unseen.warns, "a quiet read ends the warning")
+        unseen.record(written: true, at: now.addingTimeInterval(180))
+        unseen.clear()
+        try check(!unseen.warns && unseen.due(at: now), "a seen session clears it")
     }
 
     private static func sessionsFollowTheProcessTreeAndNameTheFolder() throws {

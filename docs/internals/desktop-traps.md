@@ -101,6 +101,13 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
 - **The hot key lives behind `HotKeyRegistrar`.** [`CarbonHotKey.swift`](../../macos/Sources/Tiny/CarbonHotKey.swift) is the only
   file that names Carbon's `RegisterEventHotKey` (no Accessibility permission, works with the window closed). Checks and scenes use
   `FakeHotKeyRegistrar`; a combination macOS refuses must leave nothing registered and stay stored with its message.
+- **Claude Code's status line runs in a terminal only.** Through the Agent SDK or a desktop client it never runs, so the tap's
+  file froze for days while the account kept working (2026-12-06: tap 6%, server 22%). [`ClaudeUsage`](../../macos/Sources/Tiny/ClaudeUsage.swift)
+  asks the undocumented `/api/oauth/usage` with Claude Code's token, read through `/usr/bin/security` (Claude Code writes the
+  item with it, so no Keychain prompt). Never renew an expired token: renewal replaces the one Claude Code holds and signs it out.
+  Only the app passes `ClaudeUsageClient.live` to `AppState`; checks stay offline.
+- **Codex moves a finished session's log to `~/.codex/archived_sessions`**, sometimes minutes after its last reply, so the
+  newest reading can sit there and not under `sessions/yyyy/mm/dd` ([reader](../../macos/Sources/Tiny/AgentLimits.swift)).
 
 ## Repository
 

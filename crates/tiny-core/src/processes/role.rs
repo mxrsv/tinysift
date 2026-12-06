@@ -105,39 +105,7 @@ fn role_by_executable(name: &str) -> Option<ProcessRole> {
 /// Reads `pid`'s `KERN_PROCARGS2` buffer, classifies it and drops it before returning.
 #[cfg(target_os = "macos")]
 fn read_args_role(pid: u32) -> Option<ProcessRole> {
-    let pid = libc::c_int::try_from(pid).ok().filter(|pid| *pid > 0)?;
-    let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
-    let mut size: libc::size_t = 0;
-    // SAFETY: a null output buffer asks only for the size, written to `size`.
-    let status = unsafe {
-        libc::sysctl(
-            mib.as_mut_ptr(),
-            3,
-            std::ptr::null_mut(),
-            &mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    if status != 0 || size == 0 {
-        return None;
-    }
-    let mut buffer = vec![0u8; size];
-    // SAFETY: `buffer` is `size` writable bytes; the kernel writes at most `size` and updates it.
-    let status = unsafe {
-        libc::sysctl(
-            mib.as_mut_ptr(),
-            3,
-            buffer.as_mut_ptr().cast(),
-            &mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    if status != 0 {
-        return None;
-    }
-    parse_role(buffer.get(..size)?)
+    parse_role(&super::macos_proc::read_procargs(pid)?)
 }
 
 #[cfg(not(target_os = "macos"))]

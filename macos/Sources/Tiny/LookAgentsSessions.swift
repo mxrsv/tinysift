@@ -1,15 +1,16 @@
 import SwiftUI
 
-// The Agents page's Sessions card (LV-P1, LV-C1, LV-C3, LV-C4;
-// owner items 13, 18 and 20). Mock, `nAgents`: a card
-// whose head carries `about X GB back` and `End Idle Sessions…`, a Session / Status / CPU list in one column and, with nothing to
-// list, an empty box. The rows keep what the app has: the tools' marks, idle time in the last column, the dimmed idle repo, the
-// `N above one core` pill, the ended rows and `+N more ended`; a click opens the repo's panel, a drag goes to Drop to quit.
+// The Agents page's Sessions card (LV-C1, LV-C3, LV-C4; owner items 13, 18 and 20; mock 2026-12-06 agents-page-axis, decision 4). Its
+// head carries `about X GB back` and `End Idle Sessions…`; under it a sunk well holds the column titles, one raised tile per repo, and
+// the ended sessions flat on the well after them. A repo's tile: the expand chevron, the folder's mark, the name (with the
+// `N above one core` pill), the status (a dot while anything works, then the counts), CPU or idle time, RAM, and Review, which opens the
+// repo's panel. Only the chevron and Review act: the tile itself is not a button, so its body can be dragged to Drop to quit. Every repo starts
+// expanded and lists its sessions under the name, view only; the chevron folds it. With the panel open the CPU · idle and RAM columns step aside.
 //
 // Public API
-//   LookAgentsSessionsCard(model:empty:endIdle:isOpen:open:settings:)   the card; `empty` says what an empty list is (no sessions,
-//                                                                      waiting for a sample, every tool switched off)
-//   LookAgentsEmpty                                                     the three empty boxes
+//   LookAgentsSessionsCard(model:empty:endIdle:isOpen:open:settings:compact:collapsed:)   the card; `empty` says what an empty list
+//                                                                                        is (no sessions, waiting, every tool off)
+//   LookAgentsEmpty                                                                       the three empty boxes
 
 /// What the card says when it has no row.
 enum LookAgentsEmpty: Equatable {
@@ -33,27 +34,29 @@ struct LookAgentsSessionsCard: View {
     let model: AgentsSessionsModel
     let empty: LookAgentsEmpty
     let endIdle: () -> Void
-    /// The repo whose panel is open: its row stays selected.
+    /// The repo whose panel is open: its tile stays tinted.
     let isOpen: (AgentsSessionRow) -> Bool
     let open: (AgentsSessionRow) -> Void
     let settings: () -> Void
+    /// The repo panel is open: the CPU · idle and RAM columns step aside.
+    var compact = false
+    /// The repos that start collapsed (a scene); every repo starts expanded in the window, and one that appears later does too.
+    var collapsed: Set<String> = []
+    @State private var shown: Set<String>?
+    /// The well's measured width; under `LookAgentsLayout.fullColumnsWidth` the CPU · idle and RAM columns step aside, panel or not.
+    @State private var wellWidth: CGFloat = 0
+    private var isCompact: Bool { compact || (wellWidth > 0 && wellWidth < LookAgentsLayout.fullColumnsWidth) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Theme.Space.s3) {
             head
             if model.cells.isEmpty {
                 LookAgentsEmptyBox(empty: empty, settings: settings)
             } else {
-                columns
-                ForEach(Array(model.cells.enumerated()), id: \.element.id) { index, item in cell(item, striped: index.isMultiple(of: 2)) }
-                if model.moreEnded > 0 {
-                    Text("+\(model.moreEnded) more ended").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
-                        .frame(maxWidth: .infinity, minHeight: LookAgentsLayout.rowHeight, alignment: .trailing)
-                        .padding(.horizontal, Theme.Space.s2)
-                }
+                well
             }
         }
-        .padding(Theme.Space.s3)
+        .padding(Theme.Space.s4)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .lookCard()
     }
@@ -66,82 +69,137 @@ struct LookAgentsSessionsCard: View {
                 Text(back).font(.scaled(.caption)).numerals().foregroundStyle(Theme.Look.ink3).lineLimit(1)
             }
             LookButton(title: "End Idle Sessions…", height: Theme.LookSize.smallControl, action: endIdle).disabled(!model.canEnd)
+                .help(model.endHelp ?? "")
         }
         .frame(minHeight: Theme.LookSize.smallControl)
     }
 
-    /// The list's column titles (mock `.trh`); the last column is the CPU of a working repo and the idle time of an idle one.
-    private var columns: some View {
-        HStack(spacing: Theme.Space.s2) {
-            Text("Session").frame(maxWidth: .infinity, alignment: .leading).padding(.leading, LookAgentsLayout.marksWidth + Theme.Space.s2)
-            Text("Status").frame(width: LookAgentsLayout.statusWidth, alignment: .trailing)
-            Text("CPU · idle").frame(width: LookAgentsLayout.lastWidth, alignment: .trailing)
+    private var well: some View {
+        let folded = shown ?? collapsed
+        return VStack(alignment: .leading, spacing: Theme.Space.s1) {
+            LookAgentsColumnTitles(compact: isCompact)
+            ForEach(model.repos) { row in
+                let isExpanded = !folded.contains(row.id)
+                LookAgentsRepoRow(row: row, isOpen: isOpen(row), expanded: isExpanded, compact: isCompact,
+                                  toggle: { toggle(row.id) }, review: { self.open(row) })
+                    .quitDraggable(.repo(row.id))
+                if isExpanded {
+                    ForEach(row.lines) { line in LookAgentsSessionLineRow(line: line, compact: isCompact) }
+                }
+            }
+            ForEach(model.ended) { row in LookAgentsEndedRow(row: row, compact: isCompact) }
+            if model.moreEnded > 0 {
+                Text("+\(model.moreEnded) more ended").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
+                    .frame(maxWidth: .infinity, minHeight: LookAgentsLayout.rowHeight, alignment: .trailing)
+                    .padding(.horizontal, Theme.Space.s2)
+            }
         }
-        .font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
-        .padding(.horizontal, Theme.Space.s2).frame(height: LookAgentsLayout.headerHeight)
-        .accessibilityHidden(true)
+        .padding(Theme.Space.s2)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { wellWidth = $0 }
+        .background(Theme.Look.sunk, in: RoundedRectangle(cornerRadius: Theme.Radius.group))
     }
 
-    @ViewBuilder private func cell(_ cell: AgentsSessionCell, striped: Bool) -> some View {
-        switch cell {
-        case .repo(let row):
-            LookAgentsRepoRow(row: row, isOpen: isOpen(row), striped: striped, open: { open(row) }).quitDraggable(.repo(row.id))
-        case .ended(let row):
-            LookAgentsEndedRow(row: row)
-        }
+    private func toggle(_ id: String) {
+        var folded = shown ?? collapsed
+        if folded.contains(id) { folded.remove(id) } else { folded.insert(id) }
+        shown = folded
     }
 }
 
-/// One repo: the tools' marks, its name with the warning when a session stays above one core, the counts and the last figure.
-private struct LookAgentsRepoRow: View {
-    let row: AgentsSessionRow
-    let isOpen: Bool
-    /// An odd row of the list, one step lighter (mock `.tr:nth-child(odd)`, `Theme.Look.stripe`).
-    var striped = false
-    let open: () -> Void
-    @State private var hovering = false
-    @Environment(\.lookMaterial) private var material
+/// The columns every line of the well shares, so a repo, its sessions and the ended rows line up: the chevron's place, the mark, the
+/// name, Status, CPU · idle and RAM (both gone while compact), and Review's place.
+private struct LookAgentsColumns<Lead: View, Mark: View, Name: View, Status: View, Last: View, RAM: View, Trail: View>: View {
+    let compact: Bool
+    @ViewBuilder var lead: Lead
+    @ViewBuilder var mark: Mark
+    @ViewBuilder var name: Name
+    @ViewBuilder var status: Status
+    @ViewBuilder var last: Last
+    @ViewBuilder var ram: RAM
+    @ViewBuilder var trail: Trail
 
     var body: some View {
         HStack(spacing: Theme.Space.s2) {
-            HStack(spacing: Theme.Space.s1) {
-                ForEach(row.tools, id: \.self) { ToolLogo(tool: $0, size: Theme.LookSize.logo, brand: true) }
+            lead.frame(width: LookAgentsLayout.hit, height: LookAgentsLayout.hit)
+            mark.frame(width: Theme.LookSize.rowMark, height: Theme.LookSize.rowMark)
+            name.frame(minWidth: LookAgentsLayout.nameMinWidth, maxWidth: .infinity, alignment: .leading).layoutPriority(1)
+            status.frame(minWidth: LookAgentsLayout.statusMinWidth, maxWidth: LookAgentsLayout.statusWidth, alignment: .leading)
+            if !compact {
+                last.frame(width: LookAgentsLayout.lastWidth, alignment: .trailing)
+                ram.frame(width: LookAgentsLayout.ramWidth, alignment: .trailing)
             }
-            .frame(width: LookAgentsLayout.marksWidth, alignment: .leading).accessibilityHidden(true)
+            trail.frame(width: LookAgentsLayout.hit, height: LookAgentsLayout.hit)
+        }
+        .padding(.horizontal, Theme.Space.s1)
+        .frame(height: LookAgentsLayout.rowHeight)
+    }
+}
+
+private struct LookAgentsColumnTitles: View {
+    let compact: Bool
+
+    var body: some View {
+        LookAgentsColumns(compact: compact) {
+            Color.clear
+        } mark: {
+            Color.clear
+        } name: {
+            Text("Repo")
+        } status: {
+            Text("Status")
+        } last: {
+            Text("CPU · idle")
+        } ram: {
+            Text("RAM")
+        } trail: {
+            Color.clear
+        }
+        .font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
+        .frame(height: LookAgentsLayout.headerHeight)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One repo's raised tile. The body is not a button: the chevron expands it and Review opens its panel.
+private struct LookAgentsRepoRow: View {
+    let row: AgentsSessionRow
+    let isOpen: Bool
+    let expanded: Bool
+    let compact: Bool
+    let toggle: () -> Void
+    let review: () -> Void
+
+    var body: some View {
+        LookAgentsColumns(compact: compact) {
+            LookIconButton(symbol: expanded ? "chevron.down" : "chevron.right", label: "\(expanded ? "Hide" : "Show") sessions of \(row.name)",
+                           height: LookAgentsLayout.hit, action: toggle)
+                .help(expanded ? "Hide sessions" : "Show sessions").keepsDetailPanelOpen()
+        } mark: {
+            LookAgentsFolderMark()
+        } name: {
             LookNameBeforeStateColumn {
-                Text(verbatim: row.name).font(.scaled(.base, .text)).lineLimit(1).truncationMode(.tail)
-                    .foregroundStyle(row.dimmed ? Theme.Look.ink2 : Theme.Look.ink)
+                Text(verbatim: row.name).font(.scaled(.base, .value)).lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(row.dimmed ? Theme.Look.ink2 : Theme.Look.ink).help(row.name)
                 if let pill = row.pillText { pillView(pill) }
             }
-            status.frame(width: LookAgentsLayout.statusWidth, alignment: .trailing)
-            MarkedFigureText(row.last, mark: row.lastMark, quiet: Theme.Look.ink3).font(.scaled(.caption)).numerals().lineLimit(1)
+        } status: {
+            status
+        } last: {
+            Text(verbatim: row.cpuIdleText).font(.scaled(.caption, .value)).numerals().lineLimit(1)
                 .foregroundStyle(row.dimmed ? Theme.Look.ink3 : Theme.Look.ink2)
-                .frame(width: LookAgentsLayout.lastWidth, alignment: .trailing)
+        } ram: {
+            Text(verbatim: row.memory.text).font(.scaled(.caption)).numerals().lineLimit(1).foregroundStyle(Theme.Look.ink2)
+        } trail: {
+            LookIconButton(symbol: "eye", label: "Review \(row.name)", height: LookAgentsLayout.hit, action: review)
+                .help("Review").keepsDetailPanelOpen()
         }
-        .padding(.horizontal, Theme.Space.s2)
-        .frame(height: LookAgentsLayout.rowHeight)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: Theme.Radius.listRow)
-            if isOpen {
-                shape.fill(LinearGradient(colors: [Theme.Look.pickRowLeading, Theme.Look.pickRowTrailing], startPoint: .leading, endPoint: .trailing))
-                    .overlay(alignment: .leading) { LookPickBar() }
-            } else if hovering {
-                shape.fill(Theme.Look.hover)
-            } else if striped {
-                shape.fill(Theme.Look.stripe)
-            }
-        }
-        .onHover { hovering = $0 }
-        .statsActivatable(cornerRadius: Theme.Radius.listRow, focusTint: Theme.Look.focus(material), action: open)
-        .keepsDetailPanelOpen()
-        .help(row.pillText.map { "\(row.name), \($0)" } ?? row.name)
-        .accessibilityElement(children: .ignore).accessibilityLabel(row.spoken)
-        .accessibilityAddTraits(isOpen ? [.isSelected, .isButton] : .isButton)
-        .accessibilityAction(.default, open)
+        .background(isOpen ? Theme.Look.pickFill : Theme.Look.quiet, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
+        .accessibilityElement(children: .contain).accessibilityLabel(row.spoken)
+        .accessibilityAddTraits(isOpen ? .isSelected : [])
     }
 
     /// The warning state beside the name: its icon and words in the state colour (LV-C4). The name has the room first; a pill that does not
-    /// fit after it keeps its icon and the words go to the row's help (1024 pt window).
+    /// fit after it keeps its icon.
     private func pillView(_ text: String) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.Space.s1) {
@@ -149,7 +207,7 @@ private struct LookAgentsRepoRow: View {
                 Text(verbatim: text).font(.scaled(.caption)).foregroundStyle(Theme.Look.warning).lineLimit(1)
             }
             .fixedSize()
-            LookStateIcon(severity: .warning)
+            LookStateIcon(severity: .warning).help(text)
         }
     }
 
@@ -158,28 +216,74 @@ private struct LookAgentsRepoRow: View {
     @ViewBuilder private var status: some View {
         if !row.words.isEmpty {
             HStack(spacing: Theme.Space.s2) {
-                if row.working > 0 { Circle().fill(LookAgentsSummary.working).frame(width: LookLegend.dot, height: LookLegend.dot) }
-                Text(verbatim: row.words).font(.scaled(.base)).foregroundStyle(row.dimmed ? Theme.Look.ink3 : Theme.Look.ink).lineLimit(1)
+                if row.working > 0 { Circle().fill(LookAgentsLiveCard.working).frame(width: LookLegend.dot, height: LookLegend.dot) }
+                Text(verbatim: row.words).font(.scaled(.caption, .value)).foregroundStyle(row.dimmed ? Theme.Look.ink3 : Theme.Look.ink)
+                    .lineLimit(1).truncationMode(.tail)
             }
         }
     }
 }
 
-/// A session of this run that ended: the name, `ended` and when, quiet and without a click.
-private struct LookAgentsEndedRow: View {
-    let row: AgentsEndedRow
+/// One session of an expanded repo, view only: its tool's logo under the repo's name, the label, working or idle, CPU or idle time, RAM.
+private struct LookAgentsSessionLineRow: View {
+    let line: AgentsSessionLine
+    let compact: Bool
 
     var body: some View {
-        HStack(spacing: Theme.Space.s2) {
-            Color.clear.frame(width: LookAgentsLayout.marksWidth)
-            Text(verbatim: row.name).font(.scaled(.base)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-            Text("ended").font(.scaled(.caption)).frame(width: LookAgentsLayout.statusWidth, alignment: .trailing)
-            Text(verbatim: row.when).font(.scaled(.caption)).numerals().lineLimit(1).frame(width: LookAgentsLayout.lastWidth, alignment: .trailing)
+        LookAgentsColumns(compact: compact) {
+            Color.clear
+        } mark: {
+            Color.clear
+        } name: {
+            HStack(spacing: Theme.Space.s2) {
+                ToolLogo(tool: line.tool, size: Theme.LookSize.rowMark, brand: true).accessibilityHidden(true)
+                Text(verbatim: line.label).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2).lineLimit(1).truncationMode(.middle)
+                    .help(line.label)
+            }
+        } status: {
+            Text(verbatim: line.state).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
+        } last: {
+            Text(verbatim: line.figure).font(.scaled(.caption)).numerals().foregroundStyle(Theme.Look.ink3).lineLimit(1)
+        } ram: {
+            Text(verbatim: line.memory.text).font(.scaled(.caption)).numerals().foregroundStyle(Theme.Look.ink3).lineLimit(1)
+        } trail: {
+            Color.clear
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(line.tool.displayName), \(line.label), \(line.state), \(line.figure), \(line.memory.text)")
+    }
+}
+
+/// A session of this run that ended: flat on the well, the folder's mark, the name and `Ended 3h ago`, quiet and without a click.
+private struct LookAgentsEndedRow: View {
+    let row: AgentsEndedRow
+    let compact: Bool
+
+    var body: some View {
+        LookAgentsColumns(compact: compact) {
+            Color.clear
+        } mark: {
+            LookAgentsFolderMark().opacity(LookRing.dim)
+        } name: {
+            Text(verbatim: row.name).font(.scaled(.base)).lineLimit(1).truncationMode(.middle).help(row.name)
+        } status: {
+            Text(verbatim: "Ended \(row.when)").font(.scaled(.caption)).numerals().lineLimit(1)
+        } last: {
+            Color.clear
+        } ram: {
+            Color.clear
+        } trail: {
+            Color.clear
         }
         .foregroundStyle(Theme.Look.ink3)
-        .padding(.horizontal, Theme.Space.s2).frame(height: LookAgentsLayout.rowHeight)
-        .help(row.name)
         .accessibilityElement(children: .ignore).accessibilityLabel("\(row.name), ended \(row.when)")
+    }
+}
+
+/// A repo's mark: the folder tile. Projects have no logo of their own in the app yet, so every repo wears the same one.
+private struct LookAgentsFolderMark: View {
+    var body: some View {
+        LookCategoryTile(symbol: "folder", size: Theme.LookSize.rowMark)
     }
 }
 

@@ -444,13 +444,13 @@ impl ProcessReader {
                         if prev.exe.as_deref() == Some(path) && same_comm {
                             (prev.exe, false, prev.name)
                         } else {
-                            let new_name = process_name(&basic, Some(path));
+                            let new_name = process_name(pid, &basic, Some(path));
                             (Some(path.to_path_buf()), false, new_name)
                         }
                     } else if same_comm {
                         (None, true, prev.name)
                     } else {
-                        (None, true, process_name(&basic, None))
+                        (None, true, process_name(pid, &basic, None))
                     };
 
                     let elapsed = now.saturating_duration_since(prev.cpu_baseline_at);
@@ -488,7 +488,7 @@ impl ProcessReader {
                         Some(path) => (Some(path.to_path_buf()), false),
                         None => (None, true),
                     };
-                    let name = process_name(&basic, exe.as_deref());
+                    let name = process_name(pid, &basic, exe.as_deref());
                     Seen {
                         start,
                         count: 1,

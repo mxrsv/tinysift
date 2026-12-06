@@ -13,7 +13,7 @@ extension Main {
         .agentsBoardLimitsOff, .agentsBoardWaiting, .agentsBoardToolsOff,
         .agentWorktrees, .agentWorktreesMeasuring, .agentWorktreesNone, .agentWorktreesNoGit,
         .agentWorktreesConfirm, .agentWorktreesMoving, .agentWorktreesPartial,
-        .agentsBoardWorst, .agentsBoardPartial, .agentsBoardEnded, .agentWorktreesFailed,
+        .agentsBoardWorst, .agentsBoardPartial, .agentsBoardEnded, .agentWorktreesFailed, .agentsBoardCollapsed, .agentsBoardNoLimits,
     ]
 
     @MainActor static func renderAgentsBoard(_ scene: SnapshotScene, to url: URL) async throws {
@@ -64,8 +64,9 @@ private struct AgentsBoardScene: View {
         let panel = fixture.panel(model)
         // The page draws its own toolbar and margins (task 12).
         LookAgentsPage(board: scene == .agentsBoardToolsOff ? nil : model, toolsOff: scene == .agentsBoardToolsOff,
-                       open: fixture.open(model), actions: AgentsBoardActions(limitAction: { _ in }), worktrees: Self.worktrees(scene))
-            .statsDetailOverlay(isOpen: panel != nil) {
+                       open: fixture.open(model), actions: AgentsBoardActions(limitAction: { _ in }), worktrees: Self.worktrees(scene),
+                       collapsed: scene == .agentsBoardCollapsed ? Set(model.sessions.repos.map(\.id)) : [])
+            .detailPanel(isOpen: panel != nil, width: AgentsPanelWidth.of(panel)) {
                 if let panel { AgentsDetailPanelView(model: panel, perform: { _ in }, performLine: { _, _ in }, onClose: {}) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -183,6 +184,9 @@ private struct AgentsBoardScene: View {
         case .agentsBoardNone:
             inputs.sessions = []
             inputs.ended = []
+        case .agentsBoardNoLimits:
+            inputs.limits = []
+            inputs.history = LimitHistory()
         case .agentsBoardWaiting:
             inputs.sessions = nil
             inputs.limits = [AgentLimitTile(tool: .claudeCode, content: .waiting, removable: true), Self.tiles(calm: false)[1]]

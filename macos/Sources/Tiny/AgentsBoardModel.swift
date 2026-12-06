@@ -148,12 +148,81 @@ struct AgentsSessionRow: Identifiable {
     var idleSessions: [AgentSession] { Array(sessions.dropFirst(working + aboveOneCore)) }
     /// `1 above one core` for the pill; `nil` when none is.
     var pillText: String? { aboveOneCore > 0 ? "\(aboveOneCore) above one core" : nil }
-    /// `1 working · 4 idle`, without the sessions the pill already counts.
-    var words: String { [working > 0 ? "\(working) working" : nil, idle > 0 ? "\(idle) idle" : nil].compactMap { $0 }.joined(separator: " · ") }
+    /// `1 working, 4 idle`, without the sessions the pill already counts.
+    var words: String { [working > 0 ? "\(working) working" : nil, idle > 0 ? "\(idle) idle" : nil].compactMap { $0 }.joined(separator: ", ") }
+    /// The `CPU · idle` column: the working sessions' CPU, or `idle 1h 10m` for a repo whose sessions are all idle; `—` until known.
+    var cpuIdleText: String { dimmed && last != PopoverReadings.unavailable ? "idle \(lastText)" : lastText }
+    /// One line per session, in the row's order (working first, the busiest first, then idle), as the expanded row and the panel list them.
+    var lines: [AgentsSessionLine] {
+        let busy = Set(workingSessions.map(\.id))
+        return sessions.map { session in
+            AgentsSessionLine(session, working: busy.contains(session.id), idleSeconds: idleSeconds[session.id], lowerBound: lowerBound.contains(session.id))
+        }
+    }
+    /// Every session's memory, added once: the RAM column.
+    var memory: AgentsMemory { AgentsMemory(sessions) }
+    /// The idle sessions' memory: what ending them frees, the panel's `Frees if idle end`.
+    var idleMemory: AgentsMemory { AgentsMemory(idleSessions) }
     var spoken: String {
         let parts = [pillText, words.isEmpty ? nil : words].compactMap { $0 }.joined(separator: ", ")
         return "\(name), \(parts), \(dimmed ? "idle \(lastSpoken)" : "\(lastSpoken) CPU")"
     }
+}
+
+/// Memory of some sessions, added once with the same partial rules as a session's own figure: the RAM column, `about X GB back` and the
+/// panel's `Frees if idle end` all read this, so a total is always the sum of the lines it covers.
+struct AgentsMemory: Equatable {
+    /// The bytes that could be read.
+    let bytes: UInt64
+    /// No session's memory could be read: the figure is unavailable, never zero.
+    let unread: Bool
+    /// Some session or process could not be read: the figure is a floor.
+    let partial: Bool
+
+    init(_ sessions: [AgentSession]) {
+        let read = sessions.compactMap(\.usage.memoryBytes)
+        bytes = read.reduce(0, +)
+        unread = !sessions.isEmpty && read.isEmpty
+        partial = read.count < sessions.count || sessions.contains { $0.usage.memoryIsPartial }
+    }
+
+    var mark: CleanSizeMark { unread ? .exact : .floor(partial) }
+    /// `710 MB`, `0.6 GB+`, `—`; zero sessions read as `0 MB`.
+    var text: String { unread ? PopoverReadings.unavailable : mark.write(AgentsFormat.memory(bytes)) }
+}
+
+/// One session of a repo, as its expanded row and the repo's panel list it: the tool, the label, working or idle with its CPU or idle time,
+/// and its memory. `canEnd` is the panel's `End…`: only an idle session whose root core does not refuse.
+struct AgentsSessionLine: Identifiable, Equatable {
+    let id: String
+    let tool: AgentTool
+    let label: String
+    let working: Bool
+    /// `12%` for a working session, `idle 2h 05m` for an idle one; `—` until known.
+    let figure: String
+    let memory: AgentsMemory
+    let canEnd: Bool
+
+    init(_ session: AgentSession, working: Bool, idleSeconds: TimeInterval?, lowerBound: Bool) {
+        id = session.id
+        tool = session.tool
+        label = session.label
+        self.working = working
+        if working {
+            figure = session.usage.cpuPercent.map { CleanSizeMark.floor(session.usage.cpuIsPartial).write("\(ProcessPopoverModel.cpuFigure($0))%") }
+                ?? PopoverReadings.unavailable
+        } else if let seconds = idleSeconds, !(lowerBound && seconds < 60) {
+            figure = "idle " + (lowerBound ? CleanSizeMark.atLeast : .exact).write(AgentsFormat.span(seconds))
+        } else {
+            figure = PopoverReadings.unavailable
+        }
+        memory = AgentsMemory([session])
+        canEnd = !working && !AgentsEnd.eligible([session]).isEmpty
+    }
+
+    var state: String { working ? "working" : "idle" }
+    /// The panel's `End…` while it cannot act.
+    static let endDisabledHelp = "Only idle sessions can end"
 }
 
 /// A session of this run that has ended, as the dimmed row that follows the repos (AG5).
@@ -188,6 +257,8 @@ struct AgentsSessionsModel {
     let back: String?
     /// Every idle session, for `End idle sessions…`.
     let idleSessions: [AgentSession]
+    /// The idle sessions' memory that `back` writes: the sum of the idle lines' own figures.
+    let idleMemory: AgentsMemory
 
     static let endedShown = 6
 
@@ -243,10 +314,19 @@ struct AgentsSessionsModel {
                                   when: since < 60 ? "just now" : "\(AgentsFormat.span(since)) ago")
         }
         moreEnded = max(0, entries.count - Self.endedShown)
-        let memory = idleSessions.compactMap(\.usage.memoryBytes)
-        let partial = memory.count < idleSessions.count || idleSessions.contains { $0.usage.memoryIsPartial }
-        back = memory.isEmpty ? nil : (partial ? "at least " : "about ") + AgentsFormat.memory(memory.reduce(0, +)) + " back"
+        let idleMemory = AgentsMemory(idleSessions)
+        self.idleMemory = idleMemory
+        back = idleSessions.isEmpty || idleMemory.unread ? nil
+            : (idleMemory.partial ? "at least " : "about ") + AgentsFormat.memory(idleMemory.bytes) + " back"
     }
+
+    /// Why `End Idle Sessions…` cannot act, for its tooltip; `nil` while it can.
+    var endHelp: String? {
+        if idleSessions.isEmpty { return Self.noIdle }
+        return canEnd ? nil : "None of the idle sessions can be ended"
+    }
+
+    static let noIdle = "No idle sessions"
 }
 
 /// The Agents page (AG1–AG7, mock `agents-d.html`), derived once from `AgentsBoardInputs`: a verdict, one card per limit, at most one

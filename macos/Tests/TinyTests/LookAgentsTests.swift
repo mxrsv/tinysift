@@ -10,7 +10,9 @@ import TinyEngine
         try theStatusNamesTheWorstState()
         try theMenuOffersTurnOffOnlyForATapOfOurs()
         try aFailedChangeIsNotedOnTheFirstCard()
-        print("PASS: 4 look v2 Agents checks (summary counts from the rows, status by state, page menu, a failed change noted on the tool's first card)")
+        try theSquaresAreOnePerSessionInTwoRowsAtMost()
+        try aSpentWindowSaysSo()
+        print("PASS: 6 look v2 Agents checks (summary counts from the rows, status by state, page menu, a failed change noted on the tool's first card, one square per session, a spent window)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -49,6 +51,32 @@ import TinyEngine
         claude.note = nil
         let plain = AgentsLimitSource.sources([claude], history: LimitHistory(), now: now, locale: Locale(identifier: "en_GB")).compactMap(\.card)
         try check(plain.allSatisfy { $0.note == nil }, "no note: no change")
+    }
+
+    /// The Live sessions card: working, idle, then ended squares; two rows at most, the last place `+N`; three outlines with nothing.
+    private static func theSquaresAreOnePerSessionInTwoRowsAtMost() throws {
+        let few = LookAgentsSquares.cells(LookAgentsCounts(working: 1, idle: 2, ended: 1), perRow: 10)
+        try check(few.cells == [.working, .idle, .idle, .ended] && few.more == 0, "one square per session in state order: \(few.cells)")
+        let none = LookAgentsSquares.cells(LookAgentsCounts(working: 0, idle: 0, ended: 0), perRow: 10)
+        try check(none.cells == [.empty, .empty, .empty] && none.more == 0, "no session: three empty outlines")
+        let full = LookAgentsSquares.cells(LookAgentsCounts(working: 2, idle: 18, ended: 0), perRow: 10)
+        try check(full.cells.count == 20 && full.more == 0, "exactly two rows fit with no `+N`")
+        let many = LookAgentsSquares.cells(LookAgentsCounts(working: 3, idle: 30, ended: 5), perRow: 10)
+        try check(many.cells.count == 19 && many.more == 19 && many.cells.count + many.more == 38 && many.cells.prefix(3).allSatisfy { $0 == .working },
+                  "past two rows the last place says +N and every session is counted once: \(many.cells.count) + \(many.more)")
+        try check(LookAgentsSquares.perRow(width: 200, side: 16, gap: 4) == 10 && LookAgentsSquares.perRow(width: 0, side: 16, gap: 4) == 1,
+                  "squares per row follow the width, at least one")
+    }
+
+    /// A window at 0% says it is spent and when it comes back; a low one is critical on its bar's fill as on its figure.
+    private static func aSpentWindowSaysSo() throws {
+        var window = AgentLimitWindow(label: "5-hour", percentLeft: 0, resetsIn: "28m")
+        window.resetsAt = now.addingTimeInterval(28 * 60)
+        let spent = AgentsLimitCardModel(tool: .claudeCode, window: window, runOut: nil, removable: false, now: now, locale: Locale(identifier: "en_GB"))
+        try check(spent.say.hasPrefix("Limit reached · resets ") && spent.isLow && spent.share == 0, "a spent window: \(spent.say)")
+        let fine = AgentsLimitCardModel(tool: .claudeCode, window: AgentLimitWindow(label: "5-hour", percentLeft: 62, resetsIn: "28m"), runOut: nil,
+                                        removable: false, now: now, locale: Locale(identifier: "en_GB"))
+        try check(fine.say.hasPrefix("Resets ") && !fine.isLow, "a window with room left keeps its reset line: \(fine.say)")
     }
 
     private static func tile(left: Double, removable: Bool = false) -> [AgentLimitTile] {

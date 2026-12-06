@@ -476,6 +476,12 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   The panel's lead figure on CPU reads `% of one core`, with the same app's share of the whole Mac beside it (`12,5% of this Mac`), so
   the panel and the processes table read together ([`CPUScale`](macos/Sources/Tiny/CPUScale.swift)). `Drop to quit`, drawn while a tile or line is dragged, is one line of `Look.ink` on
   `Look.quiet`: a drop that asks has red dashes and a red `power`, `Can't quit <target>` grey dashes and `nosign`; the reason stays in the panel.
+- **The Agents page's repo panel pushes the page** (2026-12-06, mock `agents-page-axis`). A repo's Review (the eye at the end of its
+  row) opens a 360 pt panel ([`AgentsRepoPanelView`](macos/Sources/Tiny/AgentsDetailPanel.swift)) that pads the page instead of
+  covering it: the top cards stack in one column and the Sessions list drops its CPU · idle and RAM columns while it is open. It holds
+  the folder's name and path, Sessions, Memory and `Frees if idle end`, one line per session with `End…` (disabled for a working session,
+  tooltip `Only idle sessions can end`), and at the foot a `⋯` (Open Folder, Copy Path, and a `Quit…` for each working session; owner 2026-12-06) beside `End all N idle…`. The repo row itself is not a button: only its chevron (fold or unfold; every
+  repo starts unfolded, owner 2026-12-06) and Review act. The warning card's session still opens the 400 pt stats panel, pushed the same way.
 - **The processes tables scroll and filter (2026-11-23).** On CPU, Memory and Overview the table lists every row and scrolls inside its card: no
   `N more` line and no jump to Search (Overview joined on 2026-12-06; it had kept eleven rows and `N more`). A table that scrolls draws only the rows near its
   viewport, so a list of some 500 processes costs what its visible rows cost. A filter field

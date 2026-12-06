@@ -46,7 +46,8 @@ a pinned core from before it still discards the other categories on every scan, 
 
 **A scan pressed while something runs queues.** Inside Clean one operation at a time stays (`CleanState.isBusy`): the
 IDs wait in `CleanState.queuedScanIDs`, rows read Waiting, and everything queued runs as one scan when the operation ends. Stop
-empties the queue. Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
+empties the queue. The Projects page shares that `CleanState`: its scan pressed while Smart Clean scans is queued too, and the page
+waits for it through [`queuedScanEnd()`](../../macos/Sources/Tiny/CleanScanQueue.swift) ("Waiting for Smart Clean"), then groups. Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
 [`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift); a scan of some categories does not.
 
 **Between features, scans run together and a write runs alone.** Core's
@@ -136,3 +137,13 @@ confirmation, run): it scans the five project categories, asks core to group the
 (`ProjectsModel.initialTicks`). A row tick is the set of its folders' candidate IDs; a kept folder has no candidate. Smart Clean drops the
 Project Output and Recent Projects cards, and `xcode-derived` from its Xcode card, while the switch is on (`CleanCatalog.smartCards`,
 `smartCleanIDs`).
+
+One `Clean` covers build output and agent worktrees ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). It reads the
+Agents card's worktree list, and [`ProjectsModel.attach`](../../macos/Sources/Tiny/ProjectsModel.swift) files each worktree under its
+project row; a locked one (`AgentWorktreesCopy.reason`) is never ticked, by a row click or alone, and a scan never ticks a worktree.
+Confirmed, the build output runs through Clean's own preview and run first, then the ticked worktrees move through the Agents card's
+move, so the two parts are not one transaction: the worktrees move once the build-output run has ended, even when it removed nothing, and a
+worktree part that cannot start or finds its rows changed says so in `problem`. The one dialog comes from [`ProjectsCleanCopy`](../../macos/Sources/Tiny/ProjectsCleanCopy.swift): `Move <size>
+to Trash?`, or `Clean <size>?` and red when the build-output preview deletes for good (Settings keeps rebuilt items out of the Trash).
+Core no longer groups a linked worktree as a project ([`projects.rs`](../../crates/tiny-core/src/clean/projects.rs)), so its size is not
+counted twice.

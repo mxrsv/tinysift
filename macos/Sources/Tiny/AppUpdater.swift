@@ -218,7 +218,7 @@ import TinyEngine
         // First, before anything this launch writes a key: whether this is a fresh install (I2).
         let welcomes = FirstRunLook.atLaunch(defaults: .standard, domain: Bundle.main.bundleIdentifier, systemHasGlass: LookMaterial.systemHasGlass)
         let engine = Engine()
-        state = AppState(engine: engine, settings: AppSettings())
+        state = AppState(engine: engine, claudeServer: .live, settings: AppSettings())
         firstRunLook = FirstRunLookState(settings: state.settings, showing: welcomes)
         ConfirmDialog.settings = state.settings
         windowAppearance = WindowAppearance()

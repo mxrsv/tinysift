@@ -27,10 +27,15 @@ enum AgentTool: String, CaseIterable, Sendable {
     /// The command the tool runs as: its process name.
     var command: String { Self.names.first { $0.tool == self }?.command ?? rawValue }
 
-    /// The tool a process is, by the table of names; `among` limits it to the tools this build recognises.
+    /// The tool a process is, by the table of names; `among` limits it to the tools this build recognises. Three ways, the commonest
+    /// first: the process name (core names a release-numbered file by the command it was launched as, so `claude` from the native
+    /// installer's `2.1.337` too); the executable's file name; and the folder an installer that keeps each release side by side puts it
+    /// in, `<command>/versions/<release>` (`~/.local/share/claude/versions/2.1.337`), for when core could not read how it was launched.
     static func detect(_ row: FfiProcessInfo, among tools: [AgentTool] = allCases) -> AgentTool? {
-        let file = row.executablePath.map { ($0 as NSString).lastPathComponent }
-        return tools.first { row.name == $0.command || file == $0.command }
+        let path = row.executablePath.map { ($0 as NSString).pathComponents } ?? []
+        let file = path.last
+        let installed = path.count >= 3 && path[path.count - 2] == "versions" ? path[path.count - 3] : nil
+        return tools.first { row.name == $0.command || file == $0.command || installed == $0.command }
     }
 }
 

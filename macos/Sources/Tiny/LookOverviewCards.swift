@@ -80,7 +80,10 @@ struct LookCleanupCard: View {
 /// limit is read.
 struct LookAgentsCard: View {
     let agents: LookAgents
+    /// Claude Code runs but no session of it is seen (`UnseenClaudeCheck`).
+    var unseenClaude = false
     var setUp: () -> Void
+    @Environment(\.reportProblem) private var reportProblem
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -91,7 +94,13 @@ struct LookAgentsCard: View {
                 if let working = agents.working { Text("\(working)").font(.scaled(.groupTitle)).numerals() }
             }
             .frame(height: LookAgentsCard.headHeight)
-            if agents.rows.isEmpty {
+            if agents.rows.isEmpty, unseenClaude {
+                VStack(alignment: .leading, spacing: Theme.Space.s2) {
+                    Text(Self.unseenClaudeLine).font(.scaled(.base)).foregroundStyle(Theme.Look.ink2).fixedSize(horizontal: false, vertical: true)
+                    LookButton(title: Self.reportTitle, symbol: "chevron.right", action: reportProblem)
+                }
+                .padding(.vertical, Theme.Space.s1)
+            } else if agents.rows.isEmpty {
                 Text("No agents").font(.scaled(.base)).foregroundStyle(Theme.Look.ink3).frame(height: Theme.LookSize.overviewAgentRow)
             }
             ForEach(agents.rows) { row in rowView(row) }
@@ -138,4 +147,6 @@ struct LookAgentsCard: View {
     }
 
     static let headHeight: CGFloat = 36.5
+    static let unseenClaudeLine = "Claude Code is running, but TinySift can't see its sessions."
+    static let reportTitle = "Report a Problem"
 }

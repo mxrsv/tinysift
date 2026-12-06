@@ -16,10 +16,11 @@ import TinyEngine
         try await keptOutputCanNeverBeTicked()
         try await theSleepingFilterNamesTicksItHides()
         try await smartCleanDropsTheBuildOutputCardsWhileTheSwitchIsOn()
+        try await aScanDuringSmartCleansScanWaitsThenGroups()
         try wordsAreTheMocks()
-        print("PASS: 7 Projects page checks (only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
+        print("PASS: 8 Projects page checks (only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
-              + "Smart Clean drops the build-output cards with the switch on, the mock's words)")
+              + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's waits then groups, the mock's words)")
     }
 
     // MARK: Fixtures
@@ -35,7 +36,7 @@ import TinyEngine
         return FfiProject(root: root, name: name, gitRoot: proven ? root : nil, outputs: folders,
                           totalBytes: folders.filter { $0.keptReason == nil }.reduce(0) { $0 + $1.sizeBytes },
                           lastActivityAt: daysAgo.map { Int64(now.timeIntervalSince1970) - $0 * day }, activitySource: source,
-                          sleeping: sleeping, activityProven: proven)
+                          sleeping: sleeping, activityProven: proven, linkedWorktree: false)
     }
 
     /// A sleeping project, an active one, a sleeping one git could not prove, and one whose output git tracks (kept).
@@ -75,6 +76,28 @@ import TinyEngine
 
     // MARK: Checks
 
+    /// A Projects scan pressed while Smart Clean's scan runs shares Clean's one scan at a time: it waits, says so, then runs and groups
+    /// (before, Clean queued it and the page dropped it, so the page never scanned).
+    private static func aScanDuringSmartCleansScanWaitsThenGroups() async throws {
+        let (clean, engine, _, cleanup) = T.make(now: { now })
+        defer { cleanup() }
+        let (projects, categories) = fixture()
+        await engine.useCategories(categories)
+        await engine.useProjects(projects)
+        let state = ProjectsState(engine: engine, clean: clean, actions: clean.actions, now: { now })
+        await engine.holdDiscovery()
+        let smart = clean.scan(categoryIDs: ["user-caches"])
+        try check(smart != nil && clean.phase == .scanning, "Smart Clean's scan runs")
+        let waiting = state.scan()
+        try check(waiting != nil, "the press is not dropped")
+        try check(state.isScanning && state.waitingForClean, "the page shows it waits for Smart Clean: \(state.phase)")
+        await engine.releaseDiscovery()
+        await smart?.value
+        await waiting?.value
+        try check(!state.waitingForClean && state.phase == .ready, "then it scans and is ready: \(state.phase)")
+        try check(state.ticked == ["s-node", "s-next"], "and groups and ticks as a scan of its own: \(state.ticked.sorted())")
+    }
+
     /// AC2, D5: a scan ticks proven sleeping output and nothing else, whatever Clean's own start would have ticked.
     private static func onlyProvenSleepingOutputStartsTicked() async throws {
         let (state, _, cleanup) = await make()
@@ -97,7 +120,7 @@ import TinyEngine
         try check(totals.staysBytes == 800 * mb, "strip: what stays is the other cleanable output: \(totals.staysBytes)")
         try check(state.scope.bytes == totals.pickedBytes, "the button's scope is the same sum: \(state.scope.bytes)")
         try check(state.scope.candidateIDs == ["s-node", "s-next"], "and the same folders: \(state.scope.candidateIDs.sorted())")
-        try check(state.sidebarFigure == ResourceFormat.bytes(Double(totals.pickedBytes)), "the sidebar mark says it too: \(state.sidebarFigure ?? "nil")")
+        try check(state.sidebarFigure == SmartCleanBand.sidebarFigure(bytes: totals.pickedBytes, mark: .exact), "the sidebar mark says it too: \(state.sidebarFigure ?? "nil")")
         state.toggle(row: row(state, "busy"))
         try check(state.totals.pickedBytes == 1500 * mb && state.scope.bytes == 1500 * mb, "a tick moves every figure together")
         try check(state.totals.cleanableProjects == 3, "the kept project has nothing to clean: \(state.totals.cleanableProjects)")

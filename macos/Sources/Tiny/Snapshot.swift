@@ -36,7 +36,8 @@ extension Main {
              agentWorktreesNone = "agents-worktrees-none", agentWorktreesNoGit = "agents-worktrees-no-git",
              agentWorktreesConfirm = "agents-worktrees-confirm", agentWorktreesMoving = "agents-worktrees-moving",
              agentWorktreesPartial = "agents-worktrees-partial", agentsBoardWorst = "agents-worst", agentsBoardPartial = "agents-partial",
-             agentsBoardEnded = "agents-ended-toast", agentWorktreesFailed = "agents-worktrees-failed"
+             agentsBoardEnded = "agents-ended-toast", agentWorktreesFailed = "agents-worktrees-failed",
+             agentsBoardCollapsed = "agents-collapsed", agentsBoardNoLimits = "agents-no-limits"
         // Storage and its Applications
         case newLookStorage = "storage", newLookStorageIdle = "storage-idle", newLookStorageScanning = "storage-scanning",
              newLookStorageOpening = "storage-opening", newLookStorageCancelled = "storage-cancelled",
@@ -120,6 +121,11 @@ extension Main {
              duplicatesDone = "duplicates-done", duplicatesIdle = "duplicates-idle", duplicatesScanning = "duplicates-scanning",
              duplicatesEmpty = "duplicates-empty", duplicatesEmptyBlocked = "duplicates-empty-blocked", duplicatesWorst = "duplicates-worst",
              duplicatesWorstModal = "duplicates-worst-modal"
+        // Projects
+        case projects = "projects", projectsPart = "projects-part", projectsWorktrees = "projects-worktrees",
+             projectsConfirm = "projects-confirm", projectsModal = "projects-modal", projectsWorktreeModal = "projects-worktree-modal",
+             projectsSleeping = "projects-sleeping", projectsIdle = "projects-idle", projectsScanning = "projects-scanning",
+             projectsEmpty = "projects-empty", projectsWorst = "projects-worst"
         // Folder scope
         case folderStorage = "folder-storage", folderStorageOutside = "folder-storage-outside",
              folderStorageOpaque = "folder-storage-opaque", folderStorageGuarded = "folder-storage-guarded",

@@ -288,7 +288,7 @@ fn probe(pid: u32) -> Option<ProcessInfo> {
         return None;
     }
     let exe = read_exe(pid);
-    let name = process_name(&basic, exe.as_deref());
+    let name = process_name(pid, &basic, exe.as_deref());
     let resident = read_rusage(pid).map_or(0, |r| r.resident_bytes);
     let raw = super::snapshot::RawProcess {
         pid,

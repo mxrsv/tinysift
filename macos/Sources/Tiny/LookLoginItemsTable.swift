@@ -109,7 +109,7 @@ private struct LoginItemsNoteText: View {
     }
 }
 
-/// One item: logo (standalone rows only), name over its second line, `Starts`, `Running`, the switch.
+/// One item: logo (its owner's, also under an owner's sub-header), name over its second line, `Starts`, `Running`, the switch.
 struct LookLoginItemRow: View {
     let row: LoginItemRow
     let standalone: Bool
@@ -119,14 +119,8 @@ struct LookLoginItemRow: View {
     var body: some View {
         let line = LoginItemsSecondLine.of(row, standalone: standalone)
         HStack(spacing: 0) {
-            Group {
-                if standalone {
-                    LoginItemLogo(path: row.iconPath, state: row.ownerState, named: row.ownerName != nil, side: LoginItemsMetrics.logo)
-                } else {
-                    Color.clear.frame(width: LoginItemsMetrics.logo, height: LoginItemsMetrics.logo)
-                }
-            }
-            .frame(width: LoginItemsMetrics.logoColumn, alignment: .center)
+            LoginItemLogo(path: row.iconPath, state: row.ownerState, named: row.ownerName != nil, side: LoginItemsMetrics.logo)
+                .frame(width: LoginItemsMetrics.logoColumn, alignment: .center)
             VStack(alignment: .leading, spacing: LoginItemsMetrics.lineGap) {
                 Text(row.name).font(.scaled(.lead, .value)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.tail).help(row.name)
                 second(line)

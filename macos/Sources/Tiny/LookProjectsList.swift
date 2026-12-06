@@ -1,49 +1,12 @@
 import SwiftUI
 import TinyEngine
 
-// The Projects page's parts under the toolbar: the summary (what Clean takes, what stays), the All / Sleeping chips, the sorted
+// The Projects page's parts under the toolbar (the hero is LookProjectsHero.swift): the All / Sleeping chips, the sorted
 // rows and the detail modal of one project. Rows sort by size, largest first, with no header to resort (D8); a row click ticks all
-// of that project's cleanable folders, the chevron opens its detail. Figures come from `ProjectsModel`, so the hero, the strip, the
-// sidebar mark and the button add up the same ticked folders.
-
-struct LookProjectsSummary: View {
-    let totals: ProjectsModel.Totals
-    let cleanedBytes: UInt64?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            Text(cleanedBytes == nil ? "Ready to clean" : "Cleaned").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                let figure = CleanFigure(bytes: cleanedBytes ?? totals.pickedBytes)
-                Text(figure.value).font(.scaled(.hero, .title)).numerals().lineLimit(1)
-                Text(figure.unit).font(.scaled(.heading, .title)).foregroundStyle(Theme.Look.ink2).lineLimit(1)
-                Text("\(totals.pickedProjects) of \(totals.cleanableProjects) projects").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
-                    .padding(.leading, Theme.Space.s1)
-            }
-            LookStackedBar(segments: segments, gap: 2, minimum: 4)
-                .frame(height: Theme.LookSize.rowBar * 2)
-            HStack(spacing: Theme.Space.s3) {
-                legend("Clean takes", totals.pickedBytes, Theme.Look.action)
-                legend("Stays", totals.staysBytes, Theme.Look.track)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var segments: [LookStackedBar.Segment] {
-        let whole = Double(max(1, totals.pickedBytes + totals.staysBytes))
-        return [.init(name: "Clean takes", value: CleanFigure.sizeText(totals.pickedBytes), share: Double(totals.pickedBytes) / whole, color: Theme.Look.action),
-                .init(name: "Stays", value: CleanFigure.sizeText(totals.staysBytes), share: Double(totals.staysBytes) / whole, color: Theme.Look.track)]
-    }
-
-    private func legend(_ name: String, _ bytes: UInt64, _ color: Color) -> some View {
-        HStack(spacing: Theme.Space.s1) {
-            Circle().fill(color).frame(width: Theme.LookSize.runDot, height: Theme.LookSize.runDot)
-            Text(name).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
-            Text(CleanFigure.sizeText(bytes)).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.ink).numerals()
-        }
-    }
-}
+// of that project's cleanable folders and its unlocked worktrees, the chevron opens its detail. Under a project row sit its agent
+// worktrees, indented one step on the same grid (D12, D15; mock `clean-action` `.row.wtr`): a click ticks the worktree, a locked one
+// shows a lock whose hover gives the app's reason and does nothing, the chevron opens the worktree's modal. Figures come from
+// `ProjectsModel`, so the hero, the strip, the sidebar mark and the button add up the same ticked folders and worktrees.
 
 struct LookProjectsFilter: View {
     let projects: ProjectsState
@@ -56,38 +19,166 @@ struct LookProjectsFilter: View {
                 .init(id: ProjectsModel.Filter.sleeping, title: "Sleeping", count: "\(totals.sleepingProjects)")
             ], picked: projects.filter, label: "Projects") { projects.setFilter($0) }
             Spacer(minLength: Theme.Space.s2)
-            if projects.hiddenPicks > 0 {
-                Text("\(projects.hiddenPicks) ticked project\(projects.hiddenPicks == 1 ? "" : "s") hidden by this filter")
-                    .font(.scaled(.caption)).foregroundStyle(Theme.Look.warning)
+            if projects.hiddenPicks > 0 || projects.hiddenWorktreePicks > 0 {
+                hiddenLine
             } else {
                 Text("Sleeping: untouched for 90 days or more").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
             }
         }
     }
+
+    /// `N picked · 1 project, 2 worktrees hidden by filter`, then `Show` (back to All) and `Clear` (unticks what the filter hides).
+    private var hiddenLine: some View {
+        HStack(spacing: Theme.Space.s2) {
+            Text(hiddenText).font(.scaled(.caption)).foregroundStyle(Theme.Look.warning).lineLimit(1).truncationMode(.tail)
+            LookButton(title: "Show", height: LookToolbarLayout.control) { projects.setFilter(.all) }.help("Show every project")
+            LookButton(title: "Clear", height: LookToolbarLayout.control) { projects.clearHidden() }
+                .help("Untick what this filter hides").disabled(projects.cleaning)
+        }
+        .fixedSize()
+    }
+
+    private var hiddenText: String {
+        let picked = totals.pickedProjects + totals.pickedWorktrees
+        var hidden: [String] = []
+        if projects.hiddenPicks > 0 { hidden.append("\(projects.hiddenPicks) project\(projects.hiddenPicks == 1 ? "" : "s")") }
+        if projects.hiddenWorktreePicks > 0 {
+            hidden.append("\(projects.hiddenWorktreePicks) worktree\(projects.hiddenWorktreePicks == 1 ? "" : "s")")
+        }
+        return "\(picked) picked · \(hidden.joined(separator: ", ")) hidden by filter"
+    }
 }
 
 struct LookProjectsList: View {
     let projects: ProjectsState
+    /// A worktree row's chevron: opens that worktree's modal.
+    let openWorktree: (String) -> Void
 
     var body: some View {
         let rows = projects.rows
-        let largest = max(1, rows.map(\.bytes).max() ?? 1)
-        ScrollView {
-            VStack(spacing: Theme.Space.s1) {
-                if rows.isEmpty {
-                    Text("No sleeping projects").font(.scaled(.base)).foregroundStyle(Theme.Look.ink3).frame(maxWidth: .infinity).padding(.top, Theme.Space.s4)
-                }
-                ForEach(rows) { row in
-                    LookProjectRow(row: row, share: Double(row.bytes) / Double(largest), eco: eco(row), toggle: { projects.toggle(row: row) },
-                                   open: { projects.select(row.id) })
+        // Every row's bar is relative to the page's largest row, a worktree's too.
+        let largest = max(1, rows.map { max($0.bytes, $0.worktrees.compactMap(\.bytes).max() ?? 0) }.max() ?? 1)
+        let statuses = projects.worktreeStatuses
+        LazyVStack(spacing: Theme.Space.s1) {
+            if rows.isEmpty {
+                Text("No sleeping projects").font(.scaled(.base)).foregroundStyle(Theme.Look.ink3).frame(maxWidth: .infinity).padding(.top, Theme.Space.s4)
+            }
+            ForEach(rows) { row in
+                LookProjectRow(row: row, share: Double(row.bytes) / Double(largest), eco: eco(row), toggle: { projects.toggle(row: row) },
+                               open: { projects.select(row.id) })
+                ForEach(row.worktrees) { worktree in
+                    LookWorktreeRow(worktree: worktree, status: statuses[worktree.id], share: Double(worktree.bytes ?? 0) / Double(largest),
+                                    toggle: { projects.toggle(worktree: worktree.id) }, open: { openWorktree(worktree.id) })
                 }
             }
         }
-        .scrollIndicators(.never)
     }
 
     private func eco(_ row: ProjectsModel.Row) -> ProjectsModel.Eco {
         projects.projects.first { $0.root == row.id }.map(ProjectsModel.eco) ?? .other
+    }
+}
+
+extension ProjectsState {
+    /// The listed worktrees' statuses by folder, for their state dots.
+    var worktreeStatuses: [String: FfiWorktreeStatus] {
+        attached.values.joined().reduce(into: [:]) { $0[$1.row.id] = $1.row.status }
+    }
+}
+
+/// The state dot of a worktree, as the project rows colour theirs: merged and last change green, a change git or a session may still
+/// need orange, a live session blue, a tool-managed folder red.
+enum LookWorktreeDot {
+    static func color(_ status: FfiWorktreeStatus?) -> Color {
+        guard let status else { return Theme.Look.ink3 }
+        switch status {
+        case .merged, .lastChange: return Theme.Look.ok
+        case .activeSession: return Theme.Look.action
+        case .managed: return Theme.Look.critical
+        default: return Theme.Look.warning
+        }
+    }
+}
+
+/// One agent worktree under its project: a tick or a lock, a quiet tile with its tool's logo, its title over its folder, its state, a
+/// grey bar, its size and the chevron to its modal.
+private struct LookWorktreeRow: View {
+    let worktree: ProjectsModel.WorktreeRow
+    let status: FfiWorktreeStatus?
+    let share: Double
+    let toggle: () -> Void
+    let open: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let size = worktree.bytes.map(CleanFigure.sizeText) ?? (worktree.unmeasurable ? "–" : "…")
+        HStack(spacing: Theme.Space.s3) {
+            mark
+            tile
+            VStack(alignment: .leading, spacing: 0) {
+                Text(worktree.title).font(.scaled(.base)).foregroundStyle(worktree.locked ? Theme.Look.ink3 : Theme.Look.ink)
+                    .lineLimit(1).truncationMode(.middle)
+                Text("\(ProjectsModel.abbreviate(worktree.id, home: NSHomeDirectory())) · worktree").font(.scaled(.second))
+                    .foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: Theme.Space.s1) {
+                Circle().fill(LookWorktreeDot.color(status)).frame(width: Theme.LookSize.runDot, height: Theme.LookSize.runDot)
+                Text(worktree.status).font(.scaled(.second)).foregroundStyle(Theme.Look.ink2).lineLimit(1).truncationMode(.tail)
+            }
+            .help(worktree.status)
+            .frame(width: 130, alignment: .leading)
+            LookBar(share: share).frame(width: Theme.LookSize.tableBarWidth)
+            Text(size).font(.scaled(.base, .value)).foregroundStyle(worktree.locked || worktree.bytes == nil ? Theme.Look.ink3 : Theme.Look.ink)
+                .numerals().lineLimit(1).frame(width: 80, alignment: .trailing)
+            Button(action: open) {
+                Image(systemName: "chevron.right").font(.icon(.small)).foregroundStyle(Theme.Look.ink3)
+            }
+            .buttonStyle(.handPlain).help("Details").accessibilityLabel("Details of \(worktree.title)")
+        }
+        .padding(.leading, Theme.Space.s6 + Theme.Space.s2).padding(.trailing, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
+        .frame(minHeight: Theme.LookSize.stackedRow + 6)
+        .background { RoundedRectangle(cornerRadius: Theme.Radius.control).fill(hovering && !worktree.locked ? Theme.Look.hover : .clear) }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .modifier(WorktreeActivation(locked: worktree.locked, action: toggle))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(worktree.title), worktree, \(size), \(worktree.status)\(worktree.lockReason.map { ", \($0)" } ?? "")")
+        .accessibilityAddTraits(worktree.locked ? [] : .isButton)
+    }
+
+    /// The round tick, or for a locked worktree a lock whose hover says why.
+    @ViewBuilder private var mark: some View {
+        if let reason = worktree.lockReason, worktree.locked {
+            Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.ink3)
+                .frame(width: Theme.LookSize.pickCircle, height: Theme.LookSize.pickCircle).help(reason).accessibilityHidden(true)
+        } else {
+            LookTickBox(mark: worktree.ticked ? .on : .off, pickCircle: true)
+        }
+    }
+
+    /// A small quiet tile: the tool's logo, or the branch glyph when no tool is known.
+    private var tile: some View {
+        RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.Look.hover)
+            .frame(width: 24, height: 24)
+            .overlay {
+                if let tool = worktree.tool {
+                    ToolLogo(tool: tool, size: 14, brand: true)
+                } else {
+                    Image(systemName: "arrow.triangle.branch").font(.icon(.small)).foregroundStyle(Theme.Look.ink2)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A tickable worktree row activates on click, Return and Space; a locked one does nothing.
+private struct WorktreeActivation: ViewModifier {
+    let locked: Bool
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        if locked { content } else { content.statsActivatable(cornerRadius: Theme.Radius.control, action: action) }
     }
 }
 
@@ -105,7 +196,7 @@ private struct LookProjectRow: View {
             LookCategoryTile(symbol: eco.symbol, size: 24, tone: eco.tone)
             VStack(alignment: .leading, spacing: 0) {
                 Text(row.name).font(.scaled(.base)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.tail)
-                Text(row.detail).font(.scaled(.second)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.middle)
+                Text(row.detail + worktreeNote).font(.scaled(.second)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.middle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: Theme.Space.s1) {
@@ -130,6 +221,11 @@ private struct LookProjectRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.name), \(CleanFigure.sizeText(row.bytes)), \(ProjectsModel.markName(row.mark)), \(row.when)")
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// ` · 2 worktrees` when the project has some (mock `what` line).
+    private var worktreeNote: String {
+        row.worktrees.isEmpty ? "" : " · \(row.worktrees.count) worktree\(row.worktrees.count == 1 ? "" : "s")"
     }
 
     private var mark: SmartCleanCard.Mark {

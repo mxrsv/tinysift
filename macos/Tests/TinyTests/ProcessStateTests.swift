@@ -87,6 +87,8 @@ import TinyEngine
             try await BrowsersPageTests.run()
             try await BrowsersTableHeroTests.run()
             try await ProjectsPageTests.run()
+            try await ProjectsWorktreeTests.run()
+            try ProjectsCleanCopyTests.run()
             try await BrowserTabsTests.run()
             // End of look v2 region browsers
             try await LoginItemsTests.run()
@@ -183,6 +185,7 @@ import TinyEngine
             try BackgroundMouseMovesTests.run()
             try await AgentsBoardTests.run()
             try await AgentWorktreesTests.run()
+            try await ClaudeUsageTests.run()
             try await AgentWorktreesMoveTests.run()
             try StatsLandingTests.run()
             try StatsPanelRulesTests.run()

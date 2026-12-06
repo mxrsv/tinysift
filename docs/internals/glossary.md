@@ -23,6 +23,10 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Project** (`Project`, `FfiProject`) — The build output a scan found, grouped by the git work tree
   (or manifest folder) that made it, with its last activity and whether it sleeps. A view over
   `node-modules`, `rust-targets`, `build-folders` and `python-caches` candidates, not a category.
+  A linked git worktree is never a project: the Projects page lists it as a row under its project.
+- **Worktree** (Projects page) — An agent's linked git worktree, shown under its project and ticked with it unless locked
+  (uncommitted, unpushed, active session, managed, ...). Moved to the Trash by the same `Clean` as build output
+  ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). Not: a project, a category.
 - **Sleeping** — A project with no manifest edit, commit or uncommitted change for 90 days
   (`PROJECT_SLEEP_DAYS`), with git's answer in hand. Not: idle (the `idle_days` setting).
 - **Provider** — The `CleanProvider` behind one category: id, label, risk, discovery, execution
@@ -378,7 +382,8 @@ never makes another screen's results stale.
 - **Detail panel** (`StatsDetailPanel`, `StatsDetailPanelFrame`) — The 400 pt panel a CPU or RAM tile opens over the right of
   the page: lead, facts, every process with a `helper` tag and a `⋯` menu, and the action bar. It is bound to one process (PID plus
   start time), not to a tile, so it survives a fold forming or breaking and says when the process ended. It replaced the detail
-  popover on the stats pages; Agents and Search open it too. Not: popover, inspector.
+  popover on the stats pages; Agents and Search open it too. On Agents it pushes the page aside instead of covering it, and a repo's
+  Review opens a 360 pt repo panel (`AgentsRepoPanelView`) in the same frame. Not: popover, inspector.
 - **Drop to quit** (`DropToQuit`, `DropToQuitZone`) — The zone that appears while a tile or a process line is dragged and asks to
   quit what is dropped on it; it never quits by itself. Not: a Quit button.
 - **Stats category** (`StatsCategory`, `StatsSplit`) — Apps, Agents, macOS, Tools, Other (and Compressed on RAM): how CPU's bar and
