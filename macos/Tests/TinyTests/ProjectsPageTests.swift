@@ -16,10 +16,11 @@ import TinyEngine
         try await keptOutputCanNeverBeTicked()
         try await theSleepingFilterNamesTicksItHides()
         try await smartCleanDropsTheBuildOutputCardsWhileTheSwitchIsOn()
+        try await aScanDuringSmartCleansScanWaitsThenGroups()
         try wordsAreTheMocks()
-        print("PASS: 7 Projects page checks (only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
+        print("PASS: 8 Projects page checks (only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
-              + "Smart Clean drops the build-output cards with the switch on, the mock's words)")
+              + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's waits then groups, the mock's words)")
     }
 
     // MARK: Fixtures
@@ -74,6 +75,28 @@ import TinyEngine
     }
 
     // MARK: Checks
+
+    /// A Projects scan pressed while Smart Clean's scan runs shares Clean's one scan at a time: it waits, says so, then runs and groups
+    /// (before, Clean queued it and the page dropped it, so the page never scanned).
+    private static func aScanDuringSmartCleansScanWaitsThenGroups() async throws {
+        let (clean, engine, _, cleanup) = T.make(now: { now })
+        defer { cleanup() }
+        let (projects, categories) = fixture()
+        await engine.useCategories(categories)
+        await engine.useProjects(projects)
+        let state = ProjectsState(engine: engine, clean: clean, actions: clean.actions, now: { now })
+        await engine.holdDiscovery()
+        let smart = clean.scan(categoryIDs: ["user-caches"])
+        try check(smart != nil && clean.phase == .scanning, "Smart Clean's scan runs")
+        let waiting = state.scan()
+        try check(waiting != nil, "the press is not dropped")
+        try check(state.isScanning && state.waitingForClean, "the page shows it waits for Smart Clean: \(state.phase)")
+        await engine.releaseDiscovery()
+        await smart?.value
+        await waiting?.value
+        try check(!state.waitingForClean && state.phase == .ready, "then it scans and is ready: \(state.phase)")
+        try check(state.ticked == ["s-node", "s-next"], "and groups and ticks as a scan of its own: \(state.ticked.sorted())")
+    }
 
     /// AC2, D5: a scan ticks proven sleeping output and nothing else, whatever Clean's own start would have ticked.
     private static func onlyProvenSleepingOutputStartsTicked() async throws {

@@ -28,6 +28,8 @@ final class ProjectsState {
     private(set) var scannedAt: Date?
     /// A Clean is under way, from the confirmation until the run ends.
     private(set) var cleaning = false
+    /// The scan waits behind Smart Clean's: Clean runs one scan at a time and queued this one.
+    private(set) var waitingForClean = false
     /// What the last Clean took, until the next scan.
     private(set) var cleanedBytes: UInt64?
 
@@ -72,17 +74,32 @@ final class ProjectsState {
 
     // MARK: Scan
 
-    /// Clean's scan of the five categories, then the grouping, then the start ticks (D5). A scan that cannot start (another one runs)
+    /// Clean's scan of the five categories, then the grouping, then the start ticks (D5). Pressed while Smart Clean scans or a Clean
+    /// runs, Clean queues it (one Clean scan at a time): the page waits for that queued scan, says so, then groups. A scan Clean refuses
     /// leaves the page as it was.
     @discardableResult
     func scan() -> Task<Void, Never>? {
-        guard phase != .scanning, !cleaning, let task = clean.scan(categoryIDs: Self.categoryIDs, selecting: false) else { return nil }
+        guard phase != .scanning, !cleaning else { return nil }
+        let task = clean.scan(categoryIDs: Self.categoryIDs, selecting: false)
+        let queued = task == nil ? clean.queuedScanEnd() : nil
+        guard task != nil || queued != nil else { return nil }
         generation += 1
         let mine = generation
         phase = .scanning
+        waitingForClean = queued != nil
         cleanedBytes = nil
         return Task {
-            await task.value
+            if let task {
+                await task.value
+            } else if let queued {
+                let ran = await queued.value
+                guard generation == mine else { return }
+                waitingForClean = false
+                guard ran else {
+                    phase = projects.isEmpty ? .idle : .ready
+                    return
+                }
+            }
             guard generation == mine else { return }
             if clean.phase == .ready, clean.error == nil || clean.discovery != nil {
                 await group(generation: mine)
