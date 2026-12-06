@@ -100,7 +100,7 @@ enum SceneSurface: Equatable {
             "browsers-empty", "browsers-worst", "browsers-idle", "browsers-first-scan", "browsers-first-scan-eight", "browsers-none",
             "browsers-failed", "browsers-failed-worst", "browsers-idle-eight", "browsers-idle-one", "browsers-idle-zero",
             "browsers-tabs", "browsers-tabs-ask", "browsers-tabs-denied", "browsers-tabs-firefox", "browsers-tabs-timeout",
-            "browsers-tabs-worst"]),
+            "browsers-tabs-worst", "browsers-panel", "browsers-panel-running", "browsers-panel-worst"]),
         (.window(.loginItems), ["login-items", "login-items-pending", "login-items-undo", "login-items-empty", "login-items-worst",
             "login-items-reading"]),
         (.window(.duplicates), ["duplicates", "duplicates-none", "duplicates-modal", "duplicates-family", "duplicates-confirm",

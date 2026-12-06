@@ -59,13 +59,13 @@ SMART_CLEAN_SCENES=(smart-clean-results-1024 smart-clean-results-floor smart-cle
   smart-clean-review-toolchains smart-clean-review-output smart-clean-review-ai)
 # Browsers.
 BROWSERS_SCENES=(browsers-ready browsers-scanning browsers-running browsers-perm browsers-cleaned browsers-empty browsers-worst
-  browsers-idle browsers-tabs browsers-tabs-ask browsers-tabs-denied browsers-tabs-firefox browsers-tabs-timeout browsers-tabs-worst
-  browsers-idle-eight browsers-idle-one browsers-idle-zero browsers-first-scan browsers-first-scan-eight browsers-none browsers-failed
+  browsers-idle browsers-tabs browsers-tabs-ask browsers-tabs-denied browsers-tabs-firefox browsers-tabs-timeout browsers-tabs-worst browsers-panel
+  browsers-panel-running browsers-panel-worst browsers-idle-eight browsers-idle-one browsers-idle-zero browsers-first-scan browsers-first-scan-eight browsers-none browsers-failed
   browsers-failed-worst browsers-ready-glass browsers-scanning-glass browsers-running-glass browsers-perm-glass browsers-cleaned-glass
   browsers-empty-glass browsers-worst-glass browsers-idle-glass browsers-tabs-glass browsers-tabs-ask-glass browsers-tabs-denied-glass
-  browsers-tabs-firefox-glass browsers-tabs-timeout-glass browsers-tabs-worst-glass browsers-idle-eight-glass browsers-idle-one-glass
+  browsers-tabs-firefox-glass browsers-tabs-timeout-glass browsers-tabs-worst-glass browsers-panel-glass browsers-panel-worst-glass browsers-idle-eight-glass browsers-idle-one-glass
   browsers-idle-zero-glass browsers-first-scan-glass browsers-first-scan-eight-glass browsers-none-glass browsers-failed-glass
-  browsers-failed-worst-glass browsers-worst-1024 browsers-idle-eight-1024 browsers-first-scan-eight-1024 browsers-failed-worst-1024)
+  browsers-failed-worst-glass browsers-worst-1024 browsers-panel-worst-1024 browsers-idle-eight-1024 browsers-first-scan-eight-1024 browsers-failed-worst-1024)
 # Login Items (development builds only, LoginItemsSwitch).
 LOGIN_ITEMS_SCENES=(login-items login-items-pending login-items-undo login-items-empty login-items-worst login-items-reading
   login-items-1024 login-items-pending-1024 login-items-undo-1024 login-items-empty-1024 login-items-worst-1024)

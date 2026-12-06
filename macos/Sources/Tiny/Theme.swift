@@ -65,6 +65,8 @@ enum Theme {
         static let rowBar: CGFloat = 5.5, storageBar: CGFloat = 12.3, capacityBar: CGFloat = 22, tableBarWidth: CGFloat = 96
         /// A logo in every list (DS42), a reading card's symbol.
         static let logo: CGFloat = 18, readingIcon: CGFloat = 17
+        /// The Browsers table: a profile's avatar (smaller than the browser's logo above it) and that logo.
+        static let tableAvatar: CGFloat = 20, browserLogo: CGFloat = 30
         /// A mark's square in a table's row (`StatsRowIconView`): an app icon whose artwork, like a tool's logo and a symbol's ink
         /// beside it, is 16 pt (`IconArtwork.share`; the owner's call on 2026-11-22, 14.4 pt in an 18 pt square before).
         static let rowMark: CGFloat = 20

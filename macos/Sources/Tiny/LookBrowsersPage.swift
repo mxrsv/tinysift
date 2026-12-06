@@ -22,12 +22,12 @@ struct LookBrowsersPage: View {
     var body: some View {
         let page = browsers.page
         let chrome = LookBrowsersChrome.of(hasReport: browsers.report != nil, hasBrowsers: !page.groups.isEmpty)
+        let table = BrowsersTableSwitch.built
         VStack(alignment: .leading, spacing: 0) {
             LookPageToolbar(title: AppState.Screen.browsers.title, status: LookPageStatus(.none, status),
-                            primary: chrome.primary ? clean(page, profile: nil) : nil) {
+                            primary: chrome.primary && !table ? clean(page, profile: nil) : nil) {
                 if chrome.scanAgain {
-                    LookIconButton(symbol: "arrow.clockwise", label: "Scan Again", boxed: true, height: LookToolbarLayout.control) { browsers.scan() }
-                        .disabled(scanHeld != nil).help(scanHeld ?? (browsers.unfinishedUndo ? BrowsersCopy.scanEndsUndo : "Scan Again"))
+                    scanAgain(table: table)
                         .background {
                             LookShortcutButton(title: "Scan Again", key: KeyboardShortcut("r", modifiers: .command), enabled: scanHeld == nil) {
                                 browsers.scan()
@@ -37,6 +37,8 @@ struct LookBrowsersPage: View {
             }
             if chrome.hub {
                 LookBrowsersHub(model: .of(browsers, held: scanHeld), scan: { browsers.scan() != nil }, stop: { browsers.cancel() })
+            } else if table {
+                tableBody(page)
             } else {
                 body(page)
             }
@@ -44,6 +46,12 @@ struct LookBrowsersPage: View {
         .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
+        .lookBrowsersPanel(open: panelProfile(page) != nil && BrowsersTableSwitch.built, close: browsers.closeDetail) {
+            if let profile = panelProfile(page) {
+                LookBrowsersPanel(profile: profile, browsers: browsers, quit: quit(profile.browser),
+                                  clean: profileForward(page, profile.key)) { permissions?.showGuide(.fullDiskAccess) }
+            }
+        }
         .lookFloatingNotice { toast }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.notice)
         .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.tabs.notice)
@@ -112,6 +120,54 @@ struct LookBrowsersPage: View {
         _ = browsers.requestClean(profile: profile) { copy, decide in
             ConfirmDialog.confirmMove(copy, unavailable: { decide(false) }, finish: decide)
         }
+    }
+
+    // MARK: The table page (visual-axis fixes, mock `browsers(S)`), development builds only (`BrowsersTableSwitch`)
+
+    /// Scan Again, in the header: the table page's text button; the two-column page keeps its icon button.
+    @ViewBuilder private func scanAgain(table: Bool) -> some View {
+        let help = scanHeld ?? (browsers.unfinishedUndo ? BrowsersCopy.scanEndsUndo : "Scan Again")
+        Group {
+            if table {
+                LookButton(title: "Scan again", leading: "arrow.clockwise", height: LookToolbarLayout.control) { browsers.scan() }
+            } else {
+                LookIconButton(symbol: "arrow.clockwise", label: "Scan Again", boxed: true, height: LookToolbarLayout.control) { browsers.scan() }
+            }
+        }
+        .disabled(scanHeld != nil).help(help)
+        .background {
+            LookShortcutButton(title: "Scan Again", key: KeyboardShortcut("r", modifiers: .command), enabled: scanHeld == nil) { browsers.scan() }
+        }
+    }
+
+    private func tableBody(_ page: BrowsersPageModel) -> some View {
+        ScrollView {
+            LookBrowsersTable(page: page, browsers: browsers, forward: forward(page))
+                .padding(.bottom, browsers.notice == nil ? 0 : LookFloatingNotice.clearance)
+        }
+        .scrollIndicators(.never)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// The profile whose panel is open, while it is still in the scan.
+    private func panelProfile(_ page: BrowsersPageModel) -> BrowserProfileModel? { page.profile(browsers.detail) }
+
+    /// The hero's forward button: Clean All's press and plan, its title carrying the figure it takes. Off, it keeps its place and its tooltip.
+    private func forward(_ page: BrowsersPageModel) -> LookBrowsersForward {
+        let primary = clean(page, profile: nil)
+        if browsers.isWorking {
+            return LookBrowsersForward(title: browsers.cleanStartedFrom == nil ? "Cleaning…" : "Clean…", enabled: false, help: primary.help, action: {})
+        }
+        let taken = primary.enabled ? BrowsersCopy.cleanFigure(page.plan) : nil
+        return LookBrowsersForward(title: taken.map { "Clean \($0)…" } ?? "Clean…", enabled: primary.enabled, help: primary.help,
+                                   action: primary.action)
+    }
+
+    /// The panel's `Clean profile…`: this profile's ticked parts alone (B28).
+    private func profileForward(_ page: BrowsersPageModel, _ key: BrowserProfileKey) -> LookBrowsersForward {
+        let primary = clean(page, profile: key)
+        let title = browsers.isWorking && browsers.cleanStartedFrom == key ? "Cleaning…" : "Clean profile…"
+        return LookBrowsersForward(title: title, enabled: primary.enabled, help: primary.help, action: primary.action)
     }
 
     // MARK: The list beside the detail (mock `.nct.bA`)

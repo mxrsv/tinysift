@@ -14,6 +14,8 @@ struct StatsDetailPanelFrame<Mark: View, Content: View, Actions: View>: View {
     /// When this changes the panel takes keyboard focus again: another tile or row switched it, the click left focus there,
     /// and Esc must still close it.
     var refocusKey: AnyHashable?
+    /// The panel's width; the Browsers table's panel is wider than the process panel's.
+    var width = StatsDetailPanelLayout.width
     var onClose: () -> Void
     @ViewBuilder var mark: Mark
     @ViewBuilder var content: Content
@@ -28,7 +30,7 @@ struct StatsDetailPanelFrame<Mark: View, Content: View, Actions: View>: View {
             actions
         }
         .padding(.top, Theme.Space.s4).padding(.horizontal, 18).padding(.bottom, 14)
-        .frame(width: StatsDetailPanelLayout.width).frame(maxHeight: .infinity, alignment: .top)
+        .frame(width: width).frame(maxHeight: .infinity, alignment: .top)
         .lookSurface(.floating(.raised), in: shape)
         .lookCastShadow(radius: 25, x: -9)
         .contentShape(shape)
