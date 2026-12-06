@@ -17,7 +17,7 @@ import Foundation
 //   ScanHeroFigure.browsers(found:reading:)   "2 of 3" over "Browsers"
 
 struct ScanHero: Equatable {
-    enum Page: Equatable { case smartClean, largeFiles, browsers }
+    enum Page: Equatable { case smartClean, largeFiles, browsers, duplicates }
 
     enum Stage: Equatable {
         /// Before a scan: the ring in the page's tone, nothing moving.
@@ -74,6 +74,9 @@ struct ScanHero: Equatable {
 
     /// Large Files: today's ring and the page's own symbol (SH3, D7).
     static func largeFiles(scanning: Bool) -> ScanHero { ScanHero(page: .largeFiles, stage: scanning ? .scanning : .rest) }
+
+    /// Duplicates: the same track in the page's olive and its own symbol.
+    static func duplicates(scanning: Bool) -> ScanHero { ScanHero(page: .duplicates, stage: scanning ? .scanning : .rest) }
 
     /// Browsers: every browser `found` (core's discovery, in scan order) with an installed copy rides the ring; while scanning, the
     /// one core names (`reading`) sits inside it when it is on the list and has an icon, and the globe otherwise. `installed` answers

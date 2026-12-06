@@ -189,11 +189,17 @@ final class DuplicatesState {
     private(set) var skippedGroups: Set<String> = []
     private(set) var notice: String?
     private(set) var problem: String?
+    /// The group whose copies the modal shows; nil while it is closed. A row's › or Return opens it; a row click only ticks.
+    private(set) var detailsGroup: String?
+    /// The startup volume's free space, read once when a scan, a move or an Undo ends (never polled): the legend's `Free now`.
+    private(set) var freeSpace: Int64?
 
     /// A write on another screen holds core's gate alone and refuses this scan as busy. Set by `AppState`.
     @ObservationIgnored var writeElsewhere: () -> Bool = { false }
     /// Another feature's running scan, in the words the Move button shows; nil when none. Set by `AppState`.
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
+    /// One read of the free space; scenes and checks set their own.
+    @ObservationIgnored var readFreeSpace: () -> Int64? = { CleanDiskReading.startupVolume()?.free }
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var token: CancellationToken?
     @ObservationIgnored private let engine: any DuplicatesEngine
@@ -289,6 +295,8 @@ final class DuplicatesState {
         beforeMove = []
         movedOut = []
         notice = nil
+        detailsGroup = nil
+        freeSpace = readFreeSpace()
         phase = groups.isEmpty ? .empty : .results
     }
 
@@ -357,6 +365,12 @@ final class DuplicatesState {
         groups[index].picked = group.isTicked ? [] : Set(group.tickable)
     }
 
+    /// The modal's foot tick: every copy but the keeper, or none.
+    func setGroup(_ id: String, on: Bool) {
+        guard canEdit, let index = groups.firstIndex(where: { $0.id == id }) else { return }
+        groups[index].picked = on ? Set(groups[index].tickable) : []
+    }
+
     /// A copy's tick inside the group. A copy that frees nothing and the keeper never tick; a clone family whose keeper is outside it
     /// ticks together, since it frees one copy only when every member goes.
     func toggleCopy(_ member: String, in id: String) {
@@ -377,6 +391,18 @@ final class DuplicatesState {
             groups[index].picked = on ? Set(groups[index].tickable) : []
         }
     }
+
+    // MARK: The group's modal
+
+    /// › or Return on a row: the modal shows the group's copies. It opens on a finished run's read-only list too.
+    func openDetails(_ id: String) {
+        guard groups.contains(where: { $0.id == id }), phase != .scanning, phase != .moving else { return }
+        detailsGroup = id
+    }
+
+    func closeDetails() { detailsGroup = nil }
+
+    var detailsShown: DuplicatesGroup? { detailsGroup.flatMap(group) }
 
     // MARK: Keeper (R5)
 
@@ -573,6 +599,8 @@ final class DuplicatesState {
             freed: LargeFilesFigure(bytes: report.bytesMovedToTrash, isExact: !report.bytesMovedIsUpperBound),
             skipped: skipped, notAttempted: notAttempted, stopped: report.stopped != nil, totalCopies: moved.total)
         if movedCopies > 0 { lastRun = summary }
+        if let open = detailsGroup, !groups.contains(where: { $0.id == open }) { detailsGroup = nil }
+        freeSpace = readFreeSpace()
         phase = .done
         notice = movedCopies > 0
             ? DuplicatesCopy.moved(figure: summary.freed.text, copies: movedCopies, groups: gone.count) : DuplicatesCopy.nothingMoved
@@ -630,6 +658,7 @@ final class DuplicatesState {
         }
         groups = restored.sorted(by: Self.largestFirst)
         skippedGroups = []
+        freeSpace = readFreeSpace()
         phase = groups.isEmpty ? .empty : .results
     }
 
@@ -643,6 +672,7 @@ final class DuplicatesState {
     }
 
     private func outOfDate() {
+        detailsGroup = nil
         groups = []
         phase = .notScanned
     }
@@ -661,5 +691,38 @@ extension DuplicatesFigures {
         let left = copies.filter { !gone.contains($0.key) }
         let lost = frees(gone)
         return DuplicatesFigures(keeper: keeper, copies: left, all: all > lost ? all - lost : 0, exact: exact)
+    }
+}
+
+/// What the toolbar's status says for the page's state (mock `status`): the words `DuplicatesCopy` holds, the warning pill where folders
+/// could not be read (its folders and the files not read to the end in the tooltip).
+@MainActor enum DuplicatesPageStatus {
+    static func of(_ state: DuplicatesState) -> LookPageStatus? {
+        let unread = unread(state)
+        switch state.phase {
+        case .notScanned: return LookPageStatus(.none, DuplicatesCopy.notScanned)
+        case .scanning: return LookPageStatus(.none, DuplicatesCopy.scanning)
+        case .failed(let message):
+            return message == DuplicatesCopy.busyMessage ? LookPageStatus(.none, DuplicatesCopy.busyTitle)
+                : LookPageStatus(.warning, DuplicatesCopy.failedTitle, help: message)
+        case .moving: return LookPageStatus(.symbol("trash"), DuplicatesCopy.movingStatus)
+        case .empty: return unread ?? LookPageStatus(.ok, DuplicatesCopy.noneFound)
+        case .results, .confirming: return unread ?? LookPageStatus(.ok, DuplicatesCopy.ready)
+        case .done: return unread ?? LookPageStatus(.ok, DuplicatesCopy.movedStatus)
+        }
+    }
+
+    /// `Some folders couldn’t be read`, with what could not be read in its tooltip; nil when everything was read.
+    private static func unread(_ state: DuplicatesState) -> LookPageStatus? {
+        guard !state.unreadableFolders.isEmpty || !state.unreadFiles.isEmpty else { return nil }
+        var help: [String] = []
+        if !state.unreadableFolders.isEmpty {
+            help.append(state.unreadableFolders.prefix(5).map { DuplicatesPaths.display($0) }.joined(separator: "\n"))
+        }
+        if !state.unreadFiles.isEmpty {
+            let count = state.unreadFiles.count
+            help.append("\(DuplicatesCopy.count(count)) \(count == 1 ? "file" : "files") could not be read to the end")
+        }
+        return LookPageStatus(.warning, DuplicatesCopy.unreadPill, help: help.joined(separator: "\n"))
     }
 }

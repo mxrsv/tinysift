@@ -35,6 +35,8 @@ struct LookKindChips<Kind: Hashable>: View {
         let count: Int?
         /// A kind counted outside the total says so (Virtual machines: "listed only, not in the total"); it shows an ⓘ.
         var note: String?
+        /// A quiet word after the count (Duplicates: `· 3 ticked` behind a chip the filter hides).
+        var hint: String?
         var id: Kind { kind }
     }
 
@@ -172,16 +174,18 @@ private struct LookKindChip<Kind: Hashable>: View {
         // The label 12.6 Regular, the count `ink2` (mock index.html:583).
         LookKindChipFace(pressed: pressed, dimmed: chip.count == 0,
                          help: [chip.fullName, chip.count?.formatted(), chip.note].compactMap { $0 }.joined(separator: " · "), action: action) {
-            Image(systemName: chip.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.ink3)
+            // A kind with no symbol (Duplicates' chips, mock `CHIPS`) is its name alone.
+            if !chip.symbol.isEmpty { Image(systemName: chip.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.ink3) }
             Text(chip.name).font(.scaled(.base, .text)).foregroundStyle(pressed ? Theme.Look.ink : Theme.Look.ink3)
             if let count = chip.count {
                 Text(count.formatted()).font(.scaled(.base)).foregroundStyle(pressed ? Theme.Look.ink2 : Theme.Look.ink3).numerals()
             }
+            if let hint = chip.hint { Text(hint).font(.scaled(.base)).foregroundStyle(Theme.Look.ink2) }
             if chip.note != nil { Image(systemName: "info.circle").font(.icon(.small)).foregroundStyle(Theme.Look.ink3) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(chip.fullName)
-        .accessibilityValue([chip.count.map { $0 == 1 ? "1 file" : "\($0.formatted()) files" }, chip.note].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([chip.count.map { $0 == 1 ? "1 file" : "\($0.formatted()) files" }, chip.note, chip.hint].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(pressed ? [.isButton, .isSelected] : .isButton)
     }
 

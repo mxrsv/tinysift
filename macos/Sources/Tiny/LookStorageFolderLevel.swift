@@ -96,6 +96,7 @@ struct LookStorageFolderLevel: View {
         switch tool {
         case .smartClean: state.openSmartClean(folder: path, fromStorage: true)
         case .largeFiles: state.openLargeFiles(folder: path, fromStorage: true)
+        case .duplicates: state.openDuplicates(folder: path, fromStorage: true)
         }
     }
 

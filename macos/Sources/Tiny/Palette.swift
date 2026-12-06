@@ -662,6 +662,8 @@ extension Theme.Look {
         static let smartClean = HubTone(mark: Color(hex: 0xD3AB54), track: Color(hex: 0x716957), tick: Color(hex: 0x74623C))
         static let largeFiles = HubTone(mark: Color(hex: 0x4AC9B4), track: Color(hex: 0x4A7272), tick: Color(hex: 0x337169))
         static let projects = HubTone(mark: Color(hex: 0xA659B8), track: Color(hex: 0x5E4A68), tick: Color(hex: 0x6C4579))
+        /// Duplicates' olive (`pageTile(.duplicates)`), its track and tick mixed the same way as the others.
+        static let duplicates = HubTone(mark: Color(hex: 0x8C9B3A), track: Color(hex: 0x646A49), tick: Color(hex: 0x5B632E))
         static let browsers = HubTone(mark: Color(hex: 0x6FB8F5), track: Color(hex: 0x526C88), tick: Color(hex: 0x43688A))
     }
 

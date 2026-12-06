@@ -60,7 +60,7 @@ enum FolderScopePath {
 /// What Storage's `Clean inside this folder` shows for one row of the list (FS4, FS5): the label and, per tool listed in the sidebar,
 /// whether its row can start a folder scan and why not. Nil for a file or where neither tool is listed: the card keeps today's actions.
 struct FolderScopeEntry: Equatable {
-    enum Tool: Equatable { case smartClean, largeFiles }
+    enum Tool: Equatable { case smartClean, largeFiles, duplicates }
 
     struct Row: Equatable {
         let tool: Tool
@@ -109,10 +109,12 @@ enum FolderScopeCopy {
     static let scanFolder = "Scan Folder…"
     static let smartCleanPickHelp = "Choose a folder in your home to find build output in it."
     static let largeFilesPickHelp = "Choose a folder in your home to find large files in it."
+    static let duplicatesPickHelp = "Choose a folder in your home to find duplicate files in it."
     static let pickPrompt = "Scan"
     static let insideLabel = "Clean inside this folder"
     static let smartCleanOption = "Build output your tools make again"
     static let largeFilesOption = "Big files you made or downloaded"
+    static let duplicatesOption = "Files with identical contents"
     static let scanningTitle = "Scanning for build output"
     static let heroLabel = "Build output to clean"
     static let emptyTitle = "No build output here"

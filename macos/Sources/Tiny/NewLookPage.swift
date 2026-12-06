@@ -9,6 +9,8 @@ enum NewLookPage: String, CaseIterable, Sendable {
     case browsers
     /// Login Items (spec 2026-12-04-login-items-page), development builds only (`LoginItemsSwitch`).
     case loginItems
+    /// Duplicates (spec 2026-12-04-duplicates-page), development builds only (`DuplicatesSwitch`).
+    case duplicates
 
     /// The Memory page's name, in its title and the sidebar (spec section 2, `[I 3]`).
     static let memoryTitle = "Memory"
@@ -26,8 +28,9 @@ extension AppState.Screen {
         case .browsers: .browsers
         // A release build neither lists nor draws it (AC8).
         case .loginItems: LoginItemsSwitch.built ? .loginItems : nil
-        // No page yet: phase 2 of the Duplicates spec draws it.
-        case .duplicates, .apps, .network, .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean, .projects: nil
+        // A release build neither lists nor draws it (spec Constraints).
+        case .duplicates: DuplicatesSwitch.built ? .duplicates : nil
+        case .apps, .network, .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean, .projects: nil
         }
     }
 }

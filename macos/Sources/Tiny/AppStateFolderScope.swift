@@ -227,7 +227,11 @@ extension AppState {
         panel.allowsMultipleSelection = false
         panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         panel.prompt = FolderScopeCopy.pickPrompt
-        panel.message = tool == .smartClean ? FolderScopeCopy.smartCleanPickHelp : FolderScopeCopy.largeFilesPickHelp
+        panel.message = switch tool {
+        case .smartClean: FolderScopeCopy.smartCleanPickHelp
+        case .largeFiles: FolderScopeCopy.largeFilesPickHelp
+        case .duplicates: FolderScopeCopy.duplicatesPickHelp
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         // Core walks real folders only: a pick through a link is the folder it reaches.
         let path = url.resolvingSymlinksInPath().path
@@ -235,13 +239,14 @@ extension AppState {
             actions.post(ActionNotice(tone: .warning, text: FolderScopeCopy.homeOnly))
             return
         }
-        guard tool == .largeFiles || FolderScopePath.smartCleanAllows(path) else {
+        guard tool != .smartClean || FolderScopePath.smartCleanAllows(path) else {
             actions.post(ActionNotice(tone: .warning, text: FolderScopeCopy.toolFolder))
             return
         }
         switch tool {
         case .smartClean: openSmartClean(folder: path, fromStorage: false)
         case .largeFiles: openLargeFiles(folder: path, fromStorage: false)
+        case .duplicates: openDuplicates(folder: path, fromStorage: false)
         }
     }
 
