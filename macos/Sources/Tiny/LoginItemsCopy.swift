@@ -79,15 +79,20 @@ enum LoginItemsCopy {
         case .systemSettings: "Registered by its app with macOS. Only System Settings can turn it off. System Settings shows its current state."
         case .unreadable(let why): "TinySift can't read this item’s file, so it can't switch it. \(why)"
         case .listUnavailable: "macOS did not return the Open at Login list, so TinySift can't switch this app here. System Settings can."
+        case .needsApproval: "macOS is waiting for you to allow TinySift in Login Items. Open System Settings to approve it."
         }
     }
 
     /// The toast of a press on a locked switch.
-    static func lockedPress(_ name: String, lock: LoginItemRow.Lock) -> String {
+    static func lockedPress(_ name: String, lock: LoginItemRow.Lock, on: Bool = true) -> String {
         switch lock {
-        case .admin: "Turn off \(name) in System Settings. It asks for an administrator."
-        case .systemSettings, .listUnavailable: "Only System Settings can turn off \(name)."
+        case .admin:
+            on ? "Turn off \(name) in System Settings. It asks for an administrator."
+                : "Change \(name) in System Settings. It asks for an administrator."
+        case .systemSettings, .listUnavailable:
+            on ? "Only System Settings can turn off \(name)." : "Only System Settings can change \(name)."
         case .unreadable: "TinySift can't read \(name), so it can't switch it."
+        case .needsApproval: "Allow \(name) in System Settings › Login Items."
         }
     }
 
@@ -138,9 +143,21 @@ enum LoginItemsCopy {
     }
 
     /// TinySift's own item (switched through `SMAppService`, as Settings › General does).
-    static func ownOutcome(_ on: Bool, name: String, failure: String?) -> (tone: ActionNotice.Tone, text: String) {
+    static func ownOutcome(_ on: Bool, needsApproval: Bool = false, name: String, failure: String?) -> (tone: ActionNotice.Tone, text: String) {
         if let failure { return (.warning, failure) }
+        if needsApproval { return (.warning, lockedPress(name, lock: .needsApproval)) }
         return (.success, on ? "\(name) opens at login again." : "\(name) won’t open at login.")
+    }
+
+    static func ownUnavailable(_ name: String) -> String {
+        "Couldn't change \(name) here. Change Open at login in Settings › General."
+    }
+
+    /// Partial read warnings returned by core (`launchctl` or the turned-off record).
+    static func readWarning(_ warnings: [String]) -> String {
+        guard let first = warnings.first else { return "" }
+        let suffix = warnings.count > 1 ? " (\(warnings.count - 1) more)" : ""
+        return "Some login items could not be read. \(sentence(first))\(suffix)"
     }
 
     /// A read that did not finish.

@@ -239,7 +239,7 @@ SWIFTC=(swiftc -swift-version 6 -parse-as-library -DTINY_LOGIC_CHECKS -wmo -num-
   -I "$BIN/Modules" -I "$ROOT/macos/Generated"
   -F "$SPARKLE" -framework Sparkle -Xlinker -rpath -Xlinker "$SPARKLE"
   -L "$ROOT/macos/Generated" -ltiny_ffi
-  -framework CoreFoundation -framework IOKit -lobjc -liconv -lSystem -lc -lm)
+  -framework CoreFoundation -framework CoreServices -framework IOKit -lobjc -liconv -lSystem -lc -lm)
 # App sources the checks compile directly: logic only, no screens. The confirmation card and its tokens come along
 # because `ConfirmDialog` builds the card it shows.
 SOURCES=(

@@ -7,7 +7,7 @@ enum NewLookPage: String, CaseIterable, Sendable {
     case overview, memory, cpu, storage, largeFiles
     /// Browsers (task 08).
     case browsers
-    /// Login Items (spec 2026-12-04-login-items-page), development builds only (`LoginItemsSwitch`).
+    /// Login Items (spec 2026-12-04-login-items-page).
     case loginItems
     /// Duplicates (spec 2026-12-04-duplicates-page), development builds only (`DuplicatesSwitch`).
     case duplicates
@@ -26,8 +26,7 @@ extension AppState.Screen {
         case .storage: .storage
         case .largeFiles: .largeFiles
         case .browsers: .browsers
-        // A release build neither lists nor draws it (AC8).
-        case .loginItems: LoginItemsSwitch.built ? .loginItems : nil
+        case .loginItems: .loginItems
         // A release build neither lists nor draws it (spec Constraints).
         case .duplicates: DuplicatesSwitch.built ? .duplicates : nil
         case .apps, .network, .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean, .projects: nil

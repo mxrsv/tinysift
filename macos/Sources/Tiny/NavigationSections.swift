@@ -13,24 +13,21 @@ enum NavigationSections {
         let screens: [AppState.Screen]
     }
 
-    static var sections: [Section] { sections(developmentPages: LoginItemsSwitch.built) }
+    static var sections: [Section] { sections(developmentPages: DuplicatesSwitch.built) }
 
-    /// The sections with or without the pages a development build lists before the maintainer turns them on for release
-    /// (`developmentPages`): Duplicates, after Large Files (spec 2026-12-04-duplicates-page, D1), and Login Items, last in CLEAN after
-    /// Storage (spec 2026-12-04-login-items-page, D7, AC8). Projects is listed by its own switch (`ProjectsPageSwitch`), after
-    /// Duplicates (spec 2026-12-04-projects-page).
+    /// The sections with or without development-only pages (`developmentPages`: Duplicates, after Large Files). Projects is listed
+    /// by its own switch (`ProjectsPageSwitch`), after Duplicates; Login Items sits last in CLEAN after Storage in every build.
     static func sections(developmentPages: Bool) -> [Section] {
         let duplicates: [AppState.Screen] = developmentPages ? [.duplicates] : []
-        let loginItems: [AppState.Screen] = developmentPages ? [.loginItems] : []
         return [
             Section(title: monitorTitle, screens: [.overview, .cpu, .memory, .agents]),
             Section(title: cleanTitle, screens: [.smartClean, .largeFiles] + duplicates + (ProjectsPageSwitch.isOn ? [.projects] : [])
-                    + [.browsers, .storage] + loginItems)
+                    + [.browsers, .storage, .loginItems])
         ]
     }
 
     /// The pages only a development build lists. A scene of one draws a page the development app reaches (`SceneSurface`).
-    static let developmentOnly: [AppState.Screen] = [.duplicates, .loginItems]
+    static let developmentOnly: [AppState.Screen] = [.duplicates]
 
     /// What the sidebar lists, in order: the Monitor/Clean sections every build has since the owner approved them (2026-11-08).
     static var listed: [AppState.Screen] { sections.flatMap(\.screens) }

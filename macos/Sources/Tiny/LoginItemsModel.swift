@@ -5,16 +5,9 @@ import TinyEngine
 // counts and the sidebar's figure. Pure, so the native checks test it without an engine.
 //
 // Public API
-//   LoginItemsSwitch.built       the page is listed: development builds only, until the maintainer turns it on for release (AC8)
 //   LoginItemRow                 one item as the page draws it
 //   LoginItemsPage(rows:)        the hero's counts and the table's lines, in order
 //   LoginItemsLine               one line of the table: a group header, an owner's sub-header or an item
-
-/// The development switch for Login Items: on in development builds (which compile the scenes) until the maintainer says it is on
-/// for release; off, the sidebar has no Login Items row and nothing reads login items.
-enum LoginItemsSwitch {
-    static let built = true
-}
 
 /// One item that starts on its own, as the page draws it.
 struct LoginItemRow: Identifiable, Equatable, Sendable {
@@ -30,6 +23,8 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
         case unreadable(String)
         /// The Open at Login list could not be read, so its switches are locked (Constraints).
         case listUnavailable
+        /// TinySift's own `SMAppService` item is waiting for approval in System Settings.
+        case needsApproval
     }
 
     let id: String
@@ -38,12 +33,12 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
     /// What the second line names: an Open at Login app's path, a background item's label or program.
     let detail: String
     /// The owner app's name; nil when no app owns it.
-    let ownerName: String?
-    let ownerState: FfiLoginItemOwnerState
+    var ownerName: String?
+    var ownerState: FfiLoginItemOwnerState
     /// The owner's group (`ownerKey(state:bundleID:name:)`).
-    let ownerKey: String
+    var ownerKey: String
     /// Where the logo is read (`NSWorkspace.icon(forFile:)`): the owner app, or the item's own app.
-    let iconPath: String?
+    var iconPath: String?
     let start: FfiLoginItemStart
     /// Switched on: launchd's override, or present in the Open at Login list.
     var on: Bool
@@ -52,8 +47,22 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
     let lock: Lock?
     var notAppleSigned: Bool
     let turnedBackOn: Bool
-    /// TinySift's own Open at Login item, which Swift switches (`LaunchAtLogin`, Inferred).
-    let isTinySift: Bool
+    /// TinySift's own item.
+    var isTinySift: Bool
+
+    private static let tinySiftBundleIDs: Set<String> = ["com.mxrsv.tinysift", "com.mxrsv.tiny.dev"]
+
+    /// Folds the slow signature check's verdict into this row, including a developer-team owner when found.
+    mutating func apply(_ check: FfiLoginItemCheck) {
+        notAppleSigned = notAppleSigned || check.notAppleSigned
+        guard let found = check.owner else { return }
+        let name = found.state == .unknown ? nil : found.name
+        ownerName = name
+        ownerState = found.state
+        ownerKey = Self.ownerKey(state: found.state, bundleID: found.bundleId, name: name)
+        if let path = found.appPath { iconPath = path }
+        if let bundleID = found.bundleId, Self.tinySiftBundleIDs.contains(bundleID) { isTinySift = true }
+    }
 
     var locked: Bool { lock != nil }
 

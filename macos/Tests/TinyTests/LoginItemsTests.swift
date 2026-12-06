@@ -25,8 +25,8 @@ final class FakeLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
         }
     }
 
-    func set(items: [FfiLoginItem], available: Bool = true) {
-        lock.withLock { report = FfiLoginItemsReport(items: items, openAtLoginAvailable: available, warnings: []) }
+    func set(items: [FfiLoginItem], available: Bool = true, warnings: [String] = []) {
+        lock.withLock { report = FfiLoginItemsReport(items: items, openAtLoginAvailable: available, warnings: warnings) }
     }
 
     func set(checks: [FfiLoginItemCheck]) { lock.withLock { self.checks = checks } }
@@ -73,16 +73,17 @@ final class FakeLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
 
 private final class OwnLoginItem: LoginItem {
     var status: SMAppService.Status = .enabled
-    func register() throws { status = .enabled }
+    var nextRegisterStatus: SMAppService.Status = .enabled
+    func register() throws { status = nextRegisterStatus }
     func unregister() throws { status = .notRegistered }
 }
 
-/// The Login Items page (spec 2026-12-04-login-items-page): a release lists no Login Items row (AC8), the table's order and groups, the
+/// The Login Items page (spec 2026-12-04-login-items-page): every build lists Login Items, the table's order and groups, the
 /// hero's counts, a switch press through the app's guard with its pending, done and Undo notices, locked presses, the real state read
 /// back, a Refresh during a change, the signature step and TinySift's own row. On `FakeLoginItemsEngine`: nothing real is touched.
 @MainActor enum LoginItemsTests {
     static func run() async throws {
-        try aReleaseListsNoLoginItemsRow()
+        try everyBuildListsLoginItemsRow()
         try theTableGroupsAndOrdersAsTheMock()
         try theSecondLineCarriesTheOwnersNote()
         try await turningOffShowsPendingThenDoneWithUndo()
@@ -93,7 +94,7 @@ private final class OwnLoginItem: LoginItem {
         try await theSignatureStepDropsAppleItems()
         try await tinySiftsOwnRowIsAddedOnce()
         try await aFailedFirstReadIsSaidAndALaterOneKeepsTheList()
-        print("PASS: 11 Login Items checks (no row in a release, groups and order, owner notes, pending/done/Undo, locked press, "
+        print("PASS: 11 Login Items checks (listed in every build, groups and order, owner notes, pending/done/Undo, locked press, "
               + "real state read back, Refresh during a change, busy guard, signature step, TinySift's own row, failed reads)")
     }
 
@@ -145,17 +146,15 @@ private final class OwnLoginItem: LoginItem {
 
     // MARK: Checks
 
-    private static func aReleaseListsNoLoginItemsRow() throws {
-        // The checks compile without TINY_SNAPSHOTS, as `--distribution` does, so this binary is the release path (AC8).
-        try check(LoginItemsSwitch.built, "a release build turns Login Items on")
-        try check(NavigationSections.listed.contains(.loginItems) && NavigationSections.listed.contains(.duplicates), "a release's sidebar lists Login Items and Duplicates")
+    private static func everyBuildListsLoginItemsRow() throws {
+        try check(NavigationSections.listed.contains(.loginItems) && NavigationSections.listed.contains(.duplicates), "every build's sidebar lists Login Items and Duplicates")
         try check(AppState.Screen.listed.contains(.loginItems), "and its search lists the page")
         let development = NavigationSections.sections(developmentPages: true)
         try check(development.last?.title == NavigationSections.cleanTitle
                   && development.last?.screens == [.smartClean, .largeFiles, .duplicates, .browsers, .storage, .loginItems],
-                  "a development build lists Login Items last in CLEAN, after Storage (D7)")
+                  "Login Items sits last in CLEAN, after Storage (D7)")
         try check(AppState.Screen.loginItems.title == "Login Items", "the row and the page read Login Items (D1)")
-        try check(SceneSurface.window(.loginItems).unreachable == nil, "its scenes draw a page the development build reaches")
+        try check(SceneSurface.window(.loginItems).unreachable == nil, "its scenes draw a page the app reaches")
     }
 
     private static func theTableGroupsAndOrdersAsTheMock() throws {
@@ -230,6 +229,8 @@ private final class OwnLoginItem: LoginItem {
                   "a locked tooltip ends with what System Settings shows")
         let unavailable = LoginItemRow(item("login:a", "A", kind: .openAtLogin), listAvailable: false)
         try check(unavailable.lock == .listUnavailable, "without the Open at Login list its switches lock")
+        try check(LoginItemsCopy.lockedPress("Daemon", lock: .admin, on: false) == "Change Daemon in System Settings. It asks for an administrator.",
+                  "an already-off locked item says Change rather than Turn off")
     }
 
     private static func theSwitchFollowsTheRealStateReadBack() async throws {
@@ -251,6 +252,12 @@ private final class OwnLoginItem: LoginItem {
         await state.toggle("gui:alt")?.value
         try check(row(state, "gui:alt")?.on == false && state.notice?.text == "Couldn't turn on AltTab. Nothing changed.",
                   "a turn on that failed leaves the switch off with an orange toast")
+        engine.answer { id, _ in
+            FfiLoginItemChange(id: id, outcome: .unconfirmed, succeeded: false, enabled: false, loaded: false, pid: nil,
+                               refusal: nil, detail: nil, recordError: nil)
+        }
+        await state.toggle("gui:g1")?.value
+        try check(row(state, "gui:g1")?.on == true, "an unconfirmed change leaves the row's switch untouched")
         for text in [LoginItemsCopy.emptyLine, LoginItemsCopy.lockedHelp(.admin), LoginItemsCopy.turnedBackOn] {
             try check(!text.contains("—"), "no em dash in product copy")
         }
@@ -279,14 +286,20 @@ private final class OwnLoginItem: LoginItem {
 
     private static func theSignatureStepDropsAppleItems() async throws {
         let engine = FakeLoginItemsEngine(items: fixture + [item("gui:fake", "com.apple.fake")])
+        let teamOwner = FfiLoginItemOwner(state: .installed, name: "ScoutApp", bundleId: "test.ScoutApp", appPath: "/Applications/ScoutApp.app")
         engine.set(checks: [FfiLoginItemCheck(id: "gui:cc", apple: true, notAppleSigned: false, teamId: nil, owner: nil),
-                            FfiLoginItemCheck(id: "gui:fake", apple: false, notAppleSigned: true, teamId: nil, owner: nil)])
+                            FfiLoginItemCheck(id: "gui:fake", apple: false, notAppleSigned: true, teamId: nil, owner: nil),
+                            FfiLoginItemCheck(id: "gui:scout", apple: false, notAppleSigned: false, teamId: "TEAM1", owner: teamOwner)])
         let (state, _) = state(engine)
         await state.refresh()?.value
         try check(row(state, "gui:cc") == nil, "an item Apple signed leaves the list")
         try check(row(state, "gui:fake")?.notAppleSigned == true
                   && LoginItemsSecondLine.of(row(state, "gui:fake")!, standalone: true).warning == LoginItemsCopy.notSignedByApple,
                   "a com.apple item Apple did not sign stays, with its warning")
+        let scout = row(state, "gui:scout")
+        try check(scout?.ownerName == "ScoutApp" && scout?.ownerState == .installed && scout?.ownerKey == "test.ScoutApp"
+                  && scout?.iconPath == "/Applications/ScoutApp.app",
+                  "the signature step applies a team-matched owner to an unknown item")
     }
 
     private static func tinySiftsOwnRowIsAddedOnce() async throws {
@@ -300,10 +313,18 @@ private final class OwnLoginItem: LoginItem {
                   "its switch is the same setting as Settings › General, through the guard")
         try check(state.notice?.undoID == LoginItemsState.ownID, "and it has Undo")
         try check(engine.calls.isEmpty, "core is not asked to switch it")
+        own.nextRegisterStatus = .requiresApproval
+        await state.toggle(LoginItemsState.ownID)?.value
+        try check(row(state, LoginItemsState.ownID)?.lock == .needsApproval
+                  && state.notice?.tone == .warning && state.notice?.opensSettings == true && state.notice?.undoID == nil,
+                  "turning TinySift on when macOS requires approval warns and offers Open Login Items")
         engine.set(items: fixture + [item("login:tiny", "TinySift", kind: .openAtLogin, tinysift: true)])
         await state.refresh()?.value
         try check(state.rows.filter(\.isTinySift).count == 1 && row(state, LoginItemsState.ownID) == nil,
                   "when core lists TinySift itself, its row is not drawn twice")
+        await state.toggle("login:tiny")?.value
+        try check(engine.calls == ["off login:tiny"],
+                  "a core-discovered TinySift item switches through core, not SMAppService")
     }
 
     private static func aFailedFirstReadIsSaidAndALaterOneKeepsTheList() async throws {
@@ -315,6 +336,10 @@ private final class OwnLoginItem: LoginItem {
         engine.readError = nil
         await state.refresh()?.value
         try check(state.phase == .loaded && state.rows.count == fixture.count, "Refresh reads again")
+        engine.set(items: fixture, warnings: ["launchctl print system failed (exit 1)"])
+        await state.refresh()?.value
+        try check(state.notice?.tone == .warning && (state.notice?.text.contains("Some login items could not be read.") == true),
+                  "partial read warnings surface as a warning toast")
         engine.readError = .Busy
         await state.refresh()?.value
         try check(state.phase == .loaded && state.rows.count == fixture.count && state.notice?.tone == .warning,

@@ -204,9 +204,15 @@ struct LoginItemSwitch: View {
                 .accessibilityElement(children: .ignore).accessibilityLabel(row.name).accessibilityValue("Changing")
         } else if let lock = row.lock {
             Toggle(row.name, isOn: .constant(row.on)).toggleStyle(LookSwitchStyle()).labelsHidden().disabled(true)
-                .overlay { Color.clear.contentShape(Rectangle()).onTapGesture(perform: toggle).handCursor() }
+                .allowsHitTesting(false).accessibilityHidden(true)
+                .contentShape(Rectangle())
+                .modifier(LookActivation<Int>(enabled: true, cornerRadius: Theme.Radius.control, action: toggle))
                 .help(LoginItemsCopy.lockedHelp(lock))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.name)
+                .accessibilityValue(row.on ? "On, locked" : "Off, locked")
                 .accessibilityHint(LoginItemsCopy.lockedHelp(lock))
+                .accessibilityAddTraits(.isButton)
         } else {
             Toggle(row.name, isOn: Binding(get: { row.on }, set: { _ in toggle() })).toggleStyle(LookSwitchStyle()).labelsHidden()
                 .handCursor()

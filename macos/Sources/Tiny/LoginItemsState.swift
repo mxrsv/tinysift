@@ -60,7 +60,7 @@ final class LoginItemsState {
     /// TinySift's own Open at Login item; the app delegate hands over the one Settings › General switches. Nil in checks and scenes
     /// that give none.
     var ownItem: LaunchAtLogin? {
-        didSet { ownListed = ownItem.map { $0.isOn || $0.needsApproval } ?? false }
+        didSet { ownSwitchedThisSession = false }
     }
     /// Opens System Settings › General › Login Items; a check replaces it.
     @ObservationIgnored var openSystemSettings: @MainActor () -> Void = { SMAppService.openSystemSettingsLoginItems() }
@@ -70,8 +70,8 @@ final class LoginItemsState {
     @ObservationIgnored private let engine: any LoginItemsEngine
     @ObservationIgnored private let actions: ActionState
     @ObservationIgnored private let now: () -> Date
-    /// TinySift's own row is listed once it is on, waits for approval, or was switched here this session (so its switch can turn it back).
-    private var ownListed = false
+    /// Keeps TinySift's own row listed after turning it off this session so its switch stays reachable as Undo.
+    private var ownSwitchedThisSession = false
     /// A Refresh asked while a change ran: it reads once the change ends, since core's gate refuses a read beside a write.
     @ObservationIgnored private var rereadAfterChange = false
     /// Bumped by each read, so a slow signature step from an older read is dropped.
@@ -104,11 +104,11 @@ final class LoginItemsState {
     }
 
     private var ownRow: LoginItemRow? {
-        guard let ownItem, ownListed else { return nil }
+        guard let ownItem, ownSwitchedThisSession || ownItem.isOn || ownItem.needsApproval else { return nil }
         let bundle = Bundle.main.bundlePath
         let name = (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "TinySift"
         return LoginItemRow(id: Self.ownID, section: .openAtLogin, name: name, detail: bundle, ownerName: name, ownerKey: Self.ownID,
-                            iconPath: bundle, on: ownItem.isOn, running: true, isTinySift: true)
+                            iconPath: bundle, on: ownItem.isOn, running: true, lock: ownItem.needsApproval ? .needsApproval : nil, isTinySift: true)
     }
 
     // MARK: Reading
@@ -132,7 +132,6 @@ final class LoginItemsState {
         generation += 1
         let read = generation
         ownItem?.refresh()
-        if let ownItem, ownItem.isOn || ownItem.needsApproval { ownListed = true }
         return Task {
             do {
                 let report = try await engine.loginItems()
@@ -140,6 +139,9 @@ final class LoginItemsState {
                 coreRows = report.items.map { LoginItemRow($0, listAvailable: report.openAtLoginAvailable) }
                 readAt = now()
                 phase = .loaded
+                if !report.warnings.isEmpty {
+                    notice = LoginItemsNotice(tone: .warning, text: LoginItemsCopy.readWarning(report.warnings))
+                }
                 await signatures(read)
             } catch {
                 guard read == generation else { return }
@@ -164,7 +166,7 @@ final class LoginItemsState {
             guard let check = byID[row.id] else { return row }
             if check.apple { return nil }
             var row = row
-            row.notAppleSigned = check.notAppleSigned
+            row.apply(check)
             return row
         }
     }
@@ -180,7 +182,7 @@ final class LoginItemsState {
             // System Settings can act on every locked item but one TinySift cannot read.
             var opens = true
             if case .unreadable = lock { opens = false }
-            notice = LoginItemsNotice(tone: .info, text: LoginItemsCopy.lockedPress(row.name, lock: lock), opensSettings: opens)
+            notice = LoginItemsNotice(tone: .info, text: LoginItemsCopy.lockedPress(row.name, lock: lock, on: row.on), opensSettings: opens)
             return nil
         }
         let direction: Direction = row.on ? .off : .on
@@ -192,7 +194,8 @@ final class LoginItemsState {
         }
         changing[id] = direction
         notice = LoginItemsNotice(tone: nil, text: "\(summary)…")
-        if row.isTinySift {
+        // Only the synthetic SMAppService row is switched through LaunchAtLogin; any core-discovered item goes through core.
+        if row.id == Self.ownID {
             switchOwn(direction, name: row.name)
             finish(id, marker: marker)
             return nil
@@ -234,17 +237,23 @@ final class LoginItemsState {
 
     /// The row takes what core read back, whatever was asked: the switch matches the real state.
     private func apply(_ change: FfiLoginItemChange) {
-        guard change.outcome != .refused, let index = coreRows.firstIndex(where: { $0.id == change.id }) else { return }
+        guard change.outcome != .refused, change.outcome != .unconfirmed,
+              let index = coreRows.firstIndex(where: { $0.id == change.id }) else { return }
         coreRows[index].on = change.enabled
         coreRows[index].running = change.pid != nil
     }
 
     private func switchOwn(_ direction: Direction, name: String) {
-        guard let ownItem else { return }
+        guard let ownItem else {
+            notice = LoginItemsNotice(tone: .warning, text: LoginItemsCopy.ownUnavailable(name))
+            return
+        }
         ownItem.set(direction == .on)
-        ownListed = true
-        let said = LoginItemsCopy.ownOutcome(ownItem.isOn, name: name, failure: ownItem.failure)
-        notice = LoginItemsNotice(tone: said.tone, text: said.text, undoID: direction == .off && !ownItem.isOn ? Self.ownID : nil)
+        ownSwitchedThisSession = true
+        let said = LoginItemsCopy.ownOutcome(ownItem.isOn, needsApproval: ownItem.needsApproval, name: name, failure: ownItem.failure)
+        notice = LoginItemsNotice(tone: said.tone, text: said.text,
+                                  undoID: direction == .off && !ownItem.isOn && !ownItem.needsApproval ? Self.ownID : nil,
+                                  opensSettings: ownItem.needsApproval)
     }
 
     private func finish(_ id: String, marker: UUID) {

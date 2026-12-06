@@ -49,8 +49,7 @@ final class AppState {
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Dev builds
         /// only (`ProjectsPageSwitch`); it takes Smart Clean's build-output cards when it is on.
         case projects = "Projects"
-        /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7): listed in development builds only
-        /// (`LoginItemsSwitch`) until the maintainer turns it on for release.
+        /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7).
         case loginItems = "Login Items"
 
         /// A page that shows Clean's ticks, figure or result: the Clean page, the three card screens and Smart Clean.
@@ -375,7 +374,7 @@ final class AppState {
     let browsers: BrowsersState
     /// The Projects page's state (dev builds list the page; `ProjectsPageSwitch`). It shares Clean's scans, ticks and runs.
     let projects: ProjectsState
-    /// The Login Items page (development builds only, `LoginItemsSwitch`): one read on opening and on Refresh, one switch at a time.
+    /// The Login Items page: one read on opening and on Refresh, one switch at a time.
     let loginItems: LoginItemsState
     /// Installed apps and the uninstall review; opening Apps lists, nothing previews or moves until asked.
     let uninstall: UninstallState
