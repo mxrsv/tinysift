@@ -189,6 +189,9 @@ final class MachineRecorder {
     }
 
     private static let minimumSpan: TimeInterval = 0.001
+    /// Quick reads after launch and the gap between them, before the ten-second beat.
+    private static let launchReads = 2
+    private static let launchGap: TimeInterval = 1.5
 
     /// The reading a tick records while the menu bar reads: the time-weighted average of the reads since the last tick. CPU is each
     /// read's percent weighted by the time it covers; network is the total bytes over the total time; memory, swap and the rest are the
@@ -310,7 +313,7 @@ final class MachineRecorder {
         return (reading.percent.map(Double.init), onBattery)
     }
 
-    /// Reads at once, then every ten seconds with room for the system to batch the wake-ups, until cancelled.
+    /// Reads at once, twice more 1.5 s apart, then every ten seconds with room for the system to batch the wake-ups, until cancelled.
     func run() async {
         let center = NSWorkspace.shared.notificationCenter
         let observers = [
@@ -329,10 +332,14 @@ final class MachineRecorder {
             center.removeObserver(observers[1])
             NotificationCenter.default.removeObserver(observers[2])
         }
+        // The first read has no CPU (warming up), and a line needs two points: two quick follow-ups put a chart on the Overview tiles within seconds of launch.
+        var quickReads = Self.launchReads
         while !Task.isCancelled {
             await sampleOnce()
+            let wait = quickReads > 0 ? Self.launchGap : MachineRecord.sampleInterval
+            quickReads = max(0, quickReads - 1)
             // `Task.sleep` throws only on cancellation, which ends the loop.
-            guard (try? await Task.sleep(for: .seconds(MachineRecord.sampleInterval), tolerance: .seconds(2))) != nil else { return }
+            guard (try? await Task.sleep(for: .seconds(wait), tolerance: .seconds(quickReads > 0 ? 0.2 : 2))) != nil else { return }
         }
     }
 }
