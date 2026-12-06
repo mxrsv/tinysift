@@ -222,6 +222,7 @@ final class BrowsersState {
                 scannedAt = now()
                 phase = .ready
                 if page.profile(selected) == nil { selected = page.profiles.first?.key }
+                if page.profile(detail) == nil { detail = nil }
             } catch {
                 guard operation == id else { return }
                 if case .Cancelled? = error as? FfiError {
@@ -240,6 +241,8 @@ final class BrowsersState {
         return Task {
             await cleanScan?.value
             await browsers.value
+            // Both halves have ended: a profile the scan no longer names takes its panel with it.
+            if page.profile(detail) == nil { detail = nil }
             if ownScan == id {
                 ownScan = nil
                 ownCleanScan = nil

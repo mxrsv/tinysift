@@ -59,13 +59,17 @@ struct LookBrowsersTable: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(hero.label).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                        LookSmartCleanFigure(figure: figure, step: .hero)
+                        if let written = hero.written {
+                            Text(written).font(.scaled(.hero, .title)).numerals().lineLimit(1).fixedSize()
+                        } else {
+                            LookSmartCleanFigure(figure: figure, step: .hero)
+                        }
                         Text(hero.sentence).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.tail)
                             .help(hero.sentence)
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(hero.label), \(figure.spoken), \(hero.sentence)")
+                .accessibilityLabel("\(hero.label), \(hero.written ?? figure.spoken), \(hero.sentence)")
                 Spacer(minLength: Theme.Space.s3)
                 LookHeroForwardButton(title: forward.title, symbol: "trash", enabled: forward.enabled, help: forward.help,
                                       tile: Theme.Look.pageTile(.browsers), action: forward.action)
@@ -175,13 +179,13 @@ private struct LookBrowsersProfileRow: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .handCursor()
-        .onTapGesture { browsers.openDetail(profile.key) }
+        .statsActivatable(cornerRadius: Theme.Radius.listRow) { browsers.openDetail(profile.key) }
         .help("\(profile.name), \(profile.browser.name)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default) { browsers.openDetail(profile.key) }
+        .modifier(LookBrowsersTickAction(show: tickable, ticked: ticked) { browsers.toggle(.space, of: profile.key) })
     }
 
     /// The pick circle: its own press ticks Space and never opens the panel. A profile that cannot be cleaned (its browser runs, nothing
@@ -226,6 +230,17 @@ private struct LookBrowsersProfileRow: View {
 
     private var spoken: String {
         [profile.name, profile.browser.name, profile.account ?? BrowsersCopy.notSignedIn,
-         profile.locked ? BrowsersCopy.accessTitle : sizeText, cookies].joined(separator: ", ")
+         profile.locked ? BrowsersCopy.accessTitle : sizeText, cookies, ticked ? "Included" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// The row speaks as one element, so its tick is an action of the row: `Include` or `Leave out`, where the tick can act.
+private struct LookBrowsersTickAction: ViewModifier {
+    let show: Bool
+    let ticked: Bool
+    let toggle: () -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if show { content.accessibilityAction(named: ticked ? "Leave out" : "Include", toggle) } else { content }
     }
 }

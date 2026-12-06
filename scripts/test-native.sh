@@ -636,6 +636,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LargeFilesPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FolderScopeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BrowsersTableHeroTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \

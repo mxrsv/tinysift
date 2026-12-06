@@ -28,11 +28,6 @@ struct LookBrowsersPage: View {
                             primary: chrome.primary && !table ? clean(page, profile: nil) : nil) {
                 if chrome.scanAgain {
                     scanAgain(table: table)
-                        .background {
-                            LookShortcutButton(title: "Scan Again", key: KeyboardShortcut("r", modifiers: .command), enabled: scanHeld == nil) {
-                                browsers.scan()
-                            }
-                        }
                 }
             }
             if chrome.hub {
@@ -52,6 +47,7 @@ struct LookBrowsersPage: View {
                                   clean: profileForward(page, profile.key)) { permissions?.showGuide(.fullDiskAccess) }
             }
         }
+        .onDisappear { browsers.closeDetail() }
         .lookFloatingNotice { toast }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.notice)
         .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.tabs.notice)

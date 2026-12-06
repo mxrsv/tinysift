@@ -31,15 +31,18 @@ struct BrowsersTableHero: Equatable {
     let share: Double
     /// What the scan found in Space.
     let found: UInt64
+    /// The figure in words where the plan takes no bytes (`492 cookies`); nil draws the byte figure.
+    let written: String?
 
     var label: String { ready ? "Ready to clean" : "Found" }
 
     /// `canClean`: Clean's own path would accept a press now (nothing scanning, working or holding it back).
     static func of(_ page: BrowsersPageModel, canClean: Bool) -> BrowsersTableHero {
         let profiles = page.profiles
-        let spaces = profiles.compactMap { $0.space.bytes }
-        let found = spaces.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
-        let floor = spaces.contains { $0.isFloor }
+        // What the scan found to clean: each profile's Space and its offline site data, so the strip reads the plan the button takes.
+        let parts = profiles.flatMap { [$0.space.bytes, $0.offline.bytes].compactMap { $0 } }
+        let found = parts.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+        let floor = parts.contains { $0.isFloor }
         let plan = page.plan
         let count = profiles.count
         let noun = count == 1 ? "profile" : "profiles"
@@ -47,8 +50,9 @@ struct BrowsersTableHero: Equatable {
         let share = found == 0 ? 0 : min(1, Double(plan.bytes) / Double(found))
         if ready {
             let ticked = profiles.filter { !page.plan($0.key).isEmpty }.count
+            // Only Privacy ticked: no bytes to show, so the figure is what the button says (cookies, history entries).
             return BrowsersTableHero(ready: true, bytes: plan.bytes, isFloor: plan.isFloor, sentence: "\(ticked) of \(count) \(noun)",
-                                     share: share, found: found)
+                                     share: share, found: found, written: plan.bytes == 0 ? BrowsersCopy.cleanFigure(plan) : nil)
         }
         let base = "in \(count) \(noun)"
         let running = page.groups.filter { $0.browser.isRunning }.map { $0.browser.shortName }
@@ -63,7 +67,7 @@ struct BrowsersTableHero: Equatable {
         } else {
             sentence = "\(base), none ticked"
         }
-        return BrowsersTableHero(ready: false, bytes: found, isFloor: floor, sentence: sentence, share: share, found: found)
+        return BrowsersTableHero(ready: false, bytes: found, isFloor: floor, sentence: sentence, share: share, found: found, written: nil)
     }
 
     /// `Chrome`, `Chrome and Brave`, `Chrome, Brave and Arc`.

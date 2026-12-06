@@ -49,7 +49,7 @@ struct LookBrowsersPanel: View {
     @ViewBuilder private var mark: some View {
         if profile.solo {
             Image(nsImage: BrowserPictures.icon(profile.browser.bundleID)).resizable().interpolation(.high).scaledToFit()
-                .frame(width: Theme.LookSize.detailTile, height: Theme.LookSize.detailTile)
+                .frame(width: Theme.LookSize.detailTile, height: Theme.LookSize.detailTile).accessibilityHidden(true)
         } else {
             LookProfileAvatar(name: profile.name, picture: BrowserPictures.picture(profile.picture),
                               tone: BrowserPictures.tone(profile.toneIndex), size: .header)
@@ -57,6 +57,9 @@ struct LookBrowsersPanel: View {
     }
 
     // MARK: Banner
+
+    /// Some part of the profile can be ticked now: otherwise the banner does not say it is ready.
+    private var canClean: Bool { BrowserPart.allCases.contains { profile.canTick($0) } }
 
     @ViewBuilder private var banner: some View {
         let name = profile.browser.shortName
@@ -69,7 +72,7 @@ struct LookBrowsersPanel: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(name) is closed").font(.scaled(.base)).foregroundStyle(Theme.Look.ink)
-                    Text("Ready to clean.").font(.scaled(.second)).foregroundStyle(Theme.Look.ink3)
+                    if canClean { Text("Ready to clean.").font(.scaled(.second)).foregroundStyle(Theme.Look.ink3) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
             }
@@ -194,5 +197,7 @@ private struct LookBrowsersPanelHost<Panel: View>: ViewModifier {
                 }
             }
             .animation(reduceMotion ? nil : Theme.Motion.base, value: open)
+            // A click anywhere in the window outside the panel closes it too (`DetailPanelOutsideClick`).
+            .detailPanelClicks(isOpen: open)
     }
 }
