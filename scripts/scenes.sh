@@ -22,7 +22,7 @@ AGENTS_SCENES=(agents-live agents agents-one agents-calm agents-panel-session ag
   agents-ended-toast agents-worktrees-failed agents-one-glass agents-calm-glass agents-panel-session-glass agents-panel-repo-glass
   agents-none-glass agents-limits-off-glass agents-waiting-glass agents-tools-off-glass agents-worst-glass agents-worktrees-glass
   agents-worktrees-none-glass agents-partial-glass agents-ended-toast-glass agents-worktrees-failed-glass agents-worst-1024
-  agents-worst-1024-glass)
+  agents-worst-1024-glass agents-collapsed agents-no-limits)
 # Storage and its Applications.
 STORAGE_SCENES=(storage storage-1024 storage-idle storage-scanning storage-opening storage-cancelled storage-failed
   storage-unavailable storage-partial storage-other storage-file storage-full storage-disk storage-disk-never storage-disk-saved
@@ -73,6 +73,9 @@ LOGIN_ITEMS_SCENES=(login-items login-items-pending login-items-undo login-items
 DUPLICATES_SCENES=(duplicates duplicates-none duplicates-modal duplicates-family duplicates-confirm duplicates-moving duplicates-done
   duplicates-idle duplicates-scanning duplicates-empty duplicates-empty-blocked duplicates-worst-1024 duplicates-worst-modal-1024
   duplicates-1024)
+# Projects (development builds only, ProjectsPageSwitch).
+PROJECTS_SCENES=(projects projects-part projects-worktrees projects-confirm projects-modal projects-worktree-modal projects-sleeping
+  projects-idle projects-scanning projects-empty projects-worst-1024)
 # A folder in Storage, Smart Clean and Large Files.
 FOLDER_SCENES=(folder-storage folder-storage-outside folder-storage-opaque folder-storage-worst folder-storage-guarded
   folder-smart-clean-scanning folder-smart-clean-results folder-smart-clean-review folder-smart-clean-confirm folder-smart-clean-done
@@ -110,7 +113,7 @@ BLOCKS_SCENES=(blocks-logos blocks-sidebar blocks-logos-light blocks-sidebar-lig
   blocks-notice-glass blocks-surfaces-glass blocks-sidebar-hidden-glass blocks-broom blocks-process-count blocks-process-count-glass
   blocks-sidebar-smart-clean blocks-lanes blocks-lanes-worst blocks-bar blocks-bar-worst blocks-hub blocks-hub-worst blocks-large-files
   blocks-large-files-worst blocks-avatar blocks-quit-line)
-SCENE_GROUPS=(overview cpu memory agents storage large-files smart-clean browsers login-items duplicates folder search process-detail scan-auto-card settings popover blocks)
+SCENE_GROUPS=(overview cpu memory agents storage large-files smart-clean browsers login-items duplicates projects folder search process-detail scan-auto-card settings popover blocks)
 ALL_SCENES=("${OVERVIEW_SCENES[@]}" "${CPU_SCENES[@]}" "${MEMORY_SCENES[@]}" "${AGENTS_SCENES[@]}" "${STORAGE_SCENES[@]}"
-  "${LARGE_FILES_SCENES[@]}" "${SMART_CLEAN_SCENES[@]}" "${BROWSERS_SCENES[@]}" "${LOGIN_ITEMS_SCENES[@]}" "${DUPLICATES_SCENES[@]}" "${FOLDER_SCENES[@]}" "${SEARCH_SCENES[@]}"
+  "${LARGE_FILES_SCENES[@]}" "${SMART_CLEAN_SCENES[@]}" "${BROWSERS_SCENES[@]}" "${LOGIN_ITEMS_SCENES[@]}" "${DUPLICATES_SCENES[@]}" "${PROJECTS_SCENES[@]}" "${FOLDER_SCENES[@]}" "${SEARCH_SCENES[@]}"
   "${PROCESS_DETAIL_SCENES[@]}" "${SCAN_AUTO_CARD_SCENES[@]}" "${SETTINGS_SCENES[@]}" "${POPOVER_SCENES[@]}" "${BLOCKS_SCENES[@]}")

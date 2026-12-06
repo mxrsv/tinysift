@@ -5,8 +5,9 @@ import TinyEngine
 /// builds until the owner approves the card by eye, so `main` stays releasable (W17). Off, the Agents page is unchanged, nothing remembers
 /// repos or asks core about worktrees, and `paidParts` does not name the move.
 enum AgentWorktreesSwitch {
-    /// On in every build since 2026-11-26: the owner turned every development switch on for release.
-    static let built = true
+    /// Off in every build since 2026-12-06 (owner): the Agents page no longer lists worktrees, so the card is not drawn and nothing asks core
+    /// about them. They move to the Projects page; its work turns this back on where it needs the list. The card, its model and the move stay.
+    static let built = false
 }
 
 /// What the worktrees card asks of core; `Engine` in the app, a fake in checks. Core runs git, never Swift (UG-W7).

@@ -157,7 +157,7 @@ enum LoginItemsLine: Identifiable, Equatable, Sendable {
     /// `Open at login` or `In the background`: its count and, for the second, how many only System Settings can turn off.
     case group(LoginItemRow.Section, count: Int, locked: Int)
     case owner(LoginItemsOwner)
-    /// An item. `standalone` rows lead with their logo and carry their owner's note; rows under an owner's sub-header have none.
+    /// An item. Every row leads with its owner's logo; `standalone` rows also carry their owner's note, rows under an owner's sub-header do not.
     case item(LoginItemRow, standalone: Bool)
 
     var id: String {

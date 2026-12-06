@@ -104,6 +104,10 @@ smaller window sizes.
   processes are listed like any other process. With all off, Agents says so in one line with **Agents settings…**. **Claude Code
   limits** is the switch behind the tile's **Show Claude limits** and **Turn off**: on, it adds a step to Claude Code's status line;
   off, it removes the step and restores yours. It shows what is installed, and is disabled where Claude Code is not set up.
+  The status line runs only while Claude Code is open in a terminal, so the app also asks Anthropic for the same figures
+  Claude Code's `/usage` shows, with Claude Code's own sign-in, at most every 3 minutes
+  ([client](../../macos/Sources/Tiny/ClaudeUsage.swift)); the newer of the two is shown, and with the server's figures the tile
+  needs no **Show Claude limits**. Codex's limits come from the end of its newest session log, archived ones included.
 - [**Clean**](../../macos/Sources/Tiny/CleanSettingsView.swift) has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and [**Kept paths**](#kept-paths). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that
@@ -359,9 +363,16 @@ list (✕ on the folder chip goes back). What it finds, what it never reads, whi
 output (`node_modules`, `target`, `.next`, `Pods`, build folders, virtualenvs, Xcode DerivedData) one row per project, largest first,
 with when it was last touched and a dot: green **Sleeping** (no commit and nothing uncommitted for 90 days, proven by git), blue
 **Active**, orange **Not checked** (outside git, or uncommitted changes) and red **Kept** (git tracks files inside the folder).
-A scan ticks only proven sleeping projects; everything else you tick by hand. A click on a row ticks all of its folders, **›** opens the
-folders one by one. The hero figure, the bar, the sidebar mark and **Clean** all add up the same ticked folders. While the page is on,
-Smart Clean no longer offers Project Output, Recent Projects or DerivedData.
+Agent worktrees (the copies Claude Code, Codex and similar tools make of a project) are rows under their project, not projects of
+their own. A worktree that is locked (uncommitted changes, unpushed commits, an active session, managed by its agent, on another
+disk than the Trash, or not checked by git) shows why on hover and can never be ticked.
+A scan ticks only proven sleeping projects' build output and never a worktree; everything else you tick by hand. A click on a row ticks
+all of its folders and every unlocked worktree under it, **›** opens them one by one. The hero figure, the bar, the sidebar mark and the
+one **Clean** button in the summary banner all add up the same ticked folders and worktrees. One confirmation, `Move <size> to Trash?`,
+names both kinds; build output moves to the Trash only while the Settings switch for rebuilt items is on, otherwise it is deleted for
+good and the dialog reads `Clean <size>?`. A worktree always goes to the Trash, and git forgets it, so Put Back restores the files only.
+The Agents page still shows its own worktrees card. While the page is on, Smart Clean no longer offers Project Output, Recent Projects
+or DerivedData.
 
 ## Smart Clean
 

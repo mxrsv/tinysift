@@ -8,5 +8,5 @@ enum StatsDetailPanelLayout {
     static let inset: CGFloat = 12
 
     /// The page's trailing padding: the panel's width and both insets while it is open, nothing otherwise.
-    static func pagePadding(isOpen: Bool) -> CGFloat { isOpen ? width + inset * 2 : 0 }
+    static func pagePadding(isOpen: Bool, width: CGFloat = Self.width) -> CGFloat { isOpen ? width + inset * 2 : 0 }
 }

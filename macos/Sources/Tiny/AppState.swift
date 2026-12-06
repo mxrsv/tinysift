@@ -153,6 +153,9 @@ final class AppState {
             if oldValue == .storage && screen != .storage { cancelPendingStorageFolder() }
             // CA2: the first open of a Clean surface after a scheduled scan ticks what a hand scan would have.
             if screen.isCleanSurface { clean.applyDeferredStart() }
+            // Projects lists the agent worktrees each time it opens, as the Agents page does. A turn later, so the Agents page's
+            // closing (its `onDisappear` drops a read still running) cannot drop this one.
+            if screen == .projects { Task { @MainActor [weak self] in await Task.yield(); self?.projects.open() } }
         }
     }
     /// The outcome each CLEAN row's page last showed (`AppStateJobs`).
@@ -401,6 +404,8 @@ final class AppState {
     let settings: AppSettings
     @ObservationIgnored private let processEngine: any ProcessEngine
     @ObservationIgnored private let limitReader: @Sendable (Set<AgentTool>) -> AgentLimitReads
+    /// Asks Anthropic's server for Claude Code's limits; only the app passes one, so no check ever goes online.
+    @ObservationIgnored private let claudeServer: ClaudeUsageClient?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var pendingRefresh = false
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
@@ -446,7 +451,7 @@ final class AppState {
     /// `processEngine`, `cleanEngine`, `storageEngine`, `uninstallEngine` and `caskEngine` replace the engine for the process
     /// list, Clean, Storage and Apps only (checks and snapshot fixtures); `browserTabSource` the Browsers page's tabs; `permissions` replaces the defaults and checks the
     /// guides use; `cleanDefaults` and `now` give Clean its own store and clock; `limitReader` replaces the agents' limit
-    /// files and `limitsHome` is where Claude Code's settings are looked for and changed. `settings` is the app's one settings store; without it the state makes its own over `cleanDefaults`, so a check
+    /// files, `claudeServer` asks Anthropic's server for Claude Code's (the app's own client; `nil` stays offline) and `limitsHome` is where Claude Code's settings are looked for and changed. `settings` is the app's one settings store; without it the state makes its own over `cleanDefaults`, so a check
     /// never touches the standard defaults. The app passes only `settings`.
     init(engine: Engine = Engine(), processEngine: (any ProcessEngine)? = nil, cleanEngine: (any CleanEngine)? = nil,
          storageEngine: (any StorageEngine)? = nil, largeFilesEngine: (any LargeFilesEngine)? = nil,
@@ -455,11 +460,13 @@ final class AppState {
          browserTabSource: (any BrowserTabSource)? = nil, loginItemsEngine: (any LoginItemsEngine)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
          cleanDefaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
          limitReader: @escaping @Sendable (Set<AgentTool>) -> AgentLimitReads = { AgentLimitReads.read(tools: $0) },
+         claudeServer: ClaudeUsageClient? = nil,
          limitsHome: URL = FileManager.default.homeDirectoryForCurrentUser, settings: AppSettings? = nil,
          terminate: ActionState.Terminate? = nil, quitApp: ActionState.QuitApp? = nil) {
         self.processEngine = processEngine ?? engine
         self.settings = settings ?? AppSettings(defaults: cleanDefaults)
         self.limitReader = limitReader
+        self.claudeServer = claudeServer
         self.limitsHome = limitsHome
         defaults = cleanDefaults
         lookStorage = LookStorageSplitState(defaults: cleanDefaults)
@@ -480,11 +487,12 @@ final class AppState {
         let sharedActions = actions
         browsers = BrowsersState(engine: browsersEngine ?? engine, clean: clean, actions: sharedActions,
                                  tabs: browserTabSource.map { BrowserTabsState(source: $0, actions: sharedActions) }, now: now)
-        projects = ProjectsState(engine: cleanEngine ?? engine, clean: clean, actions: sharedActions, now: now)
+        worktrees = AgentWorktreesState(engine: worktreeEngine ?? engine, actions: actions)
+        // Projects lists the agent worktrees under their projects and moves them with its one Clean, through the Agents card's state.
+        projects = ProjectsState(engine: cleanEngine ?? engine, clean: clean, actions: sharedActions, worktrees: worktrees, now: now)
         uninstall = UninstallState(engine: uninstallEngine ?? engine, actions: actions)
         loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
-        worktrees = AgentWorktreesState(engine: worktreeEngine ?? engine, actions: actions)
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
         // Core runs scans of different features together and gives a write its gate alone
@@ -528,6 +536,8 @@ final class AppState {
         cask.scanElsewhere = { [weak self] in self?.runningScan(besides: .caskList)?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
+        projects.sessions = { [weak self] in self?.agentSessions ?? [] }
+        projects.readsWorktrees = { [weak self] in self?.agentWorktreesOn == true }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.
@@ -1000,6 +1010,7 @@ final class AppState {
         let read = limitReader, tools = settings.agentToolsOn
         var reads = await Task.detached(priority: .utility) { read(tools) }.value
         reads.tools = tools
+        if tools.contains(.claudeCode), let claudeServer { reads.claudeServer = await claudeServer.reading(at: Date()) }
         guard !Task.isCancelled, reads != limitReads else { return }
         limitReads = reads
         observeLimits(reads)
@@ -1241,30 +1252,43 @@ enum AgentsOpening: Equatable, Sendable {
     case repo(String)
 }
 
-/// What the two sources last said, off disk. Neither file is written here: Claude Code's exists only once its status line
-/// writer is installed, and without it the outcome is `.noReading`.
+/// What the sources last said: the two files off disk, and Claude Code's server answer (`ClaudeUsageClient`). Neither file is
+/// written here: Claude Code's exists only once its status line writer is installed, and without it the outcome is `.noReading`.
 struct AgentLimitReads: Equatable, Sendable {
     /// Long enough that the reads cost nothing and a tile's minutes stay true.
     static let interval: Duration = .seconds(30)
 
+    /// The status line tap's file.
     var claudeCode = AgentLimitOutcome.noReading
+    /// What Anthropic's server said last, for every client of the account; `nil` without a sign-in or an answer.
+    var claudeServer: AgentLimitReading?
     var codex = AgentLimitOutcome.noReading
     var claudeSetup = ClaudeLimitsSetup.State.absent
     /// The tools that are on (AT1). A tool left out has no tile and no reading here.
     var tools = AgentTool.all
 
+    /// Claude Code's newest figures: the server's answer unless the tap wrote after it.
+    var claudeLatest: AgentLimitOutcome {
+        guard let server = claudeServer else { return claudeCode }
+        if case .reading(let tap) = claudeCode, tap.readAt > server.readAt { return claudeCode }
+        return .reading(server)
+    }
+
     /// What the tools that are on said, for the attention rules and the history.
     var outcomes: [AgentLimitOutcome] {
-        [(AgentTool.claudeCode, claudeCode), (.codex, codex)].filter { tools.contains($0.0) }.map(\.1)
+        [(AgentTool.claudeCode, claudeLatest), (.codex, codex)].filter { tools.contains($0.0) }.map(\.1)
     }
 
     /// `offerCollapsed`: the user said `Not now`, so Claude's offer is a button without its sentence. `note`: why the last
-    /// change to Claude's setup changed nothing.
+    /// change to Claude's setup changed nothing. The server's figures need no tap, so they replace the offer; a tap file left
+    /// over without them never does.
     func tiles(at now: Date, offerCollapsed: Bool = false, note: String? = nil) -> [AgentLimitTile] {
-        let reading = AgentLimitTile(tool: .claudeCode, outcome: claudeCode, at: now)
+        let reading = AgentLimitTile(tool: .claudeCode, outcome: claudeLatest, at: now)
+        let server = claudeServer.flatMap { AgentLimitTile(tool: .claudeCode, outcome: .reading($0), at: now) }
         var claude: AgentLimitTile? = switch claudeSetup {
         case .absent: reading
-        case .available(let statusLine): AgentLimitTile(tool: .claudeCode, content: .offer(collapsed: offerCollapsed, hidesHints: !statusLine))
+        case .available(let statusLine):
+            server ?? AgentLimitTile(tool: .claudeCode, content: .offer(collapsed: offerCollapsed, hidesHints: !statusLine))
         case .installed: AgentLimitTile(tool: .claudeCode, content: reading?.content ?? .waiting, removable: true)
         }
         claude?.note = note
@@ -1277,7 +1301,8 @@ struct AgentLimitReads: Equatable, Sendable {
     static func read(home: URL = FileManager.default.homeDirectoryForCurrentUser, tools: Set<AgentTool> = AgentTool.all) -> AgentLimitReads {
         let claude = ClaudeLimitsSetup.limitsDirectory(home).appending(path: ClaudeLimitsTap.fileName)
         return AgentLimitReads(claudeCode: tools.contains(.claudeCode) ? ClaudeLimitsTap.read(claude) : .noReading,
-                               codex: tools.contains(.codex) ? CodexLimits.latest(in: home.appending(path: ".codex/sessions")) : .noReading,
+                               codex: tools.contains(.codex) ? CodexLimits.latest(in: home.appending(path: ".codex/sessions"),
+                                                                                    archive: home.appending(path: ".codex/archived_sessions")) : .noReading,
                                claudeSetup: ClaudeLimitsSetup.state(home: home), tools: tools)
     }
 }

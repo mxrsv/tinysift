@@ -23,7 +23,7 @@ final class LimitHistoryRecorder {
     /// Claude Code's file and the tail of Codex's newest log under `home`: every reading either holds.
     nonisolated static func readHome(_ home: URL = FileManager.default.homeDirectoryForCurrentUser, tools: Set<AgentTool> = AgentTool.all) -> [AgentLimitReading] {
         let claude = ClaudeLimitsSetup.limitsDirectory(home).appending(path: ClaudeLimitsTap.fileName)
-        var readings = tools.contains(.codex) ? CodexLimits.recentReadings(in: home.appending(path: ".codex/sessions")) : []
+        var readings = tools.contains(.codex) ? CodexLimits.recentReadings(in: home.appending(path: ".codex/sessions"), archive: home.appending(path: ".codex/archived_sessions")) : []
         if tools.contains(.claudeCode), case .reading(let reading) = ClaudeLimitsTap.read(claude) { readings.append(reading) }
         return readings
     }

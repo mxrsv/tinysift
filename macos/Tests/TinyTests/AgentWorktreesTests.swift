@@ -17,7 +17,7 @@ import TinyEngine
         try await theListIsReadOncePerOpeningAndSizesOnce()
         try await sessionsReachCoreOnlyWhenTheyChange()
         try await aReadThatEndsAfterTheCardClosedChangesNothing()
-        try theSwitchIsOnInEveryBuild()
+        try theSwitchIsOffInEveryBuild()
         print("PASS: 9 Agent worktrees checks (default ticks, locks, group box and size, footer and waiting button, titles, no git and none, one list and one size read per opening, sessions passed only on change, a late read dropped, the switch)")
     }
 
@@ -143,11 +143,10 @@ import TinyEngine
         try check(state.model.phase == .waiting, "a list that returns after the page closed is dropped")
     }
 
-    private static func theSwitchIsOnInEveryBuild() throws {
-        try check(AgentWorktreesSwitch.built, "every build turns Agent worktrees on (0.10.0)")
-        let release = AppState()
-        release.agentWorktreesOn = false
-        try check(release.worktrees.model == .waiting, "with the switch off nothing is read")
+    private static func theSwitchIsOffInEveryBuild() throws {
+        try check(!AgentWorktreesSwitch.built, "no build lists Agent worktrees on the Agents page (they move to Projects, 2026-12-06)")
+        let state = AppState()
+        try check(!state.agentWorktreesOn && state.worktrees.model == .waiting, "with the switch off nothing is read")
     }
 
     /// A shared action guard whose in-flight markers go to a temporary folder.
