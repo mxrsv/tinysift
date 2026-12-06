@@ -66,6 +66,9 @@ BROWSERS_SCENES=(browsers-ready browsers-scanning browsers-running browsers-perm
   browsers-tabs-firefox-glass browsers-tabs-timeout-glass browsers-tabs-worst-glass browsers-idle-eight-glass browsers-idle-one-glass
   browsers-idle-zero-glass browsers-first-scan-glass browsers-first-scan-eight-glass browsers-none-glass browsers-failed-glass
   browsers-failed-worst-glass browsers-worst-1024 browsers-idle-eight-1024 browsers-first-scan-eight-1024 browsers-failed-worst-1024)
+# Login Items (development builds only, LoginItemsSwitch).
+LOGIN_ITEMS_SCENES=(login-items login-items-pending login-items-undo login-items-empty login-items-worst login-items-reading
+  login-items-1024 login-items-pending-1024 login-items-undo-1024 login-items-empty-1024 login-items-worst-1024)
 # A folder in Storage, Smart Clean and Large Files.
 FOLDER_SCENES=(folder-storage folder-storage-outside folder-storage-opaque folder-storage-worst folder-storage-guarded
   folder-smart-clean-scanning folder-smart-clean-results folder-smart-clean-review folder-smart-clean-confirm folder-smart-clean-done
@@ -103,7 +106,7 @@ BLOCKS_SCENES=(blocks-logos blocks-sidebar blocks-logos-light blocks-sidebar-lig
   blocks-notice-glass blocks-surfaces-glass blocks-sidebar-hidden-glass blocks-broom blocks-process-count blocks-process-count-glass
   blocks-sidebar-smart-clean blocks-lanes blocks-lanes-worst blocks-bar blocks-bar-worst blocks-hub blocks-hub-worst blocks-large-files
   blocks-large-files-worst blocks-avatar blocks-quit-line)
-SCENE_GROUPS=(overview cpu memory agents storage large-files smart-clean browsers folder search process-detail scan-auto-card settings popover blocks)
+SCENE_GROUPS=(overview cpu memory agents storage large-files smart-clean browsers login-items folder search process-detail scan-auto-card settings popover blocks)
 ALL_SCENES=("${OVERVIEW_SCENES[@]}" "${CPU_SCENES[@]}" "${MEMORY_SCENES[@]}" "${AGENTS_SCENES[@]}" "${STORAGE_SCENES[@]}"
-  "${LARGE_FILES_SCENES[@]}" "${SMART_CLEAN_SCENES[@]}" "${BROWSERS_SCENES[@]}" "${FOLDER_SCENES[@]}" "${SEARCH_SCENES[@]}"
+  "${LARGE_FILES_SCENES[@]}" "${SMART_CLEAN_SCENES[@]}" "${BROWSERS_SCENES[@]}" "${LOGIN_ITEMS_SCENES[@]}" "${FOLDER_SCENES[@]}" "${SEARCH_SCENES[@]}"
   "${PROCESS_DETAIL_SCENES[@]}" "${SCAN_AUTO_CARD_SCENES[@]}" "${SETTINGS_SCENES[@]}" "${POPOVER_SCENES[@]}" "${BLOCKS_SCENES[@]}")
