@@ -289,6 +289,8 @@ final class AppState {
     }
     /// Development builds read the sessions' folders on each sample; a release has no screen for them yet.
     var readsAgents = false
+    /// Claude Code runs but no session of it is seen (`UnseenClaudeCheck`): Active Agents says so instead of `No agents`.
+    private(set) var unseenClaude = UnseenClaudeCheck()
     /// The delegate's one background record, for window screens to draw history from; `nil` in a release, until cut-over.
     var machine: MachineRecorder?
     /// The Battery page's memory of the process energy counters, kept in memory only and set by `AppStateBattery`: the window's start
@@ -1176,6 +1178,21 @@ final class AppState {
         // `apply` read the panel's members before these sessions replaced the last ones: a session's panel reads this list's processes.
         refreshDetailMembers()
         if ranksAfterSessions { advanceOverviewRanking() }
+        await checkUnseenClaude(tools: tools)
+    }
+
+    /// Reads the transcripts folder off the main actor, at most once a minute and only while Claude Code is on and none of its
+    /// sessions is seen.
+    private func checkUnseenClaude(tools: Set<AgentTool>) async {
+        guard tools.contains(.claudeCode), !sampledSessions.contains(where: { $0.tool == .claudeCode }) else {
+            if unseenClaude != UnseenClaudeCheck() { unseenClaude.clear() }
+            return
+        }
+        let now = Date()
+        guard unseenClaude.due(at: now) else { return }
+        let projects = ClaudeLimitsSetup.claudeDirectory(limitsHome).appending(path: "projects")
+        let written = await Task.detached(priority: .utility) { UnseenClaudeCheck.recentlyWritten(projects: projects, now: now) }.value
+        unseenClaude.record(written: written, at: now)
     }
 
     private var ranksAfterSessions: Bool { readsAgents && hasAgentsScreen }

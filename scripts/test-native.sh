@@ -269,6 +269,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ResourceHistory.swift"
   "$ROOT/macos/Sources/Tiny/MachineRecord.swift"
   "$ROOT/macos/Sources/Tiny/AgentSessions.swift"
+  "$ROOT/macos/Sources/Tiny/UnseenClaudeCheck.swift"
   "$ROOT/macos/Sources/Tiny/AgentSessionCost.swift"
   "$ROOT/macos/Sources/Tiny/AgentLimits.swift"
   "$ROOT/macos/Sources/Tiny/ClaudeLimitsTap.swift"

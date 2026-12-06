@@ -215,7 +215,10 @@ share left, as the bar shows and VoiceOver says.
   Clean or Scan.
 - **Active Agents** has a row per agent tool with running sessions: its logo, name, **2 sessions · 1 working**, and, where the
   app reads the tool's limits, a bar with **N% left** for the window with the least left (Claude Code before its limits are set
-  up shows **Set up**). The title counts the sessions at work. With no session it reads **No agents**.
+  up shows **Set up**). The title counts the sessions at work. With no session it reads **No agents**; when Claude Code
+  keeps writing a session transcript (`~/.claude/projects/`, two reads a minute apart) while no `claude` process is recognised,
+  it reads **Claude Code is running, but TinySift can't see its sessions.** with **Report a Problem**. A `claude` installed by
+  Claude Code's native installer (`~/.local/share/claude/versions/<release>`) is recognised like any other.
 
 A lane figure that is still warming up reads `—`, and one that could not be read **Unavailable**, never zero. A reading
 that is not normal turns its figure orange (warning) or red (critical) and carries its label (**High load**, **Maxed out**,

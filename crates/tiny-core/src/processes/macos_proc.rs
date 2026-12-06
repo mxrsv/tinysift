@@ -142,12 +142,91 @@ pub(super) fn exe_file_name(exe: &Path) -> Option<String> {
 }
 
 /// Process display name matching `sysinfo` on macOS: executable file name when
-/// readable, else `pbi_name` / `pbi_comm`.
-pub(super) fn process_name(basic: &BasicInfo, exe: Option<&Path>) -> String {
-    if let Some(name) = exe.and_then(exe_file_name) {
+/// readable, else `pbi_name` / `pbi_comm`. A file named after a release
+/// ([`looks_like_version`]) gives way to the name the process was launched by.
+/// Callers cache the name per process, so the command line is read once per
+/// such process, never per tick.
+pub(super) fn process_name(pid: u32, basic: &BasicInfo, exe: Option<&Path>) -> String {
+    let name = exe
+        .and_then(exe_file_name)
+        .unwrap_or_else(|| basic.fallback_name.clone());
+    if !looks_like_version(&name) {
         return name;
     }
-    basic.fallback_name.clone()
+    read_procargs(pid)
+        .and_then(|buffer| launch_name(&buffer))
+        .unwrap_or(name)
+}
+
+/// `2.1.337`: an executable named after a release. Installers that keep each
+/// release side by side (Claude Code's native installer runs
+/// `~/.local/share/claude/versions/2.1.337` through a `claude` link) leave the
+/// process a name that says nothing; the name it was launched by does.
+pub(super) fn looks_like_version(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_digit())
+        && name.contains('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+' | '_'))
+}
+
+/// The file name of `argv[0]` in a `KERN_PROCARGS2` buffer (`argc`, the
+/// executable path, NUL padding, then the arguments). Only the first argument
+/// is looked at and only its last path component is kept: the rest of the
+/// command line can hold tokens and is never read. `None` when it is empty or
+/// itself a release number. An empty `argv[0]` cannot be told from the padding,
+/// so what follows it (a flag, an environment entry) is refused by shape.
+pub(super) fn launch_name(buffer: &[u8]) -> Option<String> {
+    let argc = i32::from_ne_bytes(buffer.get(..4)?.try_into().ok()?);
+    if argc < 1 {
+        return None;
+    }
+    let rest = &buffer[4..];
+    let rest = &rest[rest.iter().position(|byte| *byte == 0)?..];
+    let first = rest.iter().position(|byte| *byte != 0)?;
+    let arg0 = rest[first..].split(|byte| *byte == 0).next()?;
+    let file = Path::new(OsStr::from_bytes(arg0)).file_name()?.to_str()?;
+    (!file.is_empty() && !file.starts_with('-') && !file.contains('=') && !looks_like_version(file))
+        .then(|| file.to_string())
+}
+
+/// `pid`'s `KERN_PROCARGS2` buffer: argv and environment. Callers parse what
+/// they need and drop it; nothing from it is stored beyond their result.
+pub(super) fn read_procargs(pid: u32) -> Option<Vec<u8>> {
+    let pid = libc::c_int::try_from(pid).ok().filter(|pid| *pid > 0)?;
+    let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
+    let mut size: libc::size_t = 0;
+    // SAFETY: a null output buffer asks only for the size, written to `size`.
+    let status = unsafe {
+        libc::sysctl(
+            mib.as_mut_ptr(),
+            3,
+            std::ptr::null_mut(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if status != 0 || size == 0 {
+        return None;
+    }
+    let mut buffer = vec![0u8; size];
+    // SAFETY: `buffer` is `size` writable bytes; the kernel writes at most `size` and updates it.
+    let status = unsafe {
+        libc::sysctl(
+            mib.as_mut_ptr(),
+            3,
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if status != 0 {
+        return None;
+    }
+    buffer.truncate(size);
+    Some(buffer)
 }
 
 fn comm_from_slice(slice: &[libc::c_char]) -> [u8; 16] {
@@ -165,4 +244,62 @@ fn c_char_str(buf: &[libc::c_char]) -> String {
         .map(|&c| c as u8)
         .collect();
     String::from_utf8_lossy(&bytes).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A `KERN_PROCARGS2` buffer: argc, executable path, NUL padding, arguments, environment.
+    fn buffer(exe: &str, args: &[&str]) -> Vec<u8> {
+        let mut bytes = i32::try_from(args.len()).unwrap().to_ne_bytes().to_vec();
+        bytes.extend_from_slice(exe.as_bytes());
+        bytes.extend_from_slice(b"\0\0\0\0");
+        for arg in args.iter().chain(&["TOKEN=sk-secret"]) {
+            bytes.extend_from_slice(arg.as_bytes());
+            bytes.push(0);
+        }
+        bytes
+    }
+
+    const NATIVE: &str = "/Users/me/.local/share/claude/versions/2.1.337";
+
+    #[test]
+    fn a_release_named_executable_is_named_by_how_it_was_launched() {
+        assert_eq!(
+            launch_name(&buffer(NATIVE, &["claude", "--resume"])).as_deref(),
+            Some("claude")
+        );
+        assert_eq!(
+            launch_name(&buffer(NATIVE, &["/Users/me/.local/bin/claude"])).as_deref(),
+            Some("claude")
+        );
+    }
+
+    #[test]
+    fn a_launch_name_that_is_itself_a_release_or_missing_is_no_name() {
+        assert_eq!(launch_name(&buffer(NATIVE, &[NATIVE])), None);
+        assert_eq!(launch_name(&buffer(NATIVE, &[""])), None);
+        assert_eq!(launch_name(&buffer(NATIVE, &[])), None);
+        assert_eq!(launch_name(&[1, 0]), None);
+    }
+
+    #[test]
+    fn only_release_numbers_look_like_versions() {
+        for name in ["2.1.337", "0.13.2", "1.0.0-beta.1", "2.1.337+build"] {
+            assert!(looks_like_version(name), "{name}");
+        }
+        for name in [
+            "claude",
+            "codex",
+            "node",
+            "Python3.12",
+            "2",
+            "-zsh",
+            "3 copy.app",
+            "",
+        ] {
+            assert!(!looks_like_version(name), "{name}");
+        }
+    }
 }

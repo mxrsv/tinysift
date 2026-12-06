@@ -162,7 +162,7 @@ private struct LookOverviewSideColumn: View {
         let agents = LookAgents(sessions: sessions, tiles: limits, working: state.workingAgentIDs)
         VStack(spacing: LookFrame.gap) {
             LookCleanupCard(cleanup: LookCleanup(clean: state.clean, now: now)) { state.openCleanReview() }
-            LookAgentsCard(agents: agents) { state.openAgents(.limits) }
+            LookAgentsCard(agents: agents, unseenClaude: state.unseenClaude.warns) { state.openAgents(.limits) }
         }
     }
 }
