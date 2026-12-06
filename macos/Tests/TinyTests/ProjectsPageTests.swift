@@ -36,7 +36,7 @@ import TinyEngine
         return FfiProject(root: root, name: name, gitRoot: proven ? root : nil, outputs: folders,
                           totalBytes: folders.filter { $0.keptReason == nil }.reduce(0) { $0 + $1.sizeBytes },
                           lastActivityAt: daysAgo.map { Int64(now.timeIntervalSince1970) - $0 * day }, activitySource: source,
-                          sleeping: sleeping, activityProven: proven)
+                          sleeping: sleeping, activityProven: proven, linkedWorktree: false)
     }
 
     /// A sleeping project, an active one, a sleeping one git could not prove, and one whose output git tracks (kept).

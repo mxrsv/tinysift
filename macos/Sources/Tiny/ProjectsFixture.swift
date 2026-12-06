@@ -126,7 +126,7 @@ enum ProjectsFixture {
         return FfiProject(root: root, name: project.name, gitRoot: project.flag == "nogit" ? nil : root, outputs: outputs,
                           totalBytes: kept == nil ? outputs.reduce(0) { $0 + $1.sizeBytes } : 0,
                           lastActivityAt: Int64(now.timeIntervalSince1970) - Int64(project.days) * 86_400, activitySource: source,
-                          sleeping: project.days >= sleepDays && project.flag != "dirty", activityProven: project.flag != "nogit")
+                          sleeping: project.days >= sleepDays && project.flag != "dirty", activityProven: project.flag != "nogit", linkedWorktree: false)
     }
 
     /// The clean candidates of every non-kept folder, by category, as a scan of the five project categories finds them.

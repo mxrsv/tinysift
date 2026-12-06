@@ -38,7 +38,7 @@ import TinyEngine
         return FfiProject(root: root(name), name: name, gitRoot: root(name), outputs: folders,
                           totalBytes: folders.filter { $0.keptReason == nil }.reduce(0) { $0 + $1.sizeBytes },
                           lastActivityAt: Int64(now.timeIntervalSince1970) - (sleeping ? 200 : 3) * day, activitySource: .commit,
-                          sleeping: sleeping, activityProven: true)
+                          sleeping: sleeping, activityProven: true, linkedWorktree: false)
     }
 
     private static let projects = [
