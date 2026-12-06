@@ -58,7 +58,8 @@ struct LookOverviewPage: View {
         tab.map { kind in all.filter { $0.category == kind } }?.count ?? all.count
     }
 
-    /// No search icon, the count in the card's head and no footer (owner items 4 and 6), and the page sizes it.
+    /// Every row, scrolling inside the card like CPU and Memory (owner, 2026-12-06), no `N more`; the count is in the card's head, no search
+    /// icon, no footer (owner items 4 and 6), and the page sizes it.
     /// `all` is `LookTableRows.byCPU` of `ranked`, built once a redraw in `body`.
     private func table(all: [LookTableRow], ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
         let rows = tab.map { kind in all.filter { $0.category == kind } } ?? all
@@ -66,11 +67,11 @@ struct LookOverviewPage: View {
         let open = { (row: LookTableRow) in self.open(row.id, ranked: ranked, sessions: sessions) }
         let processes = state.sampledAt == nil ? nil : state.processes.count
         return LookTable(title: "Top Processes", tabs: tabs, tab: tab, columns: LookTableColumns(main: "CPU", last: "Memory", barColor: Theme.Look.cpu), rows: rows,
-                         maxRows: LookOverviewLayout.maxRows, selected: picked, panelOpen: selection.isOpen,
+                         maxRows: rows.count, selected: picked, panelOpen: selection.isOpen, scrolls: true,
                          menu: { rowIndex.menu(for: $0, open: open) },
                          pickTab: { tab = $0 }, search: nil,
                          count: processes.map { ResourceFormat.count($0) }, pick: open,
-                         select: { row in if selection.isOpen { open(row) } else { picked = row.id } }, more: openCPU,
+                         select: { row in if selection.isOpen { open(row) } else { picked = row.id } },
                          quitPayload: { rowIndex.quitPayload(of: $0.id) },
                          footer: { })
     }
@@ -84,8 +85,6 @@ struct LookOverviewPage: View {
     }
 
     private func dismiss() { selection.close(in: state) }
-
-    private func openCPU() { state.screen = .cpu }
 
     /// `[I 10]`: the page menu's one item, as Agents opens its own section.
     private func openMonitorSettings() {

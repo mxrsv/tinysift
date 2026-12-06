@@ -200,7 +200,7 @@ share left, as the bar shows and VoiceOver says.
   under them name the span the lines really cover, ending at **Now**.
 - **Top Processes** ranks apps, agent sessions and processes by **CPU**, with **Memory** beside it, and the process count in its
   head. Tabs filter it by **All**, **Apps**, **Agents** and **macOS** (plus **Tools** and **Other** when there are such rows).
-  It shows the whole rows that fit, at most eleven, then **N more**, which opens CPU. A figure ending in `+` (`34%+`) is a floor,
+  It lists every row and scrolls inside its card, as CPU and Memory do. A figure ending in `+` (`34%+`) is a floor,
   because some of that app's processes could not be read. Clicking a row opens its detail panel (an agent session opens its
   session panel); the table's **⋯** has **View Details** and **Reveal in Finder**. There is no Quit in the list: drag a row to
   **Drop to quit**, or quit from its panel.
@@ -231,7 +231,7 @@ RAM. The grid's header holds the chip and the sort, **CPU** or **Memory** and **
 grid lists every app and scrolls inside its card, so the page keeps its frame: the card shows as many full rows as the window has room
 for, and while there is more below, the grid fades at its bottom edge. It has no footer or remainder row: it lists apps, not the rest of the Mac.
 Changing the sort or the category takes the grid back to its top, and an app opened from Search or an Overview row scrolls into view. A figure ending in `+` is a floor,
-because some of that app's processes could not be read. Overview keeps its eleven rows; CPU and RAM list every row and show no `N more`.
+because some of that app's processes could not be read. Overview, CPU and RAM list every row, scroll inside the card and show no `N more`.
 A [filter field](../../macos/Sources/Tiny/LookFilterField.swift) narrows the rows by name as you type; its **×** or Escape clears it, and
 Escape closes an open detail panel while the field is empty. **Refresh** (⌘R) at the top right reads the process list again at once; its
 tooltip says how old the list is.

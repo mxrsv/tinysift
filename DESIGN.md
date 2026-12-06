@@ -476,8 +476,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   The panel's lead figure on CPU reads `% of one core`, with the same app's share of the whole Mac beside it (`12,5% of this Mac`), so
   the panel and the processes table read together ([`CPUScale`](macos/Sources/Tiny/CPUScale.swift)). `Drop to quit`, drawn while a tile or line is dragged, is one line of `Look.ink` on
   `Look.quiet`: a drop that asks has red dashes and a red `power`, `Can't quit <target>` grey dashes and `nosign`; the reason stays in the panel.
-- **The processes tables scroll and filter (2026-11-23).** On CPU and Memory the table lists every row and scrolls inside its card: no
-  `N more` line and no jump to Search; Overview keeps its eleven rows and `N more`. A table that scrolls draws only the rows near its
+- **The processes tables scroll and filter (2026-11-23).** On CPU, Memory and Overview the table lists every row and scrolls inside its card: no
+  `N more` line and no jump to Search (Overview joined on 2026-12-06; it had kept eleven rows and `N more`). A table that scrolls draws only the rows near its
   viewport, so a list of some 500 processes costs what its visible rows cost. A filter field
   ([`LookFilterField`](macos/Sources/Tiny/LookFilterField.swift): a 28 pt capsule, a leading magnifier, a clear button while there is text)
   narrows the rows by name as the user types. The table's name carries the count and its noun (`182 processes (by CPU)`), never a

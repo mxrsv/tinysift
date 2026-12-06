@@ -14,12 +14,11 @@ enum LookOverviewGridLayout {
     static let sideWidth: CGFloat = 288
 
     /// The table's height in a page `page` tall with `above` taken by the toolbar, the readings row and the margins: what is left, never less
-    /// than three rows and `N more`, never more than eleven rows or than its rows need. It has no footer: `Open in Activity Monitor`
+    /// than three rows, never more than its rows need. The table scrolls inside it, so a long list never grows the page. It has no footer: `Open in Activity Monitor`
     /// lives in the page `⋯` and the count in the card's head (items 5 and 6).
     static func tableHeight(page: CGFloat, above: CGFloat, rows: Int) -> CGFloat {
-        let least = LookTableLayout.height(rows: LookTableLayout.minimumRows, more: true, footer: 0)
-        let shown = min(LookOverviewLayout.maxRows, max(rows, LookTableLayout.minimumRows))
-        let most = LookTableLayout.height(rows: shown, more: rows > shown, footer: 0)
+        let least = LookTableLayout.height(rows: LookTableLayout.minimumRows, more: false, footer: 0)
+        let most = LookTableLayout.height(rows: max(rows, LookTableLayout.minimumRows), more: false, footer: 0)
         return min(most, max(least, page - above))
     }
 }
