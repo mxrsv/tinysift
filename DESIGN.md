@@ -639,13 +639,12 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   installed app at runtime (`NSWorkspace.icon(forFile:)`), never bundled and never an SF Symbol: the `System Settings`
   button wears System Settings' icon, 24 pt (20 pt on a folded line). Why: the app's icon says the click leaves TinySift
   for that app, which `switch.2` and `arrow.up.forward.app` did not. Doc only: nothing checks it.
-- **The Projects and Duplicates forward buttons wear their glyph in a tile (owner, 2026-12-06).** Inside the forward button, the
+- **Every forward button wears its glyph in the page's tile (owner, 2026-12-06).** Inside the forward button, the
   `trash` symbol sits in the page's sidebar tile (same tone, same light top-to-bottom shade, semibold white `trash.fill`): 24 pt on
   the hero, 20 pt on the folded line, dimmed with the button when it is disabled. The button's pill, label and states stay the
-  Capsule's. It holds on the Projects page's `Clean` button and, since the owner extended it the same day, the Duplicates page's
-  `Move … to Trash…` button; every other forward button keeps its plain symbol until the owner extends this again. Why: the owner
-  picked it on the Projects mock over the plain symbol, so the one action on the page carries the page's tone like its sidebar row,
-  and asked for the same on Duplicates. These are the only buttons this file lets hold a tile (the "Not tiles" rule above), and a
+  Capsule's. It began on the Projects `Clean` and the Duplicates `Move … to Trash…` buttons and the owner extended it the same day to every hero
+  forward button: Smart Clean's `Clean` on Results, Large Files' `Move to Trash…`, Storage's `Clean Inside …` and the rest (the symbol
+  is `trash` or `xmark.bin` by what the action does, drawn in its `.fill` form in the tile). Why: the owner picked it on the Projects mock over the plain symbol, so the one action on the page carries the page's tone like its sidebar row, and saw a mix of tiled and plain buttons as the flaw. These are the only buttons this file lets hold a tile (the "Not tiles" rule above), and a
   second exception to the global rulebook's "Icons stand alone" (`~/.claude/rules/frontend.md` §5). Doc only: nothing checks it.
 
 ### Clean screens

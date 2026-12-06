@@ -142,7 +142,8 @@ struct LookStorageFolderLevel: View {
                 Spacer(minLength: Theme.Space.s3)
                 if let path = current, let clean {
                     LookHeroForwardButton(title: "Clean Inside \(name)…", symbol: "xmark.bin", enabled: clean.enabled,
-                                          help: clean.help ?? "Smart Clean inside this folder") { run(.smartClean, path) }
+                                          help: clean.help ?? "Smart Clean inside this folder",
+                                          tile: Theme.Look.pageTile(.storage)) { run(.smartClean, path) }
                 }
             }
             LookSteppedBar(steps: steps, format: LookSmartCleanResults.bytes, height: Theme.LookSize.storageBar, spoken: "Largest folders")

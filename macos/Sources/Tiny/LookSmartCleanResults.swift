@@ -67,7 +67,8 @@ struct LookSmartCleanResults: View {
                 Spacer(minLength: Theme.Space.s3)
                 if let forward {
                     LookHeroForwardButton(title: [forward.title, forward.written].compactMap { $0 }.joined(separator: " "),
-                                          symbol: forward.symbol ?? "trash", enabled: forward.enabled, help: forward.help, action: forward.action)
+                                          symbol: forward.symbol ?? "trash", enabled: forward.enabled, help: forward.help,
+                                          tile: Theme.Look.pageTile(.smartClean), action: forward.action)
                 }
             }
             LookSteppedBar(steps: hero.steps, format: Self.bytes, height: Theme.LookSize.storageBar, spoken: "Selected for cleaning")

@@ -61,7 +61,8 @@ struct LookLargeFilesFoundHero: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(pickedAny ? "Picked" : "Large files found"), \(figure.spoken), \(words)")
                 Spacer(minLength: Theme.Space.s3)
-                LookHeroForwardButton(title: "Move to Trash…", symbol: "trash", enabled: state.canMove, help: moveHelp, action: move)
+                LookHeroForwardButton(title: "Move to Trash…", symbol: "trash", enabled: state.canMove, help: moveHelp,
+                                      tile: Theme.Look.pageTile(.largeFiles), action: move)
             }
             LookSteppedBar(steps: steps, format: LookSmartCleanResults.bytes, height: Theme.LookSize.storageBar, spoken: "Picked to move")
             legend(steps)
