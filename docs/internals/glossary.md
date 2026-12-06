@@ -23,6 +23,10 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Project** (`Project`, `FfiProject`) — The build output a scan found, grouped by the git work tree
   (or manifest folder) that made it, with its last activity and whether it sleeps. A view over
   `node-modules`, `rust-targets`, `build-folders` and `python-caches` candidates, not a category.
+  A linked git worktree is never a project: the Projects page lists it as a row under its project.
+- **Worktree** (Projects page) — An agent's linked git worktree, shown under its project and ticked with it unless locked
+  (uncommitted, unpushed, active session, managed, ...). Moved to the Trash by the same `Clean` as build output
+  ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). Not: a project, a category.
 - **Sleeping** — A project with no manifest edit, commit or uncommitted change for 90 days
   (`PROJECT_SLEEP_DAYS`), with git's answer in hand. Not: idle (the `idle_days` setting).
 - **Provider** — The `CleanProvider` behind one category: id, label, risk, discovery, execution
