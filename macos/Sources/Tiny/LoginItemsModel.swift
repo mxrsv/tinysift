@@ -1,0 +1,243 @@
+import Foundation
+import TinyEngine
+
+// The Login Items page's model (spec 2026-12-04-login-items-page): core's records as rows, the two sections, owner groups, the hero's
+// counts and the sidebar's figure. Pure, so the native checks test it without an engine.
+//
+// Public API
+//   LoginItemsSwitch.built       the page is listed: development builds only, until the maintainer turns it on for release (AC8)
+//   LoginItemRow                 one item as the page draws it
+//   LoginItemsPage(rows:)        the hero's counts and the table's lines, in order
+//   LoginItemsLine               one line of the table: a group header, an owner's sub-header or an item
+
+/// The development switch for Login Items: on in development builds (which compile the scenes) until the maintainer says it is on
+/// for release; off, the sidebar has no Login Items row and nothing reads login items.
+enum LoginItemsSwitch {
+#if TINY_SNAPSHOTS
+    static let built = true
+#else
+    static let built = false
+#endif
+}
+
+/// One item that starts on its own, as the page draws it.
+struct LoginItemRow: Identifiable, Equatable, Sendable {
+    enum Section: Int, CaseIterable, Sendable { case openAtLogin, background }
+
+    /// Why a switch cannot change (Inferred: dimmed in place, a tooltip says why, a press shows a toast).
+    enum Lock: Equatable, Sendable {
+        /// A launch daemon or an agent outside the user's session: System Settings, with an administrator.
+        case admin
+        /// Another app's own item registered with macOS (`SMAppService`): only System Settings.
+        case systemSettings
+        /// Its plist could not be read; core's reason.
+        case unreadable(String)
+        /// The Open at Login list could not be read, so its switches are locked (Constraints).
+        case listUnavailable
+    }
+
+    let id: String
+    let section: Section
+    let name: String
+    /// What the second line names: an Open at Login app's path, a background item's label or program.
+    let detail: String
+    /// The owner app's name; nil when no app owns it.
+    let ownerName: String?
+    let ownerState: FfiLoginItemOwnerState
+    /// The owner's group (`ownerKey(state:bundleID:name:)`).
+    let ownerKey: String
+    /// Where the logo is read (`NSWorkspace.icon(forFile:)`): the owner app, or the item's own app.
+    let iconPath: String?
+    let start: FfiLoginItemStart
+    /// Switched on: launchd's override, or present in the Open at Login list.
+    var on: Bool
+    /// A process runs now.
+    var running: Bool
+    let lock: Lock?
+    var notAppleSigned: Bool
+    let turnedBackOn: Bool
+    /// TinySift's own Open at Login item, which Swift switches (`LaunchAtLogin`, Inferred).
+    let isTinySift: Bool
+
+    var locked: Bool { lock != nil }
+
+    /// The group an item files under: its owner's bundle id, else its name; every item no app owns shares one group.
+    static func ownerKey(state: FfiLoginItemOwnerState, bundleID: String?, name: String?) -> String {
+        guard state != .unknown, let name else { return Self.unknownOwnerKey }
+        return bundleID ?? name
+    }
+
+    static let unknownOwnerKey = "unknown"
+    /// The owner is named and installed (not gone, not unknown).
+    var ownerInstalled: Bool { ownerState == .installed && ownerName != nil }
+
+    /// Core's record. `listAvailable` is false when macOS did not return the Open at Login list: that section's switches lock.
+    init(_ item: FfiLoginItem, listAvailable: Bool = true) {
+        id = item.id
+        section = item.kind == .openAtLogin ? .openAtLogin : .background
+        name = item.name
+        let ownerName = item.owner.state == .unknown ? nil : item.owner.name
+        self.ownerName = ownerName
+        ownerState = item.owner.state
+        ownerKey = Self.ownerKey(state: item.owner.state, bundleID: item.owner.bundleId, name: ownerName)
+        iconPath = item.owner.appPath ?? item.appPath
+        start = item.start
+        on = item.enabled
+        running = item.pid != nil
+        notAppleSigned = item.notAppleSigned
+        turnedBackOn = item.turnedBackOn
+        isTinySift = item.isTinysift
+        switch item.control {
+        case .switchable: lock = section == .openAtLogin && !listAvailable && item.location == .loginItemsList ? .listUnavailable : nil
+        case .admin: lock = .admin
+        case .systemSettings: lock = .systemSettings
+        case .unreadable: lock = .unreadable(item.unreadable ?? "")
+        }
+        if section == .openAtLogin {
+            detail = item.appPath ?? (lock == .systemSettings ? LoginItemsCopy.addedByItself(item.owner.name ?? item.name) : item.label ?? "")
+        } else {
+            detail = item.label ?? item.program ?? item.plistPath ?? ""
+        }
+    }
+
+    /// A row built in place (TinySift's own item, fixtures).
+    init(id: String, section: Section, name: String, detail: String, ownerName: String?, ownerState: FfiLoginItemOwnerState = .installed,
+         ownerKey: String? = nil, iconPath: String? = nil, start: FfiLoginItemStart = .atLogin, on: Bool = true, running: Bool = false,
+         lock: Lock? = nil, notAppleSigned: Bool = false, turnedBackOn: Bool = false, isTinySift: Bool = false) {
+        self.id = id
+        self.section = section
+        self.name = name
+        self.detail = detail
+        self.ownerName = ownerName
+        self.ownerState = ownerState
+        self.ownerKey = ownerKey ?? Self.ownerKey(state: ownerState, bundleID: nil, name: ownerName)
+        self.iconPath = iconPath
+        self.start = start
+        self.on = on
+        self.running = running
+        self.lock = lock
+        self.notAppleSigned = notAppleSigned
+        self.turnedBackOn = turnedBackOn
+        self.isTinySift = isTinySift
+    }
+}
+
+/// An owner with several background items: a quiet sub-header (logo, name, note, `N items`) over its rows (Inferred).
+struct LoginItemsOwner: Equatable, Sendable {
+    let key: String
+    let name: String
+    let state: FfiLoginItemOwnerState
+    let iconPath: String?
+    let count: Int
+    /// `App is gone` is a warning only where a switch works under that owner (Inferred).
+    let actionable: Bool
+}
+
+/// The note an owner carries (`App is gone`, `No app owns it`), and whether it warns.
+struct LoginItemsOwnerNote: Equatable, Sendable {
+    let text: String
+    let warns: Bool
+
+    static func of(_ state: FfiLoginItemOwnerState, hasName: Bool, actionable: Bool) -> Self? {
+        switch state {
+        case .gone: Self(text: LoginItemsCopy.appGone, warns: actionable)
+        case .unknown: Self(text: LoginItemsCopy.noOwner, warns: false)
+        case .installed: hasName ? nil : Self(text: LoginItemsCopy.noOwner, warns: false)
+        }
+    }
+}
+
+/// One line of the table, in order.
+enum LoginItemsLine: Identifiable, Equatable, Sendable {
+    /// `Open at login` or `In the background`: its count and, for the second, how many only System Settings can turn off.
+    case group(LoginItemRow.Section, count: Int, locked: Int)
+    case owner(LoginItemsOwner)
+    /// An item. `standalone` rows lead with their logo and carry their owner's note; rows under an owner's sub-header have none.
+    case item(LoginItemRow, standalone: Bool)
+
+    var id: String {
+        switch self {
+        case .group(let section, _, _): "group:\(section.rawValue)"
+        case .owner(let owner): "owner:\(owner.key)"
+        case .item(let row, _): row.id
+        }
+    }
+}
+
+/// What the second line under an item's name says, left to right: a warning, a quiet note, then what it runs.
+struct LoginItemsSecondLine: Equatable, Sendable {
+    var warning: String?
+    var note: String?
+    let text: String
+
+    /// `standalone`: the row leads its owner (no sub-header above it), so it carries its owner's note and, when the owner's name is not
+    /// the row's, the owner's name before the label (mock `ownerLine`).
+    static func of(_ row: LoginItemRow, standalone: Bool) -> Self {
+        if case .unreadable = row.lock { return Self(note: nil, text: LoginItemsCopy.cantRead) }
+        var line = Self(note: nil, text: row.detail)
+        if row.section == .background, standalone, row.ownerInstalled, let owner = row.ownerName, owner != row.name {
+            line = Self(note: nil, text: "\(owner) · \(row.detail)")
+        }
+        if standalone, row.section == .background,
+           let note = LoginItemsOwnerNote.of(row.ownerState, hasName: row.ownerName != nil, actionable: !row.locked) {
+            if note.warns { line.warning = note.text } else { line.note = note.text }
+        }
+        if row.turnedBackOn { line.note = LoginItemsCopy.turnedBackOn }
+        if row.notAppleSigned { line.warning = LoginItemsCopy.notSignedByApple }
+        return line
+    }
+}
+
+/// The page's figures and lines from its rows.
+struct LoginItemsPage: Equatable, Sendable {
+    let rows: [LoginItemRow]
+
+    var total: Int { rows.count }
+    var on: Int { rows.filter(\.on).count }
+    /// On and running now (D10's `Running now`).
+    var running: Int { rows.filter { $0.on && $0.running }.count }
+    /// On and not running: it starts at login, on a schedule or when asked.
+    var waiting: Int { on - running }
+    var off: Int { total - on }
+
+    /// The table, in order: `Open at login` by name; `In the background` by owner (named owners by name, gone and unknown last), each
+    /// owner's rows by name. Running state never reorders rows (Inferred: the layout does not move).
+    var lines: [LoginItemsLine] {
+        var lines: [LoginItemsLine] = []
+        let opens = rows.filter { $0.section == .openAtLogin }.sorted(by: Self.byName)
+        if !opens.isEmpty {
+            lines.append(.group(.openAtLogin, count: opens.count, locked: opens.filter(\.locked).count))
+            lines += opens.map { .item($0, standalone: true) }
+        }
+        let background = rows.filter { $0.section == .background }
+        guard !background.isEmpty else { return lines }
+        lines.append(.group(.background, count: background.count, locked: background.filter(\.locked).count))
+        let owners = Dictionary(grouping: background, by: \.ownerKey)
+        for key in owners.keys.sorted(by: { Self.ownerOrder(owners[$0]![0], owners[$1]![0]) }) {
+            let items = owners[key]!.sorted(by: Self.byName)
+            let first = items[0]
+            // An owner with one item is that item's row, with its logo; an unknown owner always groups (mock).
+            if items.count == 1, first.ownerName != nil {
+                lines.append(.item(first, standalone: true))
+                continue
+            }
+            lines.append(.owner(LoginItemsOwner(key: key, name: first.ownerName ?? LoginItemsCopy.unknownOwner, state: first.ownerState,
+                                                iconPath: first.iconPath, count: items.count, actionable: items.contains { !$0.locked })))
+            lines += items.map { .item($0, standalone: false) }
+        }
+        return lines
+    }
+
+    private static func byName(_ a: LoginItemRow, _ b: LoginItemRow) -> Bool {
+        let order = a.name.localizedStandardCompare(b.name)
+        return order == .orderedSame ? a.id < b.id : order == .orderedAscending
+    }
+
+    /// Named, installed owners first by name; then gone, then unknown, each by name.
+    private static func ownerOrder(_ a: LoginItemRow, _ b: LoginItemRow) -> Bool {
+        func rank(_ row: LoginItemRow) -> Int { row.ownerName == nil ? 2 : row.ownerState == .installed ? 0 : 1 }
+        if rank(a) != rank(b) { return rank(a) < rank(b) }
+        let order = (a.ownerName ?? "").localizedStandardCompare(b.ownerName ?? "")
+        return order == .orderedSame ? a.ownerKey < b.ownerKey : order == .orderedAscending
+    }
+}

@@ -27,6 +27,8 @@ extension Main {
         if lookOverviewScenes.contains(scene) { try await renderLookOverview(scene, to: url); return true }
         // Look v2 region browsers
         if lookBrowsersScenes.contains(scene) { try await renderLookBrowsers(scene, markers: markers, to: url); return true }
+        // Login Items
+        if lookLoginItemsScenes.contains(scene) { try await renderLookLoginItems(scene, markers: markers, to: url); return true }
         // Smart Clean and Large Files on one folder
         if folderScopeScenes.contains(scene) { try await renderFolderScope(scene, markers: markers, to: url); return true }
         // Missing-permission warnings

@@ -15,6 +15,7 @@ pub mod cask;
 pub mod clean;
 pub mod disk_breakdown;
 pub mod large_files;
+pub mod login_items;
 pub mod processes;
 pub mod session;
 pub mod storage;

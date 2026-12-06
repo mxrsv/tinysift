@@ -2,7 +2,7 @@
 
 TinySift is the native Mac app (a local build is named TinySift Dev). Its [sidebar](../../macos/Sources/Tiny/SidebarSections.swift) has two
 [sections](../../macos/Sources/Tiny/NavigationSections.swift): **MONITOR** (Overview, CPU, RAM and Agents) and **CLEAN** (Smart
-Clean, Large Files, Browsers and Storage). Every row is alike, the open one highlighted. Once a current reading is in,
+Clean, Large Files, Browsers and Storage; development builds add [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
 a row shows a short [value](../../macos/Sources/Tiny/AppStateSidebar.swift): CPU its load, RAM the memory pressure (**Normal**,
 **Warning** or **Critical**) and Agents how many sessions run. A dot on CPU, RAM or Storage means that reading is not normal
 (yellow warning, red critical). Choosing a row never scans. **Search** (⌘F) above the rows opens one search over apps,
@@ -645,6 +645,28 @@ Every row says why it is there. Once files are listed, **Scan again** (⌘R) at 
   whole Trash and asks in red through the same confirmation as Smart Clean's Trash row. Undo works until the Trash
   is emptied.
 - Each move writes a run report in the same folder and shape as a Smart Clean run's.
+
+## Login Items
+
+Development builds only for now: a [switch](../../macos/Sources/Tiny/LoginItemsModel.swift) (`LoginItemsSwitch`) lists **Login
+Items** last in CLEAN, and a released build has no such row. The [page](../../macos/Sources/Tiny/LookLoginItemsPage.swift) lists
+what starts on its own, as [`sift login-items`](login-items.md) reads it: apps that open at login, launch agents, launch daemons
+and other apps' background helpers. Apple's own items are never listed. The page reads once when you open it; **Refresh** (⌘R)
+reads again, and the toolbar says how long ago it read. The sidebar row counts the items running now.
+
+- The hero counts the items turned on, of all that start on their own; three cards count **Running now**, **Waiting** (on, not
+  running) and **Off**. Past the hero, one line stays at the top with the same counts. **System Settings** opens System Settings
+  › General › Login Items.
+- One table holds **Open at login** and **In the background**. Background items are grouped by the app that owns them; an app
+  that is no longer installed says **App is gone**, and an item no app owns sits under **Unknown owner**. Each row shows how it
+  starts, whether it runs now, and a switch.
+- A switch turns the item off: it won't start next time and, when it runs now, it is also stopped, unless it is a running app's
+  own program, which keeps running until you quit it. Turning off an app that opens at login does not quit it. A notice says
+  what macOS reports after the change, with **Undo**; the row's switch turns it back on at any later time, also after a
+  relaunch. TinySift never asks for an administrator password.
+- A dimmed switch belongs to an item only System Settings can change (a launch daemon, or another app's own login item); its
+  tooltip says why, and pressing it offers **Open Login Items**.
+- TinySift's own row is the same setting as **Open at login** in Settings › General.
 
 ## Permissions
 

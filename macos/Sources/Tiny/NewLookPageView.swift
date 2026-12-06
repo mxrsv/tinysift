@@ -13,6 +13,7 @@ struct NewLookPageView: View {
         case .storage: LookStorageMergedPage(state: state)
         case .largeFiles: LookLargeFilesPage(state: state)
         case .browsers: LookBrowsersPage(state: state)
+        case .loginItems: LookLoginItemsPage(state: state)
         }
     }
 }

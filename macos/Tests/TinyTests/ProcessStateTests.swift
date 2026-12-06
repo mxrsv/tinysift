@@ -87,6 +87,7 @@ import TinyEngine
             try await BrowsersPageTests.run()
             try await BrowserTabsTests.run()
             // End of look v2 region browsers
+            try await LoginItemsTests.run()
             try await LookLargeFilesHubTests.run()
             try await ScanHeroTests.run()
             try SidebarJobsTests.run()

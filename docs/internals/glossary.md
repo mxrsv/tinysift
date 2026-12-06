@@ -201,7 +201,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Busy** (`FfiError::Busy`) — The [session](../../crates/tiny-ffi/src/session.rs) gate
   refused the call, rather than queueing it. A write (a move, a delete, an install, a rule, a
   gated preview) holds the gate alone. A scan holds one **scan slot** (`ScanSlot`: Clean,
-  Storage, Large Files, Apps, Casks): scans in different slots run together, a second scan in
+  Storage, Large Files, Apps, Casks, Browsers, Login Items): scans in different slots run together, a second scan in
   the same slot is `Busy`, and any scan refuses a write. A process signal
   ([`process_terminate`](../../crates/tiny-ffi/src/processes.rs)) does not take it. Not: locked.
 - **Network throughput** (`NetworkThroughput`, `FfiNetworkThroughput`) — Whole-machine bytes
@@ -230,6 +230,25 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   ([`responsible.rs`](../../crates/tiny-core/src/processes/responsible.rs)). Native app only;
   `None` when macOS gives no answer, the responsible process is not in the same sample, or the
   process is responsible for itself. Not: `parent_pid`, which for an XPC service is `launchd`.
+
+## Login Items
+
+- **Login item** (`LoginItem`, `FfiLoginItem`) — Anything that starts on its own: an Open at Login
+  app, a launch agent or daemon, an app's bundled helper, or a launchd override with no plist
+  ([`login_items`](../../crates/tiny-core/src/login_items/mod.rs)). Keyed by domain plus plist (or app)
+  path, never by label. Not: System Settings' own switch state, which needs `sfltool` and an
+  administrator, so TinySift never reads it.
+- **Control** (`Control`) — What a row's switch can do: `switchable` (TinySift turns it off and on in
+  `gui/<uid>` or the Open at Login list), `admin` (a daemon or non-`Aqua` agent), `systemSettings`
+  (another app's SMAppService item), `unreadable` (its plist could not be read). Writes refuse
+  anything not `switchable` before running `launchctl`.
+- **Apple's own** — An item whose program (or, for an interpreter, its script) lies under `/System`,
+  `/usr/libexec` or `/usr/sbin` or is signed by Apple
+  ([`deny.rs`](../../crates/tiny-core/src/login_items/deny.rs)); never listed or touched. Not: a
+  `com.apple.*` label, which alone hides nothing and, unsigned, is flagged `notAppleSigned`.
+- **Turned-off record** (`TurnedOff`) — Core's own note of what TinySift turned off
+  ([`records.rs`](../../crates/tiny-core/src/login_items/records.rs)), so an Open at Login app that
+  macOS no longer lists is still drawn Off with a working switch after a relaunch.
 
 ## Uninstall
 

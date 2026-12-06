@@ -24,5 +24,6 @@ fn main() -> Result<()> {
         Commands::Uninstall(opts) => render::uninstall::run(opts),
         Commands::Clean(opts) => render::clean::run(opts),
         Commands::Processes(opts) => render::processes::run(opts),
+        Commands::LoginItems(opts) => render::login_items::run(opts),
     }
 }

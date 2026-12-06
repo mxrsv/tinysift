@@ -615,6 +615,21 @@ extension Theme.Look {
     static let navBrowsers = Color(hex: 0x6FB8F5)
     static let navApplications = Color(hex: 0xD697D9)
     static let navStorage = Ramp.storage(.main)
+    /// Login Items: lavender, in the same band (OKLCH L about 0.69, C about 0.15, hue 300), clear of Storage's indigo and the state
+    /// colours. The 2026-12-05 sidebar (D13) replaces every tone here in its own change.
+    static let navLoginItems = Color(hex: 0xA98BF0)
+    /// Login Items' three state cards and the folded line's counts (spec 2026-12-04-login-items-page, D10, D11): running the state
+    /// green, waiting the readings' info blue, off the readings' red (kept although red is critical elsewhere, owner 2026-12-05).
+    static let loginRunning = ok
+    static let loginWaiting = Color(hex: ReadingHue.blue.dark)
+    static let loginOff = Color(hex: ReadingHue.criticalTone.dark)
+    /// An item that is off: its logo, name and second line at half strength (mock `.row.off`).
+    static let offShare = 0.5
+    /// The white forward button of a hero that leaves TinySift (Login Items' `System Settings`, mock `.fwd`): near-white with dark ink,
+    /// one step down while pressed.
+    static let forwardFace = ink
+    static let forwardFacePressed = ink2
+    static let forwardFaceInk = page
     /// The shade over the lower part of a CLEAN row's tile in its tone, so the white
     /// glyph keeps its edge on the lighter tones, as System Settings' sidebar tiles darken toward the bottom.
     static let navTileShade = Color.black.opacity(0.22)
