@@ -1,8 +1,8 @@
 # Duplicates
 
 The desktop app's [**Duplicates** page](../../macos/Sources/Tiny/LookDuplicatesPage.swift) finds files with identical contents in your home folder, or in one folder of it, and moves
-the extra copies to the Trash. One copy of each group always stays. It is listed in development builds only for now
-([desktop guide](desktop.md#duplicates-development-builds)). Nothing is scanned until you press **Find Duplicates**, and nothing
+the extra copies to the Trash. One copy of each group always stays. It sits in CLEAN
+([desktop guide](desktop.md#duplicates)). Nothing is scanned until you press **Find Duplicates**, and nothing
 moves until you tick a group and confirm.
 
 ## What it finds

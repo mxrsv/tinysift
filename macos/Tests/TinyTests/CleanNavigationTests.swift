@@ -32,8 +32,8 @@ import TinyEngine
         try check(sections.map(\.title) == ["MONITOR", "CLEAN"] && NavigationSections.monitorTitle == "MONITOR"
                   && NavigationSections.cleanTitle == "CLEAN", "two section headers, Monitor then Clean")
         try check(sections[0].screens == [.overview, .cpu, .memory, .agents], "HN1: Monitor lists Overview, CPU, RAM, Agents; no Network, no Battery")
-        try check(sections[1].screens == [.smartClean, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems],
-                  "SL1, LF1, browser-page R1: Clean lists Smart Clean, Large Files, Duplicates, Projects, Browsers, Storage and Login Items")
+        try check(sections[1].screens == [.smartClean, .largeFiles, .duplicates, .browsers, .storage, .loginItems],
+                  "SL1, LF1, browser-page R1: Clean lists Smart Clean, Large Files, Duplicates, Browsers, Storage and Login Items")
         try check(!sections.flatMap(\.screens).contains(where: { cardScreens.contains($0) }), "SL1: the card screens are compiled but never listed")
         try check(NavigationSections.listed == sections.flatMap(\.screens), "the list is the sections in order")
         try check(!NavigationSections.listed.contains(.clean), "the Clean screen is never listed")

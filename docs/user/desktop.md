@@ -2,7 +2,7 @@
 
 TinySift is the native Mac app (a local build is named TinySift Dev). Its [sidebar](../../macos/Sources/Tiny/SidebarSections.swift) has two
 [sections](../../macos/Sources/Tiny/NavigationSections.swift): **MONITOR** (Overview, CPU, RAM and Agents) and **CLEAN** (Smart
-Clean, Large Files, Browsers and Storage; development builds add [Duplicates](#duplicates-development-builds), [Projects](#projects-development-builds) and [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
+Clean, Large Files, Browsers and Storage; Duplicates and Login Items; Projects is still in development builds: see [Duplicates](#duplicates), [Projects](#projects-development-builds) and [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
 a row shows a short [value](../../macos/Sources/Tiny/AppStateSidebar.swift): CPU its load, RAM the memory pressure (**Normal**,
 **Warning** or **Critical**) and Agents how many sessions run. A dot on CPU, RAM or Storage means that reading is not normal
 (yellow warning, red critical). Choosing a row never scans. **Search** (⌘F) above the rows opens one search over apps,
@@ -331,10 +331,10 @@ Finder and Copy PID. Every Quit and Force Quit asks first, with Cancel as the de
 TinySift itself, its parent, PID 0 and 1, other users' processes and protected system processes
 such as Finder and the Dock cannot be quit; the menu says why.
 
-## Duplicates (development builds)
+## Duplicates
 
-**Duplicates** sits in CLEAN after Large Files, in development builds only (a [switch](../../macos/Sources/Tiny/DuplicatesModel.swift),
-`DuplicatesSwitch`). The [page](../../macos/Sources/Tiny/LookDuplicatesPage.swift) finds files with identical contents in your home
+**Duplicates** sits in CLEAN after Large Files (on in every build; a [switch](../../macos/Sources/Tiny/DuplicatesModel.swift),
+`DuplicatesSwitch`, still exists). The [page](../../macos/Sources/Tiny/LookDuplicatesPage.swift) finds files with identical contents in your home
 folder; **Scan Folder…**, or **Duplicates** among a Storage folder's options, scans one folder of it, kept apart from the home's
 list (✕ on the folder chip goes back). What it finds, what it never reads, which copy stays and how Undo works:
 [Duplicates guide](duplicates.md).
@@ -679,8 +679,7 @@ Every row says why it is there. Once files are listed, **Scan again** (⌘R) at 
 
 ## Login Items
 
-Development builds only for now: a [switch](../../macos/Sources/Tiny/LoginItemsModel.swift) (`LoginItemsSwitch`) lists **Login
-Items** last in CLEAN, and a released build has no such row. The [page](../../macos/Sources/Tiny/LookLoginItemsPage.swift) lists
+**Login Items** sits last in CLEAN, in every build (a [switch](../../macos/Sources/Tiny/LoginItemsModel.swift), `LoginItemsSwitch`, still exists). The [page](../../macos/Sources/Tiny/LookLoginItemsPage.swift) lists
 what starts on its own, as [`sift login-items`](login-items.md) reads it: apps that open at login, launch agents, launch daemons
 and other apps' background helpers. Apple's own items are never listed. The page reads once when you open it; **Refresh** (⌘R)
 reads again, and the toolbar says how long ago it read. The sidebar row counts the items running now.
