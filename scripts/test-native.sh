@@ -534,6 +534,7 @@ SOURCES=(
   # Look v2 region browsers: the page's model, ticks, words and Clean
   "$ROOT/macos/Sources/Tiny/BrowsersEngine.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersModel.swift"
+  "$ROOT/macos/Sources/Tiny/BrowsersTableModel.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersCopy.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersState.swift"
   # Look v2 region projects: the page's switch, model and state
@@ -639,6 +640,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LargeFilesPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FolderScopeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BrowsersTableHeroTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \

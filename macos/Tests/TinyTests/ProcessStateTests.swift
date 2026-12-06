@@ -85,6 +85,7 @@ import TinyEngine
             try await FolderScopeTests.run()
             // Look v2 region browsers
             try await BrowsersPageTests.run()
+            try await BrowsersTableHeroTests.run()
             try await ProjectsPageTests.run()
             try await ProjectsWorktreeTests.run()
             try ProjectsCleanCopyTests.run()

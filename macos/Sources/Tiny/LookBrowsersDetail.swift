@@ -77,21 +77,7 @@ struct LookBrowsersDetail: View {
     }
 
     /// macOS keeps the browser's data private (mock `notReady` locked): the app's Full Disk Access guide (B23).
-    private var accessLine: some View {
-        HStack(spacing: Theme.Space.s3) {
-            Image(systemName: "lock").font(.icon(.medium, .value)).foregroundStyle(Theme.Look.warning).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(BrowsersCopy.accessTitle).font(.scaled(.base)).foregroundStyle(Theme.Look.ink)
-                Text(BrowsersCopy.accessDetail).font(.scaled(.second)).foregroundStyle(Theme.Look.ink3)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            LookButton(title: BrowsersCopy.accessAction, height: Theme.LookSize.smallControl, action: openAccess).fixedSize()
-        }
-        .padding(.horizontal, Theme.Space.card).padding(.vertical, Theme.Space.s2)
-        .lookCard()
-        .accessibilityElement(children: .contain)
-    }
+    private var accessLine: some View { LookBrowserAccessLine(open: openAccess) }
 
     // MARK: Space (mock `spaceBlock`)
 
@@ -155,18 +141,7 @@ struct LookBrowsersDetail: View {
         }
     }
 
-    /// Safari's history is never edited (B18): the page points to Safari's own Clear History.
-    private var safariHistory: some View {
-        HStack(spacing: Theme.Space.s2) {
-            LookBrowserLine(symbol: "clock", text: BrowsersCopy.safariHistory)
-            LookButton(title: "Open Safari", height: Theme.LookSize.smallControl, bare: true) {
-                if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: profile.browser.bundleID) {
-                    NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
-                }
-            }
-            .fixedSize()
-        }
-    }
+    private var safariHistory: some View { LookBrowserSafariHistory(bundleID: profile.browser.bundleID) }
 
     /// The part's tick, nil where it cannot be ticked: a running browser, nothing to take, macOS refusing the read (B12).
     private func tick(_ part: BrowserPart) -> Binding<Bool>? {
@@ -177,10 +152,12 @@ struct LookBrowsersDetail: View {
 }
 
 /// One part as a card (mock `.g.part`): the tick, the part's symbol and name, then what the part holds.
-private struct LookBrowserPart<Content: View>: View {
+struct LookBrowserPart<Content: View>: View {
     let title: String
     let symbol: String
     let tick: Binding<Bool>?
+    /// A figure at the head's end (the Browsers panel's Space total).
+    var trailing: String?
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -192,6 +169,7 @@ private struct LookBrowserPart<Content: View>: View {
                 Image(systemName: symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.ink2).accessibilityHidden(true)
                 Text(title).font(.scaled(.base, .value)).foregroundStyle(Theme.Look.ink).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
+                if let trailing { Text(trailing).font(.scaled(.base, .value)).foregroundStyle(Theme.Look.ink2).numerals().lineLimit(1).fixedSize() }
             }
             .frame(minHeight: Theme.LookSize.smallControl)
             content
@@ -203,7 +181,7 @@ private struct LookBrowserPart<Content: View>: View {
 }
 
 /// The part's figure with a smaller unit, and its quiet line (mock `.part .v`).
-private struct LookBrowserFigure: View {
+struct LookBrowserFigure: View {
     let number: String
     let unit: String
     let note: String
@@ -223,7 +201,7 @@ private struct LookBrowserFigure: View {
 }
 
 /// The part's stepped bar and its legend, one set (mock `.pbar`, `.lg`). `always` keeps a legend item that reads 0 (Privacy's three).
-private struct LookBrowserBar: View {
+struct LookBrowserBar: View {
     let steps: LookSteps
     let format: (Double) -> String
     var always: [String] = []
@@ -267,5 +245,43 @@ struct LookBrowserLine: View {
         }
         .frame(minHeight: Theme.LookSize.cardButton)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The Full Disk Access line (mock `notReady` locked): the lock, what macOS withholds and the button that opens the app's guide.
+struct LookBrowserAccessLine: View {
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            Image(systemName: "lock").font(.icon(.medium, .value)).foregroundStyle(Theme.Look.warning).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(BrowsersCopy.accessTitle).font(.scaled(.base)).foregroundStyle(Theme.Look.ink)
+                Text(BrowsersCopy.accessDetail).font(.scaled(.second)).foregroundStyle(Theme.Look.ink3)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            LookButton(title: BrowsersCopy.accessAction, height: Theme.LookSize.smallControl, action: open).fixedSize()
+        }
+        .padding(.horizontal, Theme.Space.card).padding(.vertical, Theme.Space.s2)
+        .lookCard()
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Safari's history is never edited (B18): the line points to Safari's own Clear History.
+struct LookBrowserSafariHistory: View {
+    let bundleID: String
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s2) {
+            LookBrowserLine(symbol: "clock", text: BrowsersCopy.safariHistory)
+            LookButton(title: "Open Safari", height: Theme.LookSize.smallControl, bare: true) {
+                if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                    NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+                }
+            }
+            .fixedSize()
+        }
     }
 }

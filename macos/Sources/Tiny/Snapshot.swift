@@ -110,7 +110,8 @@ extension Main {
              browsersIdleOne = "browsers-idle-one", browsersIdleZero = "browsers-idle-zero", browsersTabs = "browsers-tabs",
              browsersTabsAsk = "browsers-tabs-ask", browsersTabsDenied = "browsers-tabs-denied",
              browsersTabsFirefox = "browsers-tabs-firefox", browsersTabsTimeout = "browsers-tabs-timeout",
-             browsersTabsWorst = "browsers-tabs-worst"
+             browsersTabsWorst = "browsers-tabs-worst",
+             browsersPanel = "browsers-panel", browsersPanelRunning = "browsers-panel-running", browsersPanelWorst = "browsers-panel-worst"
         // Login Items
         case loginItems = "login-items", loginItemsPending = "login-items-pending", loginItemsUndo = "login-items-undo",
              loginItemsEmpty = "login-items-empty", loginItemsWorst = "login-items-worst", loginItemsReading = "login-items-reading"

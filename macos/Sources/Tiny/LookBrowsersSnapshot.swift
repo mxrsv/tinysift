@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 /// . Each is a render,
 /// not the running app.
 ///
+/// With `BrowsersTableSwitch` on (every scene build) the page is the table: `browsers-ready` and `-running` its calm and Chrome-open
+/// states, `browsers-panel` a profile's panel over it, `-panel-running` the same with Chrome open, `-panel-worst` the worst data's.
 /// `browsers-ready`: scanned, Space ticked ahead (`a-ready`). `-scanning`: a second scan under way over the first one's list
 /// (`a-scan`). `-running`: Chrome open, its figures from core's measure, the quit line, nothing of it ticked (`a-running`). `-perm`: Chrome
 /// open and Safari's data refused, Safari picked: the Full Disk Access line (`a-perm`). `-cleaned`: Space everywhere and mxrsv's
@@ -31,7 +33,8 @@ extension Main {
                                                        .browsersFailedWorst, .browsersIdleEight, .browsersIdleOne, .browsersIdleZero]
     static let lookBrowsersScenes: Set<SnapshotScene> = browserHubScenes.union([
         .browsersReady, .browsersScanning, .browsersRunning, .browsersPerm, .browsersCleaned, .browsersEmpty, .browsersWorst, .browsersIdle,
-        .browsersTabs, .browsersTabsAsk, .browsersTabsDenied, .browsersTabsFirefox, .browsersTabsTimeout, .browsersTabsWorst])
+        .browsersTabs, .browsersTabsAsk, .browsersTabsDenied, .browsersTabsFirefox, .browsersTabsTimeout, .browsersTabsWorst,
+        .browsersPanel, .browsersPanelRunning, .browsersPanelWorst])
 
     /// Core's eight browsers, in its scan order.
     private static let eightBrowsers: [FfiDiscoveredBrowser] = {
@@ -75,10 +78,10 @@ extension Main {
 
     @MainActor static func renderLookBrowsers(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let data: BrowsersFixture.State = switch scene {
-        case .browsersRunning, .browsersTabs, .browsersTabsAsk, .browsersTabsDenied, .browsersTabsTimeout, .browsersTabsWorst: .running
+        case .browsersRunning, .browsersPanelRunning, .browsersTabs, .browsersTabsAsk, .browsersTabsDenied, .browsersTabsTimeout, .browsersTabsWorst: .running
         case .browsersPerm: .perm
         case .browsersEmpty: .empty
-        case .browsersWorst, .browsersTabsFirefox: .worst
+        case .browsersWorst, .browsersPanelWorst, .browsersTabsFirefox: .worst
         default: .normal
         }
         let stalls = scene == .browsersScanning
@@ -103,20 +106,24 @@ extension Main {
         if !waits { await browsers.scan()?.value }
         switch scene {
         case .browsersPerm:
-            browsers.select(BrowserProfileKey(kind: .safari, profileID: ""))
+            browsers.openDetail(BrowserProfileKey(kind: .safari, profileID: ""))
         case .browsersWorst:
             browsers.select(BrowserProfileKey(kind: .chrome, profileID: "Profile 10"))
+        case .browsersPanel, .browsersPanelRunning:
+            browsers.openDetail(BrowserProfileKey(kind: .chrome, profileID: "Profile 6"))
+        case .browsersPanelWorst:
+            browsers.openDetail(BrowserProfileKey(kind: .chrome, profileID: "Profile 10"))
         case .browsersCleaned:
             browsers.toggle(.privacy, of: BrowserProfileKey(kind: .chrome, profileID: "Profile 5"))
             browsers.requestClean { _, decide in decide(true) }
             for _ in 0..<200 where browsers.notice == nil { try await Task.sleep(for: .milliseconds(25)) }
             await browsers.running?.value
         case .browsersTabsFirefox:
-            browsers.select(BrowserProfileKey(kind: .firefox, profileID: "abcd1234.default-release"))
+            browsers.openDetail(BrowserProfileKey(kind: .firefox, profileID: "abcd1234.default-release"))
         case _ where browserTabScenes.contains(scene):
             state.apply(BrowsersFixture.processes())
             browsers.appPaths = { $0 == "com.google.Chrome" ? ["/Applications/Google Chrome.app"] : [] }
-            browsers.select(BrowserProfileKey(kind: .chrome, profileID: "Profile 2"))
+            browsers.openDetail(BrowserProfileKey(kind: .chrome, profileID: "Profile 2"))
             let chrome = BrowserTabsTarget(kind: .chrome, bundleID: "com.google.Chrome", name: "Chrome")
             await browsers.tabs.open(chrome)?.value
             if scene == .browsersTabsWorst, case .loaded(let list)? = browsers.tabs.phase(.chrome) {

@@ -83,6 +83,8 @@ final class BrowsersState {
     private(set) var reading: String?
     /// The profile whose detail shows; set by a click, never scanning (FE-I2).
     private(set) var selected: BrowserProfileKey?
+    /// The profile whose detail panel is open on the table page; nil while it is closed. A click on a row sets it, never scanning.
+    private(set) var detail: BrowserProfileKey?
     private(set) var ticks = BrowserTicks()
     /// What this session did since the scan: privacy writes that ran, consents spent, browsers found running at a write.
     private(set) var session = BrowsersPageModel.Session()
@@ -220,6 +222,7 @@ final class BrowsersState {
                 scannedAt = now()
                 phase = .ready
                 if page.profile(selected) == nil { selected = page.profiles.first?.key }
+                if page.profile(detail) == nil { detail = nil }
             } catch {
                 guard operation == id else { return }
                 if case .Cancelled? = error as? FfiError {
@@ -238,6 +241,8 @@ final class BrowsersState {
         return Task {
             await cleanScan?.value
             await browsers.value
+            // Both halves have ended: a profile the scan no longer names takes its panel with it.
+            if page.profile(detail) == nil { detail = nil }
             if ownScan == id {
                 ownScan = nil
                 ownCleanScan = nil
@@ -316,6 +321,14 @@ final class BrowsersState {
     // MARK: Selection and ticks
 
     func select(_ key: BrowserProfileKey) { selected = key }
+
+    /// Opens the table page's detail panel on a profile (the two-column page keeps `select`).
+    func openDetail(_ key: BrowserProfileKey) {
+        selected = key
+        detail = key
+    }
+
+    func closeDetail() { detail = nil }
 
     /// The part counts toward Clean: ticked, and the profile can be cleaned (B12).
     func isTicked(_ part: BrowserPart, of profile: BrowserProfileModel) -> Bool {

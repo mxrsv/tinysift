@@ -77,10 +77,12 @@ enum BrowsersFixture {
         for index in 0..<8 {
             let name = index == 0 ? long : "Test profile \(index + 2)"
             let step = UInt64(index)
-            let space: [UInt64] = [step * 900 + 12, 5, 3, step * 2100]
+            // The first profile holds 1 TB of cache, the worst a size column draws.
+            let space: [UInt64] = [index == 0 ? 1_000_000 : step * 900 + 12, 5, 3, step * 2100]
             let trackers = UInt64(128_904 - index * 9000)
             let extensions: [FfiBrowserExtension] = index == 0 ? p6 + bw : []
-            chrome.profiles.append(Profile(id: "Profile \(10 + index)", name: name, space: space, trackers: trackers, old: 41_022, kept: 2,
+            chrome.profiles.append(Profile(id: "Profile \(10 + index)", name: name,
+                                           account: index == 0 ? "a.very.long.email.address.for.testing.truncation@company-name.example.com" : nil, space: space, trackers: trackers, old: 41_022, kept: 2,
                                            history: 99_999, extensions: extensions, colour: index % 3 != 2))
         }
         return [chrome, brave, safari,
