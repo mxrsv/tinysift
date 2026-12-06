@@ -93,25 +93,27 @@ import TinyEngine
         await recorder.sampleOnce()
         state.machine = recorder
         // Browsers is listed since 0.10.0, where every build draws look v2's region `browsers`.
-        let all: [AppState.Screen] = [.overview, .cpu, .memory, .agents, .smartClean, .largeFiles, .browsers, .storage]
+        let all: [AppState.Screen] = [.overview, .cpu, .memory, .agents, .smartClean, .largeFiles, .duplicates, .browsers, .storage, .loginItems]
         let switchable = NavigationSections.switchable(hasBattery: true)
-        try check(state.listedScreens == all && switchable == [.cpu, .memory, .agents, .largeFiles, .browsers, .storage],
+        try check(state.listedScreens == all && switchable == [.cpu, .memory, .agents, .largeFiles, .duplicates, .browsers, .storage, .loginItems],
                   "untouched, the sidebar lists every page and Monitor has a switch for each that can go")
         try check(NavigationSections.switchable(hasBattery: false) == switchable
-                  && switchable.map(\.title) == ["CPU", "RAM", "Agents", "Large Files", "Browsers", "Storage"],
+                  && switchable.map(\.title) == ["CPU", "RAM", "Agents", "Large Files", "Duplicates", "Browsers", "Storage", "Login Items"],
                   "HN1: no Network or Battery switch, even on a Mac with a battery; the sidebar's own titles")
         for page in switchable {
             settings.hiddenSidebarPages = NavigationSections.hidden([], setting: page, listed: false)
             let expected = all.filter { $0 != page }
+            var searchExpected = expected
+            if let at = searchExpected.firstIndex(of: .storage) { searchExpected.insert(.apps, at: at + 1) }
             try check(state.listedScreens == expected, "\(page.rawValue) off leaves the sidebar and nothing else")
-            try check(state.searchSources(locked: false).pages.map(\.screen) == expected + (page == .storage ? [] : [.apps]), "\(page.rawValue) off updates search and its Applications entry")
+            try check(state.searchSources(locked: false).pages.map(\.screen) == searchExpected, "\(page.rawValue) off updates search and its Applications entry")
         }
         settings.hiddenSidebarPages = Set(switchable).union([.apps])
         try check(state.listedScreens == [.overview, .smartClean], "with every switch off, Overview and Smart Clean stay")
         settings.hiddenSidebarPages = [.overview, .smartClean]
         try check(state.listedScreens == all, "Overview and Smart Clean cannot be switched off")
         settings.hiddenSidebarPages = []
-        try check(state.searchSources(locked: false).pages.map(\.title) == (all + [.apps]).map { state.title(of: $0) }, "the search names pages as the sidebar does")
+        try check(state.searchSources(locked: false).pages.map(\.title) == (all.flatMap { $0 == .storage ? [$0, .apps] : [$0] }).map { state.title(of: $0) }, "the search names pages as the sidebar does")
     }
 
     private static func aPageSwitchedOffWhileOnScreenYieldsToOverview() async throws {

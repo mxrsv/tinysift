@@ -33,7 +33,7 @@ import TinyEngine
         let page = AppState.Screen.largeFiles
         try check(page.title == "Large Files" && page.icon == "doc.text.magnifyingglass" && page.hasOwnDetail, "the page keeps the tab's name and symbol")
         let clean = state.listedScreens.filter(NavigationSections.sections[1].screens.contains)
-        try check(clean == [.smartClean, .largeFiles, .browsers, .storage], "the sidebar lists it after Smart Clean")
+        try check(clean == [.smartClean, .largeFiles, .duplicates, .browsers, .storage, .loginItems], "the sidebar lists it after Smart Clean")
         let found = state.searchSources(locked: false).pages.contains { $0.screen == .largeFiles && $0.title == "Large Files" }
         try check(found, "search lists the page under the sidebar's name")
 

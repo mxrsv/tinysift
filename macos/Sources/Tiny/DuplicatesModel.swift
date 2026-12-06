@@ -16,11 +16,7 @@ import TinyEngine
 
 /// Duplicates ships behind a development-only switch until the maintainer turns it on for release (spec Constraints).
 enum DuplicatesSwitch {
-#if TINY_SNAPSHOTS
     static let built = true
-#else
-    static let built = false
-#endif
 }
 
 /// A group's kind, from core's `kind`, in the chips' order (mock `CHIPS`).

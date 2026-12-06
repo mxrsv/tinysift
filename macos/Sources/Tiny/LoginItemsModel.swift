@@ -13,11 +13,7 @@ import TinyEngine
 /// The development switch for Login Items: on in development builds (which compile the scenes) until the maintainer says it is on
 /// for release; off, the sidebar has no Login Items row and nothing reads login items.
 enum LoginItemsSwitch {
-#if TINY_SNAPSHOTS
     static let built = true
-#else
-    static let built = false
-#endif
 }
 
 /// One item that starts on its own, as the page draws it.

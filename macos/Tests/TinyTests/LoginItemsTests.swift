@@ -147,9 +147,9 @@ private final class OwnLoginItem: LoginItem {
 
     private static func aReleaseListsNoLoginItemsRow() throws {
         // The checks compile without TINY_SNAPSHOTS, as `--distribution` does, so this binary is the release path (AC8).
-        try check(!LoginItemsSwitch.built, "a release build leaves Login Items off")
-        try check(!NavigationSections.listed.contains(.loginItems), "a release's sidebar has no Login Items row")
-        try check(!AppState.Screen.listed.contains(.loginItems), "nor does its search list the page")
+        try check(LoginItemsSwitch.built, "a release build turns Login Items on")
+        try check(NavigationSections.listed.contains(.loginItems) && NavigationSections.listed.contains(.duplicates), "a release's sidebar lists Login Items and Duplicates")
+        try check(AppState.Screen.listed.contains(.loginItems), "and its search lists the page")
         let development = NavigationSections.sections(developmentPages: true)
         try check(development.last?.title == NavigationSections.cleanTitle
                   && development.last?.screens == [.smartClean, .largeFiles, .duplicates, .browsers, .storage, .loginItems],

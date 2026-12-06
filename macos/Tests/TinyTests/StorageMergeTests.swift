@@ -30,9 +30,9 @@ import TinyEngine
     /// AC7: CLEAN is `[.smartClean, .largeFiles, .storage]` plus Browsers; `.storage` is titled `Storage`.
     private static func cleanListsStorageOnceAndNamesIt() throws {
         let clean = NavigationSections.sections[1]
-        try check(clean.title == NavigationSections.cleanTitle && clean.screens == [.smartClean, .largeFiles, .browsers, .storage],
-                  "CLEAN lists Smart Clean, Large Files, Browsers and Storage, no Applications")
-        try check(clean.screens.filter { $0 != .browsers } == [.smartClean, .largeFiles, .storage], "without Browsers CLEAN is the three pages of A8")
+        try check(clean.title == NavigationSections.cleanTitle && clean.screens == [.smartClean, .largeFiles, .duplicates, .browsers, .storage, .loginItems],
+                  "CLEAN lists Smart Clean, Large Files, Duplicates, Browsers, Storage and Login Items, no Applications")
+        try check(clean.screens.filter { ![.browsers, .duplicates, .loginItems].contains($0) } == [.smartClean, .largeFiles, .storage], "without Browsers CLEAN is the three pages of A8")
         try check(AppState.Screen.storage.navigationTitle == "Storage" && AppState.Screen.storage.title == "Storage", "Storage Explorer is renamed Storage")
         try check(!NavigationSections.listed.contains(.apps) && !NavigationSections.switchable(hasBattery: false).contains(.apps),
                   "Applications is neither listed nor switchable")
