@@ -2,7 +2,7 @@ import SwiftUI
 import TinyEngine
 
 // The Projects page (spec 2026-12-04-projects-page; mock `index.html` state `results`): one row per project's build output with when
-// it was last touched, a sleeping flag and a tick; the toolbar's Clean takes exactly what is ticked. Before a scan and while one
+// it was last touched, a sleeping flag and a tick; the hero's Clean button takes exactly what is ticked. Before a scan and while one
 // runs the page is a hub (as Browsers'); a scan with nothing found says so. The page draws `ProjectsModel`'s rows and `ProjectsState`'s
 // ticks; nothing here runs a cleanup except `ProjectsState.requestClean`, Clean's one path (fresh preview, confirmation, run).
 //
@@ -12,13 +12,15 @@ import TinyEngine
 struct LookProjectsPage: View {
     let state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The hero has scrolled away: the folded line shows.
+    @State private var folded = false
 
     private var projects: ProjectsState { state.projects }
 
     var body: some View {
         let totals = projects.totals
         VStack(alignment: .leading, spacing: 0) {
-            LookPageToolbar(title: AppState.Screen.projects.title, primary: primary(totals), status: {
+            LookPageToolbar(title: AppState.Screen.projects.title, status: {
                 Text(status(totals))
             }, controls: {
                 if projects.phase != .idle {
@@ -44,7 +46,7 @@ struct LookProjectsPage: View {
         .animation(reduceMotion ? nil : Theme.Motion.base, value: projects.phase)
     }
 
-    // MARK: Toolbar
+    // MARK: Toolbar (the status and Scan Again; Clean lives in the hero)
 
     private var scanHeld: String? {
         if projects.isScanning { return "Scanning…" }
@@ -62,16 +64,6 @@ struct LookProjectsPage: View {
             if totals.allProjects == 0 { return "No projects found" }
             return "Ready to review"
         }
-    }
-
-    private func primary(_ totals: ProjectsModel.Totals) -> LookToolbarPrimary? {
-        guard projects.phase == .ready, totals.cleanableProjects > 0 else { return nil }
-        if projects.cleaning {
-            return LookToolbarPrimary(title: "Cleaning…", symbol: "trash.fill", enabled: false, help: "Cleaning", tile: Theme.Look.pageTile(.projects)) {}
-        }
-        let held = projects.cleanHeld
-        return LookToolbarPrimary(title: "Clean", figure: CleanFigure(bytes: totals.pickedBytes), symbol: "trash.fill",
-                                  enabled: held == nil, help: held, tile: Theme.Look.pageTile(.projects)) { requestClean() }
     }
 
     private func requestClean() {
@@ -121,13 +113,35 @@ struct LookProjectsPage: View {
     // MARK: Results
 
     private func results(_ totals: ProjectsModel.Totals) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s3) {
-            LookProjectsSummary(totals: totals, cleanedBytes: projects.cleanedBytes)
-            LookProjectsFilter(projects: projects, totals: totals)
-            LookProjectsList(projects: projects)
+        ZStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: Theme.Space.s3) {
+                LookProjectsHero(projects: projects, totals: totals, folded: false, clean: requestClean)
+                    .background {
+                        // The hero's foot in the page's own space: once it is above the top, the folded line shows.
+                        GeometryReader { geometry in
+                            Color.clear.preference(key: ProjectsHeroFoot.self, value: geometry.frame(in: .named(Self.space)).maxY)
+                        }
+                    }
+                LookProjectsFilter(projects: projects, totals: totals)
+                LookProjectsList(projects: projects)
+            }
+            .padding(.top, Theme.Space.s1)
+            .lookTableScroll(rows: projects.rows.count)
+            if folded {
+                LookProjectsHero(projects: projects, totals: totals, folded: true, clean: requestClean)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -Theme.Space.s2)))
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .coordinateSpace(.named(Self.space))
+        .onPreferenceChange(ProjectsHeroFoot.self) { foot in
+            let fold = foot < 0
+            guard fold != folded else { return }
+            withAnimation(reduceMotion ? nil : Theme.Motion.quick) { folded = fold }
+        }
     }
+
+    private static let space = "projects-page"
 
     // MARK: Detail modal
 
@@ -136,4 +150,10 @@ struct LookProjectsPage: View {
             LookProjectsModal(project: project, projects: projects)
         }
     }
+}
+
+/// The hero's foot in the page's space, for the folded line.
+private struct ProjectsHeroFoot: PreferenceKey {
+    static let defaultValue: CGFloat = .infinity
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
 }

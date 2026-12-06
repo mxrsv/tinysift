@@ -1,49 +1,10 @@
 import SwiftUI
 import TinyEngine
 
-// The Projects page's parts under the toolbar: the summary (what Clean takes, what stays), the All / Sleeping chips, the sorted
+// The Projects page's parts under the toolbar (the hero is LookProjectsHero.swift): the All / Sleeping chips, the sorted
 // rows and the detail modal of one project. Rows sort by size, largest first, with no header to resort (D8); a row click ticks all
 // of that project's cleanable folders, the chevron opens its detail. Figures come from `ProjectsModel`, so the hero, the strip, the
 // sidebar mark and the button add up the same ticked folders.
-
-struct LookProjectsSummary: View {
-    let totals: ProjectsModel.Totals
-    let cleanedBytes: UInt64?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            Text(cleanedBytes == nil ? "Ready to clean" : "Cleaned").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                let figure = CleanFigure(bytes: cleanedBytes ?? totals.pickedBytes)
-                Text(figure.value).font(.scaled(.hero, .title)).numerals().lineLimit(1)
-                Text(figure.unit).font(.scaled(.heading, .title)).foregroundStyle(Theme.Look.ink2).lineLimit(1)
-                Text("\(totals.pickedProjects) of \(totals.cleanableProjects) projects").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
-                    .padding(.leading, Theme.Space.s1)
-            }
-            LookStackedBar(segments: segments, gap: 2, minimum: 4)
-                .frame(height: Theme.LookSize.rowBar * 2)
-            HStack(spacing: Theme.Space.s3) {
-                legend("Clean takes", totals.pickedBytes, Theme.Look.action)
-                legend("Stays", totals.staysBytes, Theme.Look.track)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var segments: [LookStackedBar.Segment] {
-        let whole = Double(max(1, totals.pickedBytes + totals.staysBytes))
-        return [.init(name: "Clean takes", value: CleanFigure.sizeText(totals.pickedBytes), share: Double(totals.pickedBytes) / whole, color: Theme.Look.action),
-                .init(name: "Stays", value: CleanFigure.sizeText(totals.staysBytes), share: Double(totals.staysBytes) / whole, color: Theme.Look.track)]
-    }
-
-    private func legend(_ name: String, _ bytes: UInt64, _ color: Color) -> some View {
-        HStack(spacing: Theme.Space.s1) {
-            Circle().fill(color).frame(width: Theme.LookSize.runDot, height: Theme.LookSize.runDot)
-            Text(name).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
-            Text(CleanFigure.sizeText(bytes)).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.ink).numerals()
-        }
-    }
-}
 
 struct LookProjectsFilter: View {
     let projects: ProjectsState
@@ -72,8 +33,7 @@ struct LookProjectsList: View {
     var body: some View {
         let rows = projects.rows
         let largest = max(1, rows.map(\.bytes).max() ?? 1)
-        ScrollView {
-            VStack(spacing: Theme.Space.s1) {
+        VStack(spacing: Theme.Space.s1) {
                 if rows.isEmpty {
                     Text("No sleeping projects").font(.scaled(.base)).foregroundStyle(Theme.Look.ink3).frame(maxWidth: .infinity).padding(.top, Theme.Space.s4)
                 }
@@ -81,9 +41,7 @@ struct LookProjectsList: View {
                     LookProjectRow(row: row, share: Double(row.bytes) / Double(largest), eco: eco(row), toggle: { projects.toggle(row: row) },
                                    open: { projects.select(row.id) })
                 }
-            }
         }
-        .scrollIndicators(.never)
     }
 
     private func eco(_ row: ProjectsModel.Row) -> ProjectsModel.Eco {
