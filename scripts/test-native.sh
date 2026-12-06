@@ -542,6 +542,10 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/LoginItemsModel.swift"
   "$ROOT/macos/Sources/Tiny/LoginItemsState.swift"
   # End of Login Items
+  # Duplicates: the switch, the kinds, the figures and words, the page's state
+  "$ROOT/macos/Sources/Tiny/DuplicatesModel.swift"
+  "$ROOT/macos/Sources/Tiny/DuplicatesState.swift"
+  # End of Duplicates
   # Scan-prep heroes: what each hub draws before and during a scan, the hero's ring and Browsers' hub
   "$ROOT/macos/Sources/Tiny/ScanHeroModel.swift"
   "$ROOT/macos/Sources/Tiny/LookScanHero.swift"
