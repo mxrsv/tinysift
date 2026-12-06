@@ -605,7 +605,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   A macOS item with its own icon shows that icon, read on the user's Mac (`NSWorkspace.icon(forFile:)`,
   [`LookCategoryMark`](macos/Sources/Tiny/LookCategoryMark.swift)): iCloud Drive, Mail Attachments (Mail's icon), the disk
   (the icon of `/`); never an Apple image file shipped in the app, and a tile when the icon cannot be read. The sidebar's
-  rows wear a deeper tile of their own (next rule). Not tiles: buttons (one exception, the Projects page's Clean button, rule below), toolbar and navigation icons, Large Files' kind chips (controls), a process with no icon
+  rows wear a deeper tile of their own (next rule). Not tiles: buttons (two exceptions, the Projects page's Clean button and the Duplicates page's Move to Trash button, rule below), toolbar and navigation icons, Large Files' kind chips (controls), a process with no icon
   (its plain filled gear stays, so a macOS service never reads as System Settings' own icon), third-party apps (their
   logo), and state icons (their colour, no tile). Why: the owner wants TinySift's macOS categories to read like the system's
   own, and the tile is one of the permanent boxes the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
@@ -636,13 +636,14 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   installed app at runtime (`NSWorkspace.icon(forFile:)`), never bundled and never an SF Symbol: the `System Settings`
   button wears System Settings' icon, 24 pt (20 pt on a folded line). Why: the app's icon says the click leaves TinySift
   for that app, which `switch.2` and `arrow.up.forward.app` did not. Doc only: nothing checks it.
-- **The Projects page's Clean button wears its glyph in a tile (owner, 2026-12-06).** Inside the forward button, the `trash`
-  symbol sits in the page's sidebar tile (same tone, same light top-to-bottom shade, semibold white `trash.fill`): 24 pt on the
-  hero, 20 pt on the folded line, dimmed with the button when it is disabled. The button's pill, label and states stay the
-  Capsule's. Every other forward button keeps its plain symbol until the owner extends this. Why: the owner picked it on the
-  Projects mock over the plain symbol, so the one action on the page carries the page's tone like its sidebar row. It is the
-  one button this file lets hold a tile (the "Not tiles" rule above), and a second exception to the global rulebook's "Icons
-  stand alone" (`~/.claude/rules/frontend.md` §5). Doc only: nothing checks it.
+- **The Projects and Duplicates forward buttons wear their glyph in a tile (owner, 2026-12-06).** Inside the forward button, the
+  `trash` symbol sits in the page's sidebar tile (same tone, same light top-to-bottom shade, semibold white `trash.fill`): 24 pt on
+  the hero, 20 pt on the folded line, dimmed with the button when it is disabled. The button's pill, label and states stay the
+  Capsule's. It holds on the Projects page's `Clean` button and, since the owner extended it the same day, the Duplicates page's
+  `Move … to Trash…` button; every other forward button keeps its plain symbol until the owner extends this again. Why: the owner
+  picked it on the Projects mock over the plain symbol, so the one action on the page carries the page's tone like its sidebar row,
+  and asked for the same on Duplicates. These are the only buttons this file lets hold a tile (the "Not tiles" rule above), and a
+  second exception to the global rulebook's "Icons stand alone" (`~/.claude/rules/frontend.md` §5). Doc only: nothing checks it.
 
 ### Clean screens
 
