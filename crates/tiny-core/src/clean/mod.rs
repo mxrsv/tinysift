@@ -11,6 +11,7 @@ pub mod native_trash;
 pub mod open_files;
 pub mod private_size;
 pub mod process;
+pub mod projects;
 pub mod protection;
 pub mod protection_store;
 pub mod providers;

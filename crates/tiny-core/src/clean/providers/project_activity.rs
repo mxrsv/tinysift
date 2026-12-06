@@ -59,6 +59,8 @@ pub const BUILD_OUTPUT_SAFE_DAYS: u64 = 7;
 
 /// Why build output is not offered when git cannot list its tracked files.
 /// The app shows refusal reasons as they are.
+/// Why a build folder that holds a file git tracks is never offered.
+pub(crate) const TRACKED: &str = "git tracks files inside it";
 const UNLISTED: &str = "git could not tell whether it holds tracked files";
 /// Why an item offered as idle is refused at run time.
 const USED_SINCE: &str = "its project was used since the scan; scan again";
@@ -259,13 +261,86 @@ pub(crate) fn assess_build_output(
     }
     match tracked_files_cached(runner, folder, ctx)? {
         Tracked::No => Ok(Some(offered)),
-        Tracked::Yes => Ok(None),
+        // Never offered, but named: the Projects page shows it as kept output.
+        Tracked::Yes => {
+            ctx.note_refused(folder, TRACKED.to_string());
+            Ok(None)
+        }
         // Fail closed, but say why rather than drop the project silently.
         Tracked::Unknown(detail) => {
             ctx.note_refused(folder, unlisted(&detail));
             Ok(None)
         }
     }
+}
+
+/// Where a project's last activity came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ActivitySource {
+    /// The manifest edit is the newest fact (or the only one: outside git).
+    Manifest,
+    /// The last commit of the work tree.
+    Commit,
+    /// The work tree holds uncommitted changes.
+    Uncommitted,
+}
+
+/// Everything the Projects page shows about a project's activity, read
+/// without the early exits `activity` takes (a fresh manifest, a fresh
+/// commit), so a recent project has a date too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FullActivity {
+    /// Unix seconds of the newest of manifest edit and last commit; `None`
+    /// when the manifest cannot be read.
+    pub last_at: Option<i64>,
+    pub source: ActivitySource,
+    /// Git answered: the work tree is known clean or known dirty. False
+    /// outside git, or when git could not say (no `git`, a timeout, a filter).
+    pub proven: bool,
+}
+
+/// The manifest and git facts of the project of `manifest`: manifest mtime,
+/// the work tree's last commit and whether it holds uncommitted changes. Git
+/// is asked once per repository per scan (the scan's cache). Anything git
+/// cannot answer leaves `proven` false and the project active. `Err` only
+/// when git cannot run at all for a project inside a work tree.
+pub(crate) fn full_activity(
+    runner: &dyn CommandRunner,
+    manifest: &Path,
+    ctx: &ScanContext<'_>,
+) -> Result<FullActivity> {
+    let manifest_at = unix_secs(manifest);
+    let unknown = FullActivity {
+        last_at: manifest_at,
+        source: ActivitySource::Manifest,
+        proven: false,
+    };
+    let Some(root) = manifest.parent().and_then(work_tree_root) else {
+        return Ok(unknown);
+    };
+    let Some(root_arg) = root.to_str() else {
+        return Ok(unknown);
+    };
+    let Some(commit) = last_commit_cached(runner, root, root_arg, ctx)? else {
+        return Ok(unknown);
+    };
+    if !work_tree_clean_cached(runner, root, root_arg, ctx)? {
+        // Dirty, or git could not say: either way not known idle.
+        return Ok(FullActivity {
+            last_at: Some(now_secs()),
+            source: ActivitySource::Uncommitted,
+            proven: true,
+        });
+    }
+    let (last_at, source) = match manifest_at {
+        Some(at) if at > commit => (at, ActivitySource::Manifest),
+        _ => (commit, ActivitySource::Commit),
+    };
+    Ok(FullActivity {
+        last_at: Some(last_at),
+        source,
+        proven: true,
+    })
 }
 
 /// What git says about the files it tracks inside a build output folder.
@@ -417,6 +492,48 @@ pub(crate) fn refuse_tracked(
         Ok(Tracked::Unknown(detail)) => Err(unlisted(&detail)),
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// The `__pycache__` folders git tracks in the work tree at `repo_root`, from
+/// one `git ls-files` for the whole repository (a project can hold hundreds of
+/// them, so one call per folder would not do). `None` when git cannot say,
+/// which the caller treats as "any of them may be tracked". `Err` only when git
+/// cannot run at all.
+pub(crate) fn tracked_pycache_dirs(
+    runner: &dyn CommandRunner,
+    repo_root: &Path,
+    ctx: &ScanContext<'_>,
+) -> Result<Option<std::collections::HashSet<std::path::PathBuf>>> {
+    let Some(root_arg) = repo_root.to_str() else {
+        return Ok(None);
+    };
+    let listed = git_answer_cached(
+        runner,
+        repo_root,
+        root_arg,
+        &["ls-files", "--", ":(glob)**/__pycache__/**"],
+        ctx,
+    )?;
+    Ok(listed.ok().map(|files| {
+        files
+            .lines()
+            .filter_map(|file| {
+                let mut dir = repo_root.join(file);
+                // Up to the `__pycache__` folder itself.
+                while dir.file_name().is_some_and(|n| n != "__pycache__") {
+                    if !dir.pop() {
+                        return None;
+                    }
+                }
+                Some(dir)
+            })
+            .collect()
+    }))
+}
+
+/// The top of the git work tree holding `dir`, if any.
+pub(crate) fn repository_root(dir: &Path) -> Option<&Path> {
+    work_tree_root(dir)
 }
 
 /// `recheck_idle` for an item offered because its project was idle: the
@@ -1603,8 +1720,9 @@ mod tests {
             None
         );
         assert_eq!(cli(&runner, &project).unwrap(), None);
-        // The user's own files: left out without a refusal note.
-        assert!(ctx.take_findings().refused.is_empty());
+        // The user's own files: never offered, but named, so the Projects page can show them as kept.
+        let refused = ctx.take_findings().refused;
+        assert_eq!(refused.get(&project.0).map(String::as_str), Some(TRACKED));
     }
 
     /// `ls-files` in `folder` exits 1 the way the `/usr/bin/git` shim does
@@ -1931,5 +2049,68 @@ mod tests {
         let reason = &ctx.take_findings().refused[&project.0];
         assert!(reason.starts_with(DEPLOY_UNREADABLE), "{reason}");
         assert!(guarded.unwrap_err().starts_with(DEPLOY_UNREADABLE));
+    }
+
+    fn full(runner: &MockRunner, manifest: &Path) -> FullActivity {
+        full_activity(runner, manifest, &ScanContext::unchecked()).unwrap()
+    }
+
+    #[test]
+    fn full_activity_dates_a_project_with_a_fresh_commit() {
+        let root = tempdir("full-recent");
+        mark_repo(&root);
+        let manifest = old_manifest(&root);
+        let got = full(&mock_git(&root, 2, ""), &manifest);
+        assert_eq!(got.source, ActivitySource::Commit);
+        assert!(got.proven);
+        let age = now_secs() - got.last_at.unwrap();
+        assert!((2 * SECS_PER_DAY..3 * SECS_PER_DAY).contains(&age));
+    }
+
+    #[test]
+    fn full_activity_takes_the_newer_of_manifest_and_commit() {
+        let root = tempdir("full-manifest-newer");
+        mark_repo(&root);
+        let manifest = old_manifest(&root);
+        // The manifest is 90 days old, the last commit 200.
+        let got = full(&mock_git(&root, 200, ""), &manifest);
+        assert_eq!(got.source, ActivitySource::Manifest);
+        assert!(got.proven);
+        assert_eq!(got.last_at, unix_secs(&manifest));
+    }
+
+    #[test]
+    fn full_activity_reads_uncommitted_changes_as_active_now() {
+        let root = tempdir("full-dirty");
+        mark_repo(&root);
+        let manifest = old_manifest(&root);
+        let got = full(&mock_git(&root, 400, " M src/lib.rs\n"), &manifest);
+        assert_eq!(got.source, ActivitySource::Uncommitted);
+        assert!(now_secs() - got.last_at.unwrap() < 60);
+    }
+
+    #[test]
+    fn full_activity_outside_git_has_only_the_manifest_and_is_unproven() {
+        let root = tempdir("full-nogit");
+        let manifest = old_manifest(&root);
+        let runner = MockRunner::new();
+        let got = full(&runner, &manifest);
+        assert_eq!(got.source, ActivitySource::Manifest);
+        assert!(!got.proven);
+        assert_eq!(got.last_at, unix_secs(&manifest));
+        assert!(runner.output_calls.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn full_activity_with_a_git_that_cannot_answer_is_unproven() {
+        let root = tempdir("full-unknown");
+        mark_repo(&root);
+        let manifest = old_manifest(&root);
+        let log = git_args(&root, &["log", "-1", "--format=%ct", "--", "."]);
+        let runner =
+            never_fetches(MockRunner::new(), &root).with_exit(GIT, &as_strs(&log), 128, "");
+        let got = full(&runner, &manifest);
+        assert!(!got.proven);
+        assert_eq!(got.source, ActivitySource::Manifest);
     }
 }

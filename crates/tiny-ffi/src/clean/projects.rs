@@ -1,0 +1,279 @@
+//! The Projects page's records: the build output of the last scan, grouped by
+//! project with each project's activity read in full. Read-only like the
+//! worktree queries, so it takes no slot of the operation gate; every output
+//! folder stays an ordinary clean candidate, so preview, consent and the busy
+//! gate are the ones Smart Clean uses.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tiny_core::clean::projects::{self, ActivitySource, OutputInput, Project};
+use tiny_core::clean::scan_context::ScanContext;
+
+use super::{app_runner, FfiCleanCategory, Scope};
+use crate::session::CancellationToken;
+use crate::{FfiError, TinySession};
+
+/// The categories whose folders a project owns.
+const PROJECT_CATEGORIES: [&str; 4] = [
+    "node-modules",
+    "rust-targets",
+    "build-folders",
+    "python-caches",
+];
+
+/// Where a project's last activity came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiActivitySource {
+    Manifest,
+    Commit,
+    Uncommitted,
+    Unknown,
+}
+
+/// One output folder of a project: cleanable (`candidate_id` set) or kept
+/// (`kept_reason` set, no candidate, nothing to tick).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiProjectOutput {
+    pub candidate_id: Option<String>,
+    pub path: String,
+    /// The folder relative to its manifest folder (`node_modules`, `ios/Pods`).
+    pub kind: String,
+    pub size_bytes: u64,
+    pub kept_reason: Option<String>,
+    pub in_use_by: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiProject {
+    pub root: String,
+    pub name: String,
+    pub git_root: Option<String>,
+    /// Largest first; kept folders last.
+    pub outputs: Vec<FfiProjectOutput>,
+    /// The cleanable folders' sizes added up.
+    pub total_bytes: u64,
+    /// Unix seconds of the newest activity; `None` when none could be read.
+    pub last_activity_at: Option<i64>,
+    pub activity_source: FfiActivitySource,
+    /// No activity for 90 days and git answered.
+    pub sleeping: bool,
+    /// Git answered: false outside git or when git timed out.
+    pub activity_proven: bool,
+}
+
+impl From<ActivitySource> for FfiActivitySource {
+    fn from(source: ActivitySource) -> Self {
+        match source {
+            ActivitySource::Manifest => Self::Manifest,
+            ActivitySource::Commit => Self::Commit,
+            ActivitySource::Uncommitted => Self::Uncommitted,
+            ActivitySource::Unknown => Self::Unknown,
+        }
+    }
+}
+
+impl From<Project> for FfiProject {
+    fn from(project: Project) -> Self {
+        let text = |path: PathBuf| path.to_string_lossy().into_owned();
+        Self {
+            root: text(project.root),
+            name: project.name,
+            git_root: project.git_root.map(text),
+            outputs: project
+                .outputs
+                .into_iter()
+                .map(|o| FfiProjectOutput {
+                    candidate_id: o.key,
+                    path: text(o.path),
+                    kind: o.kind,
+                    size_bytes: o.size,
+                    kept_reason: o.kept,
+                    in_use_by: o.in_use_by,
+                })
+                .collect(),
+            total_bytes: project.total_bytes,
+            last_activity_at: project.last_activity_at,
+            activity_source: project.activity_source.into(),
+            sleeping: project.sleeping,
+            activity_proven: project.activity_proven,
+        }
+    }
+}
+
+/// The project categories' candidates and refusals in `categories`.
+fn inputs(categories: &[FfiCleanCategory]) -> (Vec<OutputInput>, Vec<(PathBuf, String)>) {
+    let mut outputs = Vec::new();
+    let mut kept = Vec::new();
+    for category in categories
+        .iter()
+        .filter(|c| PROJECT_CATEGORIES.contains(&c.id.as_str()))
+    {
+        outputs.extend(category.candidates.iter().map(|c| OutputInput {
+            key: c.id.clone(),
+            path: PathBuf::from(&c.path),
+            size: c.size_bytes,
+            in_use_by: c.in_use_by.clone(),
+        }));
+        // Only a folder git tracks files in, or one core will not move, is kept
+        // output; the refusals that name no project folder are dropped there.
+        kept.extend(
+            category
+                .refused
+                .iter()
+                .map(|r| (PathBuf::from(&r.path), r.reason.clone())),
+        );
+    }
+    (outputs, kept)
+}
+
+#[uniffi::export]
+impl TinySession {
+    /// The last Clean scan's build output (`node-modules`, `rust-targets`,
+    /// `build-folders`, `python-caches`) grouped by project, largest first,
+    /// with each project's last activity and whether it sleeps (untouched for
+    /// 90 days). `in_folder` reads the folder scan's results instead of the
+    /// home's. Returns nothing before a scan. Reads git, so it can take a
+    /// while on a Mac with many repositories: pass a token to cancel it
+    /// (`Cancelled`). Takes no operation gate; scans and removal are
+    /// unaffected.
+    pub fn clean_projects(
+        &self,
+        in_folder: bool,
+        token: Arc<CancellationToken>,
+    ) -> Result<Vec<FfiProject>, FfiError> {
+        let (outputs, kept) = {
+            let state = self.clean_state();
+            let slot = state.slot(if in_folder {
+                Scope::Folder
+            } else {
+                Scope::Home
+            });
+            match slot.discovery_ref() {
+                Some(discovery) => inputs(discovery.categories()),
+                None => return Ok(Vec::new()),
+            }
+        };
+        let runner = app_runner();
+        let ctx = ScanContext::worker(Some(token.flag()));
+        let projects =
+            projects::build(outputs, kept, runner.as_ref(), &ctx).map_err(FfiError::from)?;
+        token.check()?;
+        Ok(projects.into_iter().map(Into::into).collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clean::{FfiCleanCandidate, FfiRefusedPath, FfiRisk};
+
+    fn category(
+        id: &str,
+        candidates: &[(&str, &str)],
+        refused: &[(&str, &str)],
+    ) -> FfiCleanCategory {
+        let mut c = FfiCleanCategory {
+            id: id.into(),
+            label: id.into(),
+            inclusion_reason: String::new(),
+            family: None,
+            risk: FfiRisk::Review,
+            status: crate::clean::FfiCategoryStatus::Found,
+            desktop_action: crate::clean::FfiDesktopAction::MoveToTrash,
+            candidates: Vec::new(),
+            total_bytes: 0,
+            unreadable: Vec::new(),
+            refused: Vec::new(),
+            comes_back: None,
+            section: None,
+            needs_admin: false,
+            prunes: false,
+        };
+        c.candidates = candidates
+            .iter()
+            .map(|(cid, path)| FfiCleanCandidate {
+                id: (*cid).into(),
+                path: (*path).into(),
+                size_bytes: 10,
+                unreadable_entries: 0,
+                risk: FfiRisk::Review,
+                evidence: Vec::new(),
+                size_is_upper_bound: false,
+                in_use_by: None,
+            })
+            .collect();
+        c.refused = refused
+            .iter()
+            .map(|(path, reason)| FfiRefusedPath {
+                path: (*path).into(),
+                reason: (*reason).into(),
+            })
+            .collect();
+        c
+    }
+
+    #[test]
+    fn only_the_project_categories_feed_the_projects_page() {
+        let categories = [
+            category(
+                "node-modules",
+                &[("d1-0", "/p/a/node_modules")],
+                &[("/p/a/dist", "git tracks files inside it")],
+            ),
+            category("python-caches", &[("d1-1", "/p/a/.venv")], &[]),
+            category("user-caches", &[("d1-2", "/Users/x/Library/Caches/y")], &[]),
+        ];
+        let (outputs, kept) = inputs(&categories);
+        let keys: Vec<_> = outputs.iter().map(|o| o.key.as_str()).collect();
+        assert_eq!(keys, ["d1-0", "d1-1"]);
+        assert_eq!(
+            kept,
+            [(
+                PathBuf::from("/p/a/dist"),
+                "git tracks files inside it".to_string()
+            )]
+        );
+    }
+
+    #[test]
+    fn a_project_reaches_swift_with_its_candidate_ids_and_kept_folders() {
+        let project = Project {
+            root: "/p/a".into(),
+            name: "a".into(),
+            git_root: Some("/p/a".into()),
+            outputs: vec![
+                tiny_core::clean::projects::ProjectOutput {
+                    key: Some("d1-0".into()),
+                    path: "/p/a/node_modules".into(),
+                    kind: "node_modules".into(),
+                    size: 10,
+                    kept: None,
+                    in_use_by: None,
+                },
+                tiny_core::clean::projects::ProjectOutput {
+                    key: None,
+                    path: "/p/a/dist".into(),
+                    kind: "dist".into(),
+                    size: 0,
+                    kept: Some("git tracks files inside it".into()),
+                    in_use_by: None,
+                },
+            ],
+            total_bytes: 10,
+            last_activity_at: Some(1),
+            activity_source: ActivitySource::Commit,
+            sleeping: true,
+            activity_proven: true,
+        };
+        let ffi = FfiProject::from(project);
+        assert_eq!(ffi.outputs[0].candidate_id.as_deref(), Some("d1-0"));
+        assert_eq!(ffi.outputs[1].candidate_id, None);
+        assert_eq!(
+            ffi.outputs[1].kept_reason.as_deref(),
+            Some("git tracks files inside it")
+        );
+        assert_eq!(ffi.activity_source, FfiActivitySource::Commit);
+        assert!(ffi.sleeping && ffi.activity_proven);
+    }
+}
