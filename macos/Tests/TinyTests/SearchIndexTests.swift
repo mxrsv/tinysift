@@ -16,7 +16,8 @@ import TinyEngine
         try aRequestIsStoredForAnOnRegionAndTakenOnce()
         try aPageWhoseRegionIsOffOpensItsOldRowInstead()
         try theOffPathHasNoModalAndKeepsTheOldList()
-        print("PASS: 10 search checks (mock order for tiny, app icon, best group and four per group, PID and owner ranking, landings, actions, keys, open request, 0.5.1 fallback, off path)")
+        try initialsTyposAndSeveralWordsMatch()
+        print("PASS: 11 search checks (mock order for tiny, app icon, best group and four per group, PID and owner ranking, landings, actions, keys, open request, 0.5.1 fallback, off path, initials typos and words)")
     }
 
     private static func results(_ query: String, locked: Bool = false) -> SearchResults {
@@ -42,8 +43,8 @@ import TinyEngine
         let session = found.items[0]
         try check(session.detail == "PID 59953" && session.value == "112%", "a session shows its PID and the CPU of everything it runs")
         try check(found.items[2].detail == "PID 60110" && found.items[2].value == "22%", "a process shows its PID and its own CPU")
-        try check(SearchIndex.matchRange(in: "tinysift (2)", query: "TINY").map { "tinysift (2)"[$0] } == "tiny", "the match is found without case")
-        try check(SearchIndex.matchRange(in: "swift", query: "").map { _ in true } == nil, "no query matches nothing")
+        try check(SearchIndex.matchRanges(in: "tinysift (2)", query: "TINY").map { String("tinysift (2)"[$0]) } == ["tiny"], "the match is found without case")
+        try check(SearchIndex.matchRanges(in: "swift", query: "").isEmpty, "no query matches nothing")
     }
 
     private static func anAppResultCarriesItsOwnIcon() throws {
@@ -68,6 +69,30 @@ import TinyEngine
         try check(SearchIndex.score("Xcode", query: "xcode") == 4 && SearchIndex.score("Xcode", query: "xc") == 3 && SearchIndex.score("Xcode", query: "code") == 1,
                   "exact 4, prefix 3, inside 1")
         try check(results("zzqx").sections.isEmpty && results("zzqx").items.isEmpty, "nothing matches nonsense")
+    }
+
+    private static func initialsTyposAndSeveralWordsMatch() throws {
+        try check(SearchIndex.score("Visual Studio Code", query: "vsc") == 2 && SearchIndex.score("Visual Studio Code", query: "VS") == 2,
+                  "the words' initials, or their start, match as the start of a word")
+        try check(SearchIndex.score("WindowServer", query: "server") == 2 && SearchIndex.score("WindowServer", query: "ws") == 2,
+                  "a capital after a small letter starts a word")
+        try check(SearchIndex.score("Google Chrome", query: "chorme", typos: true) == 1 && SearchIndex.score("Spotify", query: "spotfy", typos: true) == 1
+                  && SearchIndex.score("Safari", query: "sfari", typos: true) == 1, "a swapped, missing or wrong letter is one typo and still matches")
+        try check(SearchIndex.score("Xcode", query: "xcde", typos: true) == 1 && SearchIndex.score("Slack", query: "slck", typos: true) == 1,
+                  "a typo in a short name matches")
+        try check(SearchIndex.score("Safari", query: "sfr", typos: true) == 0 && SearchIndex.score("Slack", query: "stack", typos: true) == 1
+                  && SearchIndex.score("Slack", query: "stuck", typos: true) == 0, "under four letters no typo is forgiven, and two typos never")
+        try check(SearchIndex.score("Google Chrome", query: "chorme") == 0, "the lists forgive a typo only when asked")
+        try check(SearchIndex.score("node 60110", query: "60111", typos: true) == 0, "digits take no typo: a PID is matched as typed")
+        try check(SearchIndex.score("Google Chrome Helper (Renderer)", query: "chrome render") == 2
+                  && SearchIndex.score("Google Chrome Helper", query: "helper chrome") == 2, "several words match in any order")
+        try check(SearchIndex.score("Google Chrome Helper", query: "chrome safari") == 0, "every word must match")
+        try check(SearchIndex.score("Café", query: "cafe") == 4 && SearchIndex.score("Zalo", query: "ZALO") == 4, "case and accents never matter")
+        let helper = "Google Chrome Helper"
+        try check(SearchIndex.matchRanges(in: helper, query: "helper chrome").map { String(helper[$0]) } == ["Chrome", "Helper"],
+                  "each word found is bold, in reading order")
+        try check(SearchIndex.matchRanges(in: "Visual Studio Code", query: "vsc").isEmpty, "initials bold nothing")
+        try check(titles(results("xcde"), .apps).first == "Xcode", "the window finds Xcode through a typo")
     }
 
     private static func aPIDMatchesDigitsAndAnOwnerMatchRanksBelowARealHit() throws {

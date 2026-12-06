@@ -67,6 +67,11 @@ import TinyEngine
         try check(PopoverSearch.matches(apps, query: "  CAFE ").map(\.name) == ["Coda Café"], "case, accents and the spaces around never matter")
         try check(PopoverSearch.matches(apps, query: "zoomm").isEmpty && PopoverSearch.matches(apps, query: "   ").isEmpty,
                   "nothing matches, and spaces alone are no text")
+        try check(PopoverSearch.matches(apps, query: "vsc").map(\.name) == ["Visual Studio Code"]
+                  && PopoverSearch.matches(apps, query: "dokcer").map(\.name) == ["Docker"],
+                  "initials and a typo find the app, as the window's search does")
+        try check(!PopoverSearch.matches(apps, query: "code").contains { $0.name == "Coda Café" },
+                  "a typo is forgiven only when nothing matched as typed")
         try check(PopoverSearch.text("   ").isEmpty && PopoverSearch.text(" co ") == "co", "the frame shows results only for text")
         try check(PopoverSearch.title(1) == "1 match" && PopoverSearch.title(3) == "3 matches", "the list's title counts the matches")
         try check(PopoverSearch.noResults(" zoomm ") == "No results for “zoomm”", "the window search's line where nothing matches")

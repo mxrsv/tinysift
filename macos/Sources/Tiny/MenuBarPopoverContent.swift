@@ -143,13 +143,14 @@ struct PopoverAppRow: View {
         .modifier(LookActivation<Int>(enabled: true, cornerRadius: Theme.Radius.row, onDoubleClick: open, action: click))
     }
 
-    /// The name, with the first stretch `match` finds in it bold, as the window's search draws a result.
+    /// The name, with the stretches `match` finds in it bold, as the window's search draws a result.
     static func title(_ name: String, match: String) -> AttributedString {
         var title = AttributedString(name)
-        guard let range = SearchIndex.matchRange(in: name, query: match) else { return title }
-        let start = title.index(title.startIndex, offsetByCharacters: name.distance(from: name.startIndex, to: range.lowerBound))
-        let end = title.index(start, offsetByCharacters: name.distance(from: range.lowerBound, to: range.upperBound))
-        title[start..<end].font = .scaled(.body, .title)
+        for range in SearchIndex.matchRanges(in: name, query: match) {
+            let start = title.index(title.startIndex, offsetByCharacters: name.distance(from: name.startIndex, to: range.lowerBound))
+            let end = title.index(start, offsetByCharacters: name.distance(from: range.lowerBound, to: range.upperBound))
+            title[start..<end].font = .scaled(.body, .title)
+        }
         return title
     }
 }
