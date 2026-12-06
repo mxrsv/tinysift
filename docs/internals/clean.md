@@ -175,8 +175,8 @@ virtualenvs (Safe or Review by the same rule, through `assess_build_output`) and
 offered and refused into one record per project for the Projects page; the folders stay ordinary
 clean candidates, so preview, consent and the busy gate are unchanged. FFI `clean_projects`
 returns `FfiProject` records from the last scan's results (the home's, or the folder scan's),
-read-only and outside the operation gate. A project is the git work tree holding the output (an
-agent worktree is its own project, named `<project> · <worktree>` under a `workspaces` folder), or,
+read-only and outside the operation gate. A project is the git work tree holding the output (a
+linked git worktree, whose `.git` is a file pointing into `worktrees`, is never a project: the Projects page lists it under its project, its size already holds its build output, and its folders stay clean candidates that only this grouping skips), or,
 outside git or when the work tree reaches up to the home, the nearest folder holding a manifest.
 `xcode-derived` is offered one folder per project (`<Name>-<hash>`, not the whole DerivedData root) so the Projects page
 can file each under its project: the `WorkspacePath` in the folder's `info.plist` names the workspace, and the

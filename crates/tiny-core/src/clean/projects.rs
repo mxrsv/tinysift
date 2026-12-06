@@ -9,9 +9,14 @@
 //! and reads each project's activity in full ([`full_activity`]), without the
 //! early exits the idle rule takes.
 //!
-//! A project is the git work tree holding the output (an agent worktree is its
-//! own project), or, outside git or when the work tree is not inside the home,
-//! the folder of the manifest beside the output.
+//! A project is the git work tree holding the output, or, outside git or when
+//! the work tree is not inside the home, the folder of the manifest beside the
+//! output. A linked git worktree (an agent worktree) is never a project: the
+//! Projects page lists it as a row under its project, and its size already
+//! holds its build output. Its output folders stay clean candidates (the
+//! category scan and `sift clean` offer them as before); only this grouping
+//! drops them, so nothing is counted twice or moved to the Trash inside a
+//! worktree that moves as a whole.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -180,6 +185,9 @@ fn build_at(
                 }
             }
         };
+        if is_linked_worktree(&root) {
+            continue;
+        }
         by_root
             .entry(root)
             .or_default()
@@ -259,8 +267,7 @@ fn project_root(manifest_dir: &Path) -> PathBuf {
     }
 }
 
-/// The root's folder name; an agent worktree (`.git` is a file, under a
-/// `workspaces` folder) reads `<project> · <worktree>`.
+/// The root's folder name.
 fn name_of(root: &Path) -> String {
     let leaf = root
         .file_name()
@@ -273,16 +280,26 @@ fn name_of(root: &Path) -> String {
     {
         return strip_derived_hash(&leaf).to_string();
     }
-    let linked = std::fs::symlink_metadata(root.join(".git")).is_ok_and(|m| m.is_file());
-    let parent = root.parent();
-    let under_workspaces = parent
-        .and_then(Path::parent)
-        .and_then(Path::file_name)
-        .is_some_and(|n| n == "workspaces");
-    match (linked, under_workspaces, parent.and_then(Path::file_name)) {
-        (true, true, Some(project)) => format!("{} · {leaf}", project.to_string_lossy()),
-        _ => leaf,
+    leaf
+}
+
+/// A linked git worktree: `.git` is a file whose `gitdir:` points into a
+/// `worktrees` folder of the main repository's git directory. A submodule's
+/// `.git` file points into `modules`, so it stays a project.
+fn is_linked_worktree(root: &Path) -> bool {
+    let git = root.join(".git");
+    if !std::fs::symlink_metadata(&git).is_ok_and(|m| m.is_file()) {
+        return false;
     }
+    let Ok(text) = std::fs::read_to_string(&git) else {
+        return false;
+    };
+    text.trim()
+        .strip_prefix("gitdir:")
+        .map(str::trim)
+        .and_then(|dir| Path::new(dir).parent())
+        .and_then(Path::file_name)
+        .is_some_and(|n| n == "worktrees")
 }
 
 /// `App-bnyswwcghtwwjofbfeqbdwvxkpgs` → `App`.
@@ -430,16 +447,47 @@ mod tests {
         assert!(!sleeps(None, ActivitySource::Unknown, false));
     }
 
+    /// Writes the `.git` file of a linked worktree at `dir`.
+    fn link_worktree(main: &Path, dir: &Path) {
+        let admin = main.join(".git/worktrees").join(dir.file_name().unwrap());
+        fs::write(dir.join(".git"), format!("gitdir: {}\n", admin.display())).unwrap();
+    }
+
     #[test]
-    fn an_agent_worktree_reads_project_and_worktree() {
-        let root = tempdir("worktree");
+    fn only_a_pointer_into_worktrees_makes_a_linked_worktree() {
+        let root = tempdir("linked");
+        let main = root.join("storefront");
         let oslo = root.join("workspaces/storefront/oslo");
         fs::create_dir_all(&oslo).unwrap();
-        fs::write(oslo.join(".git"), "gitdir: /elsewhere\n").unwrap();
-        assert_eq!(name_of(&oslo), "storefront · oslo");
-        let plain = root.join("workspaces/plain");
-        fs::create_dir_all(&plain).unwrap();
-        assert_eq!(name_of(&plain), "plain");
+        link_worktree(&main, &oslo);
+        assert!(is_linked_worktree(&oslo));
+        assert!(!is_linked_worktree(&main));
+        let sub = root.join("sub");
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(sub.join(".git"), "gitdir: ../.git/modules/sub\n").unwrap();
+        assert!(!is_linked_worktree(&sub));
+        assert_eq!(name_of(&oslo), "oslo");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_linked_worktree_beside_its_main_checkout_adds_no_project() {
+        let root = tempdir("beside");
+        // The main folder carries no `.git` here so no git call is needed to read its activity.
+        let main = js_project(&root, "storefront");
+        let oslo = js_project(&root, "workspaces/storefront/oslo");
+        link_worktree(&main, &oslo);
+        let outputs = vec![
+            output(&main, "node_modules", 900),
+            output(&oslo, "node_modules", 800),
+            output(&oslo, ".next", 50),
+        ];
+        let kept = vec![(oslo.join("target"), "in use".to_string())];
+        let projects = build(outputs, kept, &MockRunner::new(), &ScanContext::unchecked()).unwrap();
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].root, main);
+        assert_eq!(projects[0].total_bytes, 900);
+        assert_eq!(projects[0].outputs.len(), 1);
         let _ = fs::remove_dir_all(&root);
     }
 
