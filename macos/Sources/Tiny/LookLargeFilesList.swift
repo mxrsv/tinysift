@@ -233,6 +233,7 @@ private struct LookLargeFilesGroupRow: View {
     let section: LargeFilesSection
     let state: LargeFilesState
     let focusList: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         let group = section.group
@@ -253,6 +254,7 @@ private struct LookLargeFilesGroupRow: View {
         }
         .padding(.horizontal, Theme.Space.s2)
         .frame(height: LookLargeFilesMetrics.head)
+        .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -287,6 +289,8 @@ private struct LookLargeFilesGroupRow: View {
                 focusList()
             }
             .frame(width: side)
+            // Drawn only under the pointer or while the group holds a pick; never removed, so focus and VoiceOver still reach it.
+            .opacity(hovering || count > 0 ? 1 : 0)
         } else {
             Color.clear.frame(width: side, height: side)
         }
