@@ -104,6 +104,10 @@ smaller window sizes.
   processes are listed like any other process. With all off, Agents says so in one line with **Agents settings…**. **Claude Code
   limits** is the switch behind the tile's **Show Claude limits** and **Turn off**: on, it adds a step to Claude Code's status line;
   off, it removes the step and restores yours. It shows what is installed, and is disabled where Claude Code is not set up.
+  The status line runs only while Claude Code is open in a terminal, so the app also asks Anthropic for the same figures
+  Claude Code's `/usage` shows, with Claude Code's own sign-in, at most every 3 minutes
+  ([client](../../macos/Sources/Tiny/ClaudeUsage.swift)); the newer of the two is shown, and with the server's figures the tile
+  needs no **Show Claude limits**. Codex's limits come from the end of its newest session log, archived ones included.
 - [**Clean**](../../macos/Sources/Tiny/CleanSettingsView.swift) has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and [**Kept paths**](#kept-paths). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that

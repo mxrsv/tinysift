@@ -182,6 +182,7 @@ import TinyEngine
             try BackgroundMouseMovesTests.run()
             try await AgentsBoardTests.run()
             try await AgentWorktreesTests.run()
+            try await ClaudeUsageTests.run()
             try await AgentWorktreesMoveTests.run()
             try StatsLandingTests.run()
             try StatsPanelRulesTests.run()
