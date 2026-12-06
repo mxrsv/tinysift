@@ -15,6 +15,8 @@ import Vision
 /// - `scroll <s>`: the pointer travels to the tallest list, which then scrolls to its end.
 /// - `look [sidebar:|content:]<words> <s>`: the camera is asked to come close to the words `<words>` on screen (a result's figure);
 ///   the pointer stays where it is and nothing is pressed.
+/// - `prepare <page> <s>`: before filming, runs that page's scan to its result (`largeFiles`, `duplicates`, `storage`, `browsers`), so
+///   the film opens the page already scanned; the seconds are ignored.
 /// - `wait <s>`. Blank lines and lines starting with `#` are skipped.
 /// Env (the contract's): `STAGE_TIMELINE=/path.json`, `STAGE_READY=/path` (wait for the recorder's first frame), `STAGE_LEAD=2`; this
 /// adapter's own: `STAGE_SIZE=1180x760`, `STAGE_TEXT_DUMP=1`. Nothing reads or writes this Mac's stores.
@@ -25,6 +27,7 @@ extension Main {
         case scroll(TimeInterval)
         case look(String, StageRegion?, TimeInterval)
         case wait(TimeInterval)
+        case prepare(String)
     }
 
     /// How long the pointer takes to reach a target, and how long a press holds before the control acts.
@@ -32,6 +35,9 @@ extension Main {
 
     /// Where on the window a label is looked for: the sidebar, or the page beside it.
     enum StageRegion: String { case sidebar, content }
+
+    /// The pages `prepare` can scan ahead of the film.
+    static let stagePrepared: Set<String> = ["largeFiles", "duplicates", "storage", "browsers"]
 
     static func parseStage(_ text: String) throws -> [StageStep] {
         let screens = Dictionary(uniqueKeysWithValues: AppState.Screen.allCases.map { (String(describing: $0), $0) })
@@ -62,6 +68,7 @@ extension Main {
                 }
             case "scroll" where rest.isEmpty: steps.append(.scroll(seconds))
             case "wait" where rest.isEmpty: steps.append(.wait(seconds))
+            case "prepare" where stagePrepared.contains(rest): steps.append(.prepare(rest))
             default: throw stageUsage(line: number + 1, line)
             }
         }
@@ -74,7 +81,7 @@ extension Main {
             domain: "Tiny", code: 64,
             userInfo: [
                 NSLocalizedDescriptionKey: "Tour line \(line): \"\(text)\". Steps: open <screen> <s>, click [sidebar:|content:]<label> <s>, "
-                    + "look [sidebar:|content:]<words> <s>, scroll <s>, wait <s> (screens: \(AppState.Screen.allCases.map { String(describing: $0) }.joined(separator: " ")))"
+                    + "look [sidebar:|content:]<words> <s>, scroll <s>, wait <s>, prepare <\(stagePrepared.sorted().joined(separator: "|"))> <s> (screens: \(AppState.Screen.allCases.map { String(describing: $0) }.joined(separator: " ")))"
             ])
     }
 
@@ -98,6 +105,16 @@ extension Main {
                     NSLocalizedDescriptionKey:
                         "The stage fixture leaves the real engine connected at \(leaks.joined(separator: ", ")); give it a fixture engine"
                 ])
+        }
+        // Scans the tour asks for ahead of the film, one after another: they share core's scan slots.
+        for case .prepare(let page) in steps {
+            let task: Task<Void, Never>? = switch page {
+            case "largeFiles": state.largeFiles.scan()
+            case "duplicates": state.duplicates.scan()
+            case "storage": state.breakdown.measure()
+            default: state.browsers.scan()
+            }
+            await task?.value
         }
         // Vision loads its text model on first use, which took a minute on a busy Mac; load it before the window (and so the
         // recording) starts, so the first click does not stall the tour.
@@ -225,6 +242,7 @@ extension Main {
                 scrollToEnd(scroll, over: duration)
                 mark("scroll")
                 try await Task.sleep(for: .seconds(seconds))
+            case .prepare: continue
             case .wait(let seconds):
                 try await Task.sleep(for: .seconds(seconds))
             }
