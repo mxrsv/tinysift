@@ -7,7 +7,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tiny_core::clean::projects::{self, ActivitySource, OutputInput, Project};
+use tiny_core::clean::projects::{
+    self, derived_data_workspace, ActivitySource, OutputInput, Project, Source,
+};
 use tiny_core::clean::scan_context::ScanContext;
 
 use super::{app_runner, FfiCleanCategory, Scope};
@@ -15,11 +17,12 @@ use crate::session::CancellationToken;
 use crate::{FfiError, TinySession};
 
 /// The categories whose folders a project owns.
-const PROJECT_CATEGORIES: [&str; 4] = [
+const PROJECT_CATEGORIES: [&str; 5] = [
     "node-modules",
     "rust-targets",
     "build-folders",
     "python-caches",
+    "xcode-derived",
 ];
 
 /// Where a project's last activity came from.
@@ -109,11 +112,20 @@ fn inputs(categories: &[FfiCleanCategory]) -> (Vec<OutputInput>, Vec<(PathBuf, S
         .iter()
         .filter(|c| PROJECT_CATEGORIES.contains(&c.id.as_str()))
     {
-        outputs.extend(category.candidates.iter().map(|c| OutputInput {
-            key: c.id.clone(),
-            path: PathBuf::from(&c.path),
-            size: c.size_bytes,
-            in_use_by: c.in_use_by.clone(),
+        let derived = category.id == "xcode-derived";
+        outputs.extend(category.candidates.iter().map(|c| {
+            let path = PathBuf::from(&c.path);
+            OutputInput {
+                key: c.id.clone(),
+                size: c.size_bytes,
+                in_use_by: c.in_use_by.clone(),
+                source: if derived {
+                    Source::DerivedData(derived_data_workspace(&path))
+                } else {
+                    Source::BuildFolder
+                },
+                path,
+            }
         }));
         // Only a folder git tracks files in, or one core will not move, is kept
         // output; the refusals that name no project folder are dropped there.

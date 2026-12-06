@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::clean::providers::project_activity::{full_activity, ActivitySource as Source};
+use crate::clean::providers::project_activity::{full_activity, ActivitySource as Act};
 use crate::clean::providers::{project_manifest_dir, project_manifest_in, repository_root_of};
 use crate::clean::scan_context::ScanContext;
 use crate::error::Result;
@@ -41,6 +41,23 @@ pub enum ActivitySource {
     Unknown,
 }
 
+/// What made an output folder.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Source {
+    /// A build folder beside its project's manifest (`node_modules`, `target`, ...).
+    #[default]
+    BuildFolder,
+    /// A folder of Xcode's DerivedData, with the workspace its `info.plist`
+    /// names (`None` when it names none). The project is the folder holding
+    /// that workspace; a workspace that is gone leaves the folder on its own.
+    DerivedData(Option<PathBuf>),
+}
+
+/// The workspace a DerivedData folder was built for: `WorkspacePath` in its `info.plist`.
+pub fn derived_data_workspace(folder: &Path) -> Option<PathBuf> {
+    crate::plist::read_string(&folder.join("info.plist"), "WorkspacePath").map(PathBuf::from)
+}
+
 /// One output folder a category offered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutputInput {
@@ -50,6 +67,7 @@ pub struct OutputInput {
     pub size: u64,
     /// The process that held the folder at the scan, if any.
     pub in_use_by: Option<String>,
+    pub source: Source,
 }
 
 /// One output folder of a project: offered (cleanable) or kept.
@@ -105,15 +123,17 @@ fn build_at(
     ctx: &ScanContext<'_>,
     now: i64,
 ) -> Result<Vec<Project>> {
-    let mut by_root: BTreeMap<PathBuf, Vec<(ProjectOutput, PathBuf)>> = BTreeMap::new();
+    // Output folders by project root, each with the folder holding its project's manifest (`None`: no project).
+    let mut by_root: BTreeMap<PathBuf, Vec<(ProjectOutput, Option<PathBuf>)>> = BTreeMap::new();
     let offered = outputs.into_iter().map(|o| (Some(o), None));
     let refused = kept
         .into_iter()
         .map(|(path, why)| (None, Some((path, why))));
     for (offered, refused) in offered.chain(refused) {
-        let (path, output) = match (offered, refused) {
+        let (path, source, output) = match (offered, refused) {
             (Some(o), _) => (
                 o.path.clone(),
+                o.source,
                 ProjectOutput {
                     key: Some(o.key),
                     kind: String::new(),
@@ -125,6 +145,7 @@ fn build_at(
             ),
             (_, Some((path, why))) => (
                 path.clone(),
+                Source::BuildFolder,
                 ProjectOutput {
                     key: None,
                     kind: String::new(),
@@ -136,14 +157,29 @@ fn build_at(
             ),
             _ => continue,
         };
-        let Some(manifest_dir) = project_manifest_dir(&path) else {
-            continue;
-        };
-        let root = project_root(&manifest_dir);
         let mut output = output;
-        output.kind = path
-            .strip_prefix(&manifest_dir)
-            .map_or_else(|_| String::new(), |rel| rel.display().to_string());
+        let (root, manifest_dir) = match source {
+            Source::BuildFolder => {
+                let Some(manifest_dir) = project_manifest_dir(&path) else {
+                    continue;
+                };
+                output.kind = path
+                    .strip_prefix(&manifest_dir)
+                    .map_or_else(|_| String::new(), |rel| rel.display().to_string());
+                (project_root(&manifest_dir), Some(manifest_dir))
+            }
+            Source::DerivedData(workspace) => {
+                "DerivedData".clone_into(&mut output.kind);
+                let dir = workspace.filter(|w| w.exists()).and_then(|w| {
+                    project_manifest_dir(&w).or_else(|| w.parent().map(Path::to_path_buf))
+                });
+                match dir {
+                    Some(dir) => (project_root(&dir), Some(dir)),
+                    // The workspace is gone: its build data stands alone, with no activity to read.
+                    None => (path, None),
+                }
+            }
+        };
         by_root
             .entry(root)
             .or_default()
@@ -161,7 +197,10 @@ fn build_at(
                 .then(b.0.size.cmp(&a.0.size))
                 .then(a.0.path.cmp(&b.0.path))
         });
-        let manifest = project_manifest_in(&outs[0].1);
+        let manifest = outs
+            .iter()
+            .find_map(|(_, dir)| dir.as_deref())
+            .and_then(project_manifest_in);
         let activity = match &manifest {
             Some(manifest) => Some(full_activity(runner, manifest, ctx)?),
             None => None,
@@ -192,11 +231,11 @@ fn build_at(
     Ok(projects)
 }
 
-fn source_of(source: Source) -> ActivitySource {
+fn source_of(source: Act) -> ActivitySource {
     match source {
-        Source::Manifest => ActivitySource::Manifest,
-        Source::Commit => ActivitySource::Commit,
-        Source::Uncommitted => ActivitySource::Uncommitted,
+        Act::Manifest => ActivitySource::Manifest,
+        Act::Commit => ActivitySource::Commit,
+        Act::Uncommitted => ActivitySource::Uncommitted,
     }
 }
 
@@ -226,6 +265,14 @@ fn name_of(root: &Path) -> String {
     let leaf = root
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    // A DerivedData folder on its own is `<Name>-<28 letters>`: show the name.
+    if root
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|n| n == "DerivedData")
+    {
+        return strip_derived_hash(&leaf).to_string();
+    }
     let linked = std::fs::symlink_metadata(root.join(".git")).is_ok_and(|m| m.is_file());
     let parent = root.parent();
     let under_workspaces = parent
@@ -235,6 +282,16 @@ fn name_of(root: &Path) -> String {
     match (linked, under_workspaces, parent.and_then(Path::file_name)) {
         (true, true, Some(project)) => format!("{} · {leaf}", project.to_string_lossy()),
         _ => leaf,
+    }
+}
+
+/// `App-bnyswwcghtwwjofbfeqbdwvxkpgs` → `App`.
+fn strip_derived_hash(folder: &str) -> &str {
+    match folder.rsplit_once('-') {
+        Some((name, hash)) if hash.len() == 28 && hash.bytes().all(|b| b.is_ascii_lowercase()) => {
+            name
+        }
+        _ => folder,
     }
 }
 
@@ -270,6 +327,7 @@ mod tests {
             path,
             size,
             in_use_by: None,
+            source: Source::BuildFolder,
         }
     }
 
@@ -382,6 +440,76 @@ mod tests {
         let plain = root.join("workspaces/plain");
         fs::create_dir_all(&plain).unwrap();
         assert_eq!(name_of(&plain), "plain");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn derived(root: &Path, name: &str, workspace: Option<&Path>, size: u64) -> OutputInput {
+        let path = root.join("DerivedData").join(name);
+        fs::create_dir_all(&path).unwrap();
+        OutputInput {
+            key: format!("k-{name}"),
+            path,
+            size,
+            in_use_by: None,
+            source: Source::DerivedData(workspace.map(Path::to_path_buf)),
+        }
+    }
+
+    #[test]
+    fn a_projects_derived_data_joins_the_rest_of_its_output() {
+        let root = tempdir("derived-join");
+        let shop = js_project(&root, "mobile-shop");
+        let workspace = shop.join("Shop.xcodeproj");
+        fs::create_dir_all(&workspace).unwrap();
+        let outputs = vec![
+            output(&shop, "node_modules", 100),
+            derived(
+                &root,
+                "Shop-abcdefghijklmnopqrstuvwxyzab",
+                Some(&workspace),
+                400,
+            ),
+        ];
+        let projects = build(
+            outputs,
+            vec![],
+            &MockRunner::new(),
+            &ScanContext::unchecked(),
+        )
+        .unwrap();
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].name, "mobile-shop");
+        assert_eq!(projects[0].total_bytes, 500);
+        let kinds: Vec<_> = projects[0]
+            .outputs
+            .iter()
+            .map(|o| o.kind.as_str())
+            .collect();
+        assert_eq!(kinds, ["DerivedData", "node_modules"]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn derived_data_whose_workspace_is_gone_stands_alone_and_never_sleeps() {
+        let root = tempdir("derived-orphan");
+        let gone = root.join("deleted/Old.xcodeproj");
+        let outputs = vec![
+            derived(&root, "Old-abcdefghijklmnopqrstuvwxyzab", Some(&gone), 70),
+            derived(&root, "ModuleCache.noindex", None, 5),
+        ];
+        let projects = build(
+            outputs,
+            vec![],
+            &MockRunner::new(),
+            &ScanContext::unchecked(),
+        )
+        .unwrap();
+        let names: Vec<_> = projects.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Old", "ModuleCache.noindex"]);
+        assert!(projects.iter().all(|p| !p.activity_proven && !p.sleeping));
+        assert!(projects
+            .iter()
+            .all(|p| p.activity_source == ActivitySource::Unknown));
         let _ = fs::remove_dir_all(&root);
     }
 }

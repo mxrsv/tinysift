@@ -178,6 +178,10 @@ returns `FfiProject` records from the last scan's results (the home's, or the fo
 read-only and outside the operation gate. A project is the git work tree holding the output (an
 agent worktree is its own project, named `<project> · <worktree>` under a `workspaces` folder), or,
 outside git or when the work tree reaches up to the home, the nearest folder holding a manifest.
+`xcode-derived` is offered one folder per project (`<Name>-<hash>`, not the whole DerivedData root) so the Projects page
+can file each under its project: the `WorkspacePath` in the folder's `info.plist` names the workspace, and the
+project is the folder holding it. A folder whose workspace is gone, or that names none (`ModuleCache.noindex`), is a project
+on its own with no activity, so it never sleeps and is never ticked for the user.
 Its activity is read in full (`full_activity`, no early exit on a fresh manifest or commit): the newer of the
 manifest edit and the last commit, or "now" with uncommitted changes. It sleeps when git answered
 (`activity_proven`), nothing is uncommitted and the last fact is more than `PROJECT_SLEEP_DAYS` (90) old,
