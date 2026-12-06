@@ -13,6 +13,8 @@ import Vision
 ///   real press and release go to the window there, so the control runs its own action and draws its own pressed state. A label
 ///   that matches in more than one place fails: name the region.
 /// - `scroll <s>`: the pointer travels to the tallest list, which then scrolls to its end.
+/// - `look [sidebar:|content:]<words> <s>`: the camera is asked to come close to the words `<words>` on screen (a result's figure);
+///   the pointer stays where it is and nothing is pressed.
 /// - `wait <s>`. Blank lines and lines starting with `#` are skipped.
 /// Env (the contract's): `STAGE_TIMELINE=/path.json`, `STAGE_READY=/path` (wait for the recorder's first frame), `STAGE_LEAD=2`; this
 /// adapter's own: `STAGE_SIZE=1180x760`, `STAGE_TEXT_DUMP=1`. Nothing reads or writes this Mac's stores.
@@ -21,6 +23,7 @@ extension Main {
         case screen(AppState.Screen, TimeInterval)
         case click(String, StageRegion?, TimeInterval)
         case scroll(TimeInterval)
+        case look(String, StageRegion?, TimeInterval)
         case wait(TimeInterval)
     }
 
@@ -50,6 +53,13 @@ extension Main {
                 } else {
                     steps.append(.click(rest, nil, seconds))
                 }
+            case "look" where !rest.isEmpty:
+                let parts = rest.split(separator: ":", maxSplits: 1).map(String.init)
+                if parts.count == 2, let region = StageRegion(rawValue: parts[0]) {
+                    steps.append(.look(parts[1], region, seconds))
+                } else {
+                    steps.append(.look(rest, nil, seconds))
+                }
             case "scroll" where rest.isEmpty: steps.append(.scroll(seconds))
             case "wait" where rest.isEmpty: steps.append(.wait(seconds))
             default: throw stageUsage(line: number + 1, line)
@@ -64,7 +74,7 @@ extension Main {
             domain: "Tiny", code: 64,
             userInfo: [
                 NSLocalizedDescriptionKey: "Tour line \(line): \"\(text)\". Steps: open <screen> <s>, click [sidebar:|content:]<label> <s>, "
-                    + "scroll <s>, wait <s> (screens: \(AppState.Screen.allCases.map { String(describing: $0) }.joined(separator: " ")))"
+                    + "look [sidebar:|content:]<words> <s>, scroll <s>, wait <s> (screens: \(AppState.Screen.allCases.map { String(describing: $0) }.joined(separator: " ")))"
             ])
     }
 
@@ -140,9 +150,42 @@ extension Main {
             mark("recorder filming")
         }
         timeline.add("start")
-        let pointer = StagePointer(window: window, timeline: timeline, at: CGPoint(x: size.width * 0.66, y: size.height * 0.62))
+        let pointer = StagePointer(window: window, timeline: timeline, at: CGPoint(x: size.width * 0.97, y: size.height * 0.96))
         // The tour runs here, in the async main: while it awaits, the main run loop draws the window. `NSApplication.run()` would
         // block the main queue this job holds, so nothing queued on the main actor would run.
+        /// The words `label` on screen now (`stageControl`), read again for up to two seconds while Vision loads; a missing or
+        /// ambiguous label stops the tour.
+        func locate(_ label: String, _ region: StageRegion?) async throws -> CGRect {
+            // The sidebar ends a little right of its width; anything further right is the page.
+            let edge = state.sidebarWidth + 8
+            let written = region.map { "\($0.rawValue):\(label)" } ?? label
+            // Vision can come back empty while it is still loading on a busy Mac: look again for up to two seconds.
+            let looked = CACurrentMediaTime()
+            var lines = stageText(in: window)
+            var found = stageControl(label, in: region, edge: edge, lines: lines)
+            var tries = 1
+            while case .missing = found, tries < 8 {
+                try await Task.sleep(for: .milliseconds(250))
+                lines = stageText(in: window)
+                found = stageControl(label, in: region, edge: edge, lines: lines)
+                tries += 1
+            }
+            // Every page is read once more right before the pointer leaves it, so the privacy check sees what it showed.
+            timeline.saw(lines.map(\.0))
+            mark(
+                String(format: "found %@ in %.2f s (%d tries, %d lines on screen)", written, CACurrentMediaTime() - looked, tries, lines.count))
+            let target: CGRect
+            switch found {
+            case .found(let frame): target = frame
+            case .missing:
+                throw NSError(domain: "Tiny", code: 65, userInfo: [NSLocalizedDescriptionKey: "No control labelled \(written) on screen"])
+            case .ambiguous(let frames):
+                let places = frames.map { "(\(Int($0.minX)), \(Int($0.minY)))" }.joined(separator: ", ")
+                throw NSError(domain: "Tiny", code: 68, userInfo: [NSLocalizedDescriptionKey:
+                    "\(written) is on screen \(frames.count) times, at \(places): write sidebar:\(label) or content:\(label)"])
+            }
+            return target
+        }
         try await Task.sleep(for: .seconds(lead))
         for step in steps {
             switch step {
@@ -152,34 +195,9 @@ extension Main {
                 mark("screen \(screen)")
                 try await Task.sleep(for: .seconds(seconds))
             case .click(let label, let region, let seconds):
-                // The sidebar ends a little right of its width; anything further right is the page.
                 let edge = state.sidebarWidth + 8
                 let written = region.map { "\($0.rawValue):\(label)" } ?? label
-                // Vision can come back empty while it is still loading on a busy Mac: look again for up to two seconds.
-                let looked = CACurrentMediaTime()
-                var lines = stageText(in: window)
-                var found = stageControl(label, in: region, edge: edge, lines: lines)
-                var tries = 1
-                while case .missing = found, tries < 8 {
-                    try await Task.sleep(for: .milliseconds(250))
-                    lines = stageText(in: window)
-                    found = stageControl(label, in: region, edge: edge, lines: lines)
-                    tries += 1
-                }
-                // Every page is read once more right before the pointer leaves it, so the privacy check sees what it showed.
-                timeline.saw(lines.map(\.0))
-                mark(
-                    String(format: "found %@ in %.2f s (%d tries, %d lines on screen)", written, CACurrentMediaTime() - looked, tries, lines.count))
-                let target: CGRect
-                switch found {
-                case .found(let frame): target = frame
-                case .missing:
-                    throw NSError(domain: "Tiny", code: 65, userInfo: [NSLocalizedDescriptionKey: "No control labelled \(written) on screen"])
-                case .ambiguous(let frames):
-                    let places = frames.map { "(\(Int($0.minX)), \(Int($0.minY)))" }.joined(separator: ", ")
-                    throw NSError(domain: "Tiny", code: 68, userInfo: [NSLocalizedDescriptionKey:
-                        "\(written) is on screen \(frames.count) times, at \(places): write sidebar:\(label) or content:\(label)"])
-                }
+                let target = try await locate(label, region)
                 let point = CGPoint(x: target.midX, y: target.midY)
                 let nav = region == .sidebar || (region == nil && target.minX < edge)
                 timeline.add("move", label: written, rect: target, point: point, nav: nav)
@@ -188,6 +206,12 @@ extension Main {
                 try await pointer.click(holding: stagePress)
                 timeline.add("click", label: written, rect: target, point: point)
                 mark("click \(written) at \(Int(target.midX)),\(Int(target.midY))")
+                try await Task.sleep(for: .seconds(seconds))
+            case .look(let label, let region, let seconds):
+                let written = region.map { "\($0.rawValue):\(label)" } ?? label
+                let target = try await locate(label, region)
+                timeline.add("look", label: written, rect: target)
+                mark("look \(written) at \(Int(target.midX)),\(Int(target.midY))")
                 try await Task.sleep(for: .seconds(seconds))
             case .scroll(let seconds):
                 timeline.saw(stageText(in: window).map(\.0))
