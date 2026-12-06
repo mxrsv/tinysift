@@ -56,9 +56,11 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
   CPU and Memory draw their lanes with moves to a new line with the shared base transition, leaving time to rest before the next
   [resource sample](../../macos/Sources/Tiny/ResourceHistory.swift). Matching those durations
   keeps the renderer working continuously, even when the user is not interacting.
-- **A new `ScrollView` fails [`check-scroll-views.py`](../../scripts/check-scroll-views.py)** unless its file is listed in
-  [`scroll-view-sites.txt`](../../scripts/scroll-view-sites.txt): a list of rows uses LookTable's shared scroll
-  ([rule](../../DESIGN.md)). Run it before committing Swift; `test-native.sh` runs it only at release.
+- **A new `ScrollView`, a `scrolls: false` or a table with no scene fails [`check-scroll-views.py`](../../scripts/check-scroll-views.py)**
+  unless [`scroll-view-sites.txt`](../../scripts/scroll-view-sites.txt) lists the file (with a reason, for `no-scroll`) and
+  [`table-scenes.txt`](../../scripts/table-scenes.txt) names the table's scene: a list of rows uses LookTable's shared scroll
+  ([rule](../../DESIGN.md)). `test-native.sh --quick` runs it; the scene render then fails a listed scene whose list has too few rows or
+  fits its card, so a new table needs a scene with 60 rows or more. A scene of a few rows passes everything and proves nothing about scrolling.
 - **Live row numbers crossfade instead of rolling individual glyphs.** A table's
   [row](../../macos/Sources/Tiny/LookTable.swift) uses the shared quick transition (NL-U32); look v2's table brought the
   rolling effect back once, until 2026-11-28.

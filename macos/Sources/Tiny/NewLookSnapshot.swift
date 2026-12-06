@@ -162,9 +162,9 @@ private struct NewLookGallery: View {
     }
 
     private var table: some View {
-        let rows = NewLookFixture.rows
+        let rows = NewLookFixture.scrollingRows
         return LookTable(title: "Top Processes", tabs: NewLookFixture.tabs, tab: nil, columns: LookTableColumns(main: "CPU", last: "Memory"),
-                         rows: rows, maxRows: 8, selected: rows.first?.id, pickTab: { _ in }, search: {}, pick: { _ in }, more: {}) {
+                         rows: rows, maxRows: rows.count, selected: rows.first?.id, scrolls: true, pickTab: { _ in }, search: {}, pick: { _ in }) {
             EmptyView()
         }
         .frame(width: 600, height: 470)
@@ -210,6 +210,12 @@ private struct NewLookGallery: View {
     ].map { name, count, figure, share, memory in
         LookTableRow(id: name, name: name, processes: count, icon: .none, category: .apps, figure: figure, share: share, last: .text(memory),
                      value: share)
+    }
+
+    /// `rows`, then quiet helpers up to 60: the table block as every page draws it, on the shared scroll with more rows than its card holds.
+    static let scrollingRows: [LookTableRow] = rows + (rows.count..<60).map { index in
+        LookTableRow(id: "helper-\(index)", name: "Helper \(index - rows.count + 1)", processes: 1, icon: .none, category: .macOS, figure: "0.1%", share: 0.001,
+                     last: .text("12 MB"), value: 0.001)
     }
 }
 #endif

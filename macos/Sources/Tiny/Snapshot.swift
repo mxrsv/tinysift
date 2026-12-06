@@ -535,6 +535,8 @@ extension Main {
         snapshotAtMinimum = parsed.narrow
         try await snapshot(to: URL(fileURLWithPath: arguments[2]), scene: parsed.scene,
                            minimum: parsed.minimum, long: parsed.long, light: parsed.light)
+        // test-native.sh reads this line for the scenes in scripts/table-scenes.txt (60 rows or more).
+        print("Longest scrolling table: \(LookTableCensus.longest) rows; taller than its card: \(LookTableCensus.overflows ? "yes" : "no")")
         return true
     }
 

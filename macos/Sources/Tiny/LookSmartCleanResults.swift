@@ -192,7 +192,7 @@ struct LookSmartCleanTable: View {
             // a short table sits at its size with no scroller, a long one scrolls inside the card.
             list(rows, locked: locked, narrow: narrow)
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { listHeight = $0 }
-                .lookTableScroll(target: focusedRow)
+                .lookTableScroll(rows: rows.count, target: focusedRow)
                 .frame(maxHeight: listHeight)
         }
         .padding(.horizontal, Theme.Space.s2)

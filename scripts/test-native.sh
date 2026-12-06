@@ -129,6 +129,9 @@ echo "PASS: every font size is a type token; only the listed frame-fitted sizes 
 python3 "$ROOT/scripts/check-spacing.py"
 # Colours, radii and opacities come from tokens (WL-U05); the count of typed values only goes down.
 python3 "$ROOT/scripts/check-token-values.py"
+# Every list of rows scrolls on LookTable's shared scroll: a literal `scrolls:` at each LookTable call, `false` only where listed with a
+# reason, and a scene per table in scripts/table-scenes.txt (the render below holds each to 60 rows).
+python3 "$ROOT/scripts/check-scroll-views.py" --self-test
 python3 "$ROOT/scripts/check-scroll-views.py"
 # Each scene's `.view`/`.specimen` type is one the app reaches outside snapshot code (R3 of spec 2026-12-05-snapshot-scenes-follow-app);
 # its pages, the popover and Settings sections are `SceneSurfaceTests` in native-checks.
@@ -776,14 +779,22 @@ if [ -n "$SCENE_FILTER" ]; then
   SCENES=("${PICKED[@]}")
 fi
 SCENE_JOBS="${TINY_SCENE_JOBS:-$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || sysctl -n hw.ncpu)}"
+# The scene of each table (scripts/table-scenes.txt) draws it scrolling, with at least the rows that file lists (60 unless it says
+# why not) and taller than its card: a list that fits renders green whether it can scroll or not.
+TABLE_SCENES=" $(sed -e 's/#.*//' "$ROOT/scripts/table-scenes.txt" | awk 'NF >= 2 { printf "%s:%s ", $2, (NF == 3 ? $3 : 60) }')"
 render_scene() {
-  local rendered
+  local rendered rows floor
   rendered="$("$PACKAGED_APP/Contents/MacOS/Tiny" --snapshot "$UPDATER_CHECK_DIR/$1.png" "$1")" || { echo "FAIL: $1 did not render" >&2; return 1; }
   [ -s "$UPDATER_CHECK_DIR/$1.png" ] || { echo "FAIL: $1 rendered nothing" >&2; return 1; }
   grep -q 'with horizontal overflow: 0' <<<"$rendered" || { echo "FAIL: $1 overflows: $rendered" >&2; return 1; }
+  [[ $TABLE_SCENES == *" $1:"* ]] || return 0
+  floor="${TABLE_SCENES#* $1:}"; floor="${floor%% *}"
+  rows="$(sed -nE 's/^Longest scrolling table: ([0-9]+) rows; taller than its card: yes$/\1/p' <<<"$rendered")"
+  [ "${rows:-0}" -ge "$floor" ] || { echo "FAIL: $1 is a table's scene (scripts/table-scenes.txt), but its list is not $floor rows or more" \
+    "and taller than its card: $(grep '^Longest scrolling table' <<<"$rendered" || echo 'no scrolling list')" >&2; return 1; }
 }
 export -f render_scene
-export PACKAGED_APP UPDATER_CHECK_DIR
+export PACKAGED_APP UPDATER_CHECK_DIR TABLE_SCENES
 printf '%s\n' "${SCENES[@]}" | xargs -n 1 -P "$SCENE_JOBS" /bin/bash -c 'render_scene "$1"' _ ||
   { echo "FAIL: scene renders (see the FAIL lines above)" >&2; exit 1; }
 # Each scene empties its own Clean defaults suite, but macOS keeps the empty file; drop them so runs do not pile them up.

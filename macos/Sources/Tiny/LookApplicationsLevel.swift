@@ -444,7 +444,7 @@ private struct AppsTableRows: View {
         }
         .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
         .padding(.bottom, LookFloatingNotice.clearance)
-        .lookTableScroll(target: scrollTarget)
+        .lookTableScroll(rows: rows.count, target: scrollTarget)
         .onMoveCommand { direction in
             guard direction == .up || direction == .down,
                   let next = LookKeyboard.row(from: focusedRow ?? picked, in: rows.map(\.app.path), down: direction == .down) else { return }

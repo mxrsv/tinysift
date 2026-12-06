@@ -79,7 +79,7 @@ struct LookLoginItemsPage: View {
                 LookLoginItemsTable(page: page, changing: items.changing) { items.toggle($0) }
             }
             .padding(.bottom, LookFloatingNotice.clearance)
-            .lookTableScroll()
+            .lookTableScroll(rows: page.rows.count)
             if folded {
                 LookLoginItemsFolded(page: page, open: items.openLoginItems)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -Theme.Space.s2)))

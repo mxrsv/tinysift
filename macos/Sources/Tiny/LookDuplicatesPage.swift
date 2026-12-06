@@ -110,7 +110,7 @@ struct LookDuplicatesPage: View {
             }
             .padding(.top, Theme.Space.s1)
             .padding(.bottom, LookFloatingNotice.clearance)
-            .lookTableScroll()
+            .lookTableScroll(rows: page.phase == .done ? page.groups.count : page.visibleGroups.count)
             if folded {
                 LookDuplicatesHero(page: page, folded: true, move: requestMove)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -Theme.Space.s2)))

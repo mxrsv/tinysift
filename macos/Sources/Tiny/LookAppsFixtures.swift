@@ -39,6 +39,12 @@ actor LookAppsFixtureEngine: UninstallEngine {
         Entry(id: "safari", name: "Safari", gigabytes: 0.2, days: 0, source: .macOS, bundle: "com.apple.Safari"),
     ]
 
+    /// The long scene's further apps, small and rarely opened, so its table holds 60 rows and scrolls inside its card
+    /// (scripts/table-scenes.txt).
+    private static let crowd: [Entry] = (1...44).map { index in
+        Entry(id: "utility-\(index)", name: "Utility \(index)", gigabytes: 0.19 - Double(index) * 0.004, days: UInt64(index * 9))
+    }
+
     /// The mock's running apps: Chrome, VS Code, Logitech G HUB and Safari.
     static let running = ["Google Chrome": "Google Chrome", "Visual Studio Code": "Electron", "Logitech G HUB": "lghub", "Safari": "Safari"]
 
@@ -49,7 +55,7 @@ actor LookAppsFixtureEngine: UninstallEngine {
     func uninstallListApps() async throws -> [FfiInstalledApp] {
         switch listing {
         case .apps(let long):
-            return Self.entries.map { entry in
+            return (long ? Self.entries + Self.crowd : Self.entries).map { entry in
                 let reason: String? = switch entry.source {
                 case .homebrew: "looks like a Homebrew cask — use `brew uninstall --cask \(entry.id)` (or pass --force)"
                 case .macOS: "system app (\(entry.bundle ?? "")) — refuse"

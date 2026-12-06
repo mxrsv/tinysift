@@ -3,7 +3,8 @@ import SwiftUI
 
 /// A new-look app table (NL-F30 to NL-F36, NL-U20 to NL-U23): the title, the kind tabs and a search icon on one row; quiet column
 /// titles; whole rows only (30.7 pt, no separator, a 20 pt mark, the picked row in `pick-row`, `hover` under the pointer); the
-/// sorted figure and its bar centred between the name's column and the last; `N more` when rows do not fit; the footer. The order
+/// sorted figure and its bar centred between the name's column and the last; every row on the shared scroll (`scrolls: true`), or whole
+/// rows and `N more` for a call site listed in scripts/scroll-view-sites.txt; the footer. The order
 /// shown holds while the pointer is inside the table, a row has keyboard focus or the `⋯` menu is open (NL-F59, `LookRowHold`). A click
 /// picks a row, a double-click or Return opens it, and a right-click shows the row's menu, as Storage's rows do; Up and Down move the
 /// pick from row to row with focus (NL-U51).
@@ -26,8 +27,10 @@ struct LookTable<Footer: View>: View {
     var waiting: String?
     /// A row's height: 30.7, or Applications' 34 (NL-U62).
     var rowHeight = Theme.LookSize.tableRow
-    /// Applications and Storage (NL-U42): every row, scrolling inside the card, in place of whole rows and `N more`.
-    var scrolls = false
+    /// Every row, scrolling inside the card (NL-U42), in place of whole rows and `N more`. No default: each call site says it, and
+    /// scripts/check-scroll-views.py lets `false` stand only at a site listed with its reason. Why: a silent `false` kept Overview's table
+    /// from scrolling while every scroll fix landed behind `true` (2026-12-06).
+    let scrolls: Bool
     /// Mock `.ar2.rw`: the name over its second line, as Applications draws it; every other table has one line, the second line quiet
     /// after the name (mock `.tr .nm .q`).
     var stacked = false
@@ -179,7 +182,7 @@ struct LookTable<Footer: View>: View {
                         if pickedDrawn != isDrawn { pickedDrawn = isDrawn }
                     }
                     .padding(.horizontal, LookTableLayout.inset).padding(.top, Theme.Space.s1)
-                    .modifier(LookTableScroll(on: scrolls, target: scrollTarget))
+                    .modifier(LookTableScroll(on: scrolls, rows: shown.count, target: scrollTarget))
                     .animation(reduceMotion ? nil : Theme.Motion.base, value: shown.map(\.id))
                     // NL-U51: Up and Down move the pick among the rows shown, focus with it; the ends hold.
                     .onMoveCommand { direction in
@@ -438,17 +441,44 @@ private struct LookTableRowView: View {
 /// scroll every list of rows uses (`.lookTableScroll`, enforced by scripts/check-scroll-views.py).
 struct LookTableScroll: ViewModifier {
     let on: Bool
+    /// How many rows the list holds; a scene render reports the longest (`LookTableCensus`).
+    let rows: Int
     let target: String?
+    /// The list's heights, for scene renders (`LookTableCensus`).
+    @State private var probe = LookTableCensus.Probe()
 
     func body(content: Content) -> some View {
+        #if TINY_SNAPSHOTS
+        let _ = LookTableCensus.saw(rows: on ? rows : 0)
+        #endif
         if on {
             ScrollViewReader { proxy in
-                ScrollView(.vertical) { content }.scrollIndicators(.automatic).layoutPriority(1)
+                ScrollView(.vertical) { content.modifier(Censused(probe: probe, part: \.content)) }
+                    .scrollIndicators(.automatic).layoutPriority(1)
                     .onChange(of: target) { _, id in if let id { proxy.scrollTo(id) } }
+                    .modifier(Censused(probe: probe, part: \.viewport))
             }
         } else {
             content
         }
+    }
+}
+
+/// Scene renders only: reports a scrolling list's height or its viewport's to `LookTableCensus`; draws nothing and measures nothing in
+/// the app.
+private struct Censused: ViewModifier {
+    let probe: LookTableCensus.Probe
+    let part: ReferenceWritableKeyPath<LookTableCensus.Probe, CGFloat>
+
+    func body(content: Content) -> some View {
+        #if TINY_SNAPSHOTS
+        content.onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+            probe[keyPath: part] = height
+            LookTableCensus.measured(probe)
+        }
+        #else
+        content
+        #endif
     }
 }
 
@@ -547,7 +577,23 @@ private struct LookMoreLine: View {
 }
 
 extension View {
-    /// Scrolls a list of rows the way `LookTable(scrolls: true)` does, for a list that draws its own rows; `target` is the row id to bring
-    /// into view (Up and Down).
-    func lookTableScroll(on: Bool = true, target: String? = nil) -> some View { modifier(LookTableScroll(on: on, target: target)) }
+    /// Scrolls a list of rows the way `LookTable(scrolls: true)` does, for a list that draws its own rows; `rows` is how many it holds
+    /// (the scene check reads it), `target` the row id to bring into view (Up and Down).
+    func lookTableScroll(rows: Int, target: String? = nil) -> some View { modifier(LookTableScroll(on: true, rows: rows, target: target)) }
+}
+
+/// What a scene drew on the shared scroll, printed after the render: the longest list's rows, and whether a list was taller than its
+/// viewport. `scripts/test-native.sh` fails a scene listed in scripts/table-scenes.txt with fewer rows than it lists (60 by default) or
+/// no list taller than its card: such a list fits and never shows the scroll working. Counted in scene renders only.
+@MainActor enum LookTableCensus {
+    /// One scrolling list's two heights.
+    final class Probe {
+        var content: CGFloat = 0
+        var viewport: CGFloat = 0
+    }
+
+    static private(set) var longest = 0
+    static private(set) var overflows = false
+    static func saw(rows: Int) { longest = max(longest, rows) }
+    static func measured(_ probe: Probe) { overflows = overflows || (probe.viewport > 0 && probe.content > probe.viewport + 1) }
 }

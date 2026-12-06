@@ -161,7 +161,9 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 ## Overview, CPU and RAM
 
 TinySift draws dark whatever your Mac's Light or Dark setting. Switching screens keeps your search and tab. Opening Smart Clean or Storage does not
-start a scan. The live readings (the Mac's CPU, memory, swap and network) refresh every 2 seconds by default, or every second or 5 seconds as
+start a scan. Every table in the window (Top Processes, CPU, RAM, Applications, Smart Clean's results, Login Items, Duplicates) lists all its rows and
+scrolls inside its card; none stops at **N more**
+([shared scroll](../../macos/Sources/Tiny/LookTable.swift)). The live readings (the Mac's CPU, memory, swap and network) refresh every 2 seconds by default, or every second or 5 seconds as
 **Update readings every** in Settings › Monitor says ([rate](../../macos/Sources/Tiny/MonitorSettingsView.swift)); the list of apps
 and processes, and the charts and times drawn from it, refresh every 25 seconds
 ([pace](../../macos/Sources/Tiny/ResourceHistory.swift)), and at once when CPU or RAM opens, a Quit or Force Quit finishes, or you

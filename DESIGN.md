@@ -484,12 +484,16 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   bare figure beside it; while the field stands in the name's place its placeholder carries them (`Filter 182 processes`).
   Escape clears the field only while it holds text, so an empty field lets a detail panel's Escape through; its hover and focus tint is
   never hit-testable. Storage's Applications table has a toolbar filter. Its selection clears when the filter hides that row.
-- **Every list of rows scrolls through one shared scroll (2026-12-03).** A list that scrolls uses `LookTable(scrolls: true)`, or
-  `.lookTableScroll(on:target:)` on rows it draws itself ([`LookTable.swift`](macos/Sources/Tiny/LookTable.swift)), never a `ScrollView`
-  of its own, and its scene has 60 rows or more. Why: tables that wrote their own scroll lost the shared one's fixes (Up and Down scrolling
-  the row into view, lazy rows), and their 16-row scenes never scrolled, so nothing showed it. A page that scrolls as a whole may keep its
-  own, listed in [`scroll-view-sites.txt`](scripts/scroll-view-sites.txt) with the maintainer's yes.
-  [`check-scroll-views.py`](scripts/check-scroll-views.py) checks the first part; the 60-row scene is doc only.
+- **Every list of rows in the window scrolls, through one shared scroll (2026-12-03, no exceptions by default since 2026-12-06).** A table
+  is `LookTable(scrolls: true)`, or rows a view draws itself take `.lookTableScroll(rows:target:)`
+  ([`LookTable.swift`](macos/Sources/Tiny/LookTable.swift)); never a `ScrollView` of its own, and never whole rows cut off behind `N more`.
+  `scrolls` has no default, so each call site says it; `scrolls: false` stands only where
+  [`scroll-view-sites.txt`](scripts/scroll-view-sites.txt) lists the file with its reason and the maintainer's yes, as does a page that
+  scrolls as a whole with its own `ScrollView`. Each table names, in [`table-scenes.txt`](scripts/table-scenes.txt), a scene that draws it
+  with 60 rows or more (fewer only with the reason its page can hold no more) and taller than its card. Why: `scrolls` defaulted to
+  `false`, so Overview's Top Processes never scrolled while every scroll fix landed behind `true`, and the tables' 16-row scenes fit their
+  cards, so nothing showed it. [`check-scroll-views.py`](scripts/check-scroll-views.py) checks the call sites and the list on every
+  `test-native.sh` run, `--quick` included; the scene render measures each listed scene's rows and height (full runs and `--packaged-only`).
 - **Smart Clean's sidebar figure and page lines (2026-11-23).** The sidebar's Smart Clean row shows the scan's figure rounded until it
   fits beside the name, never cut by an ellipsis: whole MB, whole GB, one decimal in TB, in decimal units, with the bound kept (`3 GB+`, `up to 20 GB`)
   and the rounding never breaking it (a floor rounds down, `3,9 GB+` reads `3 GB+`; a ceiling rounds up, `up to 19,4 GB` reads
