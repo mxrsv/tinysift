@@ -186,7 +186,7 @@ struct LookStorageGroupList: View {
     private var intro: some View {
         let breakdown = state.breakdown
         return VStack(spacing: Theme.Space.s3) {
-            LookCategoryTile(symbol: "internaldrive", size: Theme.LookSize.detailIcon, glyph: .large, radius: Theme.Radius.card)
+            LookCategoryTile(symbol: "internaldrive", size: Theme.LookSize.detailIcon, glyph: .large, radius: Theme.Radius.card, tone: Theme.Look.diskTile)
             Text("See what holds your disk").font(.scaled(.heading, .title)).multilineTextAlignment(.center)
             Text(LookStorageIntro.text(diskName: diskName)).font(.scaled(.base)).foregroundStyle(Theme.Look.ink2)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)

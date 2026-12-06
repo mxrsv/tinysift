@@ -281,10 +281,10 @@ struct LookStorageGroupIcon: View {
                 Image(nsImage: icon).resizable().interpolation(.high).frame(width: Theme.LookSize.rowMark, height: Theme.LookSize.rowMark)
                     .accessibilityHidden(true)
             } else {
-                LookCategoryTile(symbol: "icloud.fill")
+                LookCategoryTile(symbol: "icloud.fill", tone: Theme.Look.storageTile(.iCloudDrive))
             }
         case .group(let group):
-            LookCategoryTile(symbol: LookStorageGroupIcons.tileSymbol(group))
+            LookCategoryTile(symbol: LookStorageGroupIcons.tileSymbol(group), tone: Theme.Look.storageTile(group))
         case .gap:
             Image(systemName: warning ? "exclamationmark.circle" : complete ? "checkmark.circle" : "lock")
                 .font(.icon(.medium)).foregroundStyle(warning ? Theme.Look.warning : complete ? Theme.Look.ok : Theme.Look.ink2)
