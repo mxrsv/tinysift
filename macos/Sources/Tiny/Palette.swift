@@ -618,6 +618,9 @@ extension Theme.Look {
     /// Login Items: lavender, in the same band (OKLCH L about 0.69, C about 0.15, hue 300), clear of Storage's indigo and the state
     /// colours. The 2026-12-05 sidebar (D13) replaces every tone here in its own change.
     static let navLoginItems = Color(hex: 0xA98BF0)
+    /// Duplicates: olive `#8C9B3A` (spec 2026-12-04-duplicates-page, mock tone switch), clear of the state green, orange and red and
+    /// of every other page tone; copper `#B0705A` was the rejected alternative (too near critical red and Smart Clean's amber).
+    static let navDuplicates = Color(hex: 0x8C9B3A)
     /// Login Items' three state cards and the folded line's counts (spec 2026-12-04-login-items-page, D10, D11): running the state
     /// green, waiting the readings' info blue, off the readings' red (kept although red is critical elsewhere, owner 2026-12-05).
     static let loginRunning = ok

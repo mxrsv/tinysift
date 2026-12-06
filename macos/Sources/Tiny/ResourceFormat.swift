@@ -177,7 +177,7 @@ extension AppState {
             if snapshotIsCurrent { return "Live on this Mac" }
             if listError != nil { return sampledAt == nil ? "Readings unavailable" : "Showing last-known readings" }
             return sampledAt == nil ? "Checking this Mac…" : windowReads ? "Updating readings…" : "Sampling paused"
-        case .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems: return screen.subtitle
+        case .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .loginItems: return screen.subtitle
         }
     }
 }

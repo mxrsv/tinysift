@@ -40,6 +40,9 @@ final class AppState {
         case smartClean = "Smart Clean"
         /// Large Files, its own page in CLEAN (LF1); it was a tab of Storage.
         case largeFiles = "Large Files"
+        /// Duplicates, in CLEAN after Large Files (spec tiny-cli 2026-12-04-duplicates-page, D1): listed in development builds only
+        /// (`DuplicatesSwitch`) until the maintainer turns it on for release.
+        case duplicates = "Duplicates"
         /// Browsers, in CLEAN after Large Files (R1, B21, B31): only where look v2's region
         /// `browsers` is on; it has no page in today's look (`NavigationSections.listed`).
         case browsers = "Browsers"
@@ -76,6 +79,7 @@ final class AppState {
             case .filesTrash: "trash"
             case .smartClean: "sparkles"
             case .largeFiles: "doc.text.magnifyingglass"
+            case .duplicates: "square.on.square"
             case .browsers: "globe"
             case .loginItems: "power"
             }
@@ -86,7 +90,7 @@ final class AppState {
         var showsPorts: Bool {
             switch self {
             case .overview, .agents, .cpu, .memory, .battery: true
-            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems: false
+            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .loginItems: false
             }
         }
 
@@ -100,14 +104,14 @@ final class AppState {
             case .battery: ""
             case .clean: "Caches, build output and leftovers you can clean."
             case .apps: "Installed apps and the files they leave behind."
-            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems: ""
+            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .loginItems: ""
             }
         }
 
         /// Clean and Storage scan with Full Disk Access; Clean and Uninstall move items to the Trash through Finder.
         var usesPermissions: Bool {
             switch self {
-            case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers: true
+            case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers: true
             case .overview, .agents, .cpu, .memory, .network, .battery, .loginItems: false
             }
         }
@@ -655,7 +659,7 @@ final class AppState {
         switch screen {
         case .cpu: .cpu
         case .memory: .memory
-        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems: sort
+        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .loginItems: sort
         }
     }
     /// The selected tab's groups. Search filters inside the tab; `tabCount` tells whether the other tab matches too.

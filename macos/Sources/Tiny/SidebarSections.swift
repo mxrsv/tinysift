@@ -196,6 +196,7 @@ extension AppState.Screen {
         switch self {
         case .smartClean: Theme.Look.navSmartClean
         case .largeFiles: Theme.Look.navLargeFiles
+        case .duplicates: Theme.Look.navDuplicates
         case .browsers: Theme.Look.navBrowsers
         case .apps: Theme.Look.navApplications
         case .storage: Theme.Look.navStorage

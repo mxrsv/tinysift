@@ -152,7 +152,7 @@ private final class OwnLoginItem: LoginItem {
         try check(!AppState.Screen.listed.contains(.loginItems), "nor does its search list the page")
         let development = NavigationSections.sections(developmentPages: true)
         try check(development.last?.title == NavigationSections.cleanTitle
-                  && development.last?.screens == [.smartClean, .largeFiles, .browsers, .storage, .loginItems],
+                  && development.last?.screens == [.smartClean, .largeFiles, .duplicates, .browsers, .storage, .loginItems],
                   "a development build lists Login Items last in CLEAN, after Storage (D7)")
         try check(AppState.Screen.loginItems.title == "Login Items", "the row and the page read Login Items (D1)")
         try check(SceneSurface.window(.loginItems).unreachable == nil, "its scenes draw a page the development build reaches")

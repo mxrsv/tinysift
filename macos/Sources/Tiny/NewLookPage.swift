@@ -26,7 +26,8 @@ extension AppState.Screen {
         case .browsers: .browsers
         // A release build neither lists nor draws it (AC8).
         case .loginItems: LoginItemsSwitch.built ? .loginItems : nil
-        case .apps, .network, .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean: nil
+        // No page yet: phase 2 of the Duplicates spec draws it.
+        case .duplicates, .apps, .network, .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean: nil
         }
     }
 }
