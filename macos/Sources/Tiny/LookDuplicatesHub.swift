@@ -106,8 +106,8 @@ struct LookDuplicatesHub: View {
         let held = page.scanBlocked ? page.scanElsewhere() ?? DuplicatesCopy.busyTitle : nil
         switch page.phase {
         case .notScanned:
-            // The page's one filled button, as Large Files' `Start Scan`.
-            LookButtonFace(filled: true, lively: true, enabled: held == nil, height: LookButtonFace<EmptyView>.forwardHeight, font: .heading) {
+            // The page's one forward button, near-white as the hero's (mock `.fwd`; DESIGN.md "Primary is neutral").
+            LookButtonFace(filled: true, fill: Theme.accentFill, pressedFill: Theme.forwardPressed, ink: Theme.accentInk, lively: true, enabled: held == nil, height: LookButtonFace<EmptyView>.forwardHeight, font: .heading) {
                 HStack(spacing: Theme.Space.s2) {
                     Image(systemName: "magnifyingglass").font(.icon(.small, .value))
                     Text(DuplicatesCopy.findTitle)

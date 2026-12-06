@@ -212,7 +212,8 @@ private struct LookDuplicatesRow: View {
         let keeper = group.keeperMember?.path ?? ""
         let figure = LargeFilesFigure(bytes: group.isTicked ? group.frees : group.extra, isExact: group.isExact)
         HStack(spacing: Theme.Space.s3) {
-            lead.frame(width: DuplicatesMetrics.tickColumn)
+            // The column keeps its width when the lead draws nothing (after a run), so the icons stay in line.
+            ZStack { lead }.frame(width: DuplicatesMetrics.tickColumn, height: DuplicatesMetrics.tickColumn)
             ItemIcon(source: .file(keeper), size: CGSize(width: DuplicatesMetrics.icon, height: DuplicatesMetrics.icon))
             VStack(alignment: .leading, spacing: 2) {
                 Text(group.name).font(.scaled(.lead)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.middle).help(group.name)
