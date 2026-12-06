@@ -517,7 +517,7 @@ the space freed as measured on disk after each removal, never the scan's sizes; 
 apart, with **Empty Trash** (it asks first, in red, because it cannot be undone); the removal macOS was asked to do later; and
 one line per reason something was left, with its size and one action. If the disk's free space rose by less than half of what
 was freed, one sentence says macOS still holds part of it (snapshots or purgeable space); TinySift reads the free space again
-about 30 seconds later and keeps the larger rise. **Done** returns to the cards. A card whose items a run
+about 30 seconds later and keeps the larger rise. What was not cleaned stays listed under **Left to clean** with its ticks; **Clean N selected…** at the foot of that list cleans what is ticked (dimmed while nothing is), and **Scan again** sits under the figure. **Done** returns to the cards. A card whose items a run
 took leaves the grid; one partly cleaned shows what is left.
 
 | Reason | Action |

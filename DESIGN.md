@@ -309,7 +309,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   outlined face with a muted label. Reduced motion keeps only the fill crossfade.
 - **Where the forward button sits.** On a screen with a hero it sits inside the hero, right of the
   number it acts on: Clean… (Move to Trash… when everything selected goes to the Trash) on a hero screen, naming
-  the selected amount (**Clean 8 KB…**) and staying there after a run. A screen's rescan is not a forward button: it is one text
+  the selected amount (**Clean 8 KB…**) and staying there after a run. On Smart Clean's Done the centre has no forward button; the one is **Clean N selected…** in the foot of the `Left to clean` card, in the page tile (disabled while 0 are ticked); the toolbar has no Clean there, and the confirmation sheet it opens is the review step, so Done has no `Review Selected…`. A screen's rescan is not a forward button: it is one text
   button at the header's right (**Scan again**, **Refresh** on Applications; the Smart Clean `ghost` style, ⌘R), the same on Smart
   Clean, Storage and Large Files. CPU and Memory have a **Refresh** icon button (`arrow.clockwise`, ⌘R) that reads
   the process list again at once; the list's age is its tooltip, never a line on the page
@@ -603,7 +603,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   category's own tone (rule below), at the row-mark size above ([`LookCategoryTile`](macos/Sources/Tiny/StorageLevelNav.swift)). The sites: Storage's groups,
   Overview's Cleanup rows (Smart Clean's categories, [`SmartCleanGroupSymbol.tiles`](macos/Sources/Tiny/SmartCleanGroupSymbol.swift)),
   Smart Clean's category list, where the tile replaces the segment's dot and the row's bar keeps the segment's tone, and Done's
-  `Not cleaned` card, which had no mark before ([`LookSmartCleanRow`](macos/Sources/Tiny/LookSmartCleanResults.swift)), and
+  `Left to clean` card, which had no mark before ([`LookSmartCleanRow`](macos/Sources/Tiny/LookSmartCleanResults.swift)), and
   every mark of the startup disk or a volume (Overview's Storage card, the popover's Disk card, Storage's header, summary and
   volume rows; a volume with no mount path of its own takes the `internaldrive.fill` tile, never the startup disk's icon).
   A macOS item with its own icon shows that icon, read on the user's Mac (`NSWorkspace.icon(forFile:)`,

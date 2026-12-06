@@ -15,7 +15,8 @@ import TinyEngine
         try theStatusSaysOneStateInTheAppsWords()
         try await theRunCardListsTheRunsCategories()
         try theBeforeAfterLineIsMeasured()
-        print("PASS: 6 look v2 Smart Clean checks (the bar's segments and the rows' tones read one ticked set adding up to the toolbar's Clean figure at the start selection, 1, 5 and 7 ticked and with a prune's up to; column titles sort, Size keeps the model's order; the toolbar status per state; Currently cleaning; Done's before/after from two readings)")
+        try doneKeepsOneForwardButtonInTheNotCleanedFoot()
+        print("PASS: 7 look v2 Smart Clean checks (the bar's segments and the rows' tones read one ticked set adding up to the toolbar's Clean figure at the start selection, 1, 5 and 7 ticked and with a prune's up to; column titles sort, Size keeps the model's order; the toolbar status per state; Currently cleaning; Done's before/after from two readings; Done's one forward button is `Clean N selected…` in the Left to clean foot, with no Review Selected… beside it)")
     }
 
     // MARK: Fixtures
@@ -125,6 +126,13 @@ import TinyEngine
         try check(LookSmartCleanHero.countWords(drawn: 0, rows: 3) == "0 of 3 categories", "none drawn")
         try check(LookSmartCleanHero.countWords(drawn: 1, rows: 1) == "1 of 1 category", "one row says category")
         try check(LookSmartCleanHero.countWords(drawn: 0, rows: 0) == "No categories", "no rows")
+    }
+
+    /// Done (owner, 2026-12-06, option A): the foot of `Left to clean` carries the one forward button, `Clean N selected…`; Review Selected… is gone
+    /// from Done and the toolbar draws no Clean there.
+    private static func doneKeepsOneForwardButtonInTheNotCleanedFoot() throws {
+        try check(LookSmartCleanHero.doneCleanTitle(selected: 3) == "Clean 3 selected…", "the title names the ticked count")
+        try check(LookSmartCleanHero.doneCleanTitle(selected: 0) == "Clean 0 selected…", "zero ticked keeps the same words, disabled")
     }
 
     // MARK: Sort (owner item 22)

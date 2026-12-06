@@ -251,36 +251,22 @@ struct LookSmartCleanTable: View {
     }
 }
 
-/// `N of M selected · figure` and `Review Selected…` (owner item 23, Results and Done).
+/// `N of M selected · figure` and the one forward button, `Clean N selected…` (Done's `Left to clean` card; the confirmation sheet it opens is
+/// the review step).
 struct LookSmartCleanFooter: View {
     let text: String
-    let canReview: Bool
-    let reviewSelected: () -> Void
+    let forward: LookToolbarPrimary?
 
     var body: some View {
-        // On one line where it fits; in a narrow card (Done's column beside a 1024 pt window) the button goes under the words.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Theme.Space.s3) {
-                words.fixedSize()
-                Spacer(minLength: 0)
-                button
+        VStack(spacing: Theme.Space.s2) {
+            Text(text).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2).monospacedDigit().lineLimit(1).truncationMode(.tail).help(text)
+            if let forward {
+                LookHeroForwardButton(title: forward.title, symbol: forward.symbol ?? "trash", enabled: forward.enabled, help: forward.help,
+                                      tile: Theme.Look.pageTile(.smartClean), action: forward.action)
             }
-            .frame(height: LookSmartCleanTableLayout.footerHeight)
-            VStack(alignment: .leading, spacing: Theme.Space.s2) {
-                words
-                button
-            }
-            .padding(.vertical, Theme.Space.s2)
         }
-        .padding(.horizontal, Theme.Space.s2)
-    }
-
-    private var words: some View {
-        Text(text).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2).monospacedDigit().lineLimit(1).truncationMode(.tail).help(text)
-    }
-
-    private var button: some View {
-        LookButton(title: SmartCleanRefreshTable.reviewSelectedTitle, action: reviewSelected).fixedSize().disabled(!canReview)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Theme.Space.s2).padding(.horizontal, Theme.Space.s2)
     }
 }
 
@@ -288,7 +274,7 @@ struct LookSmartCleanFooter: View {
 /// it when a run left part of it, Kind, its bar in its segment's tone (`idle` when unticked) and figure (`x of y` when part-ticked), and
 /// a `›` button. A click anywhere on the row is `tick`, as its tick box (RM2); `›` and Return are
 /// `review` (the modal, or Browsers' page), Space is `tick` (RM3). The bar's tone ties the row to its segment of the summary bar. `N items`
-/// and the catalogue's caption are its tooltip. `compact` (Done's `Not cleaned` card): Kind under the name, no bar.
+/// and the catalogue's caption are its tooltip. `compact` (Done's `Left to clean` card): Kind under the name, no bar.
 struct LookSmartCleanRow: View {
     let row: SmartCleanResultRow
     var tone: Color?

@@ -17,7 +17,7 @@ import TinyEngine
 //   SmartCleanRefreshRun(meter:plan:at:)    the band (bytes so far of the total, N of M, percent) and each card's status
 //   SmartCleanRefreshRun.Status             waiting, running(done, total), done; a card with nothing in the run has none
 //   SmartCleanRefreshRunEnd                 the run's last moment in place: the groups it emptied leave, then Done (SC-F62, SC-M05)
-//   SmartCleanRefreshDone.make(clean:appName:)   Complete or Stopped, freed (FG2), and `Not cleaned`: the results table as it is now
+//   SmartCleanRefreshDone.make(clean:appName:)   Complete or Stopped, freed (FG2), and `Left to clean`: the results table as it is now
 //   SmartCleanRefreshDone.lines(_:)         today's done facts under the band: the Trash and Empty Trash, causes but in-use, macOS holding space
 
 // MARK: State (sections 3.2 to 3.8, 3.11)
@@ -256,7 +256,7 @@ enum SmartCleanRefreshRunEnd {
 
 // MARK: Done (SC-U70, SC-U71, SC-F61, SC-F62, SC-F70)
 
-/// What the page shows once a run's report is in: the band's title and freed figure, and the `Not cleaned` table, which is the results
+/// What the page shows once a run's report is in: the band's title and freed figure, and the `Left to clean` table, which is the results
 /// table as it is now (SC-U71: the rows and rules of SC-U31 and SC-F30) with the band's Clean for what is ticked now (SC-U70, FG4).
 struct SmartCleanRefreshDone: Equatable {
     static let completeTitle = "Cleanup Complete"
@@ -271,7 +271,7 @@ struct SmartCleanRefreshDone: Equatable {
     /// Today's done figures: the Trash, requested removals, failures by cause, the holds-space line (SC-F70). Nil when the run neither
     /// removed anything nor left a cause to name (a Stop before the first item).
     let summary: CleanDoneModel?
-    /// `Not cleaned`: the groups still found, a group the run emptied gone (HC39, `SmartCleanCards.make`), a group an open app held
+    /// `Left to clean`: the groups still found, a group the run emptied gone (HC39, `SmartCleanCards.make`), a group an open app held
     /// reading `<size> in use by <app>` (HC4), and the band's `Clean <figure>` for the ticks now (`SmartCleanBand`).
     let table: SmartCleanRefreshResults
     /// Why core stopped the run when no other line says it: the kept paths changed or could not be read. A Stop the person pressed

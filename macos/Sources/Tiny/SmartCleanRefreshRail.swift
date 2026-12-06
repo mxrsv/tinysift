@@ -44,7 +44,7 @@ struct SmartCleanRefreshRail: View {
 
 /// A right-column card: its title in `lead` bold, with a symbol before it where the card has one, then its rows (the mock's `.card`
 /// with `h3`). Look v2's page (`LookSmartCleanPage`) also draws it `quiet` (no fill, a hairline edge: the mock's `.g.qt`, V25) and with a
-/// `count` at the title's end (`Not cleaned 2`); today's page passes neither.
+/// `count` at the title's end (`Left to clean 2`); today's page passes neither.
 struct SmartCleanRailCard<Rows: View>: View {
     let title: String
     var symbol: String?

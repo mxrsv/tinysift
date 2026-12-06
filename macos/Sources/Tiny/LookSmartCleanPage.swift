@@ -33,7 +33,7 @@ struct LookSmartCleanPage<Panel: View>: View {
             // R1 says the groups macOS left unread, the ones UR-M4 named beside the status
             // included: one pill, its sentence in the tooltip, and Review Permissions among the controls. On a folder the scope chip
             // follows the title (folder-scope FS7).
-            LookPageToolbar(title: SmartCleanPlaces.title, status: status, primary: primary, scope: chip) { controls }
+            LookPageToolbar(title: SmartCleanPlaces.title, status: status, primary: nil, scope: chip) { controls }
             columns(footRoom: floating == nil ? 0 : LookFloatingNotice.clearance, notice: inline)
         }
         .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
@@ -67,14 +67,17 @@ struct LookSmartCleanPage<Panel: View>: View {
     /// Why Clean is inert: a scan or a clean runs, or another feature's scan holds every write up (PR10).
     private var cleanInertReason: String? { page.status.inertReason ?? page.status.cleanHeldBy }
 
-    /// LV-S1: `Clean 3.26 GB+`, the band's figure, on Results and Done (for what is ticked now, owner item 23); the broom before it.
-    private var primary: LookToolbarPrimary? {
-        // On Results the Clean button is the hero's forward button, beside the figure it acts on; the toolbar keeps it on Done only.
+    /// The toolbar carries no Clean on any Smart Clean state: on Results it is the hero's forward button, on Done the foot of `Left to clean`
+    /// (owner, 2026-12-06), titled `Clean N selected…`.
+    private var doneForward: LookToolbarPrimary? {
         guard case .done(let done) = page.drawn else { return nil }
-        return cleanButton(for: done.table)
+        var button = cleanButton(for: done.table)
+        button.figure = nil
+        return LookToolbarPrimary(title: LookSmartCleanHero.doneCleanTitle(selected: done.table.selectedCount), symbol: button.symbol,
+                                  enabled: button.enabled, help: button.help, keepsPanel: true, action: button.action)
     }
 
-    /// Clean for the ticked set of `table`, in the toolbar (Done) or the hero's forward button (Results).
+    /// Clean for the ticked set of `table`: the hero's forward button (Results), the foot of `Left to clean` (Done).
     private func cleanButton(for table: SmartCleanRefreshResults) -> LookToolbarPrimary {
         let band = table.band
         let inert = cleanInertReason
@@ -144,13 +147,13 @@ struct LookSmartCleanPage<Panel: View>: View {
             let side = beside ? railWidth(room: room) : 0
             HStack(alignment: .top, spacing: beside ? LookFrame.columns : 0) {
                 main(footRoom: footRoom, notice: notice).frame(width: max(0, room - side), height: proxy.size.height)
-                if beside { LookSmartCleanRail(page: page).frame(width: side, height: proxy.size.height, alignment: .top) }
+                if beside { LookSmartCleanRail(page: page, forward: doneForward).frame(width: side, height: proxy.size.height, alignment: .top) }
             }
         }
     }
 
     /// On a folder the page is one column (folder-scope FS9) but while a Clean runs and once it is done, when the rail holds what the run
-    /// takes and `Not cleaned`.
+    /// takes and `Left to clean`.
     private var showsRail: Bool {
         guard page.folder != nil else { return true }
         switch page.drawn {
@@ -159,7 +162,7 @@ struct LookSmartCleanPage<Panel: View>: View {
         }
     }
 
-    /// The rail's width beside the main column. Done's `Not cleaned` rows keep their names and figures: there the rail is never narrower
+    /// The rail's width beside the main column. Done's `Left to clean` rows keep their names and figures: there the rail is never narrower
     /// than Overview's and Agents' (1024 pt window).
     private func railWidth(room: CGFloat) -> CGFloat {
         let share = room / (SmartCleanRefreshPage<Panel>.mainShare + 1)

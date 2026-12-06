@@ -61,6 +61,9 @@ struct LookSmartCleanHero: Equatable {
         count = Self.countWords(drawn: picked.count, rows: results.rows.count)
     }
 
+    /// `Clean 3 selected…`: Done's forward button, in the foot of `Left to clean` (the confirmation sheet it opens is the review step).
+    static func doneCleanTitle(selected: Int) -> String { "Clean \(selected) selected…" }
+
     /// `5 of 7 categories`: `drawn` is the rows that have a segment in the bar, never one ticked while it holds nothing (A5: the count
     /// and the bar read one set), `rows` the table's.
     static func countWords(drawn: Int, rows: Int) -> String {

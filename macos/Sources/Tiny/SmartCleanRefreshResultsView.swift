@@ -212,7 +212,7 @@ struct SmartCleanRefreshTableRun: Equatable {
     var leaving: Set<String> = []
 }
 
-/// SC-U31, SC-F30: `Scan Results` (and Done's `Not cleaned`): the title with `Sort by Size`, the column titles with tick-all, the rows,
+/// SC-U31, SC-F30: `Scan Results` (and Done's `Left to clean`): the title with `Sort by Size`, the column titles with tick-all, the rows,
 /// then `N of M selected · <figure>` and `Review Selected…`. While a run goes it is the same table with each group's status
 /// (`running`, SC-U60). The card hugs its rows and scrolls them when they outgrow the page.
 struct SmartCleanRefreshTable: View {

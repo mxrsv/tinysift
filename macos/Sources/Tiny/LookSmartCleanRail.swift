@@ -4,11 +4,13 @@ import SwiftUI
 // `page=smart`: one state card at the column's top, then
 // `Scan automatically` last on every state (`ScanAutomaticallyCard`). Idle: the quiet
 // `What Smart Clean checks`. Scanning: `Currently checking` (today's card). Results: `TinySift can't remove these for you`. Cleaning:
-// `Currently cleaning`, the ticked categories only. Done: `Not cleaned` as a quiet card with its ticks, footer and `Review Selected…`,
+// `Currently cleaning`, the ticked categories only. Done: `Left to clean` as a quiet card with its ticks, footer and the one `Clean N selected…` forward button,
 // then the can't-remove card. The column scrolls when its cards outgrow it.
 
 struct LookSmartCleanRail<Panel: View>: View {
     let page: SmartCleanRefreshPage<Panel>
+    /// Done's `Clean N selected…`, the foot of `Left to clean`.
+    var forward: LookToolbarPrimary?
 
     static var byHandTitle: String { "TinySift can’t remove these for you" }
     static var cleaningTitle: String { "Currently cleaning" }
@@ -51,7 +53,7 @@ struct LookSmartCleanRail<Panel: View>: View {
         }
     }
 
-    /// Done's `Not cleaned` (owner item 23): the groups still found, each with its tick; a row click ticks it too, as its tick box does (RM2).
+    /// Done's `Left to clean` (owner item 23): the groups still found, each with its tick; a row click ticks it too, as its tick box does (RM2).
     private func notCleaned(_ table: SmartCleanRefreshResults) -> some View {
         let locked = CleanReviewPanelModel.lockReason(page.clean) != nil
         let clean = page.clean, review = page.actions.review, openPage = page.actions.openPage
@@ -62,7 +64,7 @@ struct LookSmartCleanRail<Panel: View>: View {
                                       review: { SmartCleanRefreshResults.perform(row.click, in: clean, openPage: openPage, openReview: review) },
                                       tick: { SmartCleanRefreshResults.perform(row.tickBox, in: clean, openReview: review) })
                 }
-                LookSmartCleanFooter(text: table.footer, canReview: table.canReviewSelected, reviewSelected: page.reviewSelected)
+                LookSmartCleanFooter(text: table.footer, forward: forward)
             }
         }
     }

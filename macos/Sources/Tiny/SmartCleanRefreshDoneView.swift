@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Done (SC-U70, SC-U71, SC-F61, SC-F62, SC-F70, SC-F71): the green band with `Cleanup
 /// Complete` or `Cleanup Stopped`, what was cleaned, Scan Again and Clean for what is ticked now; today's done facts as lines under it
-/// (what moved to the Trash with Empty Trash, the causes the run left but in-use, macOS holding part of the space); then the `Not cleaned`
+/// (what moved to the Trash with Empty Trash, the causes the run left but in-use, macOS holding part of the space); then the `Left to clean`
 /// table with the rules of Results (a row click opens Review, only the tick box ticks, `Review Selected…`). Every word comes from
 /// `SmartCleanRefreshDone`.
 struct SmartCleanRefreshDoneView: View {
@@ -27,7 +27,7 @@ struct SmartCleanRefreshDoneView: View {
     /// Causes whose command was copied: their action now reads Scan again (as today's `CleanRunFindings`).
     @State private var copied: Set<String> = []
 
-    static let tableTitle = "Not cleaned"
+    static let tableTitle = "Left to clean"
     static let scanAgain = "Scan Again"
 
     private var cleanInertReason: String? { status.inertReason ?? status.cleanHeldBy }
