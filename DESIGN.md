@@ -605,10 +605,10 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   A macOS item with its own icon shows that icon, read on the user's Mac (`NSWorkspace.icon(forFile:)`,
   [`LookCategoryMark`](macos/Sources/Tiny/LookCategoryMark.swift)): iCloud Drive, Mail Attachments (Mail's icon), the disk
   (the icon of `/`); never an Apple image file shipped in the app, and a tile when the icon cannot be read. The sidebar's
-  rows wear a deeper tile of their own (next rule). Not tiles: buttons, toolbar and navigation icons, Large Files' kind chips (controls), a process with no icon
+  rows wear a deeper tile of their own (next rule). Not tiles: buttons (one exception, the Projects page's Clean button, rule below), toolbar and navigation icons, Large Files' kind chips (controls), a process with no icon
   (its plain filled gear stays, so a macOS service never reads as System Settings' own icon), third-party apps (their
   logo), and state icons (their colour, no tile). Why: the owner wants TinySift's macOS categories to read like the system's
-  own, and the tile is one of the two permanent boxes the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
+  own, and the tile is one of the permanent boxes the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
   - **Each category tile has its own tone (owner, 2026-12-05).** A category keeps one fixed tone on every page it appears on,
     with the sidebar tile's light top-to-bottom shade, and no two categories in one list share a tone. Tones come from the
     sidebar's band (rule below) and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
@@ -628,7 +628,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
     2 pt bar mark it. Why: a pick that changes weight or colour makes the list shift as the pick moves.
   - Not taken from Shedi: its full-row blue pick and its coloured section dots. Why: the owner rejected anything that reads as
     a copy of Shedi.
-  - This tile and the category tile above are this product's exceptions to the global rulebook's "Icons stand alone. No
+  - This tile, the category tile above and the Clean button's tile below are this product's exceptions to the global rulebook's "Icons stand alone. No
     permanent box around an icon" (`~/.claude/rules/frontend.md` §5); this file wins over it.
   - Until the sidebar change ships, the app still draws the 2026-12-03 look (tiles on CLEAN rows only, in `SidebarRowFace` and
     `Theme.Look.nav*`); that change follows this rule. Doc only: nothing checks it.
@@ -636,6 +636,13 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   installed app at runtime (`NSWorkspace.icon(forFile:)`), never bundled and never an SF Symbol: the `System Settings`
   button wears System Settings' icon, 24 pt (20 pt on a folded line). Why: the app's icon says the click leaves TinySift
   for that app, which `switch.2` and `arrow.up.forward.app` did not. Doc only: nothing checks it.
+- **The Projects page's Clean button wears its glyph in a tile (owner, 2026-12-06).** Inside the forward button, the `trash`
+  symbol sits in the page's sidebar tile (same tone, same light top-to-bottom shade, semibold white `trash.fill`): 24 pt on the
+  hero, 20 pt on the folded line, dimmed with the button when it is disabled. The button's pill, label and states stay the
+  Capsule's. Every other forward button keeps its plain symbol until the owner extends this. Why: the owner picked it on the
+  Projects mock over the plain symbol, so the one action on the page carries the page's tone like its sidebar row. It is the
+  one button this file lets hold a tile (the "Not tiles" rule above), and a second exception to the global rulebook's "Icons
+  stand alone" (`~/.claude/rules/frontend.md` §5). Doc only: nothing checks it.
 
 ### Clean screens
 
