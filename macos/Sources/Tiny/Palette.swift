@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TinyEngine
 
 /// Appearance-aware colour tokens (D3 and D4): neutral primary,
 /// system Blue for data, system Orange and Red for severity.
@@ -640,6 +641,32 @@ extension Theme.Look {
         default: Color(hex: 0x3F6FE0)
         }
     }
+    /// A Smart Clean category's tile tone (DESIGN.md "Each category tile has its own tone"): one fixed tone per category on every page it
+    /// appears on, taken in turn from the sidebar's band so neighbours differ. The band holds about ten tones, so a list of more repeats
+    /// from the eleventh.
+    static func categoryTile(_ id: String) -> Color {
+        let band: [UInt32] = [0x3F6FE0, 0x2A9DB3, 0x1F8F7A, 0x7B61D9, 0xC25C8E, 0xB8742A, 0x5B63D3, 0x2F86D6, 0x6E7687, 0x8A7F6B]
+        let order = ["user-caches", "browser-caches", "chat", "logs", "font-quicklook-caches", "adv", "pkg", "out", "recent", "ed", "xc",
+                     "xcode-previews", "homebrew", "models", "ai", "tools", "agent-transcripts", "installers", "android-sdk", "docker",
+                     "downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "trash"]
+        let index = order.firstIndex(of: id) ?? order.count
+        return Color(hex: band[index % band.count])
+    }
+    /// A Storage group's tile tone: Documents, Developer and System Data as approved on the mock (2026-12-05); the other groups take
+    /// the next free tones of the band.
+    static func storageTile(_ group: FfiDiskGroup) -> Color {
+        switch group {
+        case .documents: Color(hex: 0x3F6FE0)
+        case .applications: Color(hex: 0x2A9DB3)
+        case .developer: Color(hex: 0x1F8F7A)
+        case .otherUsers: Color(hex: 0x7B61D9)
+        case .macOs: Color(hex: 0xC25C8E)
+        case .systemData: Color(hex: 0x6E7687)
+        case .iCloudDrive: Color(hex: 0x4C93E6)
+        }
+    }
+    /// The disk's tile where its own icon cannot be read, and Mail Attachments' envelope.
+    static let diskTile = Color(hex: 0x59708F)
     static let navTileShade = Color.black.opacity(0.22)
 
     /// A page's hub in its identity tone before and during a scan: the sidebar icon's tone on the mark and on what turns,

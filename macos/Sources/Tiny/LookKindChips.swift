@@ -59,8 +59,14 @@ struct LookKindChips<Kind: Hashable>: View {
     /// The kind the list shows; nil shows every kind.
     let shown: Kind?
     var size: LookKindSizeFilter?
+    /// Large Files' lighter lens: no icon before a chip's name, a kind with no file left out (the pressed kind never is), and the size
+    /// filter a quiet text menu with no edge. Off, the row is the Look v2 blocks' chips as before.
+    var light = false
     let pick: (Kind?) -> Void
-    private var entries: [Entry] { [.all] + chips.map(Entry.kind) + (size.map { [Entry.size($0)] } ?? []) }
+    private var shownChips: [Chip] {
+        light ? chips.filter { ($0.count ?? 1) > 0 || LookKindChipsRows.kindPressed($0.kind, shown: shown) } : chips
+    }
+    private var entries: [Entry] { [.all] + shownChips.map(Entry.kind) + (size.map { [Entry.size($0)] } ?? []) }
 
     var body: some View {
         // The mock scrolls the row sideways while a panel narrows the page; the app never scrolls sideways (the scene gate fails on it),
@@ -75,11 +81,11 @@ struct LookKindChips<Kind: Hashable>: View {
         case .all:
             LookKindAllChip(pressed: LookKindChipsRows.allPressed(shown: shown)) { pick(nil) }
         case .kind(let chip):
-            LookKindChip(chip: chip, pressed: LookKindChipsRows.kindPressed(chip.kind, shown: shown)) {
+            LookKindChip(chip: chip, icon: !light, pressed: LookKindChipsRows.kindPressed(chip.kind, shown: shown)) {
                 pick(LookKindChipsRows.next(after: shown, tapped: chip.kind))
             }
         case .size(let filter):
-            LookKindSizeChip(filter: filter)
+            LookKindSizeChip(filter: filter, quiet: light)
         }
     }
 }
@@ -120,6 +126,7 @@ private struct LookKindChipFace<Content: View>: View {
     var dimmed = false
     let help: String
     var cornerRadius = Theme.Radius.controlFace
+    var edged = true
     let action: () -> Void
     @ViewBuilder let content: Content
     @State private var hovering = false
@@ -134,7 +141,7 @@ private struct LookKindChipFace<Content: View>: View {
             .frame(height: LookKindChipSize.height)
             .lookSurface(.control(pressed ? (hovering ? .lit : .quiet) : (hovering ? .bareLit : .bare)), in: shape)
             // Mock `.lgchip` (index.html:576): the 12% edge stays on a chip, pressed or not; no other control has one in look v2.
-            .overlay { shape.strokeBorder(Theme.Look.kindChipEdge) }
+            .overlay { if edged { shape.strokeBorder(Theme.Look.kindChipEdge) } }
             .fixedSize()
             .opacity(dimmed ? LookRing.dim : 1)
             .onHover { hovering = $0 }
@@ -167,6 +174,7 @@ private struct LookKindAllChip: View {
 /// VoiceOver label and value.
 private struct LookKindChip<Kind: Hashable>: View {
     let chip: LookKindChips<Kind>.Chip
+    var icon = true
     let pressed: Bool
     let action: () -> Void
 
@@ -175,7 +183,7 @@ private struct LookKindChip<Kind: Hashable>: View {
         LookKindChipFace(pressed: pressed, dimmed: chip.count == 0,
                          help: [chip.fullName, chip.count?.formatted(), chip.note].compactMap { $0 }.joined(separator: " · "), action: action) {
             // A kind with no symbol (Duplicates' chips, mock `CHIPS`) is its name alone.
-            if !chip.symbol.isEmpty { Image(systemName: chip.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.ink3) }
+            if icon && !chip.symbol.isEmpty { Image(systemName: chip.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.ink3) }
             Text(chip.name).font(.scaled(.base, .text)).foregroundStyle(pressed ? Theme.Look.ink : Theme.Look.ink3)
             if let count = chip.count {
                 Text(count.formatted()).font(.scaled(.base)).foregroundStyle(pressed ? Theme.Look.ink2 : Theme.Look.ink3).numerals()
@@ -197,11 +205,13 @@ private struct LookKindChip<Kind: Hashable>: View {
 /// the choices as a menu under it, the way a `LookMenuButton` does. The whole label is also its tooltip and VoiceOver value.
 private struct LookKindSizeChip: View {
     let filter: LookKindSizeFilter
+    /// Text and chevron only, no edge and no icon (Large Files' lighter row).
+    var quiet = false
     @State private var anchor = LookMenuAnchor()
 
     var body: some View {
-        LookKindChipFace(pressed: false, help: filter.label, action: show) {
-            Image(systemName: "line.3.horizontal.decrease").font(.icon(.small, .value)).foregroundStyle(Theme.Look.ink3)
+        LookKindChipFace(pressed: false, help: filter.label, edged: !quiet, action: show) {
+            if !quiet { Image(systemName: "line.3.horizontal.decrease").font(.icon(.small, .value)).foregroundStyle(Theme.Look.ink3) }
             Text(filter.label).font(.scaled(.base, .text)).foregroundStyle(Theme.Look.ink2)
             Image(systemName: "chevron.down").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.ink3)
         }

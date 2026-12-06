@@ -26,10 +26,11 @@ struct LookCategoryMark: View {
             if let path = SmartCleanGroupSymbol.ownIcons[id], let icon = LookSystemIcons.icon(at: path) {
                 image(icon)
             } else {
-                LookCategoryTile(symbol: SmartCleanGroupSymbol.ownIconFallbacks[id] ?? SmartCleanGroupSymbol.tile(id), size: size)
+                LookCategoryTile(symbol: SmartCleanGroupSymbol.ownIconFallbacks[id] ?? SmartCleanGroupSymbol.tile(id), size: size,
+                                 tone: Theme.Look.categoryTile(id))
             }
         case .disk(let path):
-            if let path, let icon = LookSystemIcons.icon(at: path) { image(icon) } else { LookCategoryTile(symbol: "internaldrive.fill", size: size) }
+            if let path, let icon = LookSystemIcons.icon(at: path) { image(icon) } else { LookCategoryTile(symbol: "internaldrive.fill", size: size, tone: Theme.Look.diskTile) }
         }
     }
 

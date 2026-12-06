@@ -88,6 +88,11 @@ import TinyEngine
                   && SearchIndex.score("Google Chrome Helper", query: "helper chrome") == 2, "several words match in any order")
         try check(SearchIndex.score("Google Chrome Helper", query: "chrome safari") == 0, "every word must match")
         try check(SearchIndex.score("Café", query: "cafe") == 4 && SearchIndex.score("Zalo", query: "ZALO") == 4, "case and accents never matter")
+        try check(SearchIndex.score("Điện Biên", query: "dien") == 3 && SearchIndex.score("du-an-đep", query: "dep") == 2
+                  && SearchIndex.score("Dien", query: "điện") == 4, "Vietnamese đ reads as d, both ways")
+        try check(SearchIndex.score("Code", query: "ｃｏｄｅ") == 4, "full-width letters read as their plain ones")
+        try check(SearchIndex.matchRanges(in: "Dự án Điện", query: "dien").map { String("Dự án Điện"[$0]) } == ["Điện"],
+                  "the bold stretch is the original letters a folded match found")
         let helper = "Google Chrome Helper"
         try check(SearchIndex.matchRanges(in: helper, query: "helper chrome").map { String(helper[$0]) } == ["Chrome", "Helper"],
                   "each word found is bold, in reading order")

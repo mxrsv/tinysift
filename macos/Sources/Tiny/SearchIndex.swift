@@ -214,33 +214,53 @@ enum SearchIndex {
     /// lists turn it on only when nothing matched without it, so `code` never lists `Coda`. Digits never take a typo: a PID is
     /// matched as typed.
     static func score(_ text: String, query: String, typos: Bool = false) -> Int {
-        let query = query.trimmingCharacters(in: .whitespaces)
+        score(text, query: Query(query), typos: typos)
+    }
+
+    /// A query folded once per keystroke, not once per name it is matched against.
+    struct Query: Sendable {
+        let folded: String
+        let tokens: [String]
+
+        init(_ typed: String) {
+            folded = SearchIndex.fold(typed.trimmingCharacters(in: .whitespaces))
+            tokens = folded.split(whereSeparator: \.isWhitespace).map(String.init)
+        }
+    }
+
+    static func score(_ text: String, query prepared: Query, typos: Bool = false) -> Int {
+        let query = prepared.folded
         guard !query.isEmpty else { return 0 }
-        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-        if text.compare(query, options: options) == .orderedSame { return 4 }
-        if text.range(of: query, options: options.union(.anchored)) != nil { return 3 }
-        let words = words(of: text)
-        if wordScore(words, text: text, token: query, typos: false) == 2 { return 2 }
-        if text.range(of: query, options: options) != nil { return 1 }
-        let tokens = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard tokens.count > 1 else { return wordScore(words, text: text, token: query, typos: typos) }
-        let each = tokens.map { wordScore(words, text: text, token: $0, typos: typos) }
+        let (folded, words) = FoldCache.shared.read(text)
+        if folded == query { return 4 }
+        if folded.hasPrefix(query) { return 3 }
+        if wordScore(words, text: folded, token: query, typos: false) == 2 { return 2 }
+        if folded.contains(query) { return 1 }
+        let tokens = prepared.tokens
+        guard tokens.count > 1 else { return wordScore(words, text: folded, token: query, typos: typos) }
+        let each = tokens.map { wordScore(words, text: folded, token: $0, typos: typos) }
         return each.contains(0) ? 0 : each.min() ?? 0
     }
 
-    /// One word of the query against `text`: 2 at the start of a word or as the words' initials, 1 inside the text or one typo away.
+    /// One folded word of the query against folded `text`: 2 at the start of a word or as the words' initials, 1 inside the text or
+    /// one typo away.
     private static func wordScore(_ words: [String], text: String, token: String, typos: Bool) -> Int {
-        let folded = fold(token)
-        if words.contains(where: { $0.hasPrefix(folded) }) { return 2 }
-        if folded.count > 1, words.count > 1, String(words.compactMap(\.first)).hasPrefix(folded) { return 2 }
-        if text.range(of: token, options: [.caseInsensitive, .diacriticInsensitive]) != nil { return 1 }
-        return typos && words.contains { oneTypoAway($0, folded) } ? 1 : 0
+        if words.contains(where: { $0.hasPrefix(token) }) { return 2 }
+        if token.count > 1, words.count > 1, String(words.compactMap(\.first)).hasPrefix(token) { return 2 }
+        if text.contains(token) { return 1 }
+        return typos && words.contains { oneTypoAway($0, token) } ? 1 : 0
     }
 
-    /// Words split at spaces, `-_.()/` and a capital after a small letter (`WindowServer` is `window` and `server`), folded.
-    private static func words(of text: String) -> [String] {
+    /// `text` folded, and its words: split at spaces, `-_.()/` and a capital after a small letter (`WindowServer` is `window` and
+    /// `server`), read from `text` and taken from the folded letters, so the fold runs once per name rather than once per word.
+    static func foldedWords(_ text: String) -> (folded: String, words: [String]) {
+        let folded = fold(text)
+        let original = Array(text), letters = Array(folded)
+        // A letter that folds to two (a ligature) breaks the one-to-one walk: fold each word on its own then.
+        let same = original.count == letters.count
         var words: [String] = [], current = "", previous: Character?
-        for character in text {
+        for index in original.indices {
+            let character = original[index]
             if character.isWhitespace || wordSeparators.contains(character) {
                 if !current.isEmpty { words.append(current) }
                 current = ""
@@ -249,15 +269,19 @@ enum SearchIndex {
                     words.append(current)
                     current = ""
                 }
-                current.append(character)
+                current.append(same ? letters[index] : character)
             }
             previous = character
         }
         if !current.isEmpty { words.append(current) }
-        return words.map(fold)
+        return (folded, same ? words : words.map(fold))
     }
 
-    private static func fold(_ text: String) -> String { text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+    /// What every comparison reads: case, accents and full width gone, and `đ` as `d` (Vietnamese `đ` is its own letter to Unicode,
+    /// so dropping accents alone leaves it, and `dien` would never find `Điện`).
+    static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).replacingOccurrences(of: "đ", with: "d")
+    }
 
     /// The least query a typo is forgiven in: three letters one typo away match far too much.
     private static let typoLength = 4
@@ -267,23 +291,31 @@ enum SearchIndex {
         let query = Array(query)
         guard query.count >= typoLength, query.contains(where: \.isLetter) else { return false }
         let word = Array(word)
+        guard word.count >= query.count - 1 else { return false }
         return (query.count - 1...query.count + 1).contains { length in
-            length <= word.count && distance(Array(word.prefix(length)), query) <= 1
+            length <= word.count && withinOneEdit(word[..<length], query)
         }
     }
 
-    private static func distance(_ a: [Character], _ b: [Character]) -> Int {
-        var table = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
-        for i in 0...a.count { table[i][0] = i }
-        for j in 0...b.count { table[0][j] = j }
-        for i in stride(from: 1, through: a.count, by: 1) {
+    /// The edit distance is at most one, on three rows of the table rather than all of it: this runs for every word of every item
+    /// on a keystroke that matched nothing as typed.
+    private static func withinOneEdit(_ a: ArraySlice<Character>, _ b: [Character]) -> Bool {
+        guard abs(a.count - b.count) <= 1 else { return false }
+        let a = Array(a)
+        var before = [Int](repeating: 0, count: b.count + 1), above = Array(0...b.count), row = before
+        for i in 1...a.count {
+            row[0] = i
+            var least = i
             for j in stride(from: 1, through: b.count, by: 1) {
                 let cost = a[i - 1] == b[j - 1] ? 0 : 1
-                table[i][j] = min(table[i - 1][j] + 1, table[i][j - 1] + 1, table[i - 1][j - 1] + cost)
-                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] { table[i][j] = min(table[i][j], table[i - 2][j - 2] + 1) }
+                row[j] = min(above[j] + 1, row[j - 1] + 1, above[j - 1] + cost)
+                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] { row[j] = min(row[j], before[j - 2] + 1) }
+                least = min(least, row[j])
             }
+            if least > 1 { return false }
+            (before, above, row) = (above, row, before)
         }
-        return table[a.count][b.count]
+        return above[b.count] <= 1
     }
 
     private static let wordSeparators: Set<Character> = ["-", "_", ".", "(", ")", "/"]
@@ -291,8 +323,12 @@ enum SearchIndex {
     private static let ownerScore = 1
 
     static func rank(_ item: SearchItem, query: String, typos: Bool = false) -> Int {
+        rank(item, query: query, prepared: Query(query), typos: typos)
+    }
+
+    private static func rank(_ item: SearchItem, query: String, prepared: Query, typos: Bool) -> Int {
         guard !query.isEmpty else { return 1 }
-        var best = item.names.map { score($0, query: query, typos: typos) }.max() ?? 0
+        var best = item.names.map { score($0, query: prepared, typos: typos) }.max() ?? 0
         if query.allSatisfy(\.isNumber) {
             let digits = item.pids.map(String.init)
             if digits.contains(where: { $0.hasPrefix(query) }) {
@@ -301,7 +337,7 @@ enum SearchIndex {
                 best = max(best, 1)
             }
         }
-        if let owner = item.owner { best = max(best, min(score(owner, query: query), ownerScore)) }
+        if let owner = item.owner { best = max(best, min(score(owner, query: prepared), ownerScore)) }
         return best
     }
 
@@ -314,8 +350,9 @@ enum SearchIndex {
     }
 
     private static func results(for items: [SearchItem], query: String, typos: Bool) -> SearchResults {
+        let prepared = Query(query)
         let sections = SearchGroup.allCases.compactMap { group -> (section: SearchResults.Section, best: Int)? in
-            let ranked = items.filter { $0.group == group }.enumerated().map { (index: $0.offset, item: $0.element, score: rank($0.element, query: query, typos: typos)) }
+            let ranked = items.filter { $0.group == group }.enumerated().map { (index: $0.offset, item: $0.element, score: rank($0.element, query: query, prepared: prepared, typos: typos)) }
                 .filter { $0.score > 0 }.sorted { ($1.score, $0.index) < ($0.score, $1.index) }
             guard let best = ranked.first?.score else { return nil }
             return (SearchResults.Section(group: group, items: ranked.prefix(itemsPerGroup).map(\.item)), best)
@@ -326,14 +363,46 @@ enum SearchIndex {
     }
 
     /// The stretches of `text` a result draws in bold: the whole query where it is found, else each word of it where found.
-    /// Initials and a typo bold nothing: the row still shows, with no false bold.
+    /// Initials and a typo bold nothing: the row still shows, with no false bold. Found on the folded text, as the score matches.
     static func matchRanges(in text: String, query: String) -> [Range<String.Index>] {
-        let query = query.trimmingCharacters(in: .whitespaces)
+        let query = fold(query.trimmingCharacters(in: .whitespaces))
         guard !query.isEmpty else { return [] }
-        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-        if let whole = text.range(of: query, options: options) { return [whole] }
-        return query.split(whereSeparator: \.isWhitespace).compactMap { text.range(of: $0, options: options) }
+        if let whole = range(of: query, in: text) { return [whole] }
+        return query.split(whereSeparator: \.isWhitespace).compactMap { range(of: String($0), in: text) }
             .sorted { $0.lowerBound < $1.lowerBound }
             .reduce(into: []) { kept, range in if kept.last.map({ $0.upperBound <= range.lowerBound }) ?? true { kept.append(range) } }
+    }
+
+    /// Where folded `query` is in `text`, as a range of `text`. Each letter folds to one letter in every name seen, so the offsets
+    /// carry over; a name where one does not is searched without the fold.
+    private static func range(of query: String, in text: String) -> Range<String.Index>? {
+        let letters = text.map { fold(String($0)) }
+        guard letters.allSatisfy({ $0.count == 1 }) else {
+            return text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive])
+        }
+        guard let found = letters.joined().range(of: query) else { return nil }
+        let joined = letters.joined()
+        let start = joined.distance(from: joined.startIndex, to: found.lowerBound), length = joined.distance(from: found.lowerBound, to: found.upperBound)
+        let lower = text.index(text.startIndex, offsetBy: start)
+        return lower..<text.index(lower, offsetBy: length)
+    }
+}
+
+/// The folded text and words of each name searched, kept across keystrokes: the same names are matched on every key, and folding is
+/// most of a keystroke's cost (5,000 names took about 50 ms a key without it). Emptied whole once it holds more names than a list has.
+final class FoldCache: @unchecked Sendable {
+    static let shared = FoldCache()
+    private static let limit = 20_000
+    private let lock = NSLock()
+    private var entries: [String: (folded: String, words: [String])] = [:]
+
+    func read(_ text: String) -> (folded: String, words: [String]) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let hit = entries[text] { return hit }
+        if entries.count >= Self.limit { entries.removeAll(keepingCapacity: true) }
+        let made = SearchIndex.foldedWords(text)
+        entries[text] = made
+        return made
     }
 }

@@ -150,7 +150,7 @@ struct LookLargeFilesBoard: View {
                 VStack(alignment: .leading, spacing: Theme.Space.s2) {
                     // The figure is what Move to Trash could take at this size; a kind chip never changes it. Smart Clean's hero (RM9).
                     LookLargeFilesFoundHero(state: files, moveHelp: moveHelp, move: moveFromHero)
-                    LookKindChips(chips: chips, shown: files.filter.kind, size: sizeFilter) {
+                    LookKindChips(chips: chips, shown: files.filter.kind, size: sizeFilter, light: true) {
                         files.showKind($0)
                     }
                     // The size chip stands at the cards' right edge (mock `.lgchips`, `margin-left:auto`), so only the left side is inset.

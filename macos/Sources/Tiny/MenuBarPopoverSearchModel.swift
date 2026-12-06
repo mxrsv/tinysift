@@ -72,7 +72,8 @@ enum PopoverSearch {
     }
 
     private static func matches(_ apps: [PopoverSearchApp], query: String, typos: Bool) -> [PopoverSearchApp] {
-        apps.enumerated().map { (index: $0.offset, app: $0.element, score: SearchIndex.score($0.element.name, query: query, typos: typos)) }
+        let prepared = SearchIndex.Query(query)
+        return apps.enumerated().map { (index: $0.offset, app: $0.element, score: SearchIndex.score($0.element.name, query: prepared, typos: typos)) }
             .filter { $0.score > 0 }.sorted { ($1.score, $0.index) < ($0.score, $1.index) }.map(\.app)
     }
 
