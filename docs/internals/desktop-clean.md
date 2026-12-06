@@ -46,7 +46,8 @@ a pinned core from before it still discards the other categories on every scan, 
 
 **A scan pressed while something runs queues.** Inside Clean one operation at a time stays (`CleanState.isBusy`): the
 IDs wait in `CleanState.queuedScanIDs`, rows read Waiting, and everything queued runs as one scan when the operation ends. Stop
-empties the queue. Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
+empties the queue. The Projects page shares that `CleanState`: its scan pressed while Smart Clean scans is queued too, and the page
+waits for it through [`queuedScanEnd()`](../../macos/Sources/Tiny/CleanScanQueue.swift) ("Waiting for Smart Clean"), then groups. Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
 [`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift); a scan of some categories does not.
 
 **Between features, scans run together and a write runs alone.** Core's
