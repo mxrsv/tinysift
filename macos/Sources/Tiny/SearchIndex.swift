@@ -208,26 +208,91 @@ enum SearchIndex {
 
     // MARK: Ranking
 
-    /// Exact 4, prefix 3, the start of a word 2, anywhere 1, none 0. Case and accents never matter.
-    static func score(_ text: String, query: String) -> Int {
+    /// Exact 4, prefix 3, the start of a word or the words' initials 2, anywhere 1, none 0. Case and accents never matter.
+    /// A query of several words matches when every word does: 2 when each starts a word of `text`, else 1. A word of four letters or
+    /// more also matches a word of `text` one typo away (a letter missing, extra, wrong or two swapped) when `typos` is on: 1. The
+    /// lists turn it on only when nothing matched without it, so `code` never lists `Coda`. Digits never take a typo: a PID is
+    /// matched as typed.
+    static func score(_ text: String, query: String, typos: Bool = false) -> Int {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return 0 }
         let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
         if text.compare(query, options: options) == .orderedSame { return 4 }
         if text.range(of: query, options: options.union(.anchored)) != nil { return 3 }
-        if text.split(whereSeparator: { $0.isWhitespace || wordSeparators.contains($0) }).contains(where: {
-            $0.range(of: query, options: options.union(.anchored)) != nil
-        }) {
-            return 2
-        }
-        return text.range(of: query, options: options) == nil ? 0 : 1
+        let words = words(of: text)
+        if wordScore(words, text: text, token: query, typos: false) == 2 { return 2 }
+        if text.range(of: query, options: options) != nil { return 1 }
+        let tokens = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard tokens.count > 1 else { return wordScore(words, text: text, token: query, typos: typos) }
+        let each = tokens.map { wordScore(words, text: text, token: $0, typos: typos) }
+        return each.contains(0) ? 0 : each.min() ?? 0
     }
 
-    private static let wordSeparators: Set<Character> = ["-", "_", ".", "(", ")"]
+    /// One word of the query against `text`: 2 at the start of a word or as the words' initials, 1 inside the text or one typo away.
+    private static func wordScore(_ words: [String], text: String, token: String, typos: Bool) -> Int {
+        let folded = fold(token)
+        if words.contains(where: { $0.hasPrefix(folded) }) { return 2 }
+        if folded.count > 1, words.count > 1, String(words.compactMap(\.first)).hasPrefix(folded) { return 2 }
+        if text.range(of: token, options: [.caseInsensitive, .diacriticInsensitive]) != nil { return 1 }
+        return typos && words.contains { oneTypoAway($0, folded) } ? 1 : 0
+    }
+
+    /// Words split at spaces, `-_.()/` and a capital after a small letter (`WindowServer` is `window` and `server`), folded.
+    private static func words(of text: String) -> [String] {
+        var words: [String] = [], current = "", previous: Character?
+        for character in text {
+            if character.isWhitespace || wordSeparators.contains(character) {
+                if !current.isEmpty { words.append(current) }
+                current = ""
+            } else {
+                if character.isUppercase, previous?.isLowercase == true, !current.isEmpty {
+                    words.append(current)
+                    current = ""
+                }
+                current.append(character)
+            }
+            previous = character
+        }
+        if !current.isEmpty { words.append(current) }
+        return words.map(fold)
+    }
+
+    private static func fold(_ text: String) -> String { text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+
+    /// The least query a typo is forgiven in: three letters one typo away match far too much.
+    private static let typoLength = 4
+
+    /// Whether the start of `word` is one edit from `query` (optimal string alignment, so a swap of two neighbours is one edit).
+    private static func oneTypoAway(_ word: String, _ query: String) -> Bool {
+        let query = Array(query)
+        guard query.count >= typoLength, query.contains(where: \.isLetter) else { return false }
+        let word = Array(word)
+        return (query.count - 1...query.count + 1).contains { length in
+            length <= word.count && distance(Array(word.prefix(length)), query) <= 1
+        }
+    }
+
+    private static func distance(_ a: [Character], _ b: [Character]) -> Int {
+        var table = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in 0...a.count { table[i][0] = i }
+        for j in 0...b.count { table[0][j] = j }
+        for i in stride(from: 1, through: a.count, by: 1) {
+            for j in stride(from: 1, through: b.count, by: 1) {
+                let cost = a[i - 1] == b[j - 1] ? 0 : 1
+                table[i][j] = min(table[i - 1][j] + 1, table[i][j - 1] + 1, table[i - 1][j - 1] + cost)
+                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] { table[i][j] = min(table[i][j], table[i - 2][j - 2] + 1) }
+            }
+        }
+        return table[a.count][b.count]
+    }
+
+    private static let wordSeparators: Set<Character> = ["-", "_", ".", "(", ")", "/"]
     /// Matching an owner lists a session's ports and processes, always below a real hit.
     private static let ownerScore = 1
 
-    static func rank(_ item: SearchItem, query: String) -> Int {
+    static func rank(_ item: SearchItem, query: String, typos: Bool = false) -> Int {
         guard !query.isEmpty else { return 1 }
-        var best = item.names.map { score($0, query: query) }.max() ?? 0
+        var best = item.names.map { score($0, query: query, typos: typos) }.max() ?? 0
         if query.allSatisfy(\.isNumber) {
             let digits = item.pids.map(String.init)
             if digits.contains(where: { $0.hasPrefix(query) }) {
@@ -241,11 +306,16 @@ enum SearchIndex {
     }
 
     /// Groups with the best match first (equal matches keep the declared order), each with its four best items (equal matches keep the
-    /// index's order, which is by CPU).
+    /// index's order, which is by CPU). A typo is forgiven only when nothing matched as typed.
     static func results(for items: [SearchItem], query: String) -> SearchResults {
         let query = query.trimmingCharacters(in: .whitespaces)
+        let exact = results(for: items, query: query, typos: false)
+        return exact.sections.isEmpty ? results(for: items, query: query, typos: true) : exact
+    }
+
+    private static func results(for items: [SearchItem], query: String, typos: Bool) -> SearchResults {
         let sections = SearchGroup.allCases.compactMap { group -> (section: SearchResults.Section, best: Int)? in
-            let ranked = items.filter { $0.group == group }.enumerated().map { (index: $0.offset, item: $0.element, score: rank($0.element, query: query)) }
+            let ranked = items.filter { $0.group == group }.enumerated().map { (index: $0.offset, item: $0.element, score: rank($0.element, query: query, typos: typos)) }
                 .filter { $0.score > 0 }.sorted { ($1.score, $0.index) < ($0.score, $1.index) }
             guard let best = ranked.first?.score else { return nil }
             return (SearchResults.Section(group: group, items: ranked.prefix(itemsPerGroup).map(\.item)), best)
@@ -255,10 +325,15 @@ enum SearchIndex {
         return SearchResults(sections: ordered.map(\.element.section))
     }
 
-    /// The first stretch of `text` the query matches, which a result draws in bold.
-    static func matchRange(in text: String, query: String) -> Range<String.Index>? {
+    /// The stretches of `text` a result draws in bold: the whole query where it is found, else each word of it where found.
+    /// Initials and a typo bold nothing: the row still shows, with no false bold.
+    static func matchRanges(in text: String, query: String) -> [Range<String.Index>] {
         let query = query.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return nil }
-        return text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive])
+        guard !query.isEmpty else { return [] }
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        if let whole = text.range(of: query, options: options) { return [whole] }
+        return query.split(whereSeparator: \.isWhitespace).compactMap { text.range(of: $0, options: options) }
+            .sorted { $0.lowerBound < $1.lowerBound }
+            .reduce(into: []) { kept, range in if kept.last.map({ $0.upperBound <= range.lowerBound }) ?? true { kept.append(range) } }
     }
 }

@@ -13,7 +13,6 @@ enum BatteryPage {
     /// is a little noisy at first settles, where an empty panel for half a minute reads as broken. 6 s kept the top two.
     static let windowMinimum: TimeInterval = 6
 
-    static let firstOpenCopy = "Apps show next time you open this."
     static let quietCopy = "No app is using much."
     /// For a counter that reports nothing anywhere (`EnergyOutcome.unavailable`): not a quiet machine, so it never reuses `quietCopy`.
     static let unavailableCopy = "App energy is not available on this Mac."
@@ -56,7 +55,7 @@ struct BatteryHeadline: Equatable, Sendable {
     let state: BatteryPowerState?
     let minutes: Int?
 
-    /// The rail's and the sidebar's value.
+    /// The sidebar's value.
     var percentText: String { percent.map { "\($0)%" } ?? PopoverReadings.unavailable }
     /// The system's own low-battery warning, for the red tone. The words are the same as for any time on battery.
     var isLow: Bool { state == .low }

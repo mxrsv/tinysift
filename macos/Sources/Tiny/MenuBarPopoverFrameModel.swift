@@ -1,19 +1,67 @@
 import Foundation
 
-/// The development switch for the new menu bar popover (§3.5, plan tasks 07–09, FU77): on in
-/// development builds until the owner approves it by eye, so `main` stays releasable (W17). Off, the popover is today's rail, pages and
-/// footer, and Settings keeps its Menu Bar page. The cut-over deletes the old frame, the Menu Bar page and this switch.
-enum NewPopoverSwitch {
-    /// On in every build since 2026-11-26: the owner turned every development switch on for release.
-    static let built = true
+/// The popover's grid (spec 2026-12-05-visual-axis-fixes, P1; the mock's stage CSS): 400 wide, page inset 12 and 12 between blocks;
+/// the search field, the Disk card, the CPU / Memory / Agents strip, the Top Processes table and the footer. Every block has a fixed
+/// height except the table, which adds whole rows, so the popover's height is known before it shows (`PopoverFrameSize`).
+enum PopoverLayout {
+    /// The page's inset and the gap between blocks.
+    static let inset = Theme.Space.s3
+    static let gap = Theme.Space.s3
+    /// Inside a card.
+    static let cardPad = Theme.Space.s3
+    /// The search field and the footer.
+    static let search: CGFloat = 32
+    static let footer: CGFloat = 32
+    /// A card's label line (`Disk`, `CPU`) and the table's column names.
+    static let labelLine: CGFloat = 20
+    /// Disk: label, figure, bar, the cleanup line with Review cleanup.
+    static let diskFigure: CGFloat = 34
+    static let diskBar: CGFloat = 8
+    static let diskAction: CGFloat = 32
+    static let diskStep = Theme.Space.s2
+    static var diskCard: CGFloat { 2 * cardPad + labelLine + diskFigure + diskBar + diskAction + 3 * diskStep }
+    /// The strip: label, figure, thin bar.
+    static let stripFigure: CGFloat = 22
+    static let stripBar: CGFloat = 4
+    static var stripCard: CGFloat { 2 * cardPad + labelLine + Theme.Space.s1 + stripFigure + Theme.Space.s2 + stripBar }
+    /// The table: its title, the column names, then rows of `row` with `rowGap` between them.
+    static let tableTitle: CGFloat = 18
+    static let row: CGFloat = 32
+    static let rowGap = Theme.Space.s1
+    static var tableChrome: CGFloat { 2 * cardPad + tableTitle + rowGap + labelLine + rowGap }
+    /// The table's columns (mock `.tr`): logo, name, CPU, its bar, Memory.
+    static let logo: CGFloat = 20
+    static let cpuColumn: CGFloat = 48
+    static let cpuBar: CGFloat = 40
+    static let memoryColumn: CGFloat = 64
+    static let columnGap = Theme.Space.s2
+    /// A row's inset inside the table card, which keeps 4 at its sides: the row's text sits on the cards' 12 text edge.
+    static let tableSide = Theme.Space.s1
+    static let rowSide = Theme.Space.s2
+
+    /// Everything but the rows: what a popover with an empty table needs.
+    static var fixed: CGFloat {
+        2 * inset + search + diskCard + stripCard + tableChrome + footer + 4 * gap
+    }
+
+    /// The table's height for `rows` whole rows.
+    static func table(rows: Int) -> CGFloat {
+        tableChrome + CGFloat(rows) * row + CGFloat(max(0, rows - 1)) * rowGap
+    }
+
+    /// How many whole rows fit under `height`.
+    static func rowsFitting(_ height: CGFloat) -> Int {
+        let room = height - fixed
+        guard room >= row else { return 0 }
+        return Int(((room + rowGap) / (row + rowGap)).rounded(.down))
+    }
 }
 
-/// The new popover's size (UG-PO1, FU59, FU63, FU70): 480 × 660 wherever it fits. On a screen whose visible frame is shorter the height
-/// caps to it, less the room the popover's arrow and edge need; only the page's list gives up height. It never outgrows the screen: on a
-/// frame too short for the page's fixed parts the list has no room left, and the popover still ends above the screen's edge.
+/// The popover's size: 400 wide, and as tall as its content up to 660 (owner, 2026-12-05). On a screen whose visible frame is shorter
+/// the cap is that frame, less the room the popover's arrow and edge need. Only the table gives up height, a whole row at a time.
 enum PopoverFrameSize {
-    static let width: CGFloat = 480
-    static let height: CGFloat = 660
+    static let width: CGFloat = 400
+    static let maxHeight: CGFloat = 660
     /// What AppKit draws around the content, the arrow under the menu bar and the border: 26 pt tall. Measured 2026-11-30, when a
     /// 480 × 660 content counted it twice and made a 532 × 712 window.
     static let chromeHeight: CGFloat = 26
@@ -22,158 +70,77 @@ enum PopoverFrameSize {
     /// The visible height the content gives up, so the whole window, chrome included, ends `bottomGap` above the edge.
     static let screenMargin: CGFloat = chromeHeight + bottomGap
 
-    /// The height on a screen whose visible frame (menu bar and Dock excluded) is `visible` tall; 660 when it is not known.
-    static func height(visible: CGFloat?) -> CGFloat {
-        guard let visible else { return height }
-        return max(0, min(height, visible - screenMargin))
+    /// The tallest the popover may be on a screen whose visible frame (menu bar and Dock excluded) is `visible` tall.
+    static func cap(visible: CGFloat?) -> CGFloat {
+        guard let visible else { return maxHeight }
+        return max(0, min(maxHeight, visible - screenMargin))
     }
 
-    /// The popover's `contentSize` for a screen `visible` tall: the frame alone. AppKit adds its border and the arrow's room around it
-    /// and hands them to the content as the safe area, where the frame's fill runs on (`hasFullSizeContent`). Set before every show,
-    /// never from the content's own size: that size counts the safe area already, so the border came twice, and it reached the popover
-    /// only once it was on screen, which left the content in the window's corner (2026-11-30: a 532 × 712 window, a 13 pt band above and
-    /// to the right).
-    static func popoverContentSize(visible: CGFloat?) -> CGSize {
-        CGSize(width: width, height: height(visible: visible))
+    /// The table's whole rows: as many as fit under the cap, never more than `rows` (`nil` while the list is not read yet: the room
+    /// of a full table, so nothing moves when it arrives).
+    static func rows(visible: CGFloat?, rows: Int?) -> Int {
+        let fitting = PopoverLayout.rowsFitting(cap(visible: visible))
+        return rows.map { min($0, fitting) } ?? fitting
+    }
+
+    /// The height of the content for `rows` processes. A frame too short for the fixed parts keeps the cap and ends above the screen's edge.
+    static func height(visible: CGFloat?, rows: Int?) -> CGFloat {
+        let cap = cap(visible: visible)
+        return min(cap, PopoverLayout.fixed + PopoverLayout.table(rows: self.rows(visible: visible, rows: rows)) - PopoverLayout.tableChrome)
+    }
+
+    /// The popover's `contentSize`: the content alone. AppKit adds its border and the arrow's room around it and hands them to the content
+    /// as the safe area, where the frame's fill runs on (`hasFullSizeContent`). Set before every show, never from the content's own size:
+    /// that size counts the safe area already, so the border came twice, and it reached the popover only once it was on screen, which
+    /// left the content in the window's corner (2026-11-30: a 532 × 712 window, a 13 pt band above and to the right).
+    static func popoverContentSize(visible: CGFloat?, rows: Int?) -> CGSize {
+        CGSize(width: width, height: height(visible: visible, rows: rows))
     }
 }
 
-extension PopoverPage {
-    /// The tabs' one order (UG-PO2, FU54, FU67): no setting reorders or hides them. Network and Battery have no tab since 2026-11-28
-    /// (HN2); their pages stay compiled.
-    static let tabOrder: [PopoverPage] = [.cpu, .ram, .agents, .disk]
+/// The footer's state pill: the most severe active warning in its colour, or `Normal` in green. Never a button: the cards above are
+/// what the user acts on.
+struct PopoverStatePill: Equatable, Sendable {
+    /// `.normal` draws the green check.
+    let severity: Severity
+    let text: String
+    /// Every active warning, for VoiceOver and the tooltip.
+    let detail: String
 
-    /// The pages `Opens on` can name (PP3): this Mac's pages that the popover draws, so only the tabs in the new frame (HN2). A saved
-    /// Network or Battery is not among them and reads as `Last page`, as a page that is off does.
-    static func opensOnPages(hasBattery: Bool, tabbed: Bool = NewPopoverSwitch.built) -> [PopoverPage] {
-        available(hasBattery: hasBattery).filter { !tabbed || tabOrder.contains($0) }
+    init(_ warnings: ActiveWarnings) {
+        guard let worst = warnings.worst, let lead = warnings.all.first(where: { $0.severity == worst }) else {
+            severity = .normal
+            text = "Normal"
+            detail = "Nothing needs attention"
+            return
+        }
+        severity = worst
+        text = Self.words(lead)
+        detail = warnings.all.map(Self.words).joined(separator: ", ")
     }
-}
 
-/// An item of the Clean rail under the page (UG-PO9, FU52, FU58): it only opens its page in the window, never cleans (FU4, `[I 10]`).
-enum PopoverCleanItem: CaseIterable, Sendable {
-    case smartClean, largeFiles, applications, worktrees
-
-    var title: String {
-        switch self {
-        case .smartClean: AppState.Screen.smartClean.rawValue
-        case .largeFiles: AppState.Screen.largeFiles.rawValue
-        case .applications: "Applications"
-        case .worktrees: "Worktrees"
+    static func words(_ warning: ActiveWarning) -> String {
+        switch warning.condition {
+        case .disk: "Startup disk getting full"
+        case .cpu: "CPU busy"
+        case .thermal: "Mac running hot"
+        case .memory: "Memory pressure high"
+        case .lowLimit(let tool, _): warning.severity == .critical ? "\(tool.displayName) limit used up" : "\(tool.displayName) limit low"
+        case .runOut(let tool, _): "\(tool.displayName) limit running out"
         }
     }
-
-    /// The window sidebar's symbol for the page it opens; Worktrees, which has no sidebar row, takes the branch.
-    var symbol: String {
-        switch self {
-        case .smartClean: AppState.Screen.smartClean.icon
-        case .largeFiles: AppState.Screen.largeFiles.icon
-        case .applications: AppState.Screen.apps.icon
-        case .worktrees: "arrow.triangle.branch"
-        }
-    }
-
-    /// The page's name where hovering says where the item goes: Worktrees live on Agents.
-    var opens: String { self == .worktrees ? PopoverPage.agents.title : title }
 }
 
-/// A tab: its page and the dot in its corner (UG-PO3).
-struct PopoverTab: Equatable, Sendable {
-    let page: PopoverPage
-    /// `nil` while the page has no reading yet, as today's rail (MV-22).
-    let mark: PopoverRailMark?
-}
-
-/// A Clean rail item: whether news waits there (the news-blue dot, FU72) and what hovering says.
-struct PopoverRailEntry: Equatable, Sendable {
-    let item: PopoverCleanItem
-    let news: Bool
-    /// The figure, then where the click goes: `24 GB to clean · Opens Smart Clean`.
-    let hint: String
-}
-
-/// The footer's `N alerts` (UG-PO10, FU69): the active warnings' count, the most severe one's colour, and the page it opens.
-struct PopoverAlertCount: Equatable, Sendable {
-    let count: Int
-    let worst: Severity
-    let target: PopoverPage
-
-    var title: String { count == 1 ? "1 alert" : "\(count) alerts" }
-}
-
-/// Everything the new frame draws around the page: the tabs, the Clean rail and `N alerts`. The footer has no Quit TinySift: the status
-/// item's right-click menu keeps it (FU65).
+/// What the popover draws around its cards: the order of the two top cards and the footer's pill.
 struct PopoverFrameModel: Equatable, Sendable {
-    let tabs: [PopoverTab]
-    let rail: [PopoverRailEntry]
-    /// `nil` while no warning is active.
-    let alerts: PopoverAlertCount?
+    /// A warning outside the disk while the disk is fine (a Claude limit low, CPU busy): the strip moves above the Disk card, so the
+    /// popover opens on what warns (owner, 2026-12-05).
+    let stripFirst: Bool
+    let pill: PopoverStatePill
 
     init(_ readings: PopoverReadings) {
-        tabs = readings.tabs.map { PopoverTab(page: $0, mark: readings.tabMark($0)) }
-        rail = PopoverCleanItem.allCases.map { readings.railEntry($0) }
         let warnings = readings.alerts()
-        if let worst = warnings.worst, let target = warnings.target {
-            alerts = PopoverAlertCount(count: warnings.count, worst: worst, target: target)
-        } else {
-            alerts = nil
-        }
-    }
-}
-
-extension PopoverReadings {
-    /// The tabs in their fixed order; Battery, were it a tab again, only on a Mac whose battery is listed (UG-PO12).
-    var tabs: [PopoverPage] { PopoverPage.tabOrder.filter { $0 != .battery || battery != nil } }
-
-    /// The page the new frame draws: the chosen one while it has a tab, else the first tab that has something to show (CPU).
-    func shownTab(_ chosen: PopoverPage?) -> PopoverPage {
-        if let chosen, tabs.contains(chosen) { return chosen }
-        return PopoverPage.start(among: tabs)
-    }
-
-    /// A tab's dot always reads the active warnings (UG-PO3), whatever `AlertCountSwitch` says; the disk scan stays as today.
-    func tabMark(_ page: PopoverPage) -> PopoverRailMark? {
-        var readings = self
-        readings.alertCountOn = true
-        return readings.railMark(page)
-    }
-
-    /// A rail item's dot and hover. News is what waits on the page: space a scan found, app updates, worktrees that can go; Large Files
-    /// has none (UG-PO9).
-    func railEntry(_ item: PopoverCleanItem) -> PopoverRailEntry {
-        let figure: String? = switch item {
-        case .smartClean: cleanTotal
-        case .largeFiles: nil
-        case .applications: appUpdates.flatMap { $0 > 0 ? ($0 == 1 ? "1 update" : "\($0) updates") : nil }
-        case .worktrees: worktreesToGo > 0 ? Self.worktrees(worktreesToGo, bytes: worktreesToGoBytes) : nil
-        }
-        let opens = "Opens " + item.opens
-        return PopoverRailEntry(item: item, news: figure != nil, hint: figure.map { "\($0) · \(opens)" } ?? opens)
-    }
-
-    private static func worktrees(_ count: Int, bytes: UInt64?) -> String {
-        (count == 1 ? "1 worktree" : "\(count) worktrees") + (bytes.map { " · " + CleanCopy.bytes($0) } ?? "")
-    }
-}
-
-extension AppState {
-    /// A Clean rail item opens its page and starts nothing (UG-PO9, AC-PO6): Smart Clean without a scan, as the right-click menu does
-    /// (RC4); Worktrees on Agents, where the worktrees card reads its list when the page opens.
-    func openFromCleanRail(_ item: PopoverCleanItem) {
-        switch item {
-        case .smartClean: openCleanReview()
-        case .largeFiles: openLargeFiles()
-        case .applications: screen = .apps
-        case .worktrees: openAgents(.limits)
-        }
-    }
-
-    /// What waits behind the Clean rail, from what the app already holds: Homebrew's last outdated list where App updates is built, and
-    /// the worktrees card's last listed model. Nothing here asks for a list.
-    var cleanRailNews: (appUpdates: Int?, worktreesToGo: Int, worktreesBytes: UInt64?) {
-        let model = worktrees.model
-        let toGo = model.phase == .listed ? model.selectable : []
-        let bytes = toGo.reduce(UInt64(0) as UInt64?) { total, row in total.flatMap { total in row.bytes.map { total + $0 } } }
-        return (appUpdatesOn ? cask.updates.count : nil, toGo.count, toGo.isEmpty ? nil : bytes)
+        stripFirst = readings.diskSeverity == .normal && warnings.count > 0
+        pill = PopoverStatePill(warnings)
     }
 }

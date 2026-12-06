@@ -5,6 +5,7 @@ pub mod disk_breakdown;
 pub mod error;
 pub mod focus;
 pub mod health;
+pub mod login_items;
 pub mod options;
 pub(crate) mod plist;
 pub mod processes;

@@ -4,14 +4,14 @@ import SwiftUI
 import TinyEngine
 
 /// The look v2 Overview in the window's shape (task 08, A11), with two fixtures the data scenes do not
-/// cover. `new-look-overview-empty`: the first moment of a run, nothing read yet (`Collecting data…`, `—` and an empty Storage, Cleanup
-/// not scanned, no agents). `new-look-overview-worst`: every state at once on the worst data the page can be fed (names past every
+/// cover. `overview-empty`: the first moment of a run, nothing read yet (`Collecting data…`, `—` and an empty Storage, Cleanup
+/// not scanned, no agents). `overview-worst`: every state at once on the worst data the page can be fed (names past every
 /// column, 100% CPU, memory pressure critical, a full disk, rates past the unit, a scan with many ticked categories, a limit nearly
 /// spent). Test-only sample values fed through the app's read paths; nothing reads this Mac. A scene is a render, not the running app.
 extension Main {
     static let lookOverviewScenes: Set<SnapshotScene> = [.lookOverviewEmpty, .lookOverviewWorst, .lookOverviewPartial]
 
-    /// `new-look-overview-partial`: Storage's split with the disk's used and free parts only (neither the Apps nor the System read is in) and
+    /// `overview-partial`: Storage's split with the disk's used and free parts only (neither the Apps nor the System read is in) and
     /// Memory refused, `Unavailable` in its lane, on the fixture Mac (map cell Overview / Partial).
     @MainActor static func renderLookOverview(_ scene: SnapshotScene, to url: URL) async throws {
         let state: AppState

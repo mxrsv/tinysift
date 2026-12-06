@@ -115,7 +115,7 @@ struct LookLiveRangeHeader: View {
     let measures: [LookHistory.Measure]
 
     var body: some View {
-        let history = LookHistory(state.machine?.record ?? MachineRecord(), day: state.machine?.dayRecord ?? LookDayRecord())
+        let history = state.machine?.lookHistory() ?? LookHistory(MachineRecord(), day: LookDayRecord())
         LookRangeHeader(state: state, history: history, measures: measures)
     }
 }

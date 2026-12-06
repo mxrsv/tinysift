@@ -54,46 +54,6 @@ enum MenuBarReading: String, CaseIterable, Sendable {
     var needsLiveUsage: Bool { self == .cpu || self == .ram || self == .network }
 }
 
-/// `Opens on` (PP3): the page the popover opens on, or the one it was left on.
-enum PopoverOpensOn: Equatable, Sendable {
-    case lastPage
-    case page(PopoverPage)
-
-    static let storedLastPage = "lastPage"
-
-    /// What is stored: `lastPage`, or the page's raw value. Anything else reads as `lastPage`.
-    init(stored: String?) {
-        self = stored.flatMap(PopoverPage.init(rawValue:)).map(Self.page) ?? .lastPage
-    }
-
-    var stored: String {
-        switch self {
-        case .lastPage: Self.storedLastPage
-        case .page(let page): page.rawValue
-        }
-    }
-
-    /// The page to open on among the pages the popover has now (`pages`: on, in the user's order, this Mac's). `nil` is `Last page`: the
-    /// popover opens as it does today, which also holds when the chosen page was switched off or does not exist on this Mac.
-    func page(among pages: [PopoverPage]) -> PopoverPage? {
-        guard case .page(let page) = self, pages.contains(page) else { return nil }
-        return page
-    }
-}
-
-extension PopoverOpensOn {
-    /// What the `Opens on` popup reads.
-    var title: String {
-        switch self {
-        case .lastPage: "Last page"
-        case .page(let page): page.title
-        }
-    }
-
-    /// The popup's choices: `Last page`, then the pages that are on, in the user's order.
-    static func choices(among pages: [PopoverPage]) -> [PopoverOpensOn] { [.lastPage] + pages.map(Self.page) }
-}
-
 /// The pure rules of Settings › Menu Bar (BR1, BR2, BR8): which readings exist on this Mac, which the item shows, which switches
 /// work. It holds values only; `AppSettings` stores them and the views and the status item read it.
 struct MenuBarReadingsModel: Equatable, Sendable {

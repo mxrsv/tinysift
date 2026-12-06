@@ -28,17 +28,17 @@ struct LookV2AvatarSpecimen: View {
                         }
                     }
                 }
-                LookV2SpecimenLabel(text: "In a detail head on the page, and in a compact detail card (badge ringed by the card)")
+                LookV2SpecimenLabel(text: "In a detail head on the page, and on a card (badge ringed by the card)")
                 LookDetailHeader(name: LookV2Profiles.heads[0].name, icon: { avatar(LookV2Profiles.heads[0], size: .header) }) {
                     Text(verbatim: "Google Chrome").font(.scaled(.second)).foregroundStyle(Theme.Look.ink3)
                 }
                 .environment(\.lookDetailCompact, true)
-                LookDetailCard(compact: true) {
-                    LookDetailHeader(name: LookV2Profiles.longName, icon: { avatar(LookV2Profiles.heads[1], size: .header, ring: .card) }) {
-                        Text(verbatim: "Safari").font(.scaled(.second)).foregroundStyle(Theme.Look.ink3)
-                    }
-                } actions: { EmptyView() }
-                .frame(width: LookDetailCard<EmptyView, EmptyView>.minimumWidth)
+                LookDetailHeader(name: LookV2Profiles.longName, icon: { avatar(LookV2Profiles.heads[1], size: .header, ring: .card) }) {
+                    Text(verbatim: "Safari").font(.scaled(.second)).foregroundStyle(Theme.Look.ink3)
+                }
+                .environment(\.lookDetailCompact, true)
+                .padding(Theme.Space.card).lookCard()
+                .frame(width: LookV2QuitLineSpecimen.leastWidth)
             }
         }
     }
@@ -72,14 +72,17 @@ struct LookV2AvatarSpecimen: View {
 }
 
 struct LookV2QuitLineSpecimen: View {
+    /// A detail column's least width (NL-U13).
+    static let leastWidth: CGFloat = 250
+
     var body: some View {
         LookV2SpecimenLabel(text: "Quit line: a short name and a long one, at a detail column's width")
         LookQuitLine(browser: "Chrome")
         LookQuitLine(browser: "Microsoft Edge")
         LookV2SpecimenLabel(text: "At the detail card's least width (250 pt): the line wraps, nothing is cut")
         HStack(alignment: .top, spacing: LookFrame.gap) {
-            LookQuitLine(browser: "Microsoft Edge").frame(width: LookDetailCard<EmptyView, EmptyView>.minimumWidth)
-            LookQuitLine(browser: "Brave Browser Nightly").frame(width: LookDetailCard<EmptyView, EmptyView>.minimumWidth)
+            LookQuitLine(browser: "Microsoft Edge").frame(width: Self.leastWidth)
+            LookQuitLine(browser: "Brave Browser Nightly").frame(width: Self.leastWidth)
         }
     }
 }

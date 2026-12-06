@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Battery page's state on `AppState`, shared by the popover and the window. Process energy is read only while one of them
+/// The Battery page's state on `AppState`. Process energy is read only while one of them
 /// asks, on a Mac whose battery is listed and while `BatteryPage.showsApps` is on: nothing here runs in the background (R9).
 extension AppState {
     /// The Battery item and page exist: a Mac with an internal battery that has answered once.
@@ -13,21 +13,6 @@ extension AppState {
     var batteryDrain: BatteryDrain { machine.map { BatteryDrain.measure($0.record) } ?? .hidden }
 
     private var readsBatteryEnergy: Bool { BatteryPage.readsEnergy(machine?.battery) }
-
-    // MARK: Popover
-
-    /// `popoverOpen` turned true: one read, ranked against the baseline of the previous open. The read is on every open, whatever
-    /// page the popover shows, because the next open on the Battery page needs this one's baseline.
-    func batteryPopoverOpened() {
-        guard popoverReads, readsBatteryEnergy else { return }
-        batteryPopoverEnergy = batteryPopoverEnergy.opened(with: readEnergy())
-    }
-
-    /// The popover's list. Ranked rows wait for the popover's own sample (`popoverFresh`), so an old sample's groups are never shown.
-    var batteryPopoverApps: BatteryApps {
-        BatteryApps.make(.popover, outcome: batteryPopoverEnergy.outcome, groups: popoverFresh ? groups : nil,
-                         sessions: readsAgents ? agentSessions : [])
-    }
 
     // MARK: Window
 
@@ -58,12 +43,12 @@ extension AppState {
         let sessions = readsAgents ? agentSessions : []
         switch batteryWindowEnergy?.outcome {
         case .window?:
-            return BatteryApps.make(.window, outcome: batteryWindowEnergy?.outcome, groups: snapshotIsCurrent ? groups : nil, sessions: sessions)
+            return BatteryApps.make(outcome: batteryWindowEnergy?.outcome, groups: snapshotIsCurrent ? groups : nil, sessions: sessions)
         case nil, .needsBaseline?:
             // The groups are the last sample's; with none yet there is nothing to name the kept ranking's rows.
-            if let kept = batteryWindowKept, !groups.isEmpty { return BatteryApps.make(.window, outcome: kept, groups: groups, sessions: sessions) }
+            if let kept = batteryWindowKept, !groups.isEmpty { return BatteryApps.make(outcome: kept, groups: groups, sessions: sessions) }
             guard let tracker = batteryWindowEnergy else { return .waiting }
-            return BatteryApps.make(.window, outcome: tracker.outcome, groups: snapshotIsCurrent ? groups : nil, sessions: sessions)
+            return BatteryApps.make(outcome: tracker.outcome, groups: snapshotIsCurrent ? groups : nil, sessions: sessions)
         case .unavailable?:
             return .unavailable
         }

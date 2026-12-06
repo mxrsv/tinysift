@@ -957,3 +957,40 @@ pub(crate) fn move_to_trash(path: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests;
+
+/// Project manifests, in the order that names a folder's project: a JS, Rust, Python,
+/// Swift, CocoaPods or Gradle project's own file.
+const PROJECT_MANIFESTS: &[&str] = &[
+    "package.json",
+    "Cargo.toml",
+    "pyproject.toml",
+    "requirements.txt",
+    "setup.py",
+    "Package.swift",
+    "Podfile",
+    "build.gradle",
+    "build.gradle.kts",
+];
+
+/// The nearest folder of `output`'s parent and its ancestors that holds a project
+/// manifest: the project's manifest folder.
+pub(crate) fn project_manifest_dir(output: &Path) -> Option<std::path::PathBuf> {
+    output
+        .parent()?
+        .ancestors()
+        .find(|dir| project_manifest_in(dir).is_some())
+        .map(Path::to_path_buf)
+}
+
+/// The first project manifest file in `dir`.
+pub(crate) fn project_manifest_in(dir: &Path) -> Option<std::path::PathBuf> {
+    PROJECT_MANIFESTS
+        .iter()
+        .map(|name| dir.join(name))
+        .find(|file| file.is_file())
+}
+
+/// The top of the git work tree holding `dir`, if any.
+pub(crate) fn repository_root_of(dir: &Path) -> Option<&Path> {
+    project_activity::repository_root(dir)
+}

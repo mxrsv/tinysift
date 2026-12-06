@@ -27,7 +27,7 @@ enum ResourcePage: Sendable {
     var sorts: [StatsSortKey] { self == .battery ? [.energy, .cpu, .name] : [defaultSort, .name] }
 
     /// The span the ranking covers, which the list says (spec, Battery).
-    var scope: String? { self == .battery ? BatteryApps.Surface.window.scope : nil }
+    var scope: String? { self == .battery ? BatteryApps.scope : nil }
 }
 
 /// A row keeps its target across samples: a session by its root's identity, an app by its bundle, a lone process by PID and

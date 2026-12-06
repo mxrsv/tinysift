@@ -6,7 +6,6 @@ LookTable.swift 1  # the shared scroll itself
 # Pages, panels and rails that scroll as a whole
 LookAgentsPage.swift 1
 LookDetailCard.swift 2
-LookDetailPage.swift 1
 LookLanePage.swift 1
 LookNetworkPage.swift 1
 LookOverviewContent.swift 1

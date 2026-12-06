@@ -20,6 +20,11 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 
 - **Category** — One kind of removable data with a stable kebab-case id (`node-modules`,
   `trash`) accepted by `--category`. The user-facing unit of choice. Not: provider, type.
+- **Project** (`Project`, `FfiProject`) — The build output a scan found, grouped by the git work tree
+  (or manifest folder) that made it, with its last activity and whether it sleeps. A view over
+  `node-modules`, `rust-targets`, `build-folders` and `python-caches` candidates, not a category.
+- **Sleeping** — A project with no manifest edit, commit or uncommitted change for 90 days
+  (`PROJECT_SLEEP_DAYS`), with git's answer in hand. Not: idle (the `idle_days` setting).
 - **Provider** — The `CleanProvider` behind one category: id, label, risk, discovery, execution
   and desktop eligibility. One file may define several (`xcode.rs` has three). Not: category,
   plugin.
@@ -207,7 +212,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Busy** (`FfiError::Busy`) — The [session](../../crates/tiny-ffi/src/session.rs) gate
   refused the call, rather than queueing it. A write (a move, a delete, an install, a rule, a
   gated preview) holds the gate alone. A scan holds one **scan slot** (`ScanSlot`: Clean,
-  Storage, Large Files, Apps, Casks, Browsers, Duplicates): scans in different slots run together, a second scan in
+  Storage, Large Files, Apps, Casks, Browsers, Login Items, Duplicates): scans in different slots run together, a second scan in
   the same slot is `Busy`, and any scan refuses a write. A process signal
   ([`process_terminate`](../../crates/tiny-ffi/src/processes.rs)) does not take it. Not: locked.
 - **Network throughput** (`NetworkThroughput`, `FfiNetworkThroughput`) — Whole-machine bytes
@@ -236,6 +241,25 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   ([`responsible.rs`](../../crates/tiny-core/src/processes/responsible.rs)). Native app only;
   `None` when macOS gives no answer, the responsible process is not in the same sample, or the
   process is responsible for itself. Not: `parent_pid`, which for an XPC service is `launchd`.
+
+## Login Items
+
+- **Login item** (`LoginItem`, `FfiLoginItem`) — Anything that starts on its own: an Open at Login
+  app, a launch agent or daemon, an app's bundled helper, or a launchd override with no plist
+  ([`login_items`](../../crates/tiny-core/src/login_items/mod.rs)). Keyed by domain plus plist (or app)
+  path, never by label. Not: System Settings' own switch state, which needs `sfltool` and an
+  administrator, so TinySift never reads it.
+- **Control** (`Control`) — What a row's switch can do: `switchable` (TinySift turns it off and on in
+  `gui/<uid>` or the Open at Login list), `admin` (a daemon or non-`Aqua` agent), `systemSettings`
+  (another app's SMAppService item), `unreadable` (its plist could not be read). Writes refuse
+  anything not `switchable` before running `launchctl`.
+- **Apple's own** — An item whose program (or, for an interpreter, its script) lies under `/System`,
+  `/usr/libexec` or `/usr/sbin` or is signed by Apple
+  ([`deny.rs`](../../crates/tiny-core/src/login_items/deny.rs)); never listed or touched. Not: a
+  `com.apple.*` label, which alone hides nothing and, unsigned, is flagged `notAppleSigned`.
+- **Turned-off record** (`TurnedOff`) — Core's own note of what TinySift turned off
+  ([`records.rs`](../../crates/tiny-core/src/login_items/records.rs)), so an Open at Login app that
+  macOS no longer lists is still drawn Off with a working switch after a relaunch.
 
 ## Uninstall
 
@@ -269,8 +293,8 @@ Native UI terms. The engine terms above are canonical for categories, consent, p
   ([`CleanState.group(of:)`](../../macos/Sources/Tiny/CleanState.swift)). Called `Group` in
   Swift. Not: group, family.
 - **Hero** — The tile that leads a screen with one large number. The 0.5.1 CPU and RAM pages use `ResourceHero` (a
-  live line chart); the old Clean screen and Apps use [`ScreenHero`](../../macos/Sources/Tiny/ScreenHero.swift)
-  (caption, number, the forward button where there is one, one bar, legend). A list-screen hero's figures come from
+  live line chart); Smart Clean's results use `LookSmartCleanHero`
+  ([`LookSmartCleanResults`](../../macos/Sources/Tiny/LookSmartCleanResults.swift); caption, number, one bar, legend). A list-screen hero's figures come from
   [`HeroFigures`](../../macos/Sources/Tiny/HeroFigures.swift), never from summing rows: Clean's
   selected total is Rust's preview of the selection once there is one (blocks shared inside it
   counted once), and its section parts drop repeated and nested paths. Not: banner, summary.
@@ -291,20 +315,18 @@ Native UI terms. The engine terms above are canonical for categories, consent, p
 ### Smart Clean and the Clean screens
 
 In every build since the 2026-11-08 cut-over): the sidebar lists Smart Clean; the three per-screen Clean screens
-(Caches & Logs, Developer, Files & Trash) stay compiled but unlisted. The retired card terms (card,
+(Caches & Logs, Developer, Files & Trash) are deleted (2026-12-05). The retired card terms (card,
 group view, category page, out-of-date result) are gone from the code's vocabulary: a scan replaces its own categories and
 never makes another screen's results stale.
 
 - **Smart Clean** (`AppState.Screen.smartClean`,
   [`SmartCleanRefreshScreen`](../../macos/Sources/Tiny/SmartCleanRefreshScreen.swift)) — The Clean screen that scans every category of
   Caches & Logs, Developer and Files & Trash in one run (`SmartCleanPlaces.scanIDs`) and shows the found groups of all three in
-  one table, each with its tick. It adds no category of its own. Not: Clean (the old screen), a scan of one screen.
-- **Round button** (`CleanRoundButton`, [model](../../macos/Sources/Tiny/CleanRowModel.swift)'s `CleanRoundModel`) — The
-  sphere in two placements: centred as the Scan this Mac button, docked at the bottom as Scan, Stop, `Clean · <size>` or, on
-  Files & Trash, Review. On Smart Clean its Clean takes the selected cards, their figures added up (`SmartCleanButton.sum`); on a
-  per-screen Clean screen only the categories that rebuild themselves or download again (`CleanCatalog.tickedAhead`), never what a row's Clean
-  would also take. While a run goes it shows the run's level, count and Stop from a `CleanRunMeter`. Not: the
-  forward button (the old Clean hero's Clean…), a tile's Clean.
+  one table, each with its tick. It adds no category of its own. Not: a scan of one screen.
+- **Round button** ([model](../../macos/Sources/Tiny/CleanRowModel.swift)'s `CleanRoundModel`) — What the Clean button says and
+  does: Scan, Stop, `Clean · <size>` or Review. Its view was deleted with the per-screen Clean screens (2026-12-05); Smart Clean
+  draws its own hub and Clean button. On Smart Clean its Clean takes the selected cards, their figures added up
+  (`SmartCleanButton.sum`). While a run goes it shows the run's level, count and Stop from a `CleanRunMeter`. Not: a tile's Clean.
 - **Headroom** (`HeadroomReading`, [`CleanHeadroom`](../../macos/Sources/Tiny/CleanHeadroom.swift)) — The pair free now →
   **Free after Clean** and the disk bar that explains the difference. Free after Clean is free now plus what the round button
   deletes for good; what it moves to the Trash stays counted as used and gets its own mark, After emptying the Trash. The bar is
@@ -314,10 +336,9 @@ never makes another screen's results stale.
   running process holds at the scan ([`CleanState.isHeldByProcess`](../../macos/Sources/Tiny/CleanCategoryRules.swift)), Kept
   paths, report-only categories). Review risk alone does not exclude an item. Every figure on that control is `CleanRemoval.totals` of
   the same query. Not: the round button's scope (`roundButton(screens:)`), the Review sheet's ticked items.
-- **Review sheet** (`CleanReviewPanesSheet`, [model](../../macos/Sources/Tiny/CleanReviewPanesModel.swift)) — The three-pane
-  sheet (groups, categories, items) opened by Review on a row, tile or the Files & Trash round button of the unlisted per-screen
-  Clean screens. It starts from the own-clean items ticked; its Clean takes the ticked items of the chosen category through
-  `ConfirmDialog`. Not: Smart Clean's Review modal, the old Clean screen's review sheet (`CleanReviewSheet`).
+- **Review sheet** ([model](../../macos/Sources/Tiny/CleanReviewPanesModel.swift)) — The three-pane
+  model (groups, categories, items) the per-screen Clean screens' Review sheet used; the screens are deleted (2026-12-05). It starts from the own-clean items ticked; its Clean takes the ticked items of the chosen category through
+  `ConfirmDialog`. Not: Smart Clean's Review modal.
 - **Review modal** (`CleanReviewPanel` in the `modal` style inside [`LookReviewModal`](../../macos/Sources/Tiny/LookReviewModal.swift),
   [model](../../macos/Sources/Tiny/CleanReviewPanelModel.swift)) — The card over Smart Clean's category table opened by a row's `›`
   (or Return): one category's items as a flat list, what removing them does, and checkboxes that are that category's selection; `Review
@@ -344,13 +365,10 @@ never makes another screen's results stale.
 - **Apps / Background** (`AppState.ListTab`) — The 0.5.1 CPU and RAM app list's two tabs: an app is a group with a
   bundle path (`isApplication`); everything else is Background. Search filters inside the selected
   tab, and each tab's count shows its matches. Not: System & Background, a single list.
-- **Detail popover** — The popover that opens from a list row or tile (on the 0.5.1 pages; the stats pages use the detail panel), an Overview reading or port, or a Clean
-  category row (`detailPopover`; Clean's is read-only, `CleanCategoryPopover`): the item's facts and actions, a short trend and, for an app, its member processes
-  and the selected member's detail. It replaced the slide-over Inspector on 2026-10-20. The system
-  popover dismisses it with Escape or a click outside, focus returns to the row, and it scrolls past
-  420 pt. `AppState.inspectorOpen`, `inspectGroup` and `closeInspector` keep the row's open state;
-  selection survives navigation, but Storage and Apps never show an app row's popover.
-  Not: Inspector, detail pane, sheet (sheets hold confirmations and the review).
+- **Detail popover** — Retired. It opened per-item facts and actions from a list row or tile on the 0.5.1 pages and replaced the
+  slide-over Inspector on 2026-10-20; the 0.5.1 pages and its view are deleted, and the detail panel below shows that detail now.
+  `AppState.inspectorOpen`, `inspectGroup` and `closeInspector` keep the row's open state. Not: Inspector, detail pane, sheet
+  (sheets hold confirmations and the review).
 - **Detail panel** (`StatsDetailPanel`, `StatsDetailPanelFrame`) — The 400 pt panel a CPU or RAM tile opens over the right of
   the page: lead, facts, every process with a `helper` tag and a `⋯` menu, and the action bar. It is bound to one process (PID plus
   start time), not to a tile, so it survives a fold forming or breaking and says when the process ended. It replaced the detail
@@ -359,11 +377,10 @@ never makes another screen's results stale.
   quit what is dropped on it; it never quits by itself. Not: a Quit button.
 - **Stats category** (`StatsCategory`, `StatsSplit`) — Apps, Agents, macOS, Tools, Other (and Compressed on RAM): how CPU's bar and
   RAM's `Where it went` split a measure, and the filter on the tiles. Not: a Clean category (core's), group (`AppGroup`).
-- **Network** (`MachineSample.networkReceived` / `networkSent`, `PopoverReadings.networkReceived`) — The whole
+- **Network** (`MachineSample.networkReceived` / `networkSent`, `MenuBarReadingInputs.networkReceived`) — The whole
   Mac's bytes per second each way, from core's network throughput (above)
   through `FfiSystemUsage.network`, printed in decimal units by `ResourceFormat.rate`, the one place a rate is formatted: bytes (MB/s) or, as `Network speed` chooses, bits (Mbps). Core's baseline sample
-  (`networkWarmingUp`) and an unreadable port both read `nil`, never zero. The sidebar row and the popover's
-  rail add the two directions. Not: a per-process or per-session figure, which macOS has no public API for;
+  (`networkWarmingUp`) and an unreadable port both read `nil`, never zero. The menu bar reading adds the two directions. Not: a per-process or per-session figure, which macOS has no public API for;
   not the listening ports (`PortsDisplay`).
 - **Reading hue** (`ReadingHue`, `View.readingHue`) — The colour a stats page gives its reading's data marks (BL11 of the
   stats pages roles): one blue for every reading, a muted orange or red while the
@@ -382,14 +399,15 @@ never makes another screen's results stale.
 - **Menu bar reading** (`MenuBarReading`) — One of seven values the menu bar item can draw: CPU, RAM, Network, Free disk, Agent
   limit, Battery (only on a Mac that has one) and Thermal. At most two are on, and they draw only while the style (`MenuBarStyle`)
   is `Numbers`
-  ([model](../../macos/Sources/Tiny/MenuBarReadingsModel.swift)). Not: a popover page, which is a screen of the popover.
-- **Free disk** — The menu bar reading of the startup disk's free space, in decimal units (`61 GB`). Not: Disk, the popover page,
+  ([model](../../macos/Sources/Tiny/MenuBarReadingsModel.swift)). Not: a popover card (`PopoverPage`), which opens a window page.
+- **Popover** (`PopoverFrame`, `PopoverPage`) — The menu bar item's one page: search, Disk card, a CPU / Memory / Agents strip, Top
+  Processes and a footer. `PopoverPage` names the window page a card opens (CPU, Memory, Agents, Disk → Storage). Not: tabs or a
+  rail (gone), the detail popover, or a Settings choice (the popover has none).
+- **Free disk** — The menu bar reading of the startup disk's free space, in decimal units (`61 GB`). Not: Disk, the popover's card,
   nor Storage, the window's page.
 - **Agent limit** (menu bar sense) — The menu bar reading of the percent left of the agent limit window closest to running out,
   labelled with the tool's logo and its window's name; absent while no limit is known. Not: a limit tile on Agents or the Agents
-  popover page, which list every window.
-- **Opens on** (`PopoverOpensOn`) — The Settings › Menu Bar choice of which page the popover opens on: `Last page`, the default,
-  or one page that is switched on; switching that page off returns it to `Last page`.
+  popover's Agents column, which counts sessions and draws only the tightest window.
 - **Global shortcut** (`KeyShortcut`) — The key combination, with Command, Control or Option, that shows and hides the popover from
   any app; none until recorded. Not: a menu item's key equivalent
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)).

@@ -70,7 +70,7 @@ struct LookLaneChart: View {
                 LookLaneRow(lane: lane, headWidth: width, chartHeight: chartHeight)
                     .background(alignment: .topLeading) {
                         // The head at its own width, unseen, so the column is as wide as the widest head and no wider.
-                        LookLaneHead(lane: lane).fixedSize().hidden()
+                        LookLaneHead(lane: lane, animateFigure: false).fixedSize().hidden()
                             .onGeometryChange(for: CGFloat.self, of: \.size.width) { heads[lane.id] = $0 }
                     }
             }
@@ -141,6 +141,7 @@ private struct LookLaneRow: View {
 /// one quiet line. A lane of two rates draws its key (solid and dashed) after the name and each rate with its direction mark.
 private struct LookLaneHead: View {
     let lane: LookLaneChart.Lane
+    var animateFigure = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
@@ -185,13 +186,17 @@ private struct LookLaneHead: View {
     }
 
     /// A figure never wraps or truncates (spec section 5): the quiet line beside it gives way first.
-    private func figure(_ text: String, step: TypeScale.Step) -> some View {
+    @ViewBuilder private func figure(_ text: String, step: TypeScale.Step) -> some View {
         let unavailable = lane.reading.unavailable
-        return Text(text)
+        let label = Text(text)
             .font(unavailable ? .scaled(.lead, .title) : Theme.number(step))
             .foregroundStyle(unavailable ? Theme.Look.ink3 : lane.reading.severity.lookInk)
             .lineLimit(1).fixedSize().layoutPriority(1)
-            .contentTransition(.numericText())
+        if animateFigure {
+            label.contentTransition(.numericText())
+        } else {
+            label
+        }
     }
 
     /// Which line is which: each series' mark in its tone beside a short solid or dashed stroke (mock `.nkey`).

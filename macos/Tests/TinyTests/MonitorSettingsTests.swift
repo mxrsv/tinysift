@@ -57,8 +57,8 @@ import TinyEngine
         settings.refreshInterval = 2
     }
 
-    /// MO2: the sidebar's Network row is the one live figure the state formats itself; the popover and the pages carry the unit on
-    /// their readings (`MenuBarPopoverTests`, `ResourceFormatTests`).
+    /// MO2: the sidebar's Network row is the one live figure the state formats itself; the pages carry the unit on their readings
+    /// (`ResourceFormatTests`).
     private static func networkReadingsShowTheChosenUnit() throws {
         let (state, settings, cleanup) = make()
         defer { cleanup() }
@@ -70,9 +70,6 @@ import TinyEngine
         try check(state.sidebarValue(of: .network) == ResourceFormat.rate(1_200_000, unit: .bytes), "MB/s by default")
         settings.networkUnit = .bits
         try check(state.sidebarValue(of: .network) == ResourceFormat.rate(1_200_000, unit: .bits), "Mbps once chosen, with no new sample")
-        let popover = PopoverReadings(usage: usage, groups: nil, sessions: nil, disk: nil, diskAlmostFull: false, lastScan: nil, settings: settings)
-        try check(popover.downloadFigure == ResourceFormat.rate(1_000_000, unit: .bits) && popover.railValue(.network) == ResourceFormat.rate(1_200_000, unit: .bits),
-                  "the popover's figures and rail follow")
         let scale = MachineReadingText.rateScale(peak: 12_400_000, unit: .bits)
         try check(scale == 12_500_000 && MachineReadingText.rateLabels(top: scale, unit: .bits).last == ResourceFormat.rate(12_500_000, unit: .bits),
                   "a bit chart tops at 1, 2 or 5 of its own unit (100 Mbps), and its labels say so")
@@ -127,7 +124,7 @@ import TinyEngine
         settings.hiddenSidebarPages = [.network, .cpu]
         await settle { state.screen == .overview }
         try check(state.screen == .overview, "the page on screen, switched off, gives way to Overview (through the store's own change)")
-        state.openFromPopover("gone", on: .cpu)
+        state.openFromPopover("gone")
         state.settingsChanged()
         try check(state.screen == .cpu, "the popover's Open still opens CPU while it is off in the sidebar")
         state.openAgents(.session("claude:1:2"))

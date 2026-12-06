@@ -1,5 +1,8 @@
 //! Build folders inside projects, beside the manifest that proves they are
-//! generated: `.next` (Next.js, `package.json`), `Pods` (CocoaPods,
+//! generated: `.next` (Next.js, `package.json`), `.turbo` (Turborepo, `turbo.json`
+//! beside or above its `package.json`), `.nuxt` (Nuxt, `nuxt.config.*`),
+//! `.svelte-kit` (SvelteKit, `svelte.config.*`), `.build` (SwiftPM,
+//! `Package.swift`), `Pods` (CocoaPods,
 //! `Podfile`), `build` (Gradle's `build.gradle[.kts]`, or a `package.json`
 //! that names it as its output) and `dist` (a `package.json` or
 //! `tsconfig.json` that names it as its output). A folder with the name but
@@ -29,6 +32,8 @@ const ALL_PROJECTS_LABEL: &str = "Build folders";
 const PACKAGE_JSON: &str = "package.json";
 const TSCONFIG: &str = "tsconfig.json";
 const GRADLE: &[&str] = &["build.gradle", "build.gradle.kts"];
+const NUXT_CONFIG: &[&str] = &["nuxt.config.ts", "nuxt.config.js", "nuxt.config.mjs"];
+const SVELTE_CONFIG: &[&str] = &["svelte.config.js", "svelte.config.ts", "svelte.config.mjs"];
 /// `package.json` fields that name a package's built files.
 const OUTPUT_FIELDS: &[&str] = &[
     "main", "module", "types", "typings", "browser", "bin", "exports", "files",
@@ -176,6 +181,20 @@ pub(crate) fn manifest_of(folder: &Path) -> Option<PathBuf> {
     let file = |name: &str| Some(project.join(name)).filter(|p| p.is_file());
     match name {
         ".next" => file(PACKAGE_JSON),
+        // A tool's cache folder counts only beside the config that names the tool, so a
+        // hidden folder of the same name made by something else is left alone.
+        ".turbo" => file(PACKAGE_JSON).filter(|_| {
+            project
+                .ancestors()
+                .any(|dir| dir.join("turbo.json").is_file())
+        }),
+        ".nuxt" => {
+            file(PACKAGE_JSON).filter(|_| NUXT_CONFIG.iter().any(|c| project.join(c).is_file()))
+        }
+        ".svelte-kit" => {
+            file(PACKAGE_JSON).filter(|_| SVELTE_CONFIG.iter().any(|c| project.join(c).is_file()))
+        }
+        ".build" => file("Package.swift"),
         "Pods" => file("Podfile"),
         "build" => GRADLE
             .iter()
@@ -309,6 +328,42 @@ mod tests {
                 "next/.next",
                 "pods/Pods",
                 "ts/dist"
+            ]
+        );
+    }
+
+    #[test]
+    fn tool_folders_are_found_only_beside_the_config_that_names_their_tool() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        project(
+            root,
+            "nuxt",
+            &[(PACKAGE_JSON, "{}"), ("nuxt.config.ts", "")],
+            &[".nuxt"],
+        );
+        project(
+            root,
+            "kit",
+            &[(PACKAGE_JSON, "{}"), ("svelte.config.js", "")],
+            &[".svelte-kit"],
+        );
+        project(root, "swift", &[("Package.swift", "")], &[".build"]);
+        // A monorepo's package finds `turbo.json` above it.
+        project(root, "mono", &[("turbo.json", "{}")], &[]);
+        project(root, "mono/app", &[(PACKAGE_JSON, "{}")], &[".turbo"]);
+        // The same folder names with no config that names their tool.
+        project(root, "bare-nuxt", &[(PACKAGE_JSON, "{}")], &[".nuxt"]);
+        project(root, "bare-kit", &[(PACKAGE_JSON, "{}")], &[".svelte-kit"]);
+        project(root, "bare-turbo", &[(PACKAGE_JSON, "{}")], &[".turbo"]);
+        project(root, "no-swift", &[], &[".build"]);
+        assert_eq!(
+            found(root),
+            [
+                "kit/.svelte-kit",
+                "mono/app/.turbo",
+                "nuxt/.nuxt",
+                "swift/.build"
             ]
         );
     }

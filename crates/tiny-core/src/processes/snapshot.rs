@@ -653,6 +653,14 @@ impl PidSampler {
         reader_infos(&self.pids, &self.users, self.current_uid)
     }
 
+    pub fn sample_pids_snapshot(&mut self, pids: &[u32]) -> (Vec<ProcessInfo>, u64) {
+        if pids.is_empty() {
+            return (Vec::new(), unix_now());
+        }
+        let processes = self.sample_pids(pids);
+        (processes, unix_now())
+    }
+
     pub fn sample_pids_with_roles(
         &mut self,
         pids: &[u32],

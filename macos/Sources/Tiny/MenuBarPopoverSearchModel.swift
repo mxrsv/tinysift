@@ -35,8 +35,13 @@ struct PopoverSearchApp: Identifiable, Equatable, Sendable {
                   cpuPercent: group.cpuPercent, memoryBytes: group.memoryBytes, key: key)
     }
 
-    /// The figures as the CPU and RAM lists print them, so one app reads the same on a tab and in a result.
-    var cpuFigure: String? { cpuPercent.map { ResourceFormat.percent($0) } }
+    /// CPU as the Top Processes table prints it, a share of the whole Mac on `cores` (owner, 2026-12-05), so one app reads the same in
+    /// the table and in a result; % of one core only while the Mac's cores are unknown.
+    func cpuFigure(cores: Int?) -> String? {
+        guard let percent = cpuPercent else { return nil }
+        guard let cores, cores > 0 else { return ResourceFormat.percent(percent) }
+        return PopoverProcessRow.cpuFigure(percent / Double(cores))
+    }
     var memoryFigure: String? { memoryBytes.map { ResourceFormat.bytes(Double($0)) } }
 
     /// The app as the popover's Quit and the window's Details take it.
@@ -58,11 +63,16 @@ enum PopoverSearch {
     static func text(_ typed: String) -> String { typed.trimmingCharacters(in: .whitespaces) }
 
     /// `apps` whose name matches `query` by the window search's rule (`SearchIndex.score`), better matches first; equal matches keep
-    /// the order given, which is by CPU.
+    /// the order given, which is by CPU. A typo is forgiven only when nothing matched as typed, as in the window.
     static func matches(_ apps: [PopoverSearchApp], query: String) -> [PopoverSearchApp] {
         let query = text(query)
         guard !query.isEmpty else { return [] }
-        return apps.enumerated().map { (index: $0.offset, app: $0.element, score: SearchIndex.score($0.element.name, query: query)) }
+        let exact = matches(apps, query: query, typos: false)
+        return exact.isEmpty ? matches(apps, query: query, typos: true) : exact
+    }
+
+    private static func matches(_ apps: [PopoverSearchApp], query: String, typos: Bool) -> [PopoverSearchApp] {
+        apps.enumerated().map { (index: $0.offset, app: $0.element, score: SearchIndex.score($0.element.name, query: query, typos: typos)) }
             .filter { $0.score > 0 }.sorted { ($1.score, $0.index) < ($0.score, $1.index) }.map(\.app)
     }
 
@@ -104,16 +114,16 @@ struct PopoverSearchCard: Equatable, Sendable {
     /// What a line writes for a measured share too small for its one decimal: never a zero.
     private static func least(_ digits: String) -> String { "<" + digits }
 
-    /// `182%` of one core is 1.8 of 12 cores: the bar is the share of every core, and the line says it in cores, so the figure the
-    /// lists print and the share of the Mac read together. A busy app too small for the line's decimal reads `<0.1 of 12 cores`.
+    /// `182%` of one core is 15.2% of a 12-core Mac, 1.8 of 12 cores: the figure and the bar are the share of the Mac, and the line says
+    /// it in cores. A busy app too small for the line's decimal reads `<0.1 of 12 cores`.
     private static func cpu(_ app: PopoverSearchApp, cores: Int?) -> PopoverSearchMeasure {
-        guard let cores else { return PopoverSearchMeasure(figure: app.cpuFigure, share: nil, line: nil, hasBar: false) }
+        guard let cores, cores > 0 else { return PopoverSearchMeasure(figure: app.cpuFigure(cores: nil), share: nil, line: nil, hasBar: false) }
         guard let percent = app.cpuPercent else { return PopoverSearchMeasure(figure: nil, share: nil, line: nil) }
         let ofMac = percent / Double(cores), tenth = 0.1
         let said = LookOverviewModel.coresLine(percent: ofMac, cores: cores)
         let line = percent > 0 && said == LookOverviewModel.coresLine(percent: 0, cores: cores)
             ? "\(least(ResourceFormat.decimal(tenth, digits: 1))) of \(cores) cores" : said
-        return PopoverSearchMeasure(figure: app.cpuFigure, share: min(1, max(0, ofMac / 100)), line: line)
+        return PopoverSearchMeasure(figure: app.cpuFigure(cores: cores), share: min(1, max(0, ofMac / 100)), line: line)
     }
 
     /// `3.8 GB`, `15.8% of 24 GB`: the share as the window's `Of RAM` prints it. Memory too small for its decimal reads `<0.1%`.
@@ -128,8 +138,7 @@ struct PopoverSearchCard: Equatable, Sendable {
     }
 }
 
-/// What the results hold while the text stays the same (QS-U07): the rows' order and the pick, as a page of the popover holds them
-/// (`PopoverListHold`, `PopoverPicking`). A new text starts over; a new sample changes figures and adds a row at the end, never moves one.
+/// What the results hold while the text stays the same (QS-U07): the rows' order and the pick. A new text starts over; a new sample changes figures and adds a row at the end, never moves one.
 struct PopoverSearchHold: Equatable, Sendable {
     enum Phase: Equatable, Sendable {
         /// No match yet for this text: the first row is picked once there is one.

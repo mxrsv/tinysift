@@ -122,9 +122,11 @@ public actor Engine {
         }
     }
 
-    /// Read-only `lsof` probe followed by a sample, so it keeps the sampling spacing.
-    public func listeners() async throws -> FfiListeners {
-        try await spacedProcessCall { try $0.processListeners() }
+    /// Read-only `lsof` probe followed by a PID-scoped lookup on its own core reader,
+    /// so it never contends with or resets the full process sampler's CPU intervals.
+    public nonisolated func listeners() async throws -> FfiListeners {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.telemetryQueue) { try session.processListeners() }
     }
 
     /// Whole-machine usage without a process walk, for the menu bar's background record. Off this actor so it never
@@ -344,6 +346,33 @@ public actor Engine {
         return try await Self.onQueueThrowing(Self.ioQueue) {
             try session.browsersUndoPrivacy(kind: kind, profileId: profileId, undoId: undoId)
         }
+    }
+
+    /// Everything that starts on its own, without the slow signature step: plists, two `launchctl print` and one `print-disabled`.
+    /// Read-only; takes the Login Items scan slot. Off this actor so sampling continues.
+    public nonisolated func loginItems() async throws -> FfiLoginItemsReport {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.loginItems() }
+    }
+
+    /// The signature step over the last `loginItems` read (`codesign`, seconds for many items, cached by core). Read-only and
+    /// ungated, so it never holds up Refresh or a switch.
+    public nonisolated func loginItemSignatures() async -> [FfiLoginItemCheck] {
+        let session = self.session
+        return await Self.onQueue(Self.ioQueue) { session.loginItemSignatures() }
+    }
+
+    /// Turns one switchable item off (`launchctl disable`, then `bootout` when it should stop now, or out of the Open at Login
+    /// list) and reads its state back. A refusal is a result, not an error. Takes the write gate.
+    public nonisolated func loginItemTurnOff(_ id: String) async throws -> FfiLoginItemChange {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.loginItemTurnOff(id: id) }
+    }
+
+    /// Turns one item TinySift can switch on again and reads its state back. Takes the write gate.
+    public nonisolated func loginItemTurnOn(_ id: String) async throws -> FfiLoginItemChange {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.loginItemTurnOn(id: id) }
     }
 
     /// Moves confirmed worktrees of the last listing to the Trash and prunes their repos; core checks each again right before it moves,

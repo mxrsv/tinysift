@@ -36,24 +36,24 @@ import TinyEngine
     }
 
     /// QS-U06, A2: every app and lone process of the sample, busiest first, each held by its group's lead; a result's figures are the
-    /// ones the CPU and RAM lists print for the same app.
+    /// ones the Top Processes table prints for the same app.
     private static func appsAndLoneProcessesAreFoundWithTheListsFigures() throws {
         let groups = [group("Safari", cpu: 41, memory: 2 * gibibyte, pid: 10), group("Xcode", cpu: 182.4, memory: 4 * gibibyte, pid: 20),
                       group("node", cpu: 24, memory: gibibyte / 2, pid: 30, bundled: false)]
-        let readings = PopoverReadings(usage: nil, groups: groups, sessions: [], disk: nil, diskAlmostFull: false, lastScan: nil, redrawn: true)
+        let readings = PopoverReadings(usage: nil, groups: groups, sessions: [], disk: nil, diskAlmostFull: false, lastScan: nil)
         let list = readings.searchList ?? []
         try check(list.map(\.name) == ["Xcode", "Safari", "node"], "apps and the lone process, busiest first")
         try check(list.last?.icon == nil && list.first?.icon != nil, "a lone process has no icon of its own; an app has its bundle's")
-        try check(list.first?.key == PopoverProcessKey(pid: 20, startTime: 1) && list.first?.key == readings.leads?["Xcode"],
-                  "a result is held by the lead process the lists' picks hold")
-        for app in list.prefix(2) {
-            try check(app.cpuFigure == readings.cpuList?.first { $0.id == app.id }?.figure, "\(app.name): the CPU list's figure")
-            try check(app.memoryFigure == readings.memoryList?.first { $0.id == app.id }?.figure, "\(app.name): the RAM list's figure")
+        try check(list.first?.key == PopoverProcessKey(pid: 20, startTime: 1) && list.first?.key == groups[1].popoverLead,
+                  "a result is held by its group's lead process")
+        let rows = PopoverProcessRow.rows(list, cores: 12)
+        for (app, row) in zip(list, rows) {
+            try check(app.cpuFigure(cores: 12) == row.cpu && app.memoryFigure == row.memory, "\(app.name): the Top Processes table's figures")
         }
-        let none = PopoverReadings(usage: nil, groups: nil, sessions: [], disk: nil, diskAlmostFull: false, lastScan: nil, redrawn: true)
+        try check(list.first?.cpuFigure(cores: 12) == PopoverProcessRow.cpuFigure(15.2) && list.first?.cpuFigure(cores: nil) == ResourceFormat.percent(182.4),
+                  "CPU is a share of the whole Mac; % of one core only while the cores are unknown")
+        let none = PopoverReadings(usage: nil, groups: nil, sessions: [], disk: nil, diskAlmostFull: false, lastScan: nil)
         try check(none.searchList == nil, "no sample of the popover's own: nothing to search yet")
-        let today = PopoverReadings(usage: nil, groups: groups, sessions: [], disk: nil, diskAlmostFull: false, lastScan: nil, redrawn: false)
-        try check(today.searchList == nil, "today's popover builds no search list")
     }
 
     /// QS-U06, QS-U03: exact, prefix, the start of a word, anywhere; equal matches keep CPU order; case and accents never matter; spaces
@@ -67,16 +67,21 @@ import TinyEngine
         try check(PopoverSearch.matches(apps, query: "  CAFE ").map(\.name) == ["Coda Café"], "case, accents and the spaces around never matter")
         try check(PopoverSearch.matches(apps, query: "zoomm").isEmpty && PopoverSearch.matches(apps, query: "   ").isEmpty,
                   "nothing matches, and spaces alone are no text")
+        try check(PopoverSearch.matches(apps, query: "vsc").map(\.name) == ["Visual Studio Code"]
+                  && PopoverSearch.matches(apps, query: "dokcer").map(\.name) == ["Docker"],
+                  "initials and a typo find the app, as the window's search does")
+        try check(!PopoverSearch.matches(apps, query: "code").contains { $0.name == "Coda Café" },
+                  "a typo is forgiven only when nothing matched as typed")
         try check(PopoverSearch.text("   ").isEmpty && PopoverSearch.text(" co ") == "co", "the frame shows results only for text")
         try check(PopoverSearch.title(1) == "1 match" && PopoverSearch.title(3) == "3 matches", "the list's title counts the matches")
         try check(PopoverSearch.noResults(" zoomm ") == "No results for “zoomm”", "the window search's line where nothing matches")
     }
 
-    /// QS-U04: CPU's bar is the share of every core and its line says it in cores; Memory's the share of the Mac's memory.
+    /// QS-U04: CPU's figure and bar are the share of the whole Mac and its line says it in cores; Memory's the share of the Mac's memory.
     private static func theCardMeasuresAgainstTheWholeMac() throws {
         let xcode = PopoverSearchApp(id: "Xcode", name: "Xcode", processes: 38, cpuPercent: 182, memoryBytes: 4 * gibibyte)
         let card = PopoverSearchCard(xcode, cores: 12, memoryTotal: 24 * gibibyte)
-        try check(card.processes == "38 processes" && card.cpu.figure == ResourceFormat.percent(182), "the name's line and the lists' figure")
+        try check(card.processes == "38 processes" && card.cpu.figure == PopoverProcessRow.cpuFigure(182.0 / 12), "the name's line and the table's figure")
         try check(abs((card.cpu.share ?? 0) - 182.0 / 1200) < 1e-9 && card.cpu.line == "\(ResourceFormat.decimal(1.8, digits: 1)) of 12 cores",
                   "182% of one core is 1.8 of 12 cores")
         try check(card.memory.share == 4.0 / 24 && card.memory.line == "\(ResourceFormat.share(4.0 / 24)) of 24 GB",

@@ -2,7 +2,7 @@
 
 TinySift is the native Mac app (a local build is named TinySift Dev). Its [sidebar](../../macos/Sources/Tiny/SidebarSections.swift) has two
 [sections](../../macos/Sources/Tiny/NavigationSections.swift): **MONITOR** (Overview, CPU, RAM and Agents) and **CLEAN** (Smart
-Clean, Large Files, Browsers and Storage). Every row is alike, the open one highlighted. Once a current reading is in,
+Clean, Large Files, Browsers and Storage; development builds add [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
 a row shows a short [value](../../macos/Sources/Tiny/AppStateSidebar.swift): CPU its load, RAM the memory pressure (**Normal**,
 **Warning** or **Critical**) and Agents how many sessions run. A dot on CPU, RAM or Storage means that reading is not normal
 (yellow warning, red critical). Choosing a row never scans. **Search** (⌘F) above the rows opens one search over apps,
@@ -73,7 +73,7 @@ smaller window sizes.
   On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**) and **Welcome page** with **Show**,
   which opens the welcome page again.
   **Reset all settings** with **Reset…** asks first, then returns **Open in the menu bar only at
-  login**, the menu bar item's style and readings, the popover and sidebar pages, **Opens on**, the global shortcut, the update
+  login**, the menu bar item's style and readings, the sidebar pages, the global shortcut, the update
   rate, the network unit, the alerts, the agent switches, Clean's idle days and **Scan automatically** to their defaults. Your
   Kept paths, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Add to the total cleaned on
   tinysift.app**, **Claude Code limits** and update checks
@@ -87,13 +87,11 @@ smaller window sizes.
   **Logo** the rows are dimmed and keep their choices; with **Numbers** the last reading left on cannot be switched off, and
   choosing it with none on turns on the first two rows. The item draws the readings in the rows' order. Drag a row anywhere on
   its card, except the switch and **⋯**, and the others slide aside to show where it lands (without sliding under Reduce Motion);
-  a row's **⋯** moves it one place with **Move Up** or **Move Down**, for the keyboard, VoiceOver and anyone who does not drag. **Opens on** is **Last page** (the default) or one of the
-  popover's tabs ([choices](../../macos/Sources/Tiny/MenuBarPopoverFrameModel.swift)); a page saved there that the popover has no
-  tab for, such as Network or Battery, reads as **Last page**.
+  a row's **⋯** moves it one place with **Move Up** or **Move Down**, for the keyboard, VoiceOver and anyone who does not drag.
 - [**Monitor**](../../macos/Sources/Tiny/MonitorSettingsView.swift) has **Update readings every** (**1 s**, **2 s** or **5 s**,
   **2 s** by default), **Network speed** (**MB/s**, the default, or **Mbps**) and **Sidebar pages**, a switch for each page the
   sidebar lists except Overview and Smart Clean. A page switched off leaves the sidebar and the search at once; whatever else opens
-  it, such as the popover's **Open**, still does, and if it is on screen the window shows Overview
+  it, such as a click on the popover's CPU column, still does, and if it is on screen the window shows Overview
   ([sidebar](../../macos/Sources/Tiny/AppStateSidebar.swift)).
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
@@ -135,19 +133,26 @@ over its value; a value turns orange or red only at the level its page marks as 
 critical. A reading with no measurement shows a dash. Everything below, the popover and the right-click menu, works the same in
 every style.
 
-Click the item for the [popover](../../macos/Sources/Tiny/MenuBarPopover.swift), 480 × 660 pt, or shorter on a screen with less
-room. Its tabs are **CPU**, **RAM**, **Agents** and **Disk**, in that order on every Mac
-([tabs](../../macos/Sources/Tiny/MenuBarPopoverFrameModel.swift)); no setting reorders or hides them. A green dot on an item
-means its reading is in and normal; a warning triangle or a red mark means
-CPU, memory pressure or the startup disk is at the level the sidebar marks as warning or critical, or that an agent limit
-window has 10% or less left; an item still waiting for its first reading has no mark. Rows and **Open** only open the
-window; nothing in the popover quits, ends or cleans.
+Click the item for the [popover](../../macos/Sources/Tiny/MenuBarPopover.swift): one page, no tabs, 400 pt wide and as tall as its
+content, up to 660 pt, or the screen's visible height less 34 pt where that is shorter. Top to bottom:
 
-The [Agents page](../../macos/Sources/Tiny/MenuBarPopoverPages.swift) starts with each limit window the agent tools report,
-one line each: what is left, when it resets and a thin bar. A tool whose limits are not turned on gets one quiet line; turn
-them on from the window's Agents page. Below come the sessions counted and one row per repo, working repos first with their
-CPU now, idle ones dimmed with how long they have been idle. The order holds while the popover stays open, and the list
-stops at the rows that fit; a row opens that repo on Agents.
+- A search field. Typed text replaces the cards with matching apps; a result's **Details** opens it on CPU, and its **Quit** asks
+  in the window first.
+- A [Disk card](../../macos/Sources/Tiny/MenuBarPopoverCards.swift): the used figure, a bar of the startup disk whose **Files**
+  (or **Used**) part turns orange when the disk is nearly full, a line such as "24 GB to clean · last scan" (or "No cleanup scan
+  yet"), and **Review cleanup**, which opens Smart Clean without scanning and is white while the disk warns. The figure's line
+  opens Storage.
+- One strip with **CPU**, **Memory** and **Agents**: each a figure with a thin bar of the same length. CPU is the share of the whole Mac,
+  Memory the share used, Agents counts sessions and its bar is the share used of the agent limit window with the least left, orange
+  when 10% or less is left. A warning triangle beside a name means that reading is at warning or critical. A column opens its page
+  in the window. When something other than the disk warns while the disk is fine, the strip sits above the Disk card.
+- **Top Processes**: whole rows only, busiest first, each with its CPU as a share of the whole Mac (15% is 15% of every core
+  together, not of one), a bar and its memory. A row opens that app on CPU. A shorter popover shows fewer rows.
+- A footer: a state pill, **Open TinySift** and a gear that opens Settings. The pill is a green **Normal**, or the worst warning in words,
+  such as "Startup disk getting full", "CPU busy" or "Claude Code limit low". It is not a button.
+
+Nothing in the popover ends or cleans: cards, rows and buttons only open the window, and the one thing that acts is a search result's
+**Quit**, after the window's confirmation. The popover has no Network or Battery surface.
 
 Right-click or Control-click the logo for a [menu](../../macos/Sources/Tiny/MenuBarMenu.swift): **Open TinySift**,
 **Smart Clean…** (opens Smart Clean without scanning), **Settings…**, **Open at Login**, **Check for Updates…**, **Report a
@@ -178,9 +183,8 @@ share left, as the bar shows and VoiceOver says.
 ### Overview
 
 [Overview](../../macos/Sources/Tiny/LookOverviewPage.swift) is one page under a toolbar, in
-[two columns](../../macos/Sources/Tiny/LookOverviewContent.swift). Left: **CPU** and **Memory** as two
-[lane charts](../../macos/Sources/Tiny/LookOverviewLanes.swift) on one time axis, then **Top Processes**. Right: **Storage**,
-**Cleanup** and **Active Agents**. There is no Network or Battery lane. When the window is too short the page scrolls.
+[three columns](../../macos/Sources/Tiny/LookOverviewContent.swift). Top row: **CPU**, **Memory** and **Disk** as three
+[tiles](../../macos/Sources/Tiny/LookOverviewTiles.swift); the Disk tile carries the warning when the startup disk is getting full and opens Storage. Below: **Top Processes** on the left, **Cleanup** and **Active Agents** on the right. There is no Network or Battery lane. When the window is too short the page scrolls.
 
 - The toolbar holds the page's [status](../../macos/Sources/Tiny/LookOverviewStatus.swift) after **Overview**, the range
   control (**15m**, **1h**, **6h**, **24h**, with **Since HH:MM** beside it while the record is shorter than the range) and a
@@ -200,7 +204,7 @@ share left, as the bar shows and VoiceOver says.
   because some of that app's processes could not be read. Clicking a row opens its detail panel (an agent session opens its
   session panel); the table's **⋯** has **View Details** and **Reveal in Finder**. There is no Quit in the list: drag a row to
   **Drop to quit**, or quit from its panel.
-- **Storage** ([block](../../macos/Sources/Tiny/LookOverviewStorage.swift)) shows the startup disk's total, the used figure with
+- **Disk** ([tile](../../macos/Sources/Tiny/LookOverviewTiles.swift)) shows the startup disk's total, the used figure with
   its share, and a bar of **Apps**, **System**, **Files** and **Free** with a legend; until Apps and System are read the bar is
   only used and free. The disk's state shows as an icon beside the name and the colour of the used figure.
 - **Cleanup** ([card](../../macos/Sources/Tiny/LookOverviewCards.swift)) only shows: the total Smart Clean found, its ticked
@@ -641,6 +645,28 @@ Every row says why it is there. Once files are listed, **Scan again** (⌘R) at 
   whole Trash and asks in red through the same confirmation as Smart Clean's Trash row. Undo works until the Trash
   is emptied.
 - Each move writes a run report in the same folder and shape as a Smart Clean run's.
+
+## Login Items
+
+Development builds only for now: a [switch](../../macos/Sources/Tiny/LoginItemsModel.swift) (`LoginItemsSwitch`) lists **Login
+Items** last in CLEAN, and a released build has no such row. The [page](../../macos/Sources/Tiny/LookLoginItemsPage.swift) lists
+what starts on its own, as [`sift login-items`](login-items.md) reads it: apps that open at login, launch agents, launch daemons
+and other apps' background helpers. Apple's own items are never listed. The page reads once when you open it; **Refresh** (⌘R)
+reads again, and the toolbar says how long ago it read. The sidebar row counts the items running now.
+
+- The hero counts the items turned on, of all that start on their own; three cards count **Running now**, **Waiting** (on, not
+  running) and **Off**. Past the hero, one line stays at the top with the same counts. **System Settings** opens System Settings
+  › General › Login Items.
+- One table holds **Open at login** and **In the background**. Background items are grouped by the app that owns them; an app
+  that is no longer installed says **App is gone**, and an item no app owns sits under **Unknown owner**. Each row shows how it
+  starts, whether it runs now, and a switch.
+- A switch turns the item off: it won't start next time and, when it runs now, it is also stopped, unless it is a running app's
+  own program, which keeps running until you quit it. Turning off an app that opens at login does not quit it. A notice says
+  what macOS reports after the change, with **Undo**; the row's switch turns it back on at any later time, also after a
+  relaunch. TinySift never asks for an administrator password.
+- A dimmed switch belongs to an item only System Settings can change (a launch daemon, or another app's own login item); its
+  tooltip says why, and pressing it offers **Open Login Items**.
+- TinySift's own row is the same setting as **Open at login** in Settings › General.
 
 ## Permissions
 

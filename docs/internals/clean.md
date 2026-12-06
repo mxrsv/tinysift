@@ -130,8 +130,9 @@ activity is asked once per scan too, so a `package.json` judged for `node_module
 again for `.next` or `dist`.
 
 `node-modules`, `rust-targets` and `build-folders` list build output inside projects.
-`build-folders` offers `.next`, `Pods`, `build` and `dist` only beside the manifest that proves
-them generated, and its `check_item` repeats that proof
+`build-folders` offers `.next`, `.turbo` (beside a `turbo.json` in the folder or above), `.nuxt`
+(`nuxt.config.*`), `.svelte-kit` (`svelte.config.*`), SwiftPM's `.build` (`Package.swift`), `Pods`,
+`build` and `dist` only beside the manifest that proves them generated, and its `check_item` repeats that proof
 ([`build_folders.rs`](../../crates/tiny-core/src/clean/providers/build_folders.rs)). The CLI offers only projects
 idle for `--idle-days`, as Review. The app sets `all_build_output` and lists every project, so the
 Review default would hide most of the disk: an item is Safe when the project is in a git work tree
@@ -145,7 +146,8 @@ the Safe items by risk. Do not add a separate "preselected" flag that bypasses r
 A folder that holds a file git tracks is never offered, and `check_item` repeats the test through
 `refuse_tracked` right before acting, in the CLI executor too. When git cannot list the tracked
 files (no Command Line Tools), the folder is not offered either, and `FfiCleanCategory.refused`
-says why with git's first stderr line. A git repository nested inside `node_modules` is not
+says why with git's first stderr line. A folder that holds tracked files is noted as refused too
+(`git tracks files inside it`), so the Projects page can show it as kept. A git repository nested inside `node_modules` is not
 detected ([`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs)).
 
 A name does not prove a folder rebuildable: `anchor build` and `cargo build-sbf` write
@@ -161,6 +163,30 @@ beside a `deploy/` that holds a keypair (`debug`, `release`, `sbf-solana-solana`
 one by one, each through `assess_build_output`, and notes `deploy/` as refused; loose files stay.
 `recheck_idle` judges such a part by the manifest beside its `target/` (`manifest_of`). A
 `deploy/` that cannot be listed still refuses `target/` whole.
+
+`python-caches` follows `all_build_output` like the others: the desktop lists every project's
+virtualenvs (Safe or Review by the same rule, through `assess_build_output`) and every
+`__pycache__` git does not track (one `git ls-files` per repository, `tracked_pycache_dirs`), and
+`check_item` repeats the tracked-file test.
+
+### Projects
+
+[`projects.rs`](../../crates/tiny-core/src/clean/projects.rs) groups what those four categories
+offered and refused into one record per project for the Projects page; the folders stay ordinary
+clean candidates, so preview, consent and the busy gate are unchanged. FFI `clean_projects`
+returns `FfiProject` records from the last scan's results (the home's, or the folder scan's),
+read-only and outside the operation gate. A project is the git work tree holding the output (an
+agent worktree is its own project, named `<project> · <worktree>` under a `workspaces` folder), or,
+outside git or when the work tree reaches up to the home, the nearest folder holding a manifest.
+`xcode-derived` is offered one folder per project (`<Name>-<hash>`, not the whole DerivedData root) so the Projects page
+can file each under its project: the `WorkspacePath` in the folder's `info.plist` names the workspace, and the
+project is the folder holding it. A folder whose workspace is gone, or that names none (`ModuleCache.noindex`), is a project
+on its own with no activity, so it never sleeps and is never ticked for the user.
+Its activity is read in full (`full_activity`, no early exit on a fresh manifest or commit): the newer of the
+manifest edit and the last commit, or "now" with uncommitted changes. It sleeps when git answered
+(`activity_proven`), nothing is uncommitted and the last fact is more than `PROJECT_SLEEP_DAYS` (90) old,
+whatever the idle setting says. Outside git, or when git cannot answer, a project never sleeps and a client
+must not tick it for the user. Kept output (tracked files, a program keypair) has no candidate and size 0.
 
 A scan can be days old when Clean runs, and `npm install` keeps a folder's inode, so the
 fingerprint does not notice a project back in use. Right before acting on build output offered

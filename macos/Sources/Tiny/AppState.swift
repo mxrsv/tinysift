@@ -43,6 +43,9 @@ final class AppState {
         /// Browsers, in CLEAN after Large Files (R1, B21, B31): only where look v2's region
         /// `browsers` is on; it has no page in today's look (`NavigationSections.listed`).
         case browsers = "Browsers"
+        /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7): listed in development builds only
+        /// (`LoginItemsSwitch`) until the maintainer turns it on for release.
+        case loginItems = "Login Items"
 
         /// A page that shows Clean's ticks, figure or result: the Clean page, the three card screens and Smart Clean.
         var isCleanSurface: Bool { [.clean, .cachesLogs, .developer, .filesTrash, .smartClean].contains(self) }
@@ -74,6 +77,7 @@ final class AppState {
             case .smartClean: "sparkles"
             case .largeFiles: "doc.text.magnifyingglass"
             case .browsers: "globe"
+            case .loginItems: "power"
             }
         }
 
@@ -82,7 +86,7 @@ final class AppState {
         var showsPorts: Bool {
             switch self {
             case .overview, .agents, .cpu, .memory, .battery: true
-            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers: false
+            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems: false
             }
         }
 
@@ -96,7 +100,7 @@ final class AppState {
             case .battery: ""
             case .clean: "Caches, build output and leftovers you can clean."
             case .apps: "Installed apps and the files they leave behind."
-            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers: ""
+            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems: ""
             }
         }
 
@@ -104,7 +108,7 @@ final class AppState {
         var usesPermissions: Bool {
             switch self {
             case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers: true
-            case .overview, .agents, .cpu, .memory, .network, .battery: false
+            case .overview, .agents, .cpu, .memory, .network, .battery, .loginItems: false
             }
         }
     }
@@ -242,21 +246,16 @@ final class AppState {
             if popoverOpen { loopWanted = true }
             reconcile()
             if popoverOpen && !oldValue {
-                batteryPopoverOpened()
-                popoverRepoOrder = nil
                 popoverVisit += 1
             }
             watchLimitsForPopover()
         }
     }
-    /// The popover's repo order, set by its first current sample and held until it closes (menu bar v2 PG3). Here rather than in the
-    /// view, so that opening the popover always starts it over, whatever the closed view saw.
-    var popoverRepoOrder: AgentsHeldOrder?
-    /// Counts the popover's opens: a page list's held order (`PopoverListHold`) lets go when it changes (UG-PO6).
+    /// Counts the popover's opens: the search's field takes the focus and its Quit line clears on each (QS-U10, UG-PO8).
     var popoverVisit = 0
     /// The popover's last Quit, so its result line shows in the open it was asked from (UG-PO8).
     var popoverQuit: PopoverQuitAsk?
-    /// The redrawn popover's lists for the last sample (`PopoverReadings(state:recorder:)`).
+    /// The popover's process list for the last sample (`PopoverReadings(state:recorder:)`).
     @ObservationIgnored let popoverLists = PopoverListsCache()
     /// Per-sample cache for Overview/CPU/Memory ranked rows, lookup indices, and 5-minute CPU sparklines.
     @ObservationIgnored let rankedCache = LookRankedCache()
@@ -284,9 +283,8 @@ final class AppState {
     var readsAgents = false
     /// The delegate's one background record, for window screens to draw history from; `nil` in a release, until cut-over.
     var machine: MachineRecorder?
-    /// The Battery page's memory of the process energy counters, kept in memory only and set by `AppStateBattery`: the popover's
-    /// last open, and the window's start (`nil` until `startBatteryWindow`).
-    var batteryPopoverEnergy = EnergyTracker.empty
+    /// The Battery page's memory of the process energy counters, kept in memory only and set by `AppStateBattery`: the window's start
+    /// (`nil` until `startBatteryWindow`).
     var batteryWindowEnergy: EnergyTracker?
     /// The window's last ranking, kept when its tracker is dropped so a Battery screen shown again has a list while the new span
     /// collects. It is only ever a ranking; no counter is read to keep it.
@@ -357,6 +355,8 @@ final class AppState {
     var largeFilesFolderLeaving: Task<Void, Never>?
     /// The Browsers page (look v2 only): a scan on a click, ticks per profile, one Clean.
     let browsers: BrowsersState
+    /// The Login Items page (development builds only, `LoginItemsSwitch`): one read on opening and on Refresh, one switch at a time.
+    let loginItems: LoginItemsState
     /// Installed apps and the uninstall review; opening Apps lists, nothing previews or moves until asked.
     let uninstall: UninstallState
     /// Get apps and Updates on Homebrew; the Applications page draws Updates in every build. Without `appUpdatesOn` nothing asks
@@ -432,7 +432,7 @@ final class AppState {
     init(engine: Engine = Engine(), processEngine: (any ProcessEngine)? = nil, cleanEngine: (any CleanEngine)? = nil,
          storageEngine: (any StorageEngine)? = nil, largeFilesEngine: (any LargeFilesEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
          caskEngine: (any CaskEngine)? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
-         browserTabSource: (any BrowserTabSource)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
+         browserTabSource: (any BrowserTabSource)? = nil, loginItemsEngine: (any LoginItemsEngine)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
          cleanDefaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
          limitReader: @escaping @Sendable (Set<AgentTool>) -> AgentLimitReads = { AgentLimitReads.read(tools: $0) },
          limitsHome: URL = FileManager.default.homeDirectoryForCurrentUser, settings: AppSettings? = nil,
@@ -459,6 +459,7 @@ final class AppState {
         browsers = BrowsersState(engine: browsersEngine ?? engine, clean: clean, actions: sharedActions,
                                  tabs: browserTabSource.map { BrowserTabsState(source: $0, actions: sharedActions) }, now: now)
         uninstall = UninstallState(engine: uninstallEngine ?? engine, actions: actions)
+        loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
         worktrees = AgentWorktreesState(engine: worktreeEngine ?? engine, actions: actions)
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
@@ -546,7 +547,7 @@ final class AppState {
         if appUpdatesOn, showsApplications { markSeen(.apps) }
     }
 
-    /// Opens the Large Files page on the whole home: Storage's `Find Large Files` and the popover's Clean rail. Like the sidebar row, it
+    /// Opens the Large Files page on the whole home: Storage's `Find Large Files`. Like the sidebar row, it
     /// starts no scan; unlike it, a folder on the page goes first, as its ✕ takes it (folder-scope FS8). A running preview, move or Undo
     /// or an open move confirmation keeps the folder (`holdsFolderPage`), and so does a last move whose Undo is still offered: only the
     /// chip's ✕ gives that Undo up, so the popover's Large Files then opens the folder's page.
@@ -580,6 +581,7 @@ final class AppState {
         if own != .appList, uninstall.phase == .executing || uninstall.previewLoading { return "the uninstall" }
         if own != .caskList, cask.isExecuting || cask.previewLoading { return "Homebrew" }
         if worktrees.isMoving { return "the worktree move" }
+        if loginItems.isChanging { return "Login Items" }
         return nil
     }
 
@@ -653,7 +655,7 @@ final class AppState {
         switch screen {
         case .cpu: .cpu
         case .memory: .memory
-        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers: sort
+        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems: sort
         }
     }
     /// The selected tab's groups. Search filters inside the tab; `tabCount` tells whether the other tab matches too.
@@ -843,9 +845,17 @@ final class AppState {
         totalsTask = Task { [weak self] in
             guard let self else { return }
             defer { totalsTask = nil }
-            guard let usage = await processEngine.totals(), !Task.isCancelled, interval == visibleInterval, !refreshing,
+            let usage: FfiSystemUsage?
+            if let fresh = machine?.recentMenuUsage(maxAge: Double(settings.refreshInterval)) {
+                usage = fresh
+            } else {
+                usage = await processEngine.totals()
+            }
+            guard let usage, !Task.isCancelled, interval == visibleInterval, !refreshing,
                   generation == listGeneration else { return }
-            systemUsage = usage
+            if systemUsage != usage {
+                systemUsage = usage
+            }
             // The open panel's PIDs at the same pace: the group's membership changes only on a list read (SP96).
             guard !members.isEmpty else { return }
             let rows = await processEngine.listFor(members.map(\.pid))

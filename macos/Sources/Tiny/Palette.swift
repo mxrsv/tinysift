@@ -58,8 +58,8 @@ extension Theme {
     static let outline = reskin(Look.border, adaptive(dark: NSColor(white: 1, alpha: 0.40), light: NSColor(white: 0, alpha: 0.45)))
 
     // Primary is neutral (D3): near-white on dark, near-black on light. `accentFill` carries `accentInk`.
-    static let accentFill = reskin(Look.action, adaptive(dark: NSColor(hex: 0xF1F3F5), light: NSColor(hex: 0x0A0A0A)))
-    static let accentInk = reskin(Look.onFill, adaptive(dark: NSColor(hex: 0x0A0A0A), light: NSColor(hex: 0xFFFFFF)))
+    static let accentFill = adaptive(dark: NSColor(hex: 0xF1F3F5), light: NSColor(hex: 0x0A0A0A))
+    static let accentInk = adaptive(dark: NSColor(hex: 0x0A0A0A), light: NSColor(hex: 0xFFFFFF))
     /// Neutral icons, strokes and link text: the primary colour used as ink on a tile.
     static let ink = text
     /// Destructive action faces carry white text in both appearances.
@@ -67,8 +67,8 @@ extension Theme {
     static let destructivePressed = Color(hex: 0x8E2D27)
     /// The forward action: a near-white face on dark, near-black on light; its symbol ring takes the ink colour.
     static let forwardFill = accentFill
-    static let forwardHover = reskin(Look.dataLight, adaptive(dark: NSColor(hex: 0xFFFFFF), light: NSColor(hex: 0x262626)))
-    static let forwardPressed = reskin(Look.dataDeep, adaptive(dark: NSColor(hex: 0xD3D6DA), light: NSColor(hex: 0x000000)))
+    static let forwardHover = adaptive(dark: NSColor(hex: 0xFFFFFF), light: NSColor(hex: 0x262626))
+    static let forwardPressed = adaptive(dark: NSColor(hex: 0xD3D6DA), light: NSColor(hex: 0x000000))
     static let forwardInk = accentInk
 
     // Data is system Blue (D4); nothing else is blue. Severity below uses system Orange and Red.
@@ -474,15 +474,15 @@ extension Theme {
     /// and `hover` (NL-U54).
     enum Look {
         // Surfaces
-        static let page = Color(hex: 0x0F1117)
-        static let sidebar = Color(hex: 0x0B0D12)
-        static let cardTop = Color(hex: 0x1C2029)
-        static let cardBottom = Color(hex: 0x161A21)
-        static let field = Color(hex: 0x21242C)
-        static let quiet = Color(hex: 0x272B33)
-        static let quietHover = Color(hex: 0x2E323B)
-        static let sunk = Color(hex: 0x14161D)
-        static let well = Color(hex: 0x3A3E47)
+        static let page = Color(hex: 0x1C1C1E)
+        static let sidebar = Color(hex: 0x262628)
+        static let cardTop = Color(hex: 0x28282B)
+        static let cardBottom = Color(hex: 0x252528)
+        static let field = Color(hex: 0x29292C)
+        static let quiet = Color(hex: 0x353538)
+        static let quietHover = Color(hex: 0x3C3C3F)
+        static let sunk = Color(hex: 0x202022)
+        static let well = Color(hex: 0x48484B)
 
         // Lines and fills that Increase Contrast raises
         static let border = contrasted(NSColor(white: 1, alpha: 0.12), raised: NSColor(white: 1, alpha: 0.32))
@@ -491,7 +491,7 @@ extension Theme {
         static let tileRim = contrasted(NSColor(white: 1, alpha: 0.4), raised: NSColor(white: 1, alpha: 0.6))
         /// A row or item under the pointer, and keyboard focus: tokens.md has no focus token, so focus is this tint (NL-U64).
         static let hover = contrasted(NSColor(white: 1, alpha: 0.04), raised: NSColor(white: 1, alpha: 0.12))
-        static let track = contrasted(NSColor(hex: 0x3F4550), raised: NSColor(hex: 0x5D6472))
+        static let track = contrasted(NSColor(hex: 0x4E4E52), raised: NSColor(hex: 0x6C6C70))
 
         // Text
         static let ink = Color(hex: 0xF5F6F8)
@@ -503,14 +503,16 @@ extension Theme {
         /// The two ends of a bar's or a ticked box's fill, top to bottom.
         static let dataLight = Color(hex: 0x2C97FF)
         static let dataDeep = Color(hex: 0x0A74EE)
+        /// The disk-space blue's four steps, main first: the hero strip on every Clean page and Overview's Disk bar.
+        static let diskSpaceSteps: [Color] = [0x1F8DFB, 0x5AA8FC, 0x94C4FD, 0xC4DCFE].map { Color(hex: $0) }
         static let memory = Color(hex: 0x9B63FA)
         /// Disk's and Network's lines, upload, and `Files` on Overview's Storage card (DS59).
         static let disk = Color(hex: 0x35D95B)
         /// The parts after `data`, in order: Breakdowns take the first four; Applications and Storage continue through the rest.
         static let parts: [Color] = [0x1F8DFB, 0x9B63FA, 0x22C3D6, 0xF062B0, 0x6F7DFF, 0xE0A8FF, 0x5ED4F0, 0xFF8FC4, 0xA9B6FF].map { Color(hex: $0) }
         /// What is free or idle: a ring's arc and a swatch, then Storage's bar.
-        static let rest = Color(hex: 0x8D93A3)
-        static let restBar = Color(hex: 0x545B69)
+        static let rest = Color(hex: 0x97989C)
+        static let restBar = Color(hex: 0x626266)
 
         /// The cast shadow of a floating surface (popover, search card, dialog); the older `Theme.panelShadow` in dark.
         static let shadow = Color(white: 0, opacity: 0.45)
@@ -527,8 +529,7 @@ extension Theme {
         static let actionHex: UInt32 = 0x0B6FE4
         // Look v2 controls (mock match, 2026-11-22): the picks are neutral (mock diff S2), `pickStep` and `pickFill` below.
         static let pickTop = Color(hex: pickStepHex)
-        /// The older picks, which the menu-bar popover keeps (look v2 leaves it alone, spec section 7): `popoverPickNav`, `popoverPickRow`.
-        static let pickNavToday = Color(hex: 0x4C5C90).opacity(0.4)
+        /// The older picked row the menu-bar popover's search keeps (look v2 leaves it alone, spec section 7): `popoverPickRow`.
         static let pickRowLeadingToday = Color(hex: 0x1D314E), pickRowTrailingToday = Color(hex: 0x14243A)
         static let pickNav = pickFill
         static let pickRowLeading = pickFill
@@ -547,6 +548,9 @@ extension Theme {
         /// The count on the picked step of a segmented control (`Installed 16`): white at 75%.
         static let pickedCount = Color.white.opacity(0.75)
         static let warning = Color(hex: 0xF0A33C)
+        /// A card that warns (the popover's Disk card when the disk is nearly full): `warning` washed over the card, and its edge.
+        static let warningWash = warning.opacity(StatusTone.lookWash)
+        static let warningEdge = warning.opacity(0.4)
         static let critical = Color(hex: 0xEF6B5E)
 
         // A neutral chip (open question 7: Cleanup's `found` chip is neutral, `quiet`); the amber chip values stay for reference
@@ -596,11 +600,11 @@ extension Theme.Look {
         /// CPU: cyan, main `#22C3D6` (OKLCH 0.749 0.124 207.7).
         static let cpu = Ramp(hex: [0x2FA0AB, 0x22B2C1, 0x22C3D6, 0x68D8EA, 0xA1ECFA])
         /// Memory: purple, main `#9B63FA` (0.634 0.216 296.9), the same as `memory`.
-        static let memory = Ramp(hex: [0x7552C5, 0x8859E2, 0x9B63FA, 0xB085FE, 0xC5A5FE])
+        static let memory = Ramp(hex: [0x7E5AD4, 0x8859E2, 0x9B63FA, 0xB085FE, 0xC5A5FE])
         /// Network: pink, main `#F062B0` (0.698 0.192 349.2).
         static let network = Ramp(hex: [0xBE5492, 0xD859A2, 0xF062B0, 0xFE88C2, 0xFEB4D3])
         /// Storage: indigo, main `#6F7DFF` (0.644 0.191 275.1).
-        static let storage = Ramp(hex: [0x5266C8, 0x6071E5, 0x6F7DFF, 0x8D9AFF, 0xACB5FF])
+        static let storage = Ramp(hex: [0x586CD4, 0x6071E5, 0x6F7DFF, 0x8D9AFF, 0xACB5FF])
     }
 
     /// The CLEAN sidebar's icon tones: one muted identity tone per page, OKLCH L 0.76 and C 0.115 at hues 85, 180, 245 and 325,
@@ -611,6 +615,21 @@ extension Theme.Look {
     static let navBrowsers = Color(hex: 0x6FB8F5)
     static let navApplications = Color(hex: 0xD697D9)
     static let navStorage = Ramp.storage(.main)
+    /// Login Items: lavender, in the same band (OKLCH L about 0.69, C about 0.15, hue 300), clear of Storage's indigo and the state
+    /// colours. The 2026-12-05 sidebar (D13) replaces every tone here in its own change.
+    static let navLoginItems = Color(hex: 0xA98BF0)
+    /// Login Items' three state cards and the folded line's counts (spec 2026-12-04-login-items-page, D10, D11): running the state
+    /// green, waiting the readings' info blue, off the readings' red (kept although red is critical elsewhere, owner 2026-12-05).
+    static let loginRunning = ok
+    static let loginWaiting = Color(hex: ReadingHue.blue.dark)
+    static let loginOff = Color(hex: ReadingHue.criticalTone.dark)
+    /// An item that is off: its logo, name and second line at half strength (mock `.row.off`).
+    static let offShare = 0.5
+    /// The white forward button of a hero that leaves TinySift (Login Items' `System Settings`, mock `.fwd`): near-white with dark ink,
+    /// one step down while pressed.
+    static let forwardFace = ink
+    static let forwardFacePressed = ink2
+    static let forwardFaceInk = page
     /// The shade over the lower part of a CLEAN row's tile in its tone, so the white
     /// glyph keeps its edge on the lighter tones, as System Settings' sidebar tiles darken toward the bottom.
     static let navTileShade = Color.black.opacity(0.22)
@@ -672,10 +691,6 @@ extension Theme.Look {
     static let hatch = Color(hex: 0x6B7180)
     /// The pale core of a line chart's live dot (`LookLiveDot`), inside its ring in the line's colour.
     static let liveDotCore = Color(hex: 0xDFE3EA)
-    /// News waiting on a page, never a state (DESIGN.md, blue for news; FU72): the popover's Clean rail dots. It is the data blue.
-    static let news = data
-    /// A popover tab's normal dot (UG-PO3): `ok`, quieter than a warning's so amber and red catch the eye first (the mock's `.sd.ok`).
-    static let okDot = ok.opacity(0.55)
 
     /// Liquid Glass's own values (section 8), only where a solid value breaks on glass;
     /// the colours above stay one set. The glass draws its own edge and shadow, so a surface on glass has no `border` and no
@@ -683,22 +698,20 @@ extension Theme.Look {
     enum Glass {
         /// The shade over the window's glass: `sidebar` at 52%, so the sidebar's text keeps its contrast over a bright desktop (mock
         /// `.winbg`). The system glass's own tint barely darkens it, so the shade sits over the glass, under the content.
-        static let shell = Color(hex: 0x0B0D12).opacity(0.52)
+        static let shell = Color(hex: 0x262628).opacity(0.52)
         /// The content panel on glass: `page` at 40% over the shell's glass, with no glass of its own (mock `.panel::before`). A shade,
         /// not a glass tint: a tint only lightens the glass, even a dark one (plan task 6, DESIGN.md).
-        static let panel = Color(hex: 0x0F1117).opacity(0.4)
+        static let panel = Color(hex: 0x1C1C1E).opacity(0.4)
         /// The shade over a sheet's or a popover's whole background, which sits on the system's own glass, unshaded: the panel's
         /// shade, as unshaded glass measured far below the panel's contrast (plan task 6).
         static let floating = panel
         /// The shade over a card's glass: `page` at 20%, the least that keeps `memory`'s bar at 3:1 with margin over the owner's
         /// wallpaper (3.3:1; 10% gave 3.06). Untinted, the card's glass is lighter than the panel's and `memory` fell to 2.1:1.
-        static let card = Color(hex: 0x0F1117).opacity(0.2)
+        static let card = Color(hex: 0x1C1C1E).opacity(0.2)
         /// A sticky row over content scrolling under it on the glass panel: `page` at 72% (mock `.hd::before`).
-        static let sticky = Color(hex: 0x0F1117).opacity(0.72)
+        static let sticky = Color(hex: 0x1C1C1E).opacity(0.72)
         /// A well sunk in a glass card or sheet: a shade, never a second glass.
         static let well = Color.black.opacity(0.18)
-        /// The menu-bar popover's picked tab on glass: white at 14% (mock `.nav.on`), the older pick it keeps (`popoverPickNav`).
-        static let pickNavToday = Color.white.opacity(0.14)
         /// The selected sidebar row on glass. Look v2 controls (mock match, 2026-11-22): `pickFill`, the same as Default's.
         static let pickNav = pickFill
         /// A control's hover step, and keyboard focus, on glass: white at 8%, in place of `hover`'s 4%, which glass washes out; 16%
@@ -712,7 +725,7 @@ extension Theme.Look {
     /// A text field's fill in `material`.
     static func field(_ material: LookMaterial) -> Color { material == .glass ? Glass.field : field }
 
-    /// The selected sidebar row's or popover tab's fill in `material`.
+    /// The selected sidebar row's fill in `material`.
     static func pickNav(_ material: LookMaterial) -> Color { material == .glass ? Glass.pickNav : pickNav }
 
     /// A control's hover step and keyboard focus in `material`.
@@ -781,8 +794,8 @@ extension Theme.Look {
 }
 
 extension Theme.Look.Glass {
-    /// The content panel's shade on Liquid Glass: `page` at 88% (mock `.mat`, `#0F1117e0`), a standard material, never glass (LV-G2).
-    static let content = Color(hex: 0x0F1117).opacity(0.88)
+    /// The content panel's shade on Liquid Glass: `page` at 88% (mock `.mat`, `#1C1C1Ee0`), a standard material, never glass (LV-G2).
+    static let content = Color(hex: 0x1C1C1E).opacity(0.88)
     /// The shade over the blur under look v2's floating sidebar card on Liquid Glass: `#14161A` at 60%, which reads RGB 55, 56, 59 at
     /// every point of the column (measured over the owner's wallpaper, 2026-11-22), an even cool neutral grey. The blur below it
     /// (`LookBackdropBlur`, the system's sidebar material, desaturated) carries the other 40%, so the wallpaper shows as a soft colourless

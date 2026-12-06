@@ -5,7 +5,7 @@
 //! installs, saves a rule or builds a gated preview) holds it alone. A scan
 //! holds one [`ScanSlot`]; scans in different slots hold the gate together.
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tiny_core::processes::{MachineSampler, PidSampler, Sampler};
@@ -15,6 +15,7 @@ use crate::cask::CaskState;
 use crate::clean::CleanState;
 use crate::duplicates::DuplicatesState;
 use crate::large_files::LargeFilesState;
+use crate::login_items::LoginItemsState;
 use crate::uninstall::UninstallState;
 use crate::worktrees::WorktreesState;
 use crate::FfiError;
@@ -35,12 +36,14 @@ pub(crate) enum ScanSlot {
     Casks,
     /// `browsers_scan`.
     Browsers,
+    /// `login_items`: the first paint only; `login_item_signatures` takes no slot.
+    LoginItems,
     /// `duplicates_scan` and `duplicates_scan_in`.
     Duplicates,
 }
 
 impl ScanSlot {
-    fn bit(self) -> u8 {
+    fn bit(self) -> u16 {
         match self {
             Self::Clean => 1,
             Self::Storage => 1 << 1,
@@ -48,13 +51,14 @@ impl ScanSlot {
             Self::Apps => 1 << 3,
             Self::Casks => 1 << 4,
             Self::Browsers => 1 << 5,
-            Self::Duplicates => 1 << 6,
+            Self::LoginItems => 1 << 6,
+            Self::Duplicates => 1 << 7,
         }
     }
 }
 
 /// The gate's bit for a write. Never set together with a scan bit.
-const WRITE: u8 = 1 << 7;
+const WRITE: u16 = 1 << 15;
 
 /// One per app session. A write overlaps nothing; scans in different slots
 /// overlap each other. An overlap that is not allowed is rejected, never
@@ -63,9 +67,10 @@ const WRITE: u8 = 1 << 7;
 #[derive(Default, uniffi::Object)]
 pub struct TinySession {
     /// `WRITE`, or one bit per held [`ScanSlot`], or zero.
-    gate: AtomicU8,
+    gate: AtomicU16,
     sampler: Mutex<Sampler>,
     pid_sampler: Mutex<PidSampler>,
+    listeners_sampler: Mutex<PidSampler>,
     machine: Mutex<MachineSampler>,
     pub(crate) clean: Mutex<CleanState>,
     pub(crate) uninstall: Mutex<UninstallState>,
@@ -76,6 +81,8 @@ pub struct TinySession {
     pub(crate) browsers: Mutex<BrowsersState>,
     /// Agent worktrees' last listing and size cache; read-only work, outside the gate.
     pub(crate) worktrees: Mutex<WorktreesState>,
+    /// The last Login Items read and the signature cache.
+    pub(crate) login_items: Mutex<LoginItemsState>,
 }
 
 #[uniffi::export]
@@ -146,6 +153,14 @@ impl TinySession {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Dedicated PID-set sampler for `process_listeners`, kept apart from both
+    /// `sampler` (full process table) and `pid_sampler` (detail panel's followed PIDs).
+    pub(crate) fn listeners_sampler(&self) -> MutexGuard<'_, PidSampler> {
+        self.listeners_sampler
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The whole-machine sampler, kept apart so its reads never touch process CPU intervals.
     pub(crate) fn machine(&self) -> MutexGuard<'_, MachineSampler> {
         self.machine.lock().unwrap_or_else(PoisonError::into_inner)
@@ -154,8 +169,8 @@ impl TinySession {
 
 /// A held claim on the gate: the write bit or one scan slot's bit.
 pub struct OperationGuard<'a> {
-    gate: &'a AtomicU8,
-    held: u8,
+    gate: &'a AtomicU16,
+    held: u16,
 }
 
 impl Drop for OperationGuard<'_> {
@@ -216,13 +231,14 @@ mod tests {
     use super::*;
     use std::panic::{catch_unwind, AssertUnwindSafe};
 
-    const SLOTS: [ScanSlot; 7] = [
+    const SLOTS: [ScanSlot; 8] = [
         ScanSlot::Clean,
         ScanSlot::Storage,
         ScanSlot::LargeFiles,
         ScanSlot::Apps,
         ScanSlot::Casks,
         ScanSlot::Browsers,
+        ScanSlot::LoginItems,
         ScanSlot::Duplicates,
     ];
 

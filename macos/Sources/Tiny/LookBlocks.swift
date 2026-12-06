@@ -471,8 +471,8 @@ struct LookTickBox: View {
             if mark == .off {
                 shape.strokeBorder(picks ? Theme.Look.pickCircleEdge : Theme.Look.ink3, lineWidth: Self.edge)
             } else {
-                shape.fill(LinearGradient(colors: [Theme.Look.tickTop, Theme.Look.action], startPoint: .top, endPoint: .bottom))
-                Image(systemName: mark == .on ? "checkmark" : "minus").font(.icon(.micro, .title)).foregroundStyle(Theme.Look.onFill)
+                shape.fill(Theme.accentFill)
+                Image(systemName: mark == .on ? "checkmark" : "minus").font(.icon(.micro, .title)).foregroundStyle(Theme.accentInk)
             }
         }
         .frame(width: picks ? Theme.LookSize.pickCircle : side, height: picks ? Theme.LookSize.pickCircle : side)

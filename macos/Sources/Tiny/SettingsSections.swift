@@ -27,9 +27,8 @@ enum SettingsSection: String, CaseIterable, Hashable {
     }
 
     /// The sections a build lists, in order. Alerts appears only where the app has its alerts (`AlertsSwitch`).
-    /// Menu Bar stays in every build for the item's readings and Opens on; where the popover's tabs are fixed
-    /// (`NewPopoverSwitch`, UG-PO2) the page drops only its Popover pages group.
-    static func listed(hasAlerts: Bool = false, hasPopoverOrder: Bool = true) -> [SettingsSection] {
-        allCases.filter { ($0 != .alerts || hasAlerts) && ($0 != .menuBar || hasPopoverOrder) }
+    /// Menu Bar stays in every build for the item's style and readings.
+    static func listed(hasAlerts: Bool = false) -> [SettingsSection] {
+        allCases.filter { $0 != .alerts || hasAlerts }
     }
 }

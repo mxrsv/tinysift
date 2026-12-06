@@ -17,7 +17,7 @@ extension View {
     }
 
     /// The same control, its focus bound to `focus` as `id`, so the arrow keys can move focus from one control of a group to the next
-    /// (a list's rows, a segmented control's steps), as `StatsList` moves its `focusedRow`.
+    /// (a list's rows, a segmented control's steps), as a list moves its focused row.
     func statsActivatable<ID: Hashable>(cornerRadius: CGFloat, focusTint: Color = Theme.Look.focus(.solid), focus: FocusState<ID?>.Binding, id: ID,
                                         focusShown: ((Bool) -> Void)? = nil, onReturn: (() -> Void)? = nil,
                                         onDoubleClick: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
@@ -81,76 +81,6 @@ private struct StatsFocusBinding<ID: Hashable>: ViewModifier {
 
     func body(content: Content) -> some View {
         if let keyed { content.focused(keyed.binding, equals: keyed.id) } else { content.focused(own) }
-    }
-}
-
-/// Mutually exclusive words on a soft track: the list's sort, and the `Limits` and `Sessions` tabs.
-struct StatsChipGroup<Value: Hashable>: View {
-    struct Option: Identifiable {
-        let value: Value
-        let title: String
-        var id: Value { value }
-    }
-
-    let label: String
-    let options: [Option]
-    @Binding var selection: Value
-    var horizontalPadding: CGFloat = 10
-    var verticalPadding: CGFloat = 3
-    var cornerRadius: CGFloat = 5
-    /// The new look's range control draws a step at this height and width, as `LookRangeControl` does; false is a chip group's own.
-    var lookRange = false
-    /// The new look's range control's height: look v2's toolbar passes `LookToolbarLayout.control`.
-    var lookRangeHeight = Theme.LookSize.control
-
-    @ViewBuilder var body: some View {
-        if lookRange {
-            LookSegmented(items: options.map { .init(id: $0.value, title: $0.title) }, picked: selection, label: label,
-                          height: lookRangeHeight, minWidth: LookRangeControl.stepWidth, font: .body) { selection = $0 }
-        } else {
-            LookSegmented(items: options.map { .init(id: $0.value, title: $0.title) }, picked: selection, label: label) { selection = $0 }
-        }
-    }
-}
-
-/// The chart's range, top right on every chart.
-struct StatsRangeControl: View {
-    @Binding var selection: StatsRange
-    /// The step's height in the new look (`LookToolbarLayout.control` on look v2's toolbar).
-    var height = Theme.LookSize.control
-
-    var body: some View {
-        StatsChipGroup(label: "Chart range",
-                       options: StatsRange.allCases.map { .init(value: $0, title: $0.rawValue) },
-                       selection: $selection, horizontalPadding: 11, verticalPadding: 4, cornerRadius: 6, lookRange: true, lookRangeHeight: height)
-    }
-}
-
-/// Filters the list beside it. ⌘F reaches it from anywhere in the window; Escape clears it.
-struct StatsSearchField: View {
-    @Binding var text: String
-    var prompt = "Name, PID, repo"
-    @FocusState private var focused: Bool
-    private static let width: CGFloat = 128
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7)
-        HStack(spacing: 5) {
-            Image(systemName: "magnifyingglass").font(.icon(.small)).accessibilityHidden(true)
-            TextField(prompt, text: $text).textFieldStyle(.plain).font(.scaled(.caption)).foregroundStyle(Theme.text)
-                .focused($focused).accessibilityLabel("Filter this list")
-                .onExitCommand { text = "" }
-            if text.isEmpty {
-                Text("⌘F").font(.scaled(.micro, weight: .medium)).accessibilityHidden(true)
-            } else {
-                Button { text = "" } label: { Image(systemName: "xmark").font(.icon(.micro, weight: .semibold)) }
-                    .buttonStyle(.handPlain).accessibilityLabel("Clear")
-            }
-        }
-        .foregroundStyle(Theme.textMuted)
-        .padding(.horizontal, Theme.Space.s2).frame(width: Self.width, height: 26)
-        .background(focused ? Theme.Selection.hover : Theme.Soft.field, in: shape)
-        .background(MenuShortcut(key: "f", disabled: false) { focused = true })
     }
 }
 

@@ -28,7 +28,7 @@ enum LookLargeFilesListMetrics {
 
 // MARK: Hero (mock `.hero`, `.seg`, `.legend`)
 
-/// Smart Clean's hero on Large Files: what was found, and the bar and legend of what Move to Trash takes (blue only when picked).
+/// Smart Clean's hero on Large Files: what was found, and the bar and legend of what Move to Trash takes (in the disk-space blue).
 struct LookLargeFilesFoundHero: View {
     let state: LargeFilesState
 
@@ -36,23 +36,32 @@ struct LookLargeFilesFoundHero: View {
     static let notPicked = "Not picked"
     static let elsewhere = "Elsewhere"
 
+    /// The page's forward button (Move to Trash…), at the right end of the hero row; its press is the page's `requestMove`.
+    var moveHelp: String?
+    var move: () -> Void = {}
+
+    static let pickedLabel = "Picked"
+
     var body: some View {
         let summary = state.summary
         let steps = Self.steps(state)
+        let picked = state.pickedFiles
+        let pickedAny = !picked.isEmpty
+        let figure = pickedAny ? CleanFigure(bytes: LargeFilesFigure(files: picked).bytes, mark: LargeFilesFigure(files: picked).mark) : summary.figure
+        let words = pickedAny ? "\(picked.count) of \(summary.files) files" : Self.files(summary.files)
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            HStack(spacing: Theme.Space.s3) {
-                Image(systemName: AppState.Screen.largeFiles.icon).font(.icon(.large)).foregroundStyle(Theme.Look.ink2)
-                    .frame(width: Theme.LookSize.heroTile, height: Theme.LookSize.heroTile)
-                    .background(Theme.Look.tile, in: RoundedRectangle(cornerRadius: Theme.Radius.heroTile)).accessibilityHidden(true)
+            HStack(alignment: .center, spacing: Theme.Space.s3) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(Self.label).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
+                    Text(pickedAny ? Self.pickedLabel : Self.label).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                        LookSmartCleanFigure(figure: summary.figure, step: .hero)
-                        Text(Self.files(summary.files)).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.tail)
+                        LookSmartCleanFigure(figure: figure, step: .hero)
+                        Text(words).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.tail)
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Large files found, \(summary.figure.spoken), \(Self.files(summary.files))")
+                .accessibilityLabel("\(pickedAny ? "Picked" : "Large files found"), \(figure.spoken), \(words)")
+                Spacer(minLength: Theme.Space.s3)
+                LookHeroForwardButton(title: "Move to Trash…", symbol: "trash", enabled: state.canMove, help: moveHelp, action: move)
             }
             LookSteppedBar(steps: steps, format: LookSmartCleanResults.bytes, height: Theme.LookSize.storageBar, spoken: "Picked to move")
             legend(steps)
@@ -78,7 +87,7 @@ struct LookLargeFilesFoundHero: View {
             LookSteps.Part(name: group.title, value: Double(LargeFilesFigure(files: picked.filter { $0.group == group.rawValue }).bytes))
         }
         let rest = LargeFilesFigure(files: counted.filter { !state.isPicked($0.id) })
-        return LookSteps(parts: parts, tones: .action, rest: LookSteps.Part(name: notPicked, value: Double(rest.bytes)))
+        return LookSteps(parts: parts, tones: .diskSpace, rest: LookSteps.Part(name: notPicked, value: Double(rest.bytes)))
     }
 
     /// A legend part's figure with its `up to` when any file behind it is an upper bound, as the rows and the footer write it.
@@ -207,7 +216,7 @@ struct LookLargeFilesTable: View {
             .accessibilityHint("Shows the rest of \(section.group.title)")
             // A pick behind the fold is still a pick, and says so (FE-D3).
             if pickedCount > 0 {
-                Text("\(pickedCount) picked").font(.scaled(.caption)).foregroundStyle(Theme.Look.actionText).numerals().lineLimit(1)
+                Text("\(pickedCount) picked").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2).numerals().lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -232,7 +241,7 @@ private struct LookLargeFilesGroupRow: View {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 Text(group.title).font(.scaled(.base, .title)).foregroundStyle(Theme.Look.ink).lineLimit(1).layoutPriority(1)
                 Text(note).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.tail).help(note)
-                if let picked { Text(picked).font(.scaled(.caption)).foregroundStyle(Theme.Look.actionText).numerals().lineLimit(1).fixedSize() }
+                if let picked { Text(picked).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2).numerals().lineLimit(1).fixedSize() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if group.canPick {
@@ -307,7 +316,7 @@ private struct LookLargeFilesItemRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // Neutral; blue only when picked, because blue is what Move to Trash takes (LV-C3).
-            LookBar(share: largest == 0 ? 0 : Double(file.freesBytes) / Double(largest), color: picked ? Theme.Look.action : Theme.Look.neutralMark)
+            LookBar(share: largest == 0 ? 0 : Double(file.freesBytes) / Double(largest), color: Theme.Look.neutralMark)
                 .frame(width: LookLargeFilesListMetrics.bar)
             // Group 5's figure is not what it frees from here: quieter than a live one. A figure with `up to` before it widens its
             // column to the left (the name gives way), never cut, shrunk or laid over the bar.

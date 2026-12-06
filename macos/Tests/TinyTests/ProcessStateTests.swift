@@ -36,7 +36,6 @@ import TinyEngine
             try await ResourceHistoryTests.run()
             try await SamplingReaderTests.run()
             try await MenuBarPopoverTests.run()
-            try MenuBarPopoverPagesTests.run()
             try await MenuBarPopoverFrameTests.run()
             try await MenuBarPopoverActTests.run()
             try MenuBarPopoverSearchTests.run()
@@ -88,6 +87,7 @@ import TinyEngine
             try await BrowsersPageTests.run()
             try await BrowserTabsTests.run()
             // End of look v2 region browsers
+            try await LoginItemsTests.run()
             try await LookLargeFilesHubTests.run()
             try await ScanHeroTests.run()
             try SidebarJobsTests.run()
@@ -97,6 +97,7 @@ import TinyEngine
             try await CleanStatsReporterTests.run()
             try await AgentToolSwitchTests.run()
             try SettingsSectionsTests.run()
+            try SceneSurfaceTests.run()
             try await MonitorSettingsTests.run()
             try await MenuBarReadingsTests.run()
             try MenuBarReorderTests.run()

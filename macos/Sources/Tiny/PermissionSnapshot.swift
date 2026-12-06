@@ -17,9 +17,9 @@ private struct SnapshotLoginItem: LoginItem {
 /// observations and display engines. Nothing probes macOS, writes the real defaults or opens System Settings.
 extension Main {
     static let permissionScenes: Set<SnapshotScene> = [.permissionsIntro, .permissionsFullDisk, .permissionsFinder, .permissionsSettings,
-                                                       .permissionsUnavailable, .permissionsReview, .permissionsDenied]
+                                                       .permissionsUnavailable]
 
-    static let settingsScenes: Set<SnapshotScene> = [.settingsPermissions, .settingsPermissionsBusy, .settingsKeepDialog, .settingsClean, .settingsUpdates, .settingsAbout, .settingsKept,
+    static let settingsScenes: Set<SnapshotScene> = [.settingsPermissions, .settingsPermissionsBusy, .settingsClean, .settingsUpdates, .settingsAbout, .settingsKept,
         .settingsCleanTrash, .settingsCleanBusy, .settingsUpdatesReady, .settingsUpdatesChecking,
         .settingsPermissionsObserved, .settingsKeptEmpty, .settingsKeptUnavailable, .settingsGeneral, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet, .settingsMenuBar, .settingsMenuBarNumbers, .settingsMenuBarWarn, .settingsMenuBarWide, .settingsMonitor, .settingsAgents,
         .settingsAlerts, .settingsAlertsDenied, .settingsAlertsAllowed, .settingsAlertsWidest, .settingsPermissionsNotifications,
@@ -51,8 +51,6 @@ extension Main {
         let clean = CleanState(engine: DisplayCleanEngine(protection: protection), actions: actions, defaults: defaults)
         let showsRules = [.settingsKept, .settingsKeptEmpty, .settingsKeptUnavailable].contains(scene)
         if showsRules { await clean.loadProtection(rebuildingPreview: false)?.value }
-        // The scope question of the Review panel's keep button, over Settings: a scanned item the dialog names (`-long`: a long path).
-        if scene == .settingsKeepDialog { await ReviewFixture.prepare(clean, selecting: []) }
         if scene == .settingsKeptUnavailable { await clean.loadProtection(rebuildingPreview: false)?.value }
         if scene == .settingsCleanTrash { clean.setTrashesRebuilt(true) }
         let tracked = UUID()
@@ -65,7 +63,7 @@ extension Main {
         let updater = scene == .settingsUpdatesReady || scene == .settingsUpdatesChecking
             ? AppUpdater.snapshotState(automatic: true, checking: scene == .settingsUpdatesChecking) : AppUpdater()
         let section: SettingsSection = switch scene {
-        case .settingsClean, .settingsKept, .settingsKeepDialog, .settingsCleanTrash, .settingsCleanBusy, .settingsKeptEmpty, .settingsKeptUnavailable: .clean
+        case .settingsClean, .settingsKept, .settingsCleanTrash, .settingsCleanBusy, .settingsKeptEmpty, .settingsKeptUnavailable: .clean
         case .settingsUpdates, .settingsUpdatesReady, .settingsUpdatesChecking: .updates
         case .settingsAbout: .about
         case .settingsGeneral, .settingsPanes, .settingsGeneralApproval, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet: .general
@@ -89,7 +87,7 @@ extension Main {
         let live = menuBarLive(for: scene, settings: agents.settings)
         let shortcut = shortcutController(for: scene, settings: agents.settings)
         let view = SettingsView(permissions: permissions, clean: clean, updater: updater, initialSection: section,
-                                initialProtectionPanel: scene == .settingsKeepDialog ? .keep(candidateID: long ? "cache-long" : "cache-code") : showsRules ? .rules : .none, launchAtLogin: loginItem)
+                                initialProtectionPanel: showsRules ? .rules : .none, launchAtLogin: loginItem)
             .environment(\.reviewHome, ReviewFixture.home)
             .environment(\.appSettings, agents.settings).environment(\.agentLimitsControl, agents)
             .environment(\.alertMonitor, alerts).environment(\.menuBarLive, live).environment(\.globalShortcut, shortcut)
@@ -201,19 +199,8 @@ extension Main {
             let state = AppState(storageEngine: DeniedStorageEngine(), markerDirectory: markers, cleanDefaults: cleanDefaults)
             await state.storage.scan(NSHomeDirectory())?.value
             try await render(LookStorageMergedPage(state: state).environment(\.permissions, permissions), size: size, to: url)
-        case .permissionsReview:
-            size = CleanReviewSheet.defaultSize
-            let clean = CleanState(engine: DisplayCleanEngine(protection: .rules(ReviewFixture.rules())), actions: actions, defaults: cleanDefaults)
-            await ReviewFixture.prepare(clean, selecting: ReviewFixture.selection)
-            let fixture = ReviewFixtureContext(revealNote: { CleanCopy.mockReveal($0, home: ReviewFixture.home) })
-            try await render(CleanReviewSheet(clean: clean, actions: actions, fixture: fixture).background(Theme.tile)
-                                .environment(\.permissions, permissions).environment(\.reviewHome, ReviewFixture.home),
-                             size: size, to: url)
         default:
-            size = NSSize(width: 1008, height: 640)
-            try await render(CleanReportView(report: sampleReport(), frees: true, scanAgain: {}).padding(26).background(Backdrop())
-                                .environment(\.permissions, permissions).environment(\.reviewHome, ReviewFixture.home),
-                             size: size, to: url)
+            throw NSError(domain: "Tiny", code: 13, userInfo: [NSLocalizedDescriptionKey: "\(scene.rawValue) is not a permission scene"])
         }
         print("Rendered the \(scene.rawValue) scene (\(Int(size.width)) × \(Int(size.height))) to \(url.path)")
     }
@@ -221,7 +208,7 @@ extension Main {
     /// Fixed answers, so the scene shows the state it names on any Mac: Full Disk Access blocked and Finder not yet
     /// asked, except the Finder scenes, where macOS reports it off.
     private static func fixedProbes(for scene: SnapshotScene) -> PermissionProbes {
-        let finderOff = scene == .permissionsFinder || scene == .permissionsDenied || scene == .permissionsSettings
+        let finderOff = scene == .permissionsFinder || scene == .permissionsSettings
         return PermissionProbes(
             fullDiskAccess: { .blocked(PermissionCopy.fullDiskBlocked("~/Library/Safari")) },
             finderAutomation: { finderOff ? .blocked(PermissionCopy.finderBlocked) : .notVerified(PermissionCopy.finderNotAsked) })

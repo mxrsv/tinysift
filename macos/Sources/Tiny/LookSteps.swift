@@ -127,3 +127,8 @@ struct LookSteps: Equatable {
     /// Nothing to draw: the bar shows its empty track.
     var isEmpty: Bool { shown.isEmpty }
 }
+
+extension LookSteps.Tones {
+    /// A hero strip's parts in the disk-space blue, largest first.
+    static var diskSpace: LookSteps.Tones { .steps(Theme.Look.diskSpaceSteps) }
+}

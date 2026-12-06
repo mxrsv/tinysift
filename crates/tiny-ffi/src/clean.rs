@@ -42,6 +42,7 @@ use crate::session::{CancellationToken, ScanSlot};
 use crate::{folder_in_home, FfiError, ProgressListener, TinySession};
 
 mod discovery_store;
+mod projects;
 mod protection;
 mod records;
 mod removal;
@@ -50,6 +51,7 @@ mod test_support;
 #[cfg(test)]
 mod tests;
 
+pub use projects::*;
 pub use protection::*;
 pub use records::*;
 pub use removal::*;
@@ -76,6 +78,13 @@ pub(crate) enum Scope {
 pub(crate) struct Slot {
     discovery: Option<StoredDiscovery>,
     preview: Option<StoredPreview>,
+}
+
+impl Slot {
+    /// The scan's stored results, if the scan ran.
+    fn discovery_ref(&self) -> Option<&StoredDiscovery> {
+        self.discovery.as_ref()
+    }
 }
 
 /// Session-held cleanup state. Never locked across provider work, Trash

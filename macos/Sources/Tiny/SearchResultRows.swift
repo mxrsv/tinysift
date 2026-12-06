@@ -50,11 +50,12 @@ struct SearchHighlight {
         var result = AttributedString(text)
         result.font = .scaled(step)
         result.foregroundColor = base
-        guard let range = SearchIndex.matchRange(in: text, query: query) else { return result }
-        let start = result.index(result.startIndex, offsetByCharacters: text.distance(from: text.startIndex, to: range.lowerBound))
-        let end = result.index(start, offsetByCharacters: text.distance(from: range.lowerBound, to: range.upperBound))
-        result[start..<end].font = .scaled(step, .title)
-        result[start..<end].foregroundColor = matched
+        for range in SearchIndex.matchRanges(in: text, query: query) {
+            let start = result.index(result.startIndex, offsetByCharacters: text.distance(from: text.startIndex, to: range.lowerBound))
+            let end = result.index(start, offsetByCharacters: text.distance(from: range.lowerBound, to: range.upperBound))
+            result[start..<end].font = .scaled(step, .title)
+            result[start..<end].foregroundColor = matched
+        }
         return result
     }
 }

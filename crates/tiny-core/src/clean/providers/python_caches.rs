@@ -3,7 +3,10 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
-use super::project_activity::{assess, refuse_if_used_since};
+use super::project_activity::{
+    assess, assess_build_output, refuse_if_used_since, refuse_tracked, repository_root,
+    tracked_pycache_dirs,
+};
 use super::project_walk::{project_walk, Walker};
 use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
 use crate::clean::fs_safe::size_all_checked;
@@ -14,11 +17,17 @@ use crate::runner::{CommandRunner, RealRunner};
 
 pub(crate) const ID: &str = "python-caches";
 const LABEL: &str = "Python __pycache__ / venv (idle)";
+/// The desktop lists every project, idle or not.
+const ALL_PROJECTS_LABEL: &str = "Python __pycache__ / venv";
 
 const VENV_NAMES: &[&str] = &["venv", ".venv", "env"];
 
 pub struct PythonCaches {
     pub idle_days: u64,
+    /// List every project's virtualenvs and `__pycache__` (the desktop), not only idle
+    /// ones: Safe once a project in git is idle for `safe_days`, Review otherwise.
+    pub all_projects: bool,
+    pub safe_days: u64,
     pub search_roots: Vec<PathBuf>,
     runner: Arc<dyn CommandRunner>,
 }
@@ -31,6 +40,8 @@ impl PythonCaches {
     pub fn with_runner(idle_days: u64, runner: Arc<dyn CommandRunner>) -> Self {
         Self {
             idle_days,
+            all_projects: false,
+            safe_days: super::project_activity::BUILD_OUTPUT_SAFE_DAYS,
             search_roots: dev_search_roots(),
             runner,
         }
@@ -41,6 +52,8 @@ impl PythonCaches {
     pub fn with_options(opts: &CleanOptions, runner: Arc<dyn CommandRunner>) -> Self {
         Self {
             idle_days: opts.idle_days,
+            all_projects: opts.all_build_output,
+            safe_days: opts.build_output_safe_days,
             search_roots: search_roots(opts),
             runner,
         }
@@ -52,9 +65,16 @@ impl CleanProvider for PythonCaches {
         ID
     }
     fn label(&self) -> &'static str {
-        LABEL
+        if self.all_projects {
+            ALL_PROJECTS_LABEL
+        } else {
+            LABEL
+        }
     }
     fn inclusion_reason(&self) -> String {
+        if self.all_projects {
+            return format!("__pycache__ folders and virtualenvs in your projects; Python writes them again. Safe once a project in git has no edits, commits or uncommitted changes for {} days", self.safe_days);
+        }
         format!(
             "__pycache__ folders, and virtualenvs in projects with no edits, commits or uncommitted changes for {} days",
             self.idle_days
@@ -85,28 +105,56 @@ impl CleanProvider for PythonCaches {
     fn available(&self) -> bool {
         !self.search_roots.is_empty()
     }
+    /// Holding no file git tracks, as for the other project categories.
+    fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
+        refuse_tracked(&*self.runner, path)
+    }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         let mut candidates = Vec::new();
+        let mut tracked_pyc: std::collections::HashMap<
+            PathBuf,
+            Option<std::collections::HashSet<PathBuf>>,
+        > = std::collections::HashMap::new();
         for root in &self.search_roots {
             for found in find_pycache(ctx, root) {
-                candidates.push((found, Vec::new()));
+                if self.all_projects && self.pycache_is_tracked(&found, ctx, &mut tracked_pyc)? {
+                    continue;
+                }
+                candidates.push((found, RiskLevel::Review, Vec::new()));
             }
-            for found in find_orphan_venv(ctx, root, self.idle_days) {
+            let venvs = if self.all_projects {
+                find_venvs(ctx, root)
+            } else {
+                find_orphan_venv(ctx, root, self.idle_days)
+            };
+            for found in venvs {
                 if ctx.is_cancelled() {
                     return Ok(Vec::new());
                 }
                 let Some(manifest) = found.parent().and_then(python_manifest) else {
                     continue;
                 };
-                let Some(mut evidence) = assess(&*self.runner, &manifest, self.idle_days, ctx)?
-                else {
+                let offered = if self.all_projects {
+                    assess_build_output(
+                        &*self.runner,
+                        &found,
+                        &manifest,
+                        None,
+                        self.safe_days,
+                        ctx,
+                    )?
+                } else {
+                    assess(&*self.runner, &manifest, self.idle_days, ctx)?
+                        .map(|evidence| (RiskLevel::Review, evidence))
+                };
+                let Some((risk, mut evidence)) = offered else {
                     continue;
                 };
                 evidence.push(Evidence::VenvMarker);
-                candidates.push((found, evidence));
+                candidates.push((found, risk, evidence));
             }
         }
-        let paths: Vec<&Path> = candidates.iter().map(|(p, _)| p.as_path()).collect();
+        let paths: Vec<&Path> = candidates.iter().map(|(p, ..)| p.as_path()).collect();
         let sizes = size_all_checked(&paths, ctx);
         if ctx.is_cancelled() {
             return Ok(Vec::new());
@@ -114,18 +162,40 @@ impl CleanProvider for PythonCaches {
         Ok(candidates
             .into_iter()
             .zip(sizes)
-            .map(|((path, evidence), size)| CleanItem {
+            .map(|((path, risk, evidence), size)| CleanItem {
                 category_id: ID.to_string(),
-                category_label: LABEL.to_string(),
+                category_label: self.label().to_string(),
                 path,
                 size,
-                risk: RiskLevel::Review,
+                risk,
                 evidence,
             })
             .collect())
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, ID)
+    }
+}
+
+impl PythonCaches {
+    /// Whether git tracks the `__pycache__` folder `found`, from one listing
+    /// per repository. A repository git cannot list counts as tracking it.
+    fn pycache_is_tracked(
+        &self,
+        found: &Path,
+        ctx: &ScanContext<'_>,
+        listed: &mut std::collections::HashMap<PathBuf, Option<std::collections::HashSet<PathBuf>>>,
+    ) -> Result<bool> {
+        let Some(repo) = found.parent().and_then(repository_root) else {
+            return Ok(false);
+        };
+        if !listed.contains_key(repo) {
+            let dirs = tracked_pycache_dirs(&*self.runner, repo, ctx)?;
+            listed.insert(repo.to_path_buf(), dirs);
+        }
+        Ok(listed[repo]
+            .as_ref()
+            .is_none_or(|dirs| dirs.contains(found)))
     }
 }
 
@@ -151,6 +221,14 @@ pub fn find_orphan_venv(ctx: &ScanContext<'_>, root: &Path, idle_days: u64) -> V
             let manifest = path.parent().and_then(python_manifest);
             manifest.is_some_and(|manifest| is_idle(&manifest, idle_days))
         })
+        .collect()
+}
+
+/// Every virtualenv in `root` whose parent has a Python manifest, idle or not.
+pub fn find_venvs(ctx: &ScanContext<'_>, root: &Path) -> Vec<PathBuf> {
+    project_walk(ctx, root, Walker::Venvs)
+        .into_iter()
+        .filter(|path| path.parent().and_then(python_manifest).is_some())
         .collect()
 }
 

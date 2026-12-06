@@ -7,6 +7,7 @@
 - [Full-screen view](user/tui.md) — what bare `sift` opens: tabs, keys and icons.
 - [Clean](user/clean.md) — preview, consent and cleanup categories.
 - [Processes](user/processes.md) — inspection and process actions.
+- [Login items](user/login-items.md) — what starts on its own, read-only.
 - [Scan](user/scan.md) — read-only filesystem inspection.
 - [Uninstall](user/uninstall.md) — removal plans and confirmations.
 

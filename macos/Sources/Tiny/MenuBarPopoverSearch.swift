@@ -2,17 +2,12 @@ import AppKit
 import SwiftUI
 import TinyEngine
 
-/// Search in the menu bar popover (mock beside it): the field over the tabs, and in the page's
-/// slot the picked app's card over the matches. `PopoverTabbedFrame` places both; `PopoverSearchHold` and `PopoverSearchCard` decide
+/// Search in the menu bar popover: the field on top, and in the cards' place the picked app's card over the matches. `PopoverFrame`
+/// places both; `PopoverSearchHold` and `PopoverSearchCard` decide
 /// what they show.
 
 /// The search's own sizes, on the popover's tokens.
 enum PopoverSearchLayout {
-    /// Over the field; the tabs' own inset is the room under it.
-    static let barTop = Theme.Space.s2
-    static let barSide = Theme.Space.s2
-    /// The field and the room over it: what the page's list gives up (QS-U02).
-    static var barHeight: CGFloat { Theme.LookSize.control + barTop }
     /// The card's logo: the window's detail card's at half.
     static let logo = Theme.LookSize.detailLogo / 2
     /// A row's memory column: wider than a percentage, for `112.4 GB`.
@@ -26,7 +21,7 @@ enum PopoverSearchLayout {
     static func icon(_ source: ItemIconSource?) -> StatsRowIcon { .item(source ?? .symbol(AppGroup.neutralSymbol)) }
 }
 
-/// The field over the tabs (QS-U02): always there, with a clear button while it holds text. `focusToken` gives it the keyboard focus
+/// The field on top of the popover (QS-U02): always there, with a clear button while it holds text. `focusToken` gives it the keyboard focus
 /// on every open of the popover (QS-U10); `pending` draws the app's running mark while the text waits for a sample (QS-U09).
 struct PopoverSearchBar: View {
     @Binding var text: String
@@ -37,7 +32,7 @@ struct PopoverSearchBar: View {
 
     var body: some View {
         // No edge: the field holds the focus whenever the popover is open, so a focus ring here would always be on and make the
-        // field the brightest thing in the popover. It reads as a fill step, like the picked tab under it.
+        // field the brightest thing in the popover. It reads as a fill step.
         LookField(text: $text, prompt: "Search apps", symbol: "magnifyingglass", focusToken: focusToken &+ cleared, drawsEdge: false) {
             if pending { SidebarRunningMark() }
             if !text.isEmpty {
@@ -50,19 +45,19 @@ struct PopoverSearchBar: View {
                     .accessibilityLabel("Clear").help("Clear")
             }
         }
-        .padding(.top, PopoverSearchLayout.barTop).padding(.horizontal, PopoverSearchLayout.barSide)
+        .frame(height: PopoverLayout.search)
     }
 }
 
-/// The results in the page's slot (QS-U03 to QS-U09): the picked app's card, then the matches with the popover's action row under them.
+/// The results in the cards' place (QS-U03 to QS-U09): the picked app's card, then the matches with the popover's action row under them.
 /// The first row is picked until a click or ↑ ↓ picks another; Return opens the pick in the window and Esc clears the text (QS-U10).
-/// `actionRow` draws the row for the pick, as a page's list has it (`PopoverPickActions`).
+/// `actionRow` draws the row for the pick (`PopoverPickActions`).
 struct PopoverSearchPage<ActionRow: View>: View {
     let query: String
     let readings: PopoverReadings
     /// A double-click, or Return: the app in the window.
     let open: (PopoverSearchApp) -> Void
-    /// Esc: the text goes, and the tab comes back.
+    /// Esc: the text goes, and the cards come back.
     let clear: () -> Void
     /// A click picked a row, and took the keyboard focus with it.
     let picked: () -> Void
@@ -103,7 +98,7 @@ struct PopoverSearchPage<ActionRow: View>: View {
                     // Lazy: one letter can match hundreds of processes, and only the rows in view are built.
                     LazyVStack(spacing: 0) {
                         ForEach(rows ?? []) { app in
-                            PopoverSearchRow(app: app, query: query, picked: app.id == picked?.id, open: { open(app) }) {
+                            PopoverSearchRow(app: app, query: query, cores: readings.logicalCores, picked: app.id == picked?.id, open: { open(app) }) {
                                 hold = hold.picking(app)
                                 self.picked()
                             }
@@ -155,7 +150,7 @@ struct PopoverSearchPage<ActionRow: View>: View {
             guard let app = hold.pick(in: shown) else { return true }
             reveal = app.id
             // Focus stays in the field, so the row the key reached is spoken.
-            AccessibilityNotification.Announcement(PopoverSearchRow.spoken(app)).post()
+            AccessibilityNotification.Announcement(PopoverSearchRow.spoken(app, cores: readings.logicalCores)).post()
         case .enter:
             guard typing else { return false }
             if let app = hold.pick(in: shown) { open(app) }
@@ -253,25 +248,27 @@ private struct PopoverSearchMeasureView: View {
 private struct PopoverSearchRow: View {
     let app: PopoverSearchApp
     let query: String
+    /// The Mac's logical cores: CPU is printed as a share of the Mac.
+    let cores: Int?
     let picked: Bool
     let open: () -> Void
     let click: () -> Void
 
     var body: some View {
-        let cpu = app.cpuFigure ?? PopoverReadings.unavailable, memory = app.memoryFigure ?? PopoverReadings.unavailable
+        let cpu = app.cpuFigure(cores: cores) ?? PopoverReadings.unavailable, memory = app.memoryFigure ?? PopoverReadings.unavailable
         PopoverAppRow(icon: PopoverSearchLayout.icon(app.icon), name: app.name, match: PopoverSearch.text(query), figure: cpu,
                       second: PopoverRowFigure(text: memory, width: PopoverSearchLayout.memoryWidth), picked: picked,
-                      label: Self.spoken(app), open: open, click: click)
+                      label: Self.spoken(app, cores: cores), open: open, click: click)
             .help(app.name)
     }
 
     /// What VoiceOver says for a row; a figure not measured is said so, as the card says it.
-    static func spoken(_ app: PopoverSearchApp) -> String {
-        "\(app.name), CPU \(app.cpuFigure ?? PopoverSearchLayout.unmeasured), memory \(app.memoryFigure ?? PopoverSearchLayout.unmeasured)"
+    static func spoken(_ app: PopoverSearchApp, cores: Int?) -> String {
+        "\(app.name), CPU \(app.cpuFigure(cores: cores) ?? PopoverSearchLayout.unmeasured), memory \(app.memoryFigure ?? PopoverSearchLayout.unmeasured)"
     }
 }
 
-/// Nothing matches (QS-U09): the window search's line, in the slot's whole card.
+/// Nothing matches (QS-U09): the window search's line, in one card filling the cards' place.
 private struct PopoverSearchNone: View {
     let query: String
 

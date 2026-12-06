@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Overview's right column (NL-F14, NL-F15): Cleanup and Active Agents, drawn with the new look's shared blocks. Storage is
-/// `LookOverviewStorage` (NL-F13).
+/// Overview's right column (NL-F14, NL-F15): Cleanup and Active Agents, drawn with the new look's shared blocks. The disk is the
+/// Disk tile (`LookOverviewTiles`, NL-F13).
 
 /// NL-F14, NL-F60 to NL-F66: read-only. The found total, the ticked categories with their sizes, and one button that
 /// opens Smart Clean in every state. No tick box, no Clean, no Scan.

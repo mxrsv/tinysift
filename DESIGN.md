@@ -265,12 +265,10 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   tokens, never a hex: `Theme.accentFill` and `accentInk` (ink on it), `Theme.ink`, `Theme.selection`,
   `Theme.outline`. Red is the destructive face (`Theme.destructiveFill`) and appears only on Force Quit
   and final destructive confirmations.
-- **Data is system Blue** (`Theme.data`): the chart line, bars, rings, a core cell's heat
-  ([`CoreGrid`](macos/Sources/Tiny/StatsBars.swift))
-  and Storage's strip, whose ranks step from system Blue toward the tile
+- **Data is system Blue** (`Theme.data`): the chart line, bars, rings, and Storage's strip, whose ranks step from system Blue toward the tile
   ([`StorageTone`](macos/Sources/Tiny/StorageReportView.swift)). What moved to the Trash is data too: Moved is Blue in the
-  hero bars and in Clean's result rows, while Failed and Skipped keep red and orange with their symbol
-  and word ([`ReportOutcome.fill`](macos/Sources/Tiny/CleanReportView.swift)). Blue never carries
+  hero bars and in the uninstall report's result rows, while Failed and Skipped keep red and orange with their symbol
+  and word ([`ReportOutcome.fill`](macos/Sources/Tiny/UninstallReportParts.swift)). Blue never carries
   severity; outside data it appears only in info banners and notices (`Theme.info`), the chosen sidebar row, the Clean intro
   card's wash and the canvas's faint corner glow ([`Backdrop`](macos/Sources/Tiny/Theme.swift)).
   The Clean screens are one exception: their data takes a tone per screen, not Blue
@@ -310,7 +308,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   trailing cell, glow or colour. Hover lifts the face; a press scales to 0.96 and darkens it; both take `quick`. Disabled is a flat
   outlined face with a muted label. Reduced motion keeps only the fill crossfade.
 - **Where the forward button sits.** On a screen with a hero it sits inside the hero, right of the
-  number it acts on: Clean… (Move to Trash… when everything selected goes to the Trash) on the old Clean screen, naming
+  number it acts on: Clean… (Move to Trash… when everything selected goes to the Trash) on a hero screen, naming
   the selected amount (**Clean 8 KB…**) and staying there after a run. A screen's rescan is not a forward button: it is one text
   button at the header's right (**Scan again**, **Refresh** on Applications; the Smart Clean `ghost` style, ⌘R), the same on Smart
   Clean, Storage and Large Files. CPU and Memory have a **Refresh** icon button (`arrow.clockwise`, ⌘R) that reads
@@ -337,10 +335,9 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   a switch that cannot be changed the same picture dimmed. A native switch keeps a white knob and macOS dims a near-white tint under
   it, so in dark its ON read like OFF (owner, 2026-11-11); VoiceOver is still given the system's switch. A row that can be
   reordered starts with a six-dot grip and the whole card drags; whatever a drag does, a `⋯` menu on the same row does too
-  ([Menu Bar page](macos/Sources/Tiny/MenuBarSettingsView.swift): Readings and Popover pages).
+  ([Menu Bar page](macos/Sources/Tiny/MenuBarSettingsView.swift): Show and Readings).
 - **Menu Bar page and the menu bar item.** The page is one column: a Preview pinned under the title that draws the status item
-  with the item's own renderer, in the menu bar's appearance and not the app's; **Show** as two picture cards (`Logo`, `Numbers`); **Readings**, seven rows each with its live value as a number only and `n of 2` beside the title; **Opens
-  on**; **Popover pages**. At most two readings are on: at two the other switches dim, and Readings is dimmed and inert while
+  with the item's own renderer, in the menu bar's appearance and not the app's; **Show** as two picture cards (`Logo`, `Numbers`); **Readings**, seven rows each with its live value as a number only and `n of 2` beside the title. At most two readings are on: at two the other switches dim, and Readings is dimmed and inert while
   `Logo` is the style. In the item a reading is a small label over its value, in the menu bar's ink, with tabular figures and fixed
   widths so neighbours never shift; the state colour appears only for a warning or critical, taken from the app's own severity
   (CPU, memory pressure, disk, the popover's limit rule, Thermal) and never a new cut-off. Battery has no severity and stays in ink.
@@ -374,7 +371,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | text field ([`LookField`](macos/Sources/Tiny/LookField.swift)) | `field` | `Glass.field` (white 8%), a step of the glass under a picked tab's 14%, never a solid slab |
 
   Liquid Glass reverses two Default choices on purpose, and Default keeps both: the solid dark shell above, and the solid detail
-  popover ([`DetailPopover`](macos/Sources/Tiny/DetailPopover.swift)). Darken glass with a shade over it, never its tint: the
+  panel ([`StatsDetailPanelFrame`](macos/Sources/Tiny/StatsDetailPanelFrame.swift)). Darken glass with a shade over it, never its tint: the
   system's tint lightens the glass, even a dark one. A card's glass bends only what is inside the window, so the panel under it
   stays a shade: on a glass panel the card had only a flat shade to bend and read as a grey box (owner, 2026-11-20). Measured in a probe app compiled against the app's own `LookSurface`, `Palette`
   and `Theme` and captured in-process (not the shipped app window), over the owner's wallpaper, a dark desktop and a white, yellow or
@@ -409,17 +406,10 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
 - **Words regular, figures heavy (2026-11-11).** On the stats pages a word is set in the regular weight: names, titles,
   sentences, section labels and chips. Only a figure keeps a heavy weight: totals, values, sizes and percentages, and the
   strong run of a sentence that holds one (`StatsWeight`). Controls, status pills and units beside a figure keep theirs.
-- **Network (2026-11-04).** A ledger, one lane per direction, download above upload: a tracked small-capitals
-  label with a swatch in the series tone, the figure in the number face with its unit in the text face, the
-  peak as a sentence, and the chart beside them (above them when stacked, as in the popover). Each chart has
-  its own 1-2-5 decimal scale with a 100 KB/s floor ([`NetworkStatsScreen`](macos/Sources/Tiny/NetworkStatsScreen.swift)).
-  The owner picked this (A · Ledger) over a statement, a strip and a sentence on 2026-11-04.
 - **Hybrid layout.** Floating tiles for the chart screens (Overview, CPU, RAM, Storage); grouped insets
-  for the list and review screens (Apps, Permissions, the uninstall review, and the old Clean screen).
+  for the list and review screens (Apps, Permissions, the uninstall review).
   One shell and one token set for both. The Clean screens use neither: they are
-  [Headroom screens](#clean-screens). Since 2026-10-22 the old
-  Clean screen, Storage and Apps lead with a hero tile
-  ([`ScreenHero`](macos/Sources/Tiny/ScreenHero.swift)) above their grouped insets. Since 2026-10-25 Storage instead leads with one tile of the
+  [Headroom screens](#clean-screens). Since 2026-10-25 Storage leads with one tile of the
   startup disk's available space over a strip of the whole disk, and its ranked list's rows are the strip's segments. The 0.5.1 Overview, drawn since the 2026-11-08 cut-over only when a check turns the
   Overview stats region off, is a readings strip, CPU, RAM and the startup disk in one tile
   ([`OverviewTiles`](macos/Sources/Tiny/OverviewTiles.swift)), over a ranked list of what is using the Mac
@@ -433,13 +423,12 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
 - **The sidebar** opens 212 pt wide (its 204 pt card and the 8 pt inset), and its right edge drags between 180 and
   320 pt (a column-resize cursor). Dragging no longer enlarges the window. The minimum is 1024×640 pt,
   independent of sidebar width ([window policy](macos/Sources/Tiny/Theme.swift)); the width is the one
-  thing kept from the last drag. Look v2's chart pages (Overview, CPU, Memory, Network) keep their content, toolbar
+  thing kept from the last drag. Look v2's chart pages (Overview, CPU, Memory) keep their content, toolbar
   included, at 1100 pt at most and centre it in a wider window
   ([`LookFrame.contentCap`](macos/Sources/Tiny/LookBlocks.swift)): a lane's chart has a fixed height, so uncapped it was
   twenty times as wide as tall in a window as wide as the screen. Below 1000 pt of content width, Overview stacks its readings and panels,
   Apps moves Last Used below the name, and the dev resource pages stack charts, lists and details with
-  bounded scrolling ([shell](macos/Sources/Tiny/ProcessesView.swift),
-  [shared list/detail layout](macos/Sources/Tiny/StatsList.swift)). Navigation keeps its labels;
+  bounded scrolling ([shell](macos/Sources/Tiny/ProcessesView.swift)). Navigation keeps its labels;
   the sidebar's list scrolls without hiding its foot. A collapsed, icon-only sidebar is not designed yet.
 - **A hero carries one reading.** A caption row with its pills and an ⓘ for the rules, one large number
   with its unit and what it is part of, the forward button where the screen has one, one bar and a
@@ -448,7 +437,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   or inside another selected folder counts once, so the rows do not add up to the hero. After a Clean
   run the list stays and the hero keeps the selection, with one result line above it (deleted, moved,
   requested, not cleaned) and Details for the full result
-  ([`CleanRunOutcome`](macos/Sources/Tiny/CleanRunOutcome.swift)); after an uninstall the payoff ([`UninstallHero.swift`](macos/Sources/Tiny/UninstallHero.swift))
+  ([`CleanRunOutcome`](macos/Sources/Tiny/CleanRunOutcome.swift)); after an uninstall the payoff ([`UninstallReportView`](macos/Sources/Tiny/UninstallReportView.swift))
   replaces the Apps hero until Done.
 - **A row's action is always visible; hover and focus only light the row.** Apps shows Uninstall… on
   every row that can be uninstalled; a blocked row keeps the column and shows its note instead. Tab
@@ -459,7 +448,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   dark for it passes `focusTint`. The system still draws its own ring on system controls for anyone with Keyboard navigation on.
   A text field ([`LookField`](macos/Sources/Tiny/LookField.swift)) is the one exception: its edge lightens to a soft ring while it
   holds focus, since it keeps focus while the user types and a tint over its fill hid the prompt. The popover's search draws no
-  edge at all, only its `field` fill, like the picked tab under it: it holds focus whenever the popover is open, so a ring there
+  edge at all, only its `field` fill, like a picked chip: it holds focus whenever the popover is open, so a ring there
   never went away and made the field the brightest thing in the popover (the maintainer's call, 2026-11-29). Doc only: no check
   sees focus.
 - **Anything that answers a click shows the hand**, and a disabled control keeps the arrow: buttons, `⋯` menus, tappable rows,
@@ -530,8 +519,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   offers `Quit & Reopen TinySift` under Full Disk Access ([`AppRelaunch`](macos/Sources/Tiny/AppRelaunch.swift)): it is disabled with the
   reason while work runs, a click that finds it blocked says why in the row, the new copy starts before this one quits, and work that
   begins meanwhile keeps this copy open with a note that a second copy is open.
-- **Detail on demand.** Elsewhere a screen shows its main readings and per-item facts and actions open in a popover
-  ([`DetailPopover.swift`](macos/Sources/Tiny/DetailPopover.swift)): Escape and a click outside dismiss
+- **Detail on demand.** Elsewhere a screen shows its main readings and per-item facts and actions open in a panel
+  ([`StatsDetailPanel.swift`](macos/Sources/Tiny/StatsDetailPanel.swift)): Escape and a click outside dismiss
   it, focus returns to the row or tile, and it scrolls past 420 pt. Secondary actions sit in a `⋯` menu;
   confirmations use [`ConfirmDialog`](macos/Sources/Tiny/ConfirmDialogCard.swift), never `NSAlert`: a 280 pt card on the
   scrim over its window or sheet, with the app icon, a short title, one or two lines naming only what changes the
@@ -582,7 +571,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | `large` | 22 | 19.8 | A symbol that stands alone: beside a title, above an empty state's words |
 
   A size that follows a frame is not a token and goes through `Font.fitted`, the one numeric door. `test-native.sh` lists the
-  files that use it: the glyph inside Smart Clean's sphere and Storage's ring (`CleanStage`, `CleanRoundButton`, `StorageStage`),
+  files that use it: the glyph inside Smart Clean's sphere and Storage's ring (`StorageStage`),
   inside Apps' stage object and a missing icon's letter tile (`CaskListParts`), a symbol in an item's icon tile and the length pill over a Review
   row's 32 by 20 pt frame (`ItemIcon`), the mark inside
   look v2's ring, Smart Clean's hub and Large Files' summary strip (`LookRingHub`; the scan hub's broom takes the same share of
@@ -597,7 +586,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   size. The website is not scaled.
 - **Row marks are one size (2026-11-22).** In a table's row every mark fills the same box, whatever it is: an app icon keeps its
   artwork, a rounded tile, in the middle 80% of its square, so a tool's logo, a symbol's ink, the loading placeholder and the quiet tile of an app whose icon
-  cannot be read are drawn to that box too ([`StatsRowIconView`](macos/Sources/Tiny/StatsList.swift), [`IconArtwork`](macos/Sources/Tiny/IconArtwork.swift)).
+  cannot be read are drawn to that box too ([`StatsRowIconView`](macos/Sources/Tiny/StatsRowIcon.swift), [`IconArtwork`](macos/Sources/Tiny/IconArtwork.swift)).
   The square is 20 pt in a table (`Theme.LookSize.rowMark`), which makes each mark 16 pt. A symbol is sized by its measured ink,
   not by a font, because a symbol's ink is a different share of its font size from one symbol to the next. An app icon whose tile
   is dark (edge luminance under 0.25, measured once as the icon loads) wears a half-point rim just outside its artwork
@@ -606,8 +595,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   line for a tool and anything else. Why: logos at 14 pt, glyphs 15 by 12 pt and tiles at 14.4 pt sat in one column, and the
   owner read them as large and small icons. `Theme.LookSize.logo` (18 pt) stays for logos outside these rows.
 - **macOS category icons are System Settings tiles (2026-12-03).** An icon that stands for a macOS place or category at the
-  head of a row or card is drawn as System Settings › Storage draws it: a white `.fill` SF Symbol on a grey rounded tile, at
-  the row-mark size above ([`LookCategoryTile`](macos/Sources/Tiny/StorageLevelNav.swift)). The sites: Storage's groups,
+  head of a row or card is drawn as System Settings › Storage draws it: a white `.fill` SF Symbol on a rounded tile in the
+  category's own tone (rule below; grey until that change ships), at the row-mark size above ([`LookCategoryTile`](macos/Sources/Tiny/StorageLevelNav.swift)). The sites: Storage's groups,
   Overview's Cleanup rows (Smart Clean's categories, [`SmartCleanGroupSymbol.tiles`](macos/Sources/Tiny/SmartCleanGroupSymbol.swift)),
   Smart Clean's category list, where the tile replaces the segment's dot and the row's bar keeps the segment's tone, and Done's
   `Not cleaned` card, which had no mark before ([`LookSmartCleanRow`](macos/Sources/Tiny/LookSmartCleanResults.swift)), and
@@ -615,12 +604,46 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   volume rows; a volume with no mount path of its own takes the `internaldrive.fill` tile, never the startup disk's icon).
   A macOS item with its own icon shows that icon, read on the user's Mac (`NSWorkspace.icon(forFile:)`,
   [`LookCategoryMark`](macos/Sources/Tiny/LookCategoryMark.swift)): iCloud Drive, Mail Attachments (Mail's icon), the disk
-  (the icon of `/`); never an Apple image file shipped in the app, and a tile when the icon cannot be read. The CLEAN rows
-  of the sidebar wear the same tile in their page's identity tone, as System Settings' own sidebar tiles each item (owner,
-  2026-12-03). Not tiles: buttons, toolbar and navigation icons, Large Files' kind chips (controls), a process with no icon
+  (the icon of `/`); never an Apple image file shipped in the app, and a tile when the icon cannot be read. The sidebar's
+  rows wear a deeper tile of their own (next rule). Not tiles: buttons (two exceptions, the Projects page's Clean button and the Duplicates page's Move to Trash button, rule below), toolbar and navigation icons, Large Files' kind chips (controls), a process with no icon
   (its plain filled gear stays, so a macOS service never reads as System Settings' own icon), third-party apps (their
   logo), and state icons (their colour, no tile). Why: the owner wants TinySift's macOS categories to read like the system's
-  own, and the tile is the one permanent box the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
+  own, and the tile is one of the permanent boxes the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
+  - **Each category tile has its own tone (owner, 2026-12-05).** A category keeps one fixed tone on every page it appears on,
+    with the sidebar tile's light top-to-bottom shade, and no two categories in one list share a tone. Tones come from the
+    sidebar's band (rule below) and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
+    on the mock: Documents `#3F6FE0`, Downloads `#2A9DB3`, Pictures `#C25C8E`, Movies `#7B61D9`, Developer `#1F8F7A`,
+    System Data `#6E7687`, Trash `#8A7F6B`; the tile behind a real icon that cannot be read takes iCloud Drive `#4C93E6`, Mail
+    `#5B63D3`, the disk `#59708F`. Smart Clean's categories get theirs, under the same rules, in the change that builds this.
+    Why: the owner wants each tile told apart at a glance, as in System Settings; a repeat with a sidebar tone is accepted
+    because about ten tones fit one band once green, orange and red are out. Doc only: nothing checks it.
+- **Sidebar rows lead with a deep System Settings tile (owner, 2026-12-05).** Every sidebar row, Monitor and Clean alike, starts
+  with a 24 pt tile in its page's tone with a light top-to-bottom shade and a white glyph, the `.fill` SF Symbol where one exists.
+  Tones: Overview `#3F6FE0`, CPU `#6E7687`, Memory `#2A9DB3`, Agents `#7B61D9`, Smart Clean `#B8742A`, Large Files `#1F8F7A`,
+  Browsers `#2F86D6`, Storage `#5B63D3`, Login Items `#C25C8E`. A new page takes a tone clear of the state colours (ok green,
+  warning orange, critical red). Why: the owner picked this over the old look and seven tries so every page reads like a
+  System Settings item, and a tone near a state colour would read as a warning.
+  - The glyph is semibold in every tile. Why: an outline symbol (one with no filled form) then weighs like a filled one.
+  - Rows sit 8 pt apart; every name is `ink` at Medium 500, and the picked row's text does not change: only its fill and its
+    2 pt bar mark it. Why: a pick that changes weight or colour makes the list shift as the pick moves.
+  - Not taken from Shedi: its full-row blue pick and its coloured section dots. Why: the owner rejected anything that reads as
+    a copy of Shedi.
+  - This tile, the category tile above and the Clean button's tile below are this product's exceptions to the global rulebook's "Icons stand alone. No
+    permanent box around an icon" (`~/.claude/rules/frontend.md` §5); this file wins over it.
+  - Until the sidebar change ships, the app still draws the 2026-12-03 look (tiles on CLEAN rows only, in `SidebarRowFace` and
+    `Theme.Look.nav*`); that change follows this rule. Doc only: nothing checks it.
+- **A button that opens another macOS app shows that app's own icon (owner, 2026-12-05).** The icon is read from the
+  installed app at runtime (`NSWorkspace.icon(forFile:)`), never bundled and never an SF Symbol: the `System Settings`
+  button wears System Settings' icon, 24 pt (20 pt on a folded line). Why: the app's icon says the click leaves TinySift
+  for that app, which `switch.2` and `arrow.up.forward.app` did not. Doc only: nothing checks it.
+- **The Projects and Duplicates forward buttons wear their glyph in a tile (owner, 2026-12-06).** Inside the forward button, the
+  `trash` symbol sits in the page's sidebar tile (same tone, same light top-to-bottom shade, semibold white `trash.fill`): 24 pt on
+  the hero, 20 pt on the folded line, dimmed with the button when it is disabled. The button's pill, label and states stay the
+  Capsule's. It holds on the Projects page's `Clean` button and, since the owner extended it the same day, the Duplicates page's
+  `Move … to Trash…` button; every other forward button keeps its plain symbol until the owner extends this again. Why: the owner
+  picked it on the Projects mock over the plain symbol, so the one action on the page carries the page's tone like its sidebar row,
+  and asked for the same on Duplicates. These are the only buttons this file lets hold a tile (the "Not tiles" rule above), and a
+  second exception to the global rulebook's "Icons stand alone" (`~/.claude/rules/frontend.md` §5). Doc only: nothing checks it.
 
 ### Clean screens
 
@@ -628,7 +651,7 @@ Decided on 2026-11-05 from the Headroom mock (direction A · Headroom and palett
 for Smart Clean: Smart Clean's cards are mini tiles and the ring has three families. Since the cut-over of 2026-11-08
 ([`NavigationSections`](macos/Sources/Tiny/NavigationSections.swift)) every build lists the sections below with Smart Clean; the
 capsule sidebar and the single Clean screen are gone (2026-11-29), and the three per-screen Clean screens (Caches & Logs,
-Developer, Files & Trash) stay compiled but unlisted.
+Developer, Files & Trash) are deleted (2026-12-05).
 The Charcoal surfaces apply to every screen.
 
 - **The panel is solid, and in dark so is the window around it** (amended 2026-11-10, see Window shell above). In dark the
@@ -645,16 +668,15 @@ The Charcoal surfaces apply to every screen.
   not system colours, so each strength has an Increase Contrast variant: full lifts to 4.5:1 and own to 3:1. This is the
   Clean screens' exception to "data is system Blue". Amber is identity, never severity: a Clean warning takes the warning colour, system Orange, whose hue sits about 3–4° from amber's
   (checked 2026-11-08, accepted by the owner), so on Caches & Logs the symbol and the word carry the difference, never the colour.
-- **No colour on controls or status.** Every button but the round button, the Review panel's and sheet's checkboxes and every
+- **No colour on controls or status.** Every button, the Review panel's checkboxes and every
   consequence pill take the neutral primary; a pill is a grey fill under secondary text, so its word carries the
-  meaning ([`CleanPillStyle`](macos/Sources/Tiny/CleanPillStyle.swift)). Colour lives only in data. The chosen sidebar row
-  keeps the info tone. The round button is the one exception, below.
-- **Headroom screens replace grouped insets** for Smart Clean and the three Clean screens. A screen leads with one reading, not
-  a hero tile: what Clean frees (`+25.02 GB`, Free after Clean), or on Smart Clean free space now and after Clean. Under it a
-  disk bar on the startup disk's real scale ([`HeadroomDiskBar`](macos/Sources/Tiny/HeadroomDiskBar.swift)), then ranked rows
-  on one shared scale ([`CleanHeadroomRows`](macos/Sources/Tiny/CleanHeadroomRows.swift)). A row has a plain name, a neutral
-  pill, one caption, a bar, the amount, Review and its own Clean; report-only categories are one sentence at the end, never
-  ranked. Every figure is what its control's Clean would remove.
+  meaning. Colour lives only in data. The chosen sidebar row
+  keeps the info tone.
+- **Headroom screens replace grouped insets** for Smart Clean. The screen leads with one reading, not
+  a hero tile: free space now and after Clean. Under it a stepped bar and ranked rows
+  ([`LookSmartCleanResults`](macos/Sources/Tiny/LookSmartCleanResults.swift)). A row has a plain name, a neutral
+  pill, one caption, a bar, the amount and Review; report-only categories are one sentence at the end, never
+  ranked. Every figure is what Clean would remove.
 - **Smart Clean's cards are mini tiles that are checkboxes** ([`SmartCleanCards`](macos/Sources/Tiny/SmartCleanCards.swift)).
   A grid of columns at least about 148 pt wide with small gaps, largest first, never reordered by a click. A card holds a 5 pt dot
   in its family's tone and the name in secondary text, the figure (`3.10 GB of 9.30 GB` when partial, the "of" muted), and one 3 pt
@@ -692,9 +714,9 @@ The Charcoal surfaces apply to every screen.
   `<app> is running`, with no preview box; the foot is icon-only `Quick Look` and `Reveal in Finder` on the left (tooltips and accessible
   names) and `Move to Trash…` for that one file on the right through the usual confirmation, or `Open in <app>` on a group 5 row. No
   `Pick` button. Text is one step below the page, regular weight. The toolbar's status no longer says `Review before moving`.
-- **Smart Clean's sphere is the Scan button and the round button.** Centred before and during a scan, with a neutral ring that
-  is progress; docked at the bottom centre once there are results ([`CleanRoundButton`](macos/Sources/Tiny/CleanRoundButton.swift)).
-  The move is one animation, a cross-fade under Reduce Motion. The Smart Clean panel is flat for now: no stage light, no
+- **Smart Clean's hub is the Scan button.** Centred before and during a scan, with a neutral ring that
+  is progress ([`LookSmartCleanHub`](macos/Sources/Tiny/LookSmartCleanHub.swift)); once there are results the page leads with its
+  ready-to-clean hero. The Smart Clean panel is flat for now: no stage light, no
   full-window gradient or 3D object. The scan hub's glow (next) is the one light on a Clean page: the page's tone behind its
   ring, soft and still.
 - **A page that waits for a scan is known by its hub (2026-11-28).** Smart Clean, Large Files and Browsers
@@ -713,20 +735,7 @@ The Charcoal surfaces apply to every screen.
   sits under the figures, and a figure's room is kept before it has a value, so nothing moves when it appears. The hub's title is
   one type step larger (`title`), on one line. A finished state draws none of this: it keeps the neutral ring and its state mark,
   so an identity tone never competes with a state colour.
-- **The round button is an exception to "no colour on controls".** Its face is dark like the scan sphere (a light disc in the
-  light appearance) for every label (Scan, Stop, Clean, Review), never the near-white primary. Its ring is a plain grey track,
-  except on the Clean face, where it carries one arc per family with a selection (Caches, Developer, Files), in that family's
-  tone, as long as the family's selected bytes, in catalogue order clockwise from the top. There is no fourth hue and no Other
-  arc on Smart Clean. An arc under 8° is drawn at 8° and no figure
-  changes to match. While a run goes, a grey level (`#55555C` dark, `#C9C9CF` light) rises inside the face with a gentle wave,
-  the centre counts what is processed (`449 MB` over `done`, never `freed`: Trash moves are in it; `Stop` under the pointer), and each screen's arc shortens by what
-  was processed in it; it follows the engine's per-item progress and a run shorter than 1.2 s still fills for 1.2 s. A check
-  draws at the end and the button grows into the done view as one movement. The done view is neutral: the freed figure large,
-  then plain lines in secondary text, each with at most one soft neutral button (Empty Trash, Allow access…); Empty Trash's red
-  lives only in its confirmation, which cannot be undone. A partial run stops the level at what was
-  removed and leaves the unremoved arcs at the dimmed strength. Hover on the Clean face previews 8% of the level; press scales
-  to 0.96; Reduce Motion has no wave, a stepped level and a brightness hover. At rest nothing on it animates.
-- **The sidebar has sections, not tools.** Two small, non-clickable headers, MONITOR (Overview, CPU, RAM, Network, Battery on a Mac that has one, Agents)
+- **The sidebar has sections, not tools.** Two small, non-clickable headers, MONITOR (Overview, CPU, RAM, Agents)
   and CLEAN (Smart Clean, Large Files, Browsers, Storage). Every row has one style
   and no badge; no capsule or card, and a row's reading is one short value (Smart Clean's is rounded to fit, above)
   ([`NavigationSections`](macos/Sources/Tiny/NavigationSections.swift)).
@@ -795,6 +804,47 @@ keeps its own blue.
 Evaluate future UI changes against their task and content. Follow the project's existing
 visual review gate; approval of this colour system does not pre-approve future layouts.
 
+## Visual axes
+
+The measurable rules every screen and every mock of a screen keeps (owner, 2026-12-05, after several visual-axis review
+rounds kept finding the same faults). A mock is checked before the owner sees it and a scene render before cut-over; the
+commands are under the list. Where a section above names an exception (Settings rows 6 pt apart), it stands until changed.
+
+1. **Left edge.** A screen's title, hero label and figure, hero strip, legend and list start on one left edge. Nothing
+   sits in front of the hero figure (the page icon tile is gone, 2026-12-05).
+2. **Right edge.** The header's last control, the forward button, the hero strip's end and the legend's last item end on
+   one right edge; inside a list, the value column, group totals and every bar end share one right edge each. Right edges
+   are measured as often as left ones: they drifted in every review round.
+3. **Spacing.** Padding, gaps and insets use `Theme.Space` steps, 4, 8, 12, 16, 20, 24 pt (`spacing` tokens above), and
+   2 pt only for hairline insets. No factor multiplies a metric: the popover's ×0.88 (`PopoverFrameLayout.scale`) put
+   its insets at 14.08 and 6.5 pt and is the fault to remove.
+4. **Columns.** A list's columns are fixed before it is drawn: tick, icon, name (the only flexible one), bar, value
+   (right-aligned, wide enough for the worst value), chevron. Rows of one kind share one height.
+5. **Type.** `TypeScale` steps only, drawn at 0.9 (a mock draws design size × 0.9). One size per level on a surface (one
+   list title size, one card title size), and a card uses at most two text styles.
+6. **Numbers.** The locale's decimal mark, MB under 1 GB, one rounding rule per unit within a list, tabular figures,
+   right-aligned.
+7. **Radius.** `rounded` tokens only (control 8, group 12, panel 14, dialog 20). A filled element in its parent's
+   padding corner takes the parent's radius minus that padding: a card inset 2 pt in a 12 pt frame is 10 pt.
+8. **Colour.** As [App colour](#app-colour-since-2026-10-20): the forward button is neutral near-white, blue is the
+   disk-space data colour (the hero strip, Overview's Disk bar) and nothing else, a list row's bar is grey, ticks are
+   neutral, orange is a warning.
+
+**Checks.** On an HTML mock or web page, `~/.claude/skills/kyant-visual-axis/scripts/axis-lint.mjs` measures rules 1–3,
+5 and 7 in headless Chrome and exits 1 on a fault. Point `--left` and `--right` at the screen's own edge groups, for
+example on a Clean page mock:
+
+```sh
+node axis-lint.mjs "file://$PWD/index.html?capture=1" --size 1560x860 --wait 'html[data-ready="1"]' --root '#stage' \
+  --left '.bar b, .hero .lead, .meter, .legend' --right '.tools .pill, .hero .fwd, .meter, .legend .end' \
+  --right '.row .z, .tier .sum' --space 0,1,2,4,8,12,16,20,24 \
+  --type 9,10.8,11.7,12.6,13.5,15.3,17.1,19.8,25.2,30.6,37.8,46.8 --radius
+```
+
+On a scene render (PNG), `measure.py IMAGE --side left` and `--side right` in the same folder print the edge histogram
+and near-misses for each side. Literals in Swift stay under [`check-spacing.py`](scripts/check-spacing.py) and the
+type policy in [`test-native.sh`](scripts/test-native.sh).
+
 ## Motion
 
 Motion is quiet and smooth, and every animation on either surface speaks the same language.
@@ -854,7 +904,7 @@ motion. [App-row numbers](macos/Sources/Tiny/LookTable.swift) use a `quick` opac
 crossfade rather than a per-glyph rolling effect. The default transition is a fade
 combined with a short rise of at most `distance`.
 
-A list screen's [hero number](macos/Sources/Tiny/ScreenHero.swift) counts up from zero in its own
+Smart Clean's [hero number](macos/Sources/Tiny/LookSmartCleanResults.swift) counts up from zero in its own
 format, and its bar fills from the leading edge, within `slow`, only when the hero appears: on
 entering the screen, and when a scan, a Clean or an uninstall finishes. Every other change,
 such as a selection tick, crossfades the number and moves the bar within `quick`, and never

@@ -16,6 +16,8 @@ extension AppState {
         if screen == .battery { return batteryHeadline?.percentText }
         // What the Browsers page's Clean would take now; nothing while either scan runs or when it takes nothing (mock `sidebar`).
         if screen == .browsers { return browsers.sidebarFigure }
+        // How many items that start on their own run now, from the last read (spec 2026-12-04-login-items-page, Inferred).
+        if screen == .loginItems { return loginItems.sidebarFigure }
         guard snapshotIsCurrent else { return nil }
         switch screen {
         case .agents:
@@ -38,7 +40,7 @@ extension AppState {
         case .network:
             guard let usage = systemUsage, !usage.networkWarmingUp, let network = usage.network else { return nil }
             return ResourceFormat.rate(Double(network.receivedBytesPerSecond + network.sentBytesPerSecond), unit: settings.networkUnit)
-        case .overview, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers:
+        case .overview, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .loginItems:
             return nil
         }
     }

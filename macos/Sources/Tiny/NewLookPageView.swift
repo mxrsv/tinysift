@@ -10,11 +10,10 @@ struct NewLookPageView: View {
         case .overview: LookOverviewPage(state: state)
         case .memory: LookMemoryPage(state: state)
         case .cpu: LookCPUPage(state: state)
-        case .applications: LookAppsPage(state: state)
         case .storage: LookStorageMergedPage(state: state)
         case .largeFiles: LookLargeFilesPage(state: state)
-        case .network: LookNetworkPage(usage: state.currentUsage, record: state.machine?.record ?? MachineRecord())
         case .browsers: LookBrowsersPage(state: state)
+        case .loginItems: LookLoginItemsPage(state: state)
         }
     }
 }

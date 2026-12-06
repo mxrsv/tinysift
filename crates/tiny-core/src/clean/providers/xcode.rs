@@ -2,6 +2,7 @@ use super::home;
 use crate::error::Result;
 
 use super::{execute_per_item, root_as_item, CleanProvider};
+use crate::clean::fs_safe::size_all_checked;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
 
@@ -38,18 +39,47 @@ impl CleanProvider for XcodeDerivedData {
             Some(h) => h,
             None => return Ok(Vec::new()),
         };
-        let root = h.join("Library/Developer/Xcode/DerivedData");
-        Ok(root_as_item(
+        Ok(derived_items(
             ctx,
-            &root,
-            DERIVED_ID,
-            DERIVED_LABEL,
-            RiskLevel::Safe,
+            &h.join("Library/Developer/Xcode/DerivedData"),
         ))
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, DERIVED_ID)
     }
+}
+
+/// One item per folder directly under `root`: each project's own build data
+/// (`<Name>-<hash>`, its `info.plist` names the workspace) and Xcode's shared
+/// folders. The Projects page files each under the project that made it, so a
+/// project's DerivedData is cleaned with the rest of its output; the category's
+/// total is the root's, as it was when `root` was one item. A link is never
+/// followed or offered, and files at the top are Xcode's own bookkeeping.
+fn derived_items(ctx: &ScanContext<'_>, root: &std::path::Path) -> Vec<CleanItem> {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    ctx.add_root(root);
+    let mut folders: Vec<std::path::PathBuf> = entries
+        .filter_map(std::result::Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .collect();
+    folders.sort();
+    let paths: Vec<&std::path::Path> = folders.iter().map(std::path::PathBuf::as_path).collect();
+    let sizes = size_all_checked(&paths, ctx);
+    folders
+        .iter()
+        .zip(sizes)
+        .map(|(path, size)| CleanItem {
+            category_id: DERIVED_ID.to_string(),
+            category_label: DERIVED_LABEL.to_string(),
+            path: path.clone(),
+            size,
+            risk: RiskLevel::Safe,
+            evidence: Vec::new(),
+        })
+        .collect()
 }
 
 pub struct XcodeArchives;
@@ -394,6 +424,31 @@ mod tests {
     }
 
     /// RP-06: a build outside Xcode writes DerivedData too.
+    #[test]
+    fn derived_data_is_offered_one_folder_per_project_and_never_a_link_or_a_file() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        for name in ["App-abcdefghijklmnopqrstuvwxyzab", "ModuleCache.noindex"] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+            std::fs::write(root.join(name).join("blob"), vec![1u8; 8192]).unwrap();
+        }
+        std::fs::write(root.join("info.plist"), b"x").unwrap();
+        std::os::unix::fs::symlink(root.join("ModuleCache.noindex"), root.join("link")).unwrap();
+        let items = derived_items(&ScanContext::unchecked(), root);
+        let names: Vec<_> = items
+            .iter()
+            .map(|i| i.path.file_name().unwrap().to_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            names,
+            ["App-abcdefghijklmnopqrstuvwxyzab", "ModuleCache.noindex"]
+        );
+        assert!(items
+            .iter()
+            .all(|i| i.category_id == DERIVED_ID && i.size > 0));
+        assert!(derived_items(&ScanContext::unchecked(), &root.join("missing")).is_empty());
+    }
+
     #[test]
     fn derived_data_is_skipped_while_xcodebuild_runs() {
         let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(XcodeDerivedData)];

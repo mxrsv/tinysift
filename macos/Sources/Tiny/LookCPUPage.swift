@@ -124,11 +124,11 @@ private struct LookCPULaneView: View {
     let state: AppState
 
     var body: some View {
-        let history = LookHistory(state.machine?.record ?? MachineRecord(), day: state.machine?.dayRecord ?? LookDayRecord())
-        let span = history.drawnSpan(for: state.lookRange, of: .cpu)
-        let usage = LookOverviewModel.cpu(state.systemUsage, line: LookOverviewModel.cpuLine(history, span: span))
+        let cached = state.machine?.cpuLane(range: state.lookRange)
+            ?? (line: LookLine.empty, span: LookRange.effective(state.lookRange, covered: 0).span)
+        let usage = LookOverviewModel.cpu(state.systemUsage, line: cached.line)
         LookLaneChart(lanes: [LookRegionLanes.cpu(usage)],
-                      axis: LookLaneAxis.relative(span: span), chartHeight: LookLaneLayout.chartHeight)
+                      axis: LookLaneAxis.relative(span: cached.span), chartHeight: LookLaneLayout.chartHeight)
     }
 }
 

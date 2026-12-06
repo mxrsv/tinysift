@@ -109,6 +109,11 @@ impl StoredDiscovery {
         }
     }
 
+    /// The categories in display order, as the last scans left them.
+    pub(super) fn categories(&self) -> &[FfiCleanCategory] {
+        &self.categories
+    }
+
     /// The merged set, as the caller shows it.
     pub(super) fn record(&self) -> FfiDiscovery {
         FfiDiscovery {

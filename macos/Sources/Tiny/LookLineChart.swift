@@ -19,34 +19,15 @@ struct LookLineChart: View {
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
-            ZStack(alignment: .topLeading) {
-                ForEach(Array((overlay ? [] : line.seams).enumerated()), id: \.offset) { _, seam in
-                    Rectangle().fill(Theme.Look.ink3.opacity(Self.seamOpacity)).frame(width: 1, height: size.height)
-                        .position(x: seam.x * size.width, y: size.height / 2)
-                }
-                ForEach(Array(line.runs.enumerated()), id: \.offset) { _, run in
+            LookLineCanvas(line: line, color: color, showsLiveDot: showsLiveDot, overlay: overlay, size: size)
+                .equatable()
+                .overlay {
                     if !overlay {
-                        Self.area(run, in: size)
-                            .fill(LinearGradient(colors: [color.opacity(Self.fillTop), color.opacity(Self.fillBottom)], startPoint: .top, endPoint: .bottom))
+                        // Keep hover pointer state isolated in an overlay so 60-120 Hz mouse movement never rebuilds the Bezier paths above.
+                        LookLineHoverOverlay(line: line, color: color, size: size, format: format)
                     }
-                    Self.curve(run, in: size)
-                        .stroke(color, style: overlay
-                            ? StrokeStyle(lineWidth: Self.overlayWidth, lineCap: .round, lineJoin: .round, dash: Self.overlayDash)
-                            : StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round, lineJoin: .round))
                 }
-                if showsLiveDot, let live = line.live {
-                    // The line is a `Path`: it takes each sample at once. Its dot and the hover guide do the same, or they would
-                    // glide for `base` on their own and stand off the line after every sample.
-                    LookLiveDot(color: color).position(Self.place(live, in: size)).animation(nil, value: line)
-                }
-            }
-            .overlay {
-                if !overlay {
-                    // Keep hover pointer state isolated in an overlay so 60-120 Hz mouse movement never rebuilds the Bezier paths above.
-                    LookLineHoverOverlay(line: line, color: color, size: size, format: format)
-                }
-            }
-            .allowsHitTesting(!overlay)
+                .allowsHitTesting(!overlay)
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: line)
         .accessibilityHidden(true)
@@ -68,6 +49,40 @@ struct LookLineChart: View {
     static func curve(_ run: [LookLine.Point], in size: CGSize) -> Path { LookLinePaths.curve(run, in: size, inset: lineWidth) }
 
     static func area(_ run: [LookLine.Point], in size: CGSize) -> Path { LookLinePaths.area(run, in: size, inset: lineWidth) }
+}
+
+/// Pure equatable drawing layer separated from `LookLineChart`'s formatting closure so SwiftUI skips
+/// rebuilding Bezier curves, gradient fills and live-dot geometry on 2 s totals ticks when `line` is unchanged.
+private struct LookLineCanvas: View, Equatable {
+    let line: LookLine
+    let color: Color
+    let showsLiveDot: Bool
+    let overlay: Bool
+    let size: CGSize
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array((overlay ? [] : line.seams).enumerated()), id: \.offset) { _, seam in
+                Rectangle().fill(Theme.Look.ink3.opacity(LookLineChart.seamOpacity)).frame(width: 1, height: size.height)
+                    .position(x: seam.x * size.width, y: size.height / 2)
+            }
+            ForEach(Array(line.runs.enumerated()), id: \.offset) { _, run in
+                if !overlay {
+                    LookLineChart.area(run, in: size)
+                        .fill(LinearGradient(colors: [color.opacity(LookLineChart.fillTop), color.opacity(LookLineChart.fillBottom)], startPoint: .top, endPoint: .bottom))
+                }
+                LookLineChart.curve(run, in: size)
+                    .stroke(color, style: overlay
+                        ? StrokeStyle(lineWidth: LookLineChart.overlayWidth, lineCap: .round, lineJoin: .round, dash: LookLineChart.overlayDash)
+                        : StrokeStyle(lineWidth: LookLineChart.lineWidth, lineCap: .round, lineJoin: .round))
+            }
+            if showsLiveDot, let live = line.live {
+                // The line is a `Path`: it takes each sample at once. Its dot and the hover guide do the same, or they would
+                // glide for `base` on their own and stand off the line after every sample.
+                LookLiveDot(color: color).position(LookLineChart.place(live, in: size)).animation(nil, value: line)
+            }
+        }
+    }
 }
 
 /// Hover guide and tooltip isolated from `LookLineChart` so pointer motion does not invalidate the chart's paths.

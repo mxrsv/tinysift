@@ -1,8 +1,6 @@
 import Foundation
 
-/// The development switch for the one alert count (UG-P2, UG-PO3, FU69; plan task 03): on
-/// in development builds until the popover's cut-over removes it, so `main` stays releasable. Off, every surface keeps today's marks:
-/// Overview's sidebar row carries nothing and the popover's rail reads `PopoverReadings.severity(_:)`.
+/// The development switch for the one alert count (UG-P2, UG-PO3, FU69; plan task 03). Off, Overview's sidebar row carries nothing.
 enum AlertCountSwitch {
     /// On in every build since 2026-11-26: the owner turned every development switch on for release.
     static let built = true

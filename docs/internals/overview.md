@@ -28,6 +28,9 @@ the bindings with [`build-tiny-ffi.sh`](../../scripts/build-tiny-ffi.sh), and co
 `sys`, `scan`, `focus` and process listing never remove or signal anything; `scan` is read-only
 by contract. `clean` and `uninstall` remove data and `processes quit` sends signals; each shows
 what it will do, asks, then acts.
+`login-items` only lists; the app's Login Items switches change launchd overrides and the Open at
+Login list in the user's own session, never as administrator, and delete no file
+([`login_items`](../../crates/tiny-core/src/login_items/actions.rs)).
 
 - **Move to Trash** has two routes, both refusing a symlink. CLI clean and `uninstall` ask
   Finder through `osascript` with the path as an argument, never interpolated, so Put Back works
