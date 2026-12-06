@@ -217,6 +217,23 @@ Things that are not obvious from reading one file.
   `-1` (some processes answer it, for example one of two `VTDecoderXPCService`s on 2026-11-11).
   Every caller keeps a fallback: the app groups by the parent chain when the field is `None`.
 
+## Login items
+
+- **`launchctl` exit codes are ambiguous.** `bootstrap` of a disabled and of an already-loaded label
+  both exit 5, `bootout` of a label that is not loaded exits 3, `print` of an unknown one 113. Every
+  change reads `print` and `print-disabled` before and after and reports that state
+  ([`actions.rs`](../../crates/tiny-core/src/login_items/actions.rs)).
+- **`launchctl enable` leaves a permanent `=> enabled` override** that only root can clear, so
+  overrides are read with both values. The real-launchd test is `#[ignore]`d for that reason
+  ([`tests.rs`](../../crates/tiny-core/src/login_items/tests.rs)).
+- **`sfltool dumpbtm` can raise an administrator prompt**; nothing in core runs it.
+- **`codesign` takes up to 0.6 s per program** and passes `/bin/sh` or `python3` whatever script they
+  run: the check runs after the first paint, cached by path and modification time, and judges an
+  interpreter's script ([`deny.rs`](../../crates/tiny-core/src/login_items/deny.rs)).
+- **`LSSharedFileList` is deprecated.** Its loss only locks the Open at Login switches. Insert after the
+  last real item: the "last" constant crashes some callers
+  ([`cf.rs`](../../crates/tiny-core/src/login_items/cf.rs)).
+
 ## Native integration
 
 Bindings and the linked archive must come from the same core revision.
