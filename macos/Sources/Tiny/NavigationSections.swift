@@ -16,18 +16,21 @@ enum NavigationSections {
     static var sections: [Section] { sections(developmentPages: LoginItemsSwitch.built) }
 
     /// The sections with or without the pages a development build lists before the maintainer turns them on for release
-    /// (`developmentPages`): Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7, AC8). Projects is listed by
-    /// its own switch (`ProjectsPageSwitch`), after Large Files (spec 2026-12-04-projects-page).
+    /// (`developmentPages`): Duplicates, after Large Files (spec 2026-12-04-duplicates-page, D1), and Login Items, last in CLEAN after
+    /// Storage (spec 2026-12-04-login-items-page, D7, AC8). Projects is listed by its own switch (`ProjectsPageSwitch`), after
+    /// Duplicates (spec 2026-12-04-projects-page).
     static func sections(developmentPages: Bool) -> [Section] {
-        [
+        let duplicates: [AppState.Screen] = developmentPages ? [.duplicates] : []
+        let loginItems: [AppState.Screen] = developmentPages ? [.loginItems] : []
+        return [
             Section(title: monitorTitle, screens: [.overview, .cpu, .memory, .agents]),
-            Section(title: cleanTitle, screens: [.smartClean, .largeFiles] + (ProjectsPageSwitch.isOn ? [.projects] : [])
-                    + [.browsers, .storage] + (developmentPages ? developmentOnly : []))
+            Section(title: cleanTitle, screens: [.smartClean, .largeFiles] + duplicates + (ProjectsPageSwitch.isOn ? [.projects] : [])
+                    + [.browsers, .storage] + loginItems)
         ]
     }
 
     /// The pages only a development build lists. A scene of one draws a page the development app reaches (`SceneSurface`).
-    static let developmentOnly: [AppState.Screen] = [.loginItems]
+    static let developmentOnly: [AppState.Screen] = [.duplicates, .loginItems]
 
     /// What the sidebar lists, in order: the Monitor/Clean sections every build has since the owner approved them (2026-11-08).
     static var listed: [AppState.Screen] { sections.flatMap(\.screens) }
@@ -73,7 +76,7 @@ extension AppState.Screen {
     /// The page draws the shared page toolbar under the window buttons (`LookToolbar`); a page without one keeps clear of them.
     var drawsPageToolbar: Bool {
         switch self {
-        case .overview, .agents, .cpu, .memory, .network, .storage, .apps, .smartClean, .largeFiles, .browsers, .projects, .loginItems: true
+        case .overview, .agents, .cpu, .memory, .network, .storage, .apps, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: true
         case .battery, .clean, .cachesLogs, .developer, .filesTrash: false
         }
     }
@@ -91,7 +94,7 @@ extension AppState.Screen {
     /// Clean, Storage, Apps and the card screens never show an inspector of the screen they came from.
     var hasOwnDetail: Bool {
         switch self {
-        case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems: true
+        case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: true
         case .overview, .agents, .cpu, .memory, .network, .battery: false
         }
     }

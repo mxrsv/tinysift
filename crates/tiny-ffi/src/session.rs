@@ -5,7 +5,7 @@
 //! installs, saves a rule or builds a gated preview) holds it alone. A scan
 //! holds one [`ScanSlot`]; scans in different slots hold the gate together.
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tiny_core::processes::{MachineSampler, PidSampler, Sampler};
@@ -13,6 +13,7 @@ use tiny_core::processes::{MachineSampler, PidSampler, Sampler};
 use crate::browsers::BrowsersState;
 use crate::cask::CaskState;
 use crate::clean::CleanState;
+use crate::duplicates::DuplicatesState;
 use crate::large_files::LargeFilesState;
 use crate::login_items::LoginItemsState;
 use crate::uninstall::UninstallState;
@@ -37,10 +38,12 @@ pub(crate) enum ScanSlot {
     Browsers,
     /// `login_items`: the first paint only; `login_item_signatures` takes no slot.
     LoginItems,
+    /// `duplicates_scan` and `duplicates_scan_in`.
+    Duplicates,
 }
 
 impl ScanSlot {
-    fn bit(self) -> u8 {
+    fn bit(self) -> u16 {
         match self {
             Self::Clean => 1,
             Self::Storage => 1 << 1,
@@ -49,12 +52,13 @@ impl ScanSlot {
             Self::Casks => 1 << 4,
             Self::Browsers => 1 << 5,
             Self::LoginItems => 1 << 6,
+            Self::Duplicates => 1 << 7,
         }
     }
 }
 
 /// The gate's bit for a write. Never set together with a scan bit.
-const WRITE: u8 = 1 << 7;
+const WRITE: u16 = 1 << 15;
 
 /// One per app session. A write overlaps nothing; scans in different slots
 /// overlap each other. An overlap that is not allowed is rejected, never
@@ -63,7 +67,7 @@ const WRITE: u8 = 1 << 7;
 #[derive(Default, uniffi::Object)]
 pub struct TinySession {
     /// `WRITE`, or one bit per held [`ScanSlot`], or zero.
-    gate: AtomicU8,
+    gate: AtomicU16,
     sampler: Mutex<Sampler>,
     pid_sampler: Mutex<PidSampler>,
     listeners_sampler: Mutex<PidSampler>,
@@ -71,6 +75,7 @@ pub struct TinySession {
     pub(crate) clean: Mutex<CleanState>,
     pub(crate) uninstall: Mutex<UninstallState>,
     pub(crate) large_files: Mutex<LargeFilesState>,
+    pub(crate) duplicates: Mutex<DuplicatesState>,
     pub(crate) cask: Mutex<CaskState>,
     /// The last Browsers scan, kept as the consent basis of a privacy write.
     pub(crate) browsers: Mutex<BrowsersState>,
@@ -164,8 +169,8 @@ impl TinySession {
 
 /// A held claim on the gate: the write bit or one scan slot's bit.
 pub struct OperationGuard<'a> {
-    gate: &'a AtomicU8,
-    held: u8,
+    gate: &'a AtomicU16,
+    held: u16,
 }
 
 impl Drop for OperationGuard<'_> {
@@ -226,7 +231,7 @@ mod tests {
     use super::*;
     use std::panic::{catch_unwind, AssertUnwindSafe};
 
-    const SLOTS: [ScanSlot; 7] = [
+    const SLOTS: [ScanSlot; 8] = [
         ScanSlot::Clean,
         ScanSlot::Storage,
         ScanSlot::LargeFiles,
@@ -234,6 +239,7 @@ mod tests {
         ScanSlot::Casks,
         ScanSlot::Browsers,
         ScanSlot::LoginItems,
+        ScanSlot::Duplicates,
     ];
 
     #[test]

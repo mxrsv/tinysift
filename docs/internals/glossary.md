@@ -159,6 +159,23 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Saved disk measurement** — The last finished startup disk report. Storage loads it across launches and uses its capacity
   and measured figures together. Opening Storage does not start a walk. [Store](../../macos/Sources/Tiny/DiskBreakdownStore.swift)
 
+## Duplicates
+
+- **Duplicate group** (`DuplicateGroup`, `FfiDuplicateGroup`) — Files of 1 MB and up with identical bytes, one of them
+  the **keeper** (the copy that stays; the scan suggests one by rule K1, the user may pick another). Rules:
+  [Duplicates](clean.md#duplicates).
+- **Keeper** (`keeper_id`, `DuplicatesGroup.keeper`) — The one copy of a duplicate group that stays: core suggests it by rule K1
+  (outside Downloads, Desktop and copy-named folders; oldest; shortest path; path order) with its reason, the user may pick another
+  ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs)). Never ticked.
+- **Clone family** (`DuplicatesFigures.together`) — Copies of a group that are APFS clones of each other and share their blocks. With
+  the keeper inside the family, the others free nothing (locked); with the keeper outside, they free one copy's size only when all
+  of them go, so the page ticks them together.
+- **Member** (`Member`) — One file of a group: an inode with every hard link the scan met. A move takes every link.
+- **Lock** (`Lock`, `FfiDuplicateLock`) — Why a copy cannot be picked with the chosen keeper: it is an APFS clone of the
+  keeper, or a link or clone of it lies outside the group. Either way moving it frees nothing.
+- **Shared group** (`shared_group_count`) — A group of identical files that frees nothing with its suggested keeper:
+  counted, never listed.
+
 ## Large Files
 
 - **Large Files group** (`Group`) — One of the five lists of the app's Large Files page, by how
@@ -201,7 +218,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Busy** (`FfiError::Busy`) — The [session](../../crates/tiny-ffi/src/session.rs) gate
   refused the call, rather than queueing it. A write (a move, a delete, an install, a rule, a
   gated preview) holds the gate alone. A scan holds one **scan slot** (`ScanSlot`: Clean,
-  Storage, Large Files, Apps, Casks, Browsers, Login Items): scans in different slots run together, a second scan in
+  Storage, Large Files, Apps, Casks, Browsers, Login Items, Duplicates): scans in different slots run together, a second scan in
   the same slot is `Busy`, and any scan refuses a write. A process signal
   ([`process_terminate`](../../crates/tiny-ffi/src/processes.rs)) does not take it. Not: locked.
 - **Network throughput** (`NetworkThroughput`, `FfiNetworkThroughput`) — Whole-machine bytes

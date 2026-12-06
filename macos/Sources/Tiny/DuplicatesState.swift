@@ -1,0 +1,774 @@
+import Foundation
+import Observation
+import TinyEngine
+
+/// The Duplicates calls the page needs; `Engine` in the app, a fake in checks.
+protocol DuplicatesEngine: Sendable {
+    /// `root` nil scans the whole home; a folder inside the home lists only what lies inside it, kept apart from the home's list (R1).
+    func duplicatesScan(root: String?, token: CancellationToken, progress: any ProgressListener) async throws -> FfiDuplicatesScan
+    func duplicatesEvaluate(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesEvaluation
+    func duplicatesPreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesPreview
+    func duplicatesMove(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiDuplicatesMoveReport
+    func duplicatesUndo(_ moveId: String) async throws -> FfiDuplicatesUndoReport
+    /// Forgets the folder scan's list, preview and Undo in core; the home's stay.
+    func duplicatesDiscardFolder() async
+}
+
+extension Engine: DuplicatesEngine {}
+
+/// A Duplicates scan of one folder waits for what folders left behind to settle in core (a discard, a stopped scan), like Large Files'.
+struct FolderDuplicatesEngine: DuplicatesEngine {
+    let base: any DuplicatesEngine
+    let root: String
+    var after: Task<Void, Never>?
+
+    func duplicatesScan(root _: String?, token: CancellationToken, progress: any ProgressListener) async throws -> FfiDuplicatesScan {
+        await after?.value
+        if token.isCancelled() { throw FfiError.Cancelled }
+        return try await base.duplicatesScan(root: root, token: token, progress: progress)
+    }
+
+    func duplicatesEvaluate(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesEvaluation {
+        try await base.duplicatesEvaluate(selections)
+    }
+
+    func duplicatesPreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesPreview {
+        try await base.duplicatesPreview(selections)
+    }
+
+    func duplicatesMove(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiDuplicatesMoveReport {
+        try await base.duplicatesMove(previewId, token: token, progress: progress)
+    }
+
+    func duplicatesUndo(_ moveId: String) async throws -> FfiDuplicatesUndoReport { try await base.duplicatesUndo(moveId) }
+
+    func duplicatesDiscardFolder() async { await base.duplicatesDiscardFolder() }
+}
+
+/// Duplicates on one folder (R1): its own state beside the whole home's.
+@MainActor final class DuplicatesFolder {
+    let path: String
+    let fromStorage: Bool
+    let state: DuplicatesState
+
+    init(path: String, fromStorage: Bool, state: DuplicatesState) {
+        self.path = path
+        self.fromStorage = fromStorage
+        self.state = state
+    }
+
+    var display: String { FolderScopePath.display(path) }
+}
+
+/// One group as the page shows it: core's members still listed, the keeper (core's K1 suggestion until the user picks another), its
+/// figures for that keeper, and the copies ticked. The keeper is never ticked; a copy that frees nothing never is either.
+struct DuplicatesGroup: Identifiable, Equatable, Sendable {
+    let id: String
+    let kind: DuplicatesKind
+    /// One copy's size.
+    let bytes: UInt64
+    /// Core's suggested keeper and the K1 rule that chose it.
+    let suggested: String
+    let suggestedReason: String
+    /// The copies still listed, keeper included, in core's order.
+    var members: [FfiDuplicateMember]
+    /// What each copy frees with the current keeper (`figures.keeper`).
+    var figures: DuplicatesFigures
+    /// The copies that go; empty while the group is unticked.
+    var picked: Set<String> = []
+    /// Core's figure for exactly `picked` with this keeper (`duplicates_evaluate`), once it has answered; the local sum shows until then.
+    var core: DuplicatesCoreFigure?
+
+    init(_ group: FfiDuplicateGroup) {
+        id = group.id
+        kind = DuplicatesKind(core: group.kind)
+        bytes = group.bytes
+        suggested = group.keeperId
+        suggestedReason = group.keepReason
+        members = group.members
+        figures = DuplicatesFigures(group: group)
+    }
+
+    var keeper: String { figures.keeper }
+    var keeperMember: FfiDuplicateMember? { members.first { $0.id == keeper } }
+    var keeperIsSuggested: Bool { keeper == suggested }
+    /// Why this copy stays, in the page's words (R5).
+    var reason: String { keeperIsSuggested ? DuplicatesKeepReason.words(suggestedReason) : DuplicatesKeepReason.yourPick }
+    /// The copies a tick of the whole group takes, in core's order.
+    var tickable: [String] { figures.tickable(in: members.map(\.id)) }
+    var tick: DuplicatesTick {
+        let all = tickable
+        if picked.isEmpty || all.isEmpty { return .off }
+        return all.allSatisfy(picked.contains) ? .on : .mixed
+    }
+    var isTicked: Bool { !picked.isEmpty }
+    /// Core's answer, while it still describes these ticks and this keeper.
+    private var coreNow: DuplicatesCoreFigure? { core.flatMap { $0.picked == picked && $0.keeper == keeper ? $0 : nil } }
+    /// What moving the ticked copies frees once the Trash is emptied: core's figure for these ticks when it has answered, else the sum
+    /// of each copy's own figure (the same number for a group with no clone family and no hard links).
+    var frees: UInt64 { coreNow?.bytes ?? figures.frees(picked) }
+    /// What moving every extra copy would free: the group's figure before a tick.
+    var extra: UInt64 { figures.frees(Set(tickable)) }
+    var isExact: Bool { coreNow?.exact ?? figures.exact }
+    /// Where the local sum can miss what core counts: a clone family, a copy with links outside the group, or a locked copy.
+    var asksCore: Bool {
+        !figures.together.isEmpty || members.contains { !$0.otherLinks.isEmpty || figures.copies[$0.id]?.lock != nil }
+    }
+    /// What a tick of the group would hand core: the keeper and the ticked copies in core's order.
+    var selection: FfiDuplicatesSelection {
+        FfiDuplicatesSelection(groupId: id, keeperId: keeper, memberIds: members.map(\.id).filter(picked.contains))
+    }
+    /// The file name the row shows: the keeper's.
+    var name: String { ((keeperMember?.path ?? members.first?.path ?? "") as NSString).lastPathComponent }
+}
+
+/// Core's figure for one group's ticks with one keeper (`duplicates_evaluate`).
+struct DuplicatesCoreFigure: Equatable, Sendable {
+    let picked: Set<String>
+    let keeper: String
+    let bytes: UInt64
+    let exact: Bool
+}
+
+/// The scan's progress in its three stages (R10).
+struct DuplicatesProgress: Equatable, Sendable {
+    var stage: DuplicatesStage = .listing
+    var checked: UInt64 = 0
+    var candidates: UInt64 = 0
+    var read: UInt64 = 0
+    var toRead: UInt64 = 0
+}
+
+/// One group whose copies stayed in a run, with core's reason (`KeeperChanged` when the keeper moved or changed after the scan).
+struct DuplicatesSkippedGroup: Equatable, Sendable {
+    let groupID: String
+    let name: String
+    let copies: Int
+    let reason: FfiSkipReason?
+
+    var line: String { DuplicatesCopy.skipped(name: name, copies: copies, why: DuplicatesCopy.why(reason)) }
+}
+
+/// What a move did, until the next scan: the figure in the Trash, the copies and groups moved, the groups skipped, Undo's ID.
+struct DuplicatesRunSummary: Equatable, Sendable {
+    let moveID: String?
+    let movedCopies: Int
+    let movedGroups: Int
+    let freed: LargeFilesFigure
+    let skipped: [DuplicatesSkippedGroup]
+    /// Copies the run did not reach after Stop.
+    let notAttempted: Int
+    let stopped: Bool
+    let totalCopies: Int
+}
+
+/// The Duplicates page's state (spec tiny-cli 2026-12-04-duplicates-page). Scan (on a click, never on open) → groups largest first,
+/// each with its keeper and reason, nothing ticked → ticks → Move to Trash… → one confirmation naming the keepers → a move through
+/// core's one preview, once → result, skipped groups, Undo. Core owns what is identical, the suggested keeper, what each copy frees and
+/// every consent rule; this keeps the keepers, the ticks and the screen's phase, and hands core only IDs.
+@MainActor @Observable
+final class DuplicatesState {
+    enum Phase: Equatable {
+        case notScanned
+        case scanning
+        case results
+        /// A scan found nothing to list.
+        case empty
+        /// The move's confirmation is open.
+        case confirming
+        case moving
+        /// A move finished: the list is read-only until the next scan or Undo.
+        case done
+        case failed(message: String)
+    }
+
+    private(set) var phase: Phase = .notScanned
+    /// The groups, largest first (what moving every extra copy frees); a group moved in part stays with the files left.
+    private(set) var groups: [DuplicatesGroup] = []
+    /// The kind chip; nil is All. It only hides groups: ticks stay, and the hero and Move count every ticked group.
+    private(set) var kind: DuplicatesKind?
+    private(set) var progress = DuplicatesProgress()
+    /// Groups that free nothing with their suggested keeper (R4), for the foot.
+    private(set) var sharedGroups = 0
+    private(set) var unreadableFolders: [String] = []
+    private(set) var unreadFiles: [String] = []
+    private(set) var filesChecked: UInt64 = 0
+    /// Moving or undoing, or a preview or an evaluation being built: the buttons that start another operation are off.
+    private(set) var isWorking = false
+    /// A move or an Undo holds the shared action guard.
+    private(set) var holdsActionGuard = false
+    /// Copies done and copies to go while a move runs (core's `trash` progress).
+    private(set) var moved: (done: Int, total: Int) = (0, 0)
+    private(set) var stopping = false
+    /// The latest move, until the next scan.
+    private(set) var lastRun: DuplicatesRunSummary?
+    /// Groups a run left with a warning mark, drawn first.
+    private(set) var skippedGroups: Set<String> = []
+    private(set) var notice: String?
+    private(set) var problem: String?
+    /// The group whose copies the modal shows; nil while it is closed. A row's › or Return opens it; a row click only ticks.
+    private(set) var detailsGroup: String?
+    /// The startup volume's free space, read once when a scan, a move or an Undo ends (never polled): the legend's `Free now`.
+    private(set) var freeSpace: Int64?
+
+    /// A write on another screen holds core's gate alone and refuses this scan as busy. Set by `AppState`.
+    @ObservationIgnored var writeElsewhere: () -> Bool = { false }
+    /// Another feature's running scan, in the words the Move button shows; nil when none. Set by `AppState`.
+    @ObservationIgnored var scanElsewhere: () -> String? = { nil }
+    /// One read of the free space; scenes and checks set their own.
+    @ObservationIgnored var readFreeSpace: () -> Int64? = { CleanDiskReading.startupVolume()?.free }
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var token: CancellationToken?
+    @ObservationIgnored private let engine: any DuplicatesEngine
+    @ObservationIgnored private let actions: ActionState
+    @ObservationIgnored private let now: () -> Date
+    /// What the page showed before a scan: Stop puts it back (R10).
+    @ObservationIgnored private var beforeScan: (phase: Phase, groups: [DuplicatesGroup])?
+    /// The groups as they were before the last move: Undo lists the copies it put back again.
+    @ObservationIgnored private var beforeMove: [DuplicatesGroup] = []
+    /// The copies the last move took (`group/member`) that Undo has not put back.
+    @ObservationIgnored private var movedOut: Set<String> = []
+    /// The preview whose confirmation is open: only it can run, and only once.
+    @ObservationIgnored private var previewed: FfiDuplicatesPreview?
+
+    init(engine: any DuplicatesEngine, actions: ActionState, now: @escaping () -> Date = Date.init) {
+        self.engine = engine
+        self.actions = actions
+        self.now = now
+    }
+
+    var isScanning: Bool { phase == .scanning }
+    var isBusy: Bool { isScanning || isWorking }
+    var scanBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
+    /// A preview, a move or an Undo runs, or the confirmation is open: a folder's list stays on its page meanwhile.
+    var holdsFolderPage: Bool { isWorking || previewed != nil }
+    /// Rows take ticks and keeper changes only while the list is under review.
+    var canEdit: Bool { phase == .results && !isWorking }
+
+    // MARK: Scan
+
+    /// The folder the scans list, from Storage (R1); nil for the whole home. Scan Again keeps it.
+    private(set) var root: String?
+
+    @discardableResult
+    func scan() -> Task<Void, Never>? { scan(in: root) }
+
+    /// An explicit scan of `folder` (nil: the whole home). The list on screen stays until the scan answers, so Stop keeps it.
+    @discardableResult
+    func scan(in folder: String?) -> Task<Void, Never>? {
+        guard !scanBlocked, phase != .confirming, phase != .moving else { return nil }
+        root = folder == NSHomeDirectory() ? nil : folder
+        supersede()
+        let id = generation
+        let token = CancellationToken()
+        self.token = token
+        beforeScan = (phase, groups)
+        phase = .scanning
+        progress = DuplicatesProgress()
+        problem = nil
+        let engine = engine
+        let asked = root
+        let relay = ProgressRelay { update in Task { @MainActor [weak self] in self?.receive(update, for: id) } }
+        let task = Task {
+            do {
+                let scan = try await engine.duplicatesScan(root: asked, token: token, progress: relay)
+                guard generation == id else { return }
+                take(scan)
+            } catch {
+                guard generation == id else { return }
+                if case .Cancelled = error as? FfiError { restoreBeforeScan(); return }
+                beforeScan = nil
+                phase = .failed(message: Self.scanFailure(error))
+            }
+        }
+        return task
+    }
+
+    /// Stop: the scan ends and keeps nothing; the list shown before stays (R10).
+    func cancel() {
+        guard isScanning else { return }
+        supersede()
+        restoreBeforeScan()
+    }
+
+    private func restoreBeforeScan() {
+        let before = beforeScan
+        beforeScan = nil
+        groups = before?.groups ?? []
+        phase = before?.phase ?? .notScanned
+        if phase == .scanning { phase = .notScanned }
+    }
+
+    private func take(_ scan: FfiDuplicatesScan) {
+        beforeScan = nil
+        groups = scan.groups.map(DuplicatesGroup.init).sorted(by: Self.largestFirst)
+        kind = nil
+        sharedGroups = Int(clamping: scan.sharedGroupCount)
+        unreadableFolders = scan.unreadableFolders
+        unreadFiles = scan.unreadFiles
+        filesChecked = scan.filesChecked
+        lastRun = nil
+        skippedGroups = []
+        beforeMove = []
+        movedOut = []
+        notice = nil
+        detailsGroup = nil
+        freeSpace = readFreeSpace()
+        phase = groups.isEmpty ? .empty : .results
+    }
+
+    private static func largestFirst(_ a: DuplicatesGroup, _ b: DuplicatesGroup) -> Bool {
+        a.extra != b.extra ? a.extra > b.extra : a.id < b.id
+    }
+
+    private func receive(_ update: FfiProgress, for id: Int) {
+        guard generation == id, isScanning, let stage = DuplicatesStage(operation: update.operation) else { return }
+        progress.stage = stage
+        switch stage {
+        case .listing: progress.checked = max(progress.checked, update.completed)
+        case .comparing: progress.candidates = update.total ?? update.completed
+        case .reading:
+            progress.read = update.completed
+            progress.toRead = update.total ?? progress.toRead
+        }
+    }
+
+    private func supersede() {
+        generation += 1
+        token?.cancel()
+        token = nil
+    }
+
+    private static func scanFailure(_ error: any Error) -> String {
+        if case .Busy = error as? FfiError { return DuplicatesCopy.busyMessage }
+        return ActionCopy.describe(error)
+    }
+
+    // MARK: Chips
+
+    /// The groups the chip shows.
+    var visibleGroups: [DuplicatesGroup] { kind.map { kind in groups.filter { $0.kind == kind } } ?? groups }
+
+    /// The chips with at least one group, in the mock's order; All always.
+    var chips: [DuplicatesKind?] { [nil] + DuplicatesKind.allCases.filter { kind in groups.contains { $0.kind == kind } } }
+
+    func count(of kind: DuplicatesKind?) -> Int { kind.map { kind in groups.filter { $0.kind == kind }.count } ?? groups.count }
+
+    /// Ticked groups behind a chip the current filter hides; 0 on All, on the chip shown, and while the filter is All.
+    func hiddenTicked(_ chip: DuplicatesKind?) -> Int {
+        guard phase != .done, let chip, let kind, chip != kind else { return 0 }
+        return groups.filter { $0.kind == chip && $0.isTicked }.count
+    }
+
+    func show(_ kind: DuplicatesKind?) { self.kind = kind }
+
+    var selectAllLabel: String { DuplicatesCopy.selectAll(kind) }
+
+    /// The Select all control's state over the groups the chip shows.
+    var selectAllTick: DuplicatesTick {
+        let shown = visibleGroups.filter { !$0.tickable.isEmpty }
+        if !shown.isEmpty, shown.allSatisfy({ $0.tick == .on }) { return .on }
+        return shown.contains(where: \.isTicked) ? .mixed : .off
+    }
+
+    // MARK: Ticks (R6)
+
+    func group(_ id: String) -> DuplicatesGroup? { groups.first { $0.id == id } }
+
+    /// A row's tick: every copy but the keeper, or none.
+    func toggleGroup(_ id: String) {
+        guard canEdit, let index = groups.firstIndex(where: { $0.id == id }) else { return }
+        let group = groups[index]
+        groups[index].picked = group.isTicked ? [] : Set(group.tickable)
+        refine([id])
+    }
+
+    /// The modal's foot tick: every copy but the keeper, or none.
+    func setGroup(_ id: String, on: Bool) {
+        guard canEdit, let index = groups.firstIndex(where: { $0.id == id }) else { return }
+        groups[index].picked = on ? Set(groups[index].tickable) : []
+        refine([id])
+    }
+
+    /// A copy's tick inside the group. A copy that frees nothing and the keeper never tick; a clone family whose keeper is outside it
+    /// ticks together, since it frees one copy only when every member goes.
+    func toggleCopy(_ member: String, in id: String) {
+        guard canEdit, let index = groups.firstIndex(where: { $0.id == id }) else { return }
+        let group = groups[index]
+        guard group.figures.tickable(member) else { return }
+        let together = group.figures.together.contains(member) ? group.figures.together : [member]
+        if group.picked.contains(member) { groups[index].picked.subtract(together) } else { groups[index].picked.formUnion(together) }
+        refine([id])
+    }
+
+    /// Select all: every group the chip shows, or none of them when they are all ticked already; a hand-unticked copy is reset only
+    /// in those groups.
+    func toggleSelectAll() {
+        guard canEdit else { return }
+        let shown = Set(visibleGroups.map(\.id))
+        let on = selectAllTick != .on
+        for index in groups.indices where shown.contains(groups[index].id) {
+            groups[index].picked = on ? Set(groups[index].tickable) : []
+        }
+        refine(Array(shown))
+    }
+
+    /// Asks core what the ticks of `ids` free, for the groups among them whose figure the local sum can miss (`asksCore`) and only those,
+    /// never the whole list. The local sum shows at once; core's answer replaces it when it comes and still matches the ticks. A refusal
+    /// leaves the local sum: the move's own preview counts again.
+    private func refine(_ ids: [String]) {
+        let wanted = Set(ids)
+        let selections = groups.filter { wanted.contains($0.id) && $0.asksCore && !$0.picked.isEmpty }.map(\.selection)
+        guard !selections.isEmpty else { return }
+        let engine = engine
+        Task { [weak self] in
+            guard let answer = try? await engine.duplicatesEvaluate(selections) else { return }
+            self?.take(answer, for: selections)
+        }
+    }
+
+    private func take(_ answer: FfiDuplicatesEvaluation, for selections: [FfiDuplicatesSelection]) {
+        for figure in answer.groups {
+            guard let asked = selections.first(where: { $0.groupId == figure.groupId }),
+                  let index = groups.firstIndex(where: { $0.id == figure.groupId }) else { continue }
+            groups[index].core = DuplicatesCoreFigure(picked: Set(asked.memberIds), keeper: asked.keeperId, bytes: figure.freesBytes,
+                                                      exact: figure.freesIsExact)
+        }
+    }
+
+    // MARK: The group's modal
+
+    /// › or Return on a row: the modal shows the group's copies. It opens on a finished run's read-only list too.
+    func openDetails(_ id: String) {
+        guard groups.contains(where: { $0.id == id }), phase != .scanning, phase != .moving else { return }
+        detailsGroup = id
+    }
+
+    func closeDetails() { detailsGroup = nil }
+
+    var detailsShown: DuplicatesGroup? { detailsGroup.flatMap(group) }
+
+    // MARK: Keeper (R5)
+
+    /// Makes `member` the copy that stays. Core's figures for that keeper come back from `duplicates_evaluate`; the old keeper becomes
+    /// an ordinary copy that stays unticked until the user ticks it, and the other ticks stay where they still can.
+    @discardableResult
+    func makeKeeper(_ member: String, in id: String) -> Task<Void, Never>? {
+        guard canEdit, let group = group(id), group.keeper != member, group.members.contains(where: { $0.id == member }) else { return nil }
+        let others = group.members.map(\.id).filter { $0 != member }
+        let selection = FfiDuplicatesSelection(groupId: id, keeperId: member, memberIds: others)
+        isWorking = true
+        let engine = engine
+        return Task {
+            defer { isWorking = false }
+            do {
+                let evaluation = try await engine.duplicatesEvaluate([selection])
+                guard let figures = evaluation.groups.first(where: { $0.groupId == id }),
+                      let index = groups.firstIndex(where: { $0.id == id }) else { return }
+                let old = groups[index].keeper
+                var next = groups[index]
+                next.figures = DuplicatesFigures(keeper: member, evaluation: figures)
+                var picked = next.picked.subtracting([member, old]).filter(next.figures.tickable)
+                // A clone family moves whole or not at all.
+                if !next.figures.together.isSubset(of: picked) { picked.subtract(next.figures.together) }
+                next.picked = picked
+                groups[index] = next
+                problem = nil
+                refine([id])
+            } catch {
+                problem = Self.refusal(error)
+                if case .PreviewInvalid = error as? FfiError { outOfDate() }
+            }
+        }
+    }
+
+    // MARK: Figures (R7)
+
+    var tickedGroups: [DuplicatesGroup] { groups.filter(\.isTicked) }
+    var tickedCopies: Int { tickedGroups.reduce(0) { $0 + $1.picked.count } }
+    /// What Move to Trash takes: every ticked group, shown or hidden.
+    var tickedFigure: LargeFilesFigure {
+        let ticked = tickedGroups
+        return LargeFilesFigure(bytes: ticked.reduce(0) { $0 &+ $1.frees }, isExact: ticked.allSatisfy(\.isExact))
+    }
+    /// What the scan found in extra copies.
+    var foundFigure: LargeFilesFigure {
+        LargeFilesFigure(bytes: groups.reduce(0) { $0 &+ $1.extra }, isExact: groups.allSatisfy(\.isExact))
+    }
+    /// The hero's figure: what the scan found until a group is ticked, then what Move takes.
+    var heroFigure: LargeFilesFigure { tickedGroups.isEmpty ? foundFigure : tickedFigure }
+    var heroLabel: String { tickedGroups.isEmpty ? DuplicatesCopy.foundLabel : DuplicatesCopy.selectedLabel }
+    var moveLabel: String { tickedGroups.isEmpty ? DuplicatesCopy.moveDisabled : DuplicatesCopy.move(tickedFigure.text) }
+    var canMove: Bool { !tickedGroups.isEmpty && canEdit && !scanBlocked && scanElsewhere() == nil }
+
+    // MARK: Move to Trash (R8)
+
+    /// Move to Trash…: a fresh preview of exactly the ticked copies with their keepers, then `present` gets the confirmation naming the
+    /// keepers. A copy a saved rule holds leaves the ticks and the confirmation.
+    @discardableResult
+    func requestMove(present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
+        guard canMove else { return nil }
+        let selections = tickedGroups.map(\.selection)
+        problem = nil
+        isWorking = true
+        let engine = engine
+        return Task {
+            defer { isWorking = false }
+            do {
+                let preview = try await engine.duplicatesPreview(selections)
+                let held = Set(preview.heldIds)
+                for index in groups.indices { groups[index].picked.subtract(held) }
+                guard !preview.items.isEmpty else {
+                    problem = LargeFilesCopy.held
+                    return
+                }
+                previewed = preview
+                phase = .confirming
+                present(Self.confirmation(preview), preview.previewId)
+            } catch {
+                problem = Self.refusal(error)
+                if case .PreviewInvalid = error as? FfiError { outOfDate() }
+            }
+        }
+    }
+
+    /// The confirmation for a preview: its copies, its figure, the keeper of each group it moves from.
+    static func confirmation(_ preview: FfiDuplicatesPreview) -> ConfirmationCopy {
+        let moving = Set(preview.items.map(\.groupId))
+        let keepers = preview.keepers.filter { moving.contains($0.groupId) }
+        return .duplicates(copies: Set(preview.items.map { "\($0.groupId)/\($0.memberId)" }).count,
+                           figure: LargeFilesFigure(bytes: preview.freesBytes, isExact: preview.freesIsExact).text,
+                           groups: moving.count, keepers: keepers.map(\.path), suggested: keepers.filter(\.suggested).count)
+    }
+
+    /// Maps the confirmation once. A confirmed preview moves exactly its copies; a cancelled one is dropped unspent.
+    @discardableResult
+    func finishConfirmation(_ confirmed: Bool, previewId: String) -> Task<Void, Never>? {
+        guard let preview = previewed, preview.previewId == previewId else { return nil }
+        previewed = nil
+        phase = .results
+        guard confirmed else { return nil }
+        if let scan = scanElsewhere() { problem = ActionCopy.waitsForScan(scan); return nil }
+        let copies = Set(preview.items.map { "\($0.groupId)/\($0.memberId)" }).count
+        let marker = UUID()
+        guard actions.beginTracked(marker, summary: "Move \(DuplicatesCopy.copies(copies)) to the Trash") else {
+            problem = actions.notice?.text ?? ActionCopy.busy.text
+            return nil
+        }
+        let engine = engine
+        let token = CancellationToken()
+        self.token = token
+        isWorking = true
+        holdsActionGuard = true
+        phase = .moving
+        moved = (0, copies)
+        notice = nil
+        problem = nil
+        let relay = ProgressRelay { update in
+            Task { @MainActor [weak self] in
+                guard let self, phase == .moving, update.operation == "trash" else { return }
+                // An estimate: core's `trash` progress counts links, not copies, so the copies done are its share of the links scaled to
+                // the copies. A copy with several links is counted once it is through, and the figure never passes the copies.
+                let total = max(update.total ?? 0, 1)
+                moved.done = min(copies, Int(clamping: update.completed * UInt64(copies) / total))
+            }
+        }
+        return Task {
+            defer { actions.endTracked(marker); isWorking = false; holdsActionGuard = false; stopping = false }
+            do {
+                let report = try await engine.duplicatesMove(preview.previewId, token: token, progress: relay)
+                apply(report)
+            } catch let error as FfiError {
+                phase = .results
+                problem = Self.refusal(error)
+                if case .PreviewInvalid = error { outOfDate() }
+            } catch {
+                phase = .results
+                actions.post(ActionCopy.unknownOutcome("Move \(DuplicatesCopy.copies(copies)) to the Trash"))
+                problem = DuplicatesCopy.unknownOutcome
+            }
+        }
+    }
+
+    /// Stop while moving: core finishes the file in flight and attempts no other.
+    func stopMove() {
+        guard phase == .moving, holdsActionGuard, !stopping else { return }
+        stopping = true
+        token?.cancel()
+    }
+
+    private func apply(_ report: FfiDuplicatesMoveReport) {
+        beforeMove = groups
+        // A copy moved once every one of its links did; any link that stayed keeps the copy listed.
+        var outcomes: [String: [FfiItemOutcome]] = [:]
+        for result in report.results { outcomes["\(result.groupId)/\(result.memberId)", default: []].append(result.outcome) }
+        var gone: [String: Set<String>] = [:]
+        var stayed: [String: (count: Int, reason: FfiSkipReason?)] = [:]
+        var notAttempted = 0
+        for (key, results) in outcomes {
+            let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { continue }
+            if results.allSatisfy({ $0 == .movedToTrash }) {
+                gone[parts[0], default: []].insert(parts[1])
+            } else if results.contains(.notAttempted) {
+                notAttempted += 1
+            } else {
+                let reason = results.lazy.compactMap { outcome -> FfiSkipReason? in
+                    if case .skipped(let reason, _) = outcome { return reason }
+                    return nil
+                }.first
+                let before = stayed[parts[0]]
+                stayed[parts[0]] = ((before?.count ?? 0) + 1, before?.reason ?? reason)
+            }
+        }
+        let skipped = groups.compactMap { group -> DuplicatesSkippedGroup? in
+            guard let stay = stayed[group.id] else { return nil }
+            return DuplicatesSkippedGroup(groupID: group.id, name: group.name, copies: stay.count, reason: stay.reason)
+        }
+        groups = groups.compactMap { group in
+            var group = group
+            group.picked = []
+            guard let out = gone[group.id], !out.isEmpty else { return group }
+            group.figures = group.figures.without(out)
+            group.members.removeAll { out.contains($0.id) }
+            return group.members.count > 1 ? group : nil
+        }
+        skippedGroups = Set(skipped.map(\.groupID))
+        groups.sort { a, b in
+            let sa = skippedGroups.contains(a.id), sb = skippedGroups.contains(b.id)
+            return sa != sb ? sa : Self.largestFirst(a, b)
+        }
+        movedOut = Set(gone.flatMap { group, members in members.map { "\(group)/\($0)" } })
+        let movedCopies = gone.values.reduce(0) { $0 + $1.count }
+        let summary = DuplicatesRunSummary(
+            moveID: report.moveId, movedCopies: movedCopies, movedGroups: gone.count,
+            freed: LargeFilesFigure(bytes: report.bytesMovedToTrash, isExact: !report.bytesMovedIsUpperBound),
+            skipped: skipped, notAttempted: notAttempted, stopped: report.stopped != nil, totalCopies: moved.total)
+        if movedCopies > 0 { lastRun = summary }
+        if let open = detailsGroup, !groups.contains(where: { $0.id == open }) { detailsGroup = nil }
+        freeSpace = readFreeSpace()
+        phase = .done
+        notice = movedCopies > 0
+            ? DuplicatesCopy.moved(figure: summary.freed.text, copies: movedCopies, groups: gone.count) : DuplicatesCopy.nothingMoved
+        if summary.stopped { notice = DuplicatesCopy.stoppedRun(moved: movedCopies, of: moved.total) }
+        problem = skipped.isEmpty ? nil : skipped.map(\.line).joined(separator: "\n")
+    }
+
+    // MARK: Undo (R9)
+
+    var canUndo: Bool { lastRun?.moveID != nil && !isWorking && !actions.isRunning && scanElsewhere() == nil }
+
+    /// Puts the last move's copies back; each copy whose links are all back is listed again, with no tick.
+    @discardableResult
+    func undo() -> Task<Void, Never>? {
+        guard canUndo, let run = lastRun, let moveID = run.moveID else { return nil }
+        let marker = UUID()
+        guard actions.beginTracked(marker, summary: "Put \(DuplicatesCopy.copies(run.movedCopies)) back from the Trash") else {
+            problem = actions.notice?.text ?? ActionCopy.busy.text
+            return nil
+        }
+        isWorking = true
+        holdsActionGuard = true
+        let engine = engine
+        return Task {
+            defer { actions.endTracked(marker); isWorking = false; holdsActionGuard = false }
+            do {
+                let report = try await engine.duplicatesUndo(moveID)
+                var linksOut: [String: Bool] = [:]
+                for result in report.results {
+                    let key = "\(result.groupId)/\(result.memberId)"
+                    linksOut[key] = (linksOut[key] ?? false) || result.outcome != .restored
+                }
+                let back = Set(linksOut.filter { !$0.value }.keys)
+                restore(back)
+                lastRun = linksOut.values.contains(true) ? run : nil
+                notice = DuplicatesCopy.undone(back.count, stayed: linksOut.values.filter { $0 }.count)
+                problem = nil
+            } catch {
+                problem = Self.refusal(error)
+            }
+        }
+    }
+
+    /// Lists again the copies Undo put back, from the groups as they were before the move.
+    private func restore(_ back: Set<String>) {
+        movedOut.subtract(back)
+        var restored: [DuplicatesGroup] = []
+        for before in beforeMove {
+            var group = before
+            group.picked = []
+            group.members = before.members.filter { !movedOut.contains("\(before.id)/\($0.id)") }
+            let left = Set(before.members.map(\.id)).subtracting(group.members.map(\.id))
+            group.figures = before.figures.without(left)
+            if group.members.count > 1 { restored.append(group) }
+        }
+        groups = restored.sorted(by: Self.largestFirst)
+        skippedGroups = []
+        freeSpace = readFreeSpace()
+        phase = groups.isEmpty ? .empty : .results
+    }
+
+    /// Dismisses the run's notice; Undo goes with it.
+    func dismissNotice() {
+        guard !isWorking else { return }
+        lastRun = nil
+        notice = nil
+        problem = nil
+        if phase == .done { phase = groups.isEmpty ? .empty : .results }
+    }
+
+    private func outOfDate() {
+        detailsGroup = nil
+        groups = []
+        phase = .notScanned
+    }
+
+    private static func refusal(_ error: any Error) -> String {
+        guard let error = error as? FfiError else { return ActionCopy.describe(error) }
+        if case .PreviewInvalid = error { return DuplicatesCopy.outOfDate }
+        if case .ProtectionChanged = error { return "The list of kept paths changed. Nothing was moved; scan again to review it." }
+        return "Nothing was moved. \(ActionCopy.describe(error))"
+    }
+}
+
+extension DuplicatesFigures {
+    /// The same group with `gone` no longer listed (moved): what the rest frees with the same keeper.
+    func without(_ gone: Set<String>) -> DuplicatesFigures {
+        let left = copies.filter { !gone.contains($0.key) }
+        let lost = frees(gone)
+        return DuplicatesFigures(keeper: keeper, copies: left, all: all > lost ? all - lost : 0, exact: exact)
+    }
+}
+
+/// What the toolbar's status says for the page's state (mock `status`): the words `DuplicatesCopy` holds, the warning pill where folders
+/// could not be read (its folders and the files not read to the end in the tooltip).
+@MainActor enum DuplicatesPageStatus {
+    static func of(_ state: DuplicatesState) -> LookPageStatus? {
+        let unread = unread(state)
+        switch state.phase {
+        case .notScanned: return LookPageStatus(.none, DuplicatesCopy.notScanned)
+        case .scanning: return LookPageStatus(.none, DuplicatesCopy.scanning)
+        case .failed(let message):
+            return message == DuplicatesCopy.busyMessage ? LookPageStatus(.none, DuplicatesCopy.busyTitle)
+                : LookPageStatus(.warning, DuplicatesCopy.failedTitle, help: message)
+        case .moving: return LookPageStatus(.symbol("trash"), DuplicatesCopy.movingStatus)
+        case .empty: return unread ?? LookPageStatus(.ok, DuplicatesCopy.noneFound)
+        case .results, .confirming: return unread ?? LookPageStatus(.ok, DuplicatesCopy.ready)
+        case .done: return unread ?? LookPageStatus(.ok, DuplicatesCopy.movedStatus)
+        }
+    }
+
+    /// `Some folders couldn’t be read`, with what could not be read in its tooltip; nil when everything was read.
+    private static func unread(_ state: DuplicatesState) -> LookPageStatus? {
+        guard !state.unreadableFolders.isEmpty || !state.unreadFiles.isEmpty else { return nil }
+        var help: [String] = []
+        if !state.unreadableFolders.isEmpty {
+            help.append(state.unreadableFolders.prefix(5).map { DuplicatesPaths.display($0) }.joined(separator: "\n"))
+        }
+        if !state.unreadFiles.isEmpty {
+            let count = state.unreadFiles.count
+            help.append("\(DuplicatesCopy.count(count)) \(count == 1 ? "file" : "files") could not be read to the end")
+        }
+        return LookPageStatus(.warning, DuplicatesCopy.unreadPill, help: help.joined(separator: "\n"))
+    }
+}

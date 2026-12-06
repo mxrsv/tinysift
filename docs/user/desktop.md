@@ -2,7 +2,7 @@
 
 TinySift is the native Mac app (a local build is named TinySift Dev). Its [sidebar](../../macos/Sources/Tiny/SidebarSections.swift) has two
 [sections](../../macos/Sources/Tiny/NavigationSections.swift): **MONITOR** (Overview, CPU, RAM and Agents) and **CLEAN** (Smart
-Clean, Large Files, Browsers and Storage; development builds add [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
+Clean, Large Files, Browsers and Storage; development builds add [Duplicates](#duplicates-development-builds), [Projects](#projects-development-builds) and [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
 a row shows a short [value](../../macos/Sources/Tiny/AppStateSidebar.swift): CPU its load, RAM the memory pressure (**Normal**,
 **Warning** or **Critical**) and Agents how many sessions run. A dot on CPU, RAM or Storage means that reading is not normal
 (yellow warning, red critical). Choosing a row never scans. **Search** (⌘F) above the rows opens one search over apps,
@@ -329,9 +329,28 @@ Finder and Copy PID. Every Quit and Force Quit asks first, with Cancel as the de
 TinySift itself, its parent, PID 0 and 1, other users' processes and protected system processes
 such as Finder and the Dock cannot be quit; the menu says why.
 
+## Duplicates (development builds)
+
+**Duplicates** sits in CLEAN after Large Files, in development builds only (a [switch](../../macos/Sources/Tiny/DuplicatesModel.swift),
+`DuplicatesSwitch`). The [page](../../macos/Sources/Tiny/LookDuplicatesPage.swift) finds files with identical contents in your home
+folder; **Scan Folder…**, or **Duplicates** among a Storage folder's options, scans one folder of it, kept apart from the home's
+list (✕ on the folder chip goes back). What it finds, what it never reads, which copy stays and how Undo works:
+[Duplicates guide](duplicates.md).
+
+- **Find Duplicates** scans; while it runs the hub shows the stage and **Checked**, **Candidates** and **Read**, and **Stop** keeps
+  the list shown before. Nothing is ticked after a scan.
+- The hero reads **Found in extra copies**, then **Selected to move** once a group is ticked, beside **Move … to Trash…**; the strip
+  splits **Selected** from **Not selected**, with **Free now** at its end. Past the hero one line stays at the top.
+- Kind chips filter the groups; a chip the filter hides says `· N ticked` when ticked groups sit behind it, and the hero and the
+  button always count every ticked group. **Select all** ticks the groups the chip shows.
+- Each row shows the copy that stays (`Keeps <folder> · <reason>`), how many files, a bar and what moving its extra copies frees.
+  A click ticks the group; **›** or Return opens its copies, where **Keep** picks another copy to stay and each copy has a tick.
+- While the move runs, a notice counts the copies with **Stop**; afterwards it says what went to the Trash, with **Undo**, and a
+  group whose copy that stays changed is listed first with a warning and why.
+
 ## Projects (development builds)
 
-**Projects** sits in CLEAN after Browsers, in development builds only (`TINY_PROJECTS_PAGE=0` hides it). It lists every project's build
+**Projects** sits in CLEAN after Duplicates, in development builds only (`TINY_PROJECTS_PAGE=0` hides it). It lists every project's build
 output (`node_modules`, `target`, `.next`, `Pods`, build folders, virtualenvs, Xcode DerivedData) one row per project, largest first,
 with when it was last touched and a dot: green **Sleeping** (no commit and nothing uncommitted for 90 days, proven by git), blue
 **Active**, orange **Not checked** (outside git, or uncommitted changes) and red **Kept** (git tracks files inside the folder).

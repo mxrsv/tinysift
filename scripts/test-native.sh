@@ -547,6 +547,10 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/LoginItemsModel.swift"
   "$ROOT/macos/Sources/Tiny/LoginItemsState.swift"
   # End of Login Items
+  # Duplicates: the switch, the kinds, the figures and words, the page's state
+  "$ROOT/macos/Sources/Tiny/DuplicatesModel.swift"
+  "$ROOT/macos/Sources/Tiny/DuplicatesState.swift"
+  # End of Duplicates
   # Scan-prep heroes: what each hub draws before and during a scan, the hero's ring and Browsers' hub
   "$ROOT/macos/Sources/Tiny/ScanHeroModel.swift"
   "$ROOT/macos/Sources/Tiny/LookScanHero.swift"
@@ -631,6 +635,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DuplicatesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookLargeFilesHubTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScanHeroTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesFilterTests.swift" \

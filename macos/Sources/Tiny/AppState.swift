@@ -40,6 +40,9 @@ final class AppState {
         case smartClean = "Smart Clean"
         /// Large Files, its own page in CLEAN (LF1); it was a tab of Storage.
         case largeFiles = "Large Files"
+        /// Duplicates, in CLEAN after Large Files (spec tiny-cli 2026-12-04-duplicates-page, D1): listed in development builds only
+        /// (`DuplicatesSwitch`) until the maintainer turns it on for release.
+        case duplicates = "Duplicates"
         /// Browsers, in CLEAN after Large Files (R1, B21, B31): only where look v2's region
         /// `browsers` is on; it has no page in today's look (`NavigationSections.listed`).
         case browsers = "Browsers"
@@ -79,6 +82,7 @@ final class AppState {
             case .filesTrash: "trash"
             case .smartClean: "sparkles"
             case .largeFiles: "doc.text.magnifyingglass"
+            case .duplicates: "square.on.square"
             case .browsers: "globe"
             case .projects: "shippingbox"
             case .loginItems: "power"
@@ -90,7 +94,7 @@ final class AppState {
         var showsPorts: Bool {
             switch self {
             case .overview, .agents, .cpu, .memory, .battery: true
-            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems: false
+            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: false
             }
         }
 
@@ -104,14 +108,14 @@ final class AppState {
             case .battery: ""
             case .clean: "Caches, build output and leftovers you can clean."
             case .apps: "Installed apps and the files they leave behind."
-            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems: ""
+            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: ""
             }
         }
 
         /// Clean and Storage scan with Full Disk Access; Clean and Uninstall move items to the Trash through Finder.
         var usesPermissions: Bool {
             switch self {
-            case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects: true
+            case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects: true
             case .overview, .agents, .cpu, .memory, .network, .battery, .loginItems: false
             }
         }
@@ -345,6 +349,7 @@ final class AppState {
     /// What a folder scan of Smart Clean goes through; nil when an injected engine has no folder calls (most checks).
     @ObservationIgnored let cleanFolderEngine: (any CleanFolderEngine)?
     @ObservationIgnored let largeFilesFolderEngine: any LargeFilesEngine
+    @ObservationIgnored let duplicatesFolderEngine: any DuplicatesEngine
     @ObservationIgnored let folderClock: () -> Date
     /// What a folder left behind in core, in order (a stopped scan ending, its results' discard): the next folder scan waits for it, so it
     /// never meets a slot still held or has its results cleared.
@@ -352,11 +357,18 @@ final class AppState {
     /// The running folder scan of each page, for the work that must wait for it to end in core.
     @ObservationIgnored var smartCleanFolderScan: Task<Void, Never>?
     @ObservationIgnored var largeFilesFolderScan: Task<Void, Never>?
+    @ObservationIgnored var duplicatesFolderScan: Task<Void, Never>?
     /// A folder's Smart Clean state left with ✕ while it scanned: core holds Smart Clean's scan slot until that scan ends, when its
     /// `phase` leaves `.scanning`.
     var smartCleanFolderLeaving: CleanState?
     /// The scan of a Large Files folder left with ✕, until it ends in core (its state calls itself stopped at once).
     var largeFilesFolderLeaving: Task<Void, Never>?
+    /// The Duplicates page (development builds only, `DuplicatesSwitch`): a scan on a click, a keeper per group, ticks, one move.
+    let duplicates: DuplicatesState
+    /// Duplicates on one folder (R1); nil on the whole home. Set only by `AppStateFolderScope.swift`.
+    var duplicatesFolder: DuplicatesFolder?
+    /// The scan of a Duplicates folder left with ✕, until it ends in core.
+    var duplicatesFolderLeaving: Task<Void, Never>?
     /// The Browsers page (look v2 only): a scan on a click, ticks per profile, one Clean.
     let browsers: BrowsersState
     /// The Projects page's state (dev builds list the page; `ProjectsPageSwitch`). It shares Clean's scans, ticks and runs.
@@ -436,7 +448,8 @@ final class AppState {
     /// files and `limitsHome` is where Claude Code's settings are looked for and changed. `settings` is the app's one settings store; without it the state makes its own over `cleanDefaults`, so a check
     /// never touches the standard defaults. The app passes only `settings`.
     init(engine: Engine = Engine(), processEngine: (any ProcessEngine)? = nil, cleanEngine: (any CleanEngine)? = nil,
-         storageEngine: (any StorageEngine)? = nil, largeFilesEngine: (any LargeFilesEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
+         storageEngine: (any StorageEngine)? = nil, largeFilesEngine: (any LargeFilesEngine)? = nil,
+         duplicatesEngine: (any DuplicatesEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
          caskEngine: (any CaskEngine)? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
          browserTabSource: (any BrowserTabSource)? = nil, loginItemsEngine: (any LoginItemsEngine)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
          cleanDefaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
@@ -460,6 +473,8 @@ final class AppState {
         largeFiles = LargeFilesState(engine: largeFilesEngine ?? engine, actions: actions, now: now)
         if let cleanEngine { cleanFolderEngine = cleanEngine as? any CleanFolderEngine } else { cleanFolderEngine = engine }
         largeFilesFolderEngine = largeFilesEngine ?? engine
+        duplicates = DuplicatesState(engine: duplicatesEngine ?? engine, actions: actions, now: now)
+        duplicatesFolderEngine = duplicatesEngine ?? engine
         folderClock = now
         let sharedActions = actions
         browsers = BrowsersState(engine: browsersEngine ?? engine, clean: clean, actions: sharedActions,
@@ -500,6 +515,11 @@ final class AppState {
         }
         largeFiles.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .largeFiles)?.holdsUp ?? (self?.largeFilesFolderScanning == true ? RunningScan.largeFiles.holdsUp : nil)
+        }
+        // A folder's Duplicates scan shares the home's scan slot in core: each waits for the other.
+        duplicates.writeElsewhere = { [weak self] in self?.runningWrite(besides: .duplicates) != nil || self?.duplicatesFolderBusy == true }
+        duplicates.scanElsewhere = { [weak self] in
+            self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicatesFolderScanning == true ? RunningScan.duplicates.holdsUp : nil)
         }
         browsers.writeElsewhere = { [weak self] in self?.runningWrite(besides: .browsers) }
         browsers.safariData = self.permissions.safariData
@@ -571,6 +591,7 @@ final class AppState {
         if storage.holdsSlot || breakdown.holdsSlot { scans.append(.storage) }
         if largeFiles.isScanning || largeFilesFolderScanning { scans.append(.largeFiles) }
         if browsers.phase == .scanning { scans.append(.browsers) }
+        if duplicates.isScanning || duplicatesFolderScanning { scans.append(.duplicates) }
         if uninstall.isListing { scans.append(.appList) }
         if cask.isLoadingLists { scans.append(.caskList) }
         return scans
@@ -584,6 +605,7 @@ final class AppState {
         if own != .clean, clean.phase == .executing || clean.protection.isWriting || smartCleanFolder?.clean.writes == true { return "Clean" }
         if own != .largeFiles, largeFiles.isWorking || largeFilesFolder?.files.isWorking == true { return "Large Files" }
         if own != .browsers, browsers.cleaning { return "Browsers" }
+        if own != .duplicates, duplicates.isWorking || duplicatesFolder?.state.isWorking == true { return "Duplicates" }
         // A review's preview takes the gate as a write too, for as long as core builds it.
         if own != .appList, uninstall.phase == .executing || uninstall.previewLoading { return "the uninstall" }
         if own != .caskList, cask.isExecuting || cask.previewLoading { return "Homebrew" }
@@ -662,7 +684,7 @@ final class AppState {
         switch screen {
         case .cpu: .cpu
         case .memory: .memory
-        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems: sort
+        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: sort
         }
     }
     /// The selected tab's groups. Search filters inside the tab; `tabCount` tells whether the other tab matches too.

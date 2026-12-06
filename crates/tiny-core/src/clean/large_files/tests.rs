@@ -436,13 +436,13 @@ fn a_copy_stays_put_when_the_file_that_stays_is_gone_or_changed() {
     let report = run.run(&plan, &trash, None);
     assert_eq!(
         report.results[0].outcome,
-        MoveOutcome::Skipped(SkipReason::Changed)
+        MoveOutcome::Skipped(SkipReason::KeeperChanged)
     );
     assert!(copy.exists());
     fs::remove_file(&keeper).unwrap();
     assert_eq!(
         run.run(&plan, &trash, None).results[0].outcome,
-        MoveOutcome::Skipped(SkipReason::Changed)
+        MoveOutcome::Skipped(SkipReason::KeeperChanged)
     );
     assert!(copy.exists() && trash.moved.lock().unwrap().is_empty());
 }

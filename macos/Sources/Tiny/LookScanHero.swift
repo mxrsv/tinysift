@@ -23,6 +23,7 @@ extension ScanHero.Page {
         case .smartClean: .smartClean
         case .largeFiles: .largeFiles
         case .browsers: .browsers
+        case .duplicates: .duplicates
         }
     }
 }

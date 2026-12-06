@@ -30,6 +30,7 @@ use crate::clean::trash_plan::{inside_system, protected_reason};
 use crate::progress::ProgressCallback;
 
 use super::archive_beside::extracted_beside;
+use super::discovery::is_dataless;
 
 /// One path to move, as the scan recorded it.
 #[derive(Debug, Clone)]
@@ -248,15 +249,18 @@ fn check(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason>
     if PathFingerprint::of(&meta) != planned.fingerprint {
         return Err(SkipReason::Changed);
     }
+    // An iCloud eviction leaves the fingerprint as it was, so the keeper's
+    // bytes being on this Mac is checked apart.
     if let Some((keeper, fingerprint)) = &planned.must_remain {
         match fs::symlink_metadata(keeper) {
-            Ok(m) if m.is_file() && PathFingerprint::of(&m) == *fingerprint => {}
-            _ => return Err(SkipReason::Changed),
+            Ok(m) if m.is_file() && PathFingerprint::of(&m) == *fingerprint && !is_dataless(&m) => {
+            }
+            _ => return Err(SkipReason::KeeperChanged),
         }
     }
     if let Some(beside) = &planned.must_stay_unpacked {
         if !extracted_beside(path).is_some_and(|e| e.beside == *beside) {
-            return Err(SkipReason::Changed);
+            return Err(SkipReason::KeeperChanged);
         }
     }
     if meta.dev() != home_device(Some(ctx.home))? {

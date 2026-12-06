@@ -42,6 +42,10 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
   passes in `native-checks`, while a plain `swift build` without the flag also hides the page. A page listed only in development is
   named in [`NavigationSections.developmentOnly`](../../macos/Sources/Tiny/NavigationSections.swift), so its scenes still count as
   reached ([`SceneSurface`](../../macos/Sources/Tiny/SceneSurfaces.swift)).
+- **A Duplicates figure can change after the tick.** A tick shows the sum of each copy's own figure at once; for a group with a clone
+  family, a link outside the group or a locked copy, [`DuplicatesState`](../../macos/Sources/Tiny/DuplicatesState.swift) asks
+  `duplicates_evaluate` for that group alone and core's figure replaces the sum when it answers. The move's `Moving N of M` is an
+  estimate: core's `trash` progress counts links, scaled to the copies.
 - **Login Items' Refresh waits for a running switch.** A turn off or on takes core's write gate and the read takes a scan slot, so
   core answers a read beside a write with `Busy`; [`LoginItemsState`](../../macos/Sources/Tiny/LoginItemsState.swift) holds the
   Refresh and reads once the change ends.

@@ -677,7 +677,8 @@ lock that never spans a Trash call or callback.
 
 **Checks before each file** ([`move_run.rs`](../../crates/tiny-core/src/clean/large_files/move_run.rs)), in Clean's
 order and with its pieces: cancellation, the rules unchanged, `/System`, the saved rules for the path, the path still
-the file the scan saw (`PathFingerprint`: a file's size and mtime), not a symlink, on the home volume, inside a folder the
+the file the scan saw (`PathFingerprint`: a file's size and mtime), what must stay for it still there (a copy's
+original or an archive's unpacked copy; else `KeeperChanged`), not a symlink, on the home volume, inside a folder the
 scan listed through real folders, and not a protected path; then the rules again and cancellation. A refusal is a skip
 with its RM2 cause (`failure_cause.rs`) and the run goes on; cancellation, a denied Automation or a changed rule set
 stops it and the rest are `NotAttempted`. A file a process holds is skipped as `InUse`
@@ -828,6 +829,45 @@ elsewhere, `Frees nothing: another copy on this Mac uses the same space`; if it 
 `Frees nothing: its space is shared with other files`. `shared_bytes` is its allocated size and `frees_bytes` is 0. Rows
 sort by what they free, or share. Tests use fixture libraries, `clonefile` pairs and an injected probe
 (`ElsewhereRoots`, `AppProbe`).
+
+## Duplicates
+
+[`tiny-ffi/src/duplicates.rs`](../../crates/tiny-ffi/src/duplicates.rs) is the app's Duplicates page, built on
+[`tiny-core/src/clean/duplicates/`](../../crates/tiny-core/src/clean/duplicates/mod.rs). It follows Large Files' consent
+contract and moves through the same [`move_run`](../../crates/tiny-core/src/clean/large_files/move_run.rs): Swift names
+group, member, preview and move IDs, never a path to act on. Nothing here deletes for good.
+
+| Call | Gate | What it does |
+| --- | --- | --- |
+| `duplicates_scan(token, progress)` | Duplicates scan slot | Read-only. Files of 1 MB and up (`MIN_FILE_BYTES`) in the home with identical bytes, in groups (`FfiDuplicateGroup`: `id`, `bytes`, `kind`, `members`, the suggested `keeper_id` and `keep_reason`, `frees_bytes` for every copy but that keeper), plus `shared_group_count`, `unreadable_folders`, `unread_files`, `files_checked`, `bytes_read`. Progress names three stages: `list` (files checked), `compare` (candidates), `read` (bytes read of bytes to read). Replaces the home's list, preview and Undo. |
+| `duplicates_scan_in(root, token, progress)` | Duplicates scan slot | The same for one folder inside the home (`folder_in_home`, else `InvalidInput`); kept in the folder slot, so the home's list, preview and Undo stay. |
+| `duplicates_discard_folder()` | none | Forgets the folder slot. |
+| `duplicates_evaluate(selections)` | none | What a pick frees, per group and in all, with each member's figure and lock for the chosen keeper. Reads nothing from disk. The app calls it on a keeper change, and on a tick only for that group and only when its figure can differ from the sum of each copy's own (a clone family, a link outside the group, a locked copy); the local sum shows until it answers ([`DuplicatesState`](../../macos/Sources/Tiny/DuplicatesState.swift)). |
+| `duplicates_preview(selections)` | none | One `FfiDuplicatesSelection` per group (`group_id`, `keeper_id`, `member_ids`). Refuses an empty pick, unknown IDs, the keeper among the copies, a group twice and a locked copy; a copy a saved rule holds goes to `held_ids`. Returns the copies, each group's keeper (`suggested` or the user's pick) and the figure. |
+| `duplicates_move(preview_id, token, progress)` | takes it | Spends the preview, then moves every link of each copy with `must_remain` set to its group's keeper. One result per link. |
+| `duplicates_undo(move_id)` | takes it | Puts the move's links back; a copy whose links are all back is listed again. Undo lasts until the next scan. |
+
+**Matching** ([`matcher.rs`](../../crates/tiny-core/src/clean/duplicates/matcher.rs)). Large Files' home walk
+(`walk_home_files`, shared, with every NL1 skip) plus `.tinyignore`; then size buckets; links of one inode are one member;
+a BLAKE3 hash of the first and last 16 KB; a full BLAKE3 hash of what still matches. Reads run on a 4-thread pool of their
+own, open with `O_NOFOLLOW` and check the inode and length again; a file that fails is left out and named in
+`unread_files`, never matched by a guess. Cancellation is read per entry and per 1 MB chunk; a cancelled scan keeps the
+previous list.
+
+**Figures** ([`figures.rs`](../../crates/tiny-core/src/clean/duplicates/figures.rs)). A copy counts its private bytes. A
+full APFS clone of the keeper, and a copy whose hard link or clone lies outside the group, free nothing and are locked
+(`FfiDuplicateLock`). Clones of one another, with the keeper outside their family, free one copy's blocks only when every
+member of the family goes. A group that frees nothing with its suggested keeper is not listed; it is counted in
+`shared_group_count`.
+
+**Keeper** ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs), K1). First rule that separates the
+keeper from the next copy: outside `~/Downloads`, `~/Desktop` and a folder named like a copy (`Old`, or holding `copy` or
+`backup`); the oldest creation date; the shortest path; path order. `keep_reason` names the rule that decided.
+
+**Before each link moves**, Large Files' checks run, and the keeper must still be the file the scan saw with its bytes on
+this Mac (an iCloud eviction does not change its fingerprint, so `SF_DATALESS` is read apart). Otherwise the copy is
+skipped as `KeeperChanged` (cause `ChangedSinceScan`), so a keeper that moved, changed or vanished keeps every copy of its
+group.
 
 ## Browsers
 

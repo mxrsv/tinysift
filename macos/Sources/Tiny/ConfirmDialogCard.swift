@@ -24,6 +24,8 @@ struct ConfirmDialogScene: View {
 /// side (`DialogButtonRow`). Cancel is quiet; the action carries the colour, red when it cannot be undone.
 struct ConfirmDialogCard: View {
     static let width: CGFloat = 280
+    /// A listed path's file icon (Duplicates' keepers, mock `fi(…, 16)`).
+    static let pathIcon: CGFloat = 16
     let copy: ConfirmationCopy
     let respond: @MainActor (ConfirmResponse) -> Void
 
@@ -42,6 +44,28 @@ struct ConfirmDialogCard: View {
                     .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 28)
                     .background(Theme.Soft.field, in: field).overlay(field.strokeBorder(Theme.Hairline.border))
                     .padding(.top, Theme.Space.s3)
+            }
+            if !copy.paths.isEmpty {
+                // Duplicates' keepers (R8): each with its file's icon, cut in the middle, whole in its tooltip.
+                VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                    ForEach(copy.paths, id: \.self) { path in
+                        HStack(spacing: Theme.Space.s2) {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable()
+                                .frame(width: Self.pathIcon, height: Self.pathIcon).accessibilityHidden(true)
+                            Text(FolderScopePath.display(path)).font(.scaled(.caption)).lineLimit(1).truncationMode(.middle).help(path)
+                        }
+                    }
+                    if let more = copy.pathsMore {
+                        Text(more).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).padding(.leading, Self.pathIcon + Theme.Space.s2)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, Theme.Space.s3)
+            }
+            if let note = copy.note {
+                Text(note).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).padding(.top, Theme.Space.s2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             DialogButtonRow(spacing: Theme.Space.s2) {
                 Button(copy.cancelLabel) { respond(.cancel) }.buttonStyle(DialogButtonStyle(tone: .quiet))

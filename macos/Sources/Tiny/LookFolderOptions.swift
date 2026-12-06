@@ -25,6 +25,7 @@ struct LookFolderOption: Identifiable {
         switch tool {
         case .smartClean: AppState.Screen.smartClean.title
         case .largeFiles: AppState.Screen.largeFiles.title
+        case .duplicates: AppState.Screen.duplicates.title
         }
     }
 
@@ -32,6 +33,7 @@ struct LookFolderOption: Identifiable {
         switch tool {
         case .smartClean: FolderScopeCopy.smartCleanOption
         case .largeFiles: FolderScopeCopy.largeFilesOption
+        case .duplicates: FolderScopeCopy.duplicatesOption
         }
     }
 
@@ -39,6 +41,7 @@ struct LookFolderOption: Identifiable {
         switch tool {
         case .smartClean: .smartClean
         case .largeFiles: .largeFiles
+        case .duplicates: .duplicates
         }
     }
 }

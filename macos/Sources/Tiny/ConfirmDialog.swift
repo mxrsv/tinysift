@@ -10,6 +10,12 @@ struct ConfirmationCopy: Equatable {
     let isDestructive: Bool
     var cancelLabel = "Cancel"
     var detail: String?
+    /// Paths listed under the message, each with its file's icon, cut in the middle (Duplicates' keepers, R8).
+    var paths: [String] = []
+    /// The line after `paths` when more were left out: `and 13 more`.
+    var pathsMore: String?
+    /// A quiet line under the list.
+    var note: String?
 }
 
 extension ActionRequest {

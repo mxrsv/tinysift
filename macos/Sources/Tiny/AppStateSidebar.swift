@@ -42,7 +42,7 @@ extension AppState {
         case .network:
             guard let usage = systemUsage, !usage.networkWarmingUp, let network = usage.network else { return nil }
             return ResourceFormat.rate(Double(network.receivedBytesPerSecond + network.sentBytesPerSecond), unit: settings.networkUnit)
-        case .overview, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .browsers, .projects, .loginItems:
+        case .overview, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems:
             return nil
         }
     }

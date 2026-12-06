@@ -138,6 +138,64 @@ extension AppState {
         return nil
     }
 
+    // MARK: Duplicates
+
+    /// Storage's `Find Duplicates Here` (R1): Duplicates opens on `path` and lists only what lies inside it, kept apart from the whole
+    /// home's list. The home itself is the whole home's page, not scanned again. Nothing starts while `duplicatesFolderHeldReason` says
+    /// why, so a move or an Undo of the folder shown is never replaced under it.
+    @discardableResult
+    func openDuplicates(folder path: String, fromStorage: Bool) -> Task<Void, Never>? {
+        guard FolderScopePath.isInsideHome(path), duplicatesFolderHeldReason == nil else { return nil }
+        guard duplicatesFolder?.state.holdsFolderPage != true else { return nil }
+        guard path != NSHomeDirectory() else {
+            leaveDuplicatesFolder()
+            screen = .duplicates
+            return duplicates.phase == .notScanned ? duplicates.scan(in: nil) : nil
+        }
+        let engine = FolderDuplicatesEngine(base: duplicatesFolderEngine, root: path, after: folderDiscard)
+        let state = DuplicatesState(engine: engine, actions: actions, now: folderClock)
+        state.writeElsewhere = { [weak self] in self?.runningWrite(besides: .duplicates) != nil || self?.duplicates.isBusy == true }
+        state.scanElsewhere = { [weak self] in
+            self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicates.isScanning == true ? RunningScan.duplicates.holdsUp : nil)
+        }
+        duplicatesFolder = DuplicatesFolder(path: path, fromStorage: fromStorage, state: state)
+        screen = .duplicates
+        duplicatesFolderScan = state.scan(in: path)
+        return duplicatesFolderScan
+    }
+
+    /// ✕ on Duplicates' folder chip: the folder's list, ticks and Undo go, and the page shows the whole home's list as it was left, with
+    /// no scan. A running folder scan stops first and holds the slot until it has ended in core; a move, an Undo or an open
+    /// confirmation keeps the folder.
+    func leaveDuplicatesFolder() {
+        guard let folder = duplicatesFolder, !folder.state.holdsFolderPage else { return }
+        let stopping = folder.state.isScanning ? duplicatesFolderScan : nil
+        folder.state.cancel()
+        duplicatesFolder = nil
+        duplicatesFolderScan = nil
+        if let stopping {
+            duplicatesFolderLeaving = stopping
+            Task { [weak self] in
+                await stopping.value
+                if self?.duplicatesFolderLeaving == stopping { self?.duplicatesFolderLeaving = nil }
+            }
+        }
+        let base = duplicatesFolderEngine
+        afterFolderWork(stopping) { await base.duplicatesDiscardFolder() }
+    }
+
+    /// A folder's scan holds Duplicates' slot: the folder shown, or one left while it scanned.
+    var duplicatesFolderScanning: Bool { duplicatesFolder?.state.isScanning == true || duplicatesFolderLeaving != nil }
+    /// A folder's state of Duplicates scans, moves or undoes.
+    var duplicatesFolderBusy: Bool { duplicatesFolder?.state.isBusy == true || duplicatesFolderLeaving != nil }
+
+    /// Why a Duplicates folder scan cannot start now: a scan or a move of Duplicates runs, or a write elsewhere holds core's gate.
+    var duplicatesFolderHeldReason: String? {
+        if let write = runningWrite(besides: .duplicates) { return RunningScan.waitFor(write) }
+        if duplicates.isBusy || duplicatesFolderBusy { return RunningScan.waitFor(AppState.Screen.duplicates.title) }
+        return nil
+    }
+
     /// A folder's runs are recorded where the whole home's are: the app sets that folder at launch (`AppUpdater`), checks set their own,
     /// scenes none.
     private static func recordRuns(_ recorder: CleanRunRecorder, as home: CleanRunRecorder) {
@@ -169,7 +227,11 @@ extension AppState {
         panel.allowsMultipleSelection = false
         panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         panel.prompt = FolderScopeCopy.pickPrompt
-        panel.message = tool == .smartClean ? FolderScopeCopy.smartCleanPickHelp : FolderScopeCopy.largeFilesPickHelp
+        panel.message = switch tool {
+        case .smartClean: FolderScopeCopy.smartCleanPickHelp
+        case .largeFiles: FolderScopeCopy.largeFilesPickHelp
+        case .duplicates: FolderScopeCopy.duplicatesPickHelp
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         // Core walks real folders only: a pick through a link is the folder it reaches.
         let path = url.resolvingSymlinksInPath().path
@@ -177,13 +239,14 @@ extension AppState {
             actions.post(ActionNotice(tone: .warning, text: FolderScopeCopy.homeOnly))
             return
         }
-        guard tool == .largeFiles || FolderScopePath.smartCleanAllows(path) else {
+        guard tool != .smartClean || FolderScopePath.smartCleanAllows(path) else {
             actions.post(ActionNotice(tone: .warning, text: FolderScopeCopy.toolFolder))
             return
         }
         switch tool {
         case .smartClean: openSmartClean(folder: path, fromStorage: false)
         case .largeFiles: openLargeFiles(folder: path, fromStorage: false)
+        case .duplicates: openDuplicates(folder: path, fromStorage: false)
         }
     }
 

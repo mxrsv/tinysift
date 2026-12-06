@@ -11,7 +11,7 @@
 pub mod app_version;
 pub mod archive_beside;
 mod copies;
-mod discovery;
+pub(crate) mod discovery;
 pub mod elsewhere;
 mod installers;
 pub mod last_used;

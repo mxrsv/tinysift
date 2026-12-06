@@ -14,6 +14,7 @@ struct NewLookPageView: View {
         case .largeFiles: LookLargeFilesPage(state: state)
         case .browsers: LookBrowsersPage(state: state)
         case .loginItems: LookLoginItemsPage(state: state)
+        case .duplicates: LookDuplicatesPage(state: state)
         }
     }
 }

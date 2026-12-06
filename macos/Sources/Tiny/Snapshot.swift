@@ -113,6 +113,12 @@ extension Main {
         // Login Items
         case loginItems = "login-items", loginItemsPending = "login-items-pending", loginItemsUndo = "login-items-undo",
              loginItemsEmpty = "login-items-empty", loginItemsWorst = "login-items-worst", loginItemsReading = "login-items-reading"
+        // Duplicates
+        case duplicates = "duplicates", duplicatesNone = "duplicates-none", duplicatesModal = "duplicates-modal",
+             duplicatesFamily = "duplicates-family", duplicatesConfirm = "duplicates-confirm", duplicatesMoving = "duplicates-moving",
+             duplicatesDone = "duplicates-done", duplicatesIdle = "duplicates-idle", duplicatesScanning = "duplicates-scanning",
+             duplicatesEmpty = "duplicates-empty", duplicatesEmptyBlocked = "duplicates-empty-blocked", duplicatesWorst = "duplicates-worst",
+             duplicatesWorstModal = "duplicates-worst-modal"
         // Folder scope
         case folderStorage = "folder-storage", folderStorageOutside = "folder-storage-outside",
              folderStorageOpaque = "folder-storage-opaque", folderStorageGuarded = "folder-storage-guarded",

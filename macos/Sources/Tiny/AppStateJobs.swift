@@ -131,7 +131,7 @@ extension AppState {
     /// Files preview or a Kept rule does not take the guard, and a Quit beside it keeps its line.
     var cleanFeatureWrites: Bool {
         // Login Items draws its own pending toast at the page's foot.
-        clean.phase == .executing || largeFiles.holdsActionGuard || uninstall.phase == .executing || cask.isExecuting || loginItems.isChanging
+        clean.phase == .executing || largeFiles.holdsActionGuard || duplicates.holdsActionGuard || uninstall.phase == .executing || cask.isExecuting || loginItems.isChanging
     }
 
     /// Full Disk Access is refused: a scan that skipped folders then counts as blocked (SD19), not as a result.
