@@ -42,6 +42,7 @@ use crate::session::{CancellationToken, ScanSlot};
 use crate::{folder_in_home, FfiError, ProgressListener, TinySession};
 
 mod discovery_store;
+mod goal;
 mod projects;
 mod protection;
 mod records;
@@ -51,6 +52,7 @@ mod test_support;
 #[cfg(test)]
 mod tests;
 
+pub use goal::*;
 pub use projects::*;
 pub use protection::*;
 pub use records::*;
