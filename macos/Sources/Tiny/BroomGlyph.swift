@@ -4,7 +4,7 @@ import SwiftUI
 // A custom SF Symbol would need Xcode's `actool`, which the build does not have (task 06a, settled 2026-11-21), so the broom is paths
 // stroked at the weight of the text beside it.
 // The paths use a 24-unit box, stroked and never filled.
-// `AppState.Screen.glyph` decides where it replaces `sparkles`.
+// `AppState.Screen.glyph` decides where it replaces the SF Symbol fallback.
 
 /// `broom-a-sift.svg` in a 24-unit box scaled to its rect.
 struct BroomShape: Shape {

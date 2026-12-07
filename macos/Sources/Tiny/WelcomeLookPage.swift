@@ -169,7 +169,7 @@ extension AppLook {
     fileprivate var symbol: String {
         switch self {
         case .standard: "macwindow"
-        case .liquidGlass: "sparkles"
+        case .liquidGlass: "drop"
         }
     }
 }

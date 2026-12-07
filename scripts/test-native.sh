@@ -104,11 +104,11 @@ TYPED_WEIGHT="$(grep -nE 'weight: |fontWeight\(' "$ROOT"/macos/Sources/Tiny/Look
   grep -E 'weight: [^,)]*\.(semibold|medium|regular|bold|heavy|black|light|thin|ultraLight)\b|fontWeight\(\.(semibold|medium|regular|bold|heavy|black|light|thin|ultraLight)\)' || true)"
 [ -z "$TYPED_WEIGHT" ] || { echo "$TYPED_WEIGHT" >&2; echo "FAIL: the new look types a text weight; name its role (TypeScale.Weight: .title, .value, .text)" >&2; exit 1; }
 echo "PASS: three weights only, and the new look names each text weight by role"
-# Smart Clean's symbol is the broom in look v2 (LV-I3, A4): the sites that draw a screen's or the Cleanup card's symbol take it from
-# `Screen.glyph` (SymbolGlyph.swift), never a `sparkles` string. `BroomGlyphTests` holds the values; this keeps a site from naming it.
-SPARKLES_SITES="$(grep -nE '"sparkles"' "$ROOT"/macos/Sources/Tiny/{SidebarSections,SearchResultRows,WelcomeLookPreview,LookOverviewCards,SymbolGlyph}.swift || true)"
-[ -z "$SPARKLES_SITES" ] || { echo "$SPARKLES_SITES" >&2; echo "FAIL: a sidebar, search or Overview Cleanup site names sparkles; take AppState.Screen.glyph (LV-I3)" >&2; exit 1; }
-echo "PASS: no sidebar, search or Overview Cleanup site names sparkles for Smart Clean"
+# Smart Clean's symbol is the broom in look v2 (LV-I3, A4), drawn from `Screen.glyph` (SymbolGlyph.swift). No source names the
+# `sparkles` symbol at all (owner rulebook: no AI-sparkle icon); `BroomGlyphTests` holds the glyph values.
+SPARKLES_SITES="$(grep -rnE '"sparkles"' "$ROOT"/macos/Sources/Tiny || true)"
+[ -z "$SPARKLES_SITES" ] || { echo "$SPARKLES_SITES" >&2; echo "FAIL: a source names the sparkles symbol; pick a symbol for the action, and take AppState.Screen.glyph for Smart Clean (LV-I3)" >&2; exit 1; }
+echo "PASS: no source names the sparkles symbol"
 # `Font.fitted` is the one door for a size that follows a frame (a glyph inside a ring or an icon tile, a key that shrinks to fit).
 # Each file that uses it is listed here and in DESIGN.md; a new one needs a frame to follow, not a number it prefers.
 FITTED_FONT_FILES='CaskIcon|ItemIcon|StorageStage'
