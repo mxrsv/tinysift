@@ -4,9 +4,10 @@ import SwiftUI
 // The Browsers page as one table in the Clean pages' frame (visual-axis fixes, 2026-12-05, mock `browsers(S)`): the hero row (what was found
 // or what Clean takes, and the page's one forward button at its right end), the hero strip in the disk-space blue, then one card with a
 // group line per browser over one row per profile. Header, group lines and rows share one column grid, so `Profile`, `Cookies` and `Size`
-// sit over their columns. A click on a row (not its tick) opens the profile's detail panel (`LookBrowsersPanel`). Ticks are today's
-// Clean All semantics: a profile is ticked when its Space has something to clean and its browser is closed; the forward button takes
-// the ticked parts of every ticked profile, the same plan as before (`BrowsersPageModel.plan`).
+// sit over their columns. A click on a row (not its tick) opens the profile's detail panel (`LookBrowsersPanel`). A row's tick is the
+// profile (owner 2026-12-07, D1): it covers Space and Privacy, can act when either has something to clean, also while the browser runs
+// (D2: Clean quits it first), and reads on, mixed or off (`BrowserProfileModel.rowMark`). The forward button takes the ticked parts of
+// every profile (`BrowsersPageModel.plan`).
 //
 // Public API
 //   LookBrowsersTable(page:browsers:forward:)    the hero and the table card, for the page to scroll
@@ -146,8 +147,9 @@ private struct LookBrowsersProfileRow: View {
     @State private var hovering = false
 
     private var open: Bool { browsers.detail == profile.key }
-    private var tickable: Bool { profile.canTick(.space) && !browsers.isScanning && !browsers.isWorking }
-    private var ticked: Bool { browsers.isTicked(.space, of: profile) }
+    private var tickable: Bool { profile.rowTickable && !browsers.isScanning && !browsers.isWorking }
+    private var mark: SmartCleanCard.Mark { profile.rowTickable ? browsers.rowMark(of: profile) : .off }
+    private var ticked: Bool { mark != .off }
 
     var body: some View {
         HStack(spacing: LookBrowsersTableMetrics.gap) {
@@ -185,23 +187,23 @@ private struct LookBrowsersProfileRow: View {
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default) { browsers.openDetail(profile.key) }
-        .modifier(LookBrowsersTickAction(show: tickable, ticked: ticked) { browsers.toggle(.space, of: profile.key) })
+        .modifier(LookBrowsersTickAction(show: tickable, ticked: ticked) { browsers.toggleRow(profile.key) })
     }
 
-    /// The pick circle: its own press ticks Space and never opens the panel. A profile that cannot be cleaned (its browser runs, nothing
-    /// to take, macOS refusing the read) shows it dimmed and does nothing.
+    /// The pick circle: its own press ticks the profile's Space and Privacy (off) or unticks both (on, mixed), and never opens the panel.
+    /// A profile with nothing to take, or macOS refusing the read, shows it dimmed and does nothing.
     @ViewBuilder private var tick: some View {
         let side = LookBrowsersTableMetrics.tick
         if tickable {
-            Button { browsers.toggle(.space, of: profile.key) } label: {
-                LookTickBox(mark: ticked ? .on : .off, pickCircle: true).frame(width: side, height: side)
+            Button { browsers.toggleRow(profile.key) } label: {
+                LookTickBox(mark: mark, pickCircle: true).frame(width: side, height: side)
                     .padding(SmartCleanRefreshTableLayout.tickReach).contentShape(Rectangle())
             }
             .padding(-SmartCleanRefreshTableLayout.tickReach)
             .buttonStyle(.handPlain).focusEffectDisabled()
             .accessibilityLabel("\(ticked ? "Leave out" : "Include") \(profile.name)")
         } else {
-            LookTickBox(mark: ticked ? .on : .off, pickCircle: true).frame(width: side, height: side)
+            LookTickBox(mark: mark, pickCircle: true).frame(width: side, height: side)
                 .opacity(LookSegmented<Int>.dimmed).accessibilityHidden(true)
         }
     }

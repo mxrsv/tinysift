@@ -27,6 +27,10 @@ import TinyEngine
 //   BrowsersState.appPaths                        where a browser is installed, to find its group for the head's figures
 //   BrowsersState.page                            the page model for the current scan, discovery and ticks
 //   BrowsersState.CleanStart                      what a press of Clean did: asked, nothing ticked, busy
+//   BrowsersState.toggleRow(_:) / rowMark(of:)    the table row's one tick over Space and Privacy (owner 2026-12-07, D1)
+//   BrowsersState.ticksWhileRunning / quitThenClean / QuitBrowser
+//                                                 the table page's running browsers (D2): their parts can be ticked, and a Clean whose
+//                                                 plan holds one asks to quit it first, scans again, then asks its Clean
 //   BrowsersNotice                                the line after a Clean, with Undo where the write has one
 
 /// What one Clean took: the cache run's bytes (of them, what was removed for good and what went to the Trash) and failures, and the
@@ -90,6 +94,8 @@ final class BrowsersState {
     private(set) var session = BrowsersPageModel.Session()
     /// A Clean is under way, from the confirmation to the last write.
     private(set) var cleaning = false
+    /// A Clean waiting for a running browser in its plan to quit, and for the scan after it (D2); nil otherwise.
+    private(set) var quitThenClean: QuitThenClean?
     /// The profile whose own Clean was pressed last, nil for Clean All: its button shows the Clean working (FE-L2).
     private(set) var cleanStartedFrom: BrowserProfileKey?
     private(set) var notice: BrowsersNotice?
@@ -130,12 +136,16 @@ final class BrowsersState {
 
     var currentDate: Date { now() }
 
+    /// The table page's rule for running browsers (owner 2026-12-07, D2): their Space and Privacy can be ticked, and Clean quits them
+    /// first. On where the table page is (`BrowsersTableSwitch`); the two-column page keeps B12. Checks set it.
+    @ObservationIgnored var ticksWhileRunning = BrowsersTableSwitch.built
+
     // MARK: Model
 
     var page: BrowsersPageModel {
         BrowsersPageModel.build(report: report, browsersScanning: phase == .scanning, categories: clean.categories,
                                 state: categoryState, basis: clean.cachedHeadroomBasis, gone: clean.goneIDs, ticks: ticks,
-                                session: session)
+                                session: session, ticksWhileRunning: ticksWhileRunning)
     }
 
     /// How far the Clean scan of one of the page's two categories got.
@@ -163,8 +173,9 @@ final class BrowsersState {
         return clean.phase == .scanning && clean.operation == ownCleanScan && clean.queuedScanIDs.isEmpty
     }
 
-    /// The Clean button is working: the preview, the confirmation or a run (FE-L2: pending at the control that started it).
-    var isWorking: Bool { cleaning || clean.previewLoading || clean.pendingConfirmation != nil }
+    /// The Clean button is working: a browser's quit before it and the scan after, the preview, the confirmation or a run (FE-L2:
+    /// pending at the control that started it).
+    var isWorking: Bool { cleaning || quitThenClean != nil || clean.previewLoading || clean.pendingConfirmation != nil }
 
     /// The sidebar row's figure: what Clean would take now, in bytes; nil while scanning or when it takes none.
     /// Only this page's own scan hides it: through Smart Clean's scan of the same categories the row keeps the figure that scan has not
@@ -178,7 +189,8 @@ final class BrowsersState {
     /// `page` as the last finished scans left it: a category another page is scanning reads its last result, not `.scanning`.
     private var settledPage: BrowsersPageModel {
         BrowsersPageModel.build(report: report, browsersScanning: false, categories: clean.categories, state: settledState,
-                                basis: clean.cachedHeadroomBasis, gone: clean.goneIDs, ticks: ticks, session: session)
+                                basis: clean.cachedHeadroomBasis, gone: clean.goneIDs, ticks: ticks, session: session,
+                                ticksWhileRunning: ticksWhileRunning)
     }
 
     private func settledState(_ id: String) -> BrowsersPageModel.CategoryState {
@@ -238,7 +250,7 @@ final class BrowsersState {
                 reading = nil
             }
         }
-        return Task {
+        let task = Task {
             await cleanScan?.value
             await browsers.value
             // Both halves have ended: a profile the scan no longer names takes its panel with it.
@@ -248,7 +260,12 @@ final class BrowsersState {
                 ownCleanScan = nil
             }
         }
+        ownScanTask = task
+        return task
     }
+
+    /// The task of the scan pressed on this page last: what a Clean waiting on a quit awaits when the quit's own scan started first.
+    @ObservationIgnored private var ownScanTask: Task<Void, Never>?
 
     func cancel() { token?.cancel() }
 
@@ -340,17 +357,53 @@ final class BrowsersState {
         ticks.set(part, of: key, to: !ticks.isTicked(part, of: key))
     }
 
+    /// The table row's mark (D1): on when every cleanable part of Space and Privacy is ticked, mixed when some, off when none.
+    func rowMark(of profile: BrowserProfileModel) -> SmartCleanCard.Mark { profile.rowMark(ticks) }
+
+    /// A press on the table row's tick (D1): off ticks every part of Space and Privacy that can be cleaned; on or mixed unticks both,
+    /// so a part that cannot be cleaned now (a running browser's Space before its quit) does not come back ticked after a rescan.
+    func toggleRow(_ key: BrowserProfileKey) {
+        guard !isWorking, let profile = page.profile(key), profile.rowTickable else { return }
+        let on = profile.rowMark(ticks) == .off
+        for part in BrowserProfileModel.rowParts where !on || profile.canTick(part) { ticks.set(part, of: key, to: on) }
+    }
+
     // MARK: Clean
+
+    /// Asks a running browser to quit through the app's own Quit (`AppQuitControl`: its confirmation, guard and notice), answering
+    /// once the question is answered and, when confirmed, once the quit has ended. The page passes its own; checks pass a fake.
+    typealias QuitBrowser = @MainActor (BrowserIdentity) async -> AppQuitResult
+    typealias Present = @MainActor (ConfirmationCopy, @escaping @MainActor (Bool) -> Void) -> Void
+
+    /// A Clean pressed while its plan held a running browser (D2): that browser is being asked to quit, or has quit and the page scans
+    /// again; then the same Clean is asked for, on the plan the scan left.
+    struct QuitThenClean: Equatable {
+        let profile: BrowserProfileKey?
+        let browser: BrowserIdentity
+    }
+
+    /// The quit and rescan a Clean waits on (D2), until it ends: what checks wait on.
+    @ObservationIgnored private(set) var quitting: Task<Void, Never>?
 
     /// A Clean (B28): one profile's own (`profile`) or Clean All's (nil). `present` shows the confirmation and answers once. Ticked
     /// caches go through Clean's own preview and confirmation, whose copy names the cookies when Privacy is ticked too; Privacy alone
-    /// asks in the same dialog.
+    /// asks in the same dialog. A plan holding a running browser (D2, table page) first asks `quit` to quit it, one browser at a time;
+    /// core refuses every write while a process of the browser runs, so nothing is written before. Once it has quit, the page scans
+    /// again (ticks survive by key) and this Clean is asked for again on the new plan; declined or still open, nothing cleans and
+    /// nothing waits.
     @discardableResult
-    func requestClean(profile: BrowserProfileKey? = nil,
-                      present: @escaping @MainActor (ConfirmationCopy, @escaping @MainActor (Bool) -> Void) -> Void) -> CleanStart {
+    func requestClean(profile: BrowserProfileKey? = nil, quit: QuitBrowser? = nil, present: @escaping Present) -> CleanStart {
         guard !isWorking, !isScanning, cleanHeld(profile) == nil else { return .busy }
         let plan = page.plan(profile)
         guard !plan.isEmpty else { return .nothing }
+        if let browser = plan.quitFirst.first {
+            // Only the table page ticks a running browser, and it always passes its quit.
+            guard let quit else { return .busy }
+            cleanStartedFrom = profile
+            quitThenClean = QuitThenClean(profile: profile, browser: browser)
+            quitting = Task { await quitThenContinue(browser, profile: profile, quit: quit, present: present) }
+            return .asking
+        }
         cleanStartedFrom = profile
         let generation = report?.generation ?? 0
         guard !plan.itemIDs.isEmpty else {
@@ -376,6 +429,37 @@ final class BrowsersState {
         return .asking
     }
 
+    /// D2's state machine: quit `browser`, scan again once it has, then ask for the same Clean. Anything but a quit that ended with the
+    /// browser gone (declined, refused, still open, blocked) leaves nothing pending and cleans nothing; the Quit's own notice says why.
+    private func quitThenContinue(_ browser: BrowserIdentity, profile: BrowserProfileKey?, quit: @escaping QuitBrowser,
+                                  present: @escaping Present) async {
+        let result = await quit(browser)
+        guard quitThenClean?.browser == browser else { return }
+        guard result.appIsGone else {
+            quitThenClean = nil
+            return
+        }
+        // The browser's helpers end after it: core refuses a write while any of them runs (`browserQuit` waits the same).
+        try? await Task.sleep(for: quitSettle)
+        // The quit seen by macOS may have started the scan already (`browserQuit`): this Clean waits for that one.
+        let rescan = scan() ?? (ownScanRunning ? ownScanTask : nil)
+        await rescan?.value
+        quitThenClean = nil
+        guard rescan != nil else {
+            notice = BrowsersNotice(mark: .warning, title: BrowsersCopy.cleaned(bytes: 0, cookies: 0),
+                                    detail: writeElsewhere().map(RunningScan.waitFor) ?? ActionCopy.busy.text)
+            return
+        }
+        if page.groups.contains(where: { $0.browser.kind == browser.kind && $0.browser.isRunning }) {
+            // Core still counts a process of it: the quit line says so, and no Clean is asked for that would only be refused.
+            quitScanned.insert(browser.bundleID)
+            notice = BrowsersNotice(mark: .warning, title: BrowsersCopy.cleaned(bytes: 0, cookies: 0),
+                                    detail: BrowsersCopy.quitLeftover(browser.shortName))
+            return
+        }
+        if requestClean(profile: profile, quit: quit, present: present) == .busy { nothingRan() }
+    }
+
     /// Why Clean cannot start now, as its tooltip says; nil when it can. Ticked caches ask exactly what Clean's own path refuses on
     /// (`CleanCardsOperations.blocker`), so a press never does nothing; Privacy alone waits only for what holds every write.
     var cleanHeld: String? { cleanHeld(nil) }
@@ -383,6 +467,11 @@ final class BrowsersState {
     /// `cleanHeld` for one profile's own Clean, or Clean All's when `profile` is nil.
     func cleanHeld(_ profile: BrowserProfileKey?) -> String? {
         let plan = page.plan(profile)
+        // A running browser in the plan is quit and the page scanned again first (D2): whatever holds that scan holds the Clean.
+        if let browser = plan.quitFirst.first {
+            if offersUndo { return BrowsersCopy.quitEndsUndo(browser.shortName) }
+            if let write = writeElsewhere() { return RunningScan.waitFor(write) }
+        }
         guard !plan.itemIDs.isEmpty else { return CleanCardsOperations.writeBlocker(clean: clean, busy: actions.isRunning) }
         return cacheOperations(CleanRowsHooks()).blocker(cacheScope(plan), busy: actions.isRunning)
     }

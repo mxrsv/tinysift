@@ -250,6 +250,11 @@ enum BrowsersCopy {
     /// Scan Again's tooltip after a notice whose Undo can be tried again was closed: the scan ends that Undo.
     static let scanEndsUndo = "Scan Again. This ends the Undo that did not finish; what was not put back stays cleaned."
 
+    /// Clean's tooltip while Undo is offered and the plan holds a running browser (D2): cleaning quits it and scans again, which ends Undo.
+    static func quitEndsUndo(_ browser: String) -> String {
+        "Close the notice first: cleaning quits \(browser) and scans again, which ends Undo."
+    }
+
     static func failed(_ count: UInt64) -> String { "\(count) \(count == 1 ? "item" : "items") could not be cleaned" }
 
     /// An extension's quiet line (B17): never "Unused".

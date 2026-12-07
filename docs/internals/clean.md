@@ -891,8 +891,11 @@ with Clean's `dir_size_checked`: `cache_bytes`, `code_cache_bytes`, `other_bytes
 `offline_bytes` (`Service Worker/CacheStorage`). No category offers, and Space does not count, `Service Worker/ScriptCache`
 or `Service Worker/Database`: removing a worker's scripts while its registration stays can drop the site's push
 subscription (B33). It is measured for a running browser too, whose folders Clean
-leaves out at discovery, so the page can show what an open browser holds. It is for display only: a Clean button
-takes Clean's items, whose `FfiEvidence::BrowserProfile` carries the same `kind` and `profile_id`.
+leaves out at discovery, so the page can show what an open browser holds. A Clean takes only Clean's items, whose
+`FfiEvidence::BrowserProfile` carries the same `kind` and `profile_id`. On the development table page a running browser's
+ticked Space counts this measure in the button's figure until it quits (`BrowsersCleanPlan.waiting`): its Clean first asks
+to quit the browser through the app's Quit, scans again, and only then asks for the Clean, whose confirmation shows the items'
+own figure ([`BrowsersState.requestClean`](../../macos/Sources/Tiny/BrowsersState.swift)).
 
 **Privacy consent.** The cookie keys and history rows a privacy write would delete never cross to Swift. Each scan keeps
 every profile's full `ProfilePrivacy` in the session under its `generation`, replacing the previous scan; a cancelled

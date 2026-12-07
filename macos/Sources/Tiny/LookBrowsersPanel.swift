@@ -147,7 +147,7 @@ struct LookBrowsersPanel: View {
         }
     }
 
-    /// The part's tick, nil where it cannot be ticked: a running browser, nothing to take, macOS refusing the read (B12).
+    /// The part's tick, nil where it cannot be ticked: nothing to take, macOS refusing the read, offline data of a running browser (D2).
     private func tick(_ part: BrowserPart) -> Binding<Bool>? {
         guard profile.canTick(part), !browsers.isScanning else { return nil }
         return Binding(get: { browsers.isTicked(part, of: profile) }, set: { _ in browsers.toggle(part, of: profile.key) })

@@ -14,6 +14,8 @@ import TinyEngine
 //   BrowserBytes, BrowserSpaceKind        a byte part's items, figure and legend
 //   BrowserPrivacyReading                 what Privacy can say for a profile
 //   BrowserProfileModel, BrowserGroupModel, BrowsersPageModel.build(...)
+//   BrowserProfileModel.rowParts / rowTickable / rowMark(_:)
+//                                         the table row's one tick: Space and Privacy together (owner 2026-12-07, D1)
 
 struct BrowserProfileKey: Hashable, Sendable {
     let kind: FfiBrowserKind
@@ -145,16 +147,46 @@ struct BrowserProfileModel: Identifiable, Equatable {
     let locked: Bool
     /// The scan's consent for this profile's privacy write was spent (a Clean ran, Undo or not): a new scan gives a new one.
     var privacySpent = false
+    /// The table page's rule (owner 2026-12-07, D2): a running browser's Space and Privacy can be ticked, and its Clean quits it first
+    /// (`BrowsersState.requestClean`). Off, the two-column page's B12 holds: nothing of a running browser can be ticked.
+    var ticksWhileRunning = false
     var id: BrowserProfileKey { key }
 
-    /// B12: a running browser shows its figures, but nothing of it can be ticked or cleaned until it quits.
+    /// The parts a table row's one tick covers (owner 2026-12-07, D1): the profile's caches and its Privacy. Offline site data stays
+    /// in the panel (B33: it can hold files saved for offline use).
+    static let rowParts: [BrowserPart] = [.space, .privacy]
+
+    /// B12: a running browser shows its figures, but nothing of it can be ticked or cleaned until it quits; on the table page (D2) its
+    /// Space and Privacy can be, and Clean asks to quit it first. Core offers no cache item of a running browser, so its Space is then
+    /// core's measure, taken once it has quit and the page has scanned again.
     func canTick(_ part: BrowserPart) -> Bool {
-        guard !browser.isRunning, !locked else { return false }
+        guard !locked else { return false }
+        if browser.isRunning {
+            guard ticksWhileRunning else { return false }
+            switch part {
+            case .space: return !(space.bytes?.ids ?? []).isEmpty || (space.bytes?.bytes ?? 0) > 0
+            case .offline: return false
+            case .privacy: return privacyCleanable
+            }
+        }
         switch part {
         case .space: return !(space.bytes?.ids ?? []).isEmpty
         case .offline: return !(offline.bytes?.ids ?? []).isEmpty
-        case .privacy: return !privacySpent && (privacy.counts.map { $0.cookies > 0 || $0.history > 0 } ?? false)
+        case .privacy: return privacyCleanable
         }
+    }
+
+    private var privacyCleanable: Bool { !privacySpent && (privacy.counts.map { $0.cookies > 0 || $0.history > 0 } ?? false) }
+
+    /// The table row's tick can act: Space or Privacy has something to clean (D1).
+    var rowTickable: Bool { Self.rowParts.contains { canTick($0) } }
+
+    /// The table row's mark (D1): on when every part of `rowParts` that can be cleaned is ticked, mixed when some, off when none.
+    func rowMark(_ ticks: BrowserTicks) -> SmartCleanCard.Mark {
+        let cleanable = Self.rowParts.filter { canTick($0) }
+        let ticked = cleanable.filter { ticks.isTicked($0, of: key) }.count
+        if ticked == 0 { return .off }
+        return ticked == cleanable.count ? .on : .mixed
     }
 }
 
@@ -172,10 +204,15 @@ struct BrowsersCleanPlan: Equatable {
     var isFloor = false
     /// Profiles whose Privacy is ticked, with what their write takes.
     var privacy: [BrowserProfileKey: BrowserPrivacyCounts] = [:]
+    /// Profiles of a running browser whose Space is ticked (D2): core offers none of their items until the browser quits, so `bytes`
+    /// counts core's measure of their folders, and the Clean scans again after the quit for the items it then takes.
+    var waiting: Set<BrowserProfileKey> = []
+    /// The running browsers this plan holds a ticked part of, in core's order: Clean asks to quit each first (D2).
+    var quitFirst: [BrowserIdentity] = []
 
     var cookies: UInt64 { privacy.values.reduce(0) { $0.saturatingAdd($1.cookies) } }
     var historyEntries: UInt64 { privacy.values.reduce(0) { $0.saturatingAdd($1.history) } }
-    var isEmpty: Bool { itemIDs.isEmpty && privacy.isEmpty }
+    var isEmpty: Bool { itemIDs.isEmpty && privacy.isEmpty && waiting.isEmpty }
 }
 
 struct BrowsersPageModel: Equatable {
@@ -222,7 +259,7 @@ struct BrowsersPageModel: Equatable {
     /// the basis every Clean figure comes from, the ticks, and what this session did since the scan.
     @MainActor static func build(report: FfiBrowsersReport?, browsersScanning: Bool, categories: [FfiCleanCategory],
                                  state: (String) -> CategoryState, basis: CleanHeadroomBasis, gone: Set<String>, ticks: BrowserTicks,
-                                 session: Session = Session()) -> Self {
+                                 session: Session = Session(), ticksWhileRunning: Bool = false) -> Self {
         let scope = Set(categoryIDs)
         var gpu = items(in: categories, id: profilesID)
         for browser in report?.browsers ?? [] {
@@ -281,7 +318,8 @@ struct BrowsersPageModel: Equatable {
                     offline: bytes(offline, key, state(offlineID), measured: measured.map { BrowserBytes(bytes: $0.offlineBytes) }),
                     privacy: privacyReading(record, locked: locked, scanning: browsersScanning && report == nil,
                                             cleaned: session.privacyCleaned.contains(key)),
-                    extensions: sortedExtensions(record?.extensions ?? []), locked: locked, privacySpent: session.privacySpent.contains(key))
+                    extensions: sortedExtensions(record?.extensions ?? []), locked: locked, privacySpent: session.privacySpent.contains(key),
+                    ticksWhileRunning: ticksWhileRunning)
             }
             if !profiles.isEmpty { groups.append(BrowserGroupModel(browser: identity, profiles: profiles)) }
         }
@@ -347,14 +385,38 @@ struct BrowsersPageModel: Equatable {
                                         scope: Set<String>) -> BrowsersCleanPlan {
         var ids = Set<String>()
         var privacy: [BrowserProfileKey: BrowserPrivacyCounts] = [:]
+        var waiting = Set<BrowserProfileKey>()
+        var measured: UInt64 = 0
+        var measuredFloor = false
+        var quitFirst: [BrowserIdentity] = []
         for profile in profiles {
-            if ticks.isTicked(.space, of: profile.key), profile.canTick(.space) { ids.formUnion(profile.space.bytes?.ids ?? []) }
-            if ticks.isTicked(.offline, of: profile.key), profile.canTick(.offline) { ids.formUnion(profile.offline.bytes?.ids ?? []) }
+            var holds = false
+            if ticks.isTicked(.space, of: profile.key), profile.canTick(.space), let space = profile.space.bytes {
+                holds = true
+                if space.ids.isEmpty {
+                    // A running browser's Space (D2): core's measure until it quits.
+                    waiting.insert(profile.key)
+                    measured = measured.saturatingAdd(space.bytes)
+                    measuredFloor = measuredFloor || space.isFloor
+                } else {
+                    ids.formUnion(space.ids)
+                }
+            }
+            if ticks.isTicked(.offline, of: profile.key), profile.canTick(.offline) {
+                holds = true
+                ids.formUnion(profile.offline.bytes?.ids ?? [])
+            }
             if ticks.isTicked(.privacy, of: profile.key), profile.canTick(.privacy), let counts = profile.privacy.counts {
+                holds = true
                 privacy[profile.key] = counts
+            }
+            if holds, profile.browser.isRunning, !quitFirst.contains(where: { $0.kind == profile.browser.kind }) {
+                quitFirst.append(profile.browser)
             }
         }
         let whole = ids.isEmpty ? CleanRemoval() : basis.selection(ids, in: scope).whole
-        return BrowsersCleanPlan(itemIDs: whole.candidateIDs, bytes: whole.totals.bytes, isFloor: whole.totals.isFloor, privacy: privacy)
+        return BrowsersCleanPlan(itemIDs: whole.candidateIDs, bytes: whole.totals.bytes.saturatingAdd(measured),
+                                 isFloor: whole.totals.isFloor || measuredFloor, privacy: privacy, waiting: waiting,
+                                 quitFirst: quitFirst.sorted { $0.kind.order < $1.kind.order })
     }
 }
