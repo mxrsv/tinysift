@@ -155,8 +155,17 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
 ## Commits and docs
 
 Commit and PR rules are in [CONTRIBUTING.md](CONTRIBUTING.md); run
-`git config core.hooksPath .githooks` once per clone so the commit-msg check enforces them.
+`git config core.hooksPath .githooks` once per clone so the hooks under [Checks](#checks) run.
 App DMG and CLI archive releases follow the [release guide](docs/operations/release.md).
+
+## Checks
+
+- No secret in a commit: block. [`secret-check`](.githooks/repo-checks/secret-check) runs from the
+  [pre-commit hook](.githooks/pre-commit) and needs `gitleaks`; GitHub push protection covers a clone without the hook.
+- Commit message form, length and language: block. [`commit-msg`](.githooks/commit-msg) locally,
+  [CI](.github/workflows/commit-messages.yml) on pushes to `main` and on pull requests.
+- Format, lint, tests and native checks: block. [`ci-gate`](.github/workflows/ci.yml) is required on `main`.
+- Deletion safety, the release-switch question and English file contents: doc only.
 
 ## CI
 
