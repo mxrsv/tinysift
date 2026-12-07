@@ -19,7 +19,7 @@ extension CleanCatalog {
         "font-quicklook-caches": "Font & Quick Look", "adv": "Gatekeeper History",
         "pkg": "Package Caches", "out": "Project Output", "recent": "Recent Projects", "ed": "Editors", "xc": "Xcode & Simulators", "models": "AI Models",
         "ai": "AI & Automation", "tools": "Old Toolchains",
-        "android-sdk": "Android SDK", "xcode-previews": "Xcode Previews", "homebrew": "Homebrew", "docker": "Docker",
+        "android-sdk": "Android SDK", "xcode-previews": "Xcode Previews", "homebrew": "Homebrew",
         "downloads-old": "Old Downloads", "screenshots-old": "Old Screenshots", "mail-attachments": "Mail Attachments",
         "browser-offline-data": "Offline Site Data", "agent-transcripts": "Agent Transcripts", "installers": "Updates & Installers", "trash": "Trash",
     ]
@@ -27,15 +27,6 @@ extension CleanCatalog {
     /// What a scan selects in a category it had no earlier result for (SL6, HC13): the kinds that rebuild themselves (CS1), and Project
     /// Output, whose idle projects only `CleanState.preselected` lets through, so that card starts partial.
     static let startsSelected: Set<String> = tickedAhead.union(["node-modules", "rust-targets", "build-folders", "python-caches"])
-
-    /// Rebuilt categories a full scan (the release screen's Scan this Mac) still never ticks (HC13): Docker's prunes are the user's
-    /// choice. A scan of IDs follows `startsSelected`, which leaves them out already.
-    static let neverStartSelected: Set<String> = ["docker"]
-
-    /// The candidate IDs of `neverStartSelected` in `found`.
-    static func startsUnselected(_ found: FfiDiscovery) -> Set<String> {
-        Set(found.categories.filter { neverStartSelected.contains($0.id) }.flatMap(\.candidates).map(\.id))
-    }
 
     /// HC29: the build output of projects in use leaves Project Output for its own card, over the same categories. Its caption names no
     /// number: the window is the days of the scan (CA1), and nothing draws this caption today.

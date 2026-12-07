@@ -4,7 +4,7 @@ import TinyEngine
 
 /// The two Macs of the approved mock (`DATA.mine` and `DATA.busy`) as core would
 /// report them, for the `smart-clean-mine` and `smart-clean-busy` scenes. Where the mock and the spec differ the spec wins: Docker
-/// volumes are never shown (SC1), Docker prunes from its own card with an "up to" figure (PH6), and the selection is what the real
+/// is not on Smart Clean (it has its own page), and the selection is what the real
 /// rules start with (SL6), so the partial cards come from the logic, not from this file. Homebrew and Bun carry the figures their
 /// dry runs gave on the owner's Mac on 2026-11-06.
 enum SmartCleanFixture {
@@ -86,8 +86,6 @@ enum SmartCleanFixture {
         Engine.category("user-caches", "App caches", "Sample", .safe, .appRecreates, [
             item("uc-0", "Library/Caches/com.spotify.client", 4_100), item("uc-1", "Library/Caches/com.figma.Desktop", 2_700),
             item("uc-2", "Library/Caches/com.example.RetiredTool", 380, .safe, seen + [.owningAppUnknown])]),
-        Engine.category("docker", "Docker images/build cache", "Sample", .review, .redownload, [
-            item("dk-0", "<docker:images>", 4_100, .review), item("dk-1", "<docker:build-cache>", 1_500, .review)], desktop: .removeWithTool, prunes: true),
         Engine.category("homebrew", "Homebrew cleanup", "Sample", .review, .redownload, [item("brew-0", "<homebrew:cleanup>", 2_300, .review)],
                         desktop: .removeWithTool),
         Engine.category("xcode-previews", "Xcode Previews", "Sample", .safe, .appRecreates, [item("prev-0", "Library/Developer/Xcode/UserData/Previews", 2_900)]),

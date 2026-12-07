@@ -133,9 +133,9 @@ import Foundation
         let catalogue = (CleanCatalog.cards[.developer] ?? []).map(\.id)
         let cards = catalogue.map { row($0) }
         try check(Row.ordered(cards, scanning: false).map(\.id) == catalogue, "before a scan: the table's order")
-        let scanned = [row("pkg"), results("out", 2 * gb), results("ed", 9 * gb), row("xc", .waiting), results("ai", 9 * gb), row("android-sdk", .failed), row("docker")]
+        let scanned = [row("pkg"), results("out", 2 * gb), results("ed", 9 * gb), row("xc", .waiting), results("ai", 9 * gb), row("tools"), row("android-sdk", .failed)]
         let order = Row.ordered(scanned, scanning: false).map(\.id)
-        try check(order == ["ed", "ai", "out", "pkg", "xc", "android-sdk", "docker"], "by amount, ties in table order, the rest after them in table order: \(order)")
+        try check(order == ["ed", "ai", "out", "pkg", "xc", "tools", "android-sdk"], "by amount, ties in table order, the rest after them in table order: \(order)")
         try check(Row.ordered(scanned, scanning: true, previous: order).map(\.id) == order, "while it runs: the order the rows had")
         try check(Row.ordered(scanned, scanning: true).map(\.id) == scanned.map(\.id), "with no earlier order: as given")
         var after = scanned
@@ -166,10 +166,10 @@ import Foundation
 
     /// CR3: report-only is one sentence at the end, not a row.
     private static func reportOnlyIsOneSentence() throws {
-        let docker = CleanReportLine(name: "Docker", caption: "Images and build cache", bytes: 22_400 * mb, mark: .exact, revealPath: "/Users/alice/Library/Containers/com.docker.docker")
-        try check(docker.text == "Docker holds \(CleanCopy.bytes(22_400 * mb)) in images and build cache. Report only.", "the mock's sentence: \(docker.text)")
-        let floor = CleanReportLine(name: "Docker", caption: "Images and build cache", bytes: mb, mark: .atLeast, revealPath: nil)
+        let ollama = CleanReportLine(name: "Ollama", caption: "Local models", bytes: 22_400 * mb, mark: .exact, revealPath: "/Users/alice/.ollama/models")
+        try check(ollama.text == "Ollama holds \(CleanCopy.bytes(22_400 * mb)) in local models. Report only.", "the mock's sentence: \(ollama.text)")
+        let floor = CleanReportLine(name: "Ollama", caption: "Local models", bytes: mb, mark: .atLeast, revealPath: nil)
         try check(floor.text.contains(CleanCopy.bytes(mb) + "+"), "a floor keeps its mark")
-        try check(CleanReportLine.names["docker"] == "Docker", "the sentence names the tool, not the card's title")
+        try check(CleanReportLine.names.isEmpty, "no category renames its report sentence now that Docker left")
     }
 }

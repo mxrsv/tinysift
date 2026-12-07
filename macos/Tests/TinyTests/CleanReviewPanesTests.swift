@@ -42,7 +42,7 @@ import TinyEngine
                 item("nm-idle", 500, "/p/idle/node_modules", evidence: idle),
                 item("nm-active", 700, "/p/active/node_modules", risk: .review, evidence: active)]),
             T.category("rust-targets", risk: .review, candidates: [item("rt-idle", 900, "/p/idle/target", evidence: idle)]),
-            T.category("docker", desktop: .reportOnly(reason: .notPerPathTrash), candidates: [item("docker-1", 5000, "/v/docker")]),
+            T.category("ollama-models", desktop: .reportOnly(reason: .notPerPathTrash), candidates: [item("ollama-1", 5000, "/v/ollama")]),
             // `gc-1` sits above a Review item of another screen's category: no figure may count it unless that item is in the Clean.
             T.category("go-cache", candidates: [item("gc-1", 70, "/z/dl")]),
             T.category("downloads-old", risk: .review, candidates: [item("dl-1", 90, "/z/dl/inner", risk: .review)]),
@@ -142,14 +142,14 @@ import TinyEngine
         let (clean, cleanup) = await make()
         defer { cleanup() }
         let model = CleanReviewPanesModel(clean: clean, screen: .developer)
-        let docker = model.items(in: "docker")
-        try check(!docker.isEmpty && docker.allSatisfy { !$0.showsCheckbox && !$0.canTick && !$0.startsTicked }, "report only: listed, no checkbox, not ticked")
-        let footer = model.footer(for: "docker", ticked: ["docker-1"])
+        let ollama = model.items(in: "ollama-models")
+        try check(!ollama.isEmpty && ollama.allSatisfy { !$0.showsCheckbox && !$0.canTick && !$0.startsTicked }, "report only: listed, no checkbox, not ticked")
+        let footer = model.footer(for: "ollama-models", ticked: ["ollama-1"])
         try check(footer.isReportOnly && footer.candidateIDs.isEmpty && footer.count == 0, "nothing to clean in a report-only category")
-        try check(model.note(for: "docker")?.hasPrefix("Report only") == true, "the pane says so in a sentence")
-        try check(model.groups.last?.isReportOnly == true && model.groups.last?.title == "Docker Cache", "a report-only group is listed last")
+        try check(model.note(for: "ollama-models")?.hasPrefix("Report only") == true, "the pane says so in a sentence")
+        try check(model.groups.last?.isReportOnly == true && model.groups.last?.id == "models", "a group with only report-only findings is listed last")
         try check(items(model, "node-modules").values.allSatisfy(\.showsCheckbox), "an ordinary category has checkboxes")
-        try check(!model.startTicked.contains("docker-1"), "report-only items never start ticked")
+        try check(!model.startTicked.contains("ollama-1"), "report-only items never start ticked")
     }
 
     /// RV1: the chosen group fills the second pane and the chosen category the third; the sheet opens on the largest.
@@ -157,7 +157,7 @@ import TinyEngine
         let (clean, cleanup) = await make()
         defer { cleanup() }
         let model = CleanReviewPanesModel(clean: clean, screen: .developer)
-        try check(model.groups.map(\.id) == ["out", "pkg", "ed", "xc", "xcode-previews", "homebrew", "models", "ai", "tools", "android-sdk", "docker"],
+        try check(model.groups.map(\.id) == ["out", "pkg", "ed", "xc", "xcode-previews", "homebrew", "ai", "tools", "android-sdk", "models"],
                   "groups are ranked by what their Clean removes, then the catalogue's order, report only last: \(model.groups.map(\.id))")
         try check(model.defaultGroupID(preferred: nil) == "out" && model.defaultGroupID(preferred: "pkg") == "pkg" && model.defaultGroupID(preferred: "nope") == "out",
                   "opens on the asked group, else the largest")

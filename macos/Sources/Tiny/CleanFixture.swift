@@ -241,9 +241,7 @@ struct DisplayCleanEngine: CleanEngine {
                      [.modified(at: day(2026, 7, 3)), .sensitive(reason: "environment file with secrets")])]),
             category("mail-attachments", "Mail attachments", "Attachments Mail saved to disk.", .review, .trashOnly, []),
             category("trash", "Trash", "Items already in the Trash; emptying it is permanent.", .destructive, .notRecoverable, [
-                item("trash-row", "\(home)/.Trash", 15_950_000_000, .destructive, recent)], desktop: .emptyTrash),
-            category("docker", "Docker images/build cache", "Docker images and build cache.", .review, .redownload, [
-                item("docker-a", "<docker:images>", 12_000_000_000, .review, seen)], desktop: .removeWithTool, prunes: true)]
+                item("trash-row", "\(home)/.Trash", 15_950_000_000, .destructive, recent)], desktop: .emptyTrash)]
     }
 
     func cleanDiscover(_ options: FfiCleanOptions, token: CancellationToken,

@@ -265,12 +265,10 @@ enum CleanCopy {
         return "\(shown) \(version)" + (build.isEmpty ? "" : " (\(build))")
     }
 
-    /// Core's tool placeholders that name no file (`homebrew.rs`, `docker.rs`): the name a row shows and the kind where a path
+    /// Core's tool placeholders that name no file (`homebrew.rs`): the name a row shows and the kind where a path
     /// would show its folder.
     static let toolPlaceholders: [String: (name: String, kind: String)] = [
         "<homebrew:cleanup>": ("Old versions and downloads", "Homebrew"),
-        "<docker:images>": ("Unused images", "Docker"),
-        "<docker:build-cache>": ("Build cache", "Docker"),
     ]
 
     /// Where a placeholder row shows its kind: its tool's name, else a simulator runtime's.

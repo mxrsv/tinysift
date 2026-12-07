@@ -129,7 +129,7 @@ import TinyEngine
         try check(CleanRowModel.ordered(content(clean, .developer).rows, scanning: false).map(\.id) == catalogue, "before a scan: the table's order, report-only left out")
         await operations.scanAll()?.value
         let sorted = CleanRowModel.ordered(content(clean, .developer).rows, scanning: false).map(\.id)
-        try check(sorted == ["ed", "pkg", "out", "xc", "xcode-previews", "homebrew", "models", "ai", "tools", "android-sdk", "docker"],
+        try check(sorted == ["ed", "pkg", "out", "xc", "xcode-previews", "homebrew", "models", "ai", "tools", "android-sdk"],
                   "by amount, then the rows with nothing in their place: \(sorted)")
         await engine.holdDiscovery()
         let task = operations.scanAll()
@@ -174,7 +174,7 @@ import TinyEngine
         try check(ticked.rows == developer.rows && ticked.roundBytes == developer.roundBytes, "ticking items in the Review sheet changes no row and not the round button")
         let other = content(clean, .cachesLogs)
         try check(other.roundBytes == 70 && other.rows.first { $0.id == "user-caches" }?.bytes == 70, "another screen's figures are its own")
-        try check(adapter.rowControl("docker")?.candidateIDs.isEmpty == true && adapter.rowControl("nonsense") == nil,
+        try check(adapter.rowControl("android-sdk")?.candidateIDs.isEmpty == true && adapter.rowControl("nonsense") == nil,
                   "a row with nothing found runs nothing; no control exists for an unknown row")
     }
 
@@ -204,25 +204,26 @@ import TinyEngine
         try check(trash.state == .results && trash.bytes == 900 && trash.canClean && trash.pill == "Can't undo", "the Trash row is cleanable by its own Clean (CS2) and says it cannot be undone")
     }
 
-    /// SC3, AC6, PH6: Docker is a row now that it prunes from the app, so no card is a report-only sentence; a report-only category inside
-    /// a group stays out of its Clean.
+    /// SC3, AC6: no card is a report-only sentence; a report-only category inside a group (System simulator caches, Ollama models) stays
+    /// out of its Clean.
     private static func reportOnlyIsASentenceNotARow() async throws {
         let (clean, _, _, cleanup) = await make([
             cat("xcode-derived"), cat("system-simulator-caches", size: 5_000, desktop: .reportOnly(reason: .notPerPathTrash), comesBack: nil),
-            cat("docker", size: 700, desktop: .reportOnly(reason: .notPerPathTrash), comesBack: nil)])
+            cat("ollama-models", size: 700, desktop: .reportOnly(reason: .notPerPathTrash), comesBack: nil)])
         defer { cleanup() }
         await clean.scanAll(screen: .developer)?.value
         let developer = content(clean, .developer)
-        try check(developer.rows.contains { $0.id == "docker" } && developer.rows.count == C.cards[.developer]?.count && developer.report == nil,
-                  "Docker is a row, and no card is a sentence")
+        try check(developer.rows.contains { $0.id == "models" } && developer.rows.count == C.cards[.developer]?.count && developer.report == nil,
+                  "every card is a row, and no card is a sentence")
         let xc = try row("xc", clean, .developer)
         try check(xc.bytes == 100, "System simulator caches (report only) are never part of the Xcode & Simulators figure: \(xc.bytes)")
         clean.setScope(C.Screen.developer.scopeIDs)
-        clean.toggle(candidate: "docker-0")
+        clean.toggle(candidate: "ollama-models-0")
         clean.toggle(candidate: "system-simulator-caches-0")
-        try check(!clean.selection.contains("docker-0") && !clean.selection.contains("system-simulator-caches-0"), "no click ticks a report-only item")
+        try check(!clean.selection.contains("ollama-models-0") && !clean.selection.contains("system-simulator-caches-0"), "no click ticks a report-only item")
         let control = adapter(clean, .developer).rowControl("xc")
         try check(control?.candidateIDs == ["xcode-derived-0"], "and the row's Clean never runs them: \(String(describing: control?.candidateIDs))")
+        try check(adapter(clean, .developer).rowControl("models")?.candidateIDs.isEmpty == true, "nor does AI Models' Clean run Ollama's")
         try check(C.reportOnly == ["system-simulator-caches", "app-orphans", "ollama-models"] && C.neverOffered.isDisjoint(with: C.offeredIDs),
                   "the report-only set is the spec's, and the never-offered IDs stay out (SC1, SC3)")
     }

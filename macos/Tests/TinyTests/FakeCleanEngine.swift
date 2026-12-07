@@ -272,7 +272,7 @@ actor FakeCleanEngine: CleanEngine {
             case .reportOnly: false
             }
             if category.desktopAction == .requestRemoval { requested += item.sizeBytes }
-            // A removal by a tool without an estimate (uv, Bun, Docker) is only "up to", never surely freed (FG1).
+            // A removal by a tool without an estimate (uv, Bun) is only "up to", never surely freed (FG1).
             else if permanent && category.prunes { pruneUpTo += item.sizeBytes }
             else if permanent { toFree += item.sizeBytes; upperBound = upperBound || item.sizeIsUpperBound }
             else { toTrash += item.sizeBytes }

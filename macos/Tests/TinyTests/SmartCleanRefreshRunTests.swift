@@ -42,14 +42,14 @@ import TinyEngine
         ]
     }
 
-    /// The confirmation's cases (AC-SC5): App Caches; Project Output (idle) and Recent Projects (in use); Docker, a prune; the Trash.
+    /// The confirmation's cases (AC-SC5): App Caches; Project Output (idle) and Recent Projects (in use); Android SDK, here a prune; the Trash.
     private static func confirmationUniverse() -> [FfiCleanCategory] {
         [
             T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1")]),
             T.category("node-modules", risk: .review, candidates: [T.candidate("nm-idle", size: 700, path: "/p/old/node_modules"),
                                                                   T.candidate("nm-active", risk: .review, size: 800, path: "/p/kit/node_modules")],
                        comesBack: .rebuild(command: "npm install")),
-            T.category("docker", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("dk-1", risk: .review, size: 5_000, path: "<docker:images>")],
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("sdk-1", risk: .review, size: 5_000, path: "/u/Library/Android/sdk/system-images")],
                        comesBack: .redownload, prunes: true),
             T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")],
                        comesBack: .notRecoverable),
@@ -124,7 +124,7 @@ import TinyEngine
         try check(name == "the selected groups", "the refreshed page's scope name")
         let cases: [(cards: [String], check: (ConfirmationCopy) -> Bool, what: String)] = [
             (["user-caches"], { $0.title == "Clean \(name)?" && $0.isDestructive && $0.confirmLabel == "Clean" }, "a plain selection"),
-            (["docker"], { $0.title == "Prune \(name)?" }, "a prune"),
+            (["android-sdk"], { $0.title == "Prune \(name)?" }, "a prune"),
             (["trash"], { $0.title == "Empty the Trash?" && $0.confirmLabel == "Empty Trash" && $0.isDestructive }, "the Trash"),
         ]
         for (cards, expected, what) in cases { try await confirmationCopyIsTodays(clean, cards: cards, expected: expected, what: what) }
@@ -170,7 +170,7 @@ import TinyEngine
         try await confirmationCopyIsTodays(clean, cards: ["out", "recent"], expected: { $0.message.hasSuffix("kit rebuilds on its next install or build.") },
                                            what: "with Recent Projects")
         try await boxIsTheDialogsLines(clean, cards: ["out", "recent"], what: "with Recent Projects")
-        try await boxIsTheDialogsLines(clean, cards: ["user-caches", "out", "recent", "docker", "trash"], what: "all of them, old cards")
+        try await boxIsTheDialogsLines(clean, cards: ["user-caches", "out", "recent", "android-sdk", "trash"], what: "all of them, old cards")
         tick(["recent"], in: clean)
         try check(SmartCleanSelectedToClean.facts(removal: layout(clean).selection, clean: clean).last?.text == "kit rebuilds on its next install or build.",
                   "Recent Projects' note closes the box")
@@ -182,8 +182,8 @@ import TinyEngine
         let (clean, _, cleanup) = await scanned(confirmationUniverse())
         defer { cleanup() }
         let cases: [(cards: [String], what: String)] = [
-            (["user-caches"], "a plain selection"), (["docker"], "a prune"), (["trash"], "the Trash"),
-            (["user-caches", "docker", "trash"], "all of them"),
+            (["user-caches"], "a plain selection"), (["android-sdk"], "a prune"), (["trash"], "the Trash"),
+            (["user-caches", "android-sdk", "trash"], "all of them"),
         ]
         for (cards, what) in cases { try await boxIsTheDialogsLines(clean, cards: cards, what: what) }
         tick([], in: clean)

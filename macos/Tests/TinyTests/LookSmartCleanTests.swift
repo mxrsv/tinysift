@@ -25,7 +25,7 @@ import TinyEngine
         T.candidate(id, risk: risk, size: size, path: path)
     }
 
-    /// Nine categories, each its own row: rebuilt caches start ticked, the rest not; Docker prunes ("up to").
+    /// Nine categories, each its own row: rebuilt caches start ticked, the rest not; Android SDK prunes ("up to").
     private static func universe() -> [FfiCleanCategory] {
         [
             T.category("user-caches", candidates: [item("uc-1", 100, "/c/a/one"), item("uc-2", 200, "/c/a/two")]),
@@ -35,7 +35,7 @@ import TinyEngine
             T.category("node-modules", risk: .review, candidates: [item("nm-idle", 500, "/p/idle/node_modules"),
                                                                   item("nm-active", 700, "/p/active/node_modules", risk: .review)]),
             T.category("huggingface", risk: .review, candidates: [item("hf-1", 4000, "/h/model", risk: .review)], comesBack: .redownload),
-            T.category("docker", risk: .review, desktop: .removeWithTool, candidates: [item("docker-1", 5000, "<docker:images>", risk: .review)],
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
                        comesBack: .redownload, prunes: true),
             T.category("downloads-old", risk: .review, candidates: [item("dl-1", 2000, "/u/dl", risk: .review)], comesBack: .trashOnly),
             T.category("mail-attachments", risk: .review, candidates: [item("mail-1", 650, "/u/mail", risk: .review)], comesBack: .trashOnly),
@@ -108,9 +108,9 @@ import TinyEngine
                           "seven ticked: three steps of their own and `4 more` in the last")
             }
         }
-        // Docker's prune: its `up to` reaches the figure, and the bar still adds up to it.
+        // Android SDK's prune: its `up to` reaches the figure, and the bar still adds up to it.
         tick(largest: 0, in: clean)
-        SmartCleanRefreshResults.perform(.tick(cardID: "docker"), in: clean, openReview: { _ in })
+        SmartCleanRefreshResults.perform(.tick(cardID: "android-sdk"), in: clean, openReview: { _ in })
         let prune = results(clean)
         try check(prune.band.figure.mark == .upTo, "a ticked prune reads up to")
         try checkOneTickedSet(prune, "prune")

@@ -303,7 +303,7 @@ import TinyEngine
     private static func boxLinesNeverPromisePutBack() throws {
         for mode in [FfiDeleteMode.permanent, .trash] {
             for entry in CleanCatalog.smartCards {
-                let categories = entry.card.categoryIDs.map { T.category($0, prunes: $0 == "docker") }
+                let categories = entry.card.categoryIDs.map { T.category($0, prunes: $0 == "android-sdk") }
                 let lines = CleanCopy.reviewFacts(cardID: entry.card.id, categories: categories, mode: mode, idleDays: 7)
                 try check((2...3).contains(lines.count), "\(entry.card.id): two or three lines: \(lines.map(\.text))")
                 try check(!lines.contains { $0.text.lowercased().contains("put back") }, "\(entry.card.id): no Put Back")
@@ -331,7 +331,7 @@ import TinyEngine
         let rebuilt = [T.category("user-caches", candidates: item)]
         let yourFiles = [T.category("downloads-old", candidates: item, comesBack: .trashOnly)]
         let build = [T.category("node-modules", candidates: item, comesBack: .rebuild(command: "npm install"))]
-        let tool = [T.category("docker", desktop: .removeWithTool, candidates: item, comesBack: .appRecreates)]
+        let tool = [T.category("homebrew", desktop: .removeWithTool, candidates: item, comesBack: .appRecreates)]
         let gone = [T.category("old-archives", desktop: .removeWithTool, candidates: item, comesBack: .notRecoverable)]
         let empty = [T.category("user-caches", candidates: [])]
         let words = CleanCopy.reviewDeletesForGood
@@ -347,7 +347,7 @@ import TinyEngine
                   "a card that always moves to the Trash keeps its Trash line and says nothing about good")
         try check(count(facts("recent", build, .permanent)) == 1 && facts("recent", build, .permanent).first == CleanReviewFact.warning(words), "project output, Trash setting off")
         try check(count(facts("recent", build, .trash)) == 0, "project output, Trash setting on")
-        try check(count(facts("docker", tool, .trash)) == 1, "a tool's own removal deletes for good in either mode")
+        try check(count(facts("homebrew", tool, .trash)) == 1, "a tool's own removal deletes for good in either mode")
         try check(count(facts("trash", [T.category("trash", desktop: .emptyTrash, candidates: item)], .permanent)) == 0
                   && facts("trash", [], .trash).first?.text == CleanCopy.reviewTrashForGood, "the Trash card keeps its one for-good line, no second")
         let lost = facts("old", gone, .trash)
@@ -432,7 +432,7 @@ import TinyEngine
                   "a photo: a square thumbnail")
         try check(CleanReviewIcon.of(path: "/u/a.zip").source == .file("/u/a.zip") && CleanReviewIcon.of(path: "/u/raw.mkv").source == .file("/u/raw.mkv"),
                   "a zip and an MKV (no Quick Look frame): the Finder icon")
-        try check(CleanReviewIcon.of(path: "<simulator-runtime:1>").source == .symbol("iphone") && CleanReviewIcon.of(path: "<docker:images>").videoPath == nil,
+        try check(CleanReviewIcon.of(path: "<simulator-runtime:1>").source == .symbol("iphone") && CleanReviewIcon.of(path: "<homebrew:cleanup>").videoPath == nil,
                   "no file: a symbol, and no length to read")
         try check(CleanReviewIcon.of(path: "/u/Desktop/old.mov", isDataless: { _ in true }) == .finder("/u/Desktop/old.mov"),
                   "a video kept only in iCloud: its Finder icon, so no frame or length downloads it")

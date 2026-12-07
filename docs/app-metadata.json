@@ -59,8 +59,7 @@
         "puppeteer",
         "nvm-versions",
         "rustup-toolchains",
-        "android-sdk",
-        "docker"
+        "android-sdk"
       ]
     },
     {
