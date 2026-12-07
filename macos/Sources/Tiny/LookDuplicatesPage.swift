@@ -66,11 +66,7 @@ struct LookDuplicatesPage: View {
             ReviewPermissionsButton(permissions: permissions)
         }
         let blocked = page.scanBlocked || page.phase == .confirming || page.phase == .moving
-        LookButton(title: DuplicatesCopy.scanAgain, height: LookToolbarLayout.control) { page.scan() }
-            .disabled(blocked).help(blocked ? scanHeld : "\(DuplicatesCopy.scanAgain) (⌘R)")
-            .background {
-                LookShortcutButton(title: DuplicatesCopy.scanAgain, key: KeyboardShortcut("r", modifiers: .command), enabled: !blocked) { page.scan() }
-            }
+        LookRescanButton(held: blocked ? scanHeld : nil) { page.scan() }
     }
 
     private var scanHeld: String {

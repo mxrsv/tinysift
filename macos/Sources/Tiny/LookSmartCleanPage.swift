@@ -16,12 +16,11 @@ struct LookSmartCleanPage<Panel: View>: View {
     let page: SmartCleanRefreshPage<Panel>
     @Environment(\.permissions) private var permissions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.lookSearchShowing) private var searching
 
     static var cleanTitle: String { "Clean" }
     static var nothingTicked: String { "Tick a category to clean it." }
     static var stop: String { "Stop" }
-    static var scanAgain: String { "Scan again" }
+    static var scanAgain: String { LookRescanButton.title }
 
     var body: some View {
         // Mock `.note` (index.html:391; owner, 2026-11-22): on Results the notice is a line right under the list; on every other state
@@ -119,14 +118,7 @@ struct LookSmartCleanPage<Panel: View>: View {
             // R1: the guide left of the rescan, only where it has something to do (R8); the toolbar grows to the left, so ↻ and Clean
             // keep their place.
             if let permissions, !unread.isEmpty, access.offersReview { ReviewPermissionsButton(permissions: permissions) }
-            LookButton(title: Self.scanAgain, height: LookToolbarLayout.control, bare: true) {
-                if blocked == nil { page.actions.scan() }
-            }
-            .disabled(blocked != nil).help(blocked ?? Self.scanAgain)
-            .background {
-                Button(Self.scanAgain, action: page.actions.scan).keyboardShortcut("r", modifiers: .command).disabled(blocked != nil || searching)
-                    .opacity(0).accessibilityHidden(true)
-            }
+            LookRescanButton(held: blocked, action: page.actions.scan)
         case .cleaning:
             LookButton(title: Self.stop, height: LookToolbarLayout.control, action: page.actions.stop)
         case .idle, .scanning, .done:

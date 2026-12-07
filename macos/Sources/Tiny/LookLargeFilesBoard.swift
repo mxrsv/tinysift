@@ -111,9 +111,7 @@ struct LookLargeFilesBoard: View {
             ReviewPermissionsButton(permissions: permissions)
         }
         if listed {
-            LookButton(title: "Scan again", height: LookToolbarLayout.control) { files.scan() }
-                .disabled(files.scanBlocked).help(files.scanHeldReason ?? "Scan again")
-                .background { Self.shortcut("Scan again", KeyboardShortcut("r", modifiers: .command), enabled: !files.scanBlocked) { files.scan() } }
+            LookRescanButton(held: files.scanBlocked ? files.scanHeldReason ?? "A scan is running" : nil) { files.scan() }
         }
     }
 
@@ -265,11 +263,6 @@ struct LookLargeFilesBoard: View {
 
     private func requestMove(only file: FfiLargeFile? = nil) {
         LargeFilesPageActions.requestMove(files, only: file)
-    }
-
-    /// A control drawn by a block is not a SwiftUI `Button`: its shortcut is an unseen button behind it.
-    private static func shortcut(_ title: String, _ key: KeyboardShortcut, enabled: Bool, action: @escaping () -> Void) -> some View {
-        LookShortcutButton(title: title, key: key, enabled: enabled, action: action)
     }
 
     /// The page's symbol (mock `docsearch`), the sidebar's.

@@ -309,9 +309,10 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   outlined face with a muted label. Reduced motion keeps only the fill crossfade.
 - **Where the forward button sits.** On a screen with a hero it sits inside the hero, right of the
   number it acts on: Clean… (Move to Trash… when everything selected goes to the Trash) on a hero screen, naming
-  the selected amount (**Clean 8 KB…**) and staying there after a run. On Smart Clean's Done the centre has no forward button; the one is **Clean N selected…** in the foot of the `Left to clean` card, in the page tile (disabled while 0 are ticked); the toolbar has no Clean there, and the confirmation sheet it opens is the review step, so Done has no `Review Selected…`. A screen's rescan is not a forward button: it is one text
-  button at the header's right (**Scan again**, **Refresh** on Applications; the Smart Clean `ghost` style, ⌘R), the same on Smart
-  Clean, Storage and Large Files. CPU and Memory have a **Refresh** icon button (`arrow.clockwise`, ⌘R) that reads
+  the selected amount (**Clean 8 KB…**) and staying there after a run. On Smart Clean's Done the centre has no forward button; the one is **Clean N selected…** in the foot of the `Left to clean` card, in the page tile (disabled while 0 are ticked); the toolbar has no Clean there, and the confirmation sheet it opens is the review step, so Done has no `Review Selected…`. A screen's rescan is not a forward button: it is one
+  button at the header's right with one face on every page (UI review 2026-12-07): `↻ Scan Again` in the toolbar's quiet pill, ⌘R, the
+  reason it is held as its tooltip ([`LookRescanButton`](macos/Sources/Tiny/LookRescanButton.swift)) on Smart Clean, Large Files,
+  Duplicates and Browsers; Storage draws the same face with its own verb (**Measure Again**), Applications with **Refresh**. CPU and Memory have a **Refresh** icon button (`arrow.clockwise`, ⌘R) that reads
   the process list again at once; the list's age is its tooltip, never a line on the page
   ([`LookRefreshButton`](macos/Sources/Tiny/LookRefreshButton.swift)). Empty states keep the forward button centred, and sheets keep it bottom-right.
 
