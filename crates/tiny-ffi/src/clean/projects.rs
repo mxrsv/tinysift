@@ -17,7 +17,7 @@ use crate::session::CancellationToken;
 use crate::{FfiError, TinySession};
 
 /// The categories whose folders a project owns.
-const PROJECT_CATEGORIES: [&str; 5] = [
+pub(super) const PROJECT_CATEGORIES: [&str; 5] = [
     "node-modules",
     "rust-targets",
     "build-folders",

@@ -1,0 +1,122 @@
+use super::super::*;
+use crate::clean::test_support::*;
+
+fn layout(label: &str) -> PathBuf {
+    let dir = fixture_dir(label, &[], 0);
+    for (folder, name, bytes) in [
+        ("logs", "a", 40_000usize),
+        ("targets", "t", 80_000),
+        ("downloads", "d", 20_000),
+    ] {
+        std::fs::create_dir(dir.join(folder)).unwrap();
+        std::fs::write(dir.join(folder).join(name), vec![7u8; bytes]).unwrap();
+    }
+    dir
+}
+
+fn providers(dir: &Path) -> Vec<Box<dyn CleanProvider>> {
+    vec![
+        Box::new(Fixture::new("user-logs", &dir.join("logs"))),
+        Box::new(Fixture::new("rust-targets", &dir.join("targets"))),
+        Box::new(Fixture::new("downloads-old", &dir.join("downloads"))),
+    ]
+}
+
+fn id_of(discovery: &FfiDiscovery, category: &str) -> String {
+    discovery
+        .categories
+        .iter()
+        .find(|c| c.id == category)
+        .and_then(|c| c.candidates.first())
+        .map(|c| c.id.clone())
+        .unwrap()
+}
+
+fn project_of(discovery: &FfiDiscovery, sleeping: bool) -> FfiProject {
+    let id = id_of(discovery, "rust-targets");
+    FfiProject {
+        root: "/p/a".into(),
+        name: "a".into(),
+        git_root: None,
+        outputs: vec![FfiProjectOutput {
+            candidate_id: Some(id),
+            path: "/p/a/target".into(),
+            kind: "target".into(),
+            size_bytes: 80_000,
+            kept_reason: None,
+            in_use_by: None,
+        }],
+        total_bytes: 80_000,
+        last_activity_at: Some(1),
+        activity_source: FfiActivitySource::Commit,
+        sleeping,
+        activity_proven: true,
+        linked_worktree: false,
+    }
+}
+
+#[test]
+fn the_goal_stages_ids_whose_preview_frees_exactly_its_figure() {
+    let dir = layout("goal-equal");
+    let session = TestSession::new();
+    let discovery = discover(&session, &providers(&dir)).unwrap();
+    let all = ids(&discovery);
+    let projects = Some(vec![project_of(&discovery, true)]);
+    let goal = session
+        .clean_goal(1, all.clone(), FfiDeleteMode::Permanent, projects.clone())
+        .unwrap();
+    // The free logs come first and reach one byte on their own.
+    assert_eq!(goal.candidate_ids, [id_of(&discovery, "user-logs")]);
+    let big = session
+        .clean_goal(u64::MAX, all, FfiDeleteMode::Permanent, projects)
+        .unwrap();
+    assert_eq!(
+        big.candidate_ids,
+        [
+            id_of(&discovery, "user-logs"),
+            id_of(&discovery, "rust-targets")
+        ]
+    );
+    assert!(!big
+        .candidate_ids
+        .contains(&id_of(&discovery, "downloads-old")));
+    assert_eq!(big.shortfall_bytes, u64::MAX - big.sure_bytes);
+    let preview = session
+        .clean_preview_with_mode(big.candidate_ids, FfiDeleteMode::Permanent)
+        .unwrap();
+    assert_eq!(preview.bytes_to_free, big.sure_bytes);
+    remove(&dir);
+}
+
+#[test]
+fn without_a_projects_result_build_output_does_not_count() {
+    let dir = layout("goal-no-projects");
+    let session = TestSession::new();
+    let discovery = discover(&session, &providers(&dir)).unwrap();
+    let goal = session
+        .clean_goal(u64::MAX, ids(&discovery), FfiDeleteMode::Permanent, None)
+        .unwrap();
+    assert!(goal.projects_missing);
+    assert_eq!(goal.candidate_ids, [id_of(&discovery, "user-logs")]);
+    remove(&dir);
+}
+
+#[test]
+fn trash_mode_counts_nothing_and_a_kept_path_is_never_picked() {
+    let dir = layout("goal-kept");
+    let session = TestSession::new();
+    let discovery = discover(&session, &providers(&dir)).unwrap();
+    let trash = session
+        .clean_goal(1, ids(&discovery), FfiDeleteMode::Trash, None)
+        .unwrap();
+    assert!(trash.trash_mode && trash.candidate_ids.is_empty());
+    assert!(trash.after_trash_bytes > 0);
+    let seen = session.clean_protection().unwrap();
+    let logs = id_of(&discovery, "user-logs");
+    session.clean_keep(logs, revision(&seen)).unwrap();
+    let goal = session
+        .clean_goal(1, ids(&discovery), FfiDeleteMode::Permanent, None)
+        .unwrap();
+    assert!(goal.candidate_ids.is_empty(), "{goal:?}");
+    remove(&dir);
+}

@@ -520,6 +520,15 @@ a trusted boundary: a tool may return the candidate itself as its root. A path c
 any symlink parent is skipped, including system aliases such as `/var`; the executor never
 canonicalizes it into a different path to move.
 
+## The space goal
+
+[`clean/goal.rs`](../../crates/tiny-core/src/clean/goal.rs) holds the one price order and the one goal selection; callers stage the keys it returns and never sort or pick themselves.
+
+- Price order, cheapest first: the app writes it again, build output of a sleeping project, a download, build output of an active project. Inside a class: unused longest first (unknown date last), then largest first.
+- `select_for_goal` counts only bytes deleted for good in the run: sizes of items whose removal is a delete or a tool removal with a sure size. Held, kept, private-looking, report-only, administrator-only, Trash-only, not-recoverable, Trash-in-every-mode and unknown-owner items never count, and in Trash mode nothing counts (`after_trash_bytes` says what the Trash would hold).
+- It takes the items that start ticked first, then unticked ones that download again (named in `beyond_default`). The sum of sizes is a promise only after the preview confirms `bytes_to_free`.
+- The app reaches it through `clean_goal` ([`clean/goal.rs`](../../crates/tiny-ffi/src/clean/goal.rs)): Swift sends the gap, the page's default ticks, the delete mode and the Projects result (`None` when the session has none, which drops all build output). The FFI fills the facts core cannot know: held by a process, kept by a rule, report-only, administrator-only, "up to" prunes. It also leaves out every candidate whose path overlaps another candidate's, so no size counts twice and no ancestor carries an unselected item along.
+
 ## Simulators
 
 `system-simulator-caches` is `/Library/Developer/CoreSimulator/Caches`, mostly `dyld/`: Safe,
