@@ -63,10 +63,11 @@ enum LargeFilesCopiesCopy {
         return "the \(kind(keeper)) \(same ? "in this folder" : "in \(folder.lastPathComponent)")"
     }
 
-    /// LR1: the row's line, from the checked facts. Without the file that stays it says only what core's own reason says.
+    /// LR1: the row's line, from the checked facts: what this file is and which one stays, in one short clause (UI review
+    /// 2026-12-07: "is the same length and stays" read as a riddle). Without the file that stays it says only what core's own reason says.
     static func reason(_ file: FfiLargeFile) -> String {
         guard let phrase = keeperPhrase(file) else { return file.reason }
-        return "\(phrase.prefix(1).uppercased())\(phrase.dropFirst()) is the same length and stays"
+        return "Copy of \(phrase), which stays"
     }
 
     /// The facts both files share, then which one stays and why when it is not the `.mp4`.

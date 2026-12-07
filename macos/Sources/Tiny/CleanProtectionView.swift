@@ -294,13 +294,15 @@ struct CleanProtectionPanel: View {
         if let candidate = clean.categories.flatMap(\.candidates).first(where: { $0.id == id }) {
             VStack(alignment: .leading, spacing: Theme.Space.s3) {
                 Text("Always keep this path?").font(.scaled(.title, weight: .semibold, design: .rounded)).accessibilityAddTraits(.isHeader)
-                Text(candidate.path).font(.scaled(.caption, design: .monospaced)).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
                 if let scope = protection.keepScope(for: id), !protection.isKept(id) {
-                    Text(CleanCopy.keepScope(candidate.path, scope: scope, home: home)).fixedSize(horizontal: false, vertical: true)
-                    Text(CleanCopy.keepAncestors).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
-                    Text(CleanCopy.keepOutcome).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    // UI review 2026-12-07: one sentence that names the path and what the rule covers, then one quiet line for what
+                    // else stays and what saving does (it was the path, then three paragraphs).
+                    Text(CleanCopy.keepScope(candidate.path, scope: scope, home: home)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Text("\(CleanCopy.keepAncestors) \(CleanCopy.keepOutcome)").font(.scaled(.caption)).foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
+                    Text(candidate.path).font(.scaled(.caption, design: .monospaced)).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(protection.isKept(id) ? "This path is already kept." : CleanCopy.keepNotAllowed).foregroundStyle(Theme.textSecondary)
                 }
                 ProtectionNoticeLine(clean: clean)

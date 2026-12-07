@@ -120,20 +120,9 @@ struct LookBrowsersPage: View {
 
     // MARK: The table page (visual-axis fixes, mock `browsers(S)`), development builds only (`BrowsersTableSwitch`)
 
-    /// Scan Again, in the header: the table page's text button; the two-column page keeps its icon button.
+    /// Scan Again, in the header: the one rescan face every page shares, on the table page and the two-column page alike.
     @ViewBuilder private func scanAgain(table: Bool) -> some View {
-        let help = scanHeld ?? (browsers.unfinishedUndo ? BrowsersCopy.scanEndsUndo : "Scan Again")
-        Group {
-            if table {
-                LookButton(title: "Scan again", leading: "arrow.clockwise", height: LookToolbarLayout.control) { browsers.scan() }
-            } else {
-                LookIconButton(symbol: "arrow.clockwise", label: "Scan Again", boxed: true, height: LookToolbarLayout.control) { browsers.scan() }
-            }
-        }
-        .disabled(scanHeld != nil).help(help)
-        .background {
-            LookShortcutButton(title: "Scan Again", key: KeyboardShortcut("r", modifiers: .command), enabled: scanHeld == nil) { browsers.scan() }
-        }
+        LookRescanButton(held: scanHeld, help: browsers.unfinishedUndo ? BrowsersCopy.scanEndsUndo : "\(LookRescanButton.title) (⌘R)") { browsers.scan() }
     }
 
     private func tableBody(_ page: BrowsersPageModel) -> some View {

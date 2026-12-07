@@ -383,7 +383,7 @@ Time Machine snapshots.
 
 **Scanning.** Smart Clean shows a sphere, **Scan this Mac** (⌘R), and a line such as `37 places · read-only`. Pressing it
 checks every place in one read-only run: the sphere's ring fills, a line names the place being checked, and the sphere (or
-Escape) stops the scan. **Scan again** (⌘R) is at the top afterwards. Scans add up: a scan replaces only the places it covers, a
+Escape) stops the scan. **Scan Again** (⌘R) is at the top afterwards. Scans add up: a scan replaces only the places it covers, a
 stopped or failed scan changes nothing, and a scan pressed while something runs waits for it. A rescan keeps each tick on an item
 still there, unless the item now needs more care than when it was ticked: a project in use again, a folder that newly looks private,
 or an item a running process now holds. A rescan never adds a selection of its own: once the process that held an item has ended,
@@ -622,7 +622,7 @@ bundles, git work trees and build-output folders, and lists only files that free
 ([walk](../../crates/tiny-core/src/clean/large_files/discovery.rs)). A file that Smart Clean's Old
 Downloads already lists is left to Smart Clean. Each file sits in one of five
 [groups](../../macos/Sources/Tiny/LargeFilesModel.swift), drawn in this order; a group with nothing in it is not drawn.
-Every row says why it is there. Once files are listed, **Scan again** (⌘R) at the top right reads again.
+Every row says why it is there. Once files are listed, **Scan Again** (⌘R) at the top right reads again.
 
 - **Copies** is a recording saved twice, or an archive you have already unpacked. Two videos with the same name, in one
   folder or in sibling folders, are a pair when their lengths differ by less than half a second and their picture size and

@@ -224,11 +224,11 @@ private struct LookV2HubSpecimen: View {
 
     var body: some View {
         LookV2SpecimenLabel(text: worst ? "Hub, worst case: scanning 0, cleaning done 100%, a share that is not a number, a share past 1"
-                                        : "Smart Clean's hub: idle, scanning, cleaning, done, done with nothing freed (`sparkles` stands in for the broom, task 06b)")
+                                        : "Smart Clean's hub: idle, scanning, cleaning, done, done with nothing freed (`paintbrush.pointed` stands in for the broom, task 06b)")
         HStack(alignment: .top, spacing: Theme.Space.s6) {
             ForEach(Array(phases.enumerated()), id: \.offset) { _, item in
                 VStack(spacing: Theme.Space.s3) {
-                    LookRingHub(phase: item.1, spoken: "Smart Clean", symbol: "sparkles")
+                    LookRingHub(phase: item.1, spoken: "Smart Clean", symbol: "paintbrush.pointed")
                     LookV2SpecimenLabel(text: item.0)
                 }
             }

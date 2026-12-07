@@ -153,8 +153,10 @@ enum NewLookPageFixture {
             Process(name: "codex", path: "/opt/homebrew/bin/codex", count: 2, cpu: 12, memory: 0.476, folder: "tinysift-core"),
             Process(name: "codex", path: "/opt/homebrew/bin/codex", count: 2, cpu: 12, memory: 0.468, folder: "notes-app"),
             Process(name: "agy", path: NSHomeDirectory() + "/.local/bin/agy", count: 1, cpu: 6, memory: 0.35, folder: "weather-api"),
-            Process(name: "Notion", path: "/Applications/Notion.app/Contents/MacOS/Notion", count: 1, cpu: 4, memory: 0.228),
-            Process(name: "Spotify", path: "/Applications/Spotify.app/Contents/MacOS/Spotify", count: 1, cpu: 4, memory: 0.198),
+            // Apps every Mac has, so their real icons draw on any machine that renders the scene (UI review 2026-12-07: a missing app
+            // drew a grey tile in the marketing shots).
+            Process(name: "Music", path: "/System/Applications/Music.app/Contents/MacOS/Music", count: 1, cpu: 4, memory: 0.228),
+            Process(name: "Notes", path: "/System/Applications/Notes.app/Contents/MacOS/Notes", count: 1, cpu: 4, memory: 0.198),
             Process(name: "opencode", path: NSHomeDirectory() + "/.opencode/bin/opencode", count: 1, cpu: 2, memory: 0.31, folder: "tinysift"),
             Process(name: "Ghostty", path: "/Applications/Ghostty.app/Contents/MacOS/ghostty", count: 2, cpu: 4, memory: 0.18),
         ]
@@ -197,15 +199,16 @@ enum NewLookPageFixture {
         let defaults = Main.cleanDefaults
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-new-look-\(ProcessInfo.processInfo.processIdentifier)")
         try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
-        let disk = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/System/Volumes/Data", totalBytes: 494_000_000_000,
-                                   availableBytes: hot ? 19_000_000_000 : 248_000_000_000)
+        // The disk Storage and Smart Clean draw (`LookSmartCleanScene.capacity`, `freeBefore`), so every scene of the fixture Mac agrees.
+        let disk = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/System/Volumes/Data", totalBytes: UInt64(LookSmartCleanScene.capacity),
+                                   availableBytes: hot ? 19_000_000_000 : UInt64(LookSmartCleanScene.freeBefore))
         let engine = NewLookProcessEngine(hot: hot, worst: worst, fault: fault, crowded: crowded)
         let limits = AgentLimitReads(claudeCode: .reading(AgentLimitReading(tool: .claudeCode, windows: [
             .init(minutes: 300, usedPercent: hot ? 88 : 50, resetsAt: now.addingTimeInterval(7200)),
             .init(minutes: 10080, usedPercent: hot ? 91 : 30, resetsAt: now.addingTimeInterval(3 * 86_400))], readAt: now)),
                                      codex: .reading(AgentLimitReading(tool: .codex, windows: [
             .init(minutes: 300, usedPercent: 23, resetsAt: now.addingTimeInterval(9000))], readAt: now)))
-        let state = AppState(processEngine: engine, cleanEngine: DisplayCleanEngine(data: .matrix, protection: .rules(ReviewFixture.rules())),
+        let state = AppState(processEngine: engine, cleanEngine: CleanCardsLiveEngine(found: LookSmartCleanShot.all[.lookSmartCleanResults]?.scene(SmartCleanFixture.busy) ?? []),
                              storageEngine: DisplayStorageEngine(capacity: disk),
                              uninstallEngine: DisplayUninstallEngine(listing: .stalls),
                              markerDirectory: markers, cleanDefaults: defaults,
@@ -331,9 +334,13 @@ actor NewLookProcessEngine: ProcessEngine {
                                        executablePath: "/System/Library/com.apple.WebKit.GPU", refusal: nil))
             pid += 1
         }
+        // Named as a Mac's own background processes are, never `daemon1046` (UI review 2026-12-07).
+        let daemons = ["mds_stores", "mdworker_shared", "cfprefsd", "distnoted", "trustd", "coreaudiod", "bluetoothd", "launchservicesd",
+                       "powerd", "logd", "syspolicyd", "nsurlsessiond"]
         while rows.count < (crowded ? 3_000 : 182) {
-            rows.append(FfiProcessInfo(pid: pid, name: "daemon\(pid)", user: "root", isCurrentUser: false, parentPid: 1, startTime: 1_763_000_000,
-                                       cpuPercent: 0.05, cpuMeasured: true, memoryBytes: 8_000_000, executablePath: "/usr/libexec/daemon\(pid)", refusal: nil))
+            let name = daemons[Int(pid) % daemons.count]
+            rows.append(FfiProcessInfo(pid: pid, name: name, user: "root", isCurrentUser: false, parentPid: 1, startTime: 1_763_000_000,
+                                       cpuPercent: 0.05, cpuMeasured: true, memoryBytes: 8_000_000, executablePath: "/usr/libexec/\(name)", refusal: nil))
             pid += 1
         }
         let cpu = NewLookPageFixture.cpu(at: index, of: Self.reads, hot: hot)

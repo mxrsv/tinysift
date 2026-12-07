@@ -55,7 +55,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
     /// (installer file, app, version in the name, MB, reason) — the apps are real, so their icons are the Mac's own.
     private static let rows: [(file: String, app: String, megabytes: UInt64, newer: Bool)] = [
         ("Cap-1.4.2-darwin-arm64.dmg", "Cap", 612, true), ("Discord.dmg", "Discord", 398, false),
-        ("Obsidian-1.8.9-universal.dmg", "Obsidian", 301, false), ("Cursor-0.50.4-arm64.dmg", "Cursor", 244, true),
+        ("Ghostty-1.2.3.dmg", "Ghostty", 301, false), ("Telegram-12.1.dmg", "Telegram", 244, true),
         ("OBS-Studio-31.0.2-macOS-Apple.dmg", "OBS", 187, false), ("Raycast.dmg", "Raycast", 132, false)
     ]
 
