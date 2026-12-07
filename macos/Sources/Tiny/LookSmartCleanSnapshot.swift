@@ -126,7 +126,7 @@ extension Main {
     }
 }
 
-private struct LookSmartCleanShot {
+struct LookSmartCleanShot {
     enum State: Equatable {
         case idle, waiting, failed, scanning, results, empty, review, cleaning, done, doneStopped, doneTrash
 
@@ -265,7 +265,7 @@ private struct LookSmartCleanShot {
     ]
 }
 
-private enum LookSmartCleanScene {
+enum LookSmartCleanScene {
     private static func process(_ pid: UInt32, _ name: String, executable: String) -> FfiProcessInfo {
         FfiProcessInfo(pid: pid, name: name, user: nil, isCurrentUser: true, parentPid: nil, startTime: 1, cpuPercent: 0, cpuMeasured: true,
                        memoryBytes: 1, executablePath: executable, refusal: nil)
@@ -296,10 +296,11 @@ private enum LookSmartCleanScene {
         case only(String)
     }
 
-    /// The busy Mac's disk: 494 GB, 48 GB free before a run and 96 GB after it (more than half of what the run frees, so no holds line).
-    static let capacity: Int64 = 494_380_000_000
-    static let freeBefore: Int64 = 48_380_000_000
-    static let freeAfter: Int64 = 96_380_000_000
+    /// The busy Mac's disk, the same one Overview and Storage draw (`DiskBreakdownSnapshot`: 494.4 GB, 424.9 GB used): 69.5 GB free before a
+    /// run and 117.5 GB after it (more than half of what the run frees, so no holds line). One disk across scenes, so the marketing shots agree.
+    static let capacity: Int64 = 494_400_000_000
+    static let freeBefore: Int64 = 69_500_000_000
+    static let freeAfter: Int64 = 117_500_000_000
 
     /// Clears every tick, then ticks the largest `n` rows (or all), each with its own tick box's click (FG4), as a person would.
     @MainActor static func tick(_ ticked: Ticked, in clean: CleanState) {
