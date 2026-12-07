@@ -17,6 +17,8 @@ import TinyEngine
         try await theSleepingFilterNamesTicksItHides()
         try await smartCleanDropsTheBuildOutputCardsWhileTheSwitchIsOn()
         try await aScanDuringSmartCleansScanWaitsThenGroups()
+        try await stopWhileWaitingLeavesSmartCleansScan()
+        try await aScanKeepsSmartCleansTicksAndTicksNoActiveProject()
         try wordsAreTheMocks()
         print("PASS: 8 Projects page checks (only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
@@ -96,6 +98,48 @@ import TinyEngine
         await waiting?.value
         try check(!state.waitingForClean && state.phase == .ready, "then it scans and is ready: \(state.phase)")
         try check(state.ticked == ["s-node", "s-next"], "and groups and ticks as a scan of its own: \(state.ticked.sorted())")
+    }
+
+    /// Stop while the page only waits withdraws the wait: Smart Clean's own scan runs on and ends with its results.
+    private static func stopWhileWaitingLeavesSmartCleansScan() async throws {
+        let (clean, engine, _, cleanup) = T.make(now: { now })
+        defer { cleanup() }
+        let (projects, categories) = fixture()
+        await engine.useCategories(categories)
+        await engine.useProjects(projects)
+        let state = ProjectsState(engine: engine, clean: clean, actions: clean.actions, now: { now })
+        await engine.holdDiscovery()
+        let smart = clean.scan(categoryIDs: ["user-caches"])
+        let waiting = state.scan()
+        try check(state.waitingForClean, "the page waits for Smart Clean")
+        state.cancel()
+        try check(!state.isScanning && !state.waitingForClean, "Stop ends the wait at once: \(state.phase)")
+        try check(clean.phase == .scanning, "and leaves Smart Clean's scan running")
+        await engine.releaseDiscovery()
+        await smart?.value
+        await waiting?.value
+        try check(clean.error == nil && clean.discovery != nil, "Smart Clean's scan ends with its results")
+        try check(!state.isScanning && state.ticked.isEmpty, "the withdrawn page neither scans nor ticks: \(state.phase)")
+    }
+
+    /// A Projects scan is a scoped hand scan: Smart Clean's ticks stay, and with no sleeping project nothing of the page is ticked, now
+    /// or once a Clean surface opens (before, it cleared Smart Clean's ticks and left Clean's start to tick every project's output later).
+    private static func aScanKeepsSmartCleansTicksAndTicksNoActiveProject() async throws {
+        let (clean, engine, _, cleanup) = T.make(now: { now })
+        defer { cleanup() }
+        let (projects, categories) = fixture()
+        let awake = projects.filter { !$0.sleeping }
+        let cache = T.category("user-caches", candidates: [T.candidate("cache", size: 40 * mb, path: "/Users/alice/Library/Caches/app")])
+        await engine.useCategories(categories + [cache])
+        await engine.useProjects(awake)
+        let state = ProjectsState(engine: engine, clean: clean, actions: clean.actions, now: { now })
+        await clean.scan(categoryIDs: ["user-caches"])?.value
+        clean.setTicks(of: ["cache"], to: ["cache"])
+        try check(clean.selection.contains("cache"), "Smart Clean has a tick")
+        await state.scan()?.value
+        clean.applyDeferredStart()
+        try check(clean.selection.contains("cache"), "a Projects scan keeps Smart Clean's tick: \(clean.selection.sorted())")
+        try check(state.ticked.isEmpty && clean.selection == ["cache"], "and ticks no active project's output: \(clean.selection.sorted())")
     }
 
     /// AC2, D5: a scan ticks proven sleeping output and nothing else, whatever Clean's own start would have ticked.

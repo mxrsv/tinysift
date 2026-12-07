@@ -78,7 +78,7 @@ import TinyEngine
         try check(marks["out"] == nil && marks["recent"] == nil && marks["docker"] == .off && marks["homebrew"] == .on, "the cards say so: \(marks)")
     }
 
-    /// Old Smart Clean build-output cards; deleted at the D9 cut-over. With the Projects switch off, build folders sit on Project Output (idle)
+    /// The build-output cards a folder's Smart Clean still shows (switch off reaches them). With the Projects switch off, build folders sit on Project Output (idle)
     /// and Recent Projects (active), both ticked from the start, and the button counts them.
     private static func buildFoldersInTheOldSmartClean() async throws {
         ProjectsPageSwitch.override = false

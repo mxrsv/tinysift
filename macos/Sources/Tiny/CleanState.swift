@@ -127,8 +127,8 @@ final class CleanState {
     var reviewing = false
     /// What each category's card says: covered by the current discovery, being scanned, or left from an earlier one.
     var scopeLedger = CleanScopeLedger()
-    /// Told when what is queued has run (true) or was dropped or stopped (false); `queuedScanEnd()` adds one.
-    @ObservationIgnored var queuedScanWaiters: [(Bool) -> Void] = []
+    /// Told when what is queued starts (its task) or was dropped or stopped (nil); `queuedScanStart()` adds one.
+    @ObservationIgnored var queuedScanWaiters: [(Task<Void, Never>?) -> Void] = []
     /// The category IDs the clean button speaks for (a screen, a group or one category); nil is the whole discovery, as the
     /// old Clean screen uses it. A selection outside it is never previewed, counted or run.
     private(set) var cleanScope: Set<String>?
@@ -203,9 +203,12 @@ final class CleanState {
     /// Smart Clean's cards for this state. The Projects page lists the whole home's build output (`ProjectsPageSwitch`), so only the
     /// whole home's state drops those cards; a folder's state keeps them, since build output is what a folder scan looks for.
     var smartCards: [CleanCatalog.SmartEntry] { CleanCatalog.smartCards(projectsOn: projectsOwnBuildOutput) }
-    /// The categories this state's cards sum: `smartCards`' scope.
-    var smartScanSet: Set<String> { Set(CleanCatalog.smartCleanIDs(projectsOn: projectsOwnBuildOutput)) }
+    /// The categories this state's cards sum and its Smart Clean scan names: `smartCards`' scope.
+    var smartScanIDs: [String] { CleanCatalog.smartCleanIDs(projectsOn: projectsOwnBuildOutput) }
+    var smartScanSet: Set<String> { Set(smartScanIDs) }
     private var projectsOwnBuildOutput: Bool { ProjectsPageSwitch.isOn && recordsLastScan }
+    /// The categories the Projects page owns here: none on a folder's state. Smart Clean's figures leave their ticks out.
+    var projectsCategories: Set<String> { projectsOwnBuildOutput ? Set(ProjectsPageSwitch.categoryIDs) : [] }
 
     /// Checks and fixtures pass their own defaults; the app reads and writes the standard ones.
     init(engine: any CleanEngine, actions: ActionState, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
@@ -979,7 +982,7 @@ final class CleanState {
     /// has written one, and only while the discovery covers every offered category: a session that scanned some categories only is
     /// not the Mac's figure, so a saved result stays. The finish time stays the scan's.
     private func followSelectionInLastScan() {
-        guard let lastScan, discovery != nil, Set(CleanCatalog.offeredIDs).isSubset(of: scopeLedger.covered) else { return }
+        guard let lastScan, discovery != nil, Set(CleanCatalog.offeredIDs).subtracting(projectsCategories).isSubset(of: scopeLedger.covered) else { return }
         let figure = roundButtonFigure(by: selection, basis: cachedHeadroomBasis)
         let next = CleanLastScan(bytes: figure.bytes, isLowerBound: figure.mark == .atLeast, finishedAt: lastScan.finishedAt,
                                  isUpperBound: figure.mark == .upTo ? true : nil)

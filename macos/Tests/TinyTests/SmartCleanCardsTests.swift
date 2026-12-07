@@ -116,7 +116,7 @@ import TinyEngine
         try check(clean.selection.isSuperset(of: ["uc-1", "uc-2", "cargo-1"]) && results(clean).button == before.button, "a second click selects them again")
     }
 
-    /// Old Smart Clean build-output cards; deleted at the D9 cut-over. With the Projects switch off, Project Output (idle projects) and Recent
+    /// The build-output cards a folder's Smart Clean still shows (switch off reaches them). With the Projects switch off, Project Output (idle projects) and Recent
     /// Projects (projects in use) are cards of their own over the same categories.
     private static func buildOutputCardsInTheOldSmartClean() async throws {
         ProjectsPageSwitch.override = false

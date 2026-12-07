@@ -32,30 +32,22 @@ extension CleanState {
         queuedBehindStep = false
         let waiters = queuedScanWaiters
         queuedScanWaiters = []
-        guard !ids.isEmpty, let task = startScan(request: Self.requestOrder(ids), keepingFeedback: !behindStep) else {
-            for waiter in waiters { waiter(false) }
-            return
-        }
-        if !waiters.isEmpty {
-            Task {
-                await task.value
-                for waiter in waiters { waiter(true) }
-            }
-        }
+        let task = ids.isEmpty ? nil : startScan(request: Self.requestOrder(ids), keepingFeedback: !behindStep)
+        for waiter in waiters { waiter(task) }
     }
 
-    /// What is queued now, as a task that ends when it has run: true once that scan ended, false when the queue was dropped or
-    /// stopped. Nil when nothing is queued. The wait is registered before it returns, so a scan that ends at once is never missed.
-    func queuedScanEnd() -> Task<Bool, Never>? {
+    /// What is queued now, as a task that ends when that scan starts: its own task, or nil when the queue was dropped or stopped
+    /// first. Nil when nothing is queued. The wait is registered before it returns, so a scan that starts at once is never missed.
+    func queuedScanStart() -> Task<Task<Void, Never>?, Never>? {
         guard !scopeLedger.queued.isEmpty else { return nil }
-        let (ended, tell) = AsyncStream<Bool>.makeStream()
-        queuedScanWaiters.append { ran in
-            tell.yield(ran)
+        let (started, tell) = AsyncStream<Task<Void, Never>?>.makeStream()
+        queuedScanWaiters.append { task in
+            tell.yield(task)
             tell.finish()
         }
         return Task {
-            for await ran in ended { return ran }
-            return false
+            for await task in started { return task }
+            return nil
         }
     }
 
@@ -65,7 +57,7 @@ extension CleanState {
         queuedBehindStep = false
         let waiters = queuedScanWaiters
         queuedScanWaiters = []
-        for waiter in waiters { waiter(false) }
+        for waiter in waiters { waiter(nil) }
         token?.cancel()
     }
 

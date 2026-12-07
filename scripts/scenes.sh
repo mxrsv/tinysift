@@ -73,7 +73,7 @@ LOGIN_ITEMS_SCENES=(login-items login-items-pending login-items-undo login-items
 DUPLICATES_SCENES=(duplicates duplicates-none duplicates-modal duplicates-family duplicates-confirm duplicates-moving duplicates-done
   duplicates-idle duplicates-scanning duplicates-empty duplicates-empty-blocked duplicates-worst-1024 duplicates-worst-modal-1024
   duplicates-1024)
-# Projects (development builds only, ProjectsPageSwitch).
+# Projects (every build, ProjectsPageSwitch).
 PROJECTS_SCENES=(projects projects-part projects-worktrees projects-confirm projects-modal projects-worktree-modal projects-sleeping
   projects-idle projects-scanning projects-empty projects-worst-1024)
 # A folder in Storage, Smart Clean and Large Files.

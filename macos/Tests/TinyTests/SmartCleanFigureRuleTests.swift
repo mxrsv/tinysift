@@ -253,7 +253,7 @@ import TinyEngine
     /// AC-H17: the owner's 34.86 GB card becomes Project Output (the 7 idle projects) and Recent Projects (the rest), both selected
     /// (owner, 2026-12-02), and one click on Recent Projects takes exactly its figure off.
     private static func theOwnersProjectsSplit() async throws {
-        // Old Smart Clean build-output cards; deleted at the D9 cut-over.
+        // The build-output cards a folder's Smart Clean still shows (switch off reaches them).
         ProjectsPageSwitch.override = false
         defer { ProjectsPageSwitch.override = nil }
         let (clean, cleanup) = await scanned(ownerMac())

@@ -79,7 +79,7 @@ extension CleanState {
     /// button, so Last scan, the menu bar and the Dock say what the button says.
     func roundButtonFigure(by ticked: Set<String>, basis: CleanHeadroomBasis? = nil) -> (bytes: UInt64, mark: CleanSizeMark) {
         let basis = basis ?? headroomBasis
-        let pass = basis.selection(ticked, in: Set(categories.map(\.id)), groups: SmartCleanCards.groups(basis, smartCards))
+        let pass = basis.selection(ticked, in: Set(categories.map(\.id)).subtracting(projectsCategories), groups: SmartCleanCards.groups(basis, smartCards))
         return SmartCleanButton.sum(whole: pass.whole, byGroup: pass.byGroup)
     }
 }

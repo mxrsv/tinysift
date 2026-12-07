@@ -116,7 +116,7 @@ import TinyEngine
                   "with the Projects page on, Smart Clean has no Project Output or Recent Projects panel")
     }
 
-    /// Old Smart Clean build-output cards; deleted at the D9 cut-over. The counts of Project Output, Xcode and Recent Projects leave out a
+    /// The build-output cards a folder's Smart Clean still shows (switch off reaches them). The counts of Project Output, Xcode and Recent Projects leave out a
     /// Kept project, a held simulator and a report-only cache.
     private static func theOldBuildOutputHeaderCounts() async throws {
         ProjectsPageSwitch.override = false
@@ -131,7 +131,7 @@ import TinyEngine
     /// RM5: the modal draws one flat list (what Clean can take first, then held, then report only) and the arrow keys walk that same
     /// list; the foot's tick-all takes what the card's click takes and reads `N of M`.
     private static func theModalDrawsAndWalksOneFlatOrder() async throws {
-        // Old Smart Clean build-output cards; deleted at the D9 cut-over.
+        // The build-output cards a folder's Smart Clean still shows (switch off reaches them).
         ProjectsPageSwitch.override = false
         defer { ProjectsPageSwitch.override = nil }
         let (clean, _, cleanup) = await scanned()
@@ -202,7 +202,7 @@ import TinyEngine
 
     /// AC-R3, RP8: a held category reads a trailing + and has no checkbox; report only is listed, never ticked or counted.
     private static func heldAndReportOnlyAreNeverTicked() async throws {
-        // Old Smart Clean build-output cards; deleted at the D9 cut-over.
+        // The build-output cards a folder's Smart Clean still shows (switch off reaches them).
         ProjectsPageSwitch.override = false
         defer { ProjectsPageSwitch.override = nil }
         let (clean, _, cleanup) = await scanned()
@@ -246,7 +246,7 @@ import TinyEngine
         try check(!every.flatMap(\.sections).flatMap(\.rows).contains { $0.fact.contains("0 days") }, "no row says 0 days")
     }
 
-    /// Old Smart Clean build-output cards; deleted at the D9 cut-over: Project Output and Recent Projects rows say their facts first.
+    /// The build-output cards a folder's Smart Clean still shows (switch off reaches them): Project Output and Recent Projects rows say their facts first.
     private static func oldProjectRowsSayFactsFirst() async throws {
         ProjectsPageSwitch.override = false
         defer { ProjectsPageSwitch.override = nil }
@@ -376,7 +376,7 @@ import TinyEngine
     /// mxrsv/tinysift#32, CE-A2: build output whose `deploy/` holds a program keypair is never offered; its section says so, with core's
     /// reason, and the rest of `target` is offered.
     private static func aRefusedPathIsToldUnderItsSection() async throws {
-        // Old Smart Clean build-output cards; deleted at the D9 cut-over.
+        // The build-output cards a folder's Smart Clean still shows (switch off reaches them).
         ProjectsPageSwitch.override = false
         defer { ProjectsPageSwitch.override = nil }
         let (clean, engine, _, cleanup) = T.make(now: { now })

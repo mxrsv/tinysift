@@ -65,11 +65,11 @@ enum SmartCleanRefreshState: Equatable, Sendable {
         clean.phase == .executing ? state != .cleaning : clean.error != nil
     }
 
-    /// Start Scan, the rescan, Scan Again and the held line's Scan again: today's scan of every place, except while Smart Clean's own scan
+    /// Start Scan, the rescan, Scan Again and the held line's Scan again: a scan of every place this state's cards hold, except while Smart Clean's own scan
     /// runs, when a press would only queue a second full scan behind it (the hero shows Stop then).
     static func scan(_ clean: CleanState) {
         guard SmartCleanStatus.of(clean).mode != .scanning else { return }
-        clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+        clean.scan(categoryIDs: clean.smartScanIDs)
     }
 
     /// Stop reaches the engine only while a scan or a clean runs (SN6), as on today's page.

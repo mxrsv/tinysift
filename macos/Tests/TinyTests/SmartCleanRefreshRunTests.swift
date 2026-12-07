@@ -160,7 +160,7 @@ import TinyEngine
         }
     }
 
-    /// Old Smart Clean build-output cards; deleted at the D9 cut-over. With the Projects switch off, Recent Projects (in use) adds the rebuild
+    /// The build-output cards a folder's Smart Clean still shows (switch off reaches them). With the Projects switch off, Recent Projects (in use) adds the rebuild
     /// note to the confirmation and to the `Selected to clean` box.
     private static func recentProjectsRebuildNoteInTheOldSmartClean() async throws {
         ProjectsPageSwitch.override = false
