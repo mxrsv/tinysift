@@ -7,6 +7,7 @@ pub mod failure_cause;
 pub mod finder_trash;
 pub mod freed_size;
 pub mod fs_safe;
+pub mod goal;
 pub mod large_files;
 pub mod native_trash;
 pub mod open_files;
