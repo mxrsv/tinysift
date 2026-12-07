@@ -4,8 +4,9 @@ import TinyEngine
 
 // A profile's extensions on the Browsers page (B17, R9). Mock
 // `extBlock`, `flag`; `extra.css` `.xr`: the extensions the person installed,
-// flagged first, each with its quiet line ("Disabled", the warning "Not updated in 1 year", or when it was updated; never "Unused"), its
-// size and a `Remove in <Browser>` icon button. Nothing here removes an extension: the button opens `chrome://extensions/?id=<id>` in
+// flagged first, each with its own icon (the manifest's, read by core; the puzzle piece when it has none), its quiet line ("Disabled",
+// the warning "Not updated in 1 year", or when it was updated; never "Unused"), its size and a `Remove in <Browser>` button wearing the
+// browser's own app icon (DESIGN.md "A button that opens another macOS app shows that app's own icon"). Nothing here removes an extension: the button opens `chrome://extensions/?id=<id>` in
 // that browser, where the person removes it (deleting its folder makes Chrome re-download it). Safari's extensions live inside apps;
 // Firefox's are not read.
 //
@@ -37,7 +38,7 @@ struct LookBrowserExtensions: View {
     private func card(count: Int?, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             HStack(spacing: Theme.Space.s2) {
-                Image(systemName: "puzzlepiece.extension").font(.icon(.small, .value)).foregroundStyle(Theme.Look.ink2).accessibilityHidden(true)
+                LookCategoryTile(symbol: "puzzlepiece.extension.fill", tone: Theme.Look.browserExtensionsTile)
                 Text(BrowsersCopy.extensionsTitle).font(.scaled(.base, .value)).foregroundStyle(Theme.Look.ink).accessibilityAddTraits(.isHeader)
                 if let count { Text(String(count)).font(.scaled(.second)).foregroundStyle(Theme.Look.ink3).numerals() }
                 Spacer(minLength: 0)
@@ -61,9 +62,7 @@ private struct LookBrowserExtensionRow: View {
         let browser = profile.browser.shortName
         let flag = BrowsersCopy.extensionFlag(item)
         HStack(spacing: Theme.Space.s3) {
-            // Core gives no icon for an extension: the symbol every extension shares (FE-K3), not a drawn stand-in.
-            Image(systemName: "puzzlepiece.extension.fill").font(.icon(.medium)).foregroundStyle(Theme.Look.ink3)
-                .frame(width: Theme.LookSize.logo).accessibilityHidden(true)
+            LookBrowserExtensionIcon(path: item.iconPath)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.name).font(.scaled(.base)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.tail)
                 if item.stale, !item.disabled {
@@ -79,7 +78,7 @@ private struct LookBrowserExtensionRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(BrowsersCopy.bytes(item.sizeBytes)).font(.scaled(.base, .value)).foregroundStyle(Theme.Look.ink2).numerals()
                 .lineLimit(1).fixedSize()
-            LookIconButton(symbol: "arrow.up.forward.app", label: "Remove \(item.name) in \(browser)") {
+            LookBrowserAppButton(bundleID: profile.browser.bundleID, label: "Remove \(item.name) in \(browser)") {
                 BrowserExtensionPage.open(item.id, in: profile)
             }
             .help("\(BrowsersCopy.removeIn(browser)). \(BrowsersCopy.removeHelp(browser))")
@@ -92,6 +91,49 @@ private struct LookBrowserExtensionRow: View {
         .onHover { hovering = $0 }
         .help(item.name)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// An extension's own icon at the row-mark size, its artwork in the middle 80% as a logo's (DESIGN.md "Row marks are one size"); the
+/// puzzle piece every extension shares when core found none or the file does not read as an image.
+private struct LookBrowserExtensionIcon: View {
+    let path: String?
+
+    var body: some View {
+        let side = Theme.LookSize.rowMark
+        let art = side * IconArtwork.share
+        Group {
+            if let image = BrowserPictures.picture(path) {
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFit().frame(width: art, height: art)
+            } else {
+                RowSymbolMark(name: "puzzlepiece.extension.fill", art: art)
+            }
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
+    }
+}
+
+/// An icon button that opens the browser, wearing the browser's own app icon read on this Mac (`BrowserPictures.icon`), at the row-mark
+/// size in the icon button's bare face; dimmed with the button when it is disabled.
+private struct LookBrowserAppButton: View {
+    let bundleID: String
+    let label: String
+    let action: () -> Void
+    @Environment(\.lookMaterial) private var material
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    var body: some View {
+        let height = LookIconButton.defaultHeight
+        Image(nsImage: BrowserPictures.icon(bundleID)).resizable().interpolation(.high).scaledToFit()
+            .frame(width: Theme.LookSize.rowMark, height: Theme.LookSize.rowMark)
+            .opacity(enabled ? 1 : SmartCleanRefreshTableLayout.lockedOpacity)
+            .frame(width: height, height: height)
+            .lookSurface(.control(hovering && enabled ? .bareLit : .bare), in: RoundedRectangle(cornerRadius: Theme.Radius.controlFace))
+            .onHover { hovering = $0 }
+            .statsActivatable(cornerRadius: Theme.Radius.controlFace, focusTint: Theme.Look.focus(material), action: action)
+            .accessibilityLabel(label)
     }
 }
 

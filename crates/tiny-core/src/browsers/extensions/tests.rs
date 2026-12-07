@@ -212,6 +212,92 @@ fn missing_manifest_uses_the_raw_id() {
     assert_eq!(ext.size_bytes, 0);
 }
 
+/// The icon `list_in` picks for a manifest with `icons`, after writing
+/// each of `files` (relative to the version folder) as a placeholder.
+fn picked_icon(icons: Value, files: &[&str]) -> (tempfile::TempDir, Option<PathBuf>) {
+    let profile = tempfile::tempdir().unwrap();
+    let p = profile.path();
+    secure(p, json!({ WEB: store_entry("1.0_0", 1) }));
+    let folder = manifest(
+        p,
+        WEB,
+        "1.0_0",
+        json!({ "name": "Icons", "version": "1.0", "icons": icons }),
+    );
+    for file in files {
+        write(&folder.join(file), "png");
+    }
+    let icon = only(&list_in(p, NOW)).icon_path.clone();
+    (profile, icon)
+}
+
+#[test]
+fn icon_is_the_largest_entry_up_to_128_px_as_an_absolute_path() {
+    let icons =
+        json!({ "16": "i/16.png", "48": "i/48.png", "128": "/i/128.png", "256": "i/256.png" });
+    let (profile, icon) = picked_icon(icons, &["i/16.png", "i/48.png", "i/128.png", "i/256.png"]);
+    let folder = profile.path().join(EXTENSIONS_DIR).join(WEB).join("1.0_0");
+    let icon = icon.unwrap();
+    assert!(icon.is_absolute());
+    assert_eq!(icon, folder.join("i/128.png"));
+}
+
+#[test]
+fn icon_falls_to_a_smaller_size_when_the_largest_file_is_missing() {
+    let icons = json!({ "32": "i/32.png", "128": "i/128.png" });
+    let (profile, icon) = picked_icon(icons, &["i/32.png"]);
+    let folder = profile.path().join(EXTENSIONS_DIR).join(WEB).join("1.0_0");
+    assert_eq!(icon, Some(folder.join("i/32.png")));
+}
+
+#[test]
+fn icon_is_none_when_missing_or_only_larger_than_128_px() {
+    assert_eq!(picked_icon(json!({ "48": "i/48.png" }), &[]).1, None);
+    assert_eq!(
+        picked_icon(json!({ "256": "i/256.png" }), &["i/256.png"]).1,
+        None
+    );
+    assert_eq!(picked_icon(json!("i/48.png"), &["i/48.png"]).1, None);
+    assert_eq!(
+        picked_icon(json!({ "big": "i/48.png" }), &["i/48.png"]).1,
+        None
+    );
+}
+
+#[test]
+fn icon_outside_the_version_folder_is_refused() {
+    let profile = tempfile::tempdir().unwrap();
+    let p = profile.path();
+    secure(p, json!({ WEB: store_entry("1.0_0", 1) }));
+    let folder = manifest(
+        p,
+        WEB,
+        "1.0_0",
+        json!({ "name": "Escape", "version": "1.0", "icons": { "128": "../x.png", "48": "a/../../x.png" } }),
+    );
+    write(&folder.parent().unwrap().join("x.png"), "png");
+
+    assert_eq!(only(&list_in(p, NOW)).icon_path, None);
+}
+
+#[cfg(unix)]
+#[test]
+fn icon_symlink_is_not_followed() {
+    let profile = tempfile::tempdir().unwrap();
+    let p = profile.path();
+    secure(p, json!({ WEB: store_entry("1.0_0", 1) }));
+    let folder = manifest(
+        p,
+        WEB,
+        "1.0_0",
+        json!({ "name": "Link", "version": "1.0", "icons": { "48": "x.png" } }),
+    );
+    write(&p.join("outside.png"), "png");
+    std::os::unix::fs::symlink(p.join("outside.png"), folder.join("x.png")).unwrap();
+
+    assert_eq!(only(&list_in(p, NOW)).icon_path, None);
+}
+
 #[test]
 fn highest_version_folder_when_path_is_missing_or_gone() {
     let profile = tempfile::tempdir().unwrap();

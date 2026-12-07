@@ -886,7 +886,10 @@ scan slot and returns `FfiBrowsersReport`: a `generation` and each installed bro
 `running` from Clean's `pgrep` check, `None` when it cannot answer) with its profiles (`id`, `name`, `user_name`,
 `avatar`, `highlight_color`), each profile's `space`, privacy counts (`FfiProfilePrivacy`) and extensions. A refused or
 broken file never fails the call: it is an `FfiBrowserIssue` on the browser, the profile's privacy or its extensions,
-and `PermissionDenied` is the app's cue for its Full Disk Access guide.
+and `PermissionDenied` is the app's cue for its Full Disk Access guide. An extension's `icon_path`
+([`manifest.rs`](../../crates/tiny-core/src/browsers/extensions/manifest.rs)) is its manifest's largest `icons` entry of at
+most 128 px, as an absolute path inside the version folder it was read from: a path that leaves the folder (`..`), a
+symlink, or a missing or unreadable file gives the next smaller size, then `None`, and the app draws the puzzle-piece symbol.
 
 `browsers_discover()` answers before any scan: the browsers [discovery](../../crates/tiny-core/src/browsers/discovery.rs)
 finds under the same home, as `FfiDiscoveredBrowser` (`kind`, `name`, `bundle_id`), in the order a scan lists them. It

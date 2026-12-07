@@ -155,7 +155,13 @@ fn extension(dir: &Path) {
         &dir.join("Extensions")
             .join(EXTENSION)
             .join("1.0_0/manifest.json"),
-        r#"{"name":"Tab Saver","version":"1.0"}"#,
+        r#"{"name":"Tab Saver","version":"1.0","icons":{"48":"icon48.png"}}"#,
+    );
+    write(
+        &dir.join("Extensions")
+            .join(EXTENSION)
+            .join("1.0_0/icon48.png"),
+        "png",
     );
 }
 
@@ -294,6 +300,11 @@ fn a_chrome_profile_comes_back_with_account_avatar_privacy_and_extensions() {
         Some(NOW_SECS as i64 - 800 * DAY_SECS)
     );
     assert!(tab_saver.size_bytes > 0);
+    let icon = tab_saver.icon_path.as_deref().expect("the manifest's icon");
+    assert!(
+        Path::new(icon).is_absolute() && icon.ends_with("/1.0_0/icon48.png"),
+        "{icon}"
+    );
 
     let signed_out = &chrome.profiles[1];
     assert_eq!(signed_out.user_name, None);

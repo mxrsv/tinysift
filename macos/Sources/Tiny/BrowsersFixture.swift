@@ -46,7 +46,7 @@ enum BrowsersFixture {
         let id = String((name.unicodeScalars.map { letters[Int($0.value) % 16] } + Array(repeating: "a", count: 32)).prefix(32))
         return FfiBrowserExtension(id: id, name: name, version: "1.0", source: .installed, fromWebstore: true, disabled: flag == "off",
                                    stale: flag == "stale", installedAt: DisplayCleanEngine.day(2024, 1, 10),
-                                   updatedAt: DisplayCleanEngine.day(updated.0, updated.1, 10), sizeBytes: mb * BrowsersFixture.mb)
+                                   updatedAt: DisplayCleanEngine.day(updated.0, updated.1, 10), sizeBytes: mb * BrowsersFixture.mb, iconPath: nil)
     }
 
     static let p5 = [ext("1Password", 21, "", (2026, 11)), ext("React Developer Tools", 6, "", (2026, 10)), ext("JSON Formatter", 1, "stale", (2025, 6)),

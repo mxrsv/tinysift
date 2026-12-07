@@ -82,7 +82,7 @@ struct LookBrowsersDetail: View {
     // MARK: Space (mock `spaceBlock`)
 
     private var space: some View {
-        LookBrowserPart(title: BrowsersCopy.spaceTitle, symbol: "internaldrive", tick: tick(.space)) {
+        LookBrowserPart(title: BrowsersCopy.spaceTitle, symbol: "internaldrive.fill", tone: Theme.Look.browserSpaceTile, tick: tick(.space)) {
             switch profile.space {
             case .scanning: LookBrowserLine(symbol: "arrow.clockwise", text: "Scanning…")
             case .unread: LookBrowserFigure(number: BrowsersCopy.unread, unit: "", note: BrowsersCopy.rebuilds(profile.browser.shortName))
@@ -102,7 +102,7 @@ struct LookBrowsersDetail: View {
     @ViewBuilder private var offline: some View {
         if let bytes = profile.offline.bytes, bytes.bytes > 0 {
             let figure = BrowsersCopy.figure(bytes.bytes, floor: bytes.isFloor)
-            LookBrowserPart(title: BrowsersCopy.offlineTitle, symbol: "globe", tick: tick(.offline)) {
+            LookBrowserPart(title: BrowsersCopy.offlineTitle, symbol: "globe.fill", tone: Theme.Look.browserOfflineTile, tick: tick(.offline)) {
                 LookBrowserFigure(number: figure.number, unit: figure.unit, note: BrowsersCopy.offlineNote)
             }
         }
@@ -111,7 +111,7 @@ struct LookBrowsersDetail: View {
     // MARK: Privacy (mock `privBlock`)
 
     private var privacy: some View {
-        LookBrowserPart(title: BrowsersCopy.privacyTitle, symbol: "hand.raised", tick: tick(.privacy)) {
+        LookBrowserPart(title: BrowsersCopy.privacyTitle, symbol: "hand.raised.fill", tone: Theme.Look.browserPrivacyTile, tick: tick(.privacy)) {
             switch profile.privacy {
             case .scanning: LookBrowserLine(symbol: "arrow.clockwise", text: "Scanning…")
             case .locked: LookBrowserLine(symbol: "lock", tint: Theme.Look.warning, text: BrowsersCopy.accessTitle)
@@ -151,10 +151,14 @@ struct LookBrowsersDetail: View {
     }
 }
 
-/// One part as a card (mock `.g.part`): the tick, the part's symbol and name, then what the part holds.
+/// One part as a card (mock `.g.part`): the tick (the table rows' pick circle), the part's System Settings tile and name, then what the
+/// part holds.
 struct LookBrowserPart<Content: View>: View {
     let title: String
+    /// The `.fill` symbol drawn white on the part's tile (DESIGN.md "macOS category icons are System Settings tiles").
     let symbol: String
+    /// The part's own tile tone (`Theme.Look.browser…Tile`).
+    let tone: Color
     let tick: Binding<Bool>?
     /// A figure at the head's end (the Browsers panel's Space total).
     var trailing: String?
@@ -164,9 +168,10 @@ struct LookBrowserPart<Content: View>: View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             HStack(spacing: Theme.Space.s2) {
                 if let tick {
-                    Toggle(isOn: tick) { Text(title) }.toggleStyle(LookTickToggleStyle()).help(tick.wrappedValue ? "Leave out" : "Include")
+                    Toggle(isOn: tick) { Text(title) }.toggleStyle(LookTickToggleStyle(pickCircle: true))
+                        .help(tick.wrappedValue ? "Leave out" : "Include")
                 }
-                Image(systemName: symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.ink2).accessibilityHidden(true)
+                LookCategoryTile(symbol: symbol, tone: tone)
                 Text(title).font(.scaled(.base, .value)).foregroundStyle(Theme.Look.ink).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if let trailing { Text(trailing).font(.scaled(.base, .value)).foregroundStyle(Theme.Look.ink2).numerals().lineLimit(1).fixedSize() }

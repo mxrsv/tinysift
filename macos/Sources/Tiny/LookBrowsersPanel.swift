@@ -84,7 +84,8 @@ struct LookBrowsersPanel: View {
     // MARK: Space
 
     private var space: some View {
-        LookBrowserPart(title: BrowsersCopy.spaceTitle, symbol: "internaldrive", tick: tick(.space), trailing: spaceTotal) {
+        LookBrowserPart(title: BrowsersCopy.spaceTitle, symbol: "internaldrive.fill", tone: Theme.Look.browserSpaceTile, tick: tick(.space),
+                        trailing: spaceTotal) {
             switch profile.space {
             case .scanning: LookBrowserLine(symbol: "arrow.clockwise", text: "Scanning…")
             case .unread: LookBrowserFigure(number: BrowsersCopy.unread, unit: "", note: BrowsersCopy.rebuilds(profile.browser.shortName))
@@ -107,7 +108,7 @@ struct LookBrowsersPanel: View {
     @ViewBuilder private var offline: some View {
         if let bytes = profile.offline.bytes, bytes.bytes > 0 {
             let figure = BrowsersCopy.figure(bytes.bytes, floor: bytes.isFloor)
-            LookBrowserPart(title: BrowsersCopy.offlineTitle, symbol: "globe", tick: tick(.offline)) {
+            LookBrowserPart(title: BrowsersCopy.offlineTitle, symbol: "globe.fill", tone: Theme.Look.browserOfflineTile, tick: tick(.offline)) {
                 LookBrowserFigure(number: figure.number, unit: figure.unit, note: BrowsersCopy.offlineNote)
             }
         }
@@ -116,7 +117,7 @@ struct LookBrowsersPanel: View {
     // MARK: Privacy (a neutral bar: the disk-space blue is the only data hue on a Clean page)
 
     private var privacy: some View {
-        LookBrowserPart(title: BrowsersCopy.privacyTitle, symbol: "hand.raised", tick: tick(.privacy)) {
+        LookBrowserPart(title: BrowsersCopy.privacyTitle, symbol: "hand.raised.fill", tone: Theme.Look.browserPrivacyTile, tick: tick(.privacy)) {
             switch profile.privacy {
             case .scanning: LookBrowserLine(symbol: "arrow.clockwise", text: "Scanning…")
             case .locked: LookBrowserLine(symbol: "lock", tint: Theme.Look.warning, text: BrowsersCopy.accessTitle)

@@ -9,19 +9,24 @@ extension View {
 /// and VoiceOver reads what the system checkbox reads (the toggle's own label and value); a disabled one is drawn at the dim of a locked
 /// tick (`SmartCleanRefreshTableLayout.lockedOpacity`) and does not act.
 struct LookTickToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View { LookTickToggleFace(configuration: configuration) }
+    /// The table rows' pick circle in place of the box, where the same thing is ticked in a row (the Browsers profile's parts).
+    var pickCircle = false
+
+    func makeBody(configuration: Configuration) -> some View { LookTickToggleFace(configuration: configuration, pickCircle: pickCircle) }
 }
 
 private struct LookTickToggleFace: View {
     let configuration: ToggleStyleConfiguration
+    let pickCircle: Bool
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         let mark: SmartCleanCard.Mark = configuration.isMixed ? .mixed : configuration.isOn ? .on : .off
-        let box = LookTickBox(mark: mark).opacity(enabled ? 1 : SmartCleanRefreshTableLayout.lockedOpacity)
+        let box = LookTickBox(mark: mark, pickCircle: pickCircle).opacity(enabled ? 1 : SmartCleanRefreshTableLayout.lockedOpacity)
         Group {
             if enabled {
-                box.statsActivatable(cornerRadius: Theme.Radius.small) { configuration.$isOn.wrappedValue.toggle() }
+                let corner = pickCircle ? Theme.LookSize.pickCircle / 2 : Theme.Radius.small
+                box.statsActivatable(cornerRadius: corner) { configuration.$isOn.wrappedValue.toggle() }
             } else {
                 box
             }

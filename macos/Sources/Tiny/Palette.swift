@@ -667,6 +667,12 @@ extension Theme.Look {
     }
     /// The disk's tile where its own icon cannot be read, and Mail Attachments' envelope.
     static let diskTile = Color(hex: 0x59708F)
+    /// The Browsers profile's four part cards, each head's tile in its own tone from the band (DESIGN.md "Each category tile has its own
+    /// tone"): Space, Offline site data, Privacy and Extensions, the same on the table page's panel and the two-column page.
+    static let browserSpaceTile = Color(hex: 0x5B63D3)
+    static let browserOfflineTile = Color(hex: 0x2A9DB3)
+    static let browserPrivacyTile = Color(hex: 0x7B61D9)
+    static let browserExtensionsTile = Color(hex: 0xC25C8E)
     static let navTileShade = Color.black.opacity(0.22)
 
     /// A page's hub in its identity tone before and during a scan: the sidebar icon's tone on the mark and on what turns,
