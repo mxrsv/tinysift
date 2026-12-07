@@ -145,7 +145,7 @@ import TinyEngine
             category("app", candidates: [candidate("code", size: 300, path: "/c/code"), candidate("old", size: 50, path: "/c/old")]),
             category("electron", candidates: [candidate("code-dup", size: 300, path: "/c/code")]),
             category("venvs", risk: .review, candidates: [candidate("venv", risk: .review, size: 1_000, path: "/d/.venv")]),
-            category("docker", risk: .review, desktop: .reportOnly(reason: .notPerPathTrash),
+            category("ollama-models", risk: .review, desktop: .reportOnly(reason: .notPerPathTrash),
                      candidates: [candidate("vm", risk: .review, size: 9_000, path: "/v")])])
         await clean.scan()?.value
         try check(clean.movableBytes == 1_350, "a path found twice counts once, and report-only items are not movable")
@@ -436,7 +436,7 @@ import TinyEngine
         let categories = [
             category("cargo", candidates: [item()], comesBack: .rebuild(command: "cargo build")),
             category("downloads", risk: .review, candidates: [item()], comesBack: .trashOnly),
-            category("docker", desktop: .reportOnly(reason: .notPerPathTrash), candidates: [item()], comesBack: nil),
+            category("ollama-models", desktop: .reportOnly(reason: .notPerPathTrash), candidates: [item()], comesBack: nil),
             category("yarn", comesBack: .redownload),
             category("mail", risk: .review, comesBack: .trashOnly),
             category("vscode", status: .appRunning(app: "Code")),
@@ -454,7 +454,7 @@ import TinyEngine
         try check(layout.sections[0].categories.map(\.id) == ["cargo", "vscode", "broken"], "rebuilt group keeps skipped categories as tiles")
         try check(CleanState.layout(categories).sections[1].categories.map(\.id) == ["downloads", "unknown", "gone"],
                   "trashOnly, notRecoverable and an unregistered category (no section) are never called rebuilt")
-        try check(layout.sections[3].categories.map(\.id) == ["docker"], "report-only group")
+        try check(layout.sections[3].categories.map(\.id) == ["ollama-models"], "report-only group")
         try check(layout.checkedEmpty.map(\.id) == ["yarn", "mail"], "scanned, movable, empty categories collapse")
         try check(CleanCopy.checkedEmpty(["Yarn cache", "Mail attachments"]) == "Checked, nothing found: Yarn cache, Mail attachments", "collapsed line copy")
         try check(CleanState.layout([category("only-empty")]).sections.isEmpty, "all-empty scan has no tiles")
@@ -695,7 +695,7 @@ import TinyEngine
             category("downloads", risk: .review, candidates: [candidate("project", risk: .review, size: 1_000, path: "/d/project")],
                      comesBack: .trashOnly),
             category("node", candidates: [candidate("modules", size: 200, path: "/d/project/node_modules")]),
-            category("docker", risk: .review, desktop: .reportOnly(reason: .notPerPathTrash),
+            category("ollama-models", risk: .review, desktop: .reportOnly(reason: .notPerPathTrash),
                      candidates: [candidate("vm", risk: .review, size: 9_000, path: "/v")])])
         await clean.scan()?.value
         let hero = clean.heroFigures

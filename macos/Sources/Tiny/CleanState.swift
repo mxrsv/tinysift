@@ -424,7 +424,7 @@ final class CleanState {
                     .union(found.categories.map(\.id)), fromIDList: !options.categories.isEmpty)
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
-                let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode).subtracting(CleanCatalog.startsUnselected(found))
+                let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
                     : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced)
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.

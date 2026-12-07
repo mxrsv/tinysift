@@ -202,7 +202,7 @@ import TinyEngine
     }
 
     /// As SmartCleanCardsTests: App Caches and Package Caches rebuild themselves, Project Output has an idle and an active project, AI &
-    /// Automation an old Codex version (unticked) and Puppeteer (ticked), Old Downloads, the Trash and Docker's prune start unticked; the Trash holds
+    /// Automation an old Codex version (unticked) and Puppeteer (ticked), Old Downloads, the Trash and Android SDK (here a prune) start unticked; the Trash holds
     /// one large entry and nine more.
     private static func universe() -> [FfiCleanCategory] {
         [
@@ -210,7 +210,7 @@ import TinyEngine
             T.category("cargo", candidates: [item("cargo-1", 300, "/d/cargo")]),
             T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
             T.category("puppeteer", candidates: [item("pp-1", 50, "/h/puppeteer")], comesBack: .redownload),
-            T.category("docker", risk: .review, desktop: .removeWithTool, candidates: [item("docker-1", 5000, "<docker:images>", risk: .review)],
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
                        comesBack: .redownload, prunes: true),
             T.category("downloads-old", risk: .review, candidates: [item("dl-1", 2000, "/u/dl", risk: .review)], comesBack: .trashOnly),
             T.category("trash", risk: .destructive, desktop: .emptyTrash,
@@ -247,7 +247,7 @@ import TinyEngine
                   "FG4/HC32: the band is the selected groups' figures added up: \(shown.band.bytes)")
         try check(shown.band.figureText == CleanFigure.amount(650, mark: .exact) && shown.band.cleanTitle == "Clean \(shown.band.figureText)"
                   && shown.band.canClean && SmartCleanBand.label == "Ready to clean", "the band reads the figure, its label and Clean <figure>")
-        clean.toggle(card: "docker")
+        clean.toggle(card: "android-sdk")
         let prune = results(clean).band
         try check(prune.figure.mark == .upTo && prune.figureText.hasPrefix("up to ") && prune.cleanTitle == "Clean \(prune.figureText)"
                   && prune.bytes == 650 + 5_000, "FG5: a ticked prune makes the band and Clean read up to: \(prune.cleanTitle)")
@@ -267,7 +267,7 @@ import TinyEngine
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let shown = results(clean)
-        try check(shown.rows.map(\.id) == ["docker", "ai", "trash", "downloads-old", "user-caches", "pkg"]
+        try check(shown.rows.map(\.id) == ["android-sdk", "ai", "trash", "downloads-old", "user-caches", "pkg"]
                   && shown.rows.map(\.id) == shown.layout.cards.map(\.id), "SL4: one row per group with something found, largest first")
         let caches = try row(shown, "user-caches")
         try check(caches.name == "App Caches" && caches.line == .caption("Apps recreate these when needed") && caches.items == "2 items"
@@ -276,8 +276,8 @@ import TinyEngine
         let ai = try row(shown, "ai")
         try check(ai.check == .mixed && ai.figure == CleanFigure.amount(50, mark: .exact) && ai.of == "of \(CleanFigure.amount(4_050, mark: .exact))",
                   "SL5: a partly ticked group reads x of y: \(ai.figure) \(ai.of ?? "")")
-        let docker = try row(shown, "docker")
-        try check(docker.figure.hasPrefix("up to ") && docker.check == .off, "FG5: a prune reads up to and starts unticked (HC13)")
+        let sdk = try row(shown, "android-sdk")
+        try check(sdk.figure.hasPrefix("up to ") && sdk.check == .off, "FG5: a prune reads up to and starts unticked (HC13)")
         let trash = try row(shown, "trash"), packages = try row(shown, "pkg")
         try check(trash.itemCount == 10 && packages.items == "1 item",
                   "the Trash counts its top-level items, as Review lists them; a folder group its folders")
@@ -299,10 +299,10 @@ import TinyEngine
                   "a partly ticked group ranks by its whole, not by the part it leads with: \(ai.figure) \(ai.of ?? "")")
         clean.toggle(card: "ai")
         clean.toggle(card: "user-caches")
-        clean.toggle(card: "docker")
+        clean.toggle(card: "android-sdk")
         try check(results(clean).rows.map(\.id) == order, "SL4: ticks never move a row: \(results(clean).rows.map(\.id))")
         let names = results(clean).rows(sortedBy: .name).map(\.name)
-        try check(names == ["AI & Automation", "App Caches", "Docker", "Old Downloads", "Package Caches", "Trash"]
+        try check(names == ["AI & Automation", "Android SDK", "App Caches", "Old Downloads", "Package Caches", "Trash"]
                   && SmartCleanSort.name.title == "Sort by Name", "Sort by Name: A to Z: \(names)")
     }
 
@@ -363,7 +363,7 @@ import TinyEngine
         defer { cleanup() }
         results(clean).tickAll(in: clean)
         let all = results(clean)
-        try check(all.allCheck == .on && all.rows.allSatisfy { $0.check == .on } && clean.selection.isSuperset(of: ["cx-1", "pp-1", "docker-1", "trash-1"]),
+        try check(all.allCheck == .on && all.rows.allSatisfy { $0.check == .on } && clean.selection.isSuperset(of: ["cx-1", "pp-1", "sdk-1", "trash-1"]),
                   "from mixed, tick-all ticks every group whole: \(all.rows.map { "\($0.id) \($0.check)" })")
         try check(all.band.bytes == all.layout.cards.reduce(UInt64(0)) { $0 + $1.selectedBytes }, "and the band follows")
         all.tickAll(in: clean)
@@ -520,7 +520,7 @@ import TinyEngine
         let band = SmartCleanRefreshResults.make(clean: state.clean, appName: .processNames).band
         try check(state.sidebarMark(of: state.cleanRow) == nil && SmartCleanSidebar.mark(in: state) == .result(band.figureText),
                   "AC-SC12: on Results the selection's figure, even with the page open where today's row is blank")
-        state.clean.toggle(card: "docker")
+        state.clean.toggle(card: "android-sdk")
         let prune = SmartCleanRefreshResults.make(clean: state.clean, appName: .processNames).band
         try check(SmartCleanSidebar.mark(in: state) == .result(prune.figureText) && prune.figureText.hasPrefix("up to "), "it follows the ticks")
         await state.clean.requestPreview()?.value

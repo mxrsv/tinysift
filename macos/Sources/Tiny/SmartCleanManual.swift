@@ -43,8 +43,7 @@ enum SmartCleanManual {
     static let title = "TinySift can't remove these for you"
     static let scanAgainTitle = "Scan again"
 
-    /// Order of the section; `docker-volumes` and `time-machine-local` are never shown (SC1). Docker has its own card since its
-    /// prunes run from the app (PH6).
+    /// Order of the section; `docker-volumes` and `time-machine-local` are never shown (SC1).
     static let order = ["simulator-runtime-images", "system-simulator-caches", CleanModelNames.ollama]
     private static let names = ["simulator-runtime-images": "Simulator runtimes", "system-simulator-caches": "Simulator system cache",
                                 CleanModelNames.ollama: "Ollama models"]

@@ -13,10 +13,10 @@ import TinyEngine
         try await buildFoldersInTheOldSmartClean()
         try await theButtonAddsUpTheSelectedCards()
         try await trashModeTicksNothingWithoutATrashRoute()
-        try await theReleaseScreensFullScanLeavesDockerUnticked()
-        try await theReleaseScreenCountsDockerOnlyAsUpTo()
+        try await dockerIsGoneFromSmartClean()
+        try await theReleaseScreenCountsAPruneOnlyAsUpTo()
         try placeholdersReadAsTheirTool()
-        print("PASS: 8 SmartCleanPhase2 checks (build folders on the old Project Output and Recent Projects cards with the Projects switch off, release full scan leaves Docker unticked, release figures keep Docker as up to, Homebrew and Previews cards, Bun/pip/build folders/devices in their groups, HC13 start selection, the button adds up the selected cards with up-to ones as up to, no Trash route unticked in Trash mode, tool placeholders named)")
+        print("PASS: 8 SmartCleanPhase2 checks (build folders on the old Project Output and Recent Projects cards with the Projects switch off, Docker gone from Smart Clean and never ticked by any scan, release figures keep a prune as up to, Homebrew and Previews cards, Bun/pip/build folders/devices in their groups, HC13 start selection, the button adds up the selected cards with up-to ones as up to, no Trash route unticked in Trash mode, tool placeholders named)")
     }
 
     private static func item(_ id: String, _ size: UInt64, _ path: String, risk: FfiRisk = .safe) -> FfiCleanCandidate {
@@ -63,7 +63,7 @@ import TinyEngine
         try check(cards["pkg"]?.categoryIDs.contains("bun-cache") == true && cards["pkg"]?.categoryIDs.contains("pip-cache") == true, "PH3: Package Caches")
         try check(cards["out"] == nil, "PH4: Project Output is the Projects page's now, not a card here")
         try check(cards["xc"]?.categoryIDs.contains("simulator-devices") == true, "PH5: Xcode & Simulators")
-        try check(cards["docker"]?.family == .developer, "PH6: Docker's own Developer card, no longer in the manual section")
+        try check(cards["docker"] == nil, "DK6: Docker has no Smart Clean card, the Docker page owns it")
         try check(results(clean).manual.isEmpty, "nothing here is for the manual section")
     }
 
@@ -73,9 +73,9 @@ import TinyEngine
         let ticked: Set<String> = ["brew", "previews", "bun", "pip", "device"]
         try check(ticked.isSubset(of: clean.selection), "HC13: what comes back on its own starts selected: \(clean.selection)")
         try check(clean.selection.isDisjoint(with: ["next-idle", "dist-active"]), "a project's build folders are not Smart Clean's: \(clean.selection)")
-        try check(!clean.selection.contains("docker"), "PH6: Docker starts unselected")
+        try check(!clean.selection.contains("docker"), "DK6: Docker is never selected here")
         let marks = Dictionary(uniqueKeysWithValues: results(clean).cards.map { ($0.id, $0.mark) })
-        try check(marks["out"] == nil && marks["recent"] == nil && marks["docker"] == .off && marks["homebrew"] == .on, "the cards say so: \(marks)")
+        try check(marks["out"] == nil && marks["recent"] == nil && marks["docker"] == nil && marks["homebrew"] == .on, "the cards say so: \(marks)")
     }
 
     /// The build-output cards a folder's Smart Clean still shows (switch off reaches them). With the Projects switch off, build folders sit on Project Output (idle)
@@ -102,8 +102,8 @@ import TinyEngine
         let sure: UInt64 = 327 + 200 + 80
         try check(results(clean).button == .clean(CleanFigure(bytes: sure + 314 + 40, mark: .upTo)), "the selected cards added up: \(results(clean).button)")
         clean.toggle(card: "docker")
-        try check(results(clean).button == .clean(CleanFigure(bytes: sure + 314 + 40 + 5_000, mark: .upTo)),
-                  "Docker's Reclaimable is a ceiling: it adds as an up to: \(results(clean).button)")
+        try check(results(clean).button == .clean(CleanFigure(bytes: sure + 314 + 40, mark: .upTo)),
+                  "DK6: Docker adds nothing to the button, it has no card: \(results(clean).button)")
     }
 
     private static func trashModeTicksNothingWithoutATrashRoute() async throws {
@@ -114,8 +114,12 @@ import TinyEngine
         try check(clean.selection.contains("previews") && clean.selection.contains("bun"), "paths that can go to the Trash still start ticked")
     }
 
-    /// The release screen's Scan this Mac names no category, so its start is `preselected`, not `startsSelected` (HC13 still holds).
-    private static func theReleaseScreensFullScanLeavesDockerUnticked() async throws {
+    /// DK6: Docker left Smart Clean for its own page. No card offers it and no scan asks for it; a Docker category core still returns
+    /// (the universe above) is never ticked, not even by the release screen's Scan this Mac, which names no category.
+    private static func dockerIsGoneFromSmartClean() async throws {
+        try check(CleanCatalog.card(containing: "docker") == nil && !CleanCatalog.smartCards.contains { $0.card.id == "docker" }, "no card offers Docker")
+        try check(CleanCatalog.neverOffered.contains("docker") && CleanState.validatedScanIDs(["docker"]) == nil
+                  && !SmartCleanPlaces.scanIDs.contains("docker"), "Docker is never offered and never requested")
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
         await engine.useCategories(universe())
@@ -124,23 +128,25 @@ import TinyEngine
         try check(clean.selection.isSuperset(of: ["brew", "previews", "device"]), "and still ticks what rebuilds itself")
     }
 
-    /// The release screen's hero and confirmation read `CleanSplit`: Docker's Reclaimable is "up to" in either mode, before and after
-    /// a preview, never part of what surely goes (FG1, PH6).
-    private static func theReleaseScreenCountsDockerOnlyAsUpTo() async throws {
+    /// The release screen's hero and confirmation read `CleanSplit`: a prune's Reclaimable (Android SDK given `prunes`) is "up to" in
+    /// either mode, before and after a preview, never part of what surely goes (FG1).
+    private static func theReleaseScreenCountsAPruneOnlyAsUpTo() async throws {
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
-        await engine.useCategories(universe())
+        let sdk = T.category("android-sdk", risk: .review, desktop: .removeWithTool,
+                             candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)], comesBack: .redownload, prunes: true)
+        await engine.useCategories(universe() + [sdk])
         await clean.scan()?.value
-        let docker = clean.categories.first { $0.id == "docker" }?.candidates ?? []
+        let prune = clean.categories.first { $0.id == "android-sdk" }?.candidates ?? []
         for mode in [FfiDeleteMode.permanent, .trash] {
-            let split = HeroFigures.CleanSplit(selecting: docker, categories: clean.categories, mode: mode)
+            let split = HeroFigures.CleanSplit(selecting: prune, categories: clean.categories, mode: mode)
             try check(split.toFree == 0 && split.toPrune == 5000 && split.total == 0 && split.toTrash == 0,
-                      "\(mode): before a preview, Docker is only up to: \(split)")
+                      "\(mode): before a preview, the prune is only up to: \(split)")
         }
-        let preview = try await engine.cleanPreview(["docker"], mode: .permanent)
+        let preview = try await engine.cleanPreview(["sdk-1"], mode: .permanent)
         let split = HeroFigures.CleanSplit(preview, categories: clean.categories)
         try check(split.toFree == 0 && split.toPrune == 5000 && split.removesForGood, "after the preview too: \(split)")
-        let withBrew = try await engine.cleanPreview(["docker", "brew"], mode: .permanent)
+        let withBrew = try await engine.cleanPreview(["sdk-1", "brew"], mode: .permanent)
         let both = HeroFigures.CleanSplit(withBrew, categories: clean.categories)
         try check(both.toFree == 327 && both.toPrune == 5000, "Homebrew's dry run stays sure beside it: \(both)")
     }
@@ -149,8 +155,6 @@ import TinyEngine
         let brew = T.candidate("brew", path: "<homebrew:cleanup>")
         try check(CleanCopy.runtimeName(brew) == "Old versions and downloads" && CleanCopy.placeholderKind(path: brew.path) == "Homebrew",
                   "Homebrew's placeholder shows a name and its tool, never `<homebrew:cleanup>`")
-        try check(CleanCopy.runtimeName(T.candidate("d", path: "<docker:build-cache>")) == "Build cache"
-                  && CleanCopy.placeholderKind(path: "<docker:images>") == "Docker", "Docker's kinds likewise")
         try check(CleanCopy.placeholderKind(path: "<simulator-runtime:1>") == CleanCopy.runtimeKind, "a runtime keeps its kind")
         try check(CleanState.isPermanentByNature(T.category("homebrew", desktop: .removeWithTool)), "a tool removal has no Trash route")
         try check(CleanCopy.route(T.category("homebrew", desktop: .removeWithTool), permanent: true) == "Removed for good by its tool", "its route")

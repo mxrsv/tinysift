@@ -33,7 +33,7 @@ import TinyEngine
             T.category("node-modules", risk: .review, candidates: [item("nm-idle", 500, "/p/idle/node_modules"),
                                                                   item("nm-active", 700, "/p/active/node_modules", risk: .review)]),
             T.category("xcode-derived", candidates: [item("dd-1", 900, "/x/dd")]),
-            T.category("docker", desktop: .reportOnly(reason: .notPerPathTrash), candidates: [item("docker-1", 5000, "/v/docker")]),
+            T.category("system-simulator-caches", desktop: .reportOnly(reason: .notPerPathTrash), candidates: [item("ssc-1", 5000, "/v/sim")]),
             T.category("downloads-old", risk: .review, candidates: [item("dl-1", 2000, "/u/dl", risk: .review)], comesBack: .trashOnly),
             T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [item("trash-1", 3000, "/u/.Trash")], comesBack: .notRecoverable),
         ]

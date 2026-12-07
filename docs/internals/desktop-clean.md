@@ -83,11 +83,11 @@ The round button is the selected cards' figures added up, Trash-bound bytes incl
 the current ticks ([`roundButtonFigure(by:)`](../../macos/Sources/Tiny/CleanLastScan.swift)). Free after Clean, the disk bar's
 Clean part and the Clean button's label
 ([`CleanHeroCopy.buttonLabel(count:split:)`](../../macos/Sources/Tiny/CleanHeroCopy.swift)) stay what is deleted for good now
-(`CleanRemoval.deletedBytes`): a move to the Trash frees nothing until the Trash is emptied. `removeWithTool` (Homebrew's cleanup, Docker's prunes, unavailable simulator devices) has no Trash route in either mode
+(`CleanRemoval.deletedBytes`): a move to the Trash frees nothing until the Trash is emptied. `removeWithTool` (Homebrew's cleanup, unavailable simulator devices) has no Trash route in either mode
 ([`isPermanentByNature`](../../macos/Sources/Tiny/CleanCategoryRules.swift)); its size counts as sure unless the category
-`prunes`, which core sets for every "up to" removal (uv, pnpm, Bun, pip, Docker). Core already leaves those out of the preview's
+`prunes`, which core sets for every "up to" removal (uv, pnpm, Bun, pip). Core already leaves those out of the preview's
 `bytesToFree`, so [`CleanSplit`](../../macos/Sources/Tiny/HeroFigures.swift) reads `toPrune` beside it and never subtracts it
-again. Tool placeholders (`<homebrew:cleanup>`, `<docker:images>`) show a name and their tool instead of a path
+again. The Homebrew placeholder (`<homebrew:cleanup>`) shows a name and their tool instead of a path
 ([`CleanCopy.toolPlaceholders`](../../macos/Sources/Tiny/CleanCopy.swift)). Overlapping paths counted once carry no mark
 (FG5): the unique-path total is exact.
 

@@ -56,7 +56,7 @@ import TinyEngine
                     comesBack: .redownload),
          T.category("pnpm", risk: .review, candidates: [T.candidate("pnpm-store", risk: .review, size: 600, path: "/u/Library/pnpm/store/v11")],
                     comesBack: .redownload),
-         T.category("docker", risk: .review, desktop: .reportOnly(reason: .notPerPathTrash),
+         T.category("ollama-models", risk: .review, desktop: .reportOnly(reason: .notPerPathTrash),
                     candidates: [T.candidate("vm", risk: .review, size: 9_000, path: "/v")])]
     }
 

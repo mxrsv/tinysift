@@ -22,7 +22,7 @@ import TinyEngine
     // MARK: Fixtures
 
     /// App Caches and Chat hold the same folder, both Review, so the consent guard decides it per click; an idle `.next` holds an active
-    /// project's `node_modules`, so Project Output and Recent Projects meet at one path; Docker is a prune ("up to").
+    /// project's `node_modules`, so Project Output and Recent Projects meet at one path; Android SDK, given `prunes`, is a prune ("up to").
     private static func traps() -> [FfiCleanCategory] {
         [
             T.category("user-caches", risk: .review, candidates: [T.candidate("uc-1", size: 100, path: "/c/one"),
@@ -33,14 +33,14 @@ import TinyEngine
                                                      T.candidate("dist-idle", size: 30, path: "/p/old/dist")]),
             T.category("node-modules", risk: .review, candidates: [T.candidate("nm-in-next", risk: .review, size: 600, path: "/p/kit/.next/node_modules"),
                                                                   T.candidate("nm-active", risk: .review, size: 700, path: "/p/app/node_modules")]),
-            T.category("docker", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("docker-1", risk: .review, size: 5_000, path: "<docker:images>")],
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("sdk-1", risk: .review, size: 5_000, path: "/u/Library/Android/sdk/system-images")],
                        comesBack: .redownload, prunes: true),
             T.category("downloads-old", risk: .review, candidates: [T.candidate("dl-1", risk: .review, size: 2_000, path: "/u/dl")], comesBack: .trashOnly),
         ]
     }
 
     /// The busy Mac of the `smart-clean-busy` scene (`SmartCleanFixture.busy`, compiled only into snapshot builds), sizes in MB: every
-    /// card has something, three start partial, Docker is a prune.
+    /// card has something, three start partial, and LM Studio's models, given `prunes`, stand in for a prune the scene no longer has.
     private static func busyMac() -> [FfiCleanCategory] {
         let mb: UInt64 = 1_000_000
         func one(_ id: String, _ size: UInt64, risk: FfiRisk = .safe, comesBack: FfiComesBack? = .appRecreates,
@@ -60,8 +60,9 @@ import TinyEngine
             T.category("node-modules", risk: .review, candidates: projects, comesBack: .rebuild(command: "npm install")),
             T.category("user-caches", candidates: [T.candidate("uc-0", size: 4_100 * mb, path: "/busy/Caches/spotify"),
                                                    T.candidate("uc-1", size: 2_700 * mb, path: "/busy/Caches/figma")]),
-            T.category("docker", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("dk-0", risk: .review, size: 4_100 * mb, path: "<docker:images>"),
-                                                                                      T.candidate("dk-1", risk: .review, size: 1_500 * mb, path: "<docker:build-cache>")],
+            T.category("lmstudio-models", risk: .review, desktop: .removeWithTool, candidates: [
+                T.candidate("lm-0", risk: .review, size: 4_100 * mb, path: "/busy/lmstudio/models/qwen"),
+                T.candidate("lm-1", risk: .review, size: 1_500 * mb, path: "/busy/lmstudio/models/llama")],
                        comesBack: .redownload, prunes: true),
             one("homebrew", 2_300, risk: .review, comesBack: .redownload, desktop: .removeWithTool), one("xcode-previews", 2_900),
             one("downloads-old", 3_200, risk: .review, comesBack: .trashOnly), one("browser-caches", 2_400),
@@ -227,13 +228,13 @@ import TinyEngine
     }
 
     /// A private-looking item ticked in Review is in the card's part, so the card shows it and the cards still add up to the button; the
-    /// confirmation names the button's figure, Docker's "up to" included.
+    /// confirmation names the button's figure, a prune's "up to" included.
     private static func reviewTicksAndTheConfirmationKeepTheSum() async throws {
         let (clean, cleanup) = await scanned(traps())
         defer { cleanup() }
         clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
         clean.toggle(card: "user-caches")
-        clean.toggle(card: "docker")
+        clean.toggle(card: "android-sdk")
         let layout = SmartCleanCards.make(clean: clean, basis: clean.headroomBasis)
         let scope = SmartCleanCards.confirmationScope(name: "Smart Clean", removal: layout.selection, clean: clean)
         let base = ConfirmationCopy(title: "Clean?", message: "This can't be undone.", confirmLabel: "Clean", isDestructive: true, cancelLabel: "Cancel", detail: nil)

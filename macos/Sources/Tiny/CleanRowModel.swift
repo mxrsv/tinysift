@@ -199,7 +199,7 @@ struct CleanRoundModel: Equatable, Sendable {
 
 // MARK: Report only (CR3)
 
-/// A report-only category (Docker) is never ranked: one sentence at the end, with Reveal in Finder.
+/// A report-only category is never ranked: one sentence at the end, with Reveal in Finder.
 struct CleanReportLine: Equatable, Sendable {
     let name: String
     let caption: String
@@ -208,11 +208,11 @@ struct CleanReportLine: Equatable, Sendable {
     /// Where Reveal in Finder goes; nil when the engine named no folder.
     let revealPath: String?
 
-    /// The words a card's title does not carry for the sentence ("Docker Cache" reads "Docker").
-    static let names = ["docker": "Docker"]
+    /// The words a card's title does not carry for the sentence (none today).
+    static let names: [String: String] = [:]
 
     var text: String { sentence(CleanFigure.amount(bytes, mark: mark)) }
-    /// `text` as VoiceOver says it: "Docker holds at least 1 MB in images and build cache. Report only."
+    /// `text` as VoiceOver says it: "Ollama holds at least 1 MB in models. Report only."
     var spoken: String { sentence(CleanFigure(bytes: bytes, mark: mark).spoken) }
 
     private func sentence(_ amount: String) -> String { "\(name) holds \(amount) in \(caption.lowercased()). Report only." }

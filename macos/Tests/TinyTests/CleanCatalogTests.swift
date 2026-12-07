@@ -37,12 +37,12 @@ import Foundation
         let ids = C.offeredIDs
         try check(Set(ids).count == ids.count, "no category appears on two cards")
         try check(Set(ids).isSubset(of: enginePlaces), "every offered ID is one the engine returns")
-        // The 59 places are the 58 offered ones plus app-orphans, which belongs to Applications.
-        try check(enginePlaces.subtracting(ids) == ["app-orphans"], "only app-orphans is left for Applications: \(enginePlaces.subtracting(ids))")
+        // The 59 places are the 57 offered ones, app-orphans, which belongs to Applications, and Docker, which the Docker page owns (DK6).
+        try check(enginePlaces.subtracting(ids) == ["app-orphans", "docker"], "only app-orphans and docker are left out: \(enginePlaces.subtracting(ids))")
         try check(C.Screen.allCases.allSatisfy { !(C.cards[$0] ?? []).isEmpty }, "every card screen has cards")
         try check(C.cards[.filesTrash]?.map(\.id) == ["downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "agent-transcripts",
                                                      "installers", "trash"], "Files & Trash order")
-        try check(C.cards[.developer]?.count == 11 && C.cards[.cachesLogs]?.count == 6, "eleven Developer cards and six Caches & Logs cards")
+        try check(C.cards[.developer]?.count == 10 && C.cards[.cachesLogs]?.count == 6, "ten Developer cards and six Caches & Logs cards")
         // AM1, AM10, AC-M5: the models have their own card; AI & Automation keeps Codex and the test browsers.
         try check(C.card(containing: "huggingface")?.categoryIDs == ["huggingface", "lmstudio-models", "ollama-models"]
                   && C.card(containing: "huggingface")?.id == "models" && C.cardNames["models"] == "AI Models", "the AI Models card")
@@ -59,15 +59,14 @@ import Foundation
     }
 
     private static func neverOfferedStayOut() throws {
-        try check(C.neverOffered == ["docker-volumes", "time-machine-local"], "SC1 as PH5 amends it: simulator devices are offered")
+        try check(C.neverOffered == ["docker", "docker-volumes", "time-machine-local"], "SC1 as PH5 amends it: simulator devices are offered")
         try check(C.neverOffered.isDisjoint(with: C.offeredIDs), "never offered on a card")
         try check(C.neverOffered.isDisjoint(with: C.tickedAhead), "never ticked")
     }
 
     private static func reportOnlyCannotBeTicked() throws {
-        try check(C.reportOnly == ["system-simulator-caches", "app-orphans", "ollama-models"], "SC3 set, without Docker since it prunes from the app (PH6), with Ollama (AM6)")
+        try check(C.reportOnly == ["system-simulator-caches", "app-orphans", "ollama-models"], "SC3 set, without Docker, which no card offers (DK6), with Ollama (AM6)")
         try check(C.reportOnly.isDisjoint(with: C.tickedAhead), "a report-only category is never ticked ahead of time")
-        try check(C.cards[.developer]?.first { $0.id == "docker" }?.tone == .warn, "the Docker card asks for a look first")
     }
 
     private static func tickedAheadFollowsTheRule() throws {
@@ -75,7 +74,7 @@ import Foundation
         let files = (C.cards[.filesTrash] ?? []).flatMap(\.categoryIDs)
         try check(C.tickedAhead.isDisjoint(with: files), "nothing in Files & Trash is ticked ahead (personal files)")
         let unticked = ["node-modules", "rust-targets", "build-folders", "python-caches", "xcode-archives", "xcode-devicesupport",
-                        "simulator-runtime-images", "huggingface", "codex-runtimes", "codex-releases", "android-sdk", "quarantine", "docker"]
+                        "simulator-runtime-images", "huggingface", "codex-runtimes", "codex-releases", "android-sdk", "quarantine"]
         try check(C.tickedAhead.isDisjoint(with: unticked), "large or slow-to-return categories start unticked")
         // BP6 supersedes CS1 for simulator runtimes: core lists only runtimes no
         // simulator used, and marks Safe those installed more than 90 days ago; only those start ticked.
@@ -83,9 +82,9 @@ import Foundation
                   "unused simulator runtimes are ticked ahead, their Safe items only")
         try check(C.ticksSafeItemsOnly.isSubset(of: C.tickedAhead), "a Safe-only category is one of the ticked-ahead ones")
         try check(["chat-caches", "streaming-caches", "vscode", "jetbrains", "xcode-derived", "puppeteer"].allSatisfy(C.tickedAhead.contains), "the rebuild-itself kinds are ticked")
-        // PH8/HC13: Phase 2's kinds that come back on their own start selected; Docker does not, and build folders only when idle.
+        // PH8/HC13: Phase 2's kinds that come back on their own start selected; build folders only when idle.
         try check(["homebrew", "xcode-previews", "bun-cache", "pip-cache", "simulator-devices"].allSatisfy(C.tickedAhead.contains), "Phase 2's rebuilt kinds are ticked")
-        try check(C.startsSelected.contains("build-folders") && !C.startsSelected.contains("docker"), "build folders start with idle projects, Docker unselected")
+        try check(C.startsSelected.contains("build-folders"), "build folders start with idle projects")
     }
 
     private static func cardsAreWellFormed() throws {

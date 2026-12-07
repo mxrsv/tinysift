@@ -378,8 +378,8 @@ or DerivedData.
 
 CLEAN in the sidebar lists **Smart Clean**, **Large Files**, **Browsers** and **Storage**.
 Nothing is scanned until you press a button, and every Clean asks first.
-Some cleanups stay in the CLI ([`sift clean`](clean.md)), such as deleting Docker volumes and
-Time Machine snapshots.
+Some cleanups stay in the CLI ([`sift clean`](clean.md)), such as deleting Docker (images, containers, volumes and build cache) and
+Time Machine snapshots until the Docker page ships. Smart Clean no longer lists Docker.
 
 **Scanning.** Smart Clean shows a sphere, **Scan this Mac** (⌘R), and a line such as `37 places · read-only`. Pressing it
 checks every place in one read-only run: the sphere's ring fills, a line names the place being checked, and the sphere (or
@@ -431,7 +431,7 @@ here: they live on the [Projects](#projects) page, except when Smart Clean scans
 them. A folder that holds files git tracks is never offered, and nor is a Rust
 `target/deploy` that holds a program keypair (the program's on-chain id): the rest of that `target` is offered. Your files (agent
 transcripts among them), the Trash, Xcode archives and device support, AI models, Codex, old toolchains, device
-updates and macOS installers, Android, Gatekeeper history and Docker start unselected. Xcode's simulator systems (runtimes) are
+updates and macOS installers, Android, Gatekeeper history start unselected. Xcode's simulator systems (runtimes) are
 offered only when no simulator on this Mac uses them; those neither installed nor used in the last 90 days start selected, the
 others wait for your tick, and Xcode offers to download one again (**Get**) when you need it. Selecting a card never takes private-looking items or Kept paths, nor an item a running process holds when the scan
 ends (a shell working in that folder, a background helper with a file open): a Clean would skip it, so no figure counts it, and
@@ -475,7 +475,7 @@ you moved elsewhere is not found.
 
 **The round button** at the bottom is the only Clean. It reads **Clean** and the sizes of the selected cards
 added up, what moves to the Trash included; the menu bar popover's "to clean" says the same figure. When a selected card is a
-cache only its tool empties (Docker's images and build cache unused for a week, or uv, pnpm, Bun and pip on their own), the
+cache only its tool empties (uv, pnpm, Bun and pip on their own), the
 figure reads `up to` before it. With nothing selected the button reads **Pick a
 card**, and **Scan** when the scan found nothing. Its ring has one arc per family with a selection. The confirmation says what is
 deleted for good, what moves to the Trash and, with the Trash card selected, that the Trash is emptied. While Clean runs, a grey level rises in the button;

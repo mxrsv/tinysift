@@ -21,7 +21,7 @@ import TinyEngine
         try check(CleanState.foundNothing([empty, alsoEmpty]), "empty found categories are nothing")
         try check(CleanState.foundNothing([]), "no categories is nothing")
         try check(!CleanState.foundNothing([empty, T.category("c", candidates: [T.candidate("c-1")])]), "a movable item is not nothing")
-        try check(!CleanState.foundNothing([T.category("docker", desktop: .reportOnly(reason: .notPerPathTrash), candidates: [T.candidate("d-1")])]),
+        try check(!CleanState.foundNothing([T.category("ollama-models", desktop: .reportOnly(reason: .notPerPathTrash), candidates: [T.candidate("o-1")])]),
                   "a report-only hit is not nothing")
         try check(!CleanState.foundNothing([empty, T.category("f", status: .failed(detail: "boom"))]), "a failed provider is not nothing")
         try check(!CleanState.foundNothing([T.category("u", status: .unavailable(reason: "no tool"))]), "an unavailable provider is not nothing")

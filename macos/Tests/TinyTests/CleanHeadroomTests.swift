@@ -42,7 +42,7 @@ import TinyEngine
             T.category("node-modules", risk: .review, candidates: [item("nm-idle", 500, "/p/idle/node_modules"),
                                                                   item("nm-active", 700, "/p/active/node_modules", risk: .review)]),
             T.category("xcode-derived", desktop: .deleteAsAdministrator, candidates: [item("dd-1", 900, "/x/dd")], needsAdmin: true),
-            T.category("docker", desktop: .reportOnly(reason: .notPerPathTrash), candidates: [item("docker-1", 5000, "/v/docker")]),
+            T.category("system-simulator-caches", desktop: .reportOnly(reason: .notPerPathTrash), candidates: [item("ssc-1", 5000, "/v/sim")]),
             T.category("downloads-old", risk: .review, candidates: [item("dl-1", 2000, "/u/dl", risk: .review)], comesBack: .trashOnly),
             T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [item("trash-1", 3000, "/u/.Trash")], comesBack: .notRecoverable),
         ]
@@ -108,7 +108,7 @@ import TinyEngine
         defer { cleanup() }
         try check(clean.ownClean(in: ["user-caches"]).candidateIDs == ["uc-1", "uc-2"], "private and Kept items stay out; a Review item of App Caches stays in")
         try check(clean.ownClean(in: ["node-modules"]).candidateIDs == ["nm-idle"], "an active project's build output stays out")
-        try check(clean.ownClean(in: ["docker"]).isEmpty && clean.ownClean(in: ["docker"]).totals.bytes == 0, "report only is never cleaned")
+        try check(clean.ownClean(in: ["system-simulator-caches"]).isEmpty && clean.ownClean(in: ["system-simulator-caches"]).totals.bytes == 0, "report only is never cleaned")
         try check(clean.ownClean(in: ["xcode-derived"]).candidateIDs == ["dd-1"], "administrator items are the row's explicit choice")
         let files = clean.ownClean(in: ids(.filesTrash))
         try check(files.candidateIDs == ["dl-1", "trash-1"] && files.deletedBytes == 3000 && files.trashBytes == 2000,
@@ -117,7 +117,7 @@ import TinyEngine
         try check(logs.totals.lostOverlap && logs.candidateIDs.isSuperset(of: ["ul-1", "q-1"]) && logs.totals.bytes == 300 + 1000 + 10,
                   "a path above a ticked item counts once (CS3): \(logs.totals)")
         try check(clean.ownClean(in: ["user-logs"]).isEmpty, "a path above a Review item that is not in the Clean is left out")
-        try check(clean.ownClean(in: ["no-such-category", "docker-volumes"]).isEmpty, "unknown and never-offered IDs run nothing")
+        try check(clean.ownClean(in: ["no-such-category", "docker-volumes", "docker"]).isEmpty, "unknown and never-offered IDs run nothing")
         try check(CleanHeadroomBasis(categories: clean.categories, held: [], gone: [], mode: .permanent).ownClean(in: ["user-caches"]).candidateIDs
                   == ["uc-1", "uc-2", "uc-kept"], "without the Kept rule the held item counts (the rule is what removes it)")
     }

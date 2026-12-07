@@ -227,9 +227,6 @@ enum LandingFixture {
                      [.modified(at: day(2026, 8, 28))]),
                 item("mail-b", "\(library)/Containers/com.apple.mail/Data/Library/Mail Downloads/brand-assets.zip", 130_000_000, .review,
                      [.modified(at: day(2026, 7, 15))])]),
-            category("docker", "Docker images and build cache", "Unused images and build cache, as Docker counts them.", .review, .redownload, [
-                item("docker-a", "\(library)/Containers/com.docker.docker/Data/vms/0/data", 12_000_000_000, .review, recent)],
-                     desktop: .reportOnly(reason: .notPerPathTrash)),
         ]
     }
 

@@ -29,7 +29,7 @@ import TinyEngine
     }
 
     /// App Caches and Package Caches rebuild themselves; Project Output has an idle and an active project; AI & Automation holds an old Codex version
-    /// (unselected) and Puppeteer (selected); Old Downloads, the Trash and Docker (its prune, an "up to") start unselected; the dyld
+    /// (unselected) and Puppeteer (selected); Old Downloads, the Trash and Android SDK (here a prune, an "up to") start unselected; the dyld
     /// cache is report only.
     private static func universe() -> [FfiCleanCategory] {
         [
@@ -39,7 +39,7 @@ import TinyEngine
                                                                   item("nm-active", 700, "/p/active/node_modules", risk: .review)]),
             T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
             T.category("puppeteer", candidates: [item("pp-1", 50, "/h/puppeteer")], comesBack: .redownload),
-            T.category("docker", risk: .review, desktop: .removeWithTool, candidates: [item("docker-1", 5000, "<docker:images>", risk: .review)],
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
                        comesBack: .redownload, prunes: true),
             T.category("system-simulator-caches", desktop: .reportOnly(reason: .needsAdministrator),
                        candidates: [item("dyld", 9000, "/Library/Developer/CoreSimulator/Caches/dyld")]),
@@ -131,7 +131,7 @@ import TinyEngine
         try check(output.figure == CleanFigure(bytes: 500).text && output.of == nil && card(before, "recent")?.figure == CleanFigure(bytes: 700).text,
                   "FG4: each card's figure is what its click takes, never the other card's projects: \(output.figure) \(output.of ?? "")")
         try check(output.accessibilityLabel.hasPrefix("Project Output, "), "the card's name is the spec's group name")
-        try check(before.cards.map(\.id) == ["docker", "ai", "trash", "downloads-old", "recent", "out", "user-caches", "pkg"], "SL4: largest found first")
+        try check(before.cards.map(\.id) == ["android-sdk", "ai", "trash", "downloads-old", "recent", "out", "user-caches", "pkg"], "SL4: largest found first")
         try check(before.button == .clean(CleanFigure(bytes: 300 + 300 + 500 + 700 + 50)), "the button is the selection: \(before.button)")
         try check(before.arcs.map(\.bytes) == [300, 1_550], "each arc is its family's selected bytes")
         clean.toggle(card: "recent")
@@ -162,7 +162,7 @@ import TinyEngine
         let (clean, cleanup) = await scanned()
         defer { cleanup() }
         let order = results(clean).cards.map(\.id)
-        try check(order == ["docker", "ai", "trash", "downloads-old", "user-caches", "pkg"], "SL4: largest found first: \(order)")
+        try check(order == ["android-sdk", "ai", "trash", "downloads-old", "user-caches", "pkg"], "SL4: largest found first: \(order)")
         for card in results(clean).cards { clean.toggle(card: card.id) }
         try check(results(clean).cards.map(\.id) == order, "no card moves when the selection changes")
         try check(results(clean).skippedLine == nil, "HC34: groups with nothing found get no card and no line")
@@ -199,11 +199,11 @@ import TinyEngine
         try check(!clean.selection.contains("dyld"), "nor is it selected")
         clean.setTicks(in: ["system-simulator-caches"], to: ["dyld"])
         try check(results(clean).selection == shown.selection, "a tick cannot put it in the button")
-        // PH6, HC32: Docker's card starts unselected; selecting it adds its ceiling, so the button reads "up to".
-        try check(card(shown, "docker")?.mark == .off && !clean.selection.contains("docker-1"), "Docker starts unselected (HC13)")
-        clean.toggle(card: "docker")
-        try check(clean.selection.contains("docker-1") && results(clean).button == .clean(CleanFigure(bytes: 650 + 5_000, mark: .upTo)),
-                  "Docker selected: the button adds its up to: \(results(clean).button)")
+        // HC32: a prune's card (Android SDK here) starts unselected; selecting it adds its ceiling, so the button reads "up to".
+        try check(card(shown, "android-sdk")?.mark == .off && !clean.selection.contains("sdk-1"), "the prune starts unselected (HC13)")
+        clean.toggle(card: "android-sdk")
+        try check(clean.selection.contains("sdk-1") && results(clean).button == .clean(CleanFigure(bytes: 650 + 5_000, mark: .upTo)),
+                  "the prune selected: the button adds its up to: \(results(clean).button)")
     }
 
     /// SL8, CS5: a cleaned card stays, dimmed, with its result word; a group skipped because its app is open is never "Nothing found";

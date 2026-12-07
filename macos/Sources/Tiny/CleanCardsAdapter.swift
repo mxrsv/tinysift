@@ -180,7 +180,7 @@ struct CleanRowsContent: Equatable {
     private func report() -> CleanReportLine? {
         for card in cards where Self.isReportOnly(card) {
             guard let id = card.categoryIDs.first, case .reportOnly(let summary) = reading(of: id) else { continue }
-            let path = engineCategories[id]?.candidates.first?.path ?? Self.reportFolders[id]
+            let path = engineCategories[id]?.candidates.first?.path
             return CleanReportLine(name: CleanReportLine.names[id] ?? card.title, caption: card.caption, bytes: summary.bytes,
                                    mark: summary.isLowerBound ? .atLeast : .exact, revealPath: path)
         }
@@ -189,9 +189,6 @@ struct CleanRowsContent: Equatable {
 
     /// SC4: only System Settings can remove the simulator runtime images when Xcode is not installed.
     func needsSystemSettings(_ id: String) -> Bool { id == "simulator-runtime-images" && !xcode.isInstalled() }
-
-    /// Where Reveal in Finder goes when the engine sized a report-only category without naming a folder.
-    private static let reportFolders = ["docker": NSHomeDirectory() + "/Library/Containers/com.docker.docker"]
 
     // MARK: Controls (CS2)
 
@@ -265,7 +262,7 @@ struct CleanRowsContent: Equatable {
         "chat-caches": "Chat apps", "streaming-caches": "Streaming apps", "user-logs": "User logs", "crash-reports": "Crash reports",
         // The rest are core's own labels (tinysift-core `clean/providers`), for the categories the spec's table gives no tool name.
         "user-caches": "User caches", "browser-caches": "Browser caches", "font-quicklook-caches": "Font + QuickLook caches",
-        "quarantine": "Gatekeeper quarantine events", "android-sdk": "Android SDK caches", "docker": "Docker images/build cache",
+        "quarantine": "Gatekeeper quarantine events", "android-sdk": "Android SDK caches",
         "downloads-old": "Downloads (old files)", "screenshots-old": "Old screenshots", "mail-attachments": "Mail attachments",
         "browser-offline-data": "Offline site data", "trash": "User Trash",
         // Wave A: core's labels for its twelve new categories.
