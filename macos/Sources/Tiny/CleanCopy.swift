@@ -601,9 +601,9 @@ enum CleanCopy {
         }
     }
 
-    static let keepAncestors = "A folder that holds this path stays in place too, because moving it would carry this path along."
+    static let keepAncestors = "A folder that holds this path stays too."
 
-    static let keepOutcome = "Saving the rule takes this item, and any selected folder that holds it, out of the selection. Removing a rule later never selects anything."
+    static let keepOutcome = "Saving takes them out of the selection; removing the rule later never selects anything."
 
     static let keepNotListed = "This item is no longer in the scan, so it cannot be kept from here. Scan again."
     static let keepNotAllowed = "TinySift cannot keep this item."

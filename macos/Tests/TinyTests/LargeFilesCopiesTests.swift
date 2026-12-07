@@ -76,8 +76,8 @@ import TinyEngine
 
     private static func everySentenceComesFromCoresFacts() throws {
         let file = copy(0)
-        try check(file.displayReason == "The .mp4 in Raw is the same length and stays", "the row's line: \(file.displayReason)")
-        try check(copy(0, sameFolder: true).displayReason == "The .mp4 in this folder is the same length and stays", "files together say so")
+        try check(file.displayReason == "Copy of the .mp4 in Raw, which stays", "the row's line: \(file.displayReason)")
+        try check(copy(0, sameFolder: true).displayReason == "Copy of the .mp4 in this folder, which stays", "files together say so")
         let details = LargeFilesDetails(file: file, modified: nil)
         try check(details.kind == "Video · .mkv", "kind line: \(details.kind)")
         try check(details.whatItIs == "Saved twice: this file and the .mp4 in Raw hold the same recording: 19:55 long, 1920 × 1080, 1 audio track.", details.whatItIs)
