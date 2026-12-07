@@ -11,6 +11,7 @@ by the [trademark policy](TRADEMARK.md).
 - Rust 1.91+ (`rustfmt` and `clippy` components)
 - Swift 6.2+ (Xcode Command Line Tools or Xcode)
 - Node.js 20+ (for `scripts/export-site-metadata.mjs`)
+- [gitleaks](https://github.com/gitleaks/gitleaks) (`brew install gitleaks`), for the pre-commit secret check
 
 ## Building and verifying locally
 
@@ -54,12 +55,18 @@ public repository remains available under GPL-3.0-only.
 ## Commits
 
 Use [Conventional Commits](https://www.conventionalcommits.org) with a scope. Enable the
-[commit-msg check](.githooks/commit-msg) once per clone:
+repository's hooks once per clone:
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
+The [pre-commit hook](.githooks/pre-commit) runs [`secret-check`](.githooks/repo-checks/secret-check),
+which refuses a commit whose staged changes hold an API key, token or private key. It needs
+`gitleaks` and refuses the commit when `gitleaks` is missing, so a scan that did not run is never
+read as clean. Mark a false positive with a `gitleaks:allow` comment on that line.
+
+The [commit-msg check](.githooks/commit-msg) covers the message.
 It checks the header form, its length, the blank line before the body and the language; the
 rest of the list is for reviewers. [CI](.github/workflows/commit-messages.yml) runs the same
 check on every commit pushed to `main` or proposed in a PR, and on the PR title and body.
