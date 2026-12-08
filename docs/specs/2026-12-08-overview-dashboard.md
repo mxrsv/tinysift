@@ -45,6 +45,7 @@ only real data from shipped features.
 | D10 | Window policy option A, portrait-first but not rigid (owner, 2026-12-08: "chọn A"). | First launch, and once after the update that ships this: the window opens mildly portrait at 880 × 920, not taller (owner, 2026-12-08: "keep it at an acceptable portrait height; if it is too long, let it scroll"), shrunk to the screen's visible frame; a page longer than the window scrolls under a fixed toolbar and sidebar; the saved landscape frame from older versions is dropped once. Minimum 740 × 600 (half-screen tiling on a 14-inch Mac, the 13-inch "Larger text" mode at 1024 × 665). Width capped at 1120, or the screen's width when smaller; full screen and zoom keep the content at the width of a 1120 pt window, centred. Moving to a smaller display shrinks the window to fit. | AC1, AC6 |
 | D8 | Category tones are deep like hero A's tiles, not pastel (owner, 2026-12-08: "the icon colours are not deep yet"). | Tiles and map blocks use DESIGN.md card rule 5's mid-depth set and gradients. | AC1 |
 | D11 | Larger row text and no explanatory lines: the label says it (owner, 2026-12-08). | Row names `lead`, row figures `heading`; no quiet line under a list row's name and no subtitle under a card title unless it carries data or a state (DESIGN.md card rule 9). | AC1 |
+| D12 | The disk map stays as light as hero A's: few blocks, the same card height (owner, 2026-12-08: "don't show too much map"). | The map is about 184 pt tall with no key row under it; the six largest categories get blocks under short names (`Xcode`, `Packages`, `Old downloads`), the rest fold into one `N more` block placed last; the head's right side reads `37.3 GB found, blue is ready to clean` as in hero A. | AC1, AC3 |
 | D5 | The app shows only shipped features (owner brief, 2026-12-08). | No Docker block, row or sidebar entry. Duplicates, Projects and Login Items are listed in every build since 0.15.1 (`DuplicatesSwitch.built`, `ProjectsPageSwitch.isOn`), so the sidebar keeps them. | AC1 |
 
 ## Inferred, not decided
@@ -54,7 +55,6 @@ only real data from shipped features.
 | Layout: row 1 Monitor and Smart Clean side by side; row 2 the disk map at full width; then two columns of cards, each card going to the shorter column. | Hero A, agent |
 | Smart Clean's big figure is the round button's figure (`roundButtonFigure`, the current ticks), the same number as the sidebar, the menu bar and the Dock, with the same `+` / `up to` mark (`CleanLastScan.words`); the quiet line gives the found total. While scanning it shows what is ready so far, so it never drops when the scan ends. | AGENTS.md "Every Clean figure is what its control takes", review |
 | The map and the two lists read one Smart Clean scan only; Large Files, Duplicates and Projects scans are not mixed in, so every figure comes from one measurement. | AGENTS.md storage rule, agent |
-| Categories under 2.5% of the found total fold into one `N more` block. | Agent, readability |
 | Hero A's "Deleted for good / To the Trash" lists become "Caches and tools" (Smart Clean's caches and developer cards) and "Your files" (the Files & Trash cards, never ticked ahead). The route of a ticked item depends on the preview and the Rebuilt setting, so a route split could disagree with what runs. | desktop-clean.md, agent |
 | The toolbar keeps the title, the attention status and `⋯`; the 15m/1h/6h/24h range control leaves Overview (sparklines show the last 15 minutes; CPU and Memory keep the ranges). | Agent |
 | Startup disk card: used (neutral), what Clean deletes for good now (blue, `CleanRemoval.deletedBytes`, not the round button's figure, since a move to the Trash frees nothing yet), free; the head total is the free space; critical turns the bar and total red. | desktop-clean.md, review |
@@ -85,7 +85,7 @@ only real data from shipped features.
    Access.
 2. `scripts/test-native.sh --quick` passes, including the token and type-scale checks (no typed colour, radius or size).
 3. A logic test feeds Smart Clean fixtures to the map model: block areas follow found sizes, blue parts equal the ticked
-   bytes, the big figure equals `roundButtonFigure`, and categories under 2.5% fold into one block.
+   bytes, the big figure equals `roundButtonFigure`, and only the six largest categories get blocks, the rest one block.
 4. Visible CPU with Overview in front, 60 s mean, measured the same way on the same Mac before and after (baseline 0.15.1:
    0.6% of one core on M4 Pro): after ≤ before + 0.2 points, idle on results. Also measured, and reported: during a scan,
    and with many agent sessions.
@@ -135,6 +135,7 @@ only real data from shipped features.
   in the D9 style, the tone switch removed.
 - 2026-12-08: D11 applied in the mock: 13 row captions and 5 card subtitles removed; kept as data: Monitor's lines,
   Smart Clean's found line, Startup disk's name and size, agent and process detail lines, the Full Disk Access warning.
+- 2026-12-08: D12 applied in the mock (map 184 pt, six categories plus `N more`, short labels, no key row).
 - Remaining: owner picks the preset and answers the open questions; then build behind a switch, measure CPU before and
   after.
 - Checkout / branch / PR: none; no app code touched. This file is uncommitted on `main`.
