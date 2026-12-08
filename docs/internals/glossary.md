@@ -316,7 +316,9 @@ Native UI terms. The engine terms above are canonical for categories, consent, p
   (Rust's per-item result the payoff copies).
 - **Last scan** (`CleanLastScan`) — What the last full Clean scan found, kept across launches in
   `UserDefaults` (`cleanLastScan`): Smart Clean's round-button figure for the start selection, its "at least" or "up to"
-  mark and its finish time, never a path, category or item ([`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift)).
+  mark, its finish time and each found Smart Clean card's id with its found and ticked bytes from the figure's own pass (`cards`; nil in
+  results kept before 2026-12-08, which decode as the figure alone), never a path or an item
+  ([`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift)).
   Only a scan of every offered category writes it; a scan of some categories, a cancelled or a failed scan leaves it. While the
   discovery covers every offered category it follows the round button for the current ticks and keeps the scan's finish time
   ([`CleanState`](../../macos/Sources/Tiny/CleanState.swift)). The menu bar popover and the Dock read it. Not:

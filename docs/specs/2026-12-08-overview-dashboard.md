@@ -49,6 +49,8 @@ only real data from shipped features.
 | D13 | No Top Processes card on Overview, as in the mock (owner, 2026-12-08). | The Monitor card names the busiest app under CPU and under Memory (`Most: …`); the full table stays on CPU and Memory. | AC1 |
 | D14 | Keep the app's ground and card colours (owner, 2026-12-08). | Page `#1C1C1E`, cards `#28282B` to `#252528`; no page changes its ground. | AC1 |
 | D15 | Two Clean list cards, "Caches and tools" and "Your files" (owner, 2026-12-08). | Rows show each category's found size with its ticked part in blue; this replaces today's Cleanup rule (rows = ticked categories adding up to the button's figure). | AC1 |
+| D16 | After a relaunch Overview shows the last scan's map and both Clean lists with its age, not an empty block; this resolves open question 2 (owner, 2026-12-08). | `CleanLastScan` keeps each Smart Clean card's id, found bytes and ticked bytes, written at the same moments as its figure, so the map's blue still adds up to the kept round-button figure. A result older than `freshFor` (7 days) counts as never scanned. Kept data without the new field decodes as before (figure only). | AC7 |
+| D17 | Never scanned, the Disk map draws a muted preview of category blocks with one centred Scan; collapsing the card to one line (option B) was rejected (owner, 2026-12-08, picked option A). | Category tones at low strength, names, no sizes, no blue, a fixed layout; the Scan is the Smart Clean card's Scan; the card keeps its height so nothing jumps after the first scan. | AC7 |
 | D5 | The app shows only shipped features (owner brief, 2026-12-08). | No Docker block, row or sidebar entry. Duplicates, Projects and Login Items are listed in every build since 0.15.1 (`DuplicatesSwitch.built`, `ProjectsPageSwitch.isOn`), so the sidebar keeps them. | AC1 |
 
 ## Inferred, not decided
@@ -63,8 +65,9 @@ only real data from shipped features.
 | Startup disk card: used (neutral), what Clean deletes for good now (blue, `CleanRemoval.deletedBytes`, not the round button's figure, since a move to the Trash frees nothing yet), free; the head total is the free space; critical turns the bar and total red. | desktop-clean.md, review |
 | Agent sessions: at most three rows named by folder (tool, CPU, memory, port in the quiet line), `N more` beyond; none running shows one sentence. | Card rule 8, agent |
 | Overview offers Scan. This reverses NL-F14 ("no tick box, no Clean, no Scan" on Overview's Cleanup card). | Agent, review |
-| After a relaunch only the last figure exists (`CleanLastScan` keeps no path, category or item): the card shows it with its age and Scan Again; the map and the lists wait for a scan. Older than 7 days (`freshFor`), the card asks for a scan as if never scanned. | CleanLastScan.swift, review |
-| Never scanned: the Smart Clean card offers Scan as the page's primary action; the map shows one empty block with a sentence, list rows show names without figures. Scanning: the button is pending, the figure counts what was found so far, read categories fill the map, the rest is one hatched block sized from the last scan; read blocks keep their place. | rules/frontend.md "Every state exists", agent |
+| After a relaunch the card shows the kept figure with its age and Scan Again (D16 draws the map and the lists from the kept cards). Older than 7 days (`freshFor`), the card asks for a scan as if never scanned. | CleanLastScan.swift, review |
+| The map's age sits in its head (`33.98 GB found 3 days ago, blue is ready to clean`); the lists carry no age of their own, the Smart Clean card's head says it. The preview's Scan is the quiet button, so the Smart Clean card's filled Scan stays the page's one primary action. A kept card the catalogue no longer lists is mapped but not listed (it has no family). The kept cards also hold each found figure's mark, so a list row keeps its `+` or `up to`. | Agent, 2026-12-08 |
+| Never scanned: the Smart Clean card offers Scan as the page's primary action; the map is D17's preview, list rows show names without figures. Scanning: the button is pending, the figure counts what was found so far, read categories fill the map, the rest is one hatched block sized from the last scan; read blocks keep their place. | rules/frontend.md "Every state exists", agent |
 | No Full Disk Access: a warning line with Grant Access in the map head, and the unreadable category stays visible with `No access`. | Agent |
 
 ## Behavior and error cases
@@ -97,6 +100,9 @@ only real data from shipped features.
    style; `scripts/test-native.sh --quick` token checks pass with the new tones in `Palette.swift`.
 6. A logic test of the window policy: default frame clamped to a 1470 × 956 and a 1024 × 665 screen, width cap, a saved
    1440 × 850 frame from 0.15.1 replaced once and kept on the next launch.
+7. Logic tests: a relaunch maps the kept cards (same blocks and places as before it, blue sum = the kept figure) and the lists show
+   their found and ticked parts; a kept result past 7 days and one kept before D16 give the preview; old kept data decodes; the
+   preview has no size, bytes or blue. Scene renders of `overview-dashboard-never` and `overview-dashboard-relaunch` read beside the mock.
 
 ## Constraints
 
@@ -111,9 +117,7 @@ only real data from shipped features.
 1. **Agent limits.** Rows by folder repeat a tool's limit on each of its sessions and drop the window name (`5-hour`).
    Recommended: the limit shows on a tool's first row with its window name. Its bar stays neutral (card rule 5), against
    DESIGN.md's blue for limit bars (2026-11-29).
-2. **After a relaunch.** Keep Smart Clean's categories across launches (a data-model change) so the map survives a
-   restart, or scan when Overview first opens after launch. Recommended: neither in this change; the card shows the last
-   figure and Scan Again.
+2. **After a relaunch.** Settled by D16 (2026-12-08): the kept cards draw the map and the lists.
 3. **Release.** Ships behind a development-only switch until the maintainer turns it on (AGENTS.md native rules).
 
 ## Status
@@ -154,6 +158,14 @@ only real data from shipped features.
 - Checks run: `scripts/test-native.sh --quick` → `PASS: quick run` (13 window policy, 6 disk map, 9 dashboard checks);
   `Tiny --check-scenes` → 392 scenes PASS; scene renders read beside the mock.
 - Blockers: none.
+- 2026-12-08: owner settled D16 (relaunch keeps the map and lists) and D17 (never-scanned preview, option A). Built on
+  `feat/overview-map-empty-states`: `CleanLastScan.cards` written by `CleanState.lastScanRecord(by:finishedAt:)` at both moments the
+  figure is (full scan, selection follow); `OverviewDiskMapModel.source` and `OverviewCleanLists.source` pick this session's cards, the
+  kept ones while fresh, or the preview; the map and lists hosts tick once a minute for the age and the 7-day edge
+  (`OverviewCleanHost.swift`); new scene `overview-dashboard-relaunch`. Checks: `scripts/test-native.sh --quick` → `PASS: quick run`
+  (9 disk map checks, 3 of them new for AC7; 8 kept-scan checks, three expectations now carry `cards: []`); `Tiny --check-scenes` →
+  393 scenes PASS; `overview-dashboard-never` and `overview-dashboard-relaunch` rendered headless. The mock draws neither state (its
+  never/stale map is the old single block), so the renders were read against D16/D17's words and the mock's results preset.
 
 /goal Overview draws the picked card dashboard mock in every listed state, `scripts/test-native.sh --quick` passes, the map
 model test passes, and visible CPU on Overview is at most 0.2 points above the 0.15.1 baseline measured the same way.

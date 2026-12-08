@@ -5,7 +5,10 @@ import Foundation
 //
 // Public API
 //   OverviewDiskMapModel.Category(card:)           one Smart Clean card: found bytes and ticked bytes, both read from `SmartCleanCard`
+//   OverviewDiskMapModel.Category(saved:name:)     one card as the last scan kept it (`CleanLastScan.Card`), after a relaunch (D16)
+//   OverviewDiskMapModel.source(...)               what the map draws: this session's cards, the kept ones, or the preview
 //   OverviewDiskMapModel(categories:phase:size:)   the blocks in `size`, the head's line and the empty state's words
+//   OverviewDiskMapModel.previewCategories          the never-scanned preview's fixed blocks (D17): tones and names, no figures
 //   OverviewDiskMapModel.Block                     one rectangle: its fill, label, size text and whether each fits
 //
 // Where the figures come from. `SmartCleanCards.make(clean:basis:)` gives one `SmartCleanCard` per card with something found: its
@@ -19,6 +22,11 @@ import Foundation
 // because a larger card arrived. The first six read are the blocks; later ones fold into `N more`. Once the scan is done the order is by size.
 // Live note: core reports no per-card figures until a scan ends (the discovery is emptied meanwhile), so today a running scan draws
 // the hatched block alone.
+//
+// After a relaunch (D16) the map draws the last scan's cards as `CleanLastScan` kept them, with the result's age in the head: the same
+// found and ticked bytes from the same pass as the kept figure, so the blue still adds up to it. Never scanned, a kept result older than
+// `CleanLastScan.freshFor`, or one kept before cards were (D17): a muted preview of fixed category blocks, no figure and no blue, under
+// one centred Scan; the card keeps its height so nothing jumps after the first scan.
 
 struct OverviewDiskMapModel: Equatable, Sendable {
     /// One Smart Clean card as the map reads it.
@@ -40,14 +48,18 @@ struct OverviewDiskMapModel: Equatable, Sendable {
         init(card: SmartCleanCard) {
             self.init(id: card.id, name: card.name, found: card.availableBytes, ticked: card.selectedBytes)
         }
+
+        init(saved: CleanLastScan.Card, name: String) {
+            self.init(id: saved.id, name: name, found: saved.found, ticked: saved.ticked)
+        }
     }
 
     /// Where Smart Clean stands, as the map needs it.
     enum Phase: Equatable, Sendable {
-        /// No scan this session and no fresh result from an earlier one.
+        /// No scan this session and no fresh kept cards from an earlier one: the muted preview under Scan (D17).
         case neverScanned
-        /// A fresh `CleanLastScan` exists but the per-card results died with the last session: nothing to map.
-        case afterRelaunch
+        /// No scan this session; the categories are the last scan's kept cards, `age` how old they are (`3 days ago`, D16).
+        case saved(age: String)
         /// A scan runs: `previousTotal` is the last scan's figure (`CleanLastScan.bytes`, nil when there is none), `placesLeft` the
         /// places it has still to read.
         case scanning(previousTotal: UInt64?, placesLeft: Int)
@@ -65,6 +77,8 @@ struct OverviewDiskMapModel: Equatable, Sendable {
         case reading
         /// The single quiet block of an empty state.
         case empty
+        /// A never-scanned preview block: the category's tone at low strength, its name, no size (D17).
+        case preview(categoryID: String)
     }
 
     struct Block: Equatable, Identifiable, Sendable {
@@ -99,27 +113,34 @@ struct OverviewDiskMapModel: Equatable, Sendable {
     /// Set only for an empty state: the one neutral block's words.
     let emptyTitle: String?
     let emptySentence: String?
+    /// Never scanned: the map is the preview and the card draws one centred Scan over it.
+    let offersScan: Bool
     /// What the card counts: every found byte and every ticked one, the folded categories included.
     let foundBytes: UInt64
     let readyBytes: UInt64
 
     init(categories: [Category], phase: Phase, size: CGSize) {
         let scanning: Bool = if case .scanning = phase { true } else { false }
-        let listed = categories.filter { $0.found > 0 }
+        // Never scanned counts nothing: the preview's weights are not figures.
+        let listed = phase == .neverScanned ? [] : categories.filter { $0.found > 0 }
         foundBytes = listed.reduce(0) { $0.saturatingAdd($1.found) }
         readyBytes = listed.reduce(0) { $0.saturatingAdd($1.ticked) }
         let whole = CGRect(origin: .zero, size: size)
 
-        switch phase {
-        case .neverScanned, .afterRelaunch:
-            emptyTitle = phase == .neverScanned ? "Nothing mapped yet" : "Not mapped since TinySift restarted"
-            emptySentence = phase == .neverScanned ? "Scan to see what Smart Clean finds, by category." : "Scan again to see each category."
-            blocks = [Self.emptyBlock(in: whole, title: emptyTitle ?? "")]
+        if phase == .neverScanned {
+            // Fixed weights, so the preview never moves; the figures are not drawn and not counted.
+            let cells = Self.squarify(Self.previewCategories.map { Double($0.found) }, in: whole)
+            blocks = zip(Self.previewCategories, cells).map { category, cell in
+                Block(id: "\(category.id)-preview", fill: .preview(categoryID: category.id), rect: cell, name: Self.label(forID: category.id, name: category.name),
+                      size: nil, bytes: 0)
+            }
+            emptyTitle = nil
+            emptySentence = nil
+            offersScan = true
             headLine = "Not scanned"
             return
-        case .scanning, .done:
-            break
         }
+        offersScan = false
 
         // Which categories get a block: the six largest once done, the first six read while scanning.
         let ranked = scanning ? listed : listed.enumerated().sorted {
@@ -166,12 +187,39 @@ struct OverviewDiskMapModel: Equatable, Sendable {
         blocks = made
         let found = CleanCopy.bytes(foundBytes)
         let ready = readyBytes > 0 ? ", blue is ready to clean" : ""
+        headLine = switch phase {
         // Nothing read yet says so in words, not `0 bytes so far`.
-        headLine = scanning ? (foundBytes == 0 ? "Scanning" : "\(found) so far\(ready)") : "\(found) found\(ready)"
+        case .scanning: foundBytes == 0 ? "Scanning" : "\(found) so far\(ready)"
+        case .saved(let age): "\(found) found \(age)\(ready)"
+        case .neverScanned, .done: "\(found) found\(ready)"
+        }
+    }
+
+    /// What the map draws: this session's cards once it has scanned, the last scan's kept cards while they are fresh (D16), else the preview
+    /// (D17).
+    @MainActor static func source(mode: SmartCleanMode, layout: SmartCleanCards.Layout, lastScan: CleanLastScan?, placesLeft: Int, now: Date)
+        -> (categories: [Category], phase: Phase)
+    {
+        switch mode {
+        case .scanning: return (layout.cards.map(Category.init(card:)), .scanning(previousTotal: nil, placesLeft: placesLeft))
+        case .results: return (layout.cards.map(Category.init(card:)), .done)
+        case .idle:
+            guard let lastScan, let cards = lastScan.freshCards(at: now) else { return ([], .neverScanned) }
+            let saved = cards.map { Category(saved: $0, name: CleanCatalog.cardNames[$0.id] ?? $0.id) }
+            return (saved, .saved(age: lastScan.age(at: now)))
+        }
     }
 
     static let moreID = "more"
     static let readingID = "reading"
+
+    /// The never-scanned preview's blocks: six common categories with fixed weights (only their shares matter), largest first as a result
+    /// would be. Their tones and short names are drawn; the weights never are.
+    static let previewCategories: [Category] = [
+        Category(id: "xc", name: "Xcode", found: 30, ticked: 0), Category(id: "pkg", name: "Packages", found: 22, ticked: 0),
+        Category(id: "user-caches", name: "App caches", found: 16, ticked: 0), Category(id: "browser-caches", name: "Browsers", found: 12, ticked: 0),
+        Category(id: "downloads-old", name: "Old downloads", found: 11, ticked: 0), Category(id: "logs", name: "Logs", found: 9, ticked: 0),
+    ]
 
     // MARK: Words
 

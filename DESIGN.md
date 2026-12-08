@@ -394,7 +394,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
      magenta `#B054C8`, rose `#D9406A`, teal `#2FA89A`, sea `#2C9C8C`, cyan `#2394A6`, brown `#A67C4E`, amber-brown `#B07A3E`,
      olive-brown `#8A7350`, slate `#6E7687`; no blue, green, orange or red, which mean ready to clean or a state. An icon
      tile runs from the tone at the top to the tone mixed with 28% black at the foot, with a 1 pt highlight of 25% white on
-     its top edge. A disk map block runs from 74% to 46% of the tone over the card fill. Category tones appear only in icon
+     its top edge. A disk map block runs from 74% to 46% of the tone over the card fill; the never-scanned preview's blocks run from
+     30% to 18% with no highlight and their names in the quiet ink (`Theme.Look.DiskMap.preview*`). Category tones appear only in icon
      tiles and the disk map, plus the reading tones on Monitor's sparklines and the lead cards' title dots (owner,
      2026-12-08).
      The tile style and the mid-depth set apply to the whole app, not only rebuilt pages (owner, 2026-12-08): every

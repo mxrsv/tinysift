@@ -11,10 +11,12 @@ import TinyEngine
 extension Main {
     static let lookOverviewScenes: Set<SnapshotScene> = Set([.lookOverviewEmpty, .lookOverviewWorst, .lookOverviewPartial]).union(overviewDashboardScenes)
 
-    /// The card dashboard's scenes (`OverviewDashboardSwitch` forced on): results, never scanned, scanning, the worst data, one column
-    /// (740 pt wide), and no agents with a folder macOS refused. Renders, not the running app.
+    /// The card dashboard's scenes (`OverviewDashboardSwitch` forced on): results, never scanned (the map's preview), scanning, the worst
+    /// data, one column (740 pt wide), no agents with a folder macOS refused, and a relaunch three days after a scan (the kept map and lists).
+    /// Renders, not the running app.
     static let overviewDashboardScenes: Set<SnapshotScene> = [.overviewDashboard, .overviewDashboardNever, .overviewDashboardScanning,
-                                                              .overviewDashboardWorst, .overviewDashboardOneColumn, .overviewDashboardBare]
+                                                              .overviewDashboardWorst, .overviewDashboardOneColumn, .overviewDashboardBare,
+                                                              .overviewDashboardRelaunch]
 
     /// `overview-partial`: Storage's split with the disk's used and free parts only (neither the Apps nor the System read is in) and
     /// Memory refused, `Unavailable` in its lane, on the fixture Mac (map cell Overview / Partial).
@@ -41,6 +43,7 @@ extension Main {
         case .overviewDashboardScanning: state = try await LookOverviewFixture.worst(scan: .scanning)
         case .overviewDashboardWorst: state = try await LookOverviewFixture.worst()
         case .overviewDashboardBare: state = try await LookOverviewFixture.worst(scan: .refused, agents: false)
+        case .overviewDashboardRelaunch: state = try await LookOverviewFixture.relaunched()
         default: state = try await NewLookPageFixture.state(hot: false)
         }
         state.screen = .overview
@@ -137,6 +140,20 @@ enum LookOverviewFixture {
         state.lookStorage.use(system: 260_000_000_000, at: Date())
         return state
     }
+
+    /// A relaunch three days after a scan that kept Smart Clean's start ticks (some cards blue, some in their tone): a first state scans and
+    /// keeps its result in the scene's defaults, the kept result is dated three days back, and a second state reads it as a relaunch does,
+    /// with no scan this session (spec D16).
+    @MainActor static func relaunched() async throws -> AppState {
+        let scanned = try await worst(scan: .never)
+        await scanned.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        guard let kept = scanned.clean.lastScan else { throw NoKeptScan() }
+        CleanLastScan(bytes: kept.bytes, isLowerBound: kept.isLowerBound, finishedAt: Date().addingTimeInterval(-3 * 86_400),
+                      isUpperBound: kept.isUpperBound, cards: kept.cards).save(to: Main.cleanDefaults)
+        return try await worst(scan: .never)
+    }
+
+    struct NoKeptScan: Error {}
 
     /// The Mac's reads at their worst: 100% CPU, 23.9 of 24 GB with critical pressure, 987 MB/s down and 456 KB/s up.
     static func usage() -> FfiSystemUsage {

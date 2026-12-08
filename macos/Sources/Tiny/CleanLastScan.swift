@@ -1,15 +1,31 @@
 import Foundation
 
 /// What the last completed Clean scan found, kept across launches so the sidebar can say what is waiting before this
-/// session scans. Only Smart Clean's round button figure for the current
-/// selection (HC27, HC32), its "at least" / "up to" flags and the finish time are kept:
-/// never a path, category or item.
+/// session scans and Overview can draw its map and lists after a relaunch (spec 2026-12-08-overview-dashboard D16). Kept: Smart
+/// Clean's round button figure for the current selection (HC27, HC32), its "at least" / "up to" flags, the finish time, and each
+/// Smart Clean card's id with its found and ticked bytes, written at the same moments as the figure: never a path or an item.
 struct CleanLastScan: Codable, Equatable, Sendable {
     let bytes: UInt64
     let isLowerBound: Bool
     let finishedAt: Date
     /// A prune-only card is in the figure, so it is "up to"; nil in results kept before this field existed.
     var isUpperBound: Bool? = nil
+    /// Each Smart Clean card with something found, largest first, as the figure counted it; nil in results kept before this field
+    /// existed (they decode as the figure alone) and in the sidebar's per-page totals.
+    var cards: [Card]? = nil
+
+    /// One Smart Clean card at the last scan: `found` is what a click on it selects (`SmartCleanCard.availableBytes`), `ticked` its part
+    /// of the round button's figure, from the same pass as `bytes`.
+    struct Card: Codable, Equatable, Sendable {
+        let id: String
+        let found: UInt64
+        let ticked: UInt64
+        /// The found figure's bound; nil reads exact.
+        var foundMark: CleanSizeMark? = nil
+    }
+
+    /// The kept cards while the result is fresh, nil when it is stale or was kept before cards were (Overview then draws as never scanned).
+    func freshCards(at now: Date) -> [Card]? { standing(at: now) == .stale ? nil : cards }
 
     /// A floor, a ceiling or neither; a floor wins when both flags are set.
     var mark: CleanSizeMark { isLowerBound ? .atLeast : isUpperBound == true ? .upTo : .exact }
@@ -78,8 +94,25 @@ extension CleanState {
     /// HC27, HC32: Smart Clean's round button figure for `ticked`, the sum of the selected cards, from the same pass and sum as the
     /// button, so Last scan, the menu bar and the Dock say what the button says.
     func roundButtonFigure(by ticked: Set<String>, basis: CleanHeadroomBasis? = nil) -> (bytes: UInt64, mark: CleanSizeMark) {
-        let basis = basis ?? headroomBasis
-        let pass = basis.selection(ticked, in: Set(categories.map(\.id)).subtracting(projectsCategories), groups: SmartCleanCards.groups(basis, smartCards))
+        let pass = roundButtonPass(by: ticked, basis: basis ?? headroomBasis)
         return SmartCleanButton.sum(whole: pass.whole, byGroup: pass.byGroup)
+    }
+
+    /// The result Last scan keeps for `ticked` (D16): the round button's figure and each found card's found and ticked bytes, the ticked
+    /// ones from the same pass, so the cards' ticked bytes add up to the figure unless something is ticked outside every card.
+    func lastScanRecord(by ticked: Set<String>, basis: CleanHeadroomBasis? = nil, finishedAt: Date) -> CleanLastScan {
+        let basis = basis ?? headroomBasis
+        let pass = roundButtonPass(by: ticked, basis: basis)
+        let figure = SmartCleanButton.sum(whole: pass.whole, byGroup: pass.byGroup)
+        let cards = SmartCleanCards.make(clean: self, basis: basis).cards.map { card in
+            CleanLastScan.Card(id: card.id, found: card.availableBytes, ticked: pass.byGroup[card.id].map { CleanCardsAdapter.amount($0).0 } ?? 0,
+                               foundMark: card.available.mark == .exact ? nil : card.available.mark)
+        }
+        return CleanLastScan(bytes: figure.bytes, isLowerBound: figure.mark == .atLeast, finishedAt: finishedAt,
+                             isUpperBound: figure.mark == .upTo ? true : nil, cards: cards)
+    }
+
+    private func roundButtonPass(by ticked: Set<String>, basis: CleanHeadroomBasis) -> (whole: CleanRemoval, byGroup: [String: CleanScopeTotals]) {
+        basis.selection(ticked, in: Set(categories.map(\.id)).subtracting(projectsCategories), groups: SmartCleanCards.groups(basis, smartCards))
     }
 }
