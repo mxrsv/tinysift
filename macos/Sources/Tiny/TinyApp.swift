@@ -13,7 +13,7 @@ struct TinyNativeApp: App {
                 .environment(\.reportProblem, reportProblem)
                 .environment(\.appUpdater, delegate.updater)
                 .background(MainWindowReader(onWindow: { [delegate] in delegate.mainWindowAppeared($0) },
-                                             early: { [delegate] in delegate.mainWindowArrived($0) }))
+                                             early: { [delegate] in delegate.mainWindowArrived($0); MainWindowSizing.attach(to: $0) }))
                 .registersOpenWindow(id: Self.mainWindowID) { [delegate] open in delegate.openWindowActionAppeared(open) }
                 .registersOpenSettings { [delegate] open in delegate.openSettingsActionAppeared(open) }
                 .environment(\.appSettings, delegate.state.settings)

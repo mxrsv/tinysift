@@ -40,7 +40,7 @@ extension Main {
         return false
     }
 
-    /// `-1024` on a scene name draws it with the window at its 1024 × 640 minimum (`WindowLayout`), so a render shows the narrowest layout
+    /// `-1024` on a scene name draws it with the window at its 740 × 600 minimum (`WindowLayout`; the suffix keeps the name of the old 1024 pt minimum), so a render shows the narrowest layout
     /// the app allows. Set once per `--snapshot` run by `runSnapshot`.
     @MainActor static var snapshotAtMinimum = false
 

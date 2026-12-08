@@ -330,6 +330,9 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ConfirmDialogCard.swift"
   "$ROOT/macos/Sources/Tiny/HandCursor.swift"
   "$ROOT/macos/Sources/Tiny/Theme.swift"
+  "$ROOT/macos/Sources/Tiny/WindowPolicy.swift"
+  "$ROOT/macos/Sources/Tiny/OverviewDiskMapModel.swift"
+  "$ROOT/macos/Sources/Tiny/OverviewDashboardModel.swift"
   "$ROOT/macos/Sources/Tiny/LookSurface.swift"
   "$ROOT/macos/Sources/Tiny/LookMaterial.swift"
   "$ROOT/macos/Sources/Tiny/TypeScale.swift"
@@ -576,6 +579,9 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/AppGroupTests.swift" \
   "$ROOT/macos/Tests/TinyTests/IconArtworkTests.swift" \
   "$ROOT/macos/Tests/TinyTests/OverviewRankingTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/WindowPolicyTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/OverviewDiskMapModelTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/OverviewDashboardModelTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ResourceFormatTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ResourceHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SamplingReaderTests.swift" \

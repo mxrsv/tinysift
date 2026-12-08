@@ -143,10 +143,10 @@ struct ProcessesView: View {
     }
 
     /// Resizing the labelled sidebar reflows content without growing the window.
-    static let minimumWidth = WindowLayout.minimumWidth
-    static let defaultWidth: CGFloat = 1440
-    static let minimumHeight = WindowLayout.minimumHeight
-    static let defaultHeight: CGFloat = 850
+    static var minimumWidth: CGFloat { WindowLayout.minimumWidth }
+    static var defaultWidth: CGFloat { WindowLayout.defaultWidth }
+    static var minimumHeight: CGFloat { WindowLayout.minimumHeight }
+    static var defaultHeight: CGFloat { WindowLayout.defaultHeight }
 }
 
 /// The window around the panel, the sidebar included. Dark: solid Charcoal, one step darker than the panel (2026-11-10).

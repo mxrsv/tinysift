@@ -1,0 +1,177 @@
+import SwiftUI
+
+// Overview's Disk map card (spec 2026-12-08-overview-dashboard D3, D8, D12; DESIGN.md "Cards" rules 1, 2, 5, 9). The card, its head and
+// the treemap; `OverviewDiskMapModel` lays the blocks out. Reads only Smart Clean state, so the 2 s readings tick never redraws it.
+
+/// The card: the title on the left, one quiet line on the right (or the Full Disk Access warning with its link), then the map.
+struct LookOverviewDiskMap: View {
+    let categories: [OverviewDiskMapModel.Category]
+    let phase: OverviewDiskMapModel.Phase
+    /// The map's height: 184 pt in two columns, 200 in one.
+    var mapHeight: CGFloat = LookOverviewDiskMap.twoColumnHeight
+    /// Set when a folder needs Full Disk Access: the head's right side becomes the warning with this link's action.
+    var grantAccess: (() -> Void)?
+
+    static let twoColumnHeight: CGFloat = 184
+    static let oneColumnHeight: CGFloat = 200
+    static let title = "Disk map"
+    static let warning = "Some folders need Full Disk Access."
+    static let grant = "Grant Access"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s3) {
+            head
+            LookDiskMapBlocks(categories: categories, phase: phase).frame(height: mapHeight)
+        }
+        .padding(.horizontal, Theme.Space.s4).padding(.vertical, Theme.Space.s4)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Theme.Look.DiskMap.cardRadius, style: .continuous)
+            shape.fill(LinearGradient(colors: [Theme.Look.cardTop, Theme.Look.cardBottom], startPoint: .top, endPoint: .bottom))
+                .overlay(shape.strokeBorder(Theme.Look.DiskMap.cardRim, lineWidth: 1))
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var head: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
+            Text(Self.title).font(.scaled(.lead, .title)).foregroundStyle(Theme.Look.ink).lineLimit(1)
+            if let grantAccess {
+                Spacer(minLength: Theme.Space.s2)
+                HStack(spacing: Theme.Space.s1 + 2) {
+                    Image(systemName: "exclamationmark.triangle").font(.icon(.small)).foregroundStyle(Theme.Look.warning)
+                    Text(Self.warning).font(.scaled(.caption, .text)).foregroundStyle(Theme.Look.warning).lineLimit(1)
+                    Button(Self.grant, action: grantAccess)
+                        .buttonStyle(.handPlain).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.actionText).lineLimit(1)
+                }
+            } else {
+                Spacer(minLength: Theme.Space.s2)
+                Text(OverviewDiskMapModel(categories: categories, phase: phase, size: CGSize(width: 1, height: 1)).headLine)
+                    .font(.scaled(.caption, .text)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
+            }
+        }
+    }
+}
+
+/// The treemap: one rounded block per part, a 3 pt gap between them.
+private struct LookDiskMapBlocks: View {
+    let categories: [OverviewDiskMapModel.Category]
+    let phase: OverviewDiskMapModel.Phase
+
+    var body: some View {
+        GeometryReader { proxy in
+            let model = OverviewDiskMapModel(categories: categories, phase: phase, size: proxy.size)
+            ZStack(alignment: .topLeading) {
+                ForEach(model.blocks) { block in
+                    LookDiskMapBlock(block: block, title: model.emptyTitle, sentence: model.emptySentence)
+                        .frame(width: max(0, block.rect.width - Theme.Look.DiskMap.gap), height: max(0, block.rect.height - Theme.Look.DiskMap.gap))
+                        .position(x: block.rect.midX, y: block.rect.midY)
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+    }
+}
+
+private struct LookDiskMapBlock: View {
+    let block: OverviewDiskMapModel.Block
+    let title: String?
+    let sentence: String?
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
+        content.background { fill(shape) }.clipShape(shape)
+            .accessibilityElement(children: .ignore).accessibilityLabel(spoken)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch block.fill {
+        case .empty:
+            VStack(spacing: Theme.Space.s1) {
+                Text(title ?? block.name).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.ink)
+                if let sentence { Text(sentence).font(.scaled(.caption, .text)).foregroundStyle(Theme.Look.ink3).multilineTextAlignment(.center) }
+            }
+            .padding(Theme.Space.s2).frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .reading, .tone, .neutral, .ready:
+            if block.showsName {
+                // `name size` on one line that wraps, hidden whole when the block is too small (the mock's thresholds).
+                (Text(block.name).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.onFill)
+                    + Text(block.showsSize ? "  " + (block.size ?? "") : "").font(.scaled(.caption, .text)).foregroundStyle(Theme.Look.ink2))
+                    .lineLimit(2).truncationMode(.tail)
+                    .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1 + 2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                // A block too small for its name still draws: an empty view would take its fill with it.
+                Color.clear
+            }
+        }
+    }
+
+    @ViewBuilder private func fill(_ shape: RoundedRectangle) -> some View {
+        switch block.fill {
+        case .tone(let id): toneFill(Theme.Look.categoryTile(id), shape)
+        case .neutral: toneFill(Theme.Look.DiskMap.more, shape)
+        case .ready:
+            shape.fill(LinearGradient(colors: [Theme.Look.dataLight, Theme.Look.dataDeep], startPoint: .top, endPoint: .bottom))
+                .overlay(topHighlight(Theme.Look.DiskMap.readyHighlight, shape))
+        case .reading:
+            Canvas { context, size in
+                // Diagonal stripes, drawn once: nothing here animates.
+                var path = Path()
+                var x = -size.height
+                while x < size.width {
+                    path.move(to: CGPoint(x: x, y: size.height))
+                    path.addLine(to: CGPoint(x: x + size.height, y: 0))
+                    x += Theme.Space.s2 - 1
+                }
+                context.stroke(path, with: .color(Theme.Look.DiskMap.hatch), lineWidth: 2)
+            }
+            .overlay(shape.strokeBorder(Theme.Look.DiskMap.hatchEdge, lineWidth: 1))
+        case .empty:
+            shape.fill(Theme.Look.DiskMap.emptyFill).overlay(shape.strokeBorder(Theme.Look.DiskMap.emptyEdge, lineWidth: 1))
+        }
+    }
+
+    /// 74% of the tone at the top to 46% at the foot over the card's fill, with a 1 pt highlight along the top edge (rule 5).
+    private func toneFill(_ tone: Color, _ shape: RoundedRectangle) -> some View {
+        shape.fill(LinearGradient(colors: [Theme.Look.DiskMap.blend(tone, share: Theme.Look.DiskMap.toneTop),
+                                           Theme.Look.DiskMap.blend(tone, share: Theme.Look.DiskMap.toneBottom)],
+                                  startPoint: .top, endPoint: .bottom))
+            .overlay(topHighlight(Theme.Look.DiskMap.highlightWhite, shape))
+    }
+
+    private func topHighlight(_ color: Color, _ shape: RoundedRectangle) -> some View {
+        shape.strokeBorder(LinearGradient(colors: [color, .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.2)), lineWidth: 1)
+    }
+
+    private var spoken: String {
+        switch block.fill {
+        case .empty: [title, sentence].compactMap { $0 }.joined(separator: ". ")
+        case .reading: block.name
+        case .ready: "\(block.name), \(block.size ?? ""), ready to clean"
+        case .tone, .neutral: "\(block.name), \(block.size ?? "")"
+        }
+    }
+}
+
+/// The card with Smart Clean's state: reads `CleanState` and the Full Disk Access observation only, never `systemUsage`, so a 2 s or 10 s
+/// reading tick does not invalidate it. Put it in the page where `LookOverviewDiskTileHost` sits.
+struct LookOverviewDiskMapHost: View {
+    let state: AppState
+    var mapHeight: CGFloat = LookOverviewDiskMap.twoColumnHeight
+
+    var body: some View {
+        let clean = state.clean
+        let status = SmartCleanStatus.of(clean)
+        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
+        let last = clean.lastScan
+        let phase: OverviewDiskMapModel.Phase = switch status.mode {
+        case .scanning:
+            .scanning(previousTotal: nil, placesLeft: max(0, clean.scanTracker.total - clean.scanTracker.completed))
+        case .results: .done
+        case .idle: last.map { $0.standing(at: Date()) == .stale ? nil : $0 } != nil ? .afterRelaunch : .neverScanned
+        }
+        let blocked = UnreadAccess(state.permissions.observation(.fullDiskAccess)).offersReview && !layout.refused.isEmpty
+        LookOverviewDiskMap(categories: layout.cards.map(OverviewDiskMapModel.Category.init(card:)), phase: phase, mapHeight: mapHeight,
+                            grantAccess: blocked ? { state.permissions.showGuide(.fullDiskAccess) } : nil)
+    }
+}

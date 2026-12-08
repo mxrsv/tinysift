@@ -18,7 +18,7 @@ import TinyEngine
 /// (`panel=elsewhere_run`). `-worst`: terabyte figures, names that truncate, 46 copies behind Show N more, a machine whose app is unknown.
 /// `-panel-narrow`: the same modal in a 1060 × 760 window.
 /// Review modal: `-modal`: the first installer open in the modal with one other row picked; `-modal-1024`: the
-/// same at 1024 × 640; `-modal-worst`: the worst fixture's first row (a long name) open; `-row-picked`: one row picked by a click, nothing open. `-failed`: the scan's I/O error. `-stopped`: a scan stopped by the person (`Scan stopped`). `-busy`: core refused the scan because another
+/// same at the 740 × 600 minimum; `-modal-worst`: the worst fixture's first row (a long name) open; `-row-picked`: one row picked by a click, nothing open. `-failed`: the scan's I/O error. `-stopped`: a scan stopped by the person (`Scan stopped`). `-busy`: core refused the scan because another
 /// operation holds its gate (`Another operation is running`).
 ///
 /// The hub with no list:
@@ -26,7 +26,7 @@ import TinyEngine
 /// whole list, moved through the fixture's canned move, so No large files under the notice (all moved to Trash preset).
 /// `-idle-stale`: the fixture's preview finds the list out of date, so Idle under the notice. Nothing on disk is read or moved.
 /// `-unreadable-worst`: five unread folders with long names (mock `WORST.unread`), so the sentence runs to its three lines.
-/// `-failed-worst`: core's message about a long volume name and path (mock `WORST.failed`). Both are drawn at 1024 × 640 (`-1024`).
+/// `-failed-worst`: core's message about a long volume name and path (mock `WORST.failed`). Both are drawn at the 740 × 600 minimum (`-1024`).
 extension Main {
     static let newLookLargeFilesScenes: Set<SnapshotScene> = [.newLookLargeFiles, .newLookLargeFilesIdle, .newLookLargeFilesScanning,
                                                               .newLookLargeFilesPicked, .newLookLargeFilesPanel, .newLookLargeFilesMoved,

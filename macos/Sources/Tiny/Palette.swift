@@ -908,3 +908,54 @@ extension Theme.Look {
     static let kindChipEdge = Color.white.opacity(0.12)
 }
 // End look v2 pages.
+
+// Overview's Disk map (spec 2026-12-08-overview-dashboard D3, D8, D12; DESIGN.md "Cards" rules 1 and 5): the card's shell and the blocks' fills.
+extension Theme.Look {
+    enum DiskMap {
+        /// The card's radius (rule 1: 14 pt) and its inner line (8% white).
+        static let cardRadius: CGFloat = 14
+        static let cardRim = Color.white.opacity(0.08)
+        /// The gap between blocks: each block is inset half of it on every side.
+        static let gap: CGFloat = 3
+        /// A category block runs from 74% to 46% of its tone over the card's fill (rule 5).
+        static let toneTop: CGFloat = 0.74
+        static let toneBottom: CGFloat = 0.46
+        /// The tone's strength in the 1 pt highlight along a block's top edge, and the white added to it.
+        static let highlightTone: CGFloat = 0.5
+        static let highlightWhite = Color.white.opacity(0.25)
+        /// The folded `N more` block's tone, a neutral grey (mock `#5A5A5F`).
+        static let more = Color(hex: 0x5A5A5F)
+        /// A ready-to-clean block's top highlight.
+        static let readyHighlight = Color.white.opacity(0.35)
+        /// The hatched block of places not read yet: its stripes and its edge.
+        static let hatch = Color.white.opacity(0.05)
+        static let hatchEdge = Color.white.opacity(0.10)
+        /// The empty state's block.
+        static let emptyFill = Color.white.opacity(0.03)
+        static let emptyEdge = Color.white.opacity(0.07)
+
+        /// `tone` mixed `share` of the way from the card's fill: the block's colour at the top or foot.
+        static func blend(_ tone: Color, share: CGFloat) -> Color {
+            Color(nsColor: Theme.mix(NSColor(Theme.Look.cardBottom), toward: NSColor(tone), share))
+        }
+    }
+}
+// End Overview's Disk map.
+
+// Overview's card dashboard (spec 2026-12-08-overview-dashboard D2, D6, D15; DESIGN.md "Cards"): the names the cards take from the colours above.
+extension Theme.Look {
+    enum Dashboard {
+        /// Smart Clean's title dot: the ready-to-clean blue. Monitor's dot is `Theme.Look.cpu`.
+        static let cleanDot = Theme.Look.dataLight
+        /// A list row's size bar and the Startup disk's bar: the track behind, the found part, and the used part of the disk (neutral).
+        static let barTrack = Theme.Look.tile
+        static let barRest = Theme.Look.restBar
+        static let diskUsed = Theme.Look.rest
+        /// A row whose figure is still being read: a placeholder bar.
+        static let skeleton = Theme.Look.tile
+        /// The size of a title dot and of a row's tile (rule 4: 46 pt rows with a 30 pt tile).
+        static let dot: CGFloat = 8
+        static let tile: CGFloat = 30
+    }
+}
+// End Overview's card dashboard.
