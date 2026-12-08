@@ -17,11 +17,16 @@ only real data from shipped features.
 - Its states: never scanned, scanning, results, stale results, scan failed; worst-case data (long names, large figures,
   full disk, many processes and sessions), no agents, no Full Disk Access.
 - The visible CPU cost of the rebuilt page.
+- The app window's size policy (D10) and Overview's layout in it.
+- One icon tile style and one category tone set across the whole app (D9): sidebar page tiles, Smart Clean, Storage,
+  Browsers, Projects and every other `LookCategoryTile` (24 files, 30 call sites; `Theme.Look.categoryTile`, `pageTile`,
+  `storageTile`, the Browsers part tiles).
 
 ## Out of scope
 
 - The sidebar (a figure on every row, as in hero A, is a separate change).
-- Other pages, the menu bar popover, the landing page.
+- Other pages' layout in a portrait window (detail panels over the right, many-column tables, modals): their own spec
+  after Overview. The menu bar popover, the landing page.
 - Docker (no page or category in the app yet, `tiny-cli/docs/specs/2026-12-04-docker-page.md`), Network and Battery
   (not listed in the sidebar).
 - Light appearance: look v2 pages draw dark in every appearance (NL-U66).
@@ -35,7 +40,9 @@ only real data from shipped features.
 | D3 | The disk map is a treemap coloured by category with the ready-to-clean share as solid blue blocks; fill-level and hot/cold variants were rejected (owner, 2026-12-08). | Map blocks are Smart Clean categories; each splits into its tone (found, not ticked) and blue (ticked). | AC1, AC3 |
 | D4 | Clean is the product's main job, stats are secondary (owner, 2026-12-05). | Smart Clean's figure is the page's one big figure and its button the page's primary action. | AC1 |
 | D6 | The lead cards' titles carry a coloured dot and Monitor's charts are coloured, as in hero A (owner, 2026-12-08: "title has no dot, the chart has no colour"). | Monitor's title dot and CPU sparkline take the CPU tone (`Theme.Look.Ramp.cpu`, `#22C3D6`), Memory's sparkline the memory tone (`#9B63FA`); Smart Clean's dot is the ready-to-clean blue. Warning and critical keep orange and red. | AC1 |
-| D7 | The app window becomes a portrait rectangle like the landing's app stage, no longer a landscape one (owner, 2026-12-08). | Overview is laid out for portrait windows (mock: 880 × 900, 1000 × 1080, 1120 × 1280); its two columns stay at the narrowest. | AC1 |
+| D7 | The app window becomes a portrait rectangle like the landing's app stage, no longer a landscape one (owner, 2026-12-08). | Overview is laid out portrait-first; see D10 for the size policy. | AC1 |
+| D9 | The deeper icon colours apply to the whole app, the sidebar and every other place included (owner, 2026-12-08). | Every icon tile in the app draws one style: its tone at the top, the tone with 28% black at the foot, a 1 pt highlight of 25% white on the top edge. Category tiles everywhere take card rule 5's mid-depth set; sidebar page tiles keep their tones (DESIGN.md "Sidebar rows lead with a deep System Settings tile") in the same style. | AC5 |
+| D10 | Window policy option A, portrait-first but not rigid (owner, 2026-12-08: "chọn A"). | First launch, and once after the update that ships this: the window opens at 1000 × 1080, shrunk to the screen's visible frame; the saved landscape frame from older versions is dropped once. Minimum 740 × 600 (half-screen tiling on a 14-inch Mac, the 13-inch "Larger text" mode at 1024 × 665). Width capped at 1120, or the screen's width when smaller; full screen and zoom keep the content at the width of a 1120 pt window, centred. Moving to a smaller display shrinks the window to fit. | AC1, AC6 |
 | D8 | Category tones are deep like hero A's tiles, not pastel (owner, 2026-12-08: "the icon colours are not deep yet"). | Tiles and map blocks use DESIGN.md card rule 5's mid-depth set and gradients. | AC1 |
 | D5 | The app shows only shipped features (owner brief, 2026-12-08). | No Docker block, row or sidebar entry. Duplicates, Projects and Login Items are listed in every build since 0.15.1 (`DuplicatesSwitch.built`, `ProjectsPageSwitch.isOn`), so the sidebar keeps them. | AC1 |
 
@@ -64,11 +71,15 @@ only real data from shipped features.
   their time.
 - Live readings redraw every tick only in the Monitor card; the map, lists and disk card redraw only when a scan ends or
   the disk reading changes.
-- The page scrolls; at the narrowest portrait window both columns stay and a row's size bar gives its room to the name.
+- The page scrolls. Content narrower than 600 pt (half-screen tiling, the minimum window, a 320 pt sidebar) stacks the
+  cards in one column with Smart Clean first; a card narrower than 330 pt drops its rows' size bars so names keep room.
+- On a short screen (the 13-inch "Larger text" mode) the window can be wider than tall; nothing is clipped, the page
+  scrolls.
 
 ## Acceptance criteria
 
-1. Real-window screenshots (`screencapture -l <window id>`, a fresh dev build) at 1000 × 1080 and the new minimum match the
+1. Real-window screenshots (`screencapture -l <window id>`, a fresh dev build) at 1000 × 1080, 740 × 600, half-screen
+   756 × 900, 1024 × 665 and full screen match the
    picked mock preset beside it, for: results, never scanned, scanning, stale, worst-case data, no agents + no Full Disk
    Access.
 2. `scripts/test-native.sh --quick` passes, including the token and type-scale checks (no typed colour, radius or size).
@@ -77,6 +88,11 @@ only real data from shipped features.
 4. Visible CPU with Overview in front, 60 s mean, measured the same way on the same Mac before and after (baseline 0.15.1:
    0.6% of one core on M4 Pro): after ≤ before + 0.2 points, idle on results. Also measured, and reported: during a scan,
    and with many agent sessions.
+
+5. Real-window screenshots of the sidebar, Smart Clean, Storage, Browsers and Projects show every icon tile in the D9
+   style; `scripts/test-native.sh --quick` token checks pass with the new tones in `Palette.swift`.
+6. A logic test of the window policy: default frame clamped to a 1470 × 956 and a 1024 × 665 screen, width cap, a saved
+   1440 × 850 frame from 0.15.1 replaced once and kept on the next launch.
 
 ## Constraints
 
@@ -93,23 +109,17 @@ only real data from shipped features.
 2. **Card and ground colour.** Card rule 1 says card `#1C1C1E` one step above the ground, but the app's page is already
    `#1C1C1E` (charcoal, 2026-12-05). Recommended: keep the page and the app's card fill (`#28282B` to `#252528`).
    Alternative: ground `#111112`, cards `#1C1C1E` as in hero A, which changes every page (mock switch `Nền và thẻ`).
-3. **Category tones.** The app's tile band (`Palette.categoryTile`) holds two blues, which would read as ready to clean
-   on the map. Recommended: move the band to card rule 5's mid-depth set (D8) with no blue, green, orange or red, app-wide so
-   one category keeps one tone on every page. Alternative: keep the band (mock switch `Màu danh mục`).
-4. **Clean lists.** Recommended: two cards, "Caches and tools" and "Your files". Alternative: one "Biggest finds" card,
+
+3. **Clean lists.** Recommended: two cards, "Caches and tools" and "Your files". Alternative: one "Biggest finds" card,
    less repetition of the map (mock switch `Danh sách Clean`). Either way the rows show found sizes with the ticked part in
    blue, which changes today's Cleanup rule (rows are the ticked categories and add up to the button's figure).
-5. **Agent limits.** Rows by folder repeat a tool's limit on each of its sessions and drop the window name (`5-hour`).
+4. **Agent limits.** Rows by folder repeat a tool's limit on each of its sessions and drop the window name (`5-hour`).
    Recommended: the limit shows on a tool's first row with its window name. Its bar stays neutral (card rule 5), against
    DESIGN.md's blue for limit bars (2026-11-29).
-6. **After a relaunch.** Keep Smart Clean's categories across launches (a data-model change) so the map survives a
+5. **After a relaunch.** Keep Smart Clean's categories across launches (a data-model change) so the map survives a
    restart, or scan when Overview first opens after launch. Recommended: neither in this change; the card shows the last
    figure and Scan Again.
-7. **Window size (D7).** The shape is app-wide, so every other page must also fit a portrait window. Recommended: default
-   1000 × 1080 (the landing stage), minimum 880 × 760 (fits a 13-inch MacBook Air), width capped at 1120 so the window
-   cannot turn landscape; the other pages get their own pass after Overview. Alternative: portrait only as the default
-   size, any width allowed. Today: minimum 1024 × 640, content cap 1100 (DESIGN.md "The sidebar").
-8. **Release.** Ships behind a development-only switch until the maintainer turns it on (AGENTS.md native rules).
+6. **Release.** Ships behind a development-only switch until the maintainer turns it on (AGENTS.md native rules).
 
 ## Status
 
@@ -119,6 +129,9 @@ only real data from shipped features.
   development-only; both are listed in 0.15.1), one left as is (the name "Disk map", kept from hero A).
 - 2026-12-08, owner's first look: D6 (title dots, coloured charts) and D7 (portrait window) drawn in the mock; window
   sizes in the mock are now portrait.
+- 2026-12-08: owner picked window option A (D10) and asked for the deep tile style app-wide (D9); the mock has a
+  `Cửa sổ (A)` axis (half screen, Larger text, full screen, 320 pt sidebar) and a one-column layout, the sidebar drawn
+  in the D9 style, the tone switch removed.
 - Remaining: owner picks the preset and answers the open questions; then build behind a switch, measure CPU before and
   after.
 - Checkout / branch / PR: none; no app code touched. This file is uncommitted on `main`.

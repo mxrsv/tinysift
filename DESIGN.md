@@ -396,7 +396,10 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
      tile runs from the tone at the top to the tone mixed with 28% black at the foot, with a 1 pt highlight of 25% white on
      its top edge. A disk map block runs from 74% to 46% of the tone over the card fill. Category tones appear only in icon
      tiles and the disk map, plus the reading tones on Monitor's sparklines and the lead cards' title dots (owner,
-     2026-12-08). Blue (`#0A84FF` family) means ready to clean or the primary action, nothing else; everything else is neutral.
+     2026-12-08).
+     The tile style and the mid-depth set apply to the whole app, not only rebuilt pages (owner, 2026-12-08): every
+     `LookCategoryTile` (sidebar, Smart Clean, Storage, Browsers, Projects…) draws the same gradient and highlight, every
+     category takes its tone from the set, and sidebar page tiles keep their own tones below in the same style. Blue (`#0A84FF` family) means ready to clean or the primary action, nothing else; everything else is neutral.
      The disk map is a treemap coloured by category, its ready-to-clean share as separate solid blue blocks (owner picked
      category tones over a hot-to-cold size scale, 2026-12-08).
   6. **Mix of forms:** a page mixes at least three forms (sparkline, treemap, rows with bars, agent session rows); no single
