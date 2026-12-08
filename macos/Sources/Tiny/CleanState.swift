@@ -80,6 +80,8 @@ final class CleanState {
     private(set) var error: CleanError?
     /// The last scan ended because the user cancelled it, not because it failed.
     private(set) var scanCancelled = false
+    /// The last scan ended on an error that is not the user's stop. `error` is shared by scan, preview, move and run; this is the scan's alone.
+    private(set) var scanFailed = false
     /// The line `error` holds is the stopped scan's own (`Scan stopped. Nothing was changed.`): said plainly, never as a warning. It
     /// reads the line itself: `scanCancelled` stays set until the next operation, and a later failure (a preview, kept
     /// paths) must still warn.
@@ -377,6 +379,7 @@ final class CleanState {
         let request = Self.withOverlapPartners(withStaleIdleDays(asked), covered: scopeLedger.covered, partners: overlapPartners)
         let scoped = !request.isEmpty
         let id = start(.scanning, keepingFeedback: keepingFeedback)
+        scanFailed = false
         scanStartedAt = now()
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
@@ -445,13 +448,14 @@ final class CleanState {
                 // The new reading answers an error that only a rescan could (CS5): it must not outlive the scan that fixed it.
                 if error?.needsRescan == true { error = nil }
                 scanCancelled = false
+                scanFailed = false
                 lastScanRead = id
                 finish(.ready)
             } catch {
                 guard operation == id else { return }
                 scopeLedger.fail()
                 self.error = CleanCopy.error(error, during: .scan)
-                if case .Cancelled? = error as? FfiError { scanCancelled = true }
+                if case .Cancelled? = error as? FfiError { scanCancelled = true } else { scanFailed = true }
                 finish(discovery == nil ? .idle : .ready)
             }
         }

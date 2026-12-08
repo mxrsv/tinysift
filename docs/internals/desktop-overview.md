@@ -27,7 +27,8 @@ are deleted too. Opening an app's row on Overview, CPU or Memory lays its
 [panel](../../macos/Sources/Tiny/StatsDetailPanel.swift) over the page's right with facts, Quit, Force Quit and the member
 processes. Severity (warning and critical) is computed in [`Severity.swift`](../../macos/Sources/Tiny/Severity.swift).
 
-The main window opens 880 × 920 pt fitted to the screen, never goes under 740 × 600, and a dragged width stops at 1120 pt (zoom too;
+In development builds (`WindowPolicySwitch`, the same test as `OverviewDashboardSwitch`; release keeps 1024 × 640 minimum, 1440 × 850
+default, no cap) the main window opens 880 × 920 pt fitted to the screen, never goes under 740 × 600, and a dragged width stops at 1120 pt (zoom too;
 full screen is exempt). [`WindowPolicy`](../../macos/Sources/Tiny/WindowPolicy.swift) holds the arithmetic and
 [`MainWindowSizing`](../../macos/Sources/Tiny/MainWindowSizing.swift) applies it: a frame saved by an older build is dropped once
 (`windowPolicyVersion` in UserDefaults), and the window re-fits when it moves to another display. The numbers live in `WindowLayout`

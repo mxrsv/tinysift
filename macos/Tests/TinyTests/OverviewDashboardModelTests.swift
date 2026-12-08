@@ -16,7 +16,8 @@ import TinyEngine
         try cleanCardStates()
         try startupDisk()
         try agentRows()
-        print("PASS: 8 Overview dashboard checks (600 pt one-column threshold and shorter-column placement, lists split by family and ordered by size, found versus ticked and `N more`, no-access rows kept, names without figures before a scan, Smart Clean card in six states, Startup disk parts with Clean frees = deletedBytes and critical, three agent rows plus `N more` with the limit on a tool's first row only)")
+        try await hostInputsFromARealCleanState()
+        print("PASS: 9 Overview dashboard checks (600 pt one-column threshold and shorter-column placement, lists split by family and ordered by size, found versus ticked and `N more`, no-access rows kept, names without figures before a scan, Smart Clean card in six states with no figure while scanning, Startup disk parts with Clean frees = deletedBytes and critical, three agent rows plus `N more` with the limit on a tool's first row only, the card and the Startup disk read a real CleanState: figure = round button, Clean frees = deletedBytes, a preview error is not a failed scan)")
     }
 
     // MARK: Fixtures
@@ -123,14 +124,16 @@ import TinyEngine
         try check(made.quiet == Card.failedLine && made.button == .scanAgain, "scan failed: did not finish, Scan Again")
         input.failed = false
 
-        input = Card.Input(mode: .scanning, scanFoundBytes: 2_300_000_000, placesDone: 5, placesTotal: 13, lastScan: fresh, now: now)
+        // The spec's own rule is that the figure never drops when a scan ends, so a running scan shows none: not what it has found so far
+        // (that figure dropped to the ticked one at the end; an earlier version of this check asserted that and was wrong).
+        input = Card.Input(mode: .scanning, sum: figure(2_000_000_000), foundBytes: 5_000_000_000, hasCards: true, lastScan: fresh, now: now)
         made = Card.make(input)
-        try check(made.isScanning && made.figure == figure(2_300_000_000) && made.button == .pending("Scanning…") && made.progress == 5.0 / 13.0,
-                  "scanning: the figure counts what was found so far, the button waits")
-
-        input.scanFoundBytes = nil
-        made = Card.make(input)
-        try check(made.figure == nil && made.ask == Card.scanningLine, "scanning before anything is found: no `0 bytes`")
+        try check(made.isScanning && made.figure == nil && made.ask == Card.scanningLine && made.button == .pending("Scanning…"),
+                  "scanning: no figure, the ask line, the button waits")
+        try check(Card.placesLine(done: 5, total: 13) == "5 of 13 places read" && !Card.placesLine(done: 5, total: 13).contains("found so far"),
+                  "scanning: the quiet line counts places read, never `found so far`")
+        try check(Card.progressShare(done: 5, total: 13) == 5.0 / 13.0 && Card.progressShare(done: 0, total: 0) == nil && Card.progressShare(done: 9, total: 4) == 1,
+                  "the bar's share, none before core reports a count")
 
         input = Card.Input(mode: .results, sum: figure(12_900_000_000, .upTo), foundBytes: 37_300_000_000, hasCards: true, lastScan: fresh, now: now)
         made = Card.make(input)
@@ -185,5 +188,49 @@ import TinyEngine
         try check(one.rows.count == 1 && one.more == 0 && one.headTotal == "1 session", "one session, no `N more`")
         let none = OverviewAgentCard.make(sessions: [], limits: [:], working: 0)
         try check(none.rows.isEmpty && none.headTotal == nil && OverviewAgentCard.emptyLine.contains("No coding agents"), "none running: no rows, one sentence")
+    }
+
+    // MARK: Hosts read a real CleanState
+
+    private typealias T = CleanTests
+
+    /// The host's input is built by `OverviewCleanCard.input(from:now:)` and `OverviewStartupDisk.cleanFrees(from:)`; here from a real
+    /// `CleanState` scanned through the fake engine.
+    private static func hostInputsFromARealCleanState() async throws {
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        let now = Date()
+        try check(OverviewStartupDisk.cleanFrees(from: clean) == nil, "before a scan the Startup disk has no Clean frees figure")
+        await engine.useCategories([
+            T.category("user-caches", candidates: [T.candidate("uc-1", risk: .safe, size: 100, path: "/c/a/one"), T.candidate("uc-2", risk: .safe, size: 200, path: "/c/a/two")]),
+            T.category("cargo", candidates: [T.candidate("cargo-1", risk: .safe, size: 300, path: "/d/cargo")]),
+        ])
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
+        let button = clean.roundButtonFigure(by: clean.selection, basis: clean.cachedHeadroomBasis)
+        var input = Card.input(from: clean, now: now)
+        try check(button.bytes > 0 && input.sum.bytes == button.bytes && input.sum.mark == button.mark,
+                  "the card's figure \(input.sum.bytes) is the round button's \(button.bytes)")
+        try check(Card.make(input).figure == Card.Figure(bytes: button.bytes, mark: button.mark) && Card.make(input).button == .clean, "and the card shows it with Review and clean")
+        try check(OverviewStartupDisk.cleanFrees(from: clean) == layout.selection.deletedBytes && layout.selection.deletedBytes > 0,
+                  "Clean frees is the selection's deletedBytes after a scan: \(String(describing: OverviewStartupDisk.cleanFrees(from: clean)))")
+
+        // A preview error is shared `error`, not a failed scan: the results and Review and clean stay.
+        await engine.failPreview(with: .InvalidInput(detail: "x"))
+        clean.reviewing = true
+        await clean.requestPreview()?.value
+        try check(clean.error != nil && !clean.scanFailed, "a preview error sets error and not scanFailed")
+        input = Card.input(from: clean, now: now)
+        let made = Card.make(input)
+        try check(!input.failed && made.figure == Card.Figure(bytes: button.bytes, mark: button.mark) && made.button == .clean,
+                  "results with a preview error: the figure and Review and clean stay: \(made)")
+        clean.reviewing = false
+
+        // A scan that fails is a failed scan.
+        let (broken, brokenEngine, _, brokenCleanup) = T.make()
+        defer { brokenCleanup() }
+        await brokenEngine.failDiscover(with: .Busy)
+        await broken.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        try check(broken.scanFailed && Card.input(from: broken, now: now).failed, "a scan that fails reads as one that did not finish")
     }
 }

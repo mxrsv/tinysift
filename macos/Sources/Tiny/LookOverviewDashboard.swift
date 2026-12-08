@@ -132,36 +132,6 @@ struct OverviewBusiest {
     }
 }
 
-/// Smart Clean's lead: reads Smart Clean's state only; its button scans or opens Smart Clean.
-private struct LookOverviewCleanHost: View {
-    let state: AppState
-    var height: CGFloat?
-    var minHeight: CGFloat?
-
-    var body: some View {
-        let clean = state.clean
-        let now = Date()
-        // `scanTracker` is not observed; reading `progress` redraws the card on each of core's updates while a scan runs.
-        let _ = clean.progress
-        let status = SmartCleanStatus.of(clean)
-        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
-        let stopped = clean.scanCancelled ? clean.error?.message : nil
-        let tracker = clean.scanTracker
-        let card = OverviewCleanCard.make(OverviewCleanCard.Input(
-            mode: status.mode, cleaning: clean.phase == .executing, failed: clean.error != nil && stopped == nil, stopped: stopped,
-            sum: OverviewCleanCard.Figure(bytes: layout.sumBytes, mark: layout.sum.mark),
-            foundBytes: layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.availableBytes) }, hasCards: !layout.cards.isEmpty,
-            scanFoundBytes: tracker.foundBytes, placesDone: tracker.completed, placesTotal: tracker.total, lastScan: clean.lastScan, now: now))
-        LookOverviewCleanCard(card: card, height: height, minHeight: minHeight) {
-            switch card.button {
-            case .clean: state.openCleanReview()
-            case .scan, .scanAgain: state.scanSmartCleanFromOverview()
-            case .pending: break
-            }
-        }
-    }
-}
-
 /// One of the two Clean lists: reads Smart Clean's results only.
 private struct LookOverviewCleanListHost: View {
     let state: AppState
@@ -188,9 +158,7 @@ private struct LookOverviewStartupDiskHost: View {
 
     var body: some View {
         let capacity = state.storage.diskCapacity ?? state.machine?.disk
-        let clean = state.clean
-        let deleted: UInt64? = SmartCleanStatus.of(clean).mode == .results
-            ? SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection.deletedBytes : nil
+        let deleted = OverviewStartupDisk.cleanFrees(from: state.clean)
         let disk = capacity.flatMap { $0.totalBytes > 0 ? $0 : nil }.map {
             OverviewStartupDisk.make(name: $0.name, totalBytes: $0.totalBytes, availableBytes: $0.availableBytes, deletedBytes: deleted)
         }
@@ -225,10 +193,12 @@ private struct LookOverviewAgentsHost: View {
 
 extension AppState {
     /// Overview's Scan: Smart Clean's own scan, started where the person is (this reverses NL-F14, which had no Scan on Overview).
-    /// A folder's Smart Clean page, a scan that must first ask for access, or a folder scan still settling goes through Smart Clean's own
+    /// A folder's Smart Clean page, a scan that must first ask for access, a folder scan still settling, or a scan that is blocked (an operation
+    /// runs, or the review is open) goes through Smart Clean's own
     /// entry point, which opens its page for the ask.
     func scanSmartCleanFromOverview() {
-        if smartCleanFolder != nil || smartCleanFolderLeaving != nil || (permissions.asksBeforeScan && clean.discovery == nil) {
+        if smartCleanFolder != nil || smartCleanFolderLeaving?.phase == .scanning || (permissions.asksBeforeScan && clean.discovery == nil)
+            || clean.scanBlocked || clean.reviewing {
             findSpaceToClean()
             return
         }

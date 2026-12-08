@@ -166,7 +166,7 @@ struct LookOverviewDiskMapHost: View {
         let last = clean.lastScan
         let phase: OverviewDiskMapModel.Phase = switch status.mode {
         case .scanning:
-            .scanning(previousTotal: last?.bytes, placesLeft: max(0, clean.scanTracker.total - clean.scanTracker.completed))
+            .scanning(previousTotal: nil, placesLeft: max(0, clean.scanTracker.total - clean.scanTracker.completed))
         case .results: .done
         case .idle: last.map { $0.standing(at: Date()) == .stale ? nil : $0 } != nil ? .afterRelaunch : .neverScanned
         }

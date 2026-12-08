@@ -121,6 +121,8 @@ struct LookOverviewMonitorCard<Rows: View>: View {
 /// Smart Clean's lead: the one big figure (or the ask), its quiet line and the page's primary action.
 struct LookOverviewCleanCard: View {
     let card: OverviewCleanCard
+    /// Read only by the scan's progress child, so a progress update redraws that child and not the card or its host.
+    let clean: CleanState
     var height: CGFloat?
     var minHeight: CGFloat?
     let act: () -> Void
@@ -135,13 +137,16 @@ struct LookOverviewCleanCard: View {
                 if let figure = card.figure {
                     MarkedFigureText(CleanCopy.bytes(figure.bytes), mark: figure.mark, quiet: Theme.Look.ink3)
                         .font(Theme.number(.display)).lineLimit(1).minimumScaleFactor(0.5)
-                        .foregroundStyle(card.isScanning ? Theme.Look.ink2 : Theme.Look.ink)
+                        .foregroundStyle(Theme.Look.ink)
                         .contentTransition(.numericText())
                 } else if let ask = card.ask {
                     Text(ask).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.ink).lineLimit(2)
                 }
-                Text(card.quiet).font(.scaled(.body, .text)).foregroundStyle(Theme.Look.ink3).lineLimit(2)
-                if let progress = card.progress { LookBar(share: progress, color: Theme.Look.ink2).frame(maxWidth: OverviewDashboardLayout.progressWidth) }
+                if card.isScanning {
+                    OverviewScanProgress(clean: clean)
+                } else {
+                    Text(card.quiet).font(.scaled(.body, .text)).foregroundStyle(Theme.Look.ink3).lineLimit(2)
+                }
             }
             Spacer(minLength: 0)
             button
@@ -154,6 +159,22 @@ struct LookOverviewCleanCard: View {
         switch card.button {
         case .pending(let words): LookButton(title: words, action: act).disabled(true)
         case .clean, .scan, .scanAgain: LookButton(title: card.button.title, kind: .filled, action: act)
+        }
+    }
+}
+
+/// The scan's quiet line and bar: the only view that reads `CleanState.progress` (`scanTracker` is not observed), so each of core's updates
+/// redraws these two lines and not the card.
+private struct OverviewScanProgress: View {
+    let clean: CleanState
+
+    var body: some View {
+        let _ = clean.progress
+        let tracker = clean.scanTracker
+        Text(OverviewCleanCard.placesLine(done: tracker.completed, total: tracker.total))
+            .font(.scaled(.body, .text)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
+        if let share = OverviewCleanCard.progressShare(done: tracker.completed, total: tracker.total) {
+            LookBar(share: share, color: Theme.Look.ink2).frame(maxWidth: OverviewDashboardLayout.progressWidth)
         }
     }
 }

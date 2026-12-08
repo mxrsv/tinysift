@@ -453,7 +453,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   ([`OverviewRanking`](macos/Sources/Tiny/OverviewRanking.swift)), so rows do not trade places every sample.
   A row opens its app on the CPU or RAM screen and has no actions.
 - **The sidebar** opens 212 pt wide (its 204 pt card and the 8 pt inset), and its right edge drags between 180 and
-  320 pt (a column-resize cursor). Dragging no longer enlarges the window. The window opens 880×920 pt (mildly portrait, fitted to the screen), its minimum is
+  320 pt (a column-resize cursor). Dragging no longer enlarges the window. Release builds keep a 1024×640 pt minimum and a 1440×850 pt default with no width cap; development builds (`WindowPolicySwitch`) apply the portrait policy: the window opens 880×920 pt (mildly portrait, fitted to the screen), its minimum is
   740×600 pt, independent of sidebar width, and a dragged width stops at 1120 pt; zoom stops there too, full screen is exempt
   ([`WindowLayout`](macos/Sources/Tiny/Theme.swift), [policy](macos/Sources/Tiny/WindowPolicy.swift)). A frame saved by an older
   build is dropped once (`windowPolicyVersion`), and the window re-fits when it moves to another display; the width is the one

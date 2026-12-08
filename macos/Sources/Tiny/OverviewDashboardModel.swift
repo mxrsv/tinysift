@@ -35,7 +35,7 @@ enum OverviewDashboardLayout {
 
     /// The widest the content grows: the width of a 1120 pt window beside the sidebar, so full screen and zoom keep the same card widths
     /// and centre them. `sidebarWidth` is the sidebar's width now.
-    static func contentCap(sidebarWidth: CGFloat) -> CGFloat { max(0, WindowLayout.maximumWidth - sidebarWidth) }
+    static func contentCap(sidebarWidth: CGFloat) -> CGFloat { max(0, WindowLayout.policy.maximumWidth - sidebarWidth) }
 
     /// The column (0 or 1) each card goes to, in order: each to the shorter column so far, the left one on a tie. `one` puts every card in
     /// column 0.
@@ -104,15 +104,14 @@ struct OverviewCleanCard: Equatable {
     /// The head's right side: how old the result is.
     let headNote: String?
     let button: Button
-    /// The figure counts what a running scan has found so far.
+    /// A scan runs: the card shows the ask line, then the progress bar and the places line, which `LookOverviewCleanCard` draws from the
+    /// scan's own state so the card's host does not redraw on every update. Never a figure: the card's figure does not drop when the scan ends.
     let isScanning: Bool
-    /// The share of places a running scan has read; nil otherwise.
-    var progress: Double? = nil
 
     struct Input {
         var mode: SmartCleanMode
         var cleaning = false
-        /// The scan ended on an error that is not the user's stop.
+        /// The scan ended on an error that is not the user's stop (`CleanState.scanFailed`, never the shared `error`).
         var failed = false
         /// Smart Clean's words for a scan the user stopped.
         var stopped: String?
@@ -121,10 +120,6 @@ struct OverviewCleanCard: Equatable {
         /// Every card's found bytes added up, and whether a card was found at all.
         var foundBytes: UInt64 = 0
         var hasCards = false
-        /// What a running scan has found so far, and the places it has read.
-        var scanFoundBytes: UInt64?
-        var placesDone = 0
-        var placesTotal = 0
         var lastScan: CleanLastScan?
         var now = Date()
     }
@@ -140,15 +135,10 @@ struct OverviewCleanCard: Equatable {
         let age = input.lastScan?.age(at: input.now)
 
         if input.cleaning {
-            return OverviewCleanCard(figure: figure(of: input.sum), ask: nil, quiet: "Cleaning…", headNote: nil, button: .pending("Cleaning…"), isScanning: false)
+            return OverviewCleanCard(figure: input.sum, ask: nil, quiet: "Cleaning…", headNote: nil, button: .pending("Cleaning…"), isScanning: false)
         }
         if input.mode == .scanning {
-            // Core reports no per-card figure until a scan ends, so the figure counts what it has found so far.
-            let so = input.placesTotal > 0 ? "found so far, \(input.placesDone) of \(input.placesTotal) places read" : "found so far"
-            let found = input.scanFoundBytes.map { Figure(bytes: $0, mark: .exact) }
-            return OverviewCleanCard(figure: found, ask: found == nil ? scanningLine : nil, quiet: so, headNote: nil,
-                                     button: .pending("Scanning…"), isScanning: true,
-                                     progress: input.placesTotal > 0 ? min(1, Double(input.placesDone) / Double(input.placesTotal)) : nil)
+            return OverviewCleanCard(figure: nil, ask: scanningLine, quiet: "", headNote: nil, button: .pending("Scanning…"), isScanning: true)
         }
         if input.mode == .results, !input.failed {
             let note = age.map { "Found \($0)" }
@@ -172,7 +162,23 @@ struct OverviewCleanCard: Equatable {
                                  isScanning: false)
     }
 
-    private static func figure(of sum: Figure) -> Figure? { sum }
+    /// `5 of 13 places read`; before core reports a count, `Reading places`.
+    static func placesLine(done: Int, total: Int) -> String { total > 0 ? "\(done) of \(total) places read" : "Reading places" }
+
+    /// The share of places read, nil until core reports a count.
+    static func progressShare(done: Int, total: Int) -> Double? { total > 0 ? min(1, Double(done) / Double(total)) : nil }
+
+    /// The card's input as the host reads it from Smart Clean's state: the same `SmartCleanStatus` and `SmartCleanCards.Layout` the page and
+    /// the round button read, so the figure is `CleanState.roundButtonFigure` for the current ticks.
+    @MainActor static func input(from clean: CleanState, now: Date) -> Input {
+        let status = SmartCleanStatus.of(clean)
+        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
+        return Input(mode: status.mode, cleaning: clean.phase == .executing, failed: clean.scanFailed,
+                     stopped: clean.scanCancelled ? clean.error?.message : nil,
+                     sum: Figure(bytes: layout.sumBytes, mark: layout.sum.mark),
+                     foundBytes: layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.availableBytes) }, hasCards: !layout.cards.isEmpty,
+                     lastScan: clean.lastScan, now: now)
+    }
 }
 
 // MARK: The two lists
@@ -306,6 +312,12 @@ struct OverviewStartupDisk: Equatable {
 
     private func share(_ bytes: UInt64) -> Double { totalBytes > 0 ? Double(bytes) / Double(totalBytes) : 0 }
 
+    /// What a Clean frees for the current ticks (`CleanRemoval.deletedBytes`); nil while no scan result exists, so the legend says `Not scanned`.
+    @MainActor static func cleanFrees(from clean: CleanState) -> UInt64? {
+        SmartCleanStatus.of(clean).mode == .results
+            ? SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection.deletedBytes : nil
+    }
+
     /// `capacity` as the disk reads it; `deletedBytes` is the current selection's `CleanRemoval.deletedBytes`, nil while no scan result exists.
     static func make(name: String?, totalBytes: UInt64, availableBytes: UInt64, deletedBytes: UInt64?) -> OverviewStartupDisk {
         let free = min(availableBytes, totalBytes)
@@ -356,7 +368,7 @@ struct OverviewAgentCard: Equatable {
     /// `sessions` are every live session; `limits` the shortest-window read of each tool whose limit the app reads; `working` the count
     /// at work, nil while it is not known.
     static func make(sessions: [Session], limits: [AgentTool: Limit], working: Int?) -> OverviewAgentCard {
-        let toolOrder = Dictionary(uniqueKeysWithValues: AgentTool.names.enumerated().map { ($1.tool, $0) })
+        let toolOrder = Dictionary(AgentTool.names.enumerated().map { ($1.tool, $0) }, uniquingKeysWith: { first, _ in first })
         // The busiest first; a session whose CPU is unread goes after the read ones, then by tool and folder so a redraw never swaps rows.
         let ranked = sessions.sorted { a, b in
             switch (a.cpuPercent, b.cpuPercent) {

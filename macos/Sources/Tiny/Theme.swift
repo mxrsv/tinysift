@@ -3,13 +3,27 @@ import SwiftUI
 
 /// Content widths, excluding the sidebar and screen padding. Compact layouts keep navigation labelled and reflow content.
 enum WindowLayout {
-    /// Mildly portrait; long pages scroll (owner decision 2026-12-08, spec 2026-12-08-overview-dashboard D10).
-    static let minimumWidth: CGFloat = 740
-    static let minimumHeight: CGFloat = 600
-    static let defaultWidth: CGFloat = 880
-    static let defaultHeight: CGFloat = 920
-    /// A dragged window stops here, and zoom stops here too; only full screen is exempt.
-    static let maximumWidth: CGFloat = 1120
+    /// The main window's measures: the size policy's set (owner decision 2026-12-08, spec 2026-12-08-overview-dashboard D10) or the
+    /// earlier one that release builds keep until the policy is turned on for release (`WindowPolicySwitch`).
+    struct Sizes: Equatable {
+        let minimumWidth: CGFloat, minimumHeight: CGFloat, defaultWidth: CGFloat, defaultHeight: CGFloat
+        /// A dragged window stops here, and zoom stops here too; only full screen is exempt.
+        let maximumWidth: CGFloat
+    }
+
+    /// Mildly portrait; long pages scroll.
+    static let policy = Sizes(minimumWidth: 740, minimumHeight: 600, defaultWidth: 880, defaultHeight: 920, maximumWidth: 1120)
+    /// What shipped before the policy: landscape, no width cap.
+    static let previous = Sizes(minimumWidth: 1024, minimumHeight: 640, defaultWidth: 1440, defaultHeight: 850, maximumWidth: .greatestFiniteMagnitude)
+
+    static func sizes(policyOn: Bool) -> Sizes { policyOn ? policy : previous }
+    static var sizes: Sizes { sizes(policyOn: WindowPolicySwitch.isOn) }
+
+    static var minimumWidth: CGFloat { sizes.minimumWidth }
+    static var minimumHeight: CGFloat { sizes.minimumHeight }
+    static var defaultWidth: CGFloat { sizes.defaultWidth }
+    static var defaultHeight: CGFloat { sizes.defaultHeight }
+    static var maximumWidth: CGFloat { sizes.maximumWidth }
     /// The content panel sits on the window's shell, inset from its top, right and bottom edges, with rounded corners.
     static let panelInset: CGFloat = 10
     static let panelRadius: CGFloat = 14
