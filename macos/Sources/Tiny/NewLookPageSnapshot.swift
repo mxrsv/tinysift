@@ -194,8 +194,9 @@ enum NewLookPageFixture {
     }
 
     /// The whole fixture state, read through the app's paths. `splitRead` false leaves Storage's split at the disk's used and free parts only
-    /// (neither the Apps nor the System read has come in).
-    @MainActor static func state(hot: Bool, worst: Bool = false, fault: Fault = .none, splitRead: Bool = true, crowded: Bool = false) async throws -> AppState {
+    /// (neither the Apps nor the System read has come in). `scansClean` false leaves Smart Clean unscanned this session.
+    @MainActor static func state(hot: Bool, worst: Bool = false, fault: Fault = .none, splitRead: Bool = true, crowded: Bool = false,
+                                 scansClean: Bool = true) async throws -> AppState {
         let defaults = Main.cleanDefaults
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-new-look-\(ProcessInfo.processInfo.processIdentifier)")
         try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
@@ -226,7 +227,7 @@ enum NewLookPageFixture {
         }
         await state.refreshLimits()
         await state.storage.refreshCapacity().value
-        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        if scansClean { await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value }
         // Twenty minutes of the machine record at its 10 s pace (test-only history, so the lines have something to draw).
         let clock = FixtureClock(start: now.addingTimeInterval(-Double(machineSamples - 1) * MachineRecord.sampleInterval))
         let recorder = MachineRecorder(engine: NewLookMachineEngine(hot: hot, worst: worst, fault: fault, clock: clock, disk: disk), now: { clock.now },

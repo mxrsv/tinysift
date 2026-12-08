@@ -26,7 +26,7 @@ import TinyEngine
 //   SmartCleanSelectedToClean                      `Review Selected…`: the groups selected when it opened, their folders, the footer
 //   SmartCleanSelectedToClean.facts(removal:clean:)  its box: the confirmation's lines for the whole selection, as the dialog says them
 //   SmartCleanReviewColumn / SmartCleanReviewing   what the right column's panel shows: one group, or `Selected to clean`, and the clicks
-//   SmartCleanSidebar.mark(today:mode:words:)      the Smart Clean sidebar item: today's mark, with the selection's figure on Results
+//   SmartCleanSidebar.mark(today:mode:words:kept:) the Smart Clean sidebar item: today's mark, the selection's figure on Results, else the last scan
 //   SmartCleanSidebar.mark(in:)                    the same, read from the app state
 
 // MARK: Scan hero
@@ -568,21 +568,30 @@ struct SmartCleanReviewColumn: Equatable {
 
 /// The Smart Clean item in the sidebar (SC-U05, SR1, SD28). It extends the CLEAN rows' one rule (`SidebarMark.make`, read through
 /// `AppState.sidebarMark`) rather than replacing it: an unseen failure and the running spinner keep their place; on Results the item
-/// reads the selection's figure even while the page is open; elsewhere it is today's mark.
+/// reads the selection's figure even while the page is open; elsewhere it is today's mark, else the last scan kept across launches.
 enum SmartCleanSidebar {
-    /// `words`: the band's figure (`SmartCleanBand.sidebarWords`), nil when nothing is ticked.
-    static func mark(today: SidebarMark?, mode: SmartCleanMode, words: String?) -> SidebarMark? {
+    /// `words`: the band's figure (`SmartCleanBand.sidebarWords`), nil when nothing is ticked. `kept`: the last full scan's figure
+    /// (`CleanLastScan.sidebarWords`), shown while this session has no results, as the other Clean rows show their kept totals (spec
+    /// 2026-12-08-sidebar-figures, S2). Without it the row went blank at every launch: `markEveryRowSeen` marks the kept scan as seen.
+    static func mark(today: SidebarMark?, mode: SmartCleanMode, words: String?, kept: String?) -> SidebarMark? {
         switch today {
         case .failed?, .running?: today
-        case .result?, nil: mode == .results ? words.map(SidebarMark.result) : today
+        case .result?, nil:
+            switch mode {
+            case .results: words.map(SidebarMark.result)
+            case .idle: today ?? kept.map(SidebarMark.result)
+            case .scanning: today
+            }
         }
     }
 
     @MainActor static func mark(in state: AppState) -> SidebarMark? {
         let today = state.sidebarMark(of: state.cleanRow)
         let mode = SmartCleanStatus.of(state.clean).mode
-        guard mode == .results else { return mark(today: today, mode: mode, words: nil) }
+        guard mode == .results else {
+            return mark(today: today, mode: mode, words: nil, kept: state.clean.lastScan?.sidebarWords(at: state.clean.currentDate))
+        }
         let band = SmartCleanBand(SmartCleanCards.make(clean: state.clean, basis: state.clean.cachedHeadroomBasis))
-        return mark(today: today, mode: mode, words: band.sidebarWords)
+        return mark(today: today, mode: mode, words: band.sidebarWords, kept: nil)
     }
 }

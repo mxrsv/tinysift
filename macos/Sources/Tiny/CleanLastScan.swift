@@ -17,6 +17,12 @@ struct CleanLastScan: Codable, Equatable, Sendable {
     /// The figure with its bound, `4,38 GB+`, as the sidebar's Smart Clean item and Overview's Cleanup chip show it; nil when nothing was
     /// found.
     var words: String? { bytes == 0 ? nil : mark.write(CleanCopy.bytes(bytes)) }
+    /// The sidebar's short form of `words` (`16 GB+`, `SmartCleanBand.sidebarFigure`) while the result is fresh; nil once it is older than
+    /// `freshFor` or found nothing, so the row never offers a stale figure.
+    func sidebarWords(at now: Date) -> String? {
+        guard bytes > 0, standing(at: now) != .stale else { return nil }
+        return SmartCleanBand.sidebarFigure(bytes: bytes, mark: mark)
+    }
     /// `words` as VoiceOver says it: `at least 4,38 GB`.
     var spokenWords: String? { bytes == 0 ? nil : [mark.spokenLead, CleanCopy.bytes(bytes)].filter { !$0.isEmpty }.joined(separator: " ") }
 
