@@ -23,7 +23,8 @@ struct LookOverviewDashboard: View {
     @State private var width: CGFloat = OverviewDashboardLayout.oneColumnBelow
 
     var body: some View {
-        LookOverviewScrollPage(state: state, showsRange: false, maxWidth: OverviewDashboardLayout.contentCap(sidebarWidth: state.sidebarWidth),
+        LookOverviewScrollPage(state: state, showsRange: false,
+                               maxWidth: OverviewDashboardLayout.contentCap(sidebarWidth: state.sidebarWidth) ?? LookFrame.contentCap + 2 * LookFrame.side,
                                openMonitorSettings: openMonitorSettings) {
             let one = OverviewDashboardLayout.isOneColumn(contentWidth: width)
             VStack(alignment: .leading, spacing: LookFrame.gap) {

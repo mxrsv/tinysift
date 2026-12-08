@@ -49,6 +49,7 @@ only real data from shipped features.
 | D13 | No Top Processes card on Overview, as in the mock (owner, 2026-12-08). | The Monitor card names the busiest app under CPU and under Memory (`Most: …`); the full table stays on CPU and Memory. | AC1 |
 | D14 | Keep the app's ground and card colours (owner, 2026-12-08). | Page `#1C1C1E`, cards `#28282B` to `#252528`; no page changes its ground. | AC1 |
 | D15 | Two Clean list cards, "Caches and tools" and "Your files" (owner, 2026-12-08). | Rows show each category's found size with its ticked part in blue; this replaces today's Cleanup rule (rows = ticked categories adding up to the button's figure). | AC1 |
+| D16 | The portrait window is postponed: every build, development ones included, keeps the landscape window (1024 × 640 minimum, 1440 × 850 default, no width cap) until every page passes at 740 and 880 pt wide; the portrait window ships together with those fixes, and D10 stays the target (owner, 2026-12-08). | `WindowPolicySwitch` is off in every build; its code and checks stay. `WindowPolicy.version` is 2, so a Mac that stored 1 while the policy was on in development builds gets the one-time frame drop again. The card dashboard takes the chart pages' content cap (`LookFrame.contentCap`) while the policy is off. | AC1, AC6 |
 | D5 | The app shows only shipped features (owner brief, 2026-12-08). | No Docker block, row or sidebar entry. Duplicates, Projects and Login Items are listed in every build since 0.15.1 (`DuplicatesSwitch.built`, `ProjectsPageSwitch.isOn`), so the sidebar keeps them. | AC1 |
 
 ## Inferred, not decided
@@ -146,7 +147,12 @@ only real data from shipped features.
   the agent: the card's button reads `Review and clean` (as the mock); while scanning the card shows progress and no figure
   (core gives no per-card figure mid-scan, so the figure never drops at the end); list rows open Smart Clean (no route to one
   card); agent rows draw only a real `N% left` limit; zoom stops at 1120 like a drag.
-- Remaining: AC4 visible CPU (kit `~/scratch/tinysift-core/2026-12-08-overview-dashboard/cpu/run-ab.sh`, baseline bcffb85 vs
+- 2026-12-08: D16, the portrait window postponed. At about 670 pt of content CPU and Memory cut process names to one letter
+  ("T…", "c…") and the CPU page's right column (Top by CPU) overflows the window; the other pages were not checked. Turned
+  `WindowPolicySwitch` off in every build, bumped `WindowPolicy.version` to 2, and gave the dashboard the normal content cap
+  while the policy is off. Seen once and not explained: on the owner's Mac the policy opened the window at 1095 × 920, not
+  880 × 920; left for the portrait-pages track.
+- Remaining: every page passing at 740 and 880 pt wide, then the policy turned back on (D16); AC4 visible CPU (kit `~/scratch/tinysift-core/2026-12-08-overview-dashboard/cpu/run-ab.sh`, baseline bcffb85 vs
   this branch, needs an idle Mac since it brings each app to the front); AC1 real-window screenshots at the five sizes (only
   scene renders so far, `app-shots/v3/`); the cut-over PR (delete the grid, its scenes and both switches) once the maintainer
   says yes.
@@ -158,4 +164,4 @@ only real data from shipped features.
 /goal Overview draws the picked card dashboard mock in every listed state, `scripts/test-native.sh --quick` passes, the map
 model test passes, and visible CPU on Overview is at most 0.2 points above the 0.15.1 baseline measured the same way.
 
-- 2026-12-08: owner said yes to release; cut-over on `feat/overview-cutover` deletes `OverviewDashboardSwitch`, `WindowPolicySwitch`, the old grid drawing and `WindowLayout.previous`. Left: the grid's unused helper types, AC4 CPU and AC1 real-window shots.
+- 2026-12-08: owner said yes to release; cut-over on `feat/overview-cutover` deletes `OverviewDashboardSwitch`, the old grid drawing and its Cleanup card scene; `WindowPolicySwitch` stays off (D16). Left: the grid's unused helper types, AC4 CPU and AC1 real-window shots.

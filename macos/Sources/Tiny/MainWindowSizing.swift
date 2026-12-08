@@ -1,7 +1,8 @@
 #if !TINY_LOGIC_CHECKS
 import AppKit
 
-/// Applies `WindowPolicy` to the main window The policy is applied when the window attaches and again at the window's first turn as the key window (a
+/// Applies `WindowPolicy` to the main window while `WindowPolicySwitch` is on (off in every build for now); with it off nothing is touched and no
+/// policy version is stored. The policy is applied when the window attaches and again at the window's first turn as the key window (a
 /// window hidden at launch, or one SwiftUI restores after this runs); the policy version is stored only after that second application, so
 /// a frame the user sets afterwards survives the next launches. A window that lands on another display is refitted to it, never snapped.
 @MainActor enum MainWindowSizing {
@@ -10,7 +11,7 @@ import AppKit
     private static var firstKey: NSObjectProtocol?
 
     static func attach(to window: NSWindow) {
-        guard attached !== window else { return }
+        guard WindowPolicySwitch.isOn, attached !== window else { return }
         detach()
         attached = window
         window.contentMinSize = NSSize(width: WindowLayout.policy.minimumWidth, height: WindowLayout.policy.minimumHeight)
