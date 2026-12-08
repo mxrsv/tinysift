@@ -4,24 +4,11 @@ import Foundation
 // Logic only: no SwiftUI, no disk reads. Every figure is handed in from Smart Clean's own results, so the page never recomputes one.
 //
 // Public API
-//   OverviewDashboardSwitch                  the page is drawn in development builds only, until the maintainer turns it on for release
 //   OverviewDashboardLayout                  the one-column threshold, the content cap and the column each card goes to
 //   OverviewCleanCard.make(_:)               Smart Clean's lead card: figure, line and button for every state
 //   OverviewCleanLists.make(...)             `Caches and tools` and `Your files`: rows, `N more`, no-access rows, the found and ticked parts
 //   OverviewStartupDisk.make(...)            the Startup disk card's bar: used, what Clean frees now, free
 //   OverviewAgentCard.make(...)              Agent sessions: at most three rows by folder, `N more`, a tool's limit on its first row
-
-/// Overview draws the card dashboard in development builds only (AGENTS.md native rules: new UI ships behind a switch that is on in
-/// development builds only). A development build carries a label (`DevBuildLabel`); the shipped app does not. The checks and the scene
-/// renders set `override`. The cut-over deletes this switch and the page it replaces.
-enum OverviewDashboardSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? isDevelopmentBuild }
-
-    /// A development build is the one whose bundle names itself (`scripts/build-native-app.sh` writes `TinyDevLabel`).
-    static var isDevelopmentBuild: Bool { Bundle.main.object(forInfoDictionaryKey: "TinyDevLabel") is String }
-}
 
 // MARK: Layout
 

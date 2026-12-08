@@ -110,7 +110,7 @@ POPOVER_SCENES=(menu-bar-close-notice menu-bar-close-notice-light menu-bar-item-
   popover-search-waiting popover-search-refused popover-search-unmeasured popover-search-left popover-search-short)
 # Shared blocks and specimens.
 BLOCKS_SCENES=(blocks-logos blocks-sidebar blocks-logos-light blocks-sidebar-light blocks-gallery blocks-gallery-waiting blocks-table
-  blocks-toast blocks-cleanup-card blocks-toolbar blocks-notice blocks-surfaces blocks-sidebar-hidden blocks-toolbar-glass
+  blocks-toast blocks-toolbar blocks-notice blocks-surfaces blocks-sidebar-hidden blocks-toolbar-glass
   blocks-notice-glass blocks-surfaces-glass blocks-sidebar-hidden-glass blocks-broom blocks-process-count blocks-process-count-glass
   blocks-sidebar-smart-clean blocks-lanes blocks-lanes-worst blocks-bar blocks-bar-worst blocks-hub blocks-hub-worst blocks-large-files
   blocks-large-files-worst blocks-avatar blocks-quit-line)

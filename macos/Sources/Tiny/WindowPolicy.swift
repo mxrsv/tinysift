@@ -3,7 +3,6 @@ import Foundation
 
 /// The size policy is off in every build, development ones too (owner decision 2026-12-08, spec 2026-12-08-overview-dashboard D16):
 /// the portrait window waits until every page passes at 740 and 880 pt, and ships with those fixes. The code and its checks stay.
-/// It does not follow `OverviewDashboardSwitch.override`: a scene that forces the dashboard on must not change the window's measures.
 /// Off: `WindowLayout` keeps the landscape sizes and `MainWindowSizing` does nothing, so no policy version is stored and every Mac gets
 /// the one-time drop when the policy is turned on. The cut-over deletes this switch.
 enum WindowPolicySwitch {

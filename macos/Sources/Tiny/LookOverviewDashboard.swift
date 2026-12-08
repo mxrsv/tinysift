@@ -1,7 +1,7 @@
 import SwiftUI
 import TinyEngine
 
-// Overview as a card dashboard (spec 2026-12-08-overview-dashboard), drawn instead of today's grid while `OverviewDashboardSwitch` is on.
+// Overview as a card dashboard (spec 2026-12-08-overview-dashboard).
 // The page is the toolbar (no range control) over one scroll of: Monitor and Smart Clean, the disk map, then two columns holding Caches
 // and tools, Your files, Startup disk and Agent sessions, each card going to the shorter column. Content narrower than 600 pt is one
 // column with Smart Clean first.

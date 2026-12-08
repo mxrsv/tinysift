@@ -36,8 +36,7 @@ but off in every build (`WindowPolicySwitch`, D16) until every page passes at 74
 display. The numbers live in `WindowLayout` ([`Theme.swift`](../../macos/Sources/Tiny/Theme.swift)); scene renders that read
 `ProcessesView.default*` draw 1440 × 850, and the `-1024` suffix means the minimum, 1024 × 640.
 
-Overview has two drawings. The release build draws today's grid. A development build (Info.plist carries `TinyDevLabel`) draws the card
-dashboard instead, behind `OverviewDashboardSwitch` ([`LookOverviewDashboard`](../../macos/Sources/Tiny/LookOverviewDashboard.swift),
+Overview draws the card dashboard ([`LookOverviewDashboard`](../../macos/Sources/Tiny/LookOverviewDashboard.swift),
 logic in [`OverviewDashboardModel`](../../macos/Sources/Tiny/OverviewDashboardModel.swift)): Monitor, Smart Clean, Disk map, Caches and
 tools, Your files, Startup disk and Agent sessions. Every figure comes from Smart Clean's own results and the Storage scan, never
 recomputed on the page; Smart Clean's lead figure is the one its round button shows. The page is one column under 600 pt of content

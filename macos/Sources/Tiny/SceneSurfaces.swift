@@ -145,7 +145,6 @@ enum SceneSurface: Equatable {
         (.specimen(["LookReadingCard"]), ["blocks-gallery-waiting"]),
         (.specimen(["LookTable"]), ["blocks-table"]),
         (.specimen(["ActionToast"]), ["blocks-toast"]),
-        (.specimen(["LookCleanupCard"]), ["blocks-cleanup-card"]),
         (.specimen(["AgentLogoStack", "StatsRowIconView"]), ["blocks-logos"]),
         (.specimen(["SidebarRow", "SidebarSearchButton"]), ["blocks-sidebar"]),
         (.specimen(["LookPageToolbar", "LookIconButton", "LookRangeControl", "LookSince"]), ["blocks-toolbar"]),

@@ -9,7 +9,7 @@ import TinyEngine
 /// (`requestRefresh`, `MachineRecorder.sampleOnce`, `refreshLimits`); nothing reads this Mac and nothing is written to its stores.
 /// A scene is a render, not the running app.
 extension Main {
-    static let newLookPageScenes: Set<SnapshotScene> = [.newLookOverview, .newLookOverviewHot, .newLookMemory, .newLookCPU, .newLookCleanup,
+    static let newLookPageScenes: Set<SnapshotScene> = [.newLookOverview, .newLookOverviewHot, .newLookMemory, .newLookCPU,
                                                         .newLookOverviewReal, .newLookMemoryReal, .newLookCPUReal]
 
     @MainActor static func renderNewLookPage(_ scene: SnapshotScene, to url: URL) async throws {
@@ -18,10 +18,6 @@ extension Main {
             state.screen = scene == .newLookMemoryReal ? .memory : scene == .newLookCPUReal ? .cpu : .overview
             try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url)
             print("Rendered \(scene.rawValue) on the real-shaped Mac to \(url.path)")
-            return
-        }
-        if scene == .newLookCleanup {
-            try await render(LookCleanupGallery().lookAppearance(), size: NSSize(width: 1060, height: 560), to: url)
             return
         }
         let hot = scene == .newLookOverviewHot
@@ -79,33 +75,6 @@ extension Main {
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try png.write(to: url, options: .atomic)
         if size.height >= 760, !tall.isEmpty { throw NewLookRealFixture.Failure.scrolls }
-    }
-}
-
-/// Cleanup's six states side by side (NL-F61, AC-O4), each as `LookCleanupCard` draws it.
-private struct LookCleanupGallery: View {
-    var body: some View {
-        // Real card ids: the card draws each row's tile from its id (`LookCategoryMark`).
-        let samples = [("user-caches", "App Caches", 892_000_000), ("browser-caches", "Browser Caches", 428_000_000),
-                       ("logs", "Logs & Crash Reports", 312_000_000), ("trash", "Trash", 196_000_000)]
-        let rows = samples.map { LookCleanup.Row(id: $0.0, name: $0.1, figure: CleanFigure(bytes: UInt64($0.2)), symbol: SmartCleanGroupSymbol.of($0.0)) }
-        let states: [LookCleanup] = [
-            LookCleanup(fixture: .found, rows: rows, found: "1.8 GB"),
-            LookCleanup(fixture: .notScanned(lastScan: "Last scan found 1.8 GB, 3 days ago."), rows: [], found: nil),
-            LookCleanup(fixture: .notScanned(lastScan: nil), rows: [], found: nil),
-            LookCleanup(fixture: .scanning(soFar: "1.2 GB"), rows: [], found: nil),
-            LookCleanup(fixture: .failed, rows: [], found: nil),
-            LookCleanup(fixture: .nothing, rows: [], found: nil),
-        ]
-        // Three a row, at the right column's width in a 1180 × 760 window.
-        Grid(alignment: .topLeading, horizontalSpacing: LookFrame.gap, verticalSpacing: LookFrame.gap) {
-            ForEach([0, 3], id: \.self) { start in
-                GridRow { ForEach(start..<start + 3, id: \.self) { LookCleanupCard(cleanup: states[$0]) {}.frame(width: 330) } }
-            }
-        }
-        .padding(LookFrame.side)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.Look.page)
     }
 }
 
