@@ -1,0 +1,129 @@
+# Overview reads as a busy card dashboard with Clean in the lead
+
+Started: 2026-12-08 · Owner: maintainer · Repos: tinysift-core → this checkout (`macos/`); mock outside git at
+`~/scratch/tinysift-core/2026-12-08-overview-dashboard/mock.html`
+
+## Goal
+
+A developer who opens TinySift sees, on Overview, how much Smart Clean can free and where the space went, whether the Mac is
+fine, and what their coding agents are doing, in one glance and one click to Smart Clean. The page looks as full as the
+landing's hero illustration A (`~/scratch/tiny-cli/2026-12-07-landing-trust-musts/shots/heroA-1440-s100.png`) while showing
+only real data from shipped features.
+
+## Scope
+
+- The Overview page of the macOS app (`LookOverviewContent` and the blocks it draws), rebuilt with the adopted card rules
+  ([DESIGN.md](../../DESIGN.md), "Cards (adopted 2026-12-08, not yet built)").
+- Its states: never scanned, scanning, results, stale results, scan failed; worst-case data (long names, large figures,
+  full disk, many processes and sessions), no agents, no Full Disk Access.
+- The visible CPU cost of the rebuilt page.
+
+## Out of scope
+
+- The sidebar (a figure on every row, as in hero A, is a separate change).
+- Other pages, the menu bar popover, the landing page.
+- Docker (no page or category in the app yet, `tiny-cli/docs/specs/2026-12-04-docker-page.md`), Network and Battery
+  (not listed in the sidebar).
+- Light appearance: look v2 pages draw dark in every appearance (NL-U66).
+
+## Decisions
+
+| ID | Owner's decision (confirmed, in English) | Requirement | Acceptance check |
+| --- | --- | --- | --- |
+| D1 | Overview becomes a busy card dashboard modelled on landing hero illustration A (owner, 2026-12-08). | The page is the card set below, not one large table. | AC1 |
+| D2 | The card rules in DESIGN.md "Cards (adopted 2026-12-08)" apply to the app (commit 83a37b8). | Filled cards, radius 14, head with the total on the right, one big figure, 46 pt rows with tone tiles, category tones only in tiles and the disk map, blue only for ready to clean and the primary action, three forms or more, two columns. | AC1, AC2 |
+| D3 | The disk map is a treemap coloured by category with the ready-to-clean share as solid blue blocks; fill-level and hot/cold variants were rejected (owner, 2026-12-08). | Map blocks are Smart Clean categories; each splits into its tone (found, not ticked) and blue (ticked). | AC1, AC3 |
+| D4 | Clean is the product's main job, stats are secondary (owner, 2026-12-05). | Smart Clean's figure is the page's one big figure and its button the page's primary action. | AC1 |
+| D6 | The lead cards' titles carry a coloured dot and Monitor's charts are coloured, as in hero A (owner, 2026-12-08: "title has no dot, the chart has no colour"). | Monitor's title dot and CPU sparkline take the CPU tone (`Theme.Look.Ramp.cpu`, `#22C3D6`), Memory's sparkline the memory tone (`#9B63FA`); Smart Clean's dot is the ready-to-clean blue. Warning and critical keep orange and red. | AC1 |
+| D7 | The app window becomes a portrait rectangle like the landing's app stage, no longer a landscape one (owner, 2026-12-08). | Overview is laid out for portrait windows (mock: 880 × 900, 1000 × 1080, 1120 × 1280); its two columns stay at the narrowest. | AC1 |
+| D8 | Category tones are deep like hero A's tiles, not pastel (owner, 2026-12-08: "the icon colours are not deep yet"). | Tiles and map blocks use DESIGN.md card rule 5's mid-depth set and gradients. | AC1 |
+| D5 | The app shows only shipped features (owner brief, 2026-12-08). | No Docker block, row or sidebar entry. Duplicates, Projects and Login Items are listed in every build since 0.15.1 (`DuplicatesSwitch.built`, `ProjectsPageSwitch.isOn`), so the sidebar keeps them. | AC1 |
+
+## Inferred, not decided
+
+| Line | Source |
+| --- | --- |
+| Layout: row 1 Monitor and Smart Clean side by side; row 2 the disk map at full width; then two columns of cards, each card going to the shorter column. | Hero A, agent |
+| Smart Clean's big figure is the round button's figure (`roundButtonFigure`, the current ticks), the same number as the sidebar, the menu bar and the Dock, with the same `+` / `up to` mark (`CleanLastScan.words`); the quiet line gives the found total. While scanning it shows what is ready so far, so it never drops when the scan ends. | AGENTS.md "Every Clean figure is what its control takes", review |
+| The map and the two lists read one Smart Clean scan only; Large Files, Duplicates and Projects scans are not mixed in, so every figure comes from one measurement. | AGENTS.md storage rule, agent |
+| Categories under 2.5% of the found total fold into one `N more` block. | Agent, readability |
+| Hero A's "Deleted for good / To the Trash" lists become "Caches and tools" (Smart Clean's caches and developer cards) and "Your files" (the Files & Trash cards, never ticked ahead). The route of a ticked item depends on the preview and the Rebuilt setting, so a route split could disagree with what runs. | desktop-clean.md, agent |
+| The toolbar keeps the title, the attention status and `⋯`; the 15m/1h/6h/24h range control leaves Overview (sparklines show the last 15 minutes; CPU and Memory keep the ranges). | Agent |
+| Startup disk card: used (neutral), what Clean deletes for good now (blue, `CleanRemoval.deletedBytes`, not the round button's figure, since a move to the Trash frees nothing yet), free; the head total is the free space; critical turns the bar and total red. | desktop-clean.md, review |
+| Agent sessions: at most three rows named by folder (tool, CPU, memory, port in the quiet line), `N more` beyond; none running shows one sentence. | Card rule 8, agent |
+| Overview offers Scan. This reverses NL-F14 ("no tick box, no Clean, no Scan" on Overview's Cleanup card). | Agent, review |
+| After a relaunch only the last figure exists (`CleanLastScan` keeps no path, category or item): the card shows it with its age and Scan Again; the map and the lists wait for a scan. Older than 7 days (`freshFor`), the card asks for a scan as if never scanned. | CleanLastScan.swift, review |
+| Never scanned: the Smart Clean card offers Scan as the page's primary action; the map shows one empty block with a sentence, list rows show names without figures. Scanning: the button is pending, the figure counts what was found so far, read categories fill the map, the rest is one hatched block sized from the last scan; read blocks keep their place. | rules/frontend.md "Every state exists", agent |
+| No Full Disk Access: a warning line with Grant Access in the map head, and the unreadable category stays visible with `No access`. | Agent |
+
+## Behavior and error cases
+
+- Every block opens its page: CPU and Memory rows, Smart Clean's button and map blocks (at that card), list rows, Startup
+  disk (Storage), an agent session (its panel). No action runs from Overview except Scan.
+- Scan failed: the Smart Clean card says the scan did not finish and offers Scan Again; the map keeps the last results with
+  their time.
+- Live readings redraw every tick only in the Monitor card; the map, lists and disk card redraw only when a scan ends or
+  the disk reading changes.
+- The page scrolls; at the narrowest portrait window both columns stay and a row's size bar gives its room to the name.
+
+## Acceptance criteria
+
+1. Real-window screenshots (`screencapture -l <window id>`, a fresh dev build) at 1000 × 1080 and the new minimum match the
+   picked mock preset beside it, for: results, never scanned, scanning, stale, worst-case data, no agents + no Full Disk
+   Access.
+2. `scripts/test-native.sh --quick` passes, including the token and type-scale checks (no typed colour, radius or size).
+3. A logic test feeds Smart Clean fixtures to the map model: block areas follow found sizes, blue parts equal the ticked
+   bytes, the big figure equals `roundButtonFigure`, and categories under 2.5% fold into one block.
+4. Visible CPU with Overview in front, 60 s mean, measured the same way on the same Mac before and after (baseline 0.15.1:
+   0.6% of one core on M4 Pro): after ≤ before + 0.2 points, idle on results. Also measured, and reported: during a scan,
+   and with many agent sessions.
+
+## Constraints
+
+- One measurement: every Clean figure on the page reads the same Smart Clean results as Smart Clean itself.
+- The 2 s and 25 s ticks must not invalidate the map, the lists or the disk card (host views that read only Smart Clean
+  and Storage state, as `LookOverviewDiskTileHost` does today). Rendering, not sampling, is most of the visible cost.
+- Every colour, radius and size names a `Theme.Look` or `TypeScale` token; new tokens for the card fill, the category
+  tones and the map go in `Palette.swift` and DESIGN.md in the same commit.
+
+## Open questions
+
+1. **Top Processes.** Recommended: it leaves Overview; the Monitor card names the busiest app under each reading and the
+   full table stays on CPU and Memory. Alternative: a five-row "Using the most" card (mock switch `Top Processes`).
+2. **Card and ground colour.** Card rule 1 says card `#1C1C1E` one step above the ground, but the app's page is already
+   `#1C1C1E` (charcoal, 2026-12-05). Recommended: keep the page and the app's card fill (`#28282B` to `#252528`).
+   Alternative: ground `#111112`, cards `#1C1C1E` as in hero A, which changes every page (mock switch `Nền và thẻ`).
+3. **Category tones.** The app's tile band (`Palette.categoryTile`) holds two blues, which would read as ready to clean
+   on the map. Recommended: move the band to card rule 5's mid-depth set (D8) with no blue, green, orange or red, app-wide so
+   one category keeps one tone on every page. Alternative: keep the band (mock switch `Màu danh mục`).
+4. **Clean lists.** Recommended: two cards, "Caches and tools" and "Your files". Alternative: one "Biggest finds" card,
+   less repetition of the map (mock switch `Danh sách Clean`). Either way the rows show found sizes with the ticked part in
+   blue, which changes today's Cleanup rule (rows are the ticked categories and add up to the button's figure).
+5. **Agent limits.** Rows by folder repeat a tool's limit on each of its sessions and drop the window name (`5-hour`).
+   Recommended: the limit shows on a tool's first row with its window name. Its bar stays neutral (card rule 5), against
+   DESIGN.md's blue for limit bars (2026-11-29).
+6. **After a relaunch.** Keep Smart Clean's categories across launches (a data-model change) so the map survives a
+   restart, or scan when Overview first opens after launch. Recommended: neither in this change; the card shows the last
+   figure and Scan Again.
+7. **Window size (D7).** The shape is app-wide, so every other page must also fit a portrait window. Recommended: default
+   1000 × 1080 (the landing stage), minimum 880 × 760 (fits a 13-inch MacBook Air), width capped at 1120 so the window
+   cannot turn landscape; the other pages get their own pass after Overview. Alternative: portrait only as the default
+   size, any width allowed. Today: minimum 1024 × 640, content cap 1100 (DESIGN.md "The sidebar").
+8. **Release.** Ships behind a development-only switch until the maintainer turns it on (AGENTS.md native rules).
+
+## Status
+
+- Done: spec; mock with 4 scan states × 4 data sets × 4 trade-off switches × 3 window sizes
+  (`check-mock-shell.sh` → ✅ 256 combinations); renders in the mock folder's `shots/`. One `mock-review` (read-only
+  reviewer, 14 findings): 12 placed in the mock or this spec, one rejected (it read Duplicates and Projects as
+  development-only; both are listed in 0.15.1), one left as is (the name "Disk map", kept from hero A).
+- 2026-12-08, owner's first look: D6 (title dots, coloured charts) and D7 (portrait window) drawn in the mock; window
+  sizes in the mock are now portrait.
+- Remaining: owner picks the preset and answers the open questions; then build behind a switch, measure CPU before and
+  after.
+- Checkout / branch / PR: none; no app code touched. This file is uncommitted on `main`.
+- Checks run: `bash ~/.claude/scripts/check-mock-shell.sh mock.html` → ✅.
+- Blockers: owner's pick.
+
+/goal Overview draws the picked card dashboard mock in every listed state, `scripts/test-native.sh --quick` passes, the map
+model test passes, and visible CPU on Overview is at most 0.2 points above the 0.15.1 baseline measured the same way.
