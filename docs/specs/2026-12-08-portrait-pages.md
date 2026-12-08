@@ -98,6 +98,9 @@ Root causes in code:
 | ID | Owner's decision (confirmed, in English) | Requirement | Acceptance check |
 | --- | --- | --- | --- |
 | D1 | The portrait window work is its own track; the window policy stays off until every page passes (owner command, 2026-12-08). | `WindowPolicySwitch` stays off in every build until AC1–AC5 pass; the change that turns it on bumps `WindowPolicy.version`. | AC1, AC6 |
+| D2 | When a two-column page is narrow, its right column's cards move under the table (owner, 2026-12-08: option A). | CPU, Memory and Smart Clean: the table stays first with its 3–11 rows; Breakdown and Top by CPU (Memory by Application on Memory, Scan automatically on Smart Clean) sit under it, side by side or one under the other; the page scrolls to them. No card or line is dropped. | AC1, AC4 |
+| D3 | When a table is narrow, it drops columns by priority so the name keeps its room (owner, 2026-12-08: option A). | Every table except the Agents Sessions list (which keeps its own rule): columns give way in a fixed order until the name has 160 pt; a dropped value stays reachable in the row's panel, modal or tooltip; rows stay one line. | AC1, AC3 |
+| D4 | Agents' panels push the page while there is room and lie over it when the window is narrow (owner, 2026-12-08: option A, keeping the 2026-12-06 push where it fits). | The repo panel (360 pt) and the session panel (400 pt) push the page while it keeps 420 pt beside them; otherwise they lie over the page like CPU's panel, with the same close, Escape and outside-click behaviour. | AC1, AC4 |
 
 ## Inferred, not decided
 
@@ -108,7 +111,6 @@ Root causes in code:
 | CPU and Memory keep the table's own scroll and its 3–11 row height (`LookLaneLayout.tableHeight`) in every layout; whatever moves under the table is reached by scrolling the page. | DESIGN.md "Every list of rows in the window scrolls", mock review |
 | Table tabs narrower than 420 pt fold into one menu button (`All ▾`), never shrink to `…`. | Audit, mock review |
 | Applications' `Update` button counts as a column: it gives way before the name does. | Audit: rows with `Update` lose the name first |
-| In two-line rows (option B), group rows (Duplicates' groups, Browsers' browsers) stay one line; only their child rows take the second line. | Mock review |
 | CPU's, Memory's, Large Files' and Browsers' detail panels keep lying over the page (`statsDetailOverlay`, 400 pt). | Audit: overlay panels pass at every size |
 | Modals keep today's sizes, capped at the window minus 48 pt each way, scrolling inside. | Audit: every modal passes at 740 × 600 |
 | Agents' limit tiles fill columns of at least 240 pt (two across at the default window, one under 490 pt) instead of three. | Audit: three across cuts titles at 740 and 880 |
@@ -136,7 +138,7 @@ Root causes in code:
 3. A logic test of the table layout: at content widths 410, 518, 658 and 802 pt the name column is at least 160 pt, and the columns kept
    match the picked rule.
 4. A logic test of the two-column switch for CPU, Memory and Smart Clean: wide exactly while the table keeps its name at 160 pt with
-   every column beside the right column; and of the Agents panel rule picked in open question 3.
+   every column beside the right column; and of the Agents panel rule (D4): push from 420 pt of page beside the panel, over below.
 5. `scripts/test-native.sh --quick` passes, including the token, spacing and scene checks.
 6. A logic test of the window policy: with `windowPolicyVersion` = 1 and a saved 1095 × 920 frame the window reopens 1095 wide (the
    bug), and after the bump to version 2 it opens at 880 × 920 once and keeps the user's frame afterwards; then one real-window launch on
@@ -149,23 +151,6 @@ Root causes in code:
 - Layout switches on width only; no page re-reads data or restarts sampling when it changes layout.
 - The 2 s and 25 s ticks must not re-run the column choice (measure once per width change, as `LookOverviewDashboard` does).
 
-## Open questions
-
-1. **Two-column pages when narrow** (CPU, Memory, Smart Clean; the mock's first switch). A, recommended: the right column's cards
-   move under the table, side by side (one under the other below about 532 pt); the table stays first and keeps its 3–11 rows; the
-   page scrolls to reach the cards. Every card and line stays. B: fold. Breakdown folds into the Usage area as a stepped bar with its
-   legend; Top by CPU and Memory by Application are dropped (both repeat the table's top rows, which open the same panel); Scan
-   automatically becomes one line under the hero. Shorter pages, two cards gone in portrait.
-2. **Tables when narrow** (every table; the mock's second switch). A, recommended: drop columns by priority so the name keeps 160 pt
-   (CPU: Last 5 min, then the bar; Memory: the bar; Projects: the bar, then Last touched, which the project's modal still shows;
-   Applications: `Update` to an icon, then Kind, then Last Used); a dropped value stays in the row's panel, modal or tooltip. B:
-   two-line rows: the columns that do not fit move to a quiet line under the name. Every value stays in the row; rows grow from 40 to
-   48 pt.
-3. **Agents' panels in a narrow window** (the mock's third switch). The 2026-12-06 decision has the repo panel (360 pt) and the
-   session panel (400 pt) push the page; in portrait the page left beside them is too narrow at every audited size. A, recommended:
-   push while the page keeps 420 pt beside the panel (windows from about 1065 pt), lie over the page otherwise, as CPU's panel does.
-   B: always lie over the page; the push goes.
-
 ## Status
 
 - Done: audit renders of 43 scenes × 3 sizes (129 renders; Applications redone at page width); minimum and ideal widths measured for 9
@@ -175,12 +160,14 @@ Root causes in code:
   built); the Agents panel push became open question 3 instead of a settled overlay; the two-column switch became per page and option A
   now keeps the table first; the mock's rows, bars, toolbars, Smart Clean and Projects heads, Agents' warning card and tiles redrawn
   to match the app; tabs, `Update`, group rows and missing states added to the mock's `notShown` and to "Inferred, not decided".
-- Remaining: the maintainer's picks on open questions 1–3; then the build (tables, two-column pages, Agents panels and tiles), AC1–AC6,
+- 2026-12-08: the maintainer picked option A on all three questions (D2–D4); the mock keeps only the picked options beside today's
+  drawing (`check-mock-shell.sh` → ✅ 240 combinations).
+- Remaining: the build (tables, two-column pages, Agents panels and tiles), AC1–AC6,
   and the change that turns the policy on.
 - Checkout / branch / PR: `docs/portrait-pages-spec`, [#75](https://github.com/mxrsv/tinysift/pull/75); spec only, no app code.
 - Checks run: `TINY_SNAPSHOT_SIZE=<size> Tiny --snapshot` for every audit scene (`render.sh`, 1 scene fixture failure noted above);
   `check-mock-shell.sh mock.html` → ✅ 720 combinations.
-- Blockers: the maintainer's picks.
+- Blockers: none.
 
 /goal Every page in the audit table passes at 740 × 600, 880 × 920 and 1024 × 665 in real-window screenshots, the table and
 two-column logic tests pass, `scripts/test-native.sh --quick` passes, and the policy turns on with `WindowPolicy.version` bumped.
