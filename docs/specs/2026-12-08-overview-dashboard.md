@@ -150,7 +150,7 @@ only real data from shipped features.
   this branch, needs an idle Mac since it brings each app to the front); AC1 real-window screenshots at the five sizes (only
   scene renders so far, `app-shots/v3/`); the cut-over PR (delete the grid, its scenes and both switches) once the maintainer
   says yes.
-- Checkout / branch / PR: tinysift-core `feat/overview-card-dashboard`.
+- Checkout / branch / PR: merged as #71 (`dc8da1e`), CI green (macos, rust, ci-gate).
 - Checks run: `scripts/test-native.sh --quick` → `PASS: quick run` (13 window policy, 6 disk map, 9 dashboard checks);
   `Tiny --check-scenes` → 392 scenes PASS; scene renders read beside the mock.
 - Blockers: none.
