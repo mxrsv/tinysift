@@ -177,7 +177,7 @@ Root causes in code:
   to match the app; tabs, `Update`, group rows and missing states added to the mock's `notShown` and to "Inferred, not decided".
 - Remaining: the maintainer's picks on open questions 1–3; then the build (tables, two-column pages, Agents panels and tiles), AC1–AC6,
   and the change that turns the policy on.
-- Checkout / branch / PR: `docs/portrait-pages-spec`; spec only, no app code.
+- Checkout / branch / PR: `docs/portrait-pages-spec`, [#75](https://github.com/mxrsv/tinysift/pull/75); spec only, no app code.
 - Checks run: `TINY_SNAPSHOT_SIZE=<size> Tiny --snapshot` for every audit scene (`render.sh`, 1 scene fixture failure noted above);
   `check-mock-shell.sh mock.html` → ✅ 720 combinations.
 - Blockers: the maintainer's picks.
