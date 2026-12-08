@@ -139,10 +139,20 @@ only real data from shipped features.
   screenshot taken; Smart Clean, Storage, Browsers and Projects shots are scene renders.
 - 2026-12-08: owner settled D13 to D15; the mock's `Top Processes`, `Danh sách Clean` and `Nền và thẻ` switches are removed
   (`check-mock-shell.sh` → ✅ 80 combinations).
-- Remaining: build D1 to D8 and D10 to D15 (the Overview rebuild and window policy) behind a switch, measure CPU before and
-  after; open questions 1 and 2 follow their recommendations unless the owner says otherwise.
-- Checkout / branch / PR: D9 in #70; the Overview build has no branch yet.
-- Checks run: `bash ~/.claude/scripts/check-mock-shell.sh mock.html` → ✅.
+- 2026-12-08: built on `feat/overview-card-dashboard` (commits 98149c5 to b33de47): window policy D10 behind `WindowPolicySwitch`,
+  the disk map (D3, D8, D12), the card dashboard (D1, D2, D4, D6, D7, D11, D13 to D15) behind `OverviewDashboardSwitch`; both
+  switches are on only in development builds (`TinyDevLabel`), release keeps today's grid and window. Open questions 1 and 2
+  follow their recommendations. One code review (0 critical, 2 high, 6 medium): highs and mediums fixed in b33de47. Taken by
+  the agent: the card's button reads `Review and clean` (as the mock); while scanning the card shows progress and no figure
+  (core gives no per-card figure mid-scan, so the figure never drops at the end); list rows open Smart Clean (no route to one
+  card); agent rows draw only a real `N% left` limit; zoom stops at 1120 like a drag.
+- Remaining: AC4 visible CPU (kit `~/scratch/tinysift-core/2026-12-08-overview-dashboard/cpu/run-ab.sh`, baseline bcffb85 vs
+  this branch, needs an idle Mac since it brings each app to the front); AC1 real-window screenshots at the five sizes (only
+  scene renders so far, `app-shots/v3/`); the cut-over PR (delete the grid, its scenes and both switches) once the maintainer
+  says yes.
+- Checkout / branch / PR: tinysift-core `feat/overview-card-dashboard`.
+- Checks run: `scripts/test-native.sh --quick` → `PASS: quick run` (13 window policy, 6 disk map, 9 dashboard checks);
+  `Tiny --check-scenes` → 392 scenes PASS; scene renders read beside the mock.
 - Blockers: none.
 
 /goal Overview draws the picked card dashboard mock in every listed state, `scripts/test-native.sh --quick` passes, the map
