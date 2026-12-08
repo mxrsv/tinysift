@@ -398,7 +398,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   `Theme.data` itself stays system Blue. The colour reaches every data mark of the reading's page and of its Overview tile,
   Battery's glyph included. Limit bars and session bars are the blue too: a tool's colour lives only in its logo, and the logo
   keeps the brand's own colours, the same in both appearances (owner, 2026-11-29): Claude's coral, the ChatGPT logo for Codex light
-  on dark and dark on light, Antigravity's gradient ([`logoInk`, `logoPicture`](macos/Sources/Tiny/Palette.swift)). The
+  on dark and dark on light, Antigravity's gradient ([`logoInk`, `logoPicture`](macos/Sources/Tiny/Palette.swift)). Claude's and Antigravity's marks come from the third-party LobeHub icon set; the trademark check for them is still open. The
   accent on links and buttons, the state colours and the change arrows' green and red do not change. Text on a full-strength mark is dark (`#12160A`) in dark, white in light. A tile or card label sits in
   a 22 pt chip with a 12 pt semibold label (`StatusPill` at its `chip` size): a section label (`Suspects`, `Others`,
   `Using the most`) and an Overview reading's label look the same since 2026-11-11: a faint fill with no edge, the label in
