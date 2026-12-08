@@ -319,7 +319,8 @@ Native UI terms. The engine terms above are canonical for categories, consent, p
   mark and its finish time, never a path, category or item ([`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift)).
   Only a scan of every offered category writes it; a scan of some categories, a cancelled or a failed scan leaves it. While the
   discovery covers every offered category it follows the round button for the current ticks and keeps the scan's finish time
-  ([`CleanState`](../../macos/Sources/Tiny/CleanState.swift)). The menu bar popover and the Dock read it. Not:
+  ([`CleanState`](../../macos/Sources/Tiny/CleanState.swift)). The menu bar popover and the Dock read it, and so does the sidebar's
+  Smart Clean row in its short form until this session has results, for 7 days (`CleanLastScan.sidebarWords`). Not:
   Clean's result (`CleanState.report`, this session only), Kept paths.
 
 ### Smart Clean and the Clean screens

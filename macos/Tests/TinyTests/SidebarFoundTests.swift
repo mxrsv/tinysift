@@ -9,7 +9,9 @@ import TinyEngine
     static func run() async throws {
         try await figuresFollowTheirOwnPageScan()
         try await keptTotalsLastSevenDaysAndAFailedScanDropsThem()
-        print("PASS: 2 sidebar figure checks (nothing before a scan, Storage's free space, a page's found total from its own scan only, the total kept 7 days across a relaunch, a failed scan blanks the row and forgets it)")
+        try await duplicatesShowsItsOwnFoundTotal()
+        try await smartCleanShowsTheLastScanAfterARelaunch()
+        print("PASS: 4 sidebar figure checks (nothing before a scan, Storage's free space, a page's found total from its own scan only, the total kept 7 days across a relaunch, a failed scan blanks the row and forgets it, Duplicates' found total, Smart Clean's last scan after a relaunch)")
     }
 
     private final class Clock: @unchecked Sendable {
@@ -21,10 +23,11 @@ import TinyEngine
                      reason: "installed", freesBytes: bytes, freesIsExact: true, matchedAppPath: nil)
     }
 
-    private static func make(_ defaults: UserDefaults, clock: Clock, storage: FakeStorageEngine, largeFiles: FakeLargeFilesEngine) -> AppState {
+    private static func make(_ defaults: UserDefaults, clock: Clock, storage: FakeStorageEngine, largeFiles: FakeLargeFilesEngine,
+                             duplicates: FakeDuplicatesEngine = FakeDuplicatesEngine()) -> AppState {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-sidebar-found-\(UUID().uuidString)")
-        return AppState(storageEngine: storage, largeFilesEngine: largeFiles, markerDirectory: directory, cleanDefaults: defaults,
-                        now: { clock.date }, settings: AppSettings(defaults: defaults))
+        return AppState(storageEngine: storage, largeFilesEngine: largeFiles, duplicatesEngine: duplicates, markerDirectory: directory,
+                        cleanDefaults: defaults, now: { clock.date }, settings: AppSettings(defaults: defaults))
     }
 
     private static func figuresFollowTheirOwnPageScan() async throws {
@@ -70,5 +73,59 @@ import TinyEngine
         try check(relaunched.sidebarValue(of: .largeFiles) == nil, "a stopped scan leaves the row blank")
         let third = make(defaults, clock: clock, storage: storage, largeFiles: largeFiles)
         try check(third.sidebarValue(of: .largeFiles) == nil, "and the kept total is forgotten")
+    }
+
+    /// Duplicates' row: nothing before its scan, what its scan found after it (one extra copy per group), and the total kept across a
+    /// relaunch; no other page's row takes it.
+    private static func duplicatesShowsItsOwnFoundTotal() async throws {
+        let suite = "tiny-sidebar-found-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = UserDefaults(suiteName: suite)!
+        let clock = Clock()
+        let storage = FakeStorageEngine(), largeFiles = FakeLargeFilesEngine(), duplicates = FakeDuplicatesEngine()
+        await duplicates.use([
+            DuplicatesTests.Spec(id: "film", kind: "video", megabytes: 4_000, paths: ["/Users/alice/Movies/film.mov", "/Users/alice/Downloads/film.mov"]),
+            DuplicatesTests.Spec(id: "photo", kind: "photo", megabytes: 1_000,
+                                 paths: ["/Users/alice/Pictures/a.heic", "/Users/alice/Downloads/a.heic", "/Users/alice/Desktop/a.heic"]),
+        ])
+        let state = make(defaults, clock: clock, storage: storage, largeFiles: largeFiles, duplicates: duplicates)
+        try check(state.sidebarValue(of: .duplicates) == nil, "Duplicates shows nothing before its scan")
+        await state.duplicates.scan()?.value
+        state.recordFound()
+        try check(state.sidebarValue(of: .duplicates) == "6 GB", "Duplicates reads its found total: \(state.sidebarValue(of: .duplicates) ?? "nil")")
+        for screen in [AppState.Screen.largeFiles, .projects, .browsers] {
+            try check(state.sidebarValue(of: screen) == nil, "\(screen.rawValue) shows nothing from Duplicates' scan")
+        }
+        clock.date = clock.date.addingTimeInterval(24 * 60 * 60)
+        let relaunched = make(defaults, clock: clock, storage: storage, largeFiles: largeFiles, duplicates: duplicates)
+        try check(relaunched.sidebarValue(of: .duplicates) == "6 GB", "a day later, after a relaunch, the kept total shows")
+    }
+
+    /// Smart Clean's row after a relaunch (the owner's report, 2026-12-08): the last full scan, kept in `CleanLastScan` and shown on
+    /// Overview, also shows on the row until this session scans, at the same short size as the round button's figure; a result older
+    /// than 7 days shows nothing, and a scan of this session takes the row over.
+    private static func smartCleanShowsTheLastScanAfterARelaunch() async throws {
+        let suite = "tiny-sidebar-found-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = UserDefaults(suiteName: suite)!
+        let clock = Clock()
+        let storage = FakeStorageEngine(), largeFiles = FakeLargeFilesEngine()
+        try check(SmartCleanSidebar.mark(in: make(defaults, clock: clock, storage: storage, largeFiles: largeFiles)) == nil,
+                  "no last scan: Smart Clean's row shows nothing")
+        let scannedAt = clock.date
+        CleanLastScan(bytes: 16_600_000_000, isLowerBound: true, finishedAt: scannedAt).save(to: defaults)
+        clock.date = scannedAt.addingTimeInterval(24 * 60 * 60)
+        let relaunched = make(defaults, clock: clock, storage: storage, largeFiles: largeFiles)
+        try check(relaunched.clean.lastScan?.words != nil, "the relaunch reads the kept last scan")
+        let mark = SmartCleanSidebar.mark(in: relaunched)
+        try check(mark == .result("16 GB+"), "a day after the scan, Smart Clean's row reads the last scan's figure: \(String(describing: mark))")
+        relaunched.screen = .storage
+        relaunched.screen = .overview
+        try check(SmartCleanSidebar.mark(in: relaunched) == .result("16 GB+"), "and keeps it while other pages open")
+        clock.date = scannedAt.addingTimeInterval(8 * 24 * 60 * 60)
+        try check(SmartCleanSidebar.mark(in: relaunched) == nil, "eight days after the scan the row shows nothing")
+        CleanLastScan(bytes: 0, isLowerBound: false, finishedAt: clock.date).save(to: defaults)
+        let nothingFound = make(defaults, clock: clock, storage: storage, largeFiles: largeFiles)
+        try check(SmartCleanSidebar.mark(in: nothingFound) == nil, "a last scan that found nothing shows nothing")
     }
 }

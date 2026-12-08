@@ -49,7 +49,7 @@ enum SceneSurface: Equatable {
             "overview-unavailable", "overview-incomplete", "overview-paused", "overview-warning", "overview-critical", "sidebar-drag",
             "overview-live", "overview", "overview-hot", "overview-busy", "overview-sidebar-busy", "overview-empty", "overview-worst",
             "overview-partial", "blocks-sidebar-hidden", "overview-dashboard", "overview-dashboard-never", "overview-dashboard-scanning",
-            "overview-dashboard-worst", "overview-dashboard-one-column", "overview-dashboard-bare"]),
+            "overview-dashboard-worst", "overview-dashboard-one-column", "overview-dashboard-bare", "overview-dashboard-last-scan"]),
         (.view("WelcomeLookPage"), ["welcome"]),
         (.window(.cpu), ["cpu-landing", "cpu-live", "cpu", "cpu-busy", "cpu-empty", "cpu-hot", "cpu-worst", "cpu-error", "cpu-partial",
             "cpu-filter", "cpu-no-match", "cpu-crowded"]),
