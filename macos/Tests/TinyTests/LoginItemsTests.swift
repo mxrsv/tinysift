@@ -202,7 +202,7 @@ private final class OwnLoginItem: LoginItem {
         try check(!actions.isRunning && state.changing.isEmpty, "the guard and the marker go when the change ends")
         try check(row(state, "gui:alt")?.on == false && row(state, "gui:alt")?.running == false, "the row reads back off and stopped")
         try check(state.notice?.text == "AltTab is off and stopped." && state.notice?.undoID == "gui:alt", "done says so and offers Undo")
-        try check(state.sidebarFigure == "2", "the sidebar counts what runs now")
+        try check(state.sidebarFigure == String(state.rows.count), "the sidebar counts the items the page lists")
         await state.undo()?.value
         try check(row(state, "gui:alt")?.on == true && state.notice?.text == "AltTab is on again." && state.notice?.undoID == nil,
                   "Undo turns it on through the same path")

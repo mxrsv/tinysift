@@ -136,9 +136,16 @@ only real data from shipped features.
 - 2026-12-08: D11 applied in the mock: 13 row captions and 5 card subtitles removed; kept as data: Monitor's lines,
   Smart Clean's found line, Startup disk's name and size, agent and process detail lines, the Full Disk Access warning.
 - 2026-12-08: D12 applied in the mock (map 184 pt, six categories plus `N more`, short labels, no key row).
-- Remaining: owner picks the preset and answers the open questions; then build behind a switch, measure CPU before and
-  after.
-- Checkout / branch / PR: none; no app code touched. This file is uncommitted on `main`.
+- 2026-12-08: D9 built app-wide on branch `feat/app-wide-tile-style` (not merged): `LookCategoryTile` draws the one tile style (tone to tone
+  + 28% black, 1 pt 25% white highlight; a tile with no tone takes slate); `Theme.Look.CategoryTone` holds card rule 5's twelve tones and
+  `categoryTile`, `storageTile`, `diskTile`, the four Browsers part tiles and Projects' ecosystems take them; page tiles keep their tones.
+  Changed 17 of 17 `LookCategoryTile` constructor sites (all draw through the one view, so none can differ), plus every tone source
+  (`categoryTile`, `storageTile`, `diskTile`, four Browsers tones, six Projects ecosystems); 0 skipped. The two older figures in
+  this spec (24 files, 30 call sites) counted the helper calls too. AC5: `scripts/test-native.sh --quick` passes (token checks included); sidebar real-window
+  screenshot taken; Smart Clean, Storage, Browsers and Projects shots are scene renders.
+- Remaining: D1 to D8 and D10 to D12 (the Overview rebuild and window policy) are not built; owner picks the preset and answers the
+  open questions; then build behind a switch, measure CPU before and after.
+- Checkout / branch / PR: `feat/app-wide-tile-style` in this checkout for D9; no PR yet. This file is committed with it.
 - Checks run: `bash ~/.claude/scripts/check-mock-shell.sh mock.html` → ✅.
 - Blockers: owner's pick.
 

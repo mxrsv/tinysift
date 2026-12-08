@@ -280,12 +280,12 @@ enum ProjectsModel {
 
         var tone: Color {
             switch self {
-            case .js: Color(hex: 0x3F6FE0)
-            case .rust: Color(hex: 0xB8742A)
-            case .apple: Color(hex: 0x5B63D3)
-            case .python: Color(hex: 0x1F8F7A)
-            case .gradle: Color(hex: 0x2A9DB3)
-            case .other: Color(hex: 0x6E7687)
+            case .js: Theme.Look.CategoryTone.indigo
+            case .rust: Theme.Look.CategoryTone.amberBrown
+            case .apple: Theme.Look.CategoryTone.violet
+            case .python: Theme.Look.CategoryTone.teal
+            case .gradle: Theme.Look.CategoryTone.cyan
+            case .other: Theme.Look.CategoryTone.slate
             }
         }
     }

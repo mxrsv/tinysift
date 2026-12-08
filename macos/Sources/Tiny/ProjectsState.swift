@@ -20,7 +20,6 @@ import TinyEngine
 //   ProjectsState(engine:clean:actions:worktrees:now:)  `scan()`, `open()`, `toggle(row:)`, `toggle(folder:)`, `toggle(worktree:)`,
 //                                          `clearHidden()`, `setFilter(_:)`, `requestClean(present:)`, `cleanHeld`, `problem`
 //   ProjectsState.rows / totals            what the page draws, from `ProjectsModel` over the last grouping, the worktree list and the ticks
-//   ProjectsState.sidebarFigure            the ticked bytes beside the sidebar row, nil while a scan runs or nothing is ticked
 
 @MainActor @Observable
 final class ProjectsState {
@@ -126,13 +125,6 @@ final class ProjectsState {
     }
     var isScanning: Bool { phase == .scanning }
     var selectedProject: FfiProject? { projects.first { $0.root == selected } }
-
-    /// The ticked bytes beside the sidebar row (build output plus worktrees); nothing while a scan runs or when nothing is ticked.
-    var sidebarFigure: String? {
-        guard phase != .scanning else { return nil }
-        let bytes = totals.pickedBytes
-        return bytes > 0 ? SmartCleanBand.sidebarFigure(bytes: bytes, mark: .exact) : nil
-    }
 
     // MARK: Scan
 

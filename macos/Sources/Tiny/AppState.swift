@@ -319,6 +319,12 @@ final class AppState {
     @ObservationIgnored private let limitsHome: URL
     /// The app's store, the one Clean keeps its choices in, so a check with its own store sees both.
     @ObservationIgnored let defaults: UserDefaults
+    /// Each Clean page's last found total, kept across launches for 7 days (`SidebarFoundStore`, spec 2026-12-08-sidebar-figures); the
+    /// sidebar reads it for a page not scanned this session.
+    var foundTotals: [String: CleanLastScan] = [:]
+    /// Pages whose results `recordFound` saw, and pages whose scan it saw start since their total was kept.
+    @ObservationIgnored var foundSeen: Set<String> = []
+    @ObservationIgnored var foundRescanned: Set<String> = []
     private static let claudeOfferKey = "claudeLimitsOfferCollapsed"
     /// Where the Agents screen should open when something outside it sends the user there; the screen consumes and clears it.
     var agentsOpening: AgentsOpening?
@@ -469,6 +475,7 @@ final class AppState {
         self.claudeServer = claudeServer
         self.limitsHome = limitsHome
         defaults = cleanDefaults
+        foundTotals = SidebarFoundStore.load(from: cleanDefaults)
         lookStorage = LookStorageSplitState(defaults: cleanDefaults)
         claudeOfferCollapsed = defaults.bool(forKey: Self.claudeOfferKey)
         self.permissions = permissions ?? PermissionsState()
@@ -551,6 +558,7 @@ final class AppState {
         observeSettings()
         // What the rows would say at launch was already there: only a job of this session is new.
         markEveryRowSeen()
+        trackFound()
     }
 
     isolated deinit {

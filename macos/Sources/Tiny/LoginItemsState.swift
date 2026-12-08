@@ -96,11 +96,11 @@ final class LoginItemsState {
     var isReading: Bool { phase == .reading }
     var isChanging: Bool { !changing.isEmpty }
 
-    /// The sidebar's figure: how many run now, from the last read; nothing before a read or when none runs (mock `nav(running || '')`).
+    /// The sidebar's figure: how many items the page lists, from the last read; nothing before a read or when there are none.
     var sidebarFigure: String? {
         guard readAt != nil else { return nil }
-        let running = page.running
-        return running == 0 ? nil : String(running)
+        let total = page.total
+        return total == 0 ? nil : total.formatted()
     }
 
     private var ownRow: LoginItemRow? {

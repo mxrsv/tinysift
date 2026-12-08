@@ -1,0 +1,160 @@
+import Foundation
+import Observation
+
+/// What a Clean page's last finished scan found, in bytes and with its bound.
+struct FoundTotal: Equatable {
+    let bytes: UInt64
+    let mark: CleanSizeMark
+}
+
+/// Where a page stands for the sidebar's figure: never scanned, scanning now, a scan that failed or was stopped, or a finished scan with
+/// its total (`nil` when it found nothing).
+enum PageFound: Equatable {
+    case notScanned, scanning, lost
+    case found(FoundTotal?)
+}
+
+/// Each page's last found total, kept across launches for `CleanLastScan.freshFor` (spec 2026-12-08-sidebar-figures, S2 and the owner's
+/// answer to open question 1). One `CleanLastScan` per page, keyed by the screen's name: never a path, category or item.
+enum SidebarFoundStore {
+    static let defaultsKey = "sidebarFoundTotals"
+
+    static func load(from defaults: UserDefaults) -> [String: CleanLastScan] {
+        defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode([String: CleanLastScan].self, from: $0) } ?? [:]
+    }
+
+    static func save(_ totals: [String: CleanLastScan], to defaults: UserDefaults) {
+        guard let data = try? JSONEncoder().encode(totals) else { return }
+        defaults.set(data, forKey: defaultsKey)
+    }
+}
+
+extension AppState {
+    /// The pages whose sidebar figure is their own scan's found total.
+    static let foundScreens: [Screen] = [.largeFiles, .duplicates, .projects, .browsers]
+
+    /// A page's standing now, read from its own state.
+    func pageFound(_ screen: Screen) -> PageFound {
+        switch screen {
+        case .largeFiles:
+            switch largeFiles.phase {
+            case .idle: return .notScanned
+            case .scanning: return .scanning
+            case .failed, .cancelled: return .lost
+            case .found: return .found(Self.total(LargeFilesFigure(files: largeFiles.found)))
+            }
+        case .duplicates:
+            switch duplicates.phase {
+            case .notScanned: return .notScanned
+            case .scanning: return .scanning
+            case .failed: return .lost
+            case .empty: return .found(nil)
+            case .results, .confirming, .moving, .done: return .found(Self.total(duplicates.foundFigure))
+            }
+        case .projects:
+            switch projects.phase {
+            case .idle: return .notScanned
+            case .scanning: return .scanning
+            case .failed: return .lost
+            case .ready:
+                let totals = projects.totals
+                return .found(Self.total(bytes: totals.pickedBytes.saturatingAdd(totals.staysBytes), mark: .exact))
+            }
+        case .browsers:
+            // Only this page's own scan hides the figure: Smart Clean's scan of its categories leaves the last total (status-display SR1).
+            if browsers.ownScanRunning { return .scanning }
+            switch browsers.phase {
+            case .idle: return .notScanned
+            case .scanning: return .scanning
+            case .failed: return .lost
+            case .ready: return .found(browsers.foundTotal)
+            }
+        default:
+            return .notScanned
+        }
+    }
+
+    private static func total(_ figure: LargeFilesFigure) -> FoundTotal? { total(bytes: figure.bytes, mark: figure.mark) }
+
+    private static func total(bytes: UInt64, mark: CleanSizeMark) -> FoundTotal? { bytes > 0 ? FoundTotal(bytes: bytes, mark: mark) : nil }
+
+    /// The sidebar's figure for a page with a scan of its own: this session's finished scan, else the last one kept for 7 days. A scan
+    /// that runs, failed or was stopped leaves the row blank, never a partial figure.
+    func foundFigure(of screen: Screen) -> String? {
+        switch pageFound(screen) {
+        case .found(let total):
+            return total.map { SmartCleanBand.sidebarFigure(bytes: $0.bytes, mark: $0.mark) }
+        case .scanning, .lost:
+            return nil
+        case .notScanned:
+            guard let kept = foundTotals[screen.rawValue], kept.bytes > 0, kept.standing(at: folderClock()) != .stale else { return nil }
+            return SmartCleanBand.sidebarFigure(bytes: kept.bytes, mark: kept.mark)
+        }
+    }
+
+    /// Keeps what the pages now say: a finished scan's total replaces the kept one, a failed or discarded one drops it. Run when a page's
+    /// state changes (`trackFound`); a check calls it directly.
+    func recordFound() {
+        var next = foundTotals
+        let now = folderClock()
+        for screen in Self.foundScreens {
+            let key = screen.rawValue
+            switch pageFound(screen) {
+            case .scanning:
+                foundRescanned.insert(key)
+            case .lost:
+                next[key] = nil
+                foundSeen.remove(key)
+            case .notScanned:
+                // A page that had results and has none now was discarded; one never scanned this session keeps what was kept.
+                if foundSeen.remove(key) != nil { next[key] = nil }
+            case .found(let total):
+                foundSeen.insert(key)
+                guard let total else { next[key] = nil; continue }
+                let same = next[key].map { $0.bytes == total.bytes && $0.mark == total.mark } ?? false
+                if same, !foundRescanned.contains(key) { continue }
+                foundRescanned.remove(key)
+                next[key] = CleanLastScan(bytes: total.bytes, isLowerBound: total.mark == .atLeast, finishedAt: now,
+                                          isUpperBound: total.mark == .upTo ? true : nil)
+            }
+        }
+        guard next != foundTotals else { return }
+        foundTotals = next
+        SidebarFoundStore.save(next, to: defaults)
+    }
+
+    /// Re-runs `recordFound` whenever a page's state changes, so the kept totals follow scans even while the sidebar is hidden.
+    func trackFound() {
+        withObservationTracking {
+            for screen in Self.foundScreens { _ = pageFound(screen) }
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.recordFound()
+                self?.trackFound()
+            }
+        }
+    }
+
+    /// Storage's free space with the word `free`: always known once the disk is read, so the row never goes blank.
+    var sidebarFreeSpace: String? {
+        guard let disk = storage.diskCapacity ?? machine?.disk, disk.totalBytes > 0 else { return nil }
+        return SmartCleanBand.sidebarFigure(bytes: min(disk.availableBytes, disk.totalBytes), mark: .exact) + " free"
+    }
+}
+
+extension BrowsersState {
+    /// What the page's scan found to take or show, every profile's Space and Offline site data, whatever is ticked; a floor when a part
+    /// could not be read in full. Nothing when the scan found none.
+    var foundTotal: FoundTotal? {
+        guard report != nil else { return nil }
+        var bytes: UInt64 = 0
+        var floor = false
+        for profile in settledProfiles {
+            for part in [profile.space.bytes, profile.offline.bytes].compactMap({ $0 }) {
+                bytes = bytes.saturatingAdd(part.bytes)
+                floor = floor || part.isFloor
+            }
+        }
+        return bytes > 0 ? FoundTotal(bytes: bytes, mark: floor ? .atLeast : .exact) : nil
+    }
+}

@@ -19,7 +19,7 @@ struct SidebarRow: View {
         let mark = Self.mark(state, screen: screen)
         Button { state.screen = screen } label: {
             SidebarRowFace(glyph: screen.glyph, title: title, value: value, mark: mark, severity: severity, selected: selected,
-                           hovered: hovering, tone: Theme.Look.pageTile(screen))
+                           hovered: hovering, tone: Theme.Look.pageTile(screen), criticalValue: screen == .storage && severity == .critical)
         }
         .buttonStyle(.handPlain)
         .onHover { hovering = $0 }
@@ -62,6 +62,8 @@ struct SidebarRowFace: View {
     var hovered = false
     /// The page's tile tone (`Theme.Look.pageTile`); nil draws a plain glyph (a picture of a row with no page).
     var tone: Color?
+    /// The figure reads in the critical colour (Storage's free space on a disk that is nearly full).
+    var criticalValue = false
     @Environment(\.lookMaterial) private var material
 
     /// Mock `.nnav`, mock diff S8: an icon column at the row-mark size (15 pt until 2026-12-03), the name in the `base` step
@@ -74,7 +76,7 @@ struct SidebarRowFace: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
         let quiet = material == .glass ? Theme.Look.ink2 : Theme.Look.ink3
         let state = LookPageStatus.severity(severity, "").mark
-        return HStack(spacing: 9) {
+        return HStack(spacing: 8) {
             // Every row's icon is a tile in its page's tone, as System Settings' sidebar draws its items (DESIGN.md).
             Group {
                 if let tone {
@@ -88,7 +90,7 @@ struct SidebarRowFace: View {
             // The mock's grid gap (9) between the name and the figure, and no more.
             HStack(spacing: 0) {
                 Text(title).lineLimit(1).layoutPriority(1)
-                Spacer(minLength: 9)
+                Spacer(minLength: 4)
                 HStack(spacing: Theme.Space.s1) {
                     // A reading that is not normal: its state icon in its state colour (mock `.nnav span.wn`).
                     if severity != .normal, let symbol = state.symbol {
@@ -100,15 +102,15 @@ struct SidebarRowFace: View {
                     case .failed: SidebarFailedMark()
                     case nil: EmptyView()
                     }
-                    if let value { Text(value).foregroundStyle(quiet) }
+                    if let value { SidebarFigure(value: value).foregroundStyle(criticalValue ? Theme.Look.critical : quiet) }
                 }
-                .font(.scaled(.second)).numerals().lineLimit(1).truncationMode(.tail)
+                .font(.scaled(.label)).numerals().lineLimit(1).truncationMode(.tail)
                 // UR-S2: Smart Clean's figure is never cut; the name gives way instead.
                 .layoutPriority(resultFigure ? 2 : 0)
             }
         }
-        .font(.scaled(.base, weight: .medium))
-        .padding(.horizontal, 10).frame(height: Theme.LookSize.sidebarRow)
+        .font(.scaled(.lead, weight: .medium))
+        .padding(.horizontal, 6).frame(height: Theme.LookSize.sidebarRow)
         .foregroundStyle(selected ? Theme.Look.ink : Theme.Look.ink2)
         .background(selected ? Theme.Look.pickFill : hovered ? Theme.Look.hover(material) : .clear, in: shape)
         .overlay(alignment: .leading) { if selected { LookPickBar().padding(.leading, 2) } }
@@ -187,5 +189,23 @@ extension SidebarRowFace {
         guard case .symbol(let name) = glyph, !name.hasSuffix(".fill") else { return glyph }
         let fill = name + ".fill"
         return NSImage(systemSymbolName: fill, accessibilityDescription: nil) == nil ? glyph : .symbol(fill)
+    }
+}
+
+/// A row's figure. One that ends in `free` (Storage's `248 GB free`) gives the word up when the row has no room for it, so the number never
+/// truncates and the name keeps its room.
+private struct SidebarFigure: View {
+    let value: String
+    private static let word = " free"
+
+    var body: some View {
+        if value.hasSuffix(Self.word) {
+            ViewThatFits(in: .horizontal) {
+                Text(value)
+                Text(value.dropLast(Self.word.count))
+            }
+        } else {
+            Text(value)
+        }
     }
 }
