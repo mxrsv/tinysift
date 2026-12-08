@@ -33,7 +33,8 @@ extension Main {
 }
 
 extension Main {
-    /// The card dashboard at the window's default 880 × 920 (`TINY_SNAPSHOT_SIZE=740x600` renders the minimum), the one-column scene at 740 wide.
+    /// The card dashboard at the window's default size (`WindowLayout.default*`, 1440 × 850 while the size policy is off; `TINY_SNAPSHOT_SIZE`
+    /// renders another), the one-column scene at 740 wide.
     @MainActor static func renderOverviewDashboard(_ scene: SnapshotScene, to url: URL) async throws {
         let state: AppState
         switch scene {
@@ -51,7 +52,7 @@ extension Main {
             try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false),
                                            size: NSSize(width: width, height: WindowLayout.defaultHeight), to: url)
         } catch NewLookRealFixture.Failure.scrolls {
-            // The dashboard is longer than a 920 pt window and scrolls under the toolbar (spec D10); the picture is written already.
+            // The dashboard is longer than the window and scrolls under the toolbar (spec D10); the picture is written already.
         }
         print("Rendered \(scene.rawValue) to \(url.path)")
     }

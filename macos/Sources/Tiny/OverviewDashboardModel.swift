@@ -33,9 +33,13 @@ enum OverviewDashboardLayout {
 
     static func isOneColumn(contentWidth: CGFloat) -> Bool { contentWidth < oneColumnBelow }
 
-    /// The widest the content grows: the width of a 1120 pt window beside the sidebar, so full screen and zoom keep the same card widths
-    /// and centre them. `sidebarWidth` is the sidebar's width now.
-    static func contentCap(sidebarWidth: CGFloat) -> CGFloat { max(0, WindowLayout.policy.maximumWidth - sidebarWidth) }
+    /// The widest the padded content grows, or nil for the page's normal cap (`LookFrame.contentCap` plus the side margins). With the size
+    /// policy on it is the width of a 1120 pt window beside the sidebar, so full screen and zoom keep the same card widths and centre
+    /// them; with it off the window is landscape with no width cap, and the cards take the chart pages' width. `sidebarWidth` is the
+    /// sidebar's width now.
+    static func contentCap(sidebarWidth: CGFloat, policyOn: Bool = WindowPolicySwitch.isOn) -> CGFloat? {
+        policyOn ? max(0, WindowLayout.policy.maximumWidth - sidebarWidth) : nil
+    }
 
     /// The column (0 or 1) each card goes to, in order: each to the shorter column so far, the left one on a tie. `one` puts every card in
     /// column 0.
