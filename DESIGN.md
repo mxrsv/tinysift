@@ -389,9 +389,14 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   3. **One big figure per screen** (about 64 pt, such as Clean's ready-to-clean total); every other figure is clearly smaller.
   4. **Row:** 46 pt tall: a 30 pt icon tile (radius 8, the category's tone, white glyph), the name, an optional stack of up
      to three logos (`+N` beyond), a small size bar whose ready-to-clean part is blue, the value right-aligned in tabular digits.
-  5. **Colour:** each category takes an Apple system tone (purple, pink, indigo, mint, orange…) as a gradient, lighter at
-     the top and deeper at the foot, with a thin highlight on the top edge; category tones appear only in icon tiles and the
-     disk map. Blue (`#0A84FF` family) means ready to clean or the primary action, nothing else; everything else is neutral.
+  5. **Colour:** each category takes a mid-depth tone, as deep as hero A's tiles and never the pastel dark-mode system
+     variants (owner, 2026-12-08: the pastel set read too light): violet `#9B4FD0`, indigo `#5458D6`, lavender `#7A62C9`,
+     magenta `#B054C8`, rose `#D9406A`, teal `#2FA89A`, sea `#2C9C8C`, cyan `#2394A6`, brown `#A67C4E`, amber-brown `#B07A3E`,
+     olive-brown `#8A7350`, slate `#6E7687`; no blue, green, orange or red, which mean ready to clean or a state. An icon
+     tile runs from the tone at the top to the tone mixed with 28% black at the foot, with a 1 pt highlight of 25% white on
+     its top edge. A disk map block runs from 74% to 46% of the tone over the card fill. Category tones appear only in icon
+     tiles and the disk map, plus the reading tones on Monitor's sparklines and the lead cards' title dots (owner,
+     2026-12-08). Blue (`#0A84FF` family) means ready to clean or the primary action, nothing else; everything else is neutral.
      The disk map is a treemap coloured by category, its ready-to-clean share as separate solid blue blocks (owner picked
      category tones over a hot-to-cold size scale, 2026-12-08).
   6. **Mix of forms:** a page mixes at least three forms (sparkline, treemap, rows with bars, agent session rows); no single
