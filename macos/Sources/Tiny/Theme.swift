@@ -3,8 +3,13 @@ import SwiftUI
 
 /// Content widths, excluding the sidebar and screen padding. Compact layouts keep navigation labelled and reflow content.
 enum WindowLayout {
-    static let minimumWidth: CGFloat = 1024
-    static let minimumHeight: CGFloat = 640
+    /// Mildly portrait; long pages scroll (owner decision 2026-12-08, spec 2026-12-08-overview-dashboard D10).
+    static let minimumWidth: CGFloat = 740
+    static let minimumHeight: CGFloat = 600
+    static let defaultWidth: CGFloat = 880
+    static let defaultHeight: CGFloat = 920
+    /// A dragged window stops here; full screen and zoom are exempt.
+    static let maximumWidth: CGFloat = 1120
     /// The content panel sits on the window's shell, inset from its top, right and bottom edges, with rounded corners.
     static let panelInset: CGFloat = 10
     static let panelRadius: CGFloat = 14
