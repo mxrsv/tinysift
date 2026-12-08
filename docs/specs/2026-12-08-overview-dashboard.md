@@ -46,6 +46,9 @@ only real data from shipped features.
 | D8 | Category tones are deep like hero A's tiles, not pastel (owner, 2026-12-08: "the icon colours are not deep yet"). | Tiles and map blocks use DESIGN.md card rule 5's mid-depth set and gradients. | AC1 |
 | D11 | Larger row text and no explanatory lines: the label says it (owner, 2026-12-08). | Row names `lead`, row figures `heading`; no quiet line under a list row's name and no subtitle under a card title unless it carries data or a state (DESIGN.md card rule 9). | AC1 |
 | D12 | The disk map stays as light as hero A's: few blocks, the same card height (owner, 2026-12-08: "don't show too much map"). | The map is about 184 pt tall with no key row under it; the six largest categories get blocks under short names (`Xcode`, `Packages`, `Old downloads`), the rest fold into one `N more` block placed last; the head's right side reads `37.3 GB found, blue is ready to clean` as in hero A. | AC1, AC3 |
+| D13 | No Top Processes card on Overview, as in the mock (owner, 2026-12-08). | The Monitor card names the busiest app under CPU and under Memory (`Most: …`); the full table stays on CPU and Memory. | AC1 |
+| D14 | Keep the app's ground and card colours (owner, 2026-12-08). | Page `#1C1C1E`, cards `#28282B` to `#252528`; no page changes its ground. | AC1 |
+| D15 | Two Clean list cards, "Caches and tools" and "Your files" (owner, 2026-12-08). | Rows show each category's found size with its ticked part in blue; this replaces today's Cleanup rule (rows = ticked categories adding up to the button's figure). | AC1 |
 | D5 | The app shows only shipped features (owner brief, 2026-12-08). | No Docker block, row or sidebar entry. Duplicates, Projects and Login Items are listed in every build since 0.15.1 (`DuplicatesSwitch.built`, `ProjectsPageSwitch.isOn`), so the sidebar keeps them. | AC1 |
 
 ## Inferred, not decided
@@ -105,22 +108,13 @@ only real data from shipped features.
 
 ## Open questions
 
-1. **Top Processes.** Recommended: it leaves Overview; the Monitor card names the busiest app under each reading and the
-   full table stays on CPU and Memory. Alternative: a five-row "Using the most" card (mock switch `Top Processes`).
-2. **Card and ground colour.** Card rule 1 says card `#1C1C1E` one step above the ground, but the app's page is already
-   `#1C1C1E` (charcoal, 2026-12-05). Recommended: keep the page and the app's card fill (`#28282B` to `#252528`).
-   Alternative: ground `#111112`, cards `#1C1C1E` as in hero A, which changes every page (mock switch `Nền và thẻ`).
-
-3. **Clean lists.** Recommended: two cards, "Caches and tools" and "Your files". Alternative: one "Biggest finds" card,
-   less repetition of the map (mock switch `Danh sách Clean`). Either way the rows show found sizes with the ticked part in
-   blue, which changes today's Cleanup rule (rows are the ticked categories and add up to the button's figure).
-4. **Agent limits.** Rows by folder repeat a tool's limit on each of its sessions and drop the window name (`5-hour`).
+1. **Agent limits.** Rows by folder repeat a tool's limit on each of its sessions and drop the window name (`5-hour`).
    Recommended: the limit shows on a tool's first row with its window name. Its bar stays neutral (card rule 5), against
    DESIGN.md's blue for limit bars (2026-11-29).
-5. **After a relaunch.** Keep Smart Clean's categories across launches (a data-model change) so the map survives a
+2. **After a relaunch.** Keep Smart Clean's categories across launches (a data-model change) so the map survives a
    restart, or scan when Overview first opens after launch. Recommended: neither in this change; the card shows the last
    figure and Scan Again.
-6. **Release.** Ships behind a development-only switch until the maintainer turns it on (AGENTS.md native rules).
+3. **Release.** Ships behind a development-only switch until the maintainer turns it on (AGENTS.md native rules).
 
 ## Status
 
@@ -136,18 +130,20 @@ only real data from shipped features.
 - 2026-12-08: D11 applied in the mock: 13 row captions and 5 card subtitles removed; kept as data: Monitor's lines,
   Smart Clean's found line, Startup disk's name and size, agent and process detail lines, the Full Disk Access warning.
 - 2026-12-08: D12 applied in the mock (map 184 pt, six categories plus `N more`, short labels, no key row).
-- 2026-12-08: D9 built app-wide on branch `feat/app-wide-tile-style` (not merged): `LookCategoryTile` draws the one tile style (tone to tone
+- 2026-12-08: D9 built app-wide and merged as #70 (`ac24aae`): `LookCategoryTile` draws the one tile style (tone to tone
   + 28% black, 1 pt 25% white highlight; a tile with no tone takes slate); `Theme.Look.CategoryTone` holds card rule 5's twelve tones and
   `categoryTile`, `storageTile`, `diskTile`, the four Browsers part tiles and Projects' ecosystems take them; page tiles keep their tones.
   Changed 17 of 17 `LookCategoryTile` constructor sites (all draw through the one view, so none can differ), plus every tone source
   (`categoryTile`, `storageTile`, `diskTile`, four Browsers tones, six Projects ecosystems); 0 skipped. The two older figures in
   this spec (24 files, 30 call sites) counted the helper calls too. AC5: `scripts/test-native.sh --quick` passes (token checks included); sidebar real-window
   screenshot taken; Smart Clean, Storage, Browsers and Projects shots are scene renders.
-- Remaining: D1 to D8 and D10 to D12 (the Overview rebuild and window policy) are not built; owner picks the preset and answers the
-  open questions; then build behind a switch, measure CPU before and after.
-- Checkout / branch / PR: `feat/app-wide-tile-style` in this checkout for D9; no PR yet. This file is committed with it.
+- 2026-12-08: owner settled D13 to D15; the mock's `Top Processes`, `Danh sách Clean` and `Nền và thẻ` switches are removed
+  (`check-mock-shell.sh` → ✅ 80 combinations).
+- Remaining: build D1 to D8 and D10 to D15 (the Overview rebuild and window policy) behind a switch, measure CPU before and
+  after; open questions 1 and 2 follow their recommendations unless the owner says otherwise.
+- Checkout / branch / PR: D9 in #70; the Overview build has no branch yet.
 - Checks run: `bash ~/.claude/scripts/check-mock-shell.sh mock.html` → ✅.
-- Blockers: owner's pick.
+- Blockers: none.
 
 /goal Overview draws the picked card dashboard mock in every listed state, `scripts/test-native.sh --quick` passes, the map
 model test passes, and visible CPU on Overview is at most 0.2 points above the 0.15.1 baseline measured the same way.

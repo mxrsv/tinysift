@@ -60,7 +60,7 @@ page holds before opening it.
 
 ## Status
 
-- Done (2026-12-08, branch `feat/app-wide-tile-style`, not merged): S2 and S3 built. `AppState.sidebarValue(of:)` returns Storage's
+- Done (2026-12-08, merged as #70, `ac24aae`): S2 and S3 built. `AppState.sidebarValue(of:)` returns Storage's
   free space, the four pages' found totals (`SidebarFound.swift`, kept 7 days in `UserDefaults`) and Login Items' item count; rows are 34 pt
   with a 24 pt tile, name `lead`, figure `label` `ink3`; `free` drops when a row lacks room. The old `ProjectsState.sidebarFigure` and
   `BrowsersState.sidebarFigure` (ticked sums) are deleted; their tests, and Login Items' (running count, now item count), were changed to the
