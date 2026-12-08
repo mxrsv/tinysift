@@ -61,7 +61,12 @@ import TinyEngine
     }
 
     private static func listsFoundVersusTickedAndMore() throws {
-        let cards = (1...8).map { card("t\($0)", .developer, found: UInt64(10_000 - $0 * 1_000), ticked: $0 == 1 ? 4_000 : 0) }
+        // Split up so the type checker stays fast on CI.
+        let cards = (1...8).map { (index: Int) -> SmartCleanCard in
+            let found = UInt64(10_000 - index * 1_000)
+            let ticked: UInt64 = index == 1 ? 4_000 : 0
+            return card("t\(index)", .developer, found: found, ticked: ticked)
+        }
         let (tools, _) = Lists.make(phase: .results, catalogue: cards.map { entry($0.id, .developer) }, cards: cards, refused: [])
         try check(tools.rows.count == 5, "five rows of Caches and tools: \(tools.rows.count)")
         guard case .found(let figure, let bytes, let ticked) = tools.rows[0].figure else {
