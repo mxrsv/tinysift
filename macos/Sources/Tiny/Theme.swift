@@ -3,8 +3,7 @@ import SwiftUI
 
 /// Content widths, excluding the sidebar and screen padding. Compact layouts keep navigation labelled and reflow content.
 enum WindowLayout {
-    /// The main window's measures: the size policy's set (owner decision 2026-12-08, spec 2026-12-08-overview-dashboard D10) or the
-    /// earlier one that release builds keep until the policy is turned on for release (`WindowPolicySwitch`).
+    /// The main window's measures: the size policy's set (owner decision 2026-12-08, spec 2026-12-08-overview-dashboard D10).
     struct Sizes: Equatable {
         let minimumWidth: CGFloat, minimumHeight: CGFloat, defaultWidth: CGFloat, defaultHeight: CGFloat
         /// A dragged window stops here, and zoom stops here too; only full screen is exempt.
@@ -13,11 +12,7 @@ enum WindowLayout {
 
     /// Mildly portrait; long pages scroll.
     static let policy = Sizes(minimumWidth: 740, minimumHeight: 600, defaultWidth: 880, defaultHeight: 920, maximumWidth: 1120)
-    /// What shipped before the policy: landscape, no width cap.
-    static let previous = Sizes(minimumWidth: 1024, minimumHeight: 640, defaultWidth: 1440, defaultHeight: 850, maximumWidth: .greatestFiniteMagnitude)
-
-    static func sizes(policyOn: Bool) -> Sizes { policyOn ? policy : previous }
-    static var sizes: Sizes { sizes(policyOn: WindowPolicySwitch.isOn) }
+    static var sizes: Sizes { policy }
 
     static var minimumWidth: CGFloat { sizes.minimumWidth }
     static var minimumHeight: CGFloat { sizes.minimumHeight }

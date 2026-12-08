@@ -5,7 +5,6 @@
 # still rendered green (2026-12-06).
 LookCPUPage.swift cpu  # 182 processes in 149 rows
 LookMemoryPage.swift memory  # 182 processes in 149 rows
-LookOverviewPage.swift overview  # Top Processes, 149 rows
 LookApplicationsLevel.swift storage-apps-long  # Storage's Applications table, 60 apps
 LookSmartCleanResults.swift smart-clean-results 21  # one row per group found; the catalog has 24 groups, so 60 cannot happen
 LookLoginItemsPage.swift login-items-worst  # 80 login items

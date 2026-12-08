@@ -195,7 +195,7 @@ extension Main {
              menuBarItemNumbers = "menu-bar-item-numbers"
         // Shared blocks and specimens
         case dialog = "blocks-confirm-dialogs", newLookBlocks = "blocks-gallery", newLookBlocksWaiting = "blocks-gallery-waiting",
-             newLookTable = "blocks-table", newLookToast = "blocks-toast", newLookCleanup = "blocks-cleanup-card",
+             newLookTable = "blocks-table", newLookToast = "blocks-toast",
              statsPagesLogos = "blocks-logos", statsPagesSidebar = "blocks-sidebar", lookBlocksToolbar = "blocks-toolbar",
              lookBlocksNotice = "blocks-notice", lookBlocksSurfaces = "blocks-surfaces", lookBlocksSidebarHidden = "blocks-sidebar-hidden",
              lookV2BlocksLanes = "blocks-lanes", lookV2BlocksLanesWorst = "blocks-lanes-worst", lookV2BlocksBar = "blocks-bar",

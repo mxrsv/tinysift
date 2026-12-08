@@ -27,9 +27,7 @@ import Foundation
         let moved = WindowPolicy.frame(visible: small, saved: CGRect(x: 500, y: 300, width: 1000, height: 900), storedVersion: WindowPolicy.version)
         try check(small.contains(moved), "moving to a smaller display brings the window fully onto it")
 
-        let off = WindowLayout.sizes(policyOn: false), on = WindowLayout.sizes(policyOn: true)
-        try check(off.minimumWidth == 1024 && off.minimumHeight == 640 && off.defaultWidth == 1440 && off.defaultHeight == 850 && off.maximumWidth > 100_000,
-                  "policy off: the old 1024 x 640 minimum, 1440 x 850 default and no width cap")
+        let on = WindowLayout.sizes
         try check(on.minimumWidth == 740 && on.minimumHeight == 600 && on.defaultWidth == 880 && on.defaultHeight == 920 && on.maximumWidth == 1120,
                   "policy on: 740 x 600, 880 x 920, capped at 1120")
 
@@ -39,6 +37,6 @@ import Foundation
         try check(big.size == CGSize(width: 1024, height: 665) && small.contains(big), "a frame too big for the new display shrinks to it and stays on it")
         let tall = WindowPolicy.refit(CGRect(x: 100, y: 300, width: 800, height: 900), in: small)
         try check(tall.width == 800 && tall.height == 665 && tall.minX == 100 && small.contains(tall), "only the side that does not fit shrinks; the other keeps its size")
-        print("PASS: 13 window policy checks (default fit, old frame dropped once, user frame kept, width cap, minimum, smaller display, policy off keeps the old sizes, refit)")
+        print("PASS: 12 window policy checks (default fit, old frame dropped once, user frame kept, width cap, minimum, smaller display, refit)")
     }
 }

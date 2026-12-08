@@ -11,7 +11,7 @@ import TinyEngine
 extension Main {
     static let lookOverviewScenes: Set<SnapshotScene> = Set([.lookOverviewEmpty, .lookOverviewWorst, .lookOverviewPartial]).union(overviewDashboardScenes)
 
-    /// The card dashboard's scenes (`OverviewDashboardSwitch` forced on): results, never scanned, scanning, the worst data, one column
+    /// The card dashboard's scenes: results, never scanned, scanning, the worst data, one column
     /// (740 pt wide), no agents with a folder macOS refused, and a relaunch with yesterday's scan kept (`overview-dashboard-last-scan`: the
     /// Smart Clean card and the sidebar's Smart Clean row both read it, nothing scanned this session). Renders, not the running app.
     static let overviewDashboardScenes: Set<SnapshotScene> = [.overviewDashboard, .overviewDashboardNever, .overviewDashboardScanning,
@@ -50,8 +50,6 @@ extension Main {
         default: state = try await NewLookPageFixture.state(hot: false)
         }
         state.screen = .overview
-        OverviewDashboardSwitch.override = true
-        defer { OverviewDashboardSwitch.override = nil }
         let width: CGFloat = scene == .overviewDashboardOneColumn ? 740 : CGFloat(WindowLayout.defaultWidth)
         do {
             try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false),

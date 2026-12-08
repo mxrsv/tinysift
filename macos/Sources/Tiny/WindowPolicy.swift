@@ -1,14 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// The size policy reaches the app in development builds only, until the maintainer turns it on for release (AGENTS.md native rules).
-/// It does not follow `OverviewDashboardSwitch.override`: a scene that forces the dashboard on must not change the window's measures.
-/// Off: `WindowLayout` keeps the earlier sizes and `MainWindowSizing` does nothing, so no policy version is stored and a release user
-/// still gets the one-time drop at the cut-over. The cut-over deletes this switch.
-enum WindowPolicySwitch {
-    static var isOn: Bool { OverviewDashboardSwitch.isDevelopmentBuild }
-}
-
 /// The main window's size policy (owner decision 2026-12-08, spec 2026-12-08-overview-dashboard D10): mildly portrait, long pages
 /// scroll. Pure arithmetic; `MainWindowSizing` applies the result to the NSWindow.
 struct WindowPolicy {

@@ -114,7 +114,7 @@ only real data from shipped features.
 2. **After a relaunch.** Keep Smart Clean's categories across launches (a data-model change) so the map survives a
    restart, or scan when Overview first opens after launch. Recommended: neither in this change; the card shows the last
    figure and Scan Again.
-3. **Release.** Ships behind a development-only switch until the maintainer turns it on (AGENTS.md native rules).
+3. **Release.** Owner said yes on 2026-12-08; the cut-over removed both switches.
 
 ## Status
 
@@ -157,3 +157,5 @@ only real data from shipped features.
 
 /goal Overview draws the picked card dashboard mock in every listed state, `scripts/test-native.sh --quick` passes, the map
 model test passes, and visible CPU on Overview is at most 0.2 points above the 0.15.1 baseline measured the same way.
+
+- 2026-12-08: owner said yes to release; cut-over on `feat/overview-cutover` deletes `OverviewDashboardSwitch`, `WindowPolicySwitch`, the old grid drawing and `WindowLayout.previous`. Left: the grid's unused helper types, AC4 CPU and AC1 real-window shots.
