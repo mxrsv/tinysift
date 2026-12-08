@@ -385,7 +385,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   1. **Shell:** a dark card has its own fill, `#1C1C1E`, one step above the window ground (`#111112` in the mock);
      radius 14 pt, a 1 pt inner line of 8% white, padding 16 to 18 pt, 12 pt between cards.
   2. **Head:** title on the left (15.5 pt, semibold), the card's total on the right, larger and bolder than the title
-     (the figure leads); an optional quiet line under the title; a hairline between head and body.
+     (the figure leads); a quiet line under the title only when it carries data (rule 9); a hairline between head and body.
   3. **One big figure per screen** (about 64 pt, such as Clean's ready-to-clean total); every other figure is clearly smaller.
   4. **Row:** 46 pt tall: a 30 pt icon tile (radius 8, the category's tone, white glyph), the name, an optional stack of up
      to three logos (`+N` beyond), a small size bar whose ready-to-clean part is blue, the value right-aligned in tabular digits.
@@ -406,7 +406,10 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
      list takes more than about 40% of the page.
   7. **Grid:** two columns of cards of similar weight; only a picture (the disk map) spans the full width.
   8. **Agent sessions:** named by the folder they run in, with CPU, memory and port; a limit as a bar plus `% left`.
-  9. **Text:** two styles per row (name, quiet 13 pt detail), no label badges; names truncate with an ellipsis, figures never do.
+  9. **Text:** a row is its name (`lead`) and its figure (`heading`), with no explanatory line under a clear label, and a
+     card title has no explanatory subtitle (owner, 2026-12-08: the large label already tells the user). A second quiet line
+     stays only when it carries data (a count, CPU, memory, a port, a size, the disk's name) or a state (`No access`).
+     No label badges; names truncate with an ellipsis, figures never do.
 - **A stats card is an outline in dark (2026-11-10; to be replaced by Cards above).** On Overview, CPU, RAM, Network, Battery and Agents a dark
   card has no fill of its own: its surface is the panel's, and a 1 pt line of 12% white draws it, with no lit rim
   ([`statsSurface`](macos/Sources/Tiny/StatsControls.swift), `Theme.Look.border`). The owner chose it from the

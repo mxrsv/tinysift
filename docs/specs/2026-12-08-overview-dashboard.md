@@ -44,6 +44,7 @@ only real data from shipped features.
 | D9 | The deeper icon colours apply to the whole app, the sidebar and every other place included (owner, 2026-12-08). | Every icon tile in the app draws one style: its tone at the top, the tone with 28% black at the foot, a 1 pt highlight of 25% white on the top edge. Category tiles everywhere take card rule 5's mid-depth set; sidebar page tiles keep their tones (DESIGN.md "Sidebar rows lead with a deep System Settings tile") in the same style. | AC5 |
 | D10 | Window policy option A, portrait-first but not rigid (owner, 2026-12-08: "chọn A"). | First launch, and once after the update that ships this: the window opens at 1000 × 1080, shrunk to the screen's visible frame; the saved landscape frame from older versions is dropped once. Minimum 740 × 600 (half-screen tiling on a 14-inch Mac, the 13-inch "Larger text" mode at 1024 × 665). Width capped at 1120, or the screen's width when smaller; full screen and zoom keep the content at the width of a 1120 pt window, centred. Moving to a smaller display shrinks the window to fit. | AC1, AC6 |
 | D8 | Category tones are deep like hero A's tiles, not pastel (owner, 2026-12-08: "the icon colours are not deep yet"). | Tiles and map blocks use DESIGN.md card rule 5's mid-depth set and gradients. | AC1 |
+| D11 | Larger row text and no explanatory lines: the label says it (owner, 2026-12-08). | Row names `lead`, row figures `heading`; no quiet line under a list row's name and no subtitle under a card title unless it carries data or a state (DESIGN.md card rule 9). | AC1 |
 | D5 | The app shows only shipped features (owner brief, 2026-12-08). | No Docker block, row or sidebar entry. Duplicates, Projects and Login Items are listed in every build since 0.15.1 (`DuplicatesSwitch.built`, `ProjectsPageSwitch.isOn`), so the sidebar keeps them. | AC1 |
 
 ## Inferred, not decided
@@ -132,6 +133,8 @@ only real data from shipped features.
 - 2026-12-08: owner picked window option A (D10) and asked for the deep tile style app-wide (D9); the mock has a
   `Cửa sổ (A)` axis (half screen, Larger text, full screen, 320 pt sidebar) and a one-column layout, the sidebar drawn
   in the D9 style, the tone switch removed.
+- 2026-12-08: D11 applied in the mock: 13 row captions and 5 card subtitles removed; kept as data: Monitor's lines,
+  Smart Clean's found line, Startup disk's name and size, agent and process detail lines, the Full Disk Access warning.
 - Remaining: owner picks the preset and answers the open questions; then build behind a switch, measure CPU before and
   after.
 - Checkout / branch / PR: none; no app code touched. This file is uncommitted on `main`.
