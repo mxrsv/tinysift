@@ -673,8 +673,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   warning orange, critical red). Why: the owner picked this over the old look and seven tries so every page reads like a
   System Settings item, and a tone near a state colour would read as a warning.
   - The glyph is semibold in every tile. Why: an outline symbol (one with no filled form) then weighs like a filled one.
-  - Rows sit 8 pt apart; every name is `ink` at Medium 500, and the picked row's text does not change: only its fill and its
-    2 pt bar mark it. Why: a pick that changes weight or colour makes the list shift as the pick moves.
+  - Rows sit 8 pt apart; every name is `ink` at Medium 500, and the picked row's text does not change: only its fill marks
+    it (the 2 pt bar was dropped from the sidebar on 2026-12-08: the owner saw it crowd the tile; tables keep their pick bar). Why: a pick that changes weight or colour makes the list shift as the pick moves.
   - Not taken from Shedi: its full-row blue pick and its coloured section dots. Why: the owner rejected anything that reads as
     a copy of Shedi.
   - This tile, the category tile above and the Clean button's tile below are this product's exceptions to the global rulebook's "Icons stand alone. No

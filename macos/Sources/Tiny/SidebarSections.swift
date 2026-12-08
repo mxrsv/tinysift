@@ -113,7 +113,6 @@ struct SidebarRowFace: View {
         .padding(.horizontal, 6).frame(height: Theme.LookSize.sidebarRow)
         .foregroundStyle(selected ? Theme.Look.ink : Theme.Look.ink2)
         .background(selected ? Theme.Look.pickFill : hovered ? Theme.Look.hover(material) : .clear, in: shape)
-        .overlay(alignment: .leading) { if selected { LookPickBar().padding(.leading, 2) } }
         .contentShape(shape)
     }
 }
