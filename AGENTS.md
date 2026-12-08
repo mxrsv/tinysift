@@ -177,7 +177,7 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
 ## Documentation
 
 User guides live in `docs/user/`; contracts/traps in `docs/internals/`; maintainer runbooks in
-`docs/operations/`; visual rules in [DESIGN.md](DESIGN.md). Keep a single [glossary](docs/internals/glossary.md).
+`docs/operations/`; visual rules in [DESIGN.md](DESIGN.md); audience, positioning and principles in [PRODUCT.md](PRODUCT.md). Keep a single [glossary](docs/internals/glossary.md).
 Every living behavior claim links to its implementation or canonical local guide.
 
 ## Language
