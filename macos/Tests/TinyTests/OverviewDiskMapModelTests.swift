@@ -1,0 +1,141 @@
+import Foundation
+import TinyEngine
+
+/// Overview's Disk map model (spec 2026-12-08-overview-dashboard AC3): block areas follow the found bytes, the blue follows the ticked
+/// bytes Smart Clean's round button counts, six categories plus `N more` last, short labels, the hatched block and the empty states.
+@MainActor enum OverviewDiskMapModelTests {
+    private typealias Model = OverviewDiskMapModel
+    private typealias T = CleanTests
+    private static let size = CGSize(width: 800, height: 184)
+    private static let mapArea = Double(size.width * size.height)
+
+    static func run() async throws {
+        try areasFollowFoundAndBlueFollowsTicked()
+        try sixCategoriesThenMoreLast()
+        try shortLabelsAndThresholds()
+        try scanningBlockShares()
+        try emptyStates()
+        try await blueIsTheRoundButtonsFigure()
+        print("PASS: 6 Disk map model checks (areas follow found bytes, blue areas equal ticked bytes, six categories plus `N more` last, short labels and label thresholds, hatched block by previous scan or a third, empty states, blue sum equals the round button)")
+    }
+
+    private static func category(_ id: String, _ found: UInt64, _ ticked: UInt64 = 0) -> Model.Category {
+        Model.Category(id: id, name: id, found: found, ticked: ticked)
+    }
+
+    private static func area(_ blocks: [Model.Block]) -> Double { blocks.reduce(0) { $0 + Double($1.rect.width * $1.rect.height) } }
+
+    private static func areasFollowFoundAndBlueFollowsTicked() throws {
+        let cats = [category("xc", 12_000, 4_800), category("pkg", 3_000, 3_000), category("logs", 1_000), category("homebrew", 2_000, 500)]
+        let map = Model(categories: cats, phase: .done, size: size)
+        let total = Double(cats.reduce(0) { $0 + $1.found })
+        try check(abs(area(map.blocks) - mapArea) < 1, "the blocks fill the map")
+        for cat in cats {
+            let parts = map.blocks.filter { $0.id.hasPrefix(cat.id + "-") }
+            try check(abs(area(parts) - mapArea * Double(cat.found) / total) < 1, "\(cat.id): its blocks take the share of its found bytes")
+            let blue = parts.filter { $0.fill == .ready }
+            try check(blue.reduce(0) { $0 + $1.bytes } == cat.ticked, "\(cat.id): the blue part's bytes are the ticked bytes")
+            try check(abs(area(blue) - mapArea * Double(cat.ticked) / total) < 1, "\(cat.id): the blue area is the ticked share")
+        }
+        try check(map.blocks.filter { $0.id == "pkg-ready" }.count == 1 && !map.blocks.contains { $0.id == "pkg-tone" }, "a fully ticked card is one blue block")
+        try check(!map.blocks.contains { $0.id == "logs-ready" }, "a card with nothing ticked has no blue block")
+        try check(map.readyBytes == 8_300 && map.foundBytes == 18_000, "the card's totals")
+        try check(map.headLine == "\(CleanCopy.bytes(18_000)) found, blue is ready to clean", "the head line: \(map.headLine)")
+        let none = Model(categories: [category("xc", 100)], phase: .done, size: size)
+        try check(none.headLine == "\(CleanCopy.bytes(100)) found", "no blue, no blue clause: \(none.headLine)")
+        let blue = map.blocks.first { $0.id == "xc-ready" }!, tone = map.blocks.first { $0.id == "xc-tone" }!
+        try check(blue.rect.maxX >= tone.rect.maxX - 0.001 || blue.rect.maxY >= tone.rect.maxY - 0.001, "the blue part sits at the right or the foot")
+    }
+
+    private static func sixCategoriesThenMoreLast() throws {
+        let cats = (1...9).map { category("c\($0)", UInt64(10_000 - $0 * 500), UInt64($0 * 100)) }
+        let map = Model(categories: cats.reversed(), phase: .done, size: size)
+        let named = Set(map.blocks.map { $0.id.components(separatedBy: "-").first ?? "" })
+        try check(named == Set((1...6).map { "c\($0)" } + ["more"]), "the six largest and one `N more`: \(named)")
+        try check(map.blocks.last?.id.hasPrefix("more") == true && map.blocks.last?.name == "3 more", "`3 more` is last: \(map.blocks.last?.name ?? "")")
+        let more = map.blocks.filter { $0.id.hasPrefix("more-") }
+        try check(more.reduce(0) { $0 + $1.bytes } == cats.suffix(3).reduce(0) { $0 + $1.found }, "`N more` holds the folded categories' bytes")
+        try check(map.blocks.filter { $0.fill == .ready }.reduce(0) { $0 + $1.bytes } == cats.reduce(0) { $0 + $1.ticked }, "the folded blue still counts")
+        let few = Model(categories: Array(cats.prefix(6)), phase: .done, size: size)
+        try check(!few.blocks.contains { $0.id.hasPrefix("more") }, "six categories need no `N more`")
+    }
+
+    private static func shortLabelsAndThresholds() throws {
+        let pairs = [("xc", "Xcode & Simulators", "Xcode"), ("pkg", "Package Caches", "Packages"), ("user-caches", "App Caches", "App caches"),
+                     ("tools", "Old Toolchains", "Toolchains"), ("browser-caches", "Browser Caches", "Browsers"),
+                     ("downloads-old", "Old Downloads", "Old downloads"), ("screenshots-old", "Old Screenshots", "Screenshots"),
+                     ("mail-attachments", "Mail Attachments", "Mail"), ("agent-transcripts", "Agent Transcripts", "Transcripts"),
+                     ("logs", "Logs & Crash Reports", "Logs"), ("homebrew", "Homebrew Cleanup", "Homebrew"), ("models", "AI Models", "AI models"),
+                     ("trash", "Trash", "Trash")]
+        for (id, name, short) in pairs { try check(Model.label(forID: id, name: name) == short, "\(id) reads \(short)") }
+        func block(_ width: CGFloat, _ height: CGFloat) -> Model.Block {
+            Model.Block(id: "x", fill: .ready, rect: CGRect(x: 0, y: 0, width: width, height: height), name: "n", size: "1 GB", bytes: 1)
+        }
+        try check(!block(45, 80).showsName && !block(80, 23).showsName && block(46, 24).showsName, "under 46 wide or 24 tall hides the label")
+        try check(block(151, 24).showsSize && block(71, 40).showsSize && !block(71, 39).showsSize && !block(70, 80).showsSize,
+                  "the size shows from 150 wide, or 70 wide and 40 tall")
+    }
+
+    private static func scanningBlockShares() throws {
+        let read = [category("xc", 3_000, 1_000), category("pkg", 1_000)]
+        func share(_ map: Model) -> Double {
+            guard let block = map.blocks.first(where: { $0.fill == .reading }) else { return -1 }
+            return Double(block.rect.width * block.rect.height) / mapArea
+        }
+        let unknown = Model(categories: read, phase: .scanning(previousTotal: nil, placesLeft: 8), size: size)
+        try check(unknown.blocks.filter { $0.fill == .reading }.map(\.name) == ["Still reading 8 places"], "one hatched block names the places left")
+        try check(abs(share(unknown) - 1.0 / 3.0) < 0.001, "a third of the map when no earlier scan: \(share(unknown))")
+        let known = Model(categories: read, phase: .scanning(previousTotal: 8_000, placesLeft: 1), size: size)
+        try check(known.blocks.first { $0.fill == .reading }?.name == "Still reading 1 place", "singular")
+        try check(abs(share(known) - 0.5) < 0.001, "the unread part of the earlier scan: \(share(known))")
+        try check(Model.readingMapShare(read: 9_000, previousTotal: 8_000) == 0.12 && Model.readingMapShare(read: 0, previousTotal: 8_000) == 0.6,
+                  "the share stays between 12% and 60%")
+        let nothing = Model(categories: [], phase: .scanning(previousTotal: nil, placesLeft: 0), size: size)
+        try check(nothing.blocks.count == 1 && nothing.blocks[0].fill == .reading && nothing.blocks[0].name == "Still reading",
+                  "nothing read: the hatched block alone")
+        // Read order is kept while scanning, and a newly read card appends.
+        let order = Model(categories: [category("small", 100), category("big", 9_000)], phase: .scanning(previousTotal: nil, placesLeft: 2), size: size)
+        try check(Array(order.blocks.map(\.id).prefix(2)) == ["small-tone", "big-tone"], "read order is kept while scanning: \(order.blocks.map(\.id))")
+        let manyRead = Model(categories: (1...8).map { category("c\($0)", 1_000) }, phase: .scanning(previousTotal: nil, placesLeft: 2), size: size)
+        let ids = manyRead.blocks.map(\.id)
+        try check(ids.last == "more-tone" && ids[ids.count - 2] == "reading", "`N more` stays last, the hatched block just before it: \(ids)")
+        try check(manyRead.headLine.contains("so far"), "scanning says so far: \(manyRead.headLine)")
+    }
+
+    private static func emptyStates() throws {
+        let never = Model(categories: [], phase: .neverScanned, size: size)
+        try check(never.blocks.count == 1 && never.blocks[0].fill == .empty && never.emptyTitle == "Nothing mapped yet" && never.headLine == "Not scanned",
+                  "never scanned")
+        let relaunched = Model(categories: [], phase: .afterRelaunch, size: size)
+        try check(relaunched.emptyTitle == "Not mapped since TinySift restarted" && relaunched.emptySentence == "Scan again to see each category.",
+                  "after a relaunch")
+        let empty = Model(categories: [category("xc", 0)], phase: .done, size: size)
+        try check(empty.blocks.count == 1 && empty.emptyTitle == "Nothing found", "a scan that found nothing")
+    }
+
+    /// A fixture scanned through the fake engine: the blue bytes are `SmartCleanCard.selectedBytes`, and their sum is the round button.
+    private static func blueIsTheRoundButtonsFigure() async throws {
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        func item(_ id: String, _ size: UInt64, _ path: String, risk: FfiRisk = .safe) -> FfiCleanCandidate {
+            T.candidate(id, risk: risk, size: size, path: path)
+        }
+        let categories = [
+            T.category("user-caches", candidates: [item("uc-1", 100, "/c/a/one"), item("uc-2", 200, "/c/a/two")]),
+            T.category("cargo", candidates: [item("cargo-1", 300, "/d/cargo")]),
+            T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
+            T.category("puppeteer", candidates: [item("pp-1", 50, "/h/puppeteer")], comesBack: .redownload),
+            T.category("downloads-old", risk: .review, candidates: [item("dl-1", 2000, "/u/dl", risk: .review)], comesBack: .trashOnly),
+        ]
+        await engine.useCategories(categories)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
+        let map = Model(categories: layout.cards.map(Model.Category.init(card:)), phase: .done, size: size)
+        let blue = map.blocks.filter { $0.fill == .ready }.reduce(0) { $0 + $1.bytes }
+        let button = clean.roundButtonFigure(by: clean.selection, basis: clean.cachedHeadroomBasis).bytes
+        try check(blue > 0 && blue == button && blue == layout.sumBytes, "blue \(blue) = the round button \(button) = the layout's sum \(layout.sumBytes)")
+        try check(map.foundBytes == layout.cards.reduce(0) { $0 + max($1.availableBytes, $1.selectedBytes) }, "found follows each card's figure")
+        try check(map.blocks.contains { $0.id == "ai-ready" } && map.blocks.contains { $0.id == "ai-tone" },
+                  "a partly ticked card splits into tone and blue: \(map.blocks.map(\.id))")
+    }
+}

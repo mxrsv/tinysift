@@ -32,6 +32,8 @@ import TinyEngine
             try await CaskAdapterTests.run()
             try await AppsTabsTests.run()
             try OverviewRankingTests.run()
+            try WindowPolicyTests.run()
+            try await OverviewDiskMapModelTests.run()
             try ResourceFormatTests.run()
             try await ResourceHistoryTests.run()
             try await SamplingReaderTests.run()

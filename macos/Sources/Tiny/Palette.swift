@@ -908,3 +908,36 @@ extension Theme.Look {
     static let kindChipEdge = Color.white.opacity(0.12)
 }
 // End look v2 pages.
+
+// Overview's Disk map (spec 2026-12-08-overview-dashboard D3, D8, D12; DESIGN.md "Cards" rules 1 and 5): the card's shell and the blocks' fills.
+extension Theme.Look {
+    enum DiskMap {
+        /// The card's radius (rule 1: 14 pt) and its inner line (8% white).
+        static let cardRadius: CGFloat = 14
+        static let cardRim = Color.white.opacity(0.08)
+        /// The gap between blocks: each block is inset half of it on every side.
+        static let gap: CGFloat = 3
+        /// A category block runs from 74% to 46% of its tone over the card's fill (rule 5).
+        static let toneTop: CGFloat = 0.74
+        static let toneBottom: CGFloat = 0.46
+        /// The tone's strength in the 1 pt highlight along a block's top edge, and the white added to it.
+        static let highlightTone: CGFloat = 0.5
+        static let highlightWhite = Color.white.opacity(0.25)
+        /// The folded `N more` block's tone, a neutral grey (mock `#5A5A5F`).
+        static let more = Color(hex: 0x5A5A5F)
+        /// A ready-to-clean block's top highlight.
+        static let readyHighlight = Color.white.opacity(0.35)
+        /// The hatched block of places not read yet: its stripes and its edge.
+        static let hatch = Color.white.opacity(0.05)
+        static let hatchEdge = Color.white.opacity(0.10)
+        /// The empty state's block.
+        static let emptyFill = Color.white.opacity(0.03)
+        static let emptyEdge = Color.white.opacity(0.07)
+
+        /// `tone` mixed `share` of the way from the card's fill: the block's colour at the top or foot.
+        static func blend(_ tone: Color, share: CGFloat) -> Color {
+            Color(nsColor: Theme.mix(NSColor(Theme.Look.cardBottom), toward: NSColor(tone), share))
+        }
+    }
+}
+// End Overview's Disk map.
