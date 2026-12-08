@@ -488,7 +488,8 @@ import TinyEngine
     // MARK: Sidebar
 
     private static func theSidebarExtendsTodaysMark() throws {
-        let rule = SmartCleanSidebar.mark(today:mode:words:)
+        let rule = { (today: SidebarMark?, mode: SmartCleanMode, words: String?) in SmartCleanSidebar.mark(today: today, mode: mode, words: words, kept: nil) }
+        let kept = SmartCleanSidebar.mark(today:mode:words:kept:)
         try check(rule(.failed, .results, "1 KB") == .failed, "an unseen failure keeps its triangle (SR1)")
         try check(rule(.running(count: 1), .results, "1 KB") == .running(count: 1), "a clean from Results is the spinner (SD28)")
         try check(rule(.running(count: 1), .scanning, nil) == .running(count: 1), "a scan is the spinner")
@@ -496,6 +497,9 @@ import TinyEngine
         try check(rule(.result("up to 1.6 GB"), .results, nil) == nil, "nothing ticked: nothing, not an older figure")
         try check(rule(.result("up to 1.6 GB"), .idle, nil) == .result("up to 1.6 GB") && rule(nil, .idle, nil) == nil,
                   "outside Results the row is today's (an unseen result from a scan elsewhere stays, SD17)")
+        try check(kept(nil, .idle, nil, "16 GB+") == .result("16 GB+"), "no results this session: the last scan kept across launches")
+        try check(kept(.result("2 GB"), .idle, nil, "16 GB+") == .result("2 GB") && kept(.running(count: 1), .scanning, nil, "16 GB+") == .running(count: 1)
+                  && kept(nil, .results, nil, "16 GB+") == nil, "an unseen result, a scan and this session's results all come before it")
     }
 
     private static func theSidebarFollowsTheScanTheCleanAndTheSelection() async throws {

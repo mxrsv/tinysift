@@ -12,9 +12,11 @@ extension Main {
     static let lookOverviewScenes: Set<SnapshotScene> = Set([.lookOverviewEmpty, .lookOverviewWorst, .lookOverviewPartial]).union(overviewDashboardScenes)
 
     /// The card dashboard's scenes (`OverviewDashboardSwitch` forced on): results, never scanned, scanning, the worst data, one column
-    /// (740 pt wide), and no agents with a folder macOS refused. Renders, not the running app.
+    /// (740 pt wide), no agents with a folder macOS refused, and a relaunch with yesterday's scan kept (`overview-dashboard-last-scan`: the
+    /// Smart Clean card and the sidebar's Smart Clean row both read it, nothing scanned this session). Renders, not the running app.
     static let overviewDashboardScenes: Set<SnapshotScene> = [.overviewDashboard, .overviewDashboardNever, .overviewDashboardScanning,
-                                                              .overviewDashboardWorst, .overviewDashboardOneColumn, .overviewDashboardBare]
+                                                              .overviewDashboardWorst, .overviewDashboardOneColumn, .overviewDashboardBare,
+                                                              .overviewDashboardLastScan]
 
     /// `overview-partial`: Storage's split with the disk's used and free parts only (neither the Apps nor the System read is in) and
     /// Memory refused, `Unavailable` in its lane, on the fixture Mac (map cell Overview / Partial).
@@ -42,6 +44,10 @@ extension Main {
         case .overviewDashboardScanning: state = try await LookOverviewFixture.worst(scan: .scanning)
         case .overviewDashboardWorst: state = try await LookOverviewFixture.worst()
         case .overviewDashboardBare: state = try await LookOverviewFixture.worst(scan: .refused, agents: false)
+        case .overviewDashboardLastScan:
+            // What a launch finds on disk: yesterday's full scan, kept by `CleanLastScan`; the state reads it as the app does at launch.
+            CleanLastScan(bytes: 16_600_000_000, isLowerBound: true, finishedAt: Date().addingTimeInterval(-26 * 60 * 60)).save(to: Main.cleanDefaults)
+            state = try await NewLookPageFixture.state(hot: false, scansClean: false)
         default: state = try await NewLookPageFixture.state(hot: false)
         }
         state.screen = .overview

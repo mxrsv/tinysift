@@ -6,7 +6,7 @@
 OVERVIEW_SCENES=(overview-live overview overview-hot overview-busy welcome welcome-glass overview-glass overview-empty overview-worst
   overview-partial overview-hot-glass overview-empty-glass overview-worst-glass overview-partial-glass overview-worst-1024
   overview-worst-1024-glass overview-dashboard overview-dashboard-never overview-dashboard-scanning overview-dashboard-worst
-  overview-dashboard-one-column overview-dashboard-bare)
+  overview-dashboard-one-column overview-dashboard-bare overview-dashboard-last-scan)
 # CPU.
 CPU_SCENES=(cpu-live cpu cpu-busy cpu-glass cpu-empty cpu-hot cpu-worst cpu-error cpu-partial cpu-empty-glass cpu-hot-glass
   cpu-worst-glass cpu-error-glass cpu-partial-glass cpu-filter cpu-no-match cpu-crowded cpu-filter-glass cpu-no-match-glass
