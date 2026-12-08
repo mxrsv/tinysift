@@ -16,6 +16,23 @@ struct LookOverviewPage: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        if OverviewDashboardSwitch.isOn { dashboard } else { grid }
+    }
+
+    /// The card dashboard (`OverviewDashboardSwitch`): an agent session's row opens its panel in place; nothing else opens one.
+    private var dashboard: some View {
+        LookOverviewDashboard(state: state, openSession: { _ = selection.choose(session: $0, in: state) }, openMonitorSettings: openMonitorSettings)
+            .lookSurface(.panel)
+            .statsDetailOverlay(isOpen: selection.isOpen) {
+                if let session = selection.session {
+                    AgentSessionDetailPanel(opened: session, state: state, onClose: dismiss)
+                }
+            }
+            .onExitCommand { if selection.isOpen { dismiss() } }
+            .onDisappear { dismiss() }
+    }
+
+    @ViewBuilder private var grid: some View {
         // Active Agents lists the sessions the table lists, each row with how many work; its title adds those up, the count the sidebar's
         // Agents item shows (`AppState.workingAgentCount`).
         let sessions = state.readsAgents ? state.agentSessions : []

@@ -99,6 +99,9 @@ private struct LookDiskMapBlock: View {
                     .lineLimit(2).truncationMode(.tail)
                     .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1 + 2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                // A block too small for its name still draws: an empty view would take its fill with it.
+                Color.clear
             }
         }
     }

@@ -17,7 +17,10 @@ extension Main {
              overviewCritical = "overview-critical", sidebarDrag = "sidebar-drag", windowOverview = "overview-live",
              newLookOverview = "overview", newLookOverviewHot = "overview-hot", newLookOverviewReal = "overview-busy",
              windowStatusSidebar = "overview-sidebar-busy", welcome, lookOverviewEmpty = "overview-empty",
-             lookOverviewWorst = "overview-worst", lookOverviewPartial = "overview-partial"
+             lookOverviewWorst = "overview-worst", lookOverviewPartial = "overview-partial",
+             overviewDashboard = "overview-dashboard", overviewDashboardNever = "overview-dashboard-never",
+             overviewDashboardScanning = "overview-dashboard-scanning", overviewDashboardWorst = "overview-dashboard-worst",
+             overviewDashboardOneColumn = "overview-dashboard-one-column", overviewDashboardBare = "overview-dashboard-bare"
         // CPU
         case cpuFixture = "cpu-landing", windowCPU = "cpu-live", newLookCPU = "cpu", newLookCPUReal = "cpu-busy",
              lookRegionCPUEmpty = "cpu-empty", lookRegionCPUHot = "cpu-hot", lookRegionCPUWorst = "cpu-worst",

@@ -941,3 +941,21 @@ extension Theme.Look {
     }
 }
 // End Overview's Disk map.
+
+// Overview's card dashboard (spec 2026-12-08-overview-dashboard D2, D6, D15; DESIGN.md "Cards"): the names the cards take from the colours above.
+extension Theme.Look {
+    enum Dashboard {
+        /// Smart Clean's title dot: the ready-to-clean blue. Monitor's dot is `Theme.Look.cpu`.
+        static let cleanDot = Theme.Look.dataLight
+        /// A list row's size bar and the Startup disk's bar: the track behind, the found part, and the used part of the disk (neutral).
+        static let barTrack = Theme.Look.tile
+        static let barRest = Theme.Look.restBar
+        static let diskUsed = Theme.Look.rest
+        /// A row whose figure is still being read: a placeholder bar.
+        static let skeleton = Theme.Look.tile
+        /// The size of a title dot and of a row's tile (rule 4: 46 pt rows with a 30 pt tile).
+        static let dot: CGFloat = 8
+        static let tile: CGFloat = 30
+    }
+}
+// End Overview's card dashboard.

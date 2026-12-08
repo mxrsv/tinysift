@@ -34,35 +34,54 @@ struct LookOverviewContent<Table: View>: View {
     @State private var tilesHeight = LookOverviewTileLayout.estimate
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LookOverviewToolbar(state: state, openMonitorSettings: openMonitorSettings)
-                .padding(.horizontal, LookFrame.side).lookContentCap()
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: LookFrame.gap) {
-                    LookOverviewGrid(spans: [1, 1, 1], spacing: LookFrame.columns) {
-                        LookOverviewMetricTile(state: state, metric: .cpu)
-                        LookOverviewMetricTile(state: state, metric: .memory)
-                        LookOverviewDiskTileHost(state: state)
-                    }
-                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { tilesHeight = $0 }
-                    LookOverviewGrid(spans: [2, 1], spacing: LookFrame.columns) {
-                        table.frame(minHeight: LookOverviewGridLayout.tableHeight(page: page, above: above, rows: rows))
-                        LookOverviewSideColumn(state: state)
-                    }
+        LookOverviewScrollPage(state: state, openMonitorSettings: openMonitorSettings) {
+            VStack(alignment: .leading, spacing: LookFrame.gap) {
+                LookOverviewGrid(spans: [1, 1, 1], spacing: LookFrame.columns) {
+                    LookOverviewMetricTile(state: state, metric: .cpu)
+                    LookOverviewMetricTile(state: state, metric: .memory)
+                    LookOverviewDiskTileHost(state: state)
                 }
-                .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom).lookContentCap()
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { tilesHeight = $0 }
+                LookOverviewGrid(spans: [2, 1], spacing: LookFrame.columns) {
+                    table.frame(minHeight: LookOverviewGridLayout.tableHeight(page: page, above: above, rows: rows))
+                    LookOverviewSideColumn(state: state)
+                }
             }
-            .scrollIndicators(.automatic).scrollBounceBehavior(.basedOnSize)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     /// What the toolbar and the page's margins take above the table: the readings row sits over it.
     private var above: CGFloat { LookToolbarLayout.drawn + tilesHeight + LookFrame.gap + LookFrame.bottom }
 }
 
-private struct LookOverviewToolbar: View {
+/// The Overview page's frame, shared by today's grid and the card dashboard (`OverviewDashboardSwitch`): the toolbar over one vertical
+/// scroll, the content padded and capped. `maxWidth` is the widest the padded content grows; it is centred in a wider window.
+struct LookOverviewScrollPage<Content: View>: View {
     let state: AppState
+    var showsRange = true
+    var maxWidth = LookFrame.contentCap + 2 * LookFrame.side
+    let openMonitorSettings: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LookOverviewToolbar(state: state, showsRange: showsRange, openMonitorSettings: openMonitorSettings)
+                .padding(.horizontal, LookFrame.side).frame(maxWidth: maxWidth).frame(maxWidth: .infinity)
+            ScrollView(.vertical) {
+                content
+                    .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
+                    .frame(maxWidth: maxWidth).frame(maxWidth: .infinity)
+            }
+            .scrollIndicators(.automatic).scrollBounceBehavior(.basedOnSize)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+struct LookOverviewToolbar: View {
+    let state: AppState
+    /// The 15m/1h/6h/24h control: the card dashboard leaves it out (its sparklines show the last 15 minutes).
+    var showsRange = true
     let openMonitorSettings: () -> Void
 
     var body: some View {
@@ -76,7 +95,7 @@ private struct LookOverviewToolbar: View {
         LookPageToolbar(title: AppState.Screen.overview.title, menu: menu) {
             LookOverviewStatusPill(attention: attention, status: status, action: action)
         } controls: {
-            LookOverviewLiveRange(state: state)
+            if showsRange { LookOverviewLiveRange(state: state) }
         }
     }
 }

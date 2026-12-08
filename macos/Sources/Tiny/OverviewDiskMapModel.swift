@@ -166,7 +166,8 @@ struct OverviewDiskMapModel: Equatable, Sendable {
         blocks = made
         let found = CleanCopy.bytes(foundBytes)
         let ready = readyBytes > 0 ? ", blue is ready to clean" : ""
-        headLine = scanning ? "\(found) so far\(ready)" : "\(found) found\(ready)"
+        // Nothing read yet says so in words, not `0 bytes so far`.
+        headLine = scanning ? (foundBytes == 0 ? "Scanning" : "\(found) so far\(ready)") : "\(found) found\(ready)"
     }
 
     static let moreID = "more"
