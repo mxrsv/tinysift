@@ -379,9 +379,9 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   light-blue one, worst 5th percentile behind the mark: muted text (`ink3`) 6.7, 6.9 and 4.5:1 on the shell, 6.3, 7.6
   and 6.1:1 on the panel, 5.9, 6.5 and 5.4:1 on a card; `memory`, the dimmest data bar, 3.6, 3.8 and 3.2:1 on a card. With the
   panel's shade as a tint and no card shade, a card's muted text was 3.4:1 and `memory` 2.1:1 over the wallpaper.
-- **Cards (adopted 2026-12-08; the tile style and tone set are built app-wide, the card layout is not).** The owner adopted the card rules of the landing's hero illustration A
+- **Cards (adopted 2026-12-08; the tile style and tone set are built app-wide, Overview's card dashboard is built behind a switch in development builds; other pages are not).** The owner adopted the card rules of the landing's hero illustration A
   (mock `~/scratch/tiny-cli/2026-12-07-landing-trust-musts/`, `work/hero.py` and `work/hero.css`) for the app. They
-  replace the outline card below once a page is rebuilt; until then the app's code still draws the outline.
+  replace the outline card below once a page is rebuilt; until then the app's code still draws the outline. Overview is the first rebuilt page: `OverviewDashboardSwitch` draws it as the card dashboard (Monitor, Smart Clean, Disk map, Caches and tools, Your files, Startup disk, Agent sessions) in development builds only, i.e. builds whose Info.plist carries `TinyDevLabel`; the release build keeps the grid below. The dashboard is one column under 600 pt of content width and its content stops at the width of a 1120 pt window (full screen and zoom centre it).
   1. **Shell:** a dark card has its own fill, `#1C1C1E`, one step above the window ground (`#111112` in the mock);
      radius 14 pt, a 1 pt inner line of 8% white, padding 16 to 18 pt, 12 pt between cards.
   2. **Head:** title on the left (15.5 pt, semibold), the card's total on the right, larger and bolder than the title
@@ -453,12 +453,14 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   ([`OverviewRanking`](macos/Sources/Tiny/OverviewRanking.swift)), so rows do not trade places every sample.
   A row opens its app on the CPU or RAM screen and has no actions.
 - **The sidebar** opens 212 pt wide (its 204 pt card and the 8 pt inset), and its right edge drags between 180 and
-  320 pt (a column-resize cursor). Dragging no longer enlarges the window. The minimum is 1024×640 pt,
-  independent of sidebar width ([window policy](macos/Sources/Tiny/Theme.swift)); the width is the one
+  320 pt (a column-resize cursor). Dragging no longer enlarges the window. The window opens 880×920 pt (mildly portrait, fitted to the screen), its minimum is
+  740×600 pt, independent of sidebar width, and a dragged width stops at 1120 pt; zoom stops there too, full screen is exempt
+  ([`WindowLayout`](macos/Sources/Tiny/Theme.swift), [policy](macos/Sources/Tiny/WindowPolicy.swift)). A frame saved by an older
+  build is dropped once (`windowPolicyVersion`), and the window re-fits when it moves to another display; the width is the one
   thing kept from the last drag. Look v2's chart pages (Overview, CPU, Memory) keep their content, toolbar
   included, at 1100 pt at most and centre it in a wider window
   ([`LookFrame.contentCap`](macos/Sources/Tiny/LookBlocks.swift)): a lane's chart has a fixed height, so uncapped it was
-  twenty times as wide as tall in a window as wide as the screen. Below 1000 pt of content width, Overview stacks its readings and panels,
+  twenty times as wide as tall in a window as wide as the screen. Below 1000 pt of content width, the grid Overview stacks its readings and panels,
   Apps moves Last Used below the name, and the dev resource pages stack charts, lists and details with
   bounded scrolling ([shell](macos/Sources/Tiny/ProcessesView.swift)). Navigation keeps its labels;
   the sidebar's list scrolls without hiding its foot. A collapsed, icon-only sidebar is not designed yet.
@@ -743,7 +745,7 @@ The Charcoal surfaces apply to every screen.
   a panel, decided 2026-11-14). A row of the category table does what its checkbox does
   on a click anywhere on it, so the list tells what Clean will take and Review is a look on demand: the row's `›` button (muted, brighter
   on row hover, a soft fill on its own hover; tooltip `Show items`) and Return open it, Space ticks, and Browser Caches' `›` opens the
-  Browsers page as before. The page has no right-hand panel: its columns keep their width when the modal opens or closes, at the 1024 pt
+  Browsers page as before. The page has no right-hand panel: its columns keep their width when the modal opens or closes, at the minimum
   window too. The modal is a card centred over the page on a dim scrim ([`LookReviewModal`](macos/Sources/Tiny/LookReviewModal.swift), shared
   with Large Files' modal): 400 pt wide (Large Files 360), at most 440 pt tall and never closer than 28 pt to the window's edge, a fixed
   header and foot and a body that scrolls with its scroller always shown, a 12 pt corner. ×, Escape and a click on the scrim close it and

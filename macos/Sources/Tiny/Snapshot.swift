@@ -213,7 +213,7 @@ extension Main {
     /// A `-light` suffix renders in the light appearance; the default is dark. A `-glass` suffix renders the surfaces in Liquid
     /// Glass (`lookMaterial`). Offscreen there is nothing to sample, so each glass draws its tint flat (`drawsSystemGlass`): the render
     /// shows shapes, selection tints and the absent edges, never the glass itself, which only the real window shows.
-    /// A `-1024` suffix draws the scene with the window at its 1024 × 640 minimum (`snapshotWindow`), unless the scene is itself named `…-1024`.
+    /// A `-1024` suffix draws the scene with the window at its 740 × 600 minimum (`snapshotWindow`; the suffix keeps the name of the old 1024 pt minimum), unless the scene is itself named `…-1024`.
     static func parseScene(_ name: String)
         -> (scene: SnapshotScene, minimum: Bool, long: Bool, light: Bool, glass: Bool, narrow: Bool)? {
         var rest = name, minimum = false, long = false, light = false, glass = false, narrow = false

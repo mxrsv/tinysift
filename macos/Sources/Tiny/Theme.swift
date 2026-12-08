@@ -8,7 +8,7 @@ enum WindowLayout {
     static let minimumHeight: CGFloat = 600
     static let defaultWidth: CGFloat = 880
     static let defaultHeight: CGFloat = 920
-    /// A dragged window stops here; full screen and zoom are exempt.
+    /// A dragged window stops here, and zoom stops here too; only full screen is exempt.
     static let maximumWidth: CGFloat = 1120
     /// The content panel sits on the window's shell, inset from its top, right and bottom edges, with rounded corners.
     static let panelInset: CGFloat = 10

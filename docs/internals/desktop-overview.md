@@ -26,7 +26,22 @@ and Agents its board. The 0.5.1 pages are deleted; the three per-screen Clean sc
 are deleted too. Opening an app's row on Overview, CPU or Memory lays its
 [panel](../../macos/Sources/Tiny/StatsDetailPanel.swift) over the page's right with facts, Quit, Force Quit and the member
 processes. Severity (warning and critical) is computed in [`Severity.swift`](../../macos/Sources/Tiny/Severity.swift).
-It links `tiny-core` in-process through
+
+The main window opens 880 × 920 pt fitted to the screen, never goes under 740 × 600, and a dragged width stops at 1120 pt (zoom too;
+full screen is exempt). [`WindowPolicy`](../../macos/Sources/Tiny/WindowPolicy.swift) holds the arithmetic and
+[`MainWindowSizing`](../../macos/Sources/Tiny/MainWindowSizing.swift) applies it: a frame saved by an older build is dropped once
+(`windowPolicyVersion` in UserDefaults), and the window re-fits when it moves to another display. The numbers live in `WindowLayout`
+([`Theme.swift`](../../macos/Sources/Tiny/Theme.swift)); scene renders that read `ProcessesView.default*` draw 880 × 920, and the
+`-1024` suffix still means "the minimum", now 740 × 600.
+
+Overview has two drawings. The release build draws today's grid. A development build (Info.plist carries `TinyDevLabel`) draws the card
+dashboard instead, behind `OverviewDashboardSwitch` ([`LookOverviewDashboard`](../../macos/Sources/Tiny/LookOverviewDashboard.swift),
+logic in [`OverviewDashboardModel`](../../macos/Sources/Tiny/OverviewDashboardModel.swift)): Monitor, Smart Clean, Disk map, Caches and
+tools, Your files, Startup disk and Agent sessions. Every figure comes from Smart Clean's own results and the Storage scan, never
+recomputed on the page; Smart Clean's lead figure is the one its round button shows. The page is one column under 600 pt of content
+width, and its content is capped at the width of a 1120 pt window.
+
+The app links `tiny-core` in-process through
 `tiny-ffi` and is built locally as the ad-hoc signed `TinySift Dev.app` by
 [`build-native-app.sh`](../../scripts/build-native-app.sh); releases follow the
 [release guide](../operations/release.md).
