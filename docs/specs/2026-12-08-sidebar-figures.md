@@ -52,19 +52,29 @@ page holds before opening it.
 
 ## Open questions
 
-1. **Keep figures across launches.** After a relaunch only Smart Clean (`CleanLastScan`) and Storage have figures; the rest
-   go blank until their pages are scanned again. Recommended: keep each page's last found total and its time, as
-   `CleanLastScan` does, for 7 days, so the sidebar stays full. Alternative: blank until rescanned.
-2. **Login Items at launch.** Reading the list at launch costs a core call (signature checks run after the first paint).
-   Recommended: read the list only, without the signature step, and measure the launch cost once.
+1. **Keep figures across launches.** Resolved (owner, 2026-12-08): keep each page's last found total and its time for 7 days, like
+   `CleanLastScan`.
+2. **Login Items at launch.** Resolved with a change: the list is read once at launch in the background. The read-only-list option was
+   dropped because core's list still holds Apple-signed items that the signature step removes, so the count would drop when the page
+   opens. Measured on this Mac (3 launches, 56 items): list 0.05 to 0.07 s, signature step 0.72 to 0.79 s, both off the main actor.
 
 ## Status
 
-- Done: spec; the mock's sidebar draws S2 and S3 (`check-mock-shell.sh` → ✅ 640 combinations).
-- Remaining: owner's answers to the open questions; build with the Overview spec's D9.
-- Checkout / branch / PR: none; no app code touched.
-- Checks run: `bash ~/.claude/scripts/check-mock-shell.sh mock.html` → ✅.
-- Blockers: none.
+- Done (2026-12-08, branch `feat/app-wide-tile-style`, not merged): S2 and S3 built. `AppState.sidebarValue(of:)` returns Storage's
+  free space, the four pages' found totals (`SidebarFound.swift`, kept 7 days in `UserDefaults`) and Login Items' item count; rows are 34 pt
+  with a 24 pt tile, name `lead`, figure `label` `ink3`; `free` drops when a row lacks room. The old `ProjectsState.sidebarFigure` and
+  `BrowsersState.sidebarFigure` (ticked sums) are deleted; their tests, and Login Items' (running count, now item count), were changed to the
+  new rule.
+- Checks run: `scripts/test-native.sh --quick` passes, including `SidebarFoundTests` (nothing before a scan, Storage's free space, a page's
+  total only from its own scan, 7-day keep across a relaunch, a failed scan blanks and forgets). Real window screenshot of the dev build
+  (`screencapture -l`, old dev instance quit): sidebar with Storage `19 GB free` in red and Login Items `56`. The Smart Clean, Storage,
+  Browsers and Projects pages and the worst-case sidebar are scene renders (`--snapshot`), not the running app: a real window cannot be driven to a
+  page without clicks.
+- Remaining: the owner's eye on the sidebar beside the mock; the release question (below); Duplicates' figure is covered by the same code
+  path but has no test of its own. Smart Clean's sidebar figure did not show in the real window although Overview read `Last scan found
+  16,6 GB+` (existing behaviour, not changed here; to check).
+- Release: asked to the maintainer before the PR (AGENTS.md native rules): the answer and the switch name, if any, go in the PR body.
+- Blockers: the release answer.
 
 /goal The sidebar shows S2's figures at S3's sizes in the real app beside the mock, the `sidebarValue` test passes and
 `scripts/test-native.sh --quick` passes.

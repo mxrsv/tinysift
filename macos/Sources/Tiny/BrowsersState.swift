@@ -177,14 +177,8 @@ final class BrowsersState {
     /// pending at the control that started it).
     var isWorking: Bool { cleaning || quitThenClean != nil || clean.previewLoading || clean.pendingConfirmation != nil }
 
-    /// The sidebar row's figure: what Clean would take now, in bytes; nil while scanning or when it takes none.
-    /// Only this page's own scan hides it: through Smart Clean's scan of the same categories the row keeps the figure that scan has not
-    /// replaced yet, as a scoped scan keeps the discovery until it ends (code review of #120).
-    var sidebarFigure: String? {
-        guard !ownScanRunning, phase != .scanning else { return nil }
-        let plan = settledPage.plan
-        return plan.bytes > 0 ? BrowsersCopy.bytes(plan.bytes, floor: plan.isFloor) : nil
-    }
+    /// The profiles of `settledPage`: what the sidebar's found total sums.
+    var settledProfiles: [BrowserProfileModel] { settledPage.profiles }
 
     /// `page` as the last finished scans left it: a category another page is scanning reads its last result, not `.scanning`.
     private var settledPage: BrowsersPageModel {

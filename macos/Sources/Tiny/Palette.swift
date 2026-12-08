@@ -539,10 +539,6 @@ extension Theme {
         /// Highlights the row just left when returning to a parent level.
         static let litRow = Color(hex: actionHex).opacity(0.28)
         static let litRowEdge = Color(hex: actionHex).opacity(0.75)
-        /// A macOS category's tile (A10, DESIGN.md "macOS category icons are System Settings tiles"): System Settings › Storage's grey,
-        /// top to bottom, from the surface steps already here (`restBar` over `well`); the glyph is `onFill`.
-        static let categoryTileTop = restBar
-        static let categoryTileBottom = well
 
         // State: a state icon, a figure in a state, the pressure word
         static let ok = Color(hex: 0x4CC38A)
@@ -641,39 +637,62 @@ extension Theme.Look {
         default: Color(hex: 0x3F6FE0)
         }
     }
+    /// The mid-depth category tones (DESIGN.md "Cards", rule 5, owner 2026-12-08): as deep as the landing's tiles, none of them blue, green,
+    /// orange or red, which mean ready to clean or a state. Every category tile in the app takes its tone from this set.
+    enum CategoryTone {
+        static let violet = Color(hex: 0x9B4FD0)
+        static let indigo = Color(hex: 0x5458D6)
+        static let lavender = Color(hex: 0x7A62C9)
+        static let magenta = Color(hex: 0xB054C8)
+        static let rose = Color(hex: 0xD9406A)
+        static let teal = Color(hex: 0x2FA89A)
+        static let sea = Color(hex: 0x2C9C8C)
+        static let cyan = Color(hex: 0x2394A6)
+        static let brown = Color(hex: 0xA67C4E)
+        static let amberBrown = Color(hex: 0xB07A3E)
+        static let oliveBrown = Color(hex: 0x8A7350)
+        static let slate = Color(hex: 0x6E7687)
+        /// The set in the order neighbours differ most: a list takes it in turn.
+        static let all: [Color] = [violet, teal, rose, indigo, brown, cyan, magenta, oliveBrown, lavender, amberBrown, sea, slate]
+    }
+
     /// A Smart Clean category's tile tone (DESIGN.md "Each category tile has its own tone"): one fixed tone per category on every page it
-    /// appears on, taken in turn from the sidebar's band so neighbours differ. The band holds about ten tones, so a list of more repeats
-    /// from the eleventh.
+    /// appears on, taken in turn from `CategoryTone.all` so neighbours differ. The set holds twelve tones, so a list of more repeats
+    /// from the thirteenth.
     static func categoryTile(_ id: String) -> Color {
-        let band: [UInt32] = [0x3F6FE0, 0x2A9DB3, 0x1F8F7A, 0x7B61D9, 0xC25C8E, 0xB8742A, 0x5B63D3, 0x2F86D6, 0x6E7687, 0x8A7F6B]
         let order = ["user-caches", "browser-caches", "chat", "logs", "font-quicklook-caches", "adv", "pkg", "out", "recent", "ed", "xc",
                      "xcode-previews", "homebrew", "models", "ai", "tools", "agent-transcripts", "installers", "android-sdk", "docker",
                      "downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "trash"]
         let index = order.firstIndex(of: id) ?? order.count
-        return Color(hex: band[index % band.count])
+        return CategoryTone.all[index % CategoryTone.all.count]
     }
     /// A Storage group's tile tone: Documents, Developer and System Data as approved on the mock (2026-12-05); the other groups take
     /// the next free tones of the band.
     static func storageTile(_ group: FfiDiskGroup) -> Color {
         switch group {
-        case .documents: Color(hex: 0x3F6FE0)
-        case .applications: Color(hex: 0x2A9DB3)
-        case .developer: Color(hex: 0x1F8F7A)
-        case .otherUsers: Color(hex: 0x7B61D9)
-        case .macOs: Color(hex: 0xC25C8E)
-        case .systemData: Color(hex: 0x6E7687)
-        case .iCloudDrive: Color(hex: 0x4C93E6)
+        case .documents: CategoryTone.indigo
+        case .applications: CategoryTone.cyan
+        case .developer: CategoryTone.teal
+        case .otherUsers: CategoryTone.violet
+        case .macOs: CategoryTone.rose
+        case .systemData: CategoryTone.slate
+        case .iCloudDrive: CategoryTone.lavender
         }
     }
     /// The disk's tile where its own icon cannot be read, and Mail Attachments' envelope.
-    static let diskTile = Color(hex: 0x59708F)
+    static let diskTile = CategoryTone.slate
     /// The Browsers profile's four part cards, each head's tile in its own tone from the band (DESIGN.md "Each category tile has its own
     /// tone"): Space, Offline site data, Privacy and Extensions, the same on the table page's panel and the two-column page.
-    static let browserSpaceTile = Color(hex: 0x5B63D3)
-    static let browserOfflineTile = Color(hex: 0x2A9DB3)
-    static let browserPrivacyTile = Color(hex: 0x7B61D9)
-    static let browserExtensionsTile = Color(hex: 0xC25C8E)
-    static let navTileShade = Color.black.opacity(0.22)
+    static let browserSpaceTile = CategoryTone.indigo
+    static let browserOfflineTile = CategoryTone.cyan
+    static let browserPrivacyTile = CategoryTone.lavender
+    static let browserExtensionsTile = CategoryTone.magenta
+    /// The one icon-tile style (DESIGN.md "Cards" rule 5, owner 2026-12-08): the tone at the top, the tone mixed with 28% black at the foot,
+    /// and a 1 pt highlight of 25% white on the top edge.
+    static let tileFootShade = Color.black.opacity(0.28)
+    static let tileHighlight = Color.white.opacity(0.25)
+    /// A tile with no category or page of its own (a folder, a branch): the set's slate.
+    static let tileNeutral = CategoryTone.slate
 
     /// A page's hub in its identity tone before and during a scan: the sidebar icon's tone on the mark and on what turns,
     /// and its two strengths on the page, mixed in OKLab with no new hue.

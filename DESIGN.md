@@ -379,7 +379,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   light-blue one, worst 5th percentile behind the mark: muted text (`ink3`) 6.7, 6.9 and 4.5:1 on the shell, 6.3, 7.6
   and 6.1:1 on the panel, 5.9, 6.5 and 5.4:1 on a card; `memory`, the dimmest data bar, 3.6, 3.8 and 3.2:1 on a card. With the
   panel's shade as a tint and no card shade, a card's muted text was 3.4:1 and `memory` 2.1:1 over the wallpaper.
-- **Cards (adopted 2026-12-08, not yet built).** The owner adopted the card rules of the landing's hero illustration A
+- **Cards (adopted 2026-12-08; the tile style and tone set are built app-wide, the card layout is not).** The owner adopted the card rules of the landing's hero illustration A
   (mock `~/scratch/tiny-cli/2026-12-07-landing-trust-musts/`, `work/hero.py` and `work/hero.css`) for the app. They
   replace the outline card below once a page is rebuilt; until then the app's code still draws the outline.
   1. **Shell:** a dark card has its own fill, `#1C1C1E`, one step above the window ground (`#111112` in the mock);
@@ -658,7 +658,10 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
     sidebar's band (rule below) and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
     on the mock: Documents `#3F6FE0`, Downloads `#2A9DB3`, Pictures `#C25C8E`, Movies `#7B61D9`, Developer `#1F8F7A`,
     System Data `#6E7687`, Trash `#8A7F6B`; the tile behind a real icon that cannot be read takes iCloud Drive `#4C93E6`, Mail
-    `#5B63D3`, the disk `#59708F`. Built 2026-12-06 (`Theme.Look.categoryTile`, `storageTile`, `diskTile`): Smart Clean's 25 categories take the band's ten tones in turn, so a list of more than ten repeats from the eleventh; Storage's other groups (Applications, Other Users, macOS, iCloud Drive) took free tones of the band.
+    `#5B63D3`, the disk `#59708F`. **Superseded 2026-12-08:** every tone in this bullet now comes from card rule 5's twelve
+    mid-depth tones (`Theme.Look.CategoryTone`), in the one tile style (tone to tone + 28% black, 1 pt 25% white highlight);
+    Smart Clean's 25 categories take the twelve in turn, Storage's groups, the disk, the four Browsers part tiles and Projects'
+    ecosystems each take one by name, and a tile with no tone of its own takes slate (`Theme.Look.tileNeutral`). Built 2026-12-06 (`Theme.Look.categoryTile`, `storageTile`, `diskTile`): Smart Clean's 25 categories take the band's ten tones in turn, so a list of more than ten repeats from the eleventh; Storage's other groups (Applications, Other Users, macOS, iCloud Drive) took free tones of the band.
     Browsers' part cards (2026-12-07): Space `#5B63D3`, Offline site data `#2A9DB3`, Privacy `#7B61D9`, Extensions `#C25C8E`
     (`Theme.Look.browserSpaceTile`, `browserOfflineTile`, `browserPrivacyTile`, `browserExtensionsTile`).
     Why: the owner wants each tile told apart at a glance, as in System Settings; a repeat with a sidebar tone is accepted
@@ -670,12 +673,18 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   warning orange, critical red). Why: the owner picked this over the old look and seven tries so every page reads like a
   System Settings item, and a tone near a state colour would read as a warning.
   - The glyph is semibold in every tile. Why: an outline symbol (one with no filled form) then weighs like a filled one.
-  - Rows sit 8 pt apart; every name is `ink` at Medium 500, and the picked row's text does not change: only its fill and its
-    2 pt bar mark it. Why: a pick that changes weight or colour makes the list shift as the pick moves.
+  - Rows sit 8 pt apart; every name is `ink` at Medium 500, and the picked row's text does not change: only its fill marks
+    it (the 2 pt bar was dropped from the sidebar on 2026-12-08: the owner saw it crowd the tile; tables keep their pick bar). Why: a pick that changes weight or colour makes the list shift as the pick moves.
   - Not taken from Shedi: its full-row blue pick and its coloured section dots. Why: the owner rejected anything that reads as
     a copy of Shedi.
   - This tile, the category tile above and the Clean button's tile below are this product's exceptions to the global rulebook's "Icons stand alone. No
     permanent box around an icon" (`~/.claude/rules/frontend.md` §5); this file wins over it.
+  - Sidebar rows (owner, 2026-12-08; spec 2026-12-08-sidebar-figures): 34 pt rows, the name at `lead`, a figure at `label` in `ink3`,
+    the tile in the same one tile style as every other tile; page tones above stay. A figure shows only where the app knows it:
+    Storage's free space (`248 GB free`, the word drops when the row has no room, red when the disk is critical), Smart Clean's
+    figure as before, Large Files, Duplicates, Projects and Browsers the found total of that page's last scan (kept 7 days across
+    launches, blank while the scan runs, after a failed or stopped scan and before the first one), Login Items the item count
+    (read once at launch). Built 2026-12-08 (`AppState.sidebarValue(of:)`, `SidebarFound.swift`).
   - Built (2026-12-06): `SidebarRowFace` draws every row's tile and `Theme.Look.pageTile` holds the nine tones; search results and the folder options reuse them. The scan heroes keep their older tones for now. Doc only: nothing checks it.
 - **A button that opens another macOS app shows that app's own icon (owner, 2026-12-05).** The icon is read from the
   installed app at runtime (`NSWorkspace.icon(forFile:)`), never bundled and never an SF Symbol: the `System Settings`

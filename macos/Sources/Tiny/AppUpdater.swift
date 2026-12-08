@@ -373,6 +373,8 @@ import TinyEngine
         state.readsAgents = true
         state.machine = machine
         state.startStatsBackground()
+        // Login Items' count shows in the sidebar before the page opens (spec 2026-12-08-sidebar-figures, S2); the read runs off the main actor.
+        state.loginItems.readIfNeeded()
         startAlerts()
         startGlobalShortcut()
         startScheduledScan()

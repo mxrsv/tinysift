@@ -4,7 +4,7 @@ TinySift is the native Mac app (a local build is named TinySift Dev). Its [sideb
 [sections](../../macos/Sources/Tiny/NavigationSections.swift): **MONITOR** (Overview, CPU, RAM and Agents) and **CLEAN** (Smart
 Clean, Large Files, Browsers and Storage; Duplicates, Projects and Login Items: see [Duplicates](#duplicates), [Projects](#projects) and [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
 a row shows a short [value](../../macos/Sources/Tiny/AppStateSidebar.swift): CPU its load, RAM the memory pressure (**Normal**,
-**Warning** or **Critical**) and Agents how many sessions run. A dot on CPU, RAM or Storage means that reading is not normal
+**Warning** or **Critical**), Agents how many sessions run, Storage the free space on the startup disk, Smart Clean what it can free, Large Files, Duplicates, Projects and Browsers the total their last scan found (kept for 7 days, blank until a page has been scanned) and Login Items how many items it lists. A dot on CPU, RAM or Storage means that reading is not normal
 (yellow warning, red critical). Choosing a row never scans. **Search** (⌘F) above the rows opens one search over apps,
 sessions and pages. A **Settings** button (⌘,) at the foot of the sidebar opens [Settings](#settings)
 ([button](../../macos/Sources/Tiny/SidebarRail.swift)). The sidebar sits on the window's shell (a solid dark grey), and the screen is one rounded panel

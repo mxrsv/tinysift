@@ -164,28 +164,27 @@ import TinyEngine
         try check(page.plan.bytes == ticked.reduce(0, +) && page.plan.bytes == (150 + 70 + 20 + 5) * mb,
                   "B28: the button is the ticked parts added up: \(page.plan.bytes)")
         try check(!page.plan.itemIDs.contains("b-cache") && page.plan.itemIDs.contains("a-sw"), "only the ticked parts' items go to the preview")
-        try check(state.sidebarFigure == BrowsersCopy.bytes(page.plan.bytes), "the sidebar row says what the button takes")
     }
 
     /// Code review of #120: Smart Clean's scan reads the page's two categories, so the page holds its Clean, but the sidebar row
-    /// keeps the figure the last scan left until that scan replaces it; only the page's own scan hides it.
+    /// keeps the found total the last scan left until that scan replaces it; only the page's own scan hides the row's figure.
     private static func smartCleansScanKeepsTheRowsFigure() async throws {
         let (state, engine, _, cleanup) = await make()
         defer { cleanup() }
-        let figure = try unwrap(state.sidebarFigure)
+        let figure = try unwrap(state.foundTotal)
         await engine.holdDiscovery()
         SmartCleanRefreshPageRules.scan(state.clean)
         try check(state.isScanning && !state.ownScanRunning, "Smart Clean's scan of the same categories holds the page, and is not its own")
-        try check(state.sidebarFigure == figure, "the row keeps its figure through Smart Clean's scan: \(String(describing: state.sidebarFigure))")
+        try check(state.foundTotal == figure, "the row keeps its found total through Smart Clean's scan: \(String(describing: state.foundTotal))")
         await engine.releaseDiscovery()
         for _ in 0..<2_000 where state.clean.phase == .scanning { try await Task.sleep(for: .milliseconds(1)) }
         try check(state.clean.phase != .scanning, "Smart Clean's scan ends")
         await engine.holdDiscovery()
         let own = state.scan()
-        try check(own != nil && state.sidebarFigure == nil, "the page's own scan hides the figure")
+        try check(own != nil && state.ownScanRunning, "the page's own scan hides the figure")
         await engine.releaseDiscovery()
         await own?.value
-        try check(state.sidebarFigure != nil, "the figure is back when the page's own scan ends")
+        try check(state.foundTotal != nil && !state.ownScanRunning, "the figure is back when the page's own scan ends")
     }
 
     private static func onlySpaceIsTickedAhead() async throws {

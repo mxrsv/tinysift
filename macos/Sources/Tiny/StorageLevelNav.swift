@@ -258,11 +258,14 @@ struct LookCategoryTile: View {
         GlyphImage(mark, icon: glyph, weight: .semibold).foregroundStyle(Theme.Look.onFill)
             .frame(width: size, height: size)
             .background {
-                if let tone {
-                    shape.fill(tone).overlay(LinearGradient(colors: [.clear, Theme.Look.navTileShade], startPoint: .top, endPoint: .bottom), in: shape)
-                } else {
-                    shape.fill(LinearGradient(colors: [Theme.Look.categoryTileTop, Theme.Look.categoryTileBottom], startPoint: .top, endPoint: .bottom))
-                }
+                // One style for every tile (owner 2026-12-08): the tone at the top, 28% black at the foot, a 1 pt white highlight on the top edge.
+                let base = tone ?? Theme.Look.tileNeutral
+                shape.fill(base)
+                    .overlay(LinearGradient(colors: [.clear, Theme.Look.tileFootShade], startPoint: .top, endPoint: .bottom), in: shape)
+                    .overlay {
+                        shape.strokeBorder(LinearGradient(colors: [Theme.Look.tileHighlight, .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.2)),
+                                           lineWidth: 1)
+                    }
             }
             .accessibilityHidden(true)
     }
