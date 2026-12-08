@@ -381,7 +381,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   panel's shade as a tint and no card shade, a card's muted text was 3.4:1 and `memory` 2.1:1 over the wallpaper.
 - **Cards (adopted 2026-12-08; the tile style and tone set are built app-wide, Overview's card dashboard is built behind a switch in development builds; other pages are not).** The owner adopted the card rules of the landing's hero illustration A
   (mock `~/scratch/tiny-cli/2026-12-07-landing-trust-musts/`, `work/hero.py` and `work/hero.css`) for the app. They
-  replace the outline card below once a page is rebuilt; until then the app's code still draws the outline. Overview is the first rebuilt page: `OverviewDashboardSwitch` draws it as the card dashboard (Monitor, Smart Clean, Disk map, Caches and tools, Your files, Startup disk, Agent sessions) in development builds only, i.e. builds whose Info.plist carries `TinyDevLabel`; the release build keeps the grid below. The dashboard is one column under 600 pt of content width and its content stops at the width of a 1120 pt window (full screen and zoom centre it).
+  replace the outline card below once a page is rebuilt; until then the app's code still draws the outline. Overview is the first rebuilt page: `OverviewDashboardSwitch` draws it as the card dashboard (Monitor, Smart Clean, Disk map, Caches and tools, Your files, Startup disk, Agent sessions) in development builds only, i.e. builds whose Info.plist carries `TinyDevLabel`; the release build keeps the grid below. The dashboard is one column under 600 pt of content width; its content stops at the chart pages' 1100 pt cap in today's landscape window, and at the width of a 1120 pt window once the portrait size policy is on (full screen and zoom centre it).
   1. **Shell:** a dark card has its own fill, `#1C1C1E`, one step above the window ground (`#111112` in the mock);
      radius 14 pt, a 1 pt inner line of 8% white, padding 16 to 18 pt, 12 pt between cards.
   2. **Head:** title on the left (15.5 pt, semibold), the card's total on the right, larger and bolder than the title
@@ -453,10 +453,11 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   ([`OverviewRanking`](macos/Sources/Tiny/OverviewRanking.swift)), so rows do not trade places every sample.
   A row opens its app on the CPU or RAM screen and has no actions.
 - **The sidebar** opens 212 pt wide (its 204 pt card and the 8 pt inset), and its right edge drags between 180 and
-  320 pt (a column-resize cursor). Dragging no longer enlarges the window. Release builds keep a 1024×640 pt minimum and a 1440×850 pt default with no width cap; development builds (`WindowPolicySwitch`) apply the portrait policy: the window opens 880×920 pt (mildly portrait, fitted to the screen), its minimum is
-  740×600 pt, independent of sidebar width, and a dragged width stops at 1120 pt; zoom stops there too, full screen is exempt
-  ([`WindowLayout`](macos/Sources/Tiny/Theme.swift), [policy](macos/Sources/Tiny/WindowPolicy.swift)). A frame saved by an older
-  build is dropped once (`windowPolicyVersion`), and the window re-fits when it moves to another display; the width is the one
+  320 pt (a column-resize cursor). Dragging no longer enlarges the window. Every build keeps a landscape window: a 1024×640 pt minimum, independent of sidebar width, and a 1440×850 pt default with no width cap
+  ([`WindowLayout`](macos/Sources/Tiny/Theme.swift)). The portrait policy (opens 880×920 pt fitted to the screen, minimum 740×600 pt, a dragged
+  or zoomed width stopping at 1120 pt, full screen exempt; [policy](macos/Sources/Tiny/WindowPolicy.swift)) is built but off in every build
+  (`WindowPolicySwitch`, owner 2026-12-08) until every page passes at 740 and 880 pt wide. Once on, a frame saved before its version is
+  dropped once (`windowPolicyVersion`), and the window re-fits when it moves to another display; the width is the one
   thing kept from the last drag. Look v2's chart pages (Overview, CPU, Memory) keep their content, toolbar
   included, at 1100 pt at most and centre it in a wider window
   ([`LookFrame.contentCap`](macos/Sources/Tiny/LookBlocks.swift)): a lane's chart has a fixed height, so uncapped it was
