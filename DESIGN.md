@@ -379,7 +379,27 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   light-blue one, worst 5th percentile behind the mark: muted text (`ink3`) 6.7, 6.9 and 4.5:1 on the shell, 6.3, 7.6
   and 6.1:1 on the panel, 5.9, 6.5 and 5.4:1 on a card; `memory`, the dimmest data bar, 3.6, 3.8 and 3.2:1 on a card. With the
   panel's shade as a tint and no card shade, a card's muted text was 3.4:1 and `memory` 2.1:1 over the wallpaper.
-- **A stats card is an outline in dark (2026-11-10).** On Overview, CPU, RAM, Network, Battery and Agents a dark
+- **Cards (adopted 2026-12-08, not yet built).** The owner adopted the card rules of the landing's hero illustration A
+  (mock `~/scratch/tiny-cli/2026-12-07-landing-trust-musts/`, `work/hero.py` and `work/hero.css`) for the app. They
+  replace the outline card below once a page is rebuilt; until then the app's code still draws the outline.
+  1. **Shell:** a dark card has its own fill, `#1C1C1E`, one step above the window ground (`#111112` in the mock);
+     radius 14 pt, a 1 pt inner line of 8% white, padding 16 to 18 pt, 12 pt between cards.
+  2. **Head:** title on the left (15.5 pt, semibold), the card's total on the right, larger and bolder than the title
+     (the figure leads); an optional quiet line under the title; a hairline between head and body.
+  3. **One big figure per screen** (about 64 pt, such as Clean's ready-to-clean total); every other figure is clearly smaller.
+  4. **Row:** 46 pt tall: a 30 pt icon tile (radius 8, the category's tone, white glyph), the name, an optional stack of up
+     to three logos (`+N` beyond), a small size bar whose ready-to-clean part is blue, the value right-aligned in tabular digits.
+  5. **Colour:** each category takes an Apple system tone (purple, pink, indigo, mint, orange…) as a gradient, lighter at
+     the top and deeper at the foot, with a thin highlight on the top edge; category tones appear only in icon tiles and the
+     disk map. Blue (`#0A84FF` family) means ready to clean or the primary action, nothing else; everything else is neutral.
+     The disk map is a treemap coloured by category, its ready-to-clean share as separate solid blue blocks (owner picked
+     category tones over a hot-to-cold size scale, 2026-12-08).
+  6. **Mix of forms:** a page mixes at least three forms (sparkline, treemap, rows with bars, agent session rows); no single
+     list takes more than about 40% of the page.
+  7. **Grid:** two columns of cards of similar weight; only a picture (the disk map) spans the full width.
+  8. **Agent sessions:** named by the folder they run in, with CPU, memory and port; a limit as a bar plus `% left`.
+  9. **Text:** two styles per row (name, quiet 13 pt detail), no label badges; names truncate with an ellipsis, figures never do.
+- **A stats card is an outline in dark (2026-11-10; to be replaced by Cards above).** On Overview, CPU, RAM, Network, Battery and Agents a dark
   card has no fill of its own: its surface is the panel's, and a 1 pt line of 12% white draws it, with no lit rim
   ([`statsSurface`](macos/Sources/Tiny/StatsControls.swift), `Theme.Look.border`). The owner chose it from the
   same specimen; before it the card was `#131518`, darker than the panel it sat on. Data inside a card is therefore
