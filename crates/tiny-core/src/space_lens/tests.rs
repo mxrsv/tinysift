@@ -436,7 +436,13 @@ fn comparable(report: &SpaceReport) -> (String, Vec<String>) {
     skipped.sort();
     let mut shape = report.clone();
     shape.skipped_paths.clear();
-    shape.root.age_seconds = 0;
+    // Every node's age is read against the clock when the scan reaches it, so two scans of one tree can differ by a second
+    // on any node, not only the root.
+    fn ageless(node: &mut SpaceNode) {
+        node.age_seconds = 0;
+        node.children.iter_mut().for_each(ageless);
+    }
+    ageless(&mut shape.root);
     (serde_json::to_string(&shape).unwrap(), skipped)
 }
 
