@@ -29,7 +29,8 @@ extension Main {
         default: state = try await LookOverviewFixture.worst()
         }
         state.screen = .overview
-        try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url)
+        try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url,
+                                       pageScrolls: true)
         print("Rendered \(scene.rawValue) to \(url.path)")
     }
 }
@@ -52,12 +53,9 @@ extension Main {
         }
         state.screen = .overview
         let width: CGFloat = scene == .overviewDashboardOneColumn ? 740 : CGFloat(WindowLayout.defaultWidth)
-        do {
-            try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false),
-                                           size: NSSize(width: width, height: WindowLayout.defaultHeight), to: url)
-        } catch NewLookRealFixture.Failure.scrolls {
-            // The dashboard is longer than the window and scrolls under the toolbar (spec D10); the picture is written already.
-        }
+        // The dashboard is longer than the window and scrolls under the toolbar (spec D10).
+        try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false),
+                                       size: NSSize(width: width, height: WindowLayout.defaultHeight), to: url, pageScrolls: true)
         print("Rendered \(scene.rawValue) to \(url.path)")
     }
 }
