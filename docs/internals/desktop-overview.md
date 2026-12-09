@@ -39,8 +39,11 @@ display. The numbers live in `WindowLayout` ([`Theme.swift`](../../macos/Sources
 Overview draws the card dashboard ([`LookOverviewDashboard`](../../macos/Sources/Tiny/LookOverviewDashboard.swift),
 logic in [`OverviewDashboardModel`](../../macos/Sources/Tiny/OverviewDashboardModel.swift)): Monitor, Smart Clean, Disk map, Caches and
 tools, Your files, Startup disk and Agent sessions. Every figure comes from Smart Clean's own results and the Storage scan, never
-recomputed on the page; Smart Clean's lead figure is the one its round button shows. The page is one column under 600 pt of content
-width, and its content is capped at the width of a 1120 pt window.
+recomputed on the page; Smart Clean's lead figure is the one its round button shows. Before this session scans, the Disk map and the
+two Clean lists draw the last scan's kept cards with its age while it is under seven days old (`CleanLastScan.cards`,
+[`OverviewDiskMapModel.source`](../../macos/Sources/Tiny/OverviewDiskMapModel.swift)), so the map's blue still adds up to the kept figure;
+never scanned, older, or kept without cards, the map is a muted preview of fixed category blocks (no figure, no blue) under one Scan, the
+Smart Clean card's own. The page is one column under 600 pt of content width, and its content is capped at the width of a 1120 pt window.
 
 The app links `tiny-core` in-process through
 `tiny-ffi` and is built locally as the ad-hoc signed `TinySift Dev.app` by

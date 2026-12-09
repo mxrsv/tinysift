@@ -37,10 +37,10 @@ struct LookOverviewDashboard: View {
                         LookOverviewCleanHost(state: state, height: OverviewDashboardLayout.leadHeight)
                     }
                 }
-                LookOverviewDiskMapHost(state: state, mapHeight: one ? LookOverviewDiskMap.oneColumnHeight : LookOverviewDiskMap.twoColumnHeight)
+                LookOverviewDiskMapClock(state: state, mapHeight: one ? LookOverviewDiskMap.oneColumnHeight : LookOverviewDiskMap.twoColumnHeight)
                 OverviewColumnsLayout(one: one, spacing: LookFrame.gap) {
-                    LookOverviewCleanListHost(state: state, kind: .tools)
-                    LookOverviewCleanListHost(state: state, kind: .files)
+                    LookOverviewCleanListClock(state: state, kind: .tools)
+                    LookOverviewCleanListClock(state: state, kind: .files)
                     LookOverviewStartupDiskHost(state: state)
                     LookOverviewAgentsHost(state: state, open: openSession)
                 }
@@ -133,10 +133,11 @@ struct OverviewBusiest {
     }
 }
 
-/// One of the two Clean lists: reads Smart Clean's results only.
-private struct LookOverviewCleanListHost: View {
+/// One of the two Clean lists: reads Smart Clean's results only, and the kept last scan against `now` (`LookOverviewCleanListClock`).
+struct LookOverviewCleanListHost: View {
     let state: AppState
     let kind: OverviewCleanLists.Kind
+    var now: Date
 
     var body: some View {
         let clean = state.clean
@@ -146,9 +147,11 @@ private struct LookOverviewCleanListHost: View {
             OverviewCleanLists.Entry(id: $0.card.id, name: CleanCatalog.cardNames[$0.card.id] ?? $0.card.title, family: $0.family)
         }
         let refused = Set(catalogue.filter { layout.refused.contains($0.name) }.map(\.id))
-        let phase = OverviewCleanLists.Phase(status.mode)
-        let lists = OverviewCleanLists.make(phase: phase, catalogue: catalogue, cards: layout.cards, refused: refused)
-        LookOverviewCleanListCard(list: kind == .tools ? lists.tools : lists.files, scale: OverviewCleanLists.scale(cards: layout.cards),
+        // After a relaunch the last scan's kept cards stand in for results while they are fresh (D17).
+        let source = OverviewCleanLists.source(mode: status.mode, layout: layout, refused: refused, lastScan: clean.lastScan, catalogue: catalogue,
+                                               now: now)
+        let lists = OverviewCleanLists.make(phase: source.phase, catalogue: catalogue, cards: source.cards, refused: source.refused)
+        LookOverviewCleanListCard(list: kind == .tools ? lists.tools : lists.files, scale: OverviewCleanLists.scale(cards: source.cards),
                                   open: { state.openCleanReview() })
     }
 }

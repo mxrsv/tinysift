@@ -16,7 +16,10 @@ import TinyEngine
         try scanningBlockShares()
         try emptyStates()
         try await blueIsTheRoundButtonsFigure()
-        print("PASS: 6 Disk map model checks (areas follow found bytes, blue areas equal ticked bytes, six categories plus `N more` last, short labels and label thresholds, hatched block by previous scan or a third, empty states, blue sum equals the round button)")
+        try neverScannedIsAPreviewWithNoFigures()
+        try await aRelaunchDrawsTheKeptMap()
+        try await aStaleOrOldKeptResultIsThePreview()
+        print("PASS: 9 Disk map model checks (areas follow found bytes, blue areas equal ticked bytes, six categories plus `N more` last, short labels and label thresholds, hatched block by previous scan or a third, empty states, blue sum equals the round button, never scanned is a fixed preview with no figure or blue, a relaunch maps the kept cards with blue = the kept figure and the lists read them, stale or pre-D17 kept data is the preview)")
     }
 
     private static func category(_ id: String, _ found: UInt64, _ ticked: UInt64 = 0) -> Model.Category {
@@ -103,12 +106,6 @@ import TinyEngine
     }
 
     private static func emptyStates() throws {
-        let never = Model(categories: [], phase: .neverScanned, size: size)
-        try check(never.blocks.count == 1 && never.blocks[0].fill == .empty && never.emptyTitle == "Nothing mapped yet" && never.headLine == "Not scanned",
-                  "never scanned")
-        let relaunched = Model(categories: [], phase: .afterRelaunch, size: size)
-        try check(relaunched.emptyTitle == "Not mapped since TinySift restarted" && relaunched.emptySentence == "Scan again to see each category.",
-                  "after a relaunch")
         let empty = Model(categories: [category("xc", 0)], phase: .done, size: size)
         try check(empty.blocks.count == 1 && empty.emptyTitle == "Nothing found", "a scan that found nothing")
     }
@@ -137,5 +134,122 @@ import TinyEngine
         try check(map.foundBytes == layout.cards.reduce(0) { $0 + max($1.availableBytes, $1.selectedBytes) }, "found follows each card's figure")
         try check(map.blocks.contains { $0.id == "ai-ready" } && map.blocks.contains { $0.id == "ai-tone" },
                   "a partly ticked card splits into tone and blue: \(map.blocks.map(\.id))")
+    }
+
+    /// D18: never scanned draws the fixed preview, category tones and names with no size, no blue and no figure, under one Scan; what it is
+    /// handed does not move it, so the card keeps its shape until the first scan.
+    private static func neverScannedIsAPreviewWithNoFigures() throws {
+        let never = Model(categories: [], phase: .neverScanned, size: size)
+        let ids = Model.previewCategories.map(\.id)
+        try check(never.offersScan && never.headLine == "Not scanned" && never.emptyTitle == nil && never.emptySentence == nil, "the preview offers Scan")
+        try check(never.blocks.map(\.fill) == ids.map { Model.Fill.preview(categoryID: $0) }, "one preview block per category, in tones: \(never.blocks.map(\.fill))")
+        try check(never.blocks.allSatisfy { $0.size == nil && $0.bytes == 0 && !$0.showsSize } && never.foundBytes == 0 && never.readyBytes == 0,
+                  "no block has a size or bytes, and the card counts nothing")
+        try check(!never.blocks.contains { $0.fill == .ready }, "no blue")
+        try check(never.blocks.map(\.name) == ["Xcode", "Packages", "App caches", "Browsers", "Old downloads", "Logs"], "short names: \(never.blocks.map(\.name))")
+        try check(abs(area(never.blocks) - mapArea) < 1, "the preview fills the map's full height and width")
+        let handed = Model(categories: [category("xc", 9_000, 9_000)], phase: .neverScanned, size: size)
+        try check(handed.blocks == never.blocks && handed.foundBytes == 0, "a fixed layout: categories handed in never show")
+        try check(!Model(categories: [category("xc", 1)], phase: .done, size: size).offersScan, "a result offers no Scan in the map")
+    }
+
+    /// The five-card fixture `blueIsTheRoundButtonsFigure` scans.
+    private static func fixture() -> [FfiCleanCategory] {
+        func item(_ id: String, _ size: UInt64, _ path: String, risk: FfiRisk = .safe) -> FfiCleanCandidate { T.candidate(id, risk: risk, size: size, path: path) }
+        return [
+            T.category("user-caches", candidates: [item("uc-1", 100, "/c/a/one"), item("uc-2", 200, "/c/a/two")]),
+            T.category("cargo", candidates: [item("cargo-1", 300, "/d/cargo")]),
+            T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
+            T.category("puppeteer", candidates: [item("pp-1", 50, "/h/puppeteer")], comesBack: .redownload),
+            T.category("downloads-old", risk: .review, candidates: [item("dl-1", 2000, "/u/dl", risk: .review)], comesBack: .trashOnly),
+        ]
+    }
+
+    private static let domain = "tinysift-overview-disk-map-check"
+    private static let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private static func emptiedStore() -> (UserDefaults, () -> Void) {
+        let store = UserDefaults(suiteName: domain)!
+        store.removePersistentDomain(forName: domain)
+        return (store, { store.removePersistentDomain(forName: domain) })
+    }
+
+    /// D17: a relaunch reads the last scan's kept cards, so the map draws the same blocks with the result's age, its blue adds up to the
+    /// kept figure, a tick after the scan moves both, and the lists show the same found and ticked parts.
+    private static func aRelaunchDrawsTheKeptMap() async throws {
+        let (store, cleanupStore) = emptiedStore()
+        defer { cleanupStore() }
+        let (clean, engine, _, cleanup) = T.make(now: { start }, defaults: store)
+        defer { cleanup() }
+        await engine.useCategories(fixture())
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        // One tick more after the scan: the kept cards follow the round button (HC27), not only the scan's start.
+        clean.toggle(card: "downloads-old")
+        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
+        let live = Model(categories: layout.cards.map(Model.Category.init(card:)), phase: .done, size: size)
+
+        let (relaunched, _, _, cleanupRelaunched) = T.make(now: { start.addingTimeInterval(3 * 86_400) }, defaults: store)
+        defer { cleanupRelaunched() }
+        guard let kept = relaunched.lastScan else { throw CheckFailure(message: "a relaunch reads the kept result") }
+        try check(kept.cards?.map(\.id) == layout.cards.map(\.id), "the kept cards are the scan's, largest first: \(kept.cards?.map(\.id) ?? [])")
+        try check(kept.cards?.map(\.found) == layout.cards.map(\.availableBytes) && kept.cards?.map(\.ticked) == layout.cards.map(\.selectedBytes),
+                  "each kept card's found and ticked bytes are the card's")
+        let now = start.addingTimeInterval(3 * 86_400)
+        let relaunchedLayout = SmartCleanCards.make(clean: relaunched, basis: relaunched.cachedHeadroomBasis)
+        let source = Model.source(mode: SmartCleanStatus.of(relaunched).mode, layout: relaunchedLayout, lastScan: kept, placesLeft: 0, now: now)
+        try check(source.phase == .saved(age: "3 days ago"), "idle after a relaunch maps the kept cards: \(source.phase)")
+        let map = Model(categories: source.categories, phase: source.phase, size: size)
+        try check(map.blocks.map(\.id) == live.blocks.map(\.id) && map.blocks.map(\.rect) == live.blocks.map(\.rect),
+                  "the same blocks in the same places as before the relaunch: \(map.blocks.map(\.id))")
+        let blue = map.blocks.filter { $0.fill == .ready }.reduce(0) { $0 + $1.bytes }
+        try check(blue > 0 && blue == kept.bytes && blue == layout.sumBytes, "blue \(blue) = the kept figure \(kept.bytes) = the round button before the relaunch")
+        try check(!map.offersScan && map.headLine == "\(CleanCopy.bytes(map.foundBytes)) found 3 days ago, blue is ready to clean",
+                  "the head says how old the map is: \(map.headLine)")
+
+        let catalogue = relaunched.smartCards.map {
+            OverviewCleanLists.Entry(id: $0.card.id, name: CleanCatalog.cardNames[$0.card.id] ?? $0.card.title, family: $0.family)
+        }
+        let lists = OverviewCleanLists.source(mode: .idle, layout: relaunchedLayout, refused: [], lastScan: kept, catalogue: catalogue, now: now)
+        try check(lists.phase == .results && lists.cards.map(\.id) == layout.cards.map(\.id), "the lists read the kept cards as results")
+        let (tools, files) = OverviewCleanLists.make(phase: lists.phase, catalogue: catalogue, cards: lists.cards, refused: lists.refused)
+        let rows = (tools.rows + files.rows).compactMap { row -> (String, UInt64, UInt64)? in
+            if case .found(_, let bytes, let ticked) = row.figure { return (row.id, bytes, ticked) }
+            return nil
+        }
+        try check(rows.count == layout.cards.count && rows.allSatisfy { row in layout.cards.contains { $0.id == row.0 && $0.availableBytes == row.1 && $0.selectedBytes == row.2 } },
+                  "each list row has the card's found and ticked bytes: \(rows)")
+    }
+
+    /// D17: past `freshFor`, or kept before cards were (decoded as the figure alone), the map is the preview and the lists name their rows only.
+    private static func aStaleOrOldKeptResultIsThePreview() async throws {
+        let (clean, engine, _, cleanup) = T.make(now: { start })
+        defer { cleanup() }
+        await engine.useCategories(fixture())
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        guard let kept = clean.lastScan, kept.cards?.isEmpty == false else { throw CheckFailure(message: "a full scan keeps its cards") }
+        let (idle, _, _, cleanupIdle) = T.make(now: { start })
+        defer { cleanupIdle() }
+        let empty = SmartCleanCards.make(clean: idle, basis: idle.cachedHeadroomBasis)
+        let fresh = start.addingTimeInterval(CleanLastScan.freshFor)
+        let stale = start.addingTimeInterval(CleanLastScan.freshFor + 1)
+        try check(Model.source(mode: .idle, layout: empty, lastScan: kept, placesLeft: 0, now: fresh).phase == .saved(age: "7 days ago"),
+                  "exactly seven days is still fresh")
+        let old = Model.source(mode: .idle, layout: empty, lastScan: kept, placesLeft: 0, now: stale)
+        try check(old.phase == .neverScanned && old.categories.isEmpty, "older than seven days counts as never scanned")
+        try check(Model(categories: old.categories, phase: old.phase, size: size).offersScan, "and draws the preview")
+        let lists = OverviewCleanLists.source(mode: .idle, layout: empty, refused: [], lastScan: kept, catalogue: [], now: stale)
+        try check(lists.phase == .never && lists.cards.isEmpty, "the stale lists name their rows without figures")
+
+        // A result kept before D17: the figure alone, no `cards` key.
+        let json = #"{"bytes":5000000000,"isLowerBound":false,"finishedAt":\#(start.timeIntervalSinceReferenceDate),"isUpperBound":true}"#
+        let decoded = try JSONDecoder().decode(CleanLastScan.self, from: Data(json.utf8))
+        try check(decoded.bytes == 5_000_000_000 && decoded.isUpperBound == true && decoded.finishedAt == start && decoded.cards == nil,
+                  "old kept data decodes as the figure alone")
+        let roundTrip = try JSONDecoder().decode(CleanLastScan.self, from: JSONEncoder().encode(kept))
+        try check(roundTrip == kept, "kept cards survive encoding, marks included")
+        try check(Model.source(mode: .idle, layout: empty, lastScan: decoded, placesLeft: 0, now: start).phase == .neverScanned,
+                  "a fresh result with no kept cards has nothing to map: the preview")
+        try check(OverviewCleanLists.source(mode: .idle, layout: empty, refused: [], lastScan: decoded, catalogue: [], now: start).phase == .never,
+                  "nor anything to list")
     }
 }

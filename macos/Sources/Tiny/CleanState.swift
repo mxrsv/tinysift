@@ -122,7 +122,7 @@ final class CleanState {
     /// dialog, and refuses them all while Xcode or a simulator runs.
     private(set) var adminItems: Set<String> = []
     private(set) var trashesRebuilt: Bool
-    /// The last completed scan's total, kept across launches; the sidebar reads only this (CleanLastScan).
+    /// The last completed scan's figure and per-card figures, kept across launches; the sidebar and Overview read it before this session scans (CleanLastScan).
     private(set) var lastScan: CleanLastScan?
     /// Preview ID shown in the open confirmation; it can be confirmed once.
     private(set) var pendingConfirmation: String?
@@ -438,9 +438,7 @@ final class CleanState {
                 // After the rules apply and the start selection is set: what that selection surely frees (FG1); nothing found replaces a
                 // larger total. A scan of some categories is not the machine's total, so only one that refreshed every offered category writes it.
                 if Self.isFullScan(options.categories) {
-                    let figure = roundButtonFigure(by: started)
-                    remember(CleanLastScan(bytes: figure.bytes, isLowerBound: figure.mark == .atLeast, finishedAt: now(),
-                                           isUpperBound: figure.mark == .upTo ? true : nil))
+                    remember(lastScanRecord(by: started, finishedAt: now()))
                 } else if selecting {
                     // A scoped scan set the selection without `selectionChanged()`: the button moved, so Last scan follows (HC27).
                     followSelectionInLastScan()
@@ -987,9 +985,7 @@ final class CleanState {
     /// not the Mac's figure, so a saved result stays. The finish time stays the scan's.
     private func followSelectionInLastScan() {
         guard let lastScan, discovery != nil, Set(CleanCatalog.offeredIDs).subtracting(projectsCategories).isSubset(of: scopeLedger.covered) else { return }
-        let figure = roundButtonFigure(by: selection, basis: cachedHeadroomBasis)
-        let next = CleanLastScan(bytes: figure.bytes, isLowerBound: figure.mark == .atLeast, finishedAt: lastScan.finishedAt,
-                                 isUpperBound: figure.mark == .upTo ? true : nil)
+        let next = lastScanRecord(by: selection, basis: cachedHeadroomBasis, finishedAt: lastScan.finishedAt)
         if next != lastScan { remember(next) }
     }
 

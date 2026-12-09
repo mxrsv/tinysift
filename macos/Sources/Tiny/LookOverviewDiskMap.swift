@@ -11,17 +11,20 @@ struct LookOverviewDiskMap: View {
     var mapHeight: CGFloat = LookOverviewDiskMap.twoColumnHeight
     /// Set when a folder needs Full Disk Access: the head's right side becomes the warning with this link's action.
     var grantAccess: (() -> Void)?
+    /// The never-scanned preview's centred Scan: the Smart Clean card's own Scan (D18).
+    var scan: () -> Void = {}
 
     static let twoColumnHeight: CGFloat = 184
     static let oneColumnHeight: CGFloat = 200
     static let title = "Disk map"
     static let warning = "Some folders need Full Disk Access."
     static let grant = "Grant Access"
+    static let scanTitle = "Scan"
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
             head
-            LookDiskMapBlocks(categories: categories, phase: phase).frame(height: mapHeight)
+            LookDiskMapBlocks(categories: categories, phase: phase, scan: scan).frame(height: mapHeight)
         }
         .padding(.horizontal, Theme.Space.s4).padding(.vertical, Theme.Space.s4)
         .background {
@@ -52,10 +55,11 @@ struct LookOverviewDiskMap: View {
     }
 }
 
-/// The treemap: one rounded block per part, a 3 pt gap between them.
+/// The treemap: one rounded block per part, a 3 pt gap between them; never scanned, the muted preview with one Scan in the middle.
 private struct LookDiskMapBlocks: View {
     let categories: [OverviewDiskMapModel.Category]
     let phase: OverviewDiskMapModel.Phase
+    let scan: () -> Void
 
     var body: some View {
         GeometryReader { proxy in
@@ -67,7 +71,11 @@ private struct LookDiskMapBlocks: View {
                         .position(x: block.rect.midX, y: block.rect.midY)
                 }
             }
+            .accessibilityHidden(model.offersScan)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .overlay {
+                if model.offersScan { LookButton(title: LookOverviewDiskMap.scanTitle, action: scan) }
+            }
         }
     }
 }
@@ -91,6 +99,14 @@ private struct LookDiskMapBlock: View {
                 if let sentence { Text(sentence).font(.scaled(.caption, .text)).foregroundStyle(Theme.Look.ink3).multilineTextAlignment(.center) }
             }
             .padding(Theme.Space.s2).frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .preview:
+            if block.showsName {
+                Text(block.name).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.DiskMap.previewInk).lineLimit(1)
+                    .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1 + 2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                Color.clear
+            }
         case .reading, .tone, .neutral, .ready:
             if block.showsName {
                 // `name size` on one line that wraps, hidden whole when the block is too small (the mock's thresholds).
@@ -109,6 +125,11 @@ private struct LookDiskMapBlock: View {
     @ViewBuilder private func fill(_ shape: RoundedRectangle) -> some View {
         switch block.fill {
         case .tone(let id): toneFill(Theme.Look.categoryTile(id), shape)
+        case .preview(let id):
+            // The tone at low strength over the card's fill, no highlight: a picture of the map to come, not a result.
+            shape.fill(LinearGradient(colors: [Theme.Look.DiskMap.blend(Theme.Look.categoryTile(id), share: Theme.Look.DiskMap.previewTop),
+                                               Theme.Look.DiskMap.blend(Theme.Look.categoryTile(id), share: Theme.Look.DiskMap.previewBottom)],
+                                      startPoint: .top, endPoint: .bottom))
         case .neutral: toneFill(Theme.Look.DiskMap.more, shape)
         case .ready:
             shape.fill(LinearGradient(colors: [Theme.Look.dataLight, Theme.Look.dataDeep], startPoint: .top, endPoint: .bottom))
@@ -146,7 +167,7 @@ private struct LookDiskMapBlock: View {
     private var spoken: String {
         switch block.fill {
         case .empty: [title, sentence].compactMap { $0 }.joined(separator: ". ")
-        case .reading: block.name
+        case .reading, .preview: block.name
         case .ready: "\(block.name), \(block.size ?? ""), ready to clean"
         case .tone, .neutral: "\(block.name), \(block.size ?? "")"
         }
@@ -158,20 +179,17 @@ private struct LookDiskMapBlock: View {
 struct LookOverviewDiskMapHost: View {
     let state: AppState
     var mapHeight: CGFloat = LookOverviewDiskMap.twoColumnHeight
+    /// The clock the kept result's age and staleness are read against: the host's minute tick (`LookOverviewCleanHost` file).
+    var now: Date
 
     var body: some View {
         let clean = state.clean
-        let status = SmartCleanStatus.of(clean)
         let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
-        let last = clean.lastScan
-        let phase: OverviewDiskMapModel.Phase = switch status.mode {
-        case .scanning:
-            .scanning(previousTotal: nil, placesLeft: max(0, clean.scanTracker.total - clean.scanTracker.completed))
-        case .results: .done
-        case .idle: last.map { $0.standing(at: Date()) == .stale ? nil : $0 } != nil ? .afterRelaunch : .neverScanned
-        }
+        let input = OverviewDiskMapModel.source(mode: SmartCleanStatus.of(clean).mode, layout: layout, lastScan: clean.lastScan,
+                               placesLeft: max(0, clean.scanTracker.total - clean.scanTracker.completed), now: now)
         let blocked = UnreadAccess(state.permissions.observation(.fullDiskAccess)).offersReview && !layout.refused.isEmpty
-        LookOverviewDiskMap(categories: layout.cards.map(OverviewDiskMapModel.Category.init(card:)), phase: phase, mapHeight: mapHeight,
-                            grantAccess: blocked ? { state.permissions.showGuide(.fullDiskAccess) } : nil)
+        LookOverviewDiskMap(categories: input.categories, phase: input.phase, mapHeight: mapHeight,
+                            grantAccess: blocked ? { state.permissions.showGuide(.fullDiskAccess) } : nil,
+                            scan: { state.scanSmartCleanFromOverview() })
     }
 }

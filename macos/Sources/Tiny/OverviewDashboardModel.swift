@@ -7,6 +7,7 @@ import Foundation
 //   OverviewDashboardLayout                  the one-column threshold, the content cap and the column each card goes to
 //   OverviewCleanCard.make(_:)               Smart Clean's lead card: figure, line and button for every state
 //   OverviewCleanLists.make(...)             `Caches and tools` and `Your files`: rows, `N more`, no-access rows, the found and ticked parts
+//   OverviewCleanLists.source(...)           what the lists read: this session's cards, or the last scan's kept cards after a relaunch (D17)
 //   OverviewStartupDisk.make(...)            the Startup disk card's bar: used, what Clean frees now, free
 //   OverviewAgentCard.make(...)              Agent sessions: at most three rows by folder, `N more`, a tool's limit on its first row
 
@@ -247,6 +248,25 @@ enum OverviewCleanLists {
     static func make(phase: Phase, catalogue: [Entry], cards: [SmartCleanCard], refused: Set<String>) -> (tools: List, files: List) {
         (list(.tools, phase: phase, catalogue: catalogue, cards: cards, refused: refused),
          list(.files, phase: phase, catalogue: catalogue, cards: cards, refused: refused))
+    }
+
+    /// What the lists read (D17): this session's cards once it has scanned or while it scans; idle, the last scan's kept cards while they are
+    /// fresh, drawn as results; else nothing found yet (never scanned, or older than `CleanLastScan.freshFor`). A kept card the catalogue no
+    /// longer lists is dropped: it has no family.
+    static func source(mode: SmartCleanMode, layout: SmartCleanCards.Layout, refused: Set<String>, lastScan: CleanLastScan?, catalogue: [Entry],
+                       now: Date) -> (phase: Phase, cards: [SmartCleanCard], refused: Set<String>) {
+        guard mode == .idle, let kept = lastScan?.freshCards(at: now) else { return (Phase(mode), layout.cards, refused) }
+        let entries = Dictionary(catalogue.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let cards = kept.compactMap { saved in
+            entries[saved.id].map { entry in
+                let ticked = min(saved.ticked, saved.found)
+                return SmartCleanCard(id: saved.id, name: entry.name, family: entry.family, categoryIDs: [],
+                                      available: CleanFigure(bytes: saved.found, mark: saved.foundMark ?? .exact), availableBytes: saved.found,
+                                      selected: CleanFigure(bytes: ticked), selectedBytes: ticked,
+                                      mark: ticked == 0 ? .off : ticked >= saved.found ? .on : .mixed)
+            }
+        }
+        return (.results, cards, [])
     }
 
     /// The largest found card's bytes across both lists: every row's bar is drawn on this one scale.

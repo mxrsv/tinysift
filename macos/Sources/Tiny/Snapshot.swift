@@ -21,7 +21,8 @@ extension Main {
              overviewDashboard = "overview-dashboard", overviewDashboardNever = "overview-dashboard-never",
              overviewDashboardScanning = "overview-dashboard-scanning", overviewDashboardWorst = "overview-dashboard-worst",
              overviewDashboardOneColumn = "overview-dashboard-one-column", overviewDashboardBare = "overview-dashboard-bare",
-             overviewDashboardLastScan = "overview-dashboard-last-scan"
+             overviewDashboardLastScan = "overview-dashboard-last-scan",
+             overviewDashboardRelaunch = "overview-dashboard-relaunch"
         // CPU
         case cpuFixture = "cpu-landing", windowCPU = "cpu-live", newLookCPU = "cpu", newLookCPUReal = "cpu-busy",
              lookRegionCPUEmpty = "cpu-empty", lookRegionCPUHot = "cpu-hot", lookRegionCPUWorst = "cpu-worst",

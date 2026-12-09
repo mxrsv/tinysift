@@ -933,6 +933,11 @@ extension Theme.Look {
         /// The empty state's block.
         static let emptyFill = Color.white.opacity(0.03)
         static let emptyEdge = Color.white.opacity(0.07)
+        /// The never-scanned preview (spec D18): a block runs from 30% to 18% of its tone over the card fill, a muted picture of the map
+        /// to come with no highlight, and its name in the quiet ink.
+        static let previewTop: CGFloat = 0.30
+        static let previewBottom: CGFloat = 0.18
+        static let previewInk = Theme.Look.ink3
 
         /// `tone` mixed `share` of the way from the card's fill: the block's colour at the top or foot.
         static func blend(_ tone: Color, share: CGFloat) -> Color {
