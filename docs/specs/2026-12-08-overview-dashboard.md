@@ -25,8 +25,8 @@ only real data from shipped features.
 ## Out of scope
 
 - The sidebar's figures and sizes: [their own spec](2026-12-08-sidebar-figures.md), drawn in the same mock and built with D9.
-- Other pages' layout in a portrait window (detail panels over the right, many-column tables, modals): their own spec
-  after Overview. The menu bar popover, the landing page.
+- Other pages' layout in a portrait window (detail panels over the right, many-column tables, modals): [their own spec](2026-12-08-portrait-pages.md),
+  which also holds the policy's turn-on. The menu bar popover, the landing page.
 - Docker (no page or category in the app yet, `tiny-cli/docs/specs/2026-12-04-docker-page.md`), Network and Battery
   (not listed in the sidebar).
 - Light appearance: look v2 pages draw dark in every appearance (NL-U66).
