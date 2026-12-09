@@ -46,7 +46,7 @@ import TinyEngine
         try check(clean.lastScan == nil, "never scanned on this Mac: no kept result")
         await engine.useCategories(categories())
         await clean.scan()?.value
-        // `logs` is no Smart Clean card (the Logs card holds `user-logs` and the others), so no card is kept beside the figure (D16).
+        // `logs` is no Smart Clean card (the Logs card holds `user-logs` and the others), so no card is kept beside the figure (D17).
         let first = CleanLastScan(bytes: 9 * gigabyte, isLowerBound: false, finishedAt: start, cards: [])
         try check(clean.movableBytes == 9 * gigabyte && clean.lastScan == first, "a scan keeps its movable total, each path once")
         try check(CleanLastScan.load(from: store) == first, "the kept result is on disk")

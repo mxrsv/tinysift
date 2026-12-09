@@ -3,11 +3,10 @@
 # scene draws that table with 60 rows or more (or the rows listed, with the reason a page can hold no more) and taller than its card,
 # so the render shows the scroll working. Why: tables were drawn with 16 rows that fit their cards, and a table that could not scroll
 # still rendered green (2026-12-06).
-LookCPUPage.swift cpu  # 182 processes in 149 rows
-LookMemoryPage.swift memory  # 182 processes in 149 rows
-LookOverviewPage.swift overview  # Top Processes, 149 rows
+LookCPUPage.swift cpu  # 182 processes in 81 rows (background processes group by name)
+LookMemoryPage.swift memory  # 182 processes in 81 rows (background processes group by name)
 LookApplicationsLevel.swift storage-apps-long  # Storage's Applications table, 60 apps
-LookSmartCleanResults.swift smart-clean-results 21  # one row per group found; the catalog has 24 groups, so 60 cannot happen
+LookSmartCleanResults.swift smart-clean-results 21  # one row per group found; the catalog has 23 groups since Docker left (#68), so 60 cannot happen
 LookLoginItemsPage.swift login-items-worst  # 80 login items
 LookDuplicatesPage.swift duplicates  # 312 duplicate groups (development builds only)
 LookProjectsPage.swift projects-worst-1024  # 1,208 projects (development builds only)

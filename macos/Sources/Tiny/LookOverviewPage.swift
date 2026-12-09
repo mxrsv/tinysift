@@ -16,10 +16,10 @@ struct LookOverviewPage: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        if OverviewDashboardSwitch.isOn { dashboard } else { grid }
+        dashboard
     }
 
-    /// The card dashboard (`OverviewDashboardSwitch`): an agent session's row opens its panel in place; nothing else opens one.
+    /// The card dashboard: an agent session's row opens its panel in place; nothing else opens one.
     private var dashboard: some View {
         LookOverviewDashboard(state: state, openSession: { _ = selection.choose(session: $0, in: state) }, openMonitorSettings: openMonitorSettings)
             .lookSurface(.panel)
@@ -30,67 +30,6 @@ struct LookOverviewPage: View {
             }
             .onExitCommand { if selection.isOpen { dismiss() } }
             .onDisappear { dismiss() }
-    }
-
-    @ViewBuilder private var grid: some View {
-        // Active Agents lists the sessions the table lists, each row with how many work; its title adds those up, the count the sidebar's
-        // Agents item shows (`AppState.workingAgentCount`).
-        let sessions = state.readsAgents ? state.agentSessions : []
-        let apps = LookStorage.appsBytes(state.uninstall.apps)
-        // Cached per process sample so 1-2 s totals ticks do not re-rank all groups or re-diff Top Processes.
-        let (ranked, rowIndex) = state.rankedCache.ranked(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions)
-        let allRows = state.rankedCache.overviewRows(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion, groups: state.groups, sessions: sessions,
-                                                     cores: state.logicalCores)
-        GeometryReader { geometry in
-            LookOverviewContent(state: state, page: geometry.size.height, rows: tableRows(allRows),
-                                openMonitorSettings: openMonitorSettings) {
-                table(all: allRows, ranked: ranked, rowIndex: rowIndex, sessions: sessions)
-            }
-        }
-        .lookSurface(.panel)
-        .statsDetailOverlay(isOpen: selection.isOpen) {
-            if let opened = selection.opened {
-                StatsDetailPanel(opened: opened, page: .cpu, state: state, groups: ranked, onClose: dismiss)
-            } else if let session = selection.session {
-                AgentSessionDetailPanel(opened: session, state: state, onClose: dismiss)
-            }
-        }
-        .statsQuitDrop(.live(drag, state: state, groups: { ranked }), panelOpen: selection.isOpen)
-        .onExitCommand { if selection.isOpen { dismiss() } }
-        // NL-F13: the Storage split's two parts, read off the main actor; the Applications list once a run, its total kept for the next.
-        .task {
-            state.lookStorage.refreshIfNeeded()
-            state.uninstall.listIfNeeded()
-        }
-        // A list that answered Waiting (a write held core's gate) is asked again once the write ends, never in a loop.
-        .task(id: state.overviewAppsRetry) { await state.retryAppsListForOverview() }
-        .onChange(of: apps, initial: true) { state.lookStorage.remember(apps: apps) }
-        .onDisappear { dismiss() }
-    }
-
-    // MARK: Blocks
-
-    /// The table's rows under the picked tab.
-    private func tableRows(_ all: [LookTableRow]) -> Int {
-        tab.map { kind in all.filter { $0.category == kind } }?.count ?? all.count
-    }
-
-    /// Every row, scrolling inside the card like CPU and Memory (owner, 2026-12-06), no `N more`; the count is in the card's head, no search
-    /// icon, no footer (owner items 4 and 6), and the page sizes it.
-    /// `all` is `LookTableRows.byCPU` of `ranked`, built once a redraw in `body`.
-    private func table(all: [LookTableRow], ranked: [AppGroup], rowIndex: LookTableActions.Index, sessions: [AgentSession]) -> some View {
-        let rows = tab.map { kind in all.filter { $0.category == kind } } ?? all
-        let tabs = LookTableRows.tabs(all).map { LookSegmented<StatsCategory?>.Item(id: $0, title: $0?.title ?? "All") }
-        let open = { (row: LookTableRow) in self.open(row.id, ranked: ranked, sessions: sessions) }
-        let processes = state.sampledAt == nil ? nil : state.processes.count
-        return LookTable(title: "Top Processes", tabs: tabs, tab: tab, columns: LookTableColumns(main: "CPU", last: "Memory", barColor: Theme.Look.cpu), rows: rows,
-                         maxRows: rows.count, selected: picked, panelOpen: selection.isOpen, scrolls: true,
-                         menu: { rowIndex.menu(for: $0, open: open) },
-                         pickTab: { tab = $0 }, search: nil,
-                         count: processes.map { ResourceFormat.count($0) }, pick: open,
-                         select: { row in if selection.isOpen { open(row) } else { picked = row.id } },
-                         quitPayload: { rowIndex.quitPayload(of: $0.id) },
-                         footer: { })
     }
 
     // MARK: Actions

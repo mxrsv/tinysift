@@ -5,10 +5,10 @@ import Foundation
 //
 // Public API
 //   OverviewDiskMapModel.Category(card:)           one Smart Clean card: found bytes and ticked bytes, both read from `SmartCleanCard`
-//   OverviewDiskMapModel.Category(saved:name:)     one card as the last scan kept it (`CleanLastScan.Card`), after a relaunch (D16)
+//   OverviewDiskMapModel.Category(saved:name:)     one card as the last scan kept it (`CleanLastScan.Card`), after a relaunch (D17)
 //   OverviewDiskMapModel.source(...)               what the map draws: this session's cards, the kept ones, or the preview
 //   OverviewDiskMapModel(categories:phase:size:)   the blocks in `size`, the head's line and the empty state's words
-//   OverviewDiskMapModel.previewCategories          the never-scanned preview's fixed blocks (D17): tones and names, no figures
+//   OverviewDiskMapModel.previewCategories          the never-scanned preview's fixed blocks (D18): tones and names, no figures
 //   OverviewDiskMapModel.Block                     one rectangle: its fill, label, size text and whether each fits
 //
 // Where the figures come from. `SmartCleanCards.make(clean:basis:)` gives one `SmartCleanCard` per card with something found: its
@@ -23,9 +23,9 @@ import Foundation
 // Live note: core reports no per-card figures until a scan ends (the discovery is emptied meanwhile), so today a running scan draws
 // the hatched block alone.
 //
-// After a relaunch (D16) the map draws the last scan's cards as `CleanLastScan` kept them, with the result's age in the head: the same
+// After a relaunch (D17) the map draws the last scan's cards as `CleanLastScan` kept them, with the result's age in the head: the same
 // found and ticked bytes from the same pass as the kept figure, so the blue still adds up to it. Never scanned, a kept result older than
-// `CleanLastScan.freshFor`, or one kept before cards were (D17): a muted preview of fixed category blocks, no figure and no blue, under
+// `CleanLastScan.freshFor`, or one kept before cards were (D18): a muted preview of fixed category blocks, no figure and no blue, under
 // one centred Scan; the card keeps its height so nothing jumps after the first scan.
 
 struct OverviewDiskMapModel: Equatable, Sendable {
@@ -56,9 +56,9 @@ struct OverviewDiskMapModel: Equatable, Sendable {
 
     /// Where Smart Clean stands, as the map needs it.
     enum Phase: Equatable, Sendable {
-        /// No scan this session and no fresh kept cards from an earlier one: the muted preview under Scan (D17).
+        /// No scan this session and no fresh kept cards from an earlier one: the muted preview under Scan (D18).
         case neverScanned
-        /// No scan this session; the categories are the last scan's kept cards, `age` how old they are (`3 days ago`, D16).
+        /// No scan this session; the categories are the last scan's kept cards, `age` how old they are (`3 days ago`, D17).
         case saved(age: String)
         /// A scan runs: `previousTotal` is the last scan's figure (`CleanLastScan.bytes`, nil when there is none), `placesLeft` the
         /// places it has still to read.
@@ -77,7 +77,7 @@ struct OverviewDiskMapModel: Equatable, Sendable {
         case reading
         /// The single quiet block of an empty state.
         case empty
-        /// A never-scanned preview block: the category's tone at low strength, its name, no size (D17).
+        /// A never-scanned preview block: the category's tone at low strength, its name, no size (D18).
         case preview(categoryID: String)
     }
 
@@ -195,8 +195,8 @@ struct OverviewDiskMapModel: Equatable, Sendable {
         }
     }
 
-    /// What the map draws: this session's cards once it has scanned, the last scan's kept cards while they are fresh (D16), else the preview
-    /// (D17).
+    /// What the map draws: this session's cards once it has scanned, the last scan's kept cards while they are fresh (D17), else the preview
+    /// (D18).
     @MainActor static func source(mode: SmartCleanMode, layout: SmartCleanCards.Layout, lastScan: CleanLastScan?, placesLeft: Int, now: Date)
         -> (categories: [Category], phase: Phase)
     {

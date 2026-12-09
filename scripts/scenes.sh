@@ -6,7 +6,8 @@
 OVERVIEW_SCENES=(overview-live overview overview-hot overview-busy welcome welcome-glass overview-glass overview-empty overview-worst
   overview-partial overview-hot-glass overview-empty-glass overview-worst-glass overview-partial-glass overview-worst-1024
   overview-worst-1024-glass overview-dashboard overview-dashboard-never overview-dashboard-scanning overview-dashboard-worst
-  overview-dashboard-one-column overview-dashboard-bare overview-dashboard-relaunch)
+  overview-dashboard-one-column overview-dashboard-bare overview-dashboard-last-scan
+  overview-dashboard-relaunch)
 # CPU.
 CPU_SCENES=(cpu-live cpu cpu-busy cpu-glass cpu-empty cpu-hot cpu-worst cpu-error cpu-partial cpu-empty-glass cpu-hot-glass
   cpu-worst-glass cpu-error-glass cpu-partial-glass cpu-filter cpu-no-match cpu-crowded cpu-filter-glass cpu-no-match-glass
@@ -110,7 +111,7 @@ POPOVER_SCENES=(menu-bar-close-notice menu-bar-close-notice-light menu-bar-item-
   popover-search-waiting popover-search-refused popover-search-unmeasured popover-search-left popover-search-short)
 # Shared blocks and specimens.
 BLOCKS_SCENES=(blocks-logos blocks-sidebar blocks-logos-light blocks-sidebar-light blocks-gallery blocks-gallery-waiting blocks-table
-  blocks-toast blocks-cleanup-card blocks-toolbar blocks-notice blocks-surfaces blocks-sidebar-hidden blocks-toolbar-glass
+  blocks-toast blocks-toolbar blocks-notice blocks-surfaces blocks-sidebar-hidden blocks-toolbar-glass
   blocks-notice-glass blocks-surfaces-glass blocks-sidebar-hidden-glass blocks-broom blocks-process-count blocks-process-count-glass
   blocks-sidebar-smart-clean blocks-lanes blocks-lanes-worst blocks-bar blocks-bar-worst blocks-hub blocks-hub-worst blocks-large-files
   blocks-large-files-worst blocks-avatar blocks-quit-line)

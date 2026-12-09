@@ -4,25 +4,12 @@ import Foundation
 // Logic only: no SwiftUI, no disk reads. Every figure is handed in from Smart Clean's own results, so the page never recomputes one.
 //
 // Public API
-//   OverviewDashboardSwitch                  the page is drawn in development builds only, until the maintainer turns it on for release
 //   OverviewDashboardLayout                  the one-column threshold, the content cap and the column each card goes to
 //   OverviewCleanCard.make(_:)               Smart Clean's lead card: figure, line and button for every state
 //   OverviewCleanLists.make(...)             `Caches and tools` and `Your files`: rows, `N more`, no-access rows, the found and ticked parts
-//   OverviewCleanLists.source(...)           what the lists read: this session's cards, or the last scan's kept cards after a relaunch (D16)
+//   OverviewCleanLists.source(...)           what the lists read: this session's cards, or the last scan's kept cards after a relaunch (D17)
 //   OverviewStartupDisk.make(...)            the Startup disk card's bar: used, what Clean frees now, free
 //   OverviewAgentCard.make(...)              Agent sessions: at most three rows by folder, `N more`, a tool's limit on its first row
-
-/// Overview draws the card dashboard in development builds only (AGENTS.md native rules: new UI ships behind a switch that is on in
-/// development builds only). A development build carries a label (`DevBuildLabel`); the shipped app does not. The checks and the scene
-/// renders set `override`. The cut-over deletes this switch and the page it replaces.
-enum OverviewDashboardSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? isDevelopmentBuild }
-
-    /// A development build is the one whose bundle names itself (`scripts/build-native-app.sh` writes `TinyDevLabel`).
-    static var isDevelopmentBuild: Bool { Bundle.main.object(forInfoDictionaryKey: "TinyDevLabel") is String }
-}
 
 // MARK: Layout
 
@@ -34,9 +21,13 @@ enum OverviewDashboardLayout {
 
     static func isOneColumn(contentWidth: CGFloat) -> Bool { contentWidth < oneColumnBelow }
 
-    /// The widest the content grows: the width of a 1120 pt window beside the sidebar, so full screen and zoom keep the same card widths
-    /// and centre them. `sidebarWidth` is the sidebar's width now.
-    static func contentCap(sidebarWidth: CGFloat) -> CGFloat { max(0, WindowLayout.policy.maximumWidth - sidebarWidth) }
+    /// The widest the padded content grows, or nil for the page's normal cap (`LookFrame.contentCap` plus the side margins). With the size
+    /// policy on it is the width of a 1120 pt window beside the sidebar, so full screen and zoom keep the same card widths and centre
+    /// them; with it off the window is landscape with no width cap, and the cards take the chart pages' width. `sidebarWidth` is the
+    /// sidebar's width now.
+    static func contentCap(sidebarWidth: CGFloat, policyOn: Bool = WindowPolicySwitch.isOn) -> CGFloat? {
+        policyOn ? max(0, WindowLayout.policy.maximumWidth - sidebarWidth) : nil
+    }
 
     /// The column (0 or 1) each card goes to, in order: each to the shorter column so far, the left one on a tie. `one` puts every card in
     /// column 0.
@@ -259,7 +250,7 @@ enum OverviewCleanLists {
          list(.files, phase: phase, catalogue: catalogue, cards: cards, refused: refused))
     }
 
-    /// What the lists read (D16): this session's cards once it has scanned or while it scans; idle, the last scan's kept cards while they are
+    /// What the lists read (D17): this session's cards once it has scanned or while it scans; idle, the last scan's kept cards while they are
     /// fresh, drawn as results; else nothing found yet (never scanned, or older than `CleanLastScan.freshFor`). A kept card the catalogue no
     /// longer lists is dropped: it has no family.
     static func source(mode: SmartCleanMode, layout: SmartCleanCards.Layout, refused: Set<String>, lastScan: CleanLastScan?, catalogue: [Entry],

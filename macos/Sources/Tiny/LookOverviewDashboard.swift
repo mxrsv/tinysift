@@ -1,7 +1,7 @@
 import SwiftUI
 import TinyEngine
 
-// Overview as a card dashboard (spec 2026-12-08-overview-dashboard), drawn instead of today's grid while `OverviewDashboardSwitch` is on.
+// Overview as a card dashboard (spec 2026-12-08-overview-dashboard).
 // The page is the toolbar (no range control) over one scroll of: Monitor and Smart Clean, the disk map, then two columns holding Caches
 // and tools, Your files, Startup disk and Agent sessions, each card going to the shorter column. Content narrower than 600 pt is one
 // column with Smart Clean first.
@@ -23,7 +23,8 @@ struct LookOverviewDashboard: View {
     @State private var width: CGFloat = OverviewDashboardLayout.oneColumnBelow
 
     var body: some View {
-        LookOverviewScrollPage(state: state, showsRange: false, maxWidth: OverviewDashboardLayout.contentCap(sidebarWidth: state.sidebarWidth),
+        LookOverviewScrollPage(state: state, showsRange: false,
+                               maxWidth: OverviewDashboardLayout.contentCap(sidebarWidth: state.sidebarWidth) ?? LookFrame.contentCap + 2 * LookFrame.side,
                                openMonitorSettings: openMonitorSettings) {
             let one = OverviewDashboardLayout.isOneColumn(contentWidth: width)
             VStack(alignment: .leading, spacing: LookFrame.gap) {
@@ -146,7 +147,7 @@ struct LookOverviewCleanListHost: View {
             OverviewCleanLists.Entry(id: $0.card.id, name: CleanCatalog.cardNames[$0.card.id] ?? $0.card.title, family: $0.family)
         }
         let refused = Set(catalogue.filter { layout.refused.contains($0.name) }.map(\.id))
-        // After a relaunch the last scan's kept cards stand in for results while they are fresh (D16).
+        // After a relaunch the last scan's kept cards stand in for results while they are fresh (D17).
         let source = OverviewCleanLists.source(mode: status.mode, layout: layout, refused: refused, lastScan: clean.lastScan, catalogue: catalogue,
                                                now: now)
         let lists = OverviewCleanLists.make(phase: source.phase, catalogue: catalogue, cards: source.cards, refused: source.refused)

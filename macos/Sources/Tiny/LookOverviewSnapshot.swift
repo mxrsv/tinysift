@@ -11,12 +11,13 @@ import TinyEngine
 extension Main {
     static let lookOverviewScenes: Set<SnapshotScene> = Set([.lookOverviewEmpty, .lookOverviewWorst, .lookOverviewPartial]).union(overviewDashboardScenes)
 
-    /// The card dashboard's scenes (`OverviewDashboardSwitch` forced on): results, never scanned (the map's preview), scanning, the worst
-    /// data, one column (740 pt wide), no agents with a folder macOS refused, and a relaunch three days after a scan (the kept map and lists).
-    /// Renders, not the running app.
+    /// The card dashboard's scenes: results, never scanned (the map's preview), scanning, the worst data, one column (740 pt wide), no agents
+    /// with a folder macOS refused, a relaunch with yesterday's figure kept from before per-card figures were (`overview-dashboard-last-scan`:
+    /// the Smart Clean card and the sidebar's Smart Clean row read it, the map is the preview), and a relaunch three days after a scan with its
+    /// cards kept (`overview-dashboard-relaunch`: the kept map and lists, spec D17). Renders, not the running app.
     static let overviewDashboardScenes: Set<SnapshotScene> = [.overviewDashboard, .overviewDashboardNever, .overviewDashboardScanning,
                                                               .overviewDashboardWorst, .overviewDashboardOneColumn, .overviewDashboardBare,
-                                                              .overviewDashboardRelaunch]
+                                                              .overviewDashboardLastScan, .overviewDashboardRelaunch]
 
     /// `overview-partial`: Storage's split with the disk's used and free parts only (neither the Apps nor the System read is in) and
     /// Memory refused, `Unavailable` in its lane, on the fixture Mac (map cell Overview / Partial).
@@ -29,13 +30,15 @@ extension Main {
         default: state = try await LookOverviewFixture.worst()
         }
         state.screen = .overview
-        try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url)
+        try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url,
+                                       pageScrolls: true)
         print("Rendered \(scene.rawValue) to \(url.path)")
     }
 }
 
 extension Main {
-    /// The card dashboard at the window's default 880 × 920 (`TINY_SNAPSHOT_SIZE=740x600` renders the minimum), the one-column scene at 740 wide.
+    /// The card dashboard at the window's default size (`WindowLayout.default*`, 1440 × 850 while the size policy is off; `TINY_SNAPSHOT_SIZE`
+    /// renders another), the one-column scene at 740 wide.
     @MainActor static func renderOverviewDashboard(_ scene: SnapshotScene, to url: URL) async throws {
         let state: AppState
         switch scene {
@@ -43,19 +46,18 @@ extension Main {
         case .overviewDashboardScanning: state = try await LookOverviewFixture.worst(scan: .scanning)
         case .overviewDashboardWorst: state = try await LookOverviewFixture.worst()
         case .overviewDashboardBare: state = try await LookOverviewFixture.worst(scan: .refused, agents: false)
+        case .overviewDashboardLastScan:
+            // What a launch finds on disk: yesterday's full scan, kept by `CleanLastScan`; the state reads it as the app does at launch.
+            CleanLastScan(bytes: 16_600_000_000, isLowerBound: true, finishedAt: Date().addingTimeInterval(-26 * 60 * 60)).save(to: Main.cleanDefaults)
+            state = try await NewLookPageFixture.state(hot: false, scansClean: false)
         case .overviewDashboardRelaunch: state = try await LookOverviewFixture.relaunched()
         default: state = try await NewLookPageFixture.state(hot: false)
         }
         state.screen = .overview
-        OverviewDashboardSwitch.override = true
-        defer { OverviewDashboardSwitch.override = nil }
         let width: CGFloat = scene == .overviewDashboardOneColumn ? 740 : CGFloat(WindowLayout.defaultWidth)
-        do {
-            try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false),
-                                           size: NSSize(width: width, height: WindowLayout.defaultHeight), to: url)
-        } catch NewLookRealFixture.Failure.scrolls {
-            // The dashboard is longer than a 920 pt window and scrolls under the toolbar (spec D10); the picture is written already.
-        }
+        // The dashboard is longer than the window and scrolls under the toolbar (spec D10).
+        try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false),
+                                       size: NSSize(width: width, height: WindowLayout.defaultHeight), to: url, pageScrolls: true)
         print("Rendered \(scene.rawValue) to \(url.path)")
     }
 }
@@ -143,7 +145,7 @@ enum LookOverviewFixture {
 
     /// A relaunch three days after a scan that kept Smart Clean's start ticks (some cards blue, some in their tone): a first state scans and
     /// keeps its result in the scene's defaults, the kept result is dated three days back, and a second state reads it as a relaunch does,
-    /// with no scan this session (spec D16).
+    /// with no scan this session (spec D17).
     @MainActor static func relaunched() async throws -> AppState {
         let scanned = try await worst(scan: .never)
         await scanned.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value

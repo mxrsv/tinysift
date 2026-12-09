@@ -1,19 +1,20 @@
 import CoreGraphics
 import Foundation
 
-/// The size policy reaches the app in development builds only, until the maintainer turns it on for release (AGENTS.md native rules).
-/// It does not follow `OverviewDashboardSwitch.override`: a scene that forces the dashboard on must not change the window's measures.
-/// Off: `WindowLayout` keeps the earlier sizes and `MainWindowSizing` does nothing, so no policy version is stored and a release user
-/// still gets the one-time drop at the cut-over. The cut-over deletes this switch.
+/// The size policy is off in every build, development ones too (owner decision 2026-12-08, spec 2026-12-08-overview-dashboard D16):
+/// the portrait window waits until every page passes at 740 and 880 pt, and ships with those fixes. The code and its checks stay.
+/// Off: `WindowLayout` keeps the landscape sizes and `MainWindowSizing` does nothing, so no policy version is stored and every Mac gets
+/// the one-time drop when the policy is turned on. The cut-over deletes this switch.
 enum WindowPolicySwitch {
-    static var isOn: Bool { OverviewDashboardSwitch.isDevelopmentBuild }
+    static var isOn: Bool { false }
 }
 
 /// The main window's size policy (owner decision 2026-12-08, spec 2026-12-08-overview-dashboard D10): mildly portrait, long pages
 /// scroll. Pure arithmetic; `MainWindowSizing` applies the result to the NSWindow.
 struct WindowPolicy {
-    /// Bumped when the policy changes; a stored smaller number drops the saved frame once.
-    static let version = 1
+    /// Bumped when the policy changes; a stored smaller number drops the saved frame once. 2: development builds stored 1 while the
+    /// policy was on there (2026-12-08); turning it back on must drop their landscape frame again.
+    static let version = 2
     static let versionKey = "windowPolicyVersion"
 
     /// The frame to give the window. `saved` is the frame it has now (restored by macOS from an earlier run, or the user's);

@@ -27,7 +27,7 @@ struct LookOverviewCleanHost: View {
 }
 
 /// The Disk map with a minute's clock: after a relaunch its head says how old the kept map is, and past seven days it turns to the preview
-/// (spec D16, D17).
+/// (spec D17, D18).
 struct LookOverviewDiskMapClock: View {
     let state: AppState
     var mapHeight: CGFloat = LookOverviewDiskMap.twoColumnHeight
@@ -39,7 +39,7 @@ struct LookOverviewDiskMapClock: View {
     }
 }
 
-/// One Clean list with the same minute's clock: past seven days the kept cards give way to names without figures (D16).
+/// One Clean list with the same minute's clock: past seven days the kept cards give way to names without figures (D17).
 struct LookOverviewCleanListClock: View {
     let state: AppState
     let kind: OverviewCleanLists.Kind

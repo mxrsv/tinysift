@@ -70,9 +70,13 @@ page holds before opening it.
   (`screencapture -l`, old dev instance quit): sidebar with Storage `19 GB free` in red and Login Items `56`. The Smart Clean, Storage,
   Browsers and Projects pages and the worst-case sidebar are scene renders (`--snapshot`), not the running app: a real window cannot be driven to a
   page without clicks.
-- Remaining: the owner's eye on the sidebar beside the mock; the release question (below); Duplicates' figure is covered by the same code
-  path but has no test of its own. Smart Clean's sidebar figure did not show in the real window although Overview read `Last scan found
-  16,6 GB+` (existing behaviour, not changed here; to check).
+- Remaining: the owner's eye on the sidebar beside the mock; the release question (below).
+- Fixed (2026-12-08, `fix/sidebar-smart-clean-figure`): Smart Clean's row was blank after every launch while Overview read `Last scan found
+  16,6 GB+`. Cause: the row's figure was only an unseen result mark (`SmartCleanSidebar.mark`) or the band on Results, and
+  `markEveryRowSeen` at launch marks the kept `CleanLastScan` as seen, so a session with no scan had nothing to show. The row now reads the
+  kept last scan in the sidebar's short form (`CleanLastScan.sidebarWords`, 7 days, nothing when it found nothing) until this session has
+  results; an unseen result, a running job and Results come first. Checks: `SidebarFoundTests` (Smart Clean after a relaunch, failed before
+  the fix; Duplicates' own found total, now tested), `scripts/test-native.sh --quick`, scene `overview-dashboard-last-scan` (a render).
 - Release: asked to the maintainer before the PR (AGENTS.md native rules): the answer and the switch name, if any, go in the PR body.
 - Blockers: the release answer.
 

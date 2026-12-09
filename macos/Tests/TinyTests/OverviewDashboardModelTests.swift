@@ -34,7 +34,9 @@ import TinyEngine
     private static func oneColumnThresholdAndColumns() throws {
         try check(OverviewDashboardLayout.isOneColumn(contentWidth: 599.9), "599.9 pt is one column")
         try check(!OverviewDashboardLayout.isOneColumn(contentWidth: 600), "600 pt is two columns")
-        try check(OverviewDashboardLayout.contentCap(sidebarWidth: 212) == 908, "the content keeps the width of a 1120 pt window beside the sidebar")
+        try check(OverviewDashboardLayout.contentCap(sidebarWidth: 212, policyOn: true) == 908, "policy on: the content keeps the width of a 1120 pt window beside the sidebar")
+        try check(OverviewDashboardLayout.contentCap(sidebarWidth: 212, policyOn: false) == nil, "policy off: the page's normal content cap")
+        try check(OverviewDashboardLayout.contentCap(sidebarWidth: 212) == nil, "the policy is off in every build, so the dashboard takes the normal cap")
         // Each card goes to the shorter column, the left one on a tie.
         let heights: [CGFloat] = [200, 100, 100, 100]
         try check(OverviewDashboardLayout.columns(heights: heights, spacing: 12, one: false) == [0, 1, 1, 0], "shorter column first: \(OverviewDashboardLayout.columns(heights: heights, spacing: 12, one: false))")

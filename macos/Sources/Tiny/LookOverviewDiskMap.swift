@@ -11,7 +11,7 @@ struct LookOverviewDiskMap: View {
     var mapHeight: CGFloat = LookOverviewDiskMap.twoColumnHeight
     /// Set when a folder needs Full Disk Access: the head's right side becomes the warning with this link's action.
     var grantAccess: (() -> Void)?
-    /// The never-scanned preview's centred Scan: the Smart Clean card's own Scan (D17).
+    /// The never-scanned preview's centred Scan: the Smart Clean card's own Scan (D18).
     var scan: () -> Void = {}
 
     static let twoColumnHeight: CGFloat = 184

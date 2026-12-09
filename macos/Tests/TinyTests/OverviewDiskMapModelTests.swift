@@ -19,7 +19,7 @@ import TinyEngine
         try neverScannedIsAPreviewWithNoFigures()
         try await aRelaunchDrawsTheKeptMap()
         try await aStaleOrOldKeptResultIsThePreview()
-        print("PASS: 9 Disk map model checks (areas follow found bytes, blue areas equal ticked bytes, six categories plus `N more` last, short labels and label thresholds, hatched block by previous scan or a third, empty states, blue sum equals the round button, never scanned is a fixed preview with no figure or blue, a relaunch maps the kept cards with blue = the kept figure and the lists read them, stale or pre-D16 kept data is the preview)")
+        print("PASS: 9 Disk map model checks (areas follow found bytes, blue areas equal ticked bytes, six categories plus `N more` last, short labels and label thresholds, hatched block by previous scan or a third, empty states, blue sum equals the round button, never scanned is a fixed preview with no figure or blue, a relaunch maps the kept cards with blue = the kept figure and the lists read them, stale or pre-D17 kept data is the preview)")
     }
 
     private static func category(_ id: String, _ found: UInt64, _ ticked: UInt64 = 0) -> Model.Category {
@@ -136,7 +136,7 @@ import TinyEngine
                   "a partly ticked card splits into tone and blue: \(map.blocks.map(\.id))")
     }
 
-    /// D17: never scanned draws the fixed preview, category tones and names with no size, no blue and no figure, under one Scan; what it is
+    /// D18: never scanned draws the fixed preview, category tones and names with no size, no blue and no figure, under one Scan; what it is
     /// handed does not move it, so the card keeps its shape until the first scan.
     private static func neverScannedIsAPreviewWithNoFigures() throws {
         let never = Model(categories: [], phase: .neverScanned, size: size)
@@ -174,7 +174,7 @@ import TinyEngine
         return (store, { store.removePersistentDomain(forName: domain) })
     }
 
-    /// D16: a relaunch reads the last scan's kept cards, so the map draws the same blocks with the result's age, its blue adds up to the
+    /// D17: a relaunch reads the last scan's kept cards, so the map draws the same blocks with the result's age, its blue adds up to the
     /// kept figure, a tick after the scan moves both, and the lists show the same found and ticked parts.
     private static func aRelaunchDrawsTheKeptMap() async throws {
         let (store, cleanupStore) = emptiedStore()
@@ -220,7 +220,7 @@ import TinyEngine
                   "each list row has the card's found and ticked bytes: \(rows)")
     }
 
-    /// D16: past `freshFor`, or kept before cards were (decoded as the figure alone), the map is the preview and the lists name their rows only.
+    /// D17: past `freshFor`, or kept before cards were (decoded as the figure alone), the map is the preview and the lists name their rows only.
     private static func aStaleOrOldKeptResultIsThePreview() async throws {
         let (clean, engine, _, cleanup) = T.make(now: { start })
         defer { cleanup() }
@@ -240,7 +240,7 @@ import TinyEngine
         let lists = OverviewCleanLists.source(mode: .idle, layout: empty, refused: [], lastScan: kept, catalogue: [], now: stale)
         try check(lists.phase == .never && lists.cards.isEmpty, "the stale lists name their rows without figures")
 
-        // A result kept before D16: the figure alone, no `cards` key.
+        // A result kept before D17: the figure alone, no `cards` key.
         let json = #"{"bytes":5000000000,"isLowerBound":false,"finishedAt":\#(start.timeIntervalSinceReferenceDate),"isUpperBound":true}"#
         let decoded = try JSONDecoder().decode(CleanLastScan.self, from: Data(json.utf8))
         try check(decoded.bytes == 5_000_000_000 && decoded.isUpperBound == true && decoded.finishedAt == start && decoded.cards == nil,

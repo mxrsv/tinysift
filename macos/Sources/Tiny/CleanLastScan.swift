@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the last completed Clean scan found, kept across launches so the sidebar can say what is waiting before this
-/// session scans and Overview can draw its map and lists after a relaunch (spec 2026-12-08-overview-dashboard D16). Kept: Smart
+/// session scans and Overview can draw its map and lists after a relaunch (spec 2026-12-08-overview-dashboard D17). Kept: Smart
 /// Clean's round button figure for the current selection (HC27, HC32), its "at least" / "up to" flags, the finish time, and each
 /// Smart Clean card's id with its found and ticked bytes, written at the same moments as the figure: never a path or an item.
 struct CleanLastScan: Codable, Equatable, Sendable {
@@ -33,6 +33,12 @@ struct CleanLastScan: Codable, Equatable, Sendable {
     /// The figure with its bound, `4,38 GB+`, as the sidebar's Smart Clean item and Overview's Cleanup chip show it; nil when nothing was
     /// found.
     var words: String? { bytes == 0 ? nil : mark.write(CleanCopy.bytes(bytes)) }
+    /// The sidebar's short form of `words` (`16 GB+`, `SmartCleanBand.sidebarFigure`) while the result is fresh; nil once it is older than
+    /// `freshFor` or found nothing, so the row never offers a stale figure.
+    func sidebarWords(at now: Date) -> String? {
+        guard bytes > 0, standing(at: now) != .stale else { return nil }
+        return SmartCleanBand.sidebarFigure(bytes: bytes, mark: mark)
+    }
     /// `words` as VoiceOver says it: `at least 4,38 GB`.
     var spokenWords: String? { bytes == 0 ? nil : [mark.spokenLead, CleanCopy.bytes(bytes)].filter { !$0.isEmpty }.joined(separator: " ") }
 
@@ -98,7 +104,7 @@ extension CleanState {
         return SmartCleanButton.sum(whole: pass.whole, byGroup: pass.byGroup)
     }
 
-    /// The result Last scan keeps for `ticked` (D16): the round button's figure and each found card's found and ticked bytes, the ticked
+    /// The result Last scan keeps for `ticked` (D17): the round button's figure and each found card's found and ticked bytes, the ticked
     /// ones from the same pass, so the cards' ticked bytes add up to the figure unless something is ticked outside every card.
     func lastScanRecord(by ticked: Set<String>, basis: CleanHeadroomBasis? = nil, finishedAt: Date) -> CleanLastScan {
         let basis = basis ?? headroomBasis
