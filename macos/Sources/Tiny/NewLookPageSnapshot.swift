@@ -16,7 +16,8 @@ extension Main {
         if [.newLookOverviewReal, .newLookMemoryReal, .newLookCPUReal].contains(scene) {
             let state = try await NewLookRealFixture.state()
             state.screen = scene == .newLookMemoryReal ? .memory : scene == .newLookCPUReal ? .cpu : .overview
-            try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url)
+            try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url,
+                                           pageScrolls: state.screen == .overview)
             print("Rendered \(scene.rawValue) on the real-shaped Mac to \(url.path)")
             return
         }
@@ -34,8 +35,9 @@ extension Main {
 
 /// Renders like `render(_:size:to:)`, but in a window with the app's titlebar (`.hiddenTitleBar`: full-size content under a transparent
 /// titlebar, 32 pt of safe area at its top), so the page gets the height the running app gives it, not the whole window a borderless
-/// scene gives. Fails when a page scrolls at 1180 × 760 or larger: Overview, Memory and CPU fit their window there (NL-F12, NL-U41).
-@MainActor func renderInTitledWindow(_ view: some View, size: NSSize, to url: URL) async throws {
+/// scene gives. Fails when a page scrolls at 1180 × 760 or larger: Memory and CPU fit their window there (NL-U41). `pageScrolls` is set for
+/// Overview, which scrolls under its toolbar when it is longer than the window (spec 2026-12-08-overview-dashboard D10, replacing NL-F12).
+@MainActor func renderInTitledWindow(_ view: some View, size: NSSize, to url: URL, pageScrolls: Bool = false) async throws {
     let parts = ProcessInfo.processInfo.environment["TINY_SNAPSHOT_SIZE"]?.split(separator: "x").compactMap { Double($0) }
     let size = if let parts, parts.count == 2, parts.allSatisfy({ $0.isFinite && (320...3000).contains($0) }) {
         NSSize(width: parts[0], height: parts[1])
@@ -74,7 +76,7 @@ extension Main {
         host.cacheDisplay(in: host.bounds, to: bitmap)
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try png.write(to: url, options: .atomic)
-        if size.height >= 760, !tall.isEmpty { throw NewLookRealFixture.Failure.scrolls }
+        if size.height >= 760, !tall.isEmpty, !pageScrolls { throw NewLookRealFixture.Failure.scrolls }
     }
 }
 
@@ -304,9 +306,16 @@ actor NewLookProcessEngine: ProcessEngine {
                                        executablePath: "/System/Library/com.apple.WebKit.GPU", refusal: nil))
             pid += 1
         }
-        // Named as a Mac's own background processes are, never `daemon1046` (UI review 2026-12-07).
+        // Named as a Mac's own background processes are, never `daemon1046` (UI review 2026-12-07). Rows group by name, so there are enough
+        // names for the CPU and Memory tables to pass 60 rows (scripts/table-scenes.txt).
         let daemons = ["mds_stores", "mdworker_shared", "cfprefsd", "distnoted", "trustd", "coreaudiod", "bluetoothd", "launchservicesd",
-                       "powerd", "logd", "syspolicyd", "nsurlsessiond"]
+                       "powerd", "logd", "syspolicyd", "nsurlsessiond", "mDNSResponder", "configd", "notifyd", "securityd", "opendirectoryd",
+                       "diskarbitrationd", "fseventsd", "airportd", "apsd", "cloudd", "bird", "sharingd", "rapportd", "identityservicesd",
+                       "locationd", "timed", "symptomsd", "usbd", "thermalmonitord", "coreduetd", "contextstored", "runningboardd", "backupd",
+                       "softwareupdated", "kernelmanagerd", "watchdogd", "UserEventAgent", "coreservicesd", "lsd", "tccd", "sandboxd", "amfid",
+                       "keybagd", "biomed", "appleeventsd", "corebrightnessd", "displaypolicyd", "hidd", "mediaremoted", "audioaccessoryd",
+                       "nearbyd", "searchpartyd", "findmydeviced", "routined", "suggestd", "photoanalysisd", "mediaanalysisd", "sysmond",
+                       "containermanagerd", "corespotlightd", "iconservicesagent", "nfcd", "wifivelocityd", "ctkd", "secinitd", "analyticsd"]
         while rows.count < (crowded ? 3_000 : 182) {
             let name = daemons[Int(pid) % daemons.count]
             rows.append(FfiProcessInfo(pid: pid, name: name, user: "root", isCurrentUser: false, parentPid: 1, startTime: 1_763_000_000,
