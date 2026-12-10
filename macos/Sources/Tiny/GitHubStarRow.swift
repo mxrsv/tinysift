@@ -26,3 +26,29 @@ struct GitHubStarRow: View {
         }
     }
 }
+
+/// The one-time invite under a finished clean's figure (Smart Clean's Done).
+struct GitHubStarInvite: View {
+    @ObservedObject var model: GitHubStar
+
+    var body: some View {
+        if model.invites {
+            HStack(spacing: Theme.Space.s2) {
+                Image(systemName: model.state == .starred ? "star.fill" : "star").font(.icon(.small))
+                    .foregroundStyle(Theme.Look.warning).accessibilityHidden(true)
+                Text(model.state == .starred ? "Starred. Thank you." : "Star TinySift on GitHub")
+                    .font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2)
+                if model.state != .starred {
+                    LookButton(title: model.state == .starring ? "Starring…" : "Star") { model.star() }
+                        .disabled(model.state == .starring)
+                    if model.state == .idle {
+                        LookIconButton(symbol: "xmark", label: "Don’t ask again", height: LookToolbarLayout.control) { model.dismiss() }
+                    }
+                }
+            }
+            .fixedSize()
+            .padding(.top, Theme.Space.s2)
+            .accessibilityElement(children: .contain)
+        }
+    }
+}

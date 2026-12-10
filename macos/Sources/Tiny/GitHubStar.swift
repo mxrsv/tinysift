@@ -22,21 +22,38 @@ import Foundation
     nonisolated static let installPaths = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/opt/local/bin/gh",
                                            NSHomeDirectory() + "/.local/bin/gh"]
 
+    /// Set once the person clicks Star or dismisses the invite, so a finished clean asks once only.
+    nonisolated static let askedKey = "githubStarAsked"
+
     @Published private(set) var state = State.idle
+    @Published private(set) var asked: Bool
+    private let defaults: UserDefaults
     let tool: URL?
     private let run: Run
     private let openPage: @MainActor () -> Void
 
     init(tool: URL? = installPaths.first { FileManager.default.isExecutableFile(atPath: $0) }.map { URL(filePath: $0) },
          run: @escaping Run = GitHubStar.runTool,
-         openPage: @escaping @MainActor () -> Void = { SupportNavigation.open(GitHubStar.page) }) {
+         openPage: @escaping @MainActor () -> Void = { SupportNavigation.open(GitHubStar.page) },
+         defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        asked = defaults.bool(forKey: Self.askedKey)
         self.tool = tool
         self.run = run
         self.openPage = openPage
     }
 
+    /// The invite after a clean: until the person answers, then only while their star is going through.
+    var invites: Bool { !asked || state == .starring || state == .starred }
+
+    func dismiss() {
+        asked = true
+        defaults.set(true, forKey: Self.askedKey)
+    }
+
     @discardableResult func star() -> Task<Void, Never>? {
         guard state == .idle || state == .openedPage else { return nil }
+        dismiss()
         guard let tool else { openPage(); return nil }
         state = .starring
         return Task { [run] in

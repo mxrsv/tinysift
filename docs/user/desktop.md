@@ -126,7 +126,8 @@ smaller window sizes.
   opens the User Guide, Privacy Policy or problem-report form only when requested. **Star** stars TinySift's GitHub
   repository with your account when the GitHub CLI (`gh`) is installed and signed in; the app never reads or keeps the
   sign-in. Without it, or when it fails, the repository page opens in your browser. Nothing runs until you click
-  ([star](../../macos/Sources/Tiny/GitHubStar.swift)). The app's name, version and build sit at the
+  The first Smart Clean that frees space with no warning also offers it once, under the figure; **Star** or **✕**
+  ends the offer for good ([star](../../macos/Sources/Tiny/GitHubStar.swift)). The app's name, version and build sit at the
   foot of the Settings sidebar; a missing one is explicitly unavailable.
 
 **Manage Rules…** opens the existing Kept paths dialog across the Settings window; its **Remove Rule** action changes protection,

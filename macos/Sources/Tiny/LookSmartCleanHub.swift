@@ -236,6 +236,10 @@ enum LookSmartCleanHub {
                 }
                 .fixedSize()
                 .padding(.top, Theme.Space.s1)
+                // Asked only after a clean that freed something with nothing to warn about.
+                if !done.stopped, done.freedBytes > 0, !done.lines.contains(where: \.warning) {
+                    GitHubStarInvite(model: .shared)
+                }
             }
         }
 
