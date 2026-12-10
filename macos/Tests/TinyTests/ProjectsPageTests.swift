@@ -16,13 +16,13 @@ import TinyEngine
         try await keptOutputCanNeverBeTicked()
         try await theSleepingFilterNamesTicksItHides()
         try await smartCleanDropsTheBuildOutputCardsWhileTheSwitchIsOn()
-        try await aScanDuringSmartCleansScanWaitsThenGroups()
-        try await stopWhileWaitingLeavesSmartCleansScan()
+        try await aScanDuringSmartCleansScanRunsAtOnce()
+        try await stopLeavesSmartCleansScan()
         try await aScanKeepsSmartCleansTicksAndTicksNoActiveProject()
         try wordsAreTheMocks()
         print("PASS: 8 Projects page checks (only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
-              + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's waits then groups, the mock's words)")
+              + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's runs at once, Stop is the page's own, the mock's words)")
     }
 
     // MARK: Fixtures
@@ -78,48 +78,58 @@ import TinyEngine
 
     // MARK: Checks
 
-    /// A Projects scan pressed while Smart Clean's scan runs shares Clean's one scan at a time: it waits, says so, then runs and groups
-    /// (before, Clean queued it and the page dropped it, so the page never scanned).
-    private static func aScanDuringSmartCleansScanWaitsThenGroups() async throws {
+    /// Independent page scans (IS1): a Projects scan pressed while Smart Clean's scan runs starts at once on the page's own state, never
+    /// waits for or queues behind Smart Clean's, and groups and ticks when its own scan ends.
+    private static func aScanDuringSmartCleansScanRunsAtOnce() async throws {
         let (clean, engine, _, cleanup) = T.make(now: { now })
-        defer { cleanup() }
+        defer {
+            cleanup()
+            UserDefaults.standard.removePersistentDomain(forName: "tinysift-projects-smart")
+        }
         let (projects, categories) = fixture()
         await engine.useCategories(categories)
         await engine.useProjects(projects)
+        let smartClean = CleanState(engine: engine, actions: clean.actions, defaults: UserDefaults(suiteName: "tinysift-projects-smart")!,
+                                    now: { now }, recordsLastScan: false)
         let state = ProjectsState(engine: engine, clean: clean, actions: clean.actions, now: { now })
         await engine.holdDiscovery()
-        let smart = clean.scan(categoryIDs: ["user-caches"])
-        try check(smart != nil && clean.phase == .scanning, "Smart Clean's scan runs")
-        let waiting = state.scan()
-        try check(waiting != nil, "the press is not dropped")
-        try check(state.isScanning && state.waitingForClean, "the page shows it waits for Smart Clean: \(state.phase)")
+        let smart = smartClean.scan(categoryIDs: ["user-caches"])
+        try check(smart != nil && smartClean.phase == .scanning, "Smart Clean's scan runs")
+        let own = state.scan()
+        try check(own != nil && state.isScanning && clean.phase == .scanning, "the page's own scan starts at once: \(state.phase)")
+        try check(clean.queuedScanIDs.isEmpty && smartClean.queuedScanIDs.isEmpty, "nothing is queued")
         await engine.releaseDiscovery()
         await smart?.value
-        await waiting?.value
-        try check(!state.waitingForClean && state.phase == .ready, "then it scans and is ready: \(state.phase)")
+        await own?.value
+        try check(state.phase == .ready, "then it is ready: \(state.phase)")
         try check(state.ticked == ["s-node", "s-next"], "and groups and ticks as a scan of its own: \(state.ticked.sorted())")
+        try check(smartClean.selection.isDisjoint(with: state.ticked), "Smart Clean's ticks are not the page's")
     }
 
-    /// Stop while the page only waits withdraws the wait: Smart Clean's own scan runs on and ends with its results.
-    private static func stopWhileWaitingLeavesSmartCleansScan() async throws {
+    /// Stop on the page stops only its own scan: Smart Clean's scan runs on and ends with its results.
+    private static func stopLeavesSmartCleansScan() async throws {
         let (clean, engine, _, cleanup) = T.make(now: { now })
-        defer { cleanup() }
+        defer {
+            cleanup()
+            UserDefaults.standard.removePersistentDomain(forName: "tinysift-projects-smart")
+        }
         let (projects, categories) = fixture()
         await engine.useCategories(categories)
         await engine.useProjects(projects)
+        await engine.stopHeldDiscoveryWhenCancelled()
+        let smartClean = CleanState(engine: engine, actions: clean.actions, defaults: UserDefaults(suiteName: "tinysift-projects-smart")!,
+                                    now: { now }, recordsLastScan: false)
         let state = ProjectsState(engine: engine, clean: clean, actions: clean.actions, now: { now })
         await engine.holdDiscovery()
-        let smart = clean.scan(categoryIDs: ["user-caches"])
-        let waiting = state.scan()
-        try check(state.waitingForClean, "the page waits for Smart Clean")
+        let smart = smartClean.scan(categoryIDs: ["user-caches"])
+        let own = state.scan()
         state.cancel()
-        try check(!state.isScanning && !state.waitingForClean, "Stop ends the wait at once: \(state.phase)")
-        try check(clean.phase == .scanning, "and leaves Smart Clean's scan running")
+        try check(smartClean.phase == .scanning, "Stop leaves Smart Clean's scan running")
         await engine.releaseDiscovery()
         await smart?.value
-        await waiting?.value
-        try check(clean.error == nil && clean.discovery != nil, "Smart Clean's scan ends with its results")
-        try check(!state.isScanning && state.ticked.isEmpty, "the withdrawn page neither scans nor ticks: \(state.phase)")
+        await own?.value
+        try check(smartClean.error == nil && smartClean.discovery != nil, "Smart Clean's scan ends with its results")
+        try check(!state.isScanning && state.ticked.isEmpty, "the stopped page neither scans nor ticks: \(state.phase)")
     }
 
     /// A Projects scan is a scoped hand scan: Smart Clean's ticks stay, and with no sleeping project nothing of the page is ticked, now

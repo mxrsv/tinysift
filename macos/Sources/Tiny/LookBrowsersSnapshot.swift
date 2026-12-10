@@ -145,7 +145,6 @@ extension Main {
         }
         if let stalled {
             browsers.cancel()
-            state.clean.cancel()
             await stalled.value
         }
         print("Rendered \(scene.rawValue) on the fixture browsers to \(url.path)")

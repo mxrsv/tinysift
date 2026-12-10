@@ -12,9 +12,9 @@ import TinyEngine
         try await theAppListLoadsBesideAScan()
         try await aScanStartedDuringTheConfirmationHoldsTheCleanAndKeepsTheReview()
         try await everyJobIsOnItsRow()
-        try await aSmartCleanScanIsNotOnTheBrowsersRow()
-        try await aBrowsersScanIsNotOnTheSmartCleanRow()
-        print("PASS: 9 parallel-scan checks (scans start together, nothing starts by itself, Stop is local, a write holds scans, a scan holds writes with its name, app list beside a scan and its retry counts as one, a scan during the confirmation, every job on its sidebar row, a Smart Clean scan stays off the Browsers row, a Browsers scan stays off the Smart Clean row)")
+        try await eachCleanPageScansOnItsOwnRow()
+        try await eachCleanPageKeepsItsOwnTicks()
+        print("PASS: 9 parallel-scan checks (scans start together, nothing starts by itself, Stop is local, a write holds scans, a scan holds writes with its name, app list beside a scan and its retry counts as one, a scan during the confirmation, every job on its sidebar row, each Clean page scans on its own row, each Clean page keeps its own ticks)")
     }
 
     private struct Rig {
@@ -270,68 +270,73 @@ import TinyEngine
         try check(Set(RunningScan.allCases.map(\.holdsUp)).count == RunningScan.allCases.count, "every scan holds a write up in its own words")
     }
 
-    /// status-display SR1 on a shared read: Smart Clean's scan also reads the categories the Browsers page shows, so that page holds
-    /// its Clean, but the work is Smart Clean's. The Browsers row stays idle. A scan pressed on Browsers meanwhile runs core's half
-    /// alone, beside Smart Clean's, and adds no Clean scan; one pressed with no other scan is its row's until both of its halves end,
-    /// core's report and the Clean scan of its categories.
-    private static func aSmartCleanScanIsNotOnTheBrowsersRow() async throws {
+    /// Independent page scans (IS1, AC2): Smart Clean, Projects and Browsers each scan on a state of their own. With Smart Clean's scan
+    /// running, a Browsers or a Projects scan starts its own Clean scan at once (no queue, no wait), and each runs on its own row only.
+    private static func eachCleanPageScansOnItsOwnRow() async throws {
         let rig = await make()
         defer { rig.cleanup() }
         let state = rig.state
         state.screen = .overview
         await rig.clean.holdDiscovery()
         SmartCleanRefreshPageRules.scan(state.clean)
-        try check(BrowsersPageModel.categoryIDs.contains { state.browsers.categoryState($0) == .scanning } && state.browsers.isScanning,
-                  "Smart Clean's scan reads the Browsers categories, so the Browsers page holds its Clean")
-        try check(state.sidebarMark(of: state.cleanRow) == .running(count: 1), "the scan is on Smart Clean's row")
-        try check(state.sidebarMark(of: .browsers) == nil, "the Browsers row does not run for a scan pressed on Smart Clean")
+        try check(state.clean.phase == .scanning, "Smart Clean's scan runs")
+        try check(state.sidebarJobs(of: state.cleanRow) == [.reading], "on Smart Clean's row")
+        try check(state.sidebarJobs(of: .browsers).isEmpty && state.sidebarJobs(of: .projects).isEmpty,
+                  "and on no other: \(state.sidebarJobs(of: .browsers)) \(state.sidebarJobs(of: .projects))")
         let operation = state.clean.operation
-        let alongside = state.browsers.scan()
-        try check(alongside != nil && state.browsers.phase == .scanning, "a Browsers scan runs core's half beside Smart Clean's scan")
-        try check(state.clean.operation == operation && state.clean.queuedScanIDs.isEmpty,
-                  "it starts no Clean scan of its categories and queues none: Smart Clean's scan refreshes them")
-        try check(!state.browsers.ownsCleanScan && state.sidebarMark(of: state.cleanRow) == .running(count: 1),
-                  "Smart Clean's row keeps its scan")
-        try check(state.browsers.scan() == nil, "a second Browsers scan waits for the first")
-        await alongside?.value
-        try check(state.browsers.phase != .scanning && !state.browsers.ownScanRunning && state.clean.phase == .scanning,
-                  "the Browsers scan ends with core's report while Smart Clean's still runs")
-        try check(state.browsers.isScanning,
-                  "the page still holds its Clean until Smart Clean's scan of its categories ends")
-        await rig.clean.releaseDiscovery()
-        try await waitFor("Smart Clean's scan to end") { await MainActor.run { state.clean.phase != .scanning } }
 
-        await rig.clean.holdDiscovery()
-        let own = state.browsers.scan()
-        try check(own != nil, "the Browsers page's own scan starts")
-        try await waitFor("core's Browsers report") { await MainActor.run { state.browsers.phase != .scanning } }
-        try check(state.sidebarMark(of: .browsers) == .running(count: 1),
-                  "a scan pressed on Browsers runs on its row while the Clean scan of its categories still runs")
-        try check(state.browsers.scan() == nil, "a second Browsers scan waits while the first one's Clean half still runs")
+        let browsers = state.browsers.scan()
+        try check(browsers != nil && state.browsers.clean.phase == .scanning, "a Browsers scan runs its own Clean scan beside it")
+        let projects = state.projects.scan()
+        try check(projects != nil && state.projects.isScanning && state.projects.clean.phase == .scanning,
+                  "a Projects scan runs its own Clean scan beside both")
+        try check(state.clean.operation == operation && state.clean.queuedScanIDs.isEmpty,
+                  "neither page touches or queues Smart Clean's scan")
+        try check(state.sidebarJobs(of: state.cleanRow) == [.reading], "Smart Clean's row shows its scan only: \(state.sidebarJobs(of: state.cleanRow))")
+        try check(state.sidebarJobs(of: .browsers) == [.reading], "the Browsers row shows its scan")
+        try check(state.sidebarJobs(of: .projects) == [.reading], "the Projects row shows its scan")
+
+        state.projects.cancel()
+        try check(state.clean.phase == .scanning && state.browsers.clean.phase == .scanning, "Stop on Projects stops only Projects' scan")
         await rig.clean.releaseDiscovery()
-        await own?.value
-        try check(state.sidebarMark(of: .browsers) == nil, "the row stops when both halves of its scan end")
+        await browsers?.value
+        await projects?.value
+        try await waitFor("Smart Clean's scan to end") { await MainActor.run { state.clean.phase != .scanning } }
+        try check(state.sidebarJobs(of: state.cleanRow).isEmpty && state.sidebarJobs(of: .browsers).isEmpty
+                  && state.sidebarJobs(of: .projects).isEmpty, "every row ends idle")
     }
 
-    /// The other way round (code review of #120): a scan pressed on Browsers runs Clean's scan of its categories, but the work is the
-    /// Browsers page's, so Smart Clean's row stays idle. Smart Clean's own scan pressed meanwhile waits, and its row shows it.
-    private static func aBrowsersScanIsNotOnTheSmartCleanRow() async throws {
+    /// IS3, AC4: each page keeps its own ticks. Ticking on Projects leaves Smart Clean's and Browsers' selections as they were, and the
+    /// reverse.
+    private static func eachCleanPageKeepsItsOwnTicks() async throws {
         let rig = await make()
         defer { rig.cleanup() }
         let state = rig.state
-        state.screen = .overview
-        await rig.clean.holdDiscovery()
-        let own = state.browsers.scan()
-        try check(own != nil && state.clean.phase == .scanning, "the Browsers page's scan runs Clean's scan of its categories")
-        try check(state.sidebarMark(of: .browsers) == .running(count: 1), "the scan is on the Browsers row")
-        try check(state.sidebarJobs(of: state.cleanRow).isEmpty && SmartCleanSidebar.mark(in: state) != .running(count: 1),
-                  "Smart Clean's row does not run for a scan pressed on Browsers: \(state.sidebarJobs(of: state.cleanRow))")
-        SmartCleanRefreshPageRules.scan(state.clean)
-        try check(SmartCleanStatus.of(state.clean).isWaiting && state.sidebarJobs(of: state.cleanRow) == [.reading],
-                  "Smart Clean's scan pressed meanwhile waits, and its row shows it: \(state.sidebarJobs(of: state.cleanRow))")
-        await rig.clean.releaseDiscovery()
-        await own?.value
-        try await waitFor("the queued Smart Clean scan to end") { await MainActor.run { state.clean.phase != .scanning } }
-        try check(state.sidebarJobs(of: state.cleanRow).isEmpty && state.sidebarJobs(of: .browsers).isEmpty, "both rows end idle")
+        typealias T = CleanTests
+        await rig.clean.useCategories([
+            T.category("user-caches", candidates: [T.candidate("cache")]),
+            T.category("node-modules", risk: .review, candidates: [T.candidate("modules", risk: .review)])])
+        await state.clean.scan(categoryIDs: ["user-caches"])?.value
+        await state.projects.clean.scan(categoryIDs: ["node-modules"])?.value
+        try check(state.projects.clean.categories.contains { $0.id == "node-modules" }, "the Projects state has its own result")
+        let smartTicks = state.clean.selection
+        let browsersTicks = state.browsers.clean.selection
+        state.projects.clean.setTicks(of: ["modules"], to: state.projects.clean.selection.contains("modules") ? [] : ["modules"])
+        try check(state.clean.selection == smartTicks, "a tick on Projects leaves Smart Clean's ticks")
+        try check(state.browsers.clean.selection == browsersTicks, "and Browsers' ticks")
+        let projectsTicks = state.projects.clean.selection
+        state.clean.setTicks(of: ["cache"], to: state.clean.selection.contains("cache") ? [] : ["cache"])
+        try check(state.clean.selection != smartTicks, "Smart Clean's tick changed")
+        try check(state.projects.clean.selection == projectsTicks, "a tick on Smart Clean leaves Projects' ticks")
+
+        // A page's run removes a path Smart Clean's result also holds: Smart Clean drops it from its ticks and figures at once.
+        state.clean.setTicks(of: ["cache"], to: ["cache"])
+        guard let path = state.clean.categories.flatMap(\.candidates).first(where: { $0.id == "cache" })?.path else {
+            throw CheckFailure(message: "Smart Clean holds the cache item")
+        }
+        state.browsers.clean.removedPaths([path])
+        try check(!state.clean.selection.contains("cache") && state.clean.goneIDs.contains("cache"),
+                  "what another page removed leaves Smart Clean's ticks and figures: \(state.clean.selection.sorted())")
+        try check(!state.browsers.clean.removedElsewhereIDs.contains("cache"), "the page that removed it keeps its own run's record")
     }
 }

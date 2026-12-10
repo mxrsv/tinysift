@@ -61,7 +61,7 @@ extension AppState {
                 return .found(Self.total(bytes: totals.pickedBytes.saturatingAdd(totals.staysBytes), mark: .exact))
             }
         case .browsers:
-            // Only this page's own scan hides the figure: Smart Clean's scan of its categories leaves the last total (status-display SR1).
+            // Only this page's own scan hides the figure (status-display SR1); Smart Clean's scans are never this page's (IS1).
             if browsers.ownScanRunning { return .scanning }
             switch browsers.phase {
             case .idle: return .notScanned

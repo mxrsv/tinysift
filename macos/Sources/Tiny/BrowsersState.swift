@@ -3,8 +3,8 @@ import Observation
 import TinyEngine
 
 // The Browsers page's state (B8, B10, B12, B25, B28, B33; R6, R8, R12;
-// task 08). One Scan runs core's Browsers scan beside a Clean scan of `browser-caches` and `browser-offline-data` (the shared
-// `CleanState`, so the queue, the scan slots and Kept paths are Clean's). One Clean takes the ticked parts: their cache items through
+// task 08). One Scan runs core's Browsers scan beside a Clean scan of `browser-caches` and `browser-offline-data` on the page's
+// own `CleanState` (spec 2026-12-10-independent-page-scans): its scan slot, results and ticks are never Smart Clean's. One Clean takes the ticked parts: their cache items through
 // Clean's own preview, confirmation and run (`CleanCardsOperations`: consent is the exact item IDs), then each ticked profile's privacy
 // write through `BrowsersEngine` (core's `browsers_clean_privacy`, consent = the scan's generation; Undo until the next scan, so no
 // scan starts while Undo is offered: closing the notice rescans). The privacy writes and their Undo hold the app's one `ActionState`
@@ -122,8 +122,6 @@ final class BrowsersState {
     @ObservationIgnored private var operation: UUID?
     /// The scan pressed on this page, from the press until both of its halves end.
     private var ownScan: UUID?
-    /// The Clean scan that scan started, by Clean's operation ID; nil when Clean only queued its half.
-    private var ownCleanScan: UUID?
     @ObservationIgnored private var token: CancellationToken?
 
     init(engine: any BrowsersEngine, clean: CleanState, actions: ActionState, tabs: BrowserTabsState? = nil, now: @escaping () -> Date = Date.init) {
@@ -156,22 +154,11 @@ final class BrowsersState {
         return category.status == .found ? .read : .unread
     }
 
-    /// Either scan still runs: figures are not final, Clean waits. Smart Clean's scan reads the same categories, so it counts too.
+    /// Either scan still runs: figures are not final, Clean waits.
     var isScanning: Bool { phase == .scanning || BrowsersPageModel.categoryIDs.contains { categoryState($0) == .scanning } }
 
-    /// A scan this page did not start reads its categories (Smart Clean's, running or queued): a Browsers scan runs core's half only.
-    var categoriesScanElsewhere: Bool { BrowsersPageModel.categoryIDs.contains { categoryState($0) == .scanning } }
-
-    /// A scan pressed on this page runs: core's Browsers scan or the Clean scan of its categories that it started. Smart Clean's
-    /// scan of the same categories is Smart Clean's work, so it does not count here: the sidebar row shows only this (status-display SR1).
+    /// A scan pressed on this page runs: core's Browsers scan or the Clean scan of its categories (status-display SR1).
     var ownScanRunning: Bool { ownScan != nil }
-
-    /// Clean's running scan is the half this page's Scan started, and no other press waits behind it. Smart Clean's row leaves it to
-    /// this row (status-display SR1); a scan of Smart Clean's pressed meanwhile waits, so that row shows it again (code review of #120).
-    var ownsCleanScan: Bool {
-        guard ownScan != nil, let ownCleanScan else { return false }
-        return clean.phase == .scanning && clean.operation == ownCleanScan && clean.queuedScanIDs.isEmpty
-    }
 
     /// The Clean button is working: a browser's quit before it and the scan after, the preview, the confirmation or a run (FE-L2:
     /// pending at the control that started it).
@@ -196,17 +183,15 @@ final class BrowsersState {
     // MARK: Scan
 
     /// Core's Browsers scan and the Clean scan of the page's categories, side by side; the task ends when both have. Refused while this
-    /// page's own scan runs. While another scan (Smart Clean's) already reads those categories, only core's half runs: that scan
-    /// refreshes them, and Clean would only queue a second read behind it, so the row could not follow it (code review of #120).
+    /// page's own scan runs. Smart Clean's scan never holds it: the page's Clean scan has a slot of its own in core (IS1).
     @discardableResult
     func scan() -> Task<Void, Never>? {
         guard !ownScanRunning, phase != .scanning, !cleaning, !offersUndo, writeElsewhere() == nil else { return nil }
-        let cleanScan = categoriesScanElsewhere ? nil : clean.scan(categoryIDs: BrowsersPageModel.categoryIDs)
+        let cleanScan = clean.scan(categoryIDs: BrowsersPageModel.categoryIDs)
         let id = UUID()
         let token = CancellationToken()
         operation = id
         ownScan = id
-        ownCleanScan = cleanScan == nil ? nil : clean.operation
         self.token = token
         phase = .scanning
         scanning = ""
@@ -249,10 +234,7 @@ final class BrowsersState {
             await browsers.value
             // Both halves have ended: a profile the scan no longer names takes its panel with it.
             if page.profile(detail) == nil { detail = nil }
-            if ownScan == id {
-                ownScan = nil
-                ownCleanScan = nil
-            }
+            if ownScan == id { ownScan = nil }
         }
         ownScanTask = task
         return task
@@ -261,7 +243,11 @@ final class BrowsersState {
     /// The task of the scan pressed on this page last: what a Clean waiting on a quit awaits when the quit's own scan started first.
     @ObservationIgnored private var ownScanTask: Task<Void, Never>?
 
-    func cancel() { token?.cancel() }
+    /// Stop: both halves of the page's own scan, core's Browsers scan and the page's Clean scan of its categories (IS1).
+    func cancel() {
+        token?.cancel()
+        clean.cancel()
+    }
 
     /// Asks core which browsers its discovery finds, for the hub (SH4): kind, name and bundle id, no profile database opened, no
     /// scan slot held. A failure leaves the list as it was, and the hub draws its globe alone.

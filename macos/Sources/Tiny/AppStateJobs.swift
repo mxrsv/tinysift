@@ -13,9 +13,13 @@ extension AppState {
     func sidebarJobs(of screen: Screen) -> [SidebarJob] {
         var jobs: [SidebarJob] = []
         if screen == cleanRow {
-            // A scan pressed on Browsers runs Clean's scan of its categories: that is the Browsers row's work, not Smart Clean's.
-            if clean.phase == .scanning, !browsers.ownsCleanScan { jobs.append(.reading) }
+            // Only Smart Clean's own work: Projects and Browsers scan and clean on states of their own (IS1).
+            if clean.phase == .scanning { jobs.append(.reading) }
             if clean.phase == .executing || clean.protection.isWriting { jobs.append(.writing) }
+        }
+        if screen == .projects {
+            if projects.isScanning { jobs.append(.reading) }
+            if projects.cleaning || projects.clean.writes { jobs.append(.writing) }
         }
         if screen == .storage, storage.isScanning { jobs.append(.reading) }
         if screen == largeFilesRow {
@@ -23,9 +27,8 @@ extension AppState {
             if largeFiles.isWorking { jobs.append(.writing) }
         }
         if screen == .browsers {
-            // Only a scan pressed on Browsers: Smart Clean's scan of the same categories is on Smart Clean's row.
             if browsers.ownScanRunning { jobs.append(.reading) }
-            if browsers.cleaning { jobs.append(.writing) }
+            if browsers.cleaning || browsers.clean.writes { jobs.append(.writing) }
         }
         if screen == .apps {
             // A names-first list reads on after its names are in, until every size is.
@@ -131,7 +134,7 @@ extension AppState {
     /// Files preview or a Kept rule does not take the guard, and a Quit beside it keeps its line.
     var cleanFeatureWrites: Bool {
         // Login Items draws its own pending toast at the page's foot.
-        clean.phase == .executing || largeFiles.holdsActionGuard || duplicates.holdsActionGuard || uninstall.phase == .executing || cask.isExecuting || loginItems.isChanging
+        clean.phase == .executing || pageCleanStates.contains { $0.phase == .executing } || largeFiles.holdsActionGuard || duplicates.holdsActionGuard || uninstall.phase == .executing || cask.isExecuting || loginItems.isChanging
     }
 
     /// Full Disk Access is refused: a scan that skipped folders then counts as blocked (SD19), not as a result.

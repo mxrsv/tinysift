@@ -184,11 +184,36 @@ public actor Engine {
         }
     }
 
-    /// The Projects page's reading (spec 2026-12-04-projects-page): the build output of the last scan grouped by project, each with its
-    /// last-touched date and sleeping flag. Read-only; call it after a scan of the same scope (`inFolder` picks the folder scan's).
-    public nonisolated func cleanProjects(inFolder: Bool, token: CancellationToken) async throws -> [FfiProject] {
+    /// A page's own scan of its Clean categories (independent page scans, IS1): Projects or Browsers keeps a result apart from Smart
+    /// Clean's and holds a scan slot of its own, so it runs beside Smart Clean's scan. `cleanPreview` and `cleanRemove` find it by its IDs.
+    public nonisolated func cleanDiscoverPage(_ page: FfiCleanPage, options: FfiCleanOptions, token: CancellationToken,
+                                              progress: any ProgressListener) async throws -> FfiDiscovery {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanProjects(inFolder: inFolder, token: token) }
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            try session.cleanDiscoverPage(page: page, options: options, token: token, progress: progress)
+        }
+    }
+
+    /// `cleanProtection` about `page`'s own scan's candidates. Read-only and ungated.
+    public nonisolated func cleanPageProtection(_ page: FfiCleanPage) async throws -> FfiProtection {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanPageProtection(page: page) }
+    }
+
+    /// `cleanUnkeep`, answering about `page`'s own scan's candidates. Takes the gate.
+    public nonisolated func cleanPageUnkeep(_ page: FfiCleanPage, ruleId: String,
+                                            expectedRevision: UInt64) async throws -> FfiProtection {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            try session.cleanPageUnkeep(page: page, ruleId: ruleId, expectedRevision: expectedRevision)
+        }
+    }
+
+    /// The Projects page's reading (spec 2026-12-04-projects-page): the build output of that page's own last scan grouped by project,
+    /// each with its last-touched date and sleeping flag. Read-only; call it after the page's scan (`cleanDiscoverPage(.projects, ...)`).
+    public nonisolated func cleanProjects(token: CancellationToken) async throws -> [FfiProject] {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanProjects(token: token) }
     }
 
     /// `cleanProtection` about the folder scan's candidates. Read-only and ungated.

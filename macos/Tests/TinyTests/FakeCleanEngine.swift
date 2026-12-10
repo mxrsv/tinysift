@@ -51,7 +51,8 @@ actor FakeCleanEngine: CleanEngine {
     private var pauseAfterEvents: Int?
     private var streamPause: CheckedContinuation<Void, Never>?
     private var holdingDiscovery = false
-    private var heldDiscovery: CheckedContinuation<Void, Never>?
+    /// Every held scan: the pages' own states scan through the same fake beside Smart Clean's.
+    private var heldDiscoveries: [CheckedContinuation<Void, Never>] = []
     /// Previews answer without `covers`, as an engine that lists only descendants would.
     private var omitsCovers = false
     func record(_ call: String) { callLog.append(call) }
@@ -79,8 +80,8 @@ actor FakeCleanEngine: CleanEngine {
     func stopHeldDiscoveryWhenCancelled() { stopsWhenHeld = true }
     func releaseDiscovery() {
         holdingDiscovery = false
-        heldDiscovery?.resume()
-        heldDiscovery = nil
+        for held in heldDiscoveries { held.resume() }
+        heldDiscoveries = []
     }
     func omitCovers(_ on: Bool) { omitsCovers = on }
 
@@ -156,7 +157,7 @@ actor FakeCleanEngine: CleanEngine {
     /// What the Projects page's grouping returns (`cleanProjects`).
     private var scriptedProjects: [FfiProject] = []
     func useProjects(_ projects: [FfiProject]) { scriptedProjects = projects }
-    func cleanProjects(inFolder: Bool, token: CancellationToken) async throws -> [FfiProject] {
+    func cleanProjects(token: CancellationToken) async throws -> [FfiProject] {
         callLog.append("projects")
         return scriptedProjects
     }
@@ -169,7 +170,7 @@ actor FakeCleanEngine: CleanEngine {
                        progress: any ProgressListener) async throws -> FfiDiscovery {
         callLog.append("discover")
         requestedOptions.append(options)
-        if holdingDiscovery { await withCheckedContinuation { heldDiscovery = $0 } }
+        if holdingDiscovery { await withCheckedContinuation { heldDiscoveries.append($0) } }
         // A Stop pressed while the scan waited ends it, as core's scan ends at its next check (only where a check asks for it).
         if stopsWhenHeld, token.isCancelled() { throw FfiError.Cancelled }
         if let discoverError { throw discoverError }

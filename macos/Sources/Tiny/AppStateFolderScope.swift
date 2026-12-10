@@ -34,6 +34,7 @@ extension AppState {
         // A folder's Clean writes its run report (RM4) and adds to the cleaned total, as the whole home's does.
         Self.recordRuns(folderClean.runRecorder, as: clean.runRecorder)
         folderClean.runFreed = { [weak self] in self?.clean.runFreed($0, $1) }
+        shareRemovals(of: folderClean)
         let folder = SmartCleanFolder(path: path, fromStorage: fromStorage, clean: folderClean)
         smartCleanFolder = folder
         screen = .smartClean
@@ -198,7 +199,7 @@ extension AppState {
 
     /// A folder's runs are recorded where the whole home's are: the app sets that folder at launch (`AppUpdater`), checks set their own,
     /// scenes none.
-    private static func recordRuns(_ recorder: CleanRunRecorder, as home: CleanRunRecorder) {
+    static func recordRuns(_ recorder: CleanRunRecorder, as home: CleanRunRecorder) {
         recorder.store = home.store
         recorder.readFreeSpace = home.readFreeSpace
     }

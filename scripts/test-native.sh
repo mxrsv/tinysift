@@ -245,6 +245,7 @@ SWIFTC=(swiftc -swift-version 6 -parse-as-library -DTINY_LOGIC_CHECKS -wmo -num-
 SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppState.swift"
   "$ROOT/macos/Sources/Tiny/FolderScope.swift"
+  "$ROOT/macos/Sources/Tiny/CleanPageEngine.swift"
   "$ROOT/macos/Sources/Tiny/AppStateFolderScope.swift"
   "$ROOT/macos/Sources/Tiny/RunningScans.swift"
   "$ROOT/macos/Sources/Tiny/SidebarJobs.swift"
