@@ -50,7 +50,7 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - Before touching any area the traps file lists (deletion, cleanup sizes, desktop protection, running locally, scan, disk breakdown, process readings, login items, native integration), read [docs/internals/traps.md](docs/internals/traps.md).
 - Before editing the desktop app (`macos/`), read [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md) and [build traps](docs/internals/desktop-traps.md).
 - Before changing any UI or visual rule, read [DESIGN.md](DESIGN.md) and the [desktop guide](docs/user/desktop.md).
-- Before editing `../tiny-cli` (the private app/site repo), read `../tiny-cli/AGENTS.md`.
+- Before editing `../tiny-cli` (the private site and marketing repo), read `../tiny-cli/AGENTS.md`.
 
 ## Common commands
 
