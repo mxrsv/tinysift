@@ -11,8 +11,8 @@ import TinyEngine
     static func run() async throws {
         try theSplitIsByCPUAtFivePercent()
         try workingIsTheAverageOfTheLastMinute()
-        try oneCardGoesToTheLongestStreakAndLeavesAfterAMinute()
-        try landingsOpenTheCardOrTheRow()
+        try theSentenceNamesTheLongestStreak()
+        try landingsOpenTheRow()
         try theRepoPopoverListsEverySession()
         try reposAreOrderedByCountThenByTheLeastIdleTime()
         try theRunwayNeedsAProjection()
@@ -20,7 +20,7 @@ import TinyEngine
         try idleTimeIsOnlyWhatTheWindowSaw()
         try aHeldOrderKeepsTheAnchorStill()
         try everyStateKeepsTheFrame()
-        try anOpenSessionStaysWhereItWas()
+        try await anOpenSessionStaysWhereItWas()
         try endNamesWhatItEndsAndSkipsWhatCoreRefuses()
         try await endAllSendsOnePerProcessAndOneMistakeStopsNobody()
         try await endAllAsksFirstAndHonoursBusy()
@@ -32,10 +32,10 @@ import TinyEngine
         try await aCloseFromAPageThatLeftLeavesTheNextPagesPanel()
         try landingsWaitForACurrentSample()
         try aWaitingBoardKeepsItsPanelAndNeverClosesIt()
-        try aSessionOfAToolSwitchedOffClosesItsPanel()
+        try await aSessionOfAToolSwitchedOffClosesItsPanel()
         try await anEndThatResolvesToNothingSaysSo()
         try theListsLinesAndFiguresAddUp()
-        print("PASS: 26 Agents board checks (a repo's lines and their figures add up, a close that carries a stale token, landings that wait, a waiting board's panel, a tool switched off, End that sends nothing, a session panel's PIDs follow the list just read, split, minute average, one card and its minute, landings, repo popover, repo order, runway, cost, idle time, held order, states, open session, End copy, End all, End asks and busy, binding, session panel, panel actions, off path)")
+        print("PASS: 26 Agents board checks (a repo's lines and their figures add up, a close that carries a stale token, landings that wait, a waiting board's panel, a tool switched off, End that sends nothing, a session panel's PIDs follow the list just read, split, minute average, the sentence's session, landings, repo popover, repo order, runway, cost, idle time, held order, states, open session, End copy, End all, End asks and busy, binding, session panel, panel actions, off path)")
     }
 
     // MARK: Fixtures
@@ -84,13 +84,6 @@ import TinyEngine
 
     // MARK: Checks
 
-    /// A hold that has seen these session streaks (id, minutes) once, as the window would after one sample.
-    private static func hold(_ streaks: [OverCoreStreak]) -> AgentWarningCardHold {
-        var hold = AgentWarningCardHold()
-        hold.observe(streaks, at: now)
-        return hold
-    }
-
     private static func streak(_ session: AgentSession, minutes: Double) -> OverCoreStreak {
         OverCoreStreak(subject: .session(session.id, session.tool), name: session.label, seconds: minutes * 60)
     }
@@ -104,23 +97,14 @@ import TinyEngine
         try check(page.verdict.total == "4" && page.verdict.unit == "live sessions" && page.verdict.second.spoken == "2 working · 2 idle · 1 ended",
                   "the verdict counts live sessions, then working, idle and ended")
         try check(model(sessions([(10, "a", 1)])).verdict.unit == "live session", "one session is singular")
-        try check(page.card == nil && page.sessions.repos.allSatisfy { $0.aboveOneCore == 0 },
-                  "at or above one core with no streak yet is no card and no pill: 5 minutes earn them")
-        let long = streak(all[0], minutes: 6)
-        let streaked = model(all) { $0.streaks = [long]; $0.card = hold([long]) }
-        try check(streaked.card?.session.label == "a" && streaked.card?.status == "Above one core for 6 min" && streaked.card?.warns == true
-                  && streaked.card?.cpuWarns == true,
-                  "a session above one core for 6 minutes has the card, with the warning pill's words")
+        try check(page.hotSession == nil && page.sessions.repos.allSatisfy { $0.aboveOneCore == 0 },
+                  "at or above one core with no streak yet is no pill and no sentence: 5 minutes earn them")
+        let streaked = model(all) { $0.streaks = [streak(all[0], minutes: 6)] }
         let row = try require(streaked.sessions.repos.first { $0.name == "a" })
-        try check(row.pillText == nil && row.words == "1 working" && row.last == ProcessPopoverModel.cpuFigure(120) + "%" && !row.dimmed,
-                  "its row does not count the card's session again in a pill: the card above already says it; the row ends with CPU now")
-        let second = streak(all[1], minutes: 5.5)
-        let both = model(all) { $0.streaks = [long, second]; $0.card = hold([long, second]) }
-        try check(both.card?.session.label == "a" && both.sessions.repos.first { $0.name == "a" }?.pillText == nil
-                  && both.sessions.repos.first { $0.name == "b" }?.pillText == "1 above one core",
-                  "a session above one core for 5 minutes that is not the card's keeps its row's pill")
-        let short = streak(all[0], minutes: 4)
-        try check(model(all) { $0.streaks = [short]; $0.card = hold([short]) }.card == nil, "4 minutes above one core earns no card")
+        try check(streaked.hotSession?.label == "a" && row.pillText == "1 above one core" && row.last == ProcessPopoverModel.cpuFigure(120) + "%" && !row.dimmed,
+                  "a session above one core for 6 minutes is named, and its row says so in a pill and ends with CPU now")
+        let short = model(all) { $0.streaks = [streak(all[0], minutes: 4)] }
+        try check(short.hotSession == nil && short.sessions.repos.allSatisfy { $0.aboveOneCore == 0 }, "4 minutes above one core earns neither")
     }
 
     /// `seconds` of samples every 2 s for `session` with the CPU of `cpu`, starting at `from`; the last sample's time.
@@ -350,7 +334,7 @@ import TinyEngine
                   && waiting.limits.count == 1, "waiting claims no count and no empty page, and the limits stay")
         let none = model([]) { $0.limits = tile(left: 62) }
         try check(!none.waiting && none.verdict.total == "0" && none.verdict.second.spoken == AgentsPresentation.noSessions && none.limits.count == 1
-                  && none.card == nil && none.sessions.cells.isEmpty, "no sessions keeps the verdict, the limits and the panel, with no card")
+                  && none.sessions.cells.isEmpty, "no sessions keeps the verdict, the limits and the panel")
         let off = AgentLimitTile(tool: .claudeCode, content: .offer(collapsed: false, hidesHints: true))
         try check(model([]) { $0.limits = [off] }.limits.first.map { if case .tile = $0 { true } else { false } } == true,
                   "limits that are off keep their tile and its consent buttons")
@@ -358,76 +342,31 @@ import TinyEngine
         try check(model([]) { $0.limits = [removable] }.limits.first?.card?.removable == true, "a tap TinySift made keeps its Turn off")
     }
 
-    private static func anOpenSessionStaysWhereItWas() throws {
-        let busy = sessions([(1, "x", 90), (2, "y", 50)])
-        let pinned = busy[0]
-        let long = streak(busy[0], minutes: 6)
-        let quieter = sessions([(1, "x", 1), (2, "y", 50)])
-        let idle = model(quieter) { $0.pinned = pinned }
-        try check(idle.card?.phase == .idle && idle.card?.status == "Idle now" && idle.card?.warns == false && idle.sessions.repos.count == 2,
-                  "a session that went idle keeps its card while its popover is open, and its row")
-        let gone = model(quieter.filter { $0.root.pid == 2 }) { $0.pinned = pinned }
-        try check(gone.card?.phase == .ended && gone.card?.status == "Ended" && gone.verdict.total == "1",
-                  "one that ended keeps its card, says so, and is not counted live")
-        try check(model(busy).card == nil, "with no popover open and no streak there is no card")
-        let still = model(busy) { $0.pinned = pinned; $0.streaks = [long]; $0.card = hold([long]) }
-        try check(still.card?.phase == .working && still.card?.warns == true, "a pinned session still above one core keeps its warning")
+    private static func anOpenSessionStaysWhereItWas() async throws {
+        let state = try await sampledState([row(10, cpu: 30)])
+        let opened = try require(state.agentSessions.first, "one session")
+        let board = AgentsBoardModel(state.agentsBoardInputs(held: nil, locked: false, now: now))
+        try check(state.agentsSessionPanel(board, opened: opened, now: now)?.ended == false, "a listed session is not ended")
+        let gone = try require(sessions([(99, "gone", 30)]).first, "a session that is not listed")
+        try check(state.agentsSessionPanel(board, opened: gone, now: now)?.ended == true, "one no longer listed keeps its panel and says it ended")
     }
 
-    private static func oneCardGoesToTheLongestStreakAndLeavesAfterAMinute() throws {
-        let all = sessions([(1, "x", 150), (2, "y", 140), (3, "z", 3)])
-        let nine = streak(all[0], minutes: 9), five = streak(all[1], minutes: 5)
-        var card = AgentWarningCardHold()
-        card.observe([five, nine], at: now)
-        try check(card.held?.sessionID == all[0].id, "two sessions above one core: the card is the longer streak")
-        // Their CPU swaps from sample to sample; a streak only grows, so the card does not.
-        let swapped = sessions([(1, "x", 130), (2, "y", 190), (3, "z", 3)])
-        card.observe([streak(all[0], minutes: 9.03), streak(all[1], minutes: 5.03)], at: now.addingTimeInterval(2))
-        let page = model(swapped) { $0.streaks = [streak(all[0], minutes: 9.03), streak(all[1], minutes: 5.03)]; $0.card = card }
-        try check(page.card?.session.label == "x", "the card keeps the longest streak while CPU values swap")
-        try check(page.sessions.repos.filter { $0.aboveOneCore == 1 }.map(\.name).sorted() == ["y"],
-                  "the other session says so on its row; the card's session is not counted again in its own")
-        try check(card.held?.sessionID == all[0].id, "held by the longest, not the busiest now")
-        // x's streak breaks: the card stays for 60 s.
-        card.observe([streak(all[1], minutes: 5.1)], at: now.addingTimeInterval(4))
-        try check(card.held?.sessionID == all[1].id, "when the longest breaks and another has 5 minutes, the card moves to it")
-        var lone = AgentWarningCardHold()
-        lone.observe([nine], at: now)
-        lone.observe([], at: now.addingTimeInterval(2))
-        try check(lone.held?.sessionID == all[0].id && lone.held?.seconds == 9 * 60, "one sample under a core does not take the card away")
-        lone.observe([], at: now.addingTimeInterval(60))
-        try check(lone.held != nil, "the card is still there 60 s after its streak broke")
-        lone.observe([], at: now.addingTimeInterval(63))
-        try check(lone.held == nil, "and gone after the minute")
-        var again = AgentWarningCardHold()
-        again.observe([nine], at: now)
-        again.observe([], at: now.addingTimeInterval(2))
-        again.observe([streak(all[0], minutes: 0.5)], at: now.addingTimeInterval(30))
-        again.observe([], at: now.addingTimeInterval(80))
-        try check(again.held?.sessionID == all[0].id, "a new streak by the same session within the minute keeps the card")
-        let kept = model(all) { $0.card = brokenHold(all[0]) }
-        // Held, so under one core now: it says how long the streak was, in the past, and its CPU figure no longer warns (audit U6, 2026-11-24).
-        try check(kept.card?.status == "Was above one core for 9 min" && kept.card?.warns == true && kept.card?.cpuWarns == false,
-                  "a held card keeps saying how long the streak was: \(String(describing: kept.card?.status))")
-        try check(model(all) { $0.card = lone }.card == nil, "with the hold over there is no card")
-        try check(model([all[1], all[2]]) { $0.card = brokenHold(all[0]) }.card == nil, "a held session that ended leaves no card to draw")
+    private static func theSentenceNamesTheLongestStreak() throws {
+        let all = sessions([(10, "x", 120), (20, "y", 300)])
+        let longest = try require(all.first { $0.label == "x" })
+        let busiest = try require(all.first { $0.label == "y" })
+        let page = model(all) { $0.streaks = [streak(longest, minutes: 9), streak(busiest, minutes: 5)] }
+        try check(page.hotSession?.label == "x", "two sessions above one core: the sentence names the longer streak, not the busier")
+        try check(page.sessions.repos.allSatisfy { $0.aboveOneCore == 1 }, "and each says so on its own row")
     }
 
-    /// A hold whose session had 9 minutes above one core and dropped under a core 2 s ago.
-    private static func brokenHold(_ session: AgentSession) -> AgentWarningCardHold {
-        var hold = AgentWarningCardHold()
-        hold.observe([streak(session, minutes: 9)], at: now)
-        hold.observe([], at: now.addingTimeInterval(2))
-        return hold
-    }
-
-    private static func landingsOpenTheCardOrTheRow() throws {
-        let all = sessions([(1, "x", 150), (2, "y", 20)])
-        let long = streak(all[0], minutes: 7)
-        let page = model(all) { $0.streaks = [long]; $0.card = hold([long]) }
-        try check(page.landing(for: .session(all[0].id, directory: all[0].directory)) == .session(all[0].id), "the card's session opens its own popover")
-        try check(page.landing(for: .session(all[1].id, directory: all[1].directory)) == .repo(all[1].directory ?? ""),
-                  "a working session that has no card opens its repo's row")
+    private static func landingsOpenTheRow() throws {
+        let all = sessions([(10, "a", 120), (20, "b", 30)])
+        let page = model(all) { $0.streaks = [streak(all[0], minutes: 6)] }
+        for session in all {
+            try check(page.landing(for: .session(session.id, directory: session.directory)) == .repo(session.directory ?? ""),
+                      "a session opens its repo's row, above one core or not")
+        }
     }
 
     private static func theRepoPopoverListsEverySession() throws {
@@ -574,11 +513,8 @@ import TinyEngine
 
     private static func theSessionPanelIsBoundToTheRootAndSaysEnded() throws {
         let (session, rows) = treeSession()
-        let page = model([session]) { $0.streaks = [streak(session, minutes: 7)]; $0.card = hold([streak(session, minutes: 7)]) }
-        // A Search landing on the card's session opens the session's panel; any other session opens its repo's.
-        let target = try require(page.landing(for: .session(session.id, directory: session.directory)), "the card's session is a landing")
         let shown = panel(session, rows: rows)
-        try check(target == shown.subject && shown.subject == .session(session.id) && shown.sessionIDs == [session.id], "the landing and the panel name the same session")
+        try check(shown.subject == .session(session.id) && shown.sessionIDs == [session.id], "the panel names its session")
         try check(shown.bound == session.root && shown.title == "x" && shown.kind == "Claude Code · x" && shown.unit == "% CPU" && shown.figure == "121",
                   "the panel is bound to the root's PID plus start time and carries PO3's lead")
         try check(shown.limit?.text == "Claude Code 5-hour · 7% left" && shown.facts.contains { $0.label == "Parent" }, "the limit line and the facts stay")
@@ -780,13 +716,17 @@ import TinyEngine
         try check(keep.shown(fresh: nil, waiting: true) == nil, "another open or a close drops the kept panel")
     }
 
-    private static func aSessionOfAToolSwitchedOffClosesItsPanel() throws {
-        let live = sessions([(1, "x", 1)])
-        let tool = live[0].tool
-        let others = Set(AgentTool.allCases).subtracting([tool])
-        try check(model(live) { $0.pinned = live[0]; $0.tools = Set(AgentTool.allCases) }.card?.id == live[0].id, "with its tool on the pinned session keeps its card")
-        try check(model(live) { $0.pinned = live[0]; $0.tools = others }.card == nil, "with its tool switched off the pinned card is gone, so the panel closes")
-        try check(model(nil) { $0.pinned = live[0] }.card == nil, "and a waiting board shows no card")
+    private static func aSessionOfAToolSwitchedOffClosesItsPanel() async throws {
+        let state = try await sampledState([row(1, cpu: 1)])
+        let opened = try require(state.agentSessions.first, "one session")
+        func shown() -> AgentsDetailPanelModel? {
+            state.agentsSessionPanel(AgentsBoardModel(state.agentsBoardInputs(held: nil, locked: false, now: now)), opened: opened, now: now)
+        }
+        try check(shown() != nil, "with its tool on the session has a panel")
+        let before = state.settings.agentToolsOn
+        defer { state.settings.agentToolsOn = before }
+        state.settings.agentToolsOn = Set(AgentTool.allCases).subtracting([opened.tool])
+        try check(shown() == nil, "with its tool switched off there is nothing to show, so the panel closes")
     }
 
     private static func anEndThatResolvesToNothingSaysSo() async throws {

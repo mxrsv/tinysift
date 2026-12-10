@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-/// What the detail panel is open on, on the Agents page: the warning card's session, or one repo's sessions (PO3, PO4).
+/// What the detail panel is open on, on the Agents page: one session (other pages), or one repo's sessions (PO3, PO4).
 enum AgentsPopover: Equatable {
     case session(String)
     case repo(String)
@@ -42,80 +42,14 @@ struct AgentsBoardInputs {
     var limits: [AgentLimitTile] = []
     var history = LimitHistory()
     var streaks: [OverCoreStreak] = []
-    /// Which session the warning card is for, held a minute after its streak breaks (SP51, SP52).
-    var card = AgentWarningCardHold()
     var idle = AgentIdleTracker()
-    var ports: [ProcessIdentity: [UInt16]] = [:]
     /// The tools that are on (AT1): the empty line names these only.
     var tools = AgentTool.all
     var heldOrder: AgentsHeldOrder?
-    /// The session whose panel is open, as last seen live: its card stays where it is while the panel is open, idle or ended,
-    /// so the panel can say so (PO1).
-    var pinned: AgentSession?
     /// When true, omits session and limit content.
     var locked = false
     var now = Date()
     var locale = Locale.autoupdatingCurrent
-}
-
-/// The one warning card (AG4): a session that stayed above one core for 5 minutes or more. Its status, CPU now, the first rows of its
-/// process tree and its ports; no Ran, no Cost.
-struct AgentsWarningCardModel: Identifiable {
-    /// A card is a session above one core; one whose panel is open keeps its place after it goes idle or ends.
-    enum Phase: Equatable { case working, idle, ended }
-
-    struct TreeRow: Equatable {
-        let name: String
-        let cpu: String
-        let depth: Int
-    }
-
-    let session: AgentSession
-    /// `112`: the number the card draws before its `%`.
-    let cpu: String
-    /// `atLeast` when a process of the session could not be read: the card draws a `+` after the `%`.
-    let cpuMark: CleanSizeMark
-    let phase: Phase
-    /// `Above one core for 6 min` in the warning pill, `Was above one core for 6 min` while the card is held after its streak broke;
-    /// `Idle now` and `Ended` for a card kept by its panel.
-    let status: String
-    /// The card is in its minute's hold (SP51): the session is under one core now, so the card says what was, and its CPU figure
-    /// is not a warning any more.
-    let cooled: Bool
-    let tree: [TreeRow]
-    let moreProcesses: Int
-    let ports: [UInt16]
-
-    static let treeRows = 3
-
-    var id: String { session.id }
-    /// The warning pill is for a session still held over the line; a kept card says what became of it in plain words.
-    var warns: Bool { phase == .working }
-    /// The warning mark and tone, on the status and the CPU figure, only while the session is over the line now: a held card says
-    /// what was in plain words.
-    var cpuWarns: Bool { warns && !cooled }
-
-    init(_ session: AgentSession, streak: TimeInterval, ports: [UInt16], phase: Phase = .working, cooled: Bool = false) {
-        self.session = session
-        self.phase = phase
-        self.cooled = cooled && phase == .working
-        cpu = session.usage.cpuPercent.map(ProcessPopoverModel.cpuFigure) ?? PopoverReadings.unavailable
-        cpuMark = session.usage.cpuPercent == nil ? .exact : .floor(session.usage.cpuIsPartial)
-        switch phase {
-        case .working: status = "\(cooled ? "Was above" : "Above") one core for \(AgentsFormat.span(streak))"
-        case .idle: status = "Idle now"
-        case .ended: status = "Ended"
-        }
-        let rows = SessionPopoverModel.processTree(session)
-        tree = rows.prefix(Self.treeRows).map { process, depth in
-            TreeRow(name: process.name, cpu: AgentsFormat.cpu(process).map { "\(ProcessPopoverModel.cpuFigure($0))%" } ?? PopoverReadings.unavailable,
-                    depth: depth)
-        }
-        moreProcesses = max(0, rows.count - Self.treeRows)
-        self.ports = ports
-    }
-
-    var spoken: String { "\(session.label), \(status), \([cpuMark.spokenLead, cpu].filter { !$0.isEmpty }.joined(separator: " ")) percent of one core" }
 }
 
 /// One repo of the Sessions panel (AG5): its working, above-one-core and idle sessions as one row.
@@ -267,9 +201,7 @@ struct AgentsSessionsModel {
 
     /// `working` says which of `live` are working; `hot` which of those stayed above one core for 5 minutes or more.
     init(live: [AgentSession], working isWorking: (AgentSession) -> Bool, hot: Set<String>, ended entries: [EndedSession],
-         tracker: AgentIdleTracker, order: [String]?, now: Date, card cardSession: String? = nil) {
-        // The warning card already says its session is above one core, so its row's pill does not count it again.
-        let hot = cardSession.map { hot.subtracting([$0]) } ?? hot
+         tracker: AgentIdleTracker, order: [String]?, now: Date) {
         idleSessions = live.filter { !isWorking($0) }
         var groups: [String: [AgentSession]] = [:]
         for session in live { groups[session.directory ?? AgentSessions.unknownFolder, default: []].append(session) }
@@ -329,17 +261,16 @@ struct AgentsSessionsModel {
     static let noIdle = "No idle sessions"
 }
 
-/// The Agents page (AG1–AG7, mock `agents-d.html`), derived once from `AgentsBoardInputs`: a verdict, one card per limit, at most one
-/// warning card and the Sessions panel. A state changes what the tiles hold, never which tiles there are (BL6); the warning card is the
-/// one exception (SP45).
+/// The Agents page (AG1–AG7, mock `agents-d.html`), derived once from `AgentsBoardInputs`: a verdict, one card per limit and the
+/// Sessions panel. A state changes what the tiles hold, never which tiles there are (BL6).
 struct AgentsBoardModel {
     /// Sessions are waiting on a current sample: nothing is counted, and no "no sessions" is claimed.
     let waiting: Bool
     let locked: Bool
     let verdict: VerdictContent
     let limits: [AgentsLimitSource]
-    /// The session above one core the longest, or `nil` when none has been for 5 minutes or the card's minute is over.
-    let card: AgentsWarningCardModel?
+    /// The working session above one core the longest, for the toolbar's sentence; `nil` when none has been for 5 minutes.
+    let hotSession: AgentSession?
     let sessions: AgentsSessionsModel
     let liveCount: Int
 
@@ -354,28 +285,11 @@ struct AgentsBoardModel {
         let streaks = Dictionary(inputs.streaks.compactMap { streak -> (String, TimeInterval)? in
             if case .session(let id, _) = streak.subject { (id, streak.seconds) } else { nil }
         }, uniquingKeysWith: max)
-        let hot = Set(working.map(\.id).filter { (streaks[$0] ?? 0) >= AgentWarningCardHold.streakNeeded })
-        func card(_ session: AgentSession, _ phase: AgentsWarningCardModel.Phase, cooled: Bool = false) -> AgentsWarningCardModel {
-            let streak = streaks[session.id] ?? (inputs.card.held?.sessionID == session.id ? inputs.card.held?.seconds : nil) ?? 0
-            return AgentsWarningCardModel(session, streak: streak, ports: Self.ports(session, inputs.ports), phase: phase, cooled: cooled)
-        }
-        var shown: AgentsWarningCardModel?
-        if !inputs.locked, !waiting, let pinned = inputs.pinned, inputs.tools.contains(pinned.tool) {
-            // An open session panel keeps its card, idle or ended, so the panel can say so.
-            if let now = live.first(where: { $0.id == pinned.id }) {
-                shown = card(now, isWorking(now) ? .working : .idle)
-            } else {
-                shown = card(pinned, .ended)
-            }
-        } else if !inputs.locked, !waiting, let held = inputs.card.held, let session = live.first(where: { $0.id == held.sessionID }),
-                  inputs.tools.contains(session.tool) {
-            // No streak now: the card is only held (SP51), so it speaks of what was.
-            shown = card(session, .working, cooled: streaks[session.id] == nil)
-        }
+        let hot = Set(working.map(\.id).filter { (streaks[$0] ?? 0) >= AttentionRules.sustained })
+        hotSession = working.filter { hot.contains($0.id) }.max { (streaks[$0.id] ?? 0) < (streaks[$1.id] ?? 0) }
         let ended = waiting ? [] : inputs.ended
         sessions = AgentsSessionsModel(live: live, working: isWorking, hot: hot, ended: ended, tracker: inputs.idle, order: inputs.heldOrder?.repos,
-                                       now: inputs.now, card: shown?.phase == .working ? shown?.id : nil)
-        self.card = shown
+                                       now: inputs.now)
         liveCount = live.count
         verdict = Self.verdict(waiting: waiting, live: live.count, working: working.count, idle: live.count - working.count,
                                ended: ended.count, tools: inputs.tools,
@@ -386,11 +300,6 @@ struct AgentsBoardModel {
     func limit(for tool: AgentTool) -> PopoverLimit? {
         let cards = limits.compactMap(\.card).filter { $0.tool == tool }
         return cards.min { $0.percentLeft < $1.percentLeft }.map { PopoverLimit(name: "\(tool.displayName) \($0.label)", percentLeft: $0.percentLeft) }
-    }
-
-    /// Every port any process of the session listens on, once.
-    private static func ports(_ session: AgentSession, _ byProcess: [ProcessIdentity: [UInt16]]) -> [UInt16] {
-        Array(Set(session.members.flatMap { byProcess[$0.identity] ?? [] })).sorted()
     }
 
     private static func verdict(waiting: Bool, live: Int, working: Int, idle: Int, ended: Int, tools: Set<AgentTool>, sentence: VerdictLine?) -> VerdictContent {
@@ -405,12 +314,10 @@ struct AgentsBoardModel {
                               second: VerdictLine([.strong("\(working) working"), .plain(" · \(idle) idle · \(ended) ended")]), sentence: sentence)
     }
 
-    /// The panel a request opens (SR4): the warning card's session opens its panel, any other session its repo's row; a repo named
-    /// by its id opens that row. `nil` for what the page does not show, an ended session included.
+    /// The panel a request opens (SR4): a session opens its repo's row; a repo named by its id opens that row. `nil` for what the page does not show, an ended session included.
     func landing(for item: StatsOpenRequest.Item) -> AgentsPopover? {
         switch item {
         case .session(let id, _):
-            if card?.id == id, card?.phase == .working { return .session(id) }
             return sessions.repos.first { row in row.sessions.contains { $0.id == id } }.map { .repo($0.id) }
         case .group(let id, _):
             return sessions.repos.contains { $0.id == id } ? .repo(id) : nil

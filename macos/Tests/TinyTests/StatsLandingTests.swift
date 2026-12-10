@@ -88,16 +88,10 @@ import TinyEngine
         let sessions = AgentSessions.make([row(60, cpu: 80), row(61, cpu: 1), row(62, cpu: 2)],
                                           workingDirectories: [60: "/dev/hot", 61: "/dev/quiet", 62: "/dev/quiet"])
         let working = try require(sessions.first { AgentWork.isBusy($0) }, "a working session")
-        // The hot session has been above one core for 6 minutes, so it has the card; a working session without a card opens its repo's row.
-        let streak = OverCoreStreak(subject: .session(working.id, working.tool), name: working.label, seconds: 6 * 60)
-        var card = AgentWarningCardHold()
-        card.observe([streak], at: now)
-        let model = AgentsBoardModel(AgentsBoardInputs(sessions: sessions, streaks: [streak], card: card, now: now, locale: Locale(identifier: "en_GB")))
+        let model = AgentsBoardModel(AgentsBoardInputs(sessions: sessions, now: now, locale: Locale(identifier: "en_GB")))
         let idle = try require(sessions.first { !AgentWork.isBusy($0) }, "an idle session")
-        try check(model.landing(for: .session(working.id, directory: working.directory)) == .session(working.id), "the card's session opens its popover")
-        let uncarded = AgentsBoardModel(AgentsBoardInputs(sessions: sessions, now: now, locale: Locale(identifier: "en_GB")))
-        try check(uncarded.landing(for: .session(working.id, directory: working.directory)) == .repo(working.directory ?? ""),
-                  "a working session with no card opens its repo's row")
+        try check(model.landing(for: .session(working.id, directory: working.directory)) == .repo(working.directory ?? ""),
+                  "a working session opens its repo's row")
         try check(model.landing(for: .session(idle.id, directory: idle.directory)) == .repo(idle.directory ?? ""),
                   "an idle session opens the popover of its repo's row")
         try check(model.landing(for: .group(idle.directory ?? "", process: nil)) == .repo(idle.directory ?? ""), "a repo named by its folder opens its row")

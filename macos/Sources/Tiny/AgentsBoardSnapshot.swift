@@ -3,13 +3,13 @@ import AppKit
 import SwiftUI
 import TinyEngine
 
-/// Scenes for the Agents page (R4; the Sessions panel and warning card),
+/// Scenes for the Agents page (R4; the Sessions panel),
 /// on the mock's sample data
 /// fed to the same derivation the window uses. Nothing reads the Mac.
 /// Each renders dark and light, at the size of the mock's content panel.
 extension Main {
     static let agentsBoardScenes: Set<SnapshotScene> = [
-        .agentsBoardDefault, .agentsBoardOne, .agentsBoardCalm, .agentsBoardPanelSession, .agentsBoardPanelRepo, .agentsBoardNone,
+        .agentsBoardDefault, .agentsBoardOne, .agentsBoardCalm, .agentsBoardPanelRepo, .agentsBoardNone,
         .agentsBoardLimitsOff, .agentsBoardWaiting, .agentsBoardToolsOff,
         .agentWorktrees, .agentWorktreesMeasuring, .agentWorktreesNone, .agentWorktreesNoGit,
         .agentWorktreesConfirm, .agentWorktreesMoving, .agentWorktreesPartial,
@@ -66,8 +66,8 @@ private struct AgentsBoardScene: View {
         LookAgentsPage(board: scene == .agentsBoardToolsOff ? nil : model, toolsOff: scene == .agentsBoardToolsOff,
                        open: fixture.open(model), actions: AgentsBoardActions(limitAction: { _ in }), worktrees: Self.worktrees(scene),
                        collapsed: scene == .agentsBoardCollapsed ? Set(model.sessions.repos.map(\.id)) : [])
-            .detailPanel(isOpen: panel != nil, width: AgentsPanelWidth.of(panel)) {
-                if let panel { AgentsDetailPanelView(model: panel, perform: { _ in }, performLine: { _, _ in }, onClose: {}) }
+            .detailPanel(isOpen: panel != nil, width: LookAgentsLayout.panelWidth) {
+                if let panel { AgentsDetailPanelView(model: panel, perform: { _ in }, onClose: {}) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // The window's shell behind the page, as the window has it: Liquid Glass tints the panel over it.
@@ -79,7 +79,7 @@ private struct AgentsBoardScene: View {
     }
 }
 
-/// The fixture Mac: 21 live sessions, one ended, three limit windows, the Claude 5-hour one at 7% left and projected to run out at 14:10,
+/// The fixture Mac: 21 live sessions, one ended, four limit windows, the Claude 5-hour one at 7% left and projected to run out at 14:10,
 /// twenty minutes before it resets. Three cases: `one` (tinysift above one core for 6 min,
 /// the Codex session in sample-deck working under a core), `many` (the default: sample-deck above one core
 /// for 9 min and sample-docs for 5 join it, and the card goes to the longest) and `calm` (nobody above one core).
@@ -133,7 +133,7 @@ private struct AgentsBoardScene: View {
     /// a window at 4% and a reading that failed.
     private var worst: Bool { scene == .agentsBoardWorst }
     private var one: Bool { scene == .agentsBoardOne }
-    /// Map cell Agents / Partial: the busiest session's swift-frontend process could not be measured, so its CPU ends in `+`, and so does the warning card's session.
+    /// Map cell Agents / Partial: the busiest session's swift-frontend process could not be measured, so its CPU ends in `+`, and so does its session.
     private var partial: Bool { scene == .agentsBoardPartial }
 
     /// The sessions the mock has above one core, and for how many minutes; the roots of `many` take the CPU the mock gives them.
@@ -142,32 +142,16 @@ private struct AgentsBoardScene: View {
         return one ? [59_953: 6] : [59_953: 6, 64_410: 9, 62_011: 5]
     }
 
-    /// The panel a scene lays over the page: the warning card's session, or the first repo's sessions (PO3, PO4).
+    /// The panel a scene lays over the page: the first repo's sessions (PO4).
     func panel(_ model: AgentsBoardModel) -> AgentsDetailPanelModel? {
-        switch scene {
-        case .agentsBoardPanelSession:
-            guard let card = model.card else { return nil }
-            let session = card.session
-            // No branch: the sample's folders do not exist on this Mac, and a scene reads nothing from it.
-            return .session(session, ports: card.ports, ended: false, branch: nil, now: Self.now, limit: model.limit(for: session.tool),
-                            parent: session.rootProcess.map { AgentsPresentation.parentText($0, parent: parent) }, live: Self.processes(calm: calm, many: many))
-        case .agentsBoardPanelRepo:
-            return model.sessions.repos.first.map { .repo($0, limit: $0.tools.first.flatMap(model.limit(for:))) }
-        default:
-            return nil
-        }
+        guard scene == .agentsBoardPanelRepo else { return nil }
+        return model.sessions.repos.first.map { .repo($0, limit: $0.tools.first.flatMap(model.limit(for:))) }
     }
 
-    /// The row or card the open panel belongs to stays highlighted.
     func open(_ model: AgentsBoardModel) -> AgentsPopover? {
-        switch scene {
-        case .agentsBoardPanelSession: model.card.map { .session($0.id) }
-        case .agentsBoardPanelRepo: model.sessions.repos.first.map { .repo($0.id) }
-        default: nil
-        }
+        scene == .agentsBoardPanelRepo ? model.sessions.repos.first.map { .repo($0.id) } : nil
     }
 
-    func parent(_ pid: UInt32) -> FfiProcessInfo? { Self.processes(calm: calm, many: many).first { $0.pid == pid } }
     private var many: Bool { !calm && !one }
 
     var inputs: AgentsBoardInputs {
@@ -175,11 +159,9 @@ private struct AgentsBoardScene: View {
         let streaks = streakMinutes.compactMap { pid, minutes in
             sessions.first { $0.root.pid == pid }.map { OverCoreStreak(subject: .session($0.id, $0.tool), name: $0.label, seconds: minutes * 60) }
         }
-        var card = AgentWarningCardHold()
-        card.observe(streaks, at: Self.now)
         var inputs = AgentsBoardInputs(
             sessions: sessions, ended: worst ? Self.endedWorst : [Self.ended], limits: Self.tiles(calm: calm, worst: worst), history: calm ? LimitHistory() : Self.history,
-            streaks: streaks, card: card, idle: Self.tracker(sessions), ports: Self.ports(sessions), now: Self.now, locale: .autoupdatingCurrent)
+            streaks: streaks, idle: Self.tracker(sessions), now: Self.now, locale: .autoupdatingCurrent)
         switch scene {
         case .agentsBoardNone:
             inputs.sessions = []
@@ -227,7 +209,7 @@ private struct AgentsBoardScene: View {
             process(60_412, "swift-build", parent: 59_953, cpu: busy ? 2 : 12, memory: 160, ran: 40, cost: 3, path: "/usr/bin/swift-build"),
             process(60_488, "swift-frontend", parent: 60_412, cpu: busy ? 4 : 17, memory: 40, ran: 39, cost: 1, path: "/usr/bin/swift-frontend",
                     measured: !partial),
-            // The warning card's session has a helper nobody measured too, so its figure ends in `+` (SM1).
+            // The busiest session has a helper nobody measured too, so its figure ends in `+` (SM1).
             process(64_411, "node (vite dev)", parent: 64_410, cpu: 2, memory: 90, ran: 70, cost: 1, path: "/opt/homebrew/bin/node", measured: !partial),
         ]
         return rows
@@ -241,15 +223,6 @@ private struct AgentsBoardScene: View {
             directories[70_009] = "\(home)/Documents/Development/another-very-long-repository-name-with-no-spaces-at-all-in-it"
         }
         return AgentSessions.make(processes(calm: calm, many: many, partial: partial), workingDirectories: directories)
-    }
-
-    private static func ports(_ sessions: [AgentSession]) -> [ProcessIdentity: [UInt16]] {
-        var result: [ProcessIdentity: [UInt16]] = [:]
-        for session in sessions {
-            if session.root.pid == 59_953, let node = session.members.first(where: { $0.pid == 60_110 }) { result[node.identity] = [3_001, 52_993] }
-            if session.root.pid == 64_410, let node = session.members.first(where: { $0.pid == 64_411 }) { result[node.identity] = [5_173] }
-        }
-        return result
     }
 
     private static func tracker(_ sessions: [AgentSession]) -> AgentIdleTracker {
@@ -286,7 +259,7 @@ private struct AgentsBoardScene: View {
             return [claude, AgentLimitTile(tool: .codex, content: .unavailable), AgentLimitTile(tool: .openCode, content: .waiting)]
         }
         return [AgentLimitTile(tool: .claudeCode, windows: [window("5-hour", left: calm ? 62 : 7, resets: at(7, 14, 30)), window("Weekly", left: 59, resets: at(9, 9, 0))]),
-                AgentLimitTile(tool: .codex, windows: [window("Weekly", left: 82, resets: at(12, 21, 0))])]
+                AgentLimitTile(tool: .codex, windows: [window("5-hour", left: 96, resets: at(7, 14, 40)), window("Weekly", left: 82, resets: at(12, 21, 0))])]
     }
 
     /// Eight sessions that ended in the last hour, the longest name no row holds: the panel lists six and counts two more.

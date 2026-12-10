@@ -76,7 +76,7 @@ enum LookAgentsStatus {
         if let low = cards.filter(\.isLow).min(by: { $0.percentLeft < $1.percentLeft }) {
             return LookPageStatus(.critical, "\(low.tool.displayName) limit nearly used")
         }
-        if let card = board.card, card.warns { return LookPageStatus(.warning, "\(card.session.label) above one core") }
+        if let hot = board.hotSession { return LookPageStatus(.warning, "\(hot.label) above one core") }
         if let sentence = board.verdict.sentence { return LookPageStatus(.warning, sentence.spoken) }
         if board.liveCount == 0 { return LookPageStatus(.none, noAgents) }
         // "All within limits" is a claim about limits: without a window read, the page only counts what runs.

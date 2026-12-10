@@ -459,7 +459,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/RAMGroupActions.swift"
   "$ROOT/macos/Sources/Tiny/AppStateCPUSuspects.swift"
   "$ROOT/macos/Sources/Tiny/AgentIdleTracker.swift"
-  "$ROOT/macos/Sources/Tiny/AgentWarningCardHold.swift"
   "$ROOT/macos/Sources/Tiny/AgentsEnd.swift"
   "$ROOT/macos/Sources/Tiny/AgentsLimitModel.swift"
   "$ROOT/macos/Sources/Tiny/AgentsBoardModel.swift"

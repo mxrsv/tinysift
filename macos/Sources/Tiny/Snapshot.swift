@@ -35,7 +35,7 @@ extension Main {
              lookProcessMemoryNoMatch = "memory-no-match", lookProcessMemoryCrowded = "memory-crowded"
         // Agents
         case windowAgents = "agents-live", agentsBoardDefault = "agents", agentsBoardOne = "agents-one", agentsBoardCalm = "agents-calm",
-             agentsBoardPanelSession = "agents-panel-session", agentsBoardPanelRepo = "agents-panel-repo", agentsBoardNone = "agents-none",
+             agentsBoardPanelRepo = "agents-panel-repo", agentsBoardNone = "agents-none",
              agentsBoardLimitsOff = "agents-limits-off", agentsBoardWaiting = "agents-waiting", agentsBoardToolsOff = "agents-tools-off",
              agentWorktrees = "agents-worktrees", agentWorktreesMeasuring = "agents-worktrees-measuring",
              agentWorktreesNone = "agents-worktrees-none", agentWorktreesNoGit = "agents-worktrees-no-git",
