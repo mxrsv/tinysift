@@ -30,19 +30,22 @@ struct GitHubStarRow: View {
 /// The one-time invite under a finished clean's figure (Smart Clean's Done).
 struct GitHubStarInvite: View {
     @ObservedObject var model: GitHubStar
+    /// This Done's own Star click keeps its line on screen for the thanks; the next Done starts over and asks nothing.
+    @State private var answeredHere = false
 
     var body: some View {
-        if model.invites {
+        if !model.asked || answeredHere {
             HStack(spacing: Theme.Space.s2) {
                 Image(systemName: model.state == .starred ? "star.fill" : "star").font(.icon(.small))
                     .foregroundStyle(Theme.Look.warning).accessibilityHidden(true)
-                Text(model.state == .starred ? "Starred. Thank you." : "Star TinySift on GitHub")
+                Text(model.state == .starred ? "Starred. Thank you." : model.tool == nil ? "Star TinySift on GitHub" : "Star TinySift on GitHub through gh")
                     .font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2)
                 if model.state != .starred {
-                    LookButton(title: model.state == .starring ? "Starring…" : "Star") { model.star() }
+                    LookButton(title: model.state == .starring ? "Starring…" : "Star") { answeredHere = true; model.star() }
                         .disabled(model.state == .starring)
                     if model.state == .idle {
                         LookIconButton(symbol: "xmark", label: "Don’t ask again", height: LookToolbarLayout.control) { model.dismiss() }
+                            .help("Don’t ask again")
                     }
                 }
             }

@@ -52,21 +52,19 @@ private actor ToolRuns {
     }
 
     private static func freshDefaults() -> UserDefaults {
-        let name = "tinysift.star-checks"
-        UserDefaults().removePersistentDomain(forName: name)
-        return UserDefaults(suiteName: name)!
+        UserDefaults(suiteName: "tinysift.star-checks.\(UUID().uuidString)")!
     }
 
     private static func theInviteAsksOnce() async throws {
         let defaults = freshDefaults()
         let model = GitHubStar(tool: URL(filePath: "/fake/gh"), run: { _, _ in true }, openPage: {}, defaults: defaults)
-        try check(model.invites, "a new install is asked")
+        try check(!model.asked, "a new install is asked")
         await model.star()?.value
-        try check(model.invites, "the thanks stays on screen")
+        try check(model.asked, "a star ends the asking")
         let next = GitHubStar(tool: nil, run: { _, _ in true }, openPage: {}, defaults: defaults)
-        try check(!next.invites, "a later launch does not ask again")
+        try check(next.asked, "a later launch does not ask again")
         let dismissed = GitHubStar(tool: nil, run: { _, _ in true }, openPage: {}, defaults: freshDefaults())
         dismissed.dismiss()
-        try check(!dismissed.invites, "a dismissed invite is gone")
+        try check(dismissed.asked, "a dismissed invite is gone")
     }
 }

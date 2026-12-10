@@ -43,9 +43,6 @@ import Foundation
         self.openPage = openPage
     }
 
-    /// The invite after a clean: until the person answers, then only while their star is going through.
-    var invites: Bool { !asked || state == .starring || state == .starred }
-
     func dismiss() {
         asked = true
         defaults.set(true, forKey: Self.askedKey)
@@ -75,6 +72,9 @@ import Foundation
         let child = Process()
         child.executableURL = tool
         child.arguments = arguments
+        // Nothing from the app's own environment, so a stray `GH_TOKEN` cannot pick the account that stars. `gh` finds its
+        // sign-in under `HOME` and in the keychain of `USER`.
+        child.environment = ["HOME": NSHomeDirectory(), "USER": NSUserName(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
         child.standardInput = FileHandle.nullDevice
         child.standardOutput = FileHandle.nullDevice
         child.standardError = FileHandle.nullDevice
