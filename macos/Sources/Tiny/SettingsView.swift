@@ -226,6 +226,7 @@ struct UpdatesSettingsView: View {
 
 struct AboutSettingsView: View {
     let metadata: AppMetadata
+    @ObservedObject private var star = GitHubStar.shared
 
     var body: some View {
         SettingsPage(title: "About & Support") {
@@ -233,6 +234,7 @@ struct AboutSettingsView: View {
                 SettingsRow(icon: .symbol("app.badge.checkmark"), title: metadata.name, value: metadata.versionAndBuild)
                     .textSelection(.enabled)
             }
+            SettingsGroup { GitHubStarRow(model: star) }
             SettingsGroup {
                 SettingsActionRow(icon: .symbol("book"), title: "User Guide", label: "User Guide, opens in your browser") {
                     SupportNavigation.open(SupportNavigation.userGuide)

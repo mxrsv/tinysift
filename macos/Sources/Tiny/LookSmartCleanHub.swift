@@ -236,6 +236,10 @@ enum LookSmartCleanHub {
                 }
                 .fixedSize()
                 .padding(.top, Theme.Space.s1)
+                // Asked only when something was freed and no line here warns. An app's hold shows on its table row and does not count.
+                if !done.stopped, done.freedBytes > 0, !done.lines.contains(where: \.warning) {
+                    GitHubStarInvite(model: .shared)
+                }
             }
         }
 

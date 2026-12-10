@@ -261,6 +261,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/DevBuildLabel.swift"
   "$ROOT/macos/Sources/Tiny/UpdateMark.swift"
   "$ROOT/macos/Sources/Tiny/CleanStatsReporter.swift"
+  "$ROOT/macos/Sources/Tiny/GitHubStar.swift"
   "$ROOT/macos/Sources/Tiny/AppGroups.swift"
   "$ROOT/macos/Sources/Tiny/IconArtwork.swift"
   "$ROOT/macos/Sources/Tiny/OverviewRanking.swift"
@@ -712,6 +713,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/PermissionWarningsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppSettingsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanStatsReporterTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/GitHubStarTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentToolSwitchTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SettingsSectionsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MonitorSettingsTests.swift" \
