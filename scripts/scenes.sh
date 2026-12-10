@@ -17,11 +17,11 @@ MEMORY_SCENES=(memory-live memory memory-busy memory-glass memory-empty memory-h
   memory-empty-glass memory-hot-glass memory-worst-glass memory-error-glass memory-partial-glass memory-filter memory-no-match
   memory-crowded memory-filter-glass memory-no-match-glass memory-crowded-glass memory-worst-1024 memory-worst-1024-glass)
 # Agents and its Worktrees.
-AGENTS_SCENES=(agents-live agents agents-one agents-calm agents-panel-session agents-panel-repo agents-none agents-limits-off
-  agents-waiting agents-light agents-one-light agents-calm-light agents-panel-session-light agents-panel-repo-light agents-none-light
+AGENTS_SCENES=(agents-live agents agents-one agents-calm agents-panel-repo agents-none agents-limits-off
+  agents-waiting agents-light agents-one-light agents-calm-light agents-panel-repo-light agents-none-light
   agents-limits-off-light agents-waiting-light agents-worktrees agents-worktrees-measuring agents-worktrees-none agents-worktrees-no-git
   agents-worktrees-confirm agents-worktrees-moving agents-worktrees-partial agents-glass agents-tools-off agents-worst agents-partial
-  agents-ended-toast agents-worktrees-failed agents-one-glass agents-calm-glass agents-panel-session-glass agents-panel-repo-glass
+  agents-ended-toast agents-worktrees-failed agents-one-glass agents-calm-glass agents-panel-repo-glass
   agents-none-glass agents-limits-off-glass agents-waiting-glass agents-tools-off-glass agents-worst-glass agents-worktrees-glass
   agents-worktrees-none-glass agents-partial-glass agents-ended-toast-glass agents-worktrees-failed-glass agents-worst-1024
   agents-worst-1024-glass agents-collapsed agents-no-limits)

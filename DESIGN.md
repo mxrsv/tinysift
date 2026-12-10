@@ -517,7 +517,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   covering it: the top cards stack in one column and the Sessions list drops its CPU · idle and RAM columns while it is open. It holds
   the folder's name and path, Sessions, Memory and `Frees if idle end`, one line per session with `End…` (disabled for a working session,
   tooltip `Only idle sessions can end`), and at the foot a `⋯` (Open Folder, Copy Path, and a `Quit…` for each working session; owner 2026-12-06) beside `End all N idle…`. The repo row itself is not a button: only its chevron (fold or unfold; every
-  repo starts unfolded, owner 2026-12-06) and Review act. The warning card's session still opens the 400 pt stats panel, pushed the same way.
+  repo starts unfolded, owner 2026-12-06) and Review act. The page has no warning card for a session above one core (owner, 2026-12-10): its repo row's pill and the toolbar's
+  sentence say it.
 - **The processes tables scroll and filter (2026-11-23).** On CPU, Memory and Overview the table lists every row and scrolls inside its card: no
   `N more` line and no jump to Search (Overview joined on 2026-12-06; it had kept eleven rows and `N more`). A table that scrolls draws only the rows near its
   viewport, so a list of some 500 processes costs what its visible rows cost. A filter field

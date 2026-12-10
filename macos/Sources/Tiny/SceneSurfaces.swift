@@ -56,7 +56,7 @@ enum SceneSurface: Equatable {
             "cpu-filter", "cpu-no-match", "cpu-crowded"]),
         (.window(.memory), ["memory-landing", "memory-live", "memory", "memory-busy", "memory-empty", "memory-hot", "memory-worst",
             "memory-error", "memory-partial", "memory-filter", "memory-no-match", "memory-crowded"]),
-        (.window(.agents), ["agents-live", "agents", "agents-one", "agents-calm", "agents-panel-session", "agents-panel-repo",
+        (.window(.agents), ["agents-live", "agents", "agents-one", "agents-calm", "agents-panel-repo",
             "agents-none", "agents-limits-off", "agents-waiting", "agents-tools-off", "agents-worktrees", "agents-worktrees-measuring",
             "agents-worktrees-none", "agents-worktrees-no-git", "agents-worktrees-confirm", "agents-worktrees-moving",
             "agents-worktrees-partial", "agents-worst", "agents-partial", "agents-ended-toast", "agents-worktrees-failed", "agents-collapsed",

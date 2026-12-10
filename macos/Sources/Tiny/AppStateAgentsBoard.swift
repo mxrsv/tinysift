@@ -11,13 +11,13 @@ extension AppState {
 
     /// The page's inputs from the live state. Nothing here reads the Mac: it takes what the sample, the limits reads and the facts stores
     /// already hold. `sessions` is `nil` while the sample is not current, so the page waits and concludes nothing.
-    func agentsBoardInputs(held: AgentsHeldOrder?, pinned: AgentSession?, locked: Bool, now: Date) -> AgentsBoardInputs {
+    func agentsBoardInputs(held: AgentsHeldOrder?, locked: Bool, now: Date) -> AgentsBoardInputs {
         let tools = settings.agentToolsOn
         return AgentsBoardInputs(
             sessions: snapshotIsCurrent && readsAgents ? agentSessions : nil, ended: endedOfToolsOn,
             limits: agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError),
-            history: statsFacts.limits.history, streaks: overCoreStreaks, card: statsFacts.warningCard, idle: statsFacts.idle, ports: portsByProcess, tools: tools,
-            heldOrder: held, pinned: pinned, locked: locked, now: now)
+            history: statsFacts.limits.history, streaks: overCoreStreaks, idle: statsFacts.idle, tools: tools,
+            heldOrder: held, locked: locked, now: now)
     }
 
     /// The ended sessions of the tools that are on (AT1).
@@ -53,14 +53,16 @@ extension AppState {
         }
     }
 
-    /// The panel on the session `id`, from the same model the board draws: it follows the session's card, which a pinned session keeps
-    /// where it is, idle or ended. Its figures are the panel's own PID reads where it has them (SP96). Agents and the pages whose rows
-    /// open a session in place (Overview, CPU, Memory) both draw this.
-    func agentsSessionPanel(_ board: AgentsBoardModel, id: String, now: Date) -> AgentsDetailPanelModel? {
-        guard let card = board.card, card.id == id else { return nil }
-        let session = withDetailReads(card.session)
+    /// A session's panel on the pages that open one. `opened` is its last live copy: one no longer listed says it ended. `nil` while
+    /// the board waits or is locked, or the session's tool is switched off.
+    func agentsSessionPanel(_ board: AgentsBoardModel, opened: AgentSession, now: Date) -> AgentsDetailPanelModel? {
+        guard !board.waiting, !board.locked, settings.agentToolsOn.contains(opened.tool) else { return nil }
+        let live = agentSessions.first { $0.id == opened.id }
+        let session = withDetailReads(live ?? opened)
+        let byProcess = portsByProcess
+        let ports = Array(Set(session.members.flatMap { byProcess[$0.identity] ?? [] })).sorted()
         let parent = session.rootProcess.map { AgentsPresentation.parentText($0, parent: { pid in processes.first { $0.pid == pid } }) }
-        return .session(session, ports: card.ports, ended: card.phase == .ended, branch: session.branch, now: now,
+        return .session(session, ports: ports, ended: live == nil, branch: session.branch, now: now,
                         limit: board.limit(for: session.tool), parent: parent, live: detailProcesses)
     }
 

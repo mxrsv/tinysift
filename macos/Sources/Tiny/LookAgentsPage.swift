@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The Agents page (mock 2026-12-06 agents-page-axis): toolbar with its status, then one column: the top row of cards (Live sessions and
-// one per tool's limits, three to a row), the warning card while a session stays above one core and the Sessions card, with the Agent
+// one per tool's limits, three to a row), and the Sessions card, with the Agent
 // worktrees card beside them on the right where that switch is on. `AgentsBoardPage` draws it and keeps the repo panel (which pushes this page aside), the
 // Drop to quit zone and the landings.
 //
@@ -12,7 +12,7 @@ struct LookAgentsPage: View {
     let board: AgentsBoardModel?
     /// Every tool is switched off: the page keeps its frame and says so in the Sessions card.
     let toolsOff: Bool
-    /// The session or repo whose panel is open: its card name or row stays selected.
+    /// The session or repo whose panel is open: its row stays selected.
     let open: AgentsPopover?
     var actions = AgentsBoardActions()
     /// Agent worktrees beside Sessions; nil keeps them out.
@@ -20,7 +20,6 @@ struct LookAgentsPage: View {
     /// The repos whose sessions start listed (a scene); the window starts every repo collapsed.
     var collapsed: Set<String> = []
     @Environment(\.openSettings) private var openSettings
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -29,8 +28,6 @@ struct LookAgentsPage: View {
             ScrollView(.vertical) {
                 columns
                     .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
-                    // Only the warning card's coming and going animates: a row's words change at once. Reduce Motion keeps neither.
-                    .animation(reduceMotion ? nil : AgentsBoardGrid.cardAnimation, value: board?.card?.id)
             }
             .scrollIndicators(.automatic).scrollBounceBehavior(.basedOnSize)
         }
@@ -65,16 +62,9 @@ struct LookAgentsPage: View {
         .frame(maxWidth: .infinity, alignment: .top)
     }
 
-    /// The warning card while a session stays above one core, then the Sessions card.
+    /// The Sessions card.
     private var lists: some View {
         VStack(alignment: .leading, spacing: LookFrame.gap) {
-            if let card = board?.card {
-                LookAgentsWarningCard(card: card, isOpen: open == .session(card.id), open: { actions.open(.session(card.id)) },
-                                      quit: { actions.performSession(.quit, card.session.root) },
-                                      forceQuit: { actions.performSession(.forceQuit, card.session.root) })
-                    .quitDraggable(.session(card.session.id))
-                    .transition(.opacity)
-            }
             LookAgentsSessionsCard(model: sessions, empty: empty, endIdle: actions.endIdle, isOpen: { open == .repo($0.id) },
                                    open: { actions.open(.repo($0.id)) }, settings: openAgentsSettings, compact: compact, collapsed: collapsed)
         }
