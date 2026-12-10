@@ -79,7 +79,7 @@ private struct AgentsBoardScene: View {
     }
 }
 
-/// The fixture Mac: 21 live sessions, one ended, three limit windows, the Claude 5-hour one at 7% left and projected to run out at 14:10,
+/// The fixture Mac: 21 live sessions, one ended, four limit windows, the Claude 5-hour one at 7% left and projected to run out at 14:10,
 /// twenty minutes before it resets. Three cases: `one` (tinysift above one core for 6 min,
 /// the Codex session in sample-deck working under a core), `many` (the default: sample-deck above one core
 /// for 9 min and sample-docs for 5 join it, and the card goes to the longest) and `calm` (nobody above one core).
@@ -286,7 +286,7 @@ private struct AgentsBoardScene: View {
             return [claude, AgentLimitTile(tool: .codex, content: .unavailable), AgentLimitTile(tool: .openCode, content: .waiting)]
         }
         return [AgentLimitTile(tool: .claudeCode, windows: [window("5-hour", left: calm ? 62 : 7, resets: at(7, 14, 30)), window("Weekly", left: 59, resets: at(9, 9, 0))]),
-                AgentLimitTile(tool: .codex, windows: [window("Weekly", left: 82, resets: at(12, 21, 0))])]
+                AgentLimitTile(tool: .codex, windows: [window("5-hour", left: 96, resets: at(7, 14, 40)), window("Weekly", left: 82, resets: at(12, 21, 0))])]
     }
 
     /// Eight sessions that ended in the last hour, the longest name no row holds: the panel lists six and counts two more.

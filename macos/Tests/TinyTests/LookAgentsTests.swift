@@ -12,6 +12,7 @@ import TinyEngine
         try aFailedChangeIsNotedOnTheFirstCard()
         try theSquaresAreOnePerSessionInTwoRowsAtMost()
         try aSpentWindowSaysSo()
+        try oneCardHoldsEveryWindowOfATool()
         print("PASS: 6 look v2 Agents checks (summary counts from the rows, status by state, page menu, a failed change noted on the tool's first card, one square per session, a spent window)")
     }
 
@@ -51,6 +52,15 @@ import TinyEngine
         claude.note = nil
         let plain = AgentsLimitSource.sources([claude], history: LimitHistory(), now: now, locale: Locale(identifier: "en_GB")).compactMap(\.card)
         try check(plain.allSatisfy { $0.note == nil }, "no note: no change")
+    }
+
+    private static func oneCardHoldsEveryWindowOfATool() throws {
+        let windows = [AgentLimitWindow(label: "5-hour", percentLeft: 96, resetsIn: "4h"), AgentLimitWindow(label: "Weekly", percentLeft: 90, resetsIn: "3d")]
+        let tiles = [AgentLimitTile(tool: .claudeCode, windows: windows), AgentLimitTile(tool: .codex, windows: windows),
+                     AgentLimitTile(tool: .openCode, content: .waiting)]
+        let groups = AgentsLimitSource.byTool(AgentsLimitSource.sources(tiles, history: LimitHistory(), now: now, locale: Locale(identifier: "en_GB")))
+        try check(groups.map(\.count) == [2, 2, 1], "one group per tool: \(groups.map(\.count))")
+        try check(groups[0].compactMap(\.card).map(\.label) == ["5-hour", "Weekly"] && groups[1].first?.card?.tool == .codex, "windows keep their order")
     }
 
     /// The Live sessions card: working, idle, then ended squares; two rows at most, the last place `+N`; three outlines with nothing.

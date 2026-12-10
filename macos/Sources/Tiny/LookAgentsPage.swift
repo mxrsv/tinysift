@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The Agents page (mock 2026-12-06 agents-page-axis): toolbar with its status, then one column: the top row of cards (Live sessions and
-// one per limit window, three to a row), the warning card while a session stays above one core and the Sessions card, with the Agent
+// one per tool's limits, three to a row), the warning card while a session stays above one core and the Sessions card, with the Agent
 // worktrees card beside them on the right where that switch is on. `AgentsBoardPage` draws it and keeps the repo panel (which pushes this page aside), the
 // Drop to quit zone and the landings.
 //
