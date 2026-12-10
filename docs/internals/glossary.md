@@ -222,7 +222,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Busy** (`FfiError::Busy`) — The [session](../../crates/tiny-ffi/src/session.rs) gate
   refused the call, rather than queueing it. A write (a move, a delete, an install, a rule, a
   gated preview) holds the gate alone. A scan holds one **scan slot** (`ScanSlot`: Clean,
-  Storage, Large Files, Apps, Casks, Browsers, Login Items, Duplicates): scans in different slots run together, a second scan in
+  Clean Projects, Clean Browsers, Storage, Large Files, Apps, Casks, Browsers, Login Items, Duplicates): scans in different slots run together, a second scan in
   the same slot is `Busy`, and any scan refuses a write. A process signal
   ([`process_terminate`](../../crates/tiny-ffi/src/processes.rs)) does not take it. Not: locked.
 - **Network throughput** (`NetworkThroughput`, `FfiNetworkThroughput`) — Whole-machine bytes

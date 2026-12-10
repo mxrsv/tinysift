@@ -64,15 +64,59 @@ use protection::{candidate_scope, split_protected};
 /// How long a confirmed preview stays executable.
 pub const PREVIEW_TTL: Duration = Duration::from_secs(15 * 60);
 
-/// Which of the session's two Clean scans a call is about (FS10): the whole
-/// home, or the one folder the app shows (`clean_discover_in`). Each keeps
-/// its own discovery and preview, so a folder scan never replaces, clears or
-/// merges into the home's results, and both stay previewable. Every ID comes
-/// from one counter, so a candidate or preview ID names its scan.
+/// Which of a feature's two scans a call is about (FS10): the whole home, or
+/// the one folder the app shows. Large Files and Duplicates keep one result
+/// per scope; Clean has more (`CleanScope`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Scope {
     Home,
     Folder,
+}
+
+/// Which of the session's Clean scans a call is about: the whole home, the
+/// one folder the app shows (`clean_discover_in`, FS10), or a page that scans
+/// its own categories (`clean_discover_page`). Each keeps its own discovery
+/// and preview, so one scan never replaces, clears or merges into another's
+/// results, and all stay previewable. Every ID comes from one counter, so a
+/// candidate or preview ID names its scan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CleanScope {
+    Home,
+    Folder,
+    Projects,
+    Browsers,
+}
+
+impl CleanScope {
+    /// The gate slot the scan holds: the home and the folder share Smart
+    /// Clean's, so they wait for each other; each page has its own, so its
+    /// scan runs beside Smart Clean's (independent page scans, IS1).
+    fn scan_slot(self) -> ScanSlot {
+        match self {
+            Self::Home | Self::Folder => ScanSlot::Clean,
+            Self::Projects => ScanSlot::CleanProjects,
+            Self::Browsers => ScanSlot::CleanBrowsers,
+        }
+    }
+}
+
+/// A page of the app that scans some Clean categories on its own, beside
+/// Smart Clean's scan and apart from its results (`clean_discover_page`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiCleanPage {
+    /// Project build output (`node-modules`, `rust-targets`, ...).
+    Projects,
+    /// Browser caches.
+    Browsers,
+}
+
+impl From<FfiCleanPage> for CleanScope {
+    fn from(page: FfiCleanPage) -> Self {
+        match page {
+            FfiCleanPage::Projects => Self::Projects,
+            FfiCleanPage::Browsers => Self::Browsers,
+        }
+    }
 }
 
 /// One scan's results and the preview built on them.
@@ -96,6 +140,8 @@ pub(crate) struct CleanState {
     next_id: u64,
     home: Slot,
     folder: Slot,
+    projects: Slot,
+    browsers: Slot,
     /// Test override for `PREVIEW_TTL`.
     ttl: Option<Duration>,
     /// Test override for (`HOME`, the account home) fed to `trusted_home`.
@@ -140,42 +186,56 @@ impl CleanState {
         self.next_id
     }
 
-    pub(crate) fn slot(&self, scope: Scope) -> &Slot {
+    pub(crate) fn slot(&self, scope: CleanScope) -> &Slot {
         match scope {
-            Scope::Home => &self.home,
-            Scope::Folder => &self.folder,
+            CleanScope::Home => &self.home,
+            CleanScope::Folder => &self.folder,
+            CleanScope::Projects => &self.projects,
+            CleanScope::Browsers => &self.browsers,
         }
     }
 
-    pub(crate) fn slot_mut(&mut self, scope: Scope) -> &mut Slot {
+    pub(crate) fn slot_mut(&mut self, scope: CleanScope) -> &mut Slot {
         match scope {
-            Scope::Home => &mut self.home,
-            Scope::Folder => &mut self.folder,
+            CleanScope::Home => &mut self.home,
+            CleanScope::Folder => &mut self.folder,
+            CleanScope::Projects => &mut self.projects,
+            CleanScope::Browsers => &mut self.browsers,
         }
     }
 
-    /// The scan whose discovery holds candidate `id`; the home's when the
-    /// folder's does not, so an unknown ID fails as it always has.
-    pub(crate) fn scope_of_candidate(&self, id: &str) -> Scope {
-        let held = |slot: &Slot| {
-            slot.discovery
-                .as_ref()
-                .is_some_and(|d| d.candidates.contains_key(id))
-        };
-        if held(&self.folder) {
-            Scope::Folder
-        } else {
-            Scope::Home
-        }
+    /// The scans other than the home's, in the order an ID is looked up.
+    const OTHER_SCOPES: [CleanScope; 3] = [
+        CleanScope::Folder,
+        CleanScope::Projects,
+        CleanScope::Browsers,
+    ];
+
+    /// The scan whose discovery holds candidate `id`; the home's when no
+    /// other scan's does, so an unknown ID fails as it always has.
+    pub(crate) fn scope_of_candidate(&self, id: &str) -> CleanScope {
+        Self::OTHER_SCOPES
+            .into_iter()
+            .find(|&scope| {
+                self.slot(scope)
+                    .discovery
+                    .as_ref()
+                    .is_some_and(|d| d.candidates.contains_key(id))
+            })
+            .unwrap_or(CleanScope::Home)
     }
 
-    /// The scan whose preview is `id`; the home's when the folder's is not.
-    pub(crate) fn scope_of_preview(&self, id: &str) -> Scope {
-        if self.folder.preview.as_ref().is_some_and(|p| p.id == id) {
-            Scope::Folder
-        } else {
-            Scope::Home
-        }
+    /// The scan whose preview is `id`; the home's when no other scan's is.
+    pub(crate) fn scope_of_preview(&self, id: &str) -> CleanScope {
+        Self::OTHER_SCOPES
+            .into_iter()
+            .find(|&scope| {
+                self.slot(scope)
+                    .preview
+                    .as_ref()
+                    .is_some_and(|p| p.id == id)
+            })
+            .unwrap_or(CleanScope::Home)
     }
 }
 
@@ -230,6 +290,36 @@ impl TinySession {
             &root,
             options.into(),
             runner.clone(),
+            &probe,
+            &ProcessOpenFiles::new(),
+            &token,
+            progress.as_ref(),
+        )
+    }
+
+    /// `clean_discover` for one page (independent page scans, IS1): Projects
+    /// or Browsers scans the categories in `options.category` into a result
+    /// of its own, holding its own slot of the operation gate, so it runs
+    /// beside Smart Clean's scan and never replaces, clears or merges into
+    /// Smart Clean's results, nor Smart Clean's into its. A scan replaces only
+    /// the categories it names, as `clean_discover` does. `options.category`
+    /// must not be empty (`InvalidInput`): a page scans only its own
+    /// categories. Writes still refuse it, and it refuses them (`Busy`).
+    pub fn clean_discover_page(
+        &self,
+        page: FfiCleanPage,
+        options: FfiCleanOptions,
+        token: Arc<CancellationToken>,
+        progress: Arc<dyn ProgressListener>,
+    ) -> Result<FfiDiscovery, FfiError> {
+        let options = CleanOptions::from(options);
+        let runner = app_runner();
+        let providers = select_providers_with(&options, runner.clone());
+        let probe = RunnerProbe(runner.as_ref());
+        self.discover_clean_scoped(
+            page.into(),
+            options,
+            &providers,
             &probe,
             &ProcessOpenFiles::new(),
             &token,
@@ -445,7 +535,7 @@ pub(crate) fn app_runner() -> Arc<dyn CommandRunner> {
 }
 
 /// What `resolve_selection` finds: the scan, its discovery's ID and the plan.
-type ResolvedSelection = (Scope, u64, Vec<(String, PlannedItem)>);
+type ResolvedSelection = (CleanScope, u64, Vec<(String, PlannedItem)>);
 
 type ProviderFactory<'a> = &'a dyn Fn(&CleanOptions) -> Vec<Box<dyn CleanProvider>>;
 
@@ -475,7 +565,7 @@ impl TinySession {
         let state = self.clean_state();
         let scope = candidate_ids
             .first()
-            .map_or(Scope::Home, |id| state.scope_of_candidate(id));
+            .map_or(CleanScope::Home, |id| state.scope_of_candidate(id));
         let discovery =
             state
                 .slot(scope)
@@ -525,9 +615,39 @@ impl TinySession {
         token: &CancellationToken,
         progress: &dyn ProgressListener,
     ) -> Result<FfiDiscovery, FfiError> {
+        // A folder scan is that folder's whole picture (FS10).
+        let scope = match options.root {
+            Some(_) => CleanScope::Folder,
+            None => CleanScope::Home,
+        };
+        self.discover_clean_scoped(
+            scope, options, providers, probe, open_files, token, progress,
+        )
+    }
+
+    /// `discover_clean_holding` into `scope`'s result, holding `scope`'s gate
+    /// slot. A page's scan must name its categories and walk the home.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn discover_clean_scoped(
+        &self,
+        scope: CleanScope,
+        options: CleanOptions,
+        providers: &[Box<dyn CleanProvider>],
+        probe: &dyn AppProbe,
+        open_files: &dyn OpenFiles,
+        token: &CancellationToken,
+        progress: &dyn ProgressListener,
+    ) -> Result<FfiDiscovery, FfiError> {
         validate_options(&options)?;
+        if matches!(scope, CleanScope::Projects | CleanScope::Browsers)
+            && (options.category.is_empty() || options.root.is_some())
+        {
+            return Err(FfiError::InvalidInput {
+                detail: "a page scan names its categories and walks the whole home".into(),
+            });
+        }
         let home = self.clean_home()?;
-        let _gate = self.begin_scan(ScanSlot::Clean)?;
+        let _gate = self.begin_scan(scope.scan_slot())?;
         let report = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         // A folder scan steps over apps and other packages (FS15).
         let ctx = ScanContext::new(Some(token.flag()), probe)
@@ -553,12 +673,8 @@ impl TinySession {
             return Err(FfiError::Cancelled);
         }
         // A folder scan is that folder's whole picture: it replaces the last
-        // one and never touches the home's results.
-        let scope = match options.root {
-            Some(_) => Scope::Folder,
-            None => Scope::Home,
-        };
-        let covers = (scope == Scope::Home && !options.category.is_empty())
+        // one and never touches another scan's results.
+        let covers = (scope != CleanScope::Folder && !options.category.is_empty())
             .then(|| options.category.clone());
         let options = Arc::new(options);
         // Reserve the scan ID briefly, then run libproc open-files checks and
@@ -584,7 +700,7 @@ impl TinySession {
             .collect();
         let mut state = self.clean_state();
         let slot = state.slot_mut(scope);
-        if scope == Scope::Folder {
+        if scope == CleanScope::Folder {
             slot.discovery = None;
         }
         let discovery = slot.discovery.get_or_insert_with(Default::default);

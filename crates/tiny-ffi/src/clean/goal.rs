@@ -11,7 +11,7 @@ use tiny_core::clean::types::Evidence;
 
 use super::projects::PROJECT_CATEGORIES;
 use super::protection::guards;
-use super::{FfiDeleteMode, FfiDesktopAction, FfiProject, Scope};
+use super::{CleanScope, FfiDeleteMode, FfiDesktopAction, FfiProject};
 use crate::{FfiError, TinySession};
 
 /// What the goal decided, for the page to stage and explain.
@@ -92,22 +92,24 @@ impl TinySession {
         let policy = self.load_policy()?;
         let matcher = Matcher::new();
         let ticked: HashSet<String> = starts_ticked.into_iter().collect();
+        // By path: the Projects result comes from that page's own scan (`clean_projects`), whose
+        // candidate IDs are not the home's.
         let mut project_of: HashMap<String, (bool, Option<i64>)> = HashMap::new();
         for project in projects.iter().flatten() {
             for output in &project.outputs {
-                if let Some(id) = &output.candidate_id {
-                    project_of.insert(id.clone(), (project.sleeping, project.last_activity_at));
-                }
+                project_of.insert(
+                    output.path.clone(),
+                    (project.sleeping, project.last_activity_at),
+                );
             }
         }
         let state = self.clean_state();
-        let discovery =
-            state
-                .slot(Scope::Home)
-                .discovery_ref()
-                .ok_or_else(|| FfiError::PreviewInvalid {
-                    detail: "no current discovery; scan again".into(),
-                })?;
+        let discovery = state
+            .slot(CleanScope::Home)
+            .discovery_ref()
+            .ok_or_else(|| FfiError::PreviewInvalid {
+                detail: "no current discovery; scan again".into(),
+            })?;
         let paths: HashMap<&str, &std::path::Path> = discovery
             .candidates
             .iter()
@@ -131,8 +133,10 @@ impl TinySession {
                 }
                 let kept = stored.item.path.is_absolute()
                     && !guards(&policy, &policy.evaluate(&matcher, &stored.item.path)).is_empty();
-                let (sleeping_project, project_last) =
-                    project_of.get(&found.id).copied().unwrap_or((false, None));
+                let (sleeping_project, project_last) = project_of
+                    .get(stored.item.path.to_string_lossy().as_ref())
+                    .copied()
+                    .unwrap_or((false, None));
                 list.push(GoalCandidate {
                     key: found.id.clone(),
                     item: stored.item.clone(),

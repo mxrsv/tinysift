@@ -16,6 +16,7 @@ mod accumulation;
 mod build_output;
 mod execute_protection;
 mod folder;
+mod pages;
 mod places;
 mod protection;
 mod protection_picked_path;

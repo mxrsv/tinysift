@@ -12,7 +12,7 @@ use tiny_core::clean::projects::{
 };
 use tiny_core::clean::scan_context::ScanContext;
 
-use super::{app_runner, FfiCleanCategory, Scope};
+use super::{app_runner, CleanScope, FfiCleanCategory};
 use crate::session::CancellationToken;
 use crate::{FfiError, TinySession};
 
@@ -144,27 +144,21 @@ fn inputs(categories: &[FfiCleanCategory]) -> (Vec<OutputInput>, Vec<(PathBuf, S
 
 #[uniffi::export]
 impl TinySession {
-    /// The last Clean scan's build output (`node-modules`, `rust-targets`,
-    /// `build-folders`, `python-caches`) grouped by project, largest first,
-    /// with each project's last activity and whether it sleeps (untouched for
-    /// 90 days). `in_folder` reads the folder scan's results instead of the
-    /// home's. Returns nothing before a scan. Reads git, so it can take a
+    /// The Projects page's last scan (`clean_discover_page`) of build output
+    /// (`node-modules`, `rust-targets`, `build-folders`, `python-caches`)
+    /// grouped by project, largest first, with each project's last activity
+    /// and whether it sleeps (untouched for 90 days). Returns nothing before
+    /// that page has scanned; Smart Clean's scans never feed it. Reads git, so it can take a
     /// while on a Mac with many repositories: pass a token to cancel it
     /// (`Cancelled`). Takes no operation gate; scans and removal are
     /// unaffected.
     pub fn clean_projects(
         &self,
-        in_folder: bool,
         token: Arc<CancellationToken>,
     ) -> Result<Vec<FfiProject>, FfiError> {
         let (outputs, kept) = {
             let state = self.clean_state();
-            let slot = state.slot(if in_folder {
-                Scope::Folder
-            } else {
-                Scope::Home
-            });
-            match slot.discovery_ref() {
+            match state.slot(CleanScope::Projects).discovery_ref() {
                 Some(discovery) => inputs(discovery.categories()),
                 None => return Ok(Vec::new()),
             }
