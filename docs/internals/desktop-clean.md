@@ -46,8 +46,10 @@ a pinned core from before it still discards the other categories on every scan, 
 
 **A scan pressed while something runs queues.** Inside Clean one operation at a time stays (`CleanState.isBusy`): the
 IDs wait in `CleanState.queuedScanIDs`, rows read Waiting, and everything queued runs as one scan when the operation ends. Stop
-empties the queue. The Projects page shares that `CleanState`: its scan pressed while Smart Clean scans is queued too, and the page
-waits for it to start through [`queuedScanStart()`](../../macos/Sources/Tiny/CleanScanQueue.swift) ("Waiting": Smart Clean's or Browsers' scan, or a Clean run, holds Clean's one scan), then for that scan, then groups; Stop while it waits withdraws the wait and leaves what runs alone. The scan keeps every other page's ticks (a scoped hand scan) and `group` sets the page's own; after the page's Clean it regroups the same way, even behind a queued scan. Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
+empties the queue. The Projects and Browsers pages each scan on a `CleanState` of their own
+([`CleanPageEngine`](../../macos/Sources/Tiny/CleanPageEngine.swift), `AppState.pageClean`; core's
+[page scan](clean.md#a-pages-own-scan)): their scans run beside Smart Clean's, never queue behind it, and keep their own results and
+ticks; each shows on its own sidebar row only. Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
 [`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift); a scan of some categories does not.
 
 **Between features, scans run together and a write runs alone.** Core's
@@ -132,8 +134,8 @@ not slowed in the engine.
 
 ## Projects page
 
-`ProjectsPageSwitch` lists the page in every build (on since 2026-12-06). `ProjectsState` shares Clean's `CleanState` (scan queue, ticks, Kept paths, preview,
-confirmation, run): it scans the five project categories, asks core to group them (`cleanProjects`), then sets the ticks itself
+`ProjectsPageSwitch` lists the page in every build (on since 2026-12-06). `ProjectsState` runs on the page's own `CleanState` (its scan,
+ticks, preview, confirmation and run; Kept rules are shared through core): it scans the five project categories, asks core to group them (`cleanProjects`), then sets the ticks itself
 (`ProjectsModel.initialTicks`). A row tick is the set of its folders' candidate IDs; a kept folder has no candidate. Smart Clean drops the
 Project Output and Recent Projects cards, and `xcode-derived` from its Xcode card, while the switch is on (`CleanCatalog.smartCards`,
 `smartCleanIDs`). Only the whole home's state drops them: a folder's state (`recordsLastScan` false) keeps every card, since the page

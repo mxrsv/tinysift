@@ -25,7 +25,7 @@ const DATA_VOLUME: &str = "/System/Volumes/Data";
 use tiny_core::clean::protection_store::StoreError;
 use tiny_core::clean::trash_plan::{protected_reason, PlannedItem};
 
-use super::{FfiDesktopAction, FfiExclusionReason, FfiPreviewExclusion, Scope};
+use super::{CleanScope, FfiCleanPage, FfiDesktopAction, FfiExclusionReason, FfiPreviewExclusion};
 use crate::{lossy, FfiError, TinySession};
 
 /// What a rule covers: exactly the path, or the path and everything inside.
@@ -266,13 +266,13 @@ impl TinySession {
     /// rules; contention is `Busy`. The result is what a later write must
     /// pass back as its revision.
     pub fn clean_protection(&self) -> Result<FfiProtection, FfiError> {
-        self.protection_reading(Scope::Home)
+        self.protection_reading(CleanScope::Home)
     }
 
     /// `clean_protection` about the candidates of the folder scan
     /// (`clean_discover_in`) instead of the home's.
     pub fn clean_folder_protection(&self) -> Result<FfiProtection, FfiError> {
-        self.protection_reading(Scope::Folder)
+        self.protection_reading(CleanScope::Folder)
     }
 
     /// Saves a rule for a candidate of the current discovery: its exact path,
@@ -302,7 +302,7 @@ impl TinySession {
         path: String,
         expected_revision: u64,
     ) -> Result<FfiProtection, FfiError> {
-        self.change_rules(expected_revision, Change::KeepPath(path), Scope::Home)
+        self.change_rules(expected_revision, Change::KeepPath(path), CleanScope::Home)
     }
 
     /// Removes a saved rule by ID, under the same conditions as `clean_keep`.
@@ -312,7 +312,7 @@ impl TinySession {
         rule_id: String,
         expected_revision: u64,
     ) -> Result<FfiProtection, FfiError> {
-        self.change_rules(expected_revision, Change::Unkeep(rule_id), Scope::Home)
+        self.change_rules(expected_revision, Change::Unkeep(rule_id), CleanScope::Home)
     }
 
     /// `clean_unkeep`, answering about the candidates of the folder scan.
@@ -321,14 +321,34 @@ impl TinySession {
         rule_id: String,
         expected_revision: u64,
     ) -> Result<FfiProtection, FfiError> {
-        self.change_rules(expected_revision, Change::Unkeep(rule_id), Scope::Folder)
+        self.change_rules(
+            expected_revision,
+            Change::Unkeep(rule_id),
+            CleanScope::Folder,
+        )
+    }
+
+    /// `clean_protection` about the candidates of `page`'s own scan
+    /// (`clean_discover_page`).
+    pub fn clean_page_protection(&self, page: FfiCleanPage) -> Result<FfiProtection, FfiError> {
+        self.protection_reading(page.into())
+    }
+
+    /// `clean_unkeep`, answering about the candidates of `page`'s own scan.
+    pub fn clean_page_unkeep(
+        &self,
+        page: FfiCleanPage,
+        rule_id: String,
+        expected_revision: u64,
+    ) -> Result<FfiProtection, FfiError> {
+        self.change_rules(expected_revision, Change::Unkeep(rule_id), page.into())
     }
 }
 
 impl TinySession {
     /// The saved rules and what they say about the candidates of `scope`'s
     /// scan (`clean_protection`).
-    fn protection_reading(&self, scope: Scope) -> Result<FfiProtection, FfiError> {
+    fn protection_reading(&self, scope: CleanScope) -> Result<FfiProtection, FfiError> {
         let home = self.clean_home()?;
         let store = self.protection_store(&home);
         let location = lossy(store.dir());
@@ -378,7 +398,7 @@ impl TinySession {
     }
 
     /// `scope`'s discovery ID and candidates in scan order. Short lock.
-    fn discovered_candidates(&self, scope: Scope) -> (Option<String>, Vec<CandidateView>) {
+    fn discovered_candidates(&self, scope: CleanScope) -> (Option<String>, Vec<CandidateView>) {
         let state = self.clean_state();
         let Some(discovery) = state.slot(scope).discovery.as_ref() else {
             return (None, Vec::new());
@@ -399,7 +419,7 @@ impl TinySession {
         &self,
         policy: &PolicySnapshot,
         location: String,
-        scope: Scope,
+        scope: CleanScope,
     ) -> FfiProtection {
         let (discovery_id, views) = self.discovered_candidates(scope);
         let matcher = Matcher::new();
@@ -501,7 +521,7 @@ impl TinySession {
         &self,
         expected: u64,
         change: Change,
-        scope: Scope,
+        scope: CleanScope,
     ) -> Result<FfiProtection, FfiError> {
         let home = self.clean_home()?;
         let _gate = self.begin()?;
@@ -554,11 +574,17 @@ impl TinySession {
         }
     }
 
-    /// Both scans' stored previews were built for the old rules.
+    /// Every scan's stored preview was built for the old rules.
     fn drop_preview(&self) {
         let mut state = self.clean_state();
-        state.home.preview = None;
-        state.folder.preview = None;
+        for scope in [
+            CleanScope::Home,
+            CleanScope::Folder,
+            CleanScope::Projects,
+            CleanScope::Browsers,
+        ] {
+            state.slot_mut(scope).preview = None;
+        }
     }
 }
 

@@ -24,8 +24,12 @@ use crate::FfiError;
 /// only its own feature's stored result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ScanSlot {
-    /// `clean_discover`.
+    /// `clean_discover` and `clean_discover_in`: Smart Clean's scans.
     Clean,
+    /// `clean_discover_page` for the Projects page.
+    CleanProjects,
+    /// `clean_discover_page` for the Browsers page.
+    CleanBrowsers,
     /// `storage_scan`.
     Storage,
     /// `large_files_scan`.
@@ -53,6 +57,8 @@ impl ScanSlot {
             Self::Browsers => 1 << 5,
             Self::LoginItems => 1 << 6,
             Self::Duplicates => 1 << 7,
+            Self::CleanProjects => 1 << 8,
+            Self::CleanBrowsers => 1 << 9,
         }
     }
 }
@@ -231,8 +237,10 @@ mod tests {
     use super::*;
     use std::panic::{catch_unwind, AssertUnwindSafe};
 
-    const SLOTS: [ScanSlot; 8] = [
+    const SLOTS: [ScanSlot; 10] = [
         ScanSlot::Clean,
+        ScanSlot::CleanProjects,
+        ScanSlot::CleanBrowsers,
         ScanSlot::Storage,
         ScanSlot::LargeFiles,
         ScanSlot::Apps,

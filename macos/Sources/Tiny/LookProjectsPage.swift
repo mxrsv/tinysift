@@ -51,13 +51,13 @@ struct LookProjectsPage: View {
     private var scanHeld: String? {
         if projects.isScanning { return "Scanning…" }
         if projects.cleaning { return "Wait for the Clean to finish." }
-        return state.runningWrite(besides: .clean).map(RunningScan.waitFor)
+        return state.runningWrite(besides: .projects).map(RunningScan.waitFor)
     }
 
     private func status(_ totals: ProjectsModel.Totals) -> String {
         switch projects.phase {
         case .idle: return "Not scanned yet"
-        case .scanning: return projects.waitingForClean ? "Waiting" : "Scanning…"
+        case .scanning: return "Scanning…"
         case .failed: return "Scan failed"
         case .ready:
             if projects.cleaning { return "Cleaning…" }
@@ -89,7 +89,7 @@ struct LookProjectsPage: View {
             LookRingHub(phase: scanning ? .counting : failure != nil ? .flagged(.critical) : empty ? .done(freed: false) : .idle,
                         spoken: "Projects", symbol: AppState.Screen.projects.icon)
                 .padding(.bottom, Theme.Space.s1)
-            Text(failure != nil ? "Could not read your projects" : scanning ? (projects.waitingForClean ? "Waiting for the scan or Clean that runs…" : "Scanning your projects…") : empty ? "No projects found"
+            Text(failure != nil ? "Could not read your projects" : scanning ? "Scanning your projects…" : empty ? "No projects found"
                  : "Find your projects' build output and agent worktrees")
                 .font(.scaled(LookScanHeroLayout.titleStep, .title)).lineLimit(1).accessibilityAddTraits(.isHeader)
             Text(failure ?? (empty ? "Nothing in node_modules, target, .next, Pods, build folders, virtualenvs or agent worktrees was found."

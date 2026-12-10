@@ -84,8 +84,8 @@ struct LookBrowsersPage: View {
                             cleanedAt: browsers.cleanedAt, now: browsers.currentDate)
     }
 
-    /// Why Scan cannot start now: this page's scan or a Clean under way here, or a write elsewhere. Smart Clean's scan of the same
-    /// categories does not hold it: the page's scan then reads the browsers only (`BrowsersState.scan`).
+    /// Why Scan cannot start now: this page's scan or a Clean under way here, or a write elsewhere. Smart Clean's scan never holds it:
+    /// the page scans its categories on its own state (IS1).
     private var scanHeld: String? {
         if browsers.ownScanRunning || browsers.phase == .scanning { return "Scanning…" }
         if browsers.isWorking { return "Wait for the Clean to finish." }

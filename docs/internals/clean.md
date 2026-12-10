@@ -174,8 +174,8 @@ virtualenvs (Safe or Review by the same rule, through `assess_build_output`) and
 [`projects.rs`](../../crates/tiny-core/src/clean/projects.rs) groups what those four categories
 offered and refused into one record per project for the Projects page; the folders stay ordinary
 clean candidates, so preview, consent and the busy gate are unchanged. FFI `clean_projects`
-returns `FfiProject` records from the last scan's results (the home's, or the folder scan's),
-read-only and outside the operation gate. A project is the git work tree holding the output (an
+returns `FfiProject` records from the Projects page's own last scan ([a page's own scan](#a-pages-own-scan)),
+read-only and outside the operation gate; Smart Clean's scans never feed it. A project is the git work tree holding the output (an
 agent worktree is its own project, named `<project> · <worktree>` under a `workspaces` folder; a linked git worktree, whose `.git` is a file whose `gitdir:` names an admin folder holding `commondir`, is flagged `linked_worktree` / Swift `linkedWorktree`, and a submodule is not; the app hides a flagged project only while it shows that worktree's own row, so nothing is counted twice and nothing becomes unreachable), or,
 outside git or when the work tree reaches up to the home, the nearest folder holding a manifest.
 `xcode-derived` is offered one folder per project (`<Name>-<hash>`, not the whole DerivedData root) so the Projects page
@@ -271,8 +271,25 @@ instead of the home's project folders with every rule it applies there.
   `providers_scanned_with` rebuilds the folder's providers.
 - **Rules per slot.** `clean_protection` and `clean_unkeep` answer about the home's candidates, `clean_folder_protection`
   and `clean_folder_unkeep` about the folder's; `clean_keep` answers about its candidate's slot. A rule write drops
-  both slots' previews.
+  every slot's preview, the pages' included.
 - `clean_discard_folder` forgets the folder slot (the app's way back to the whole home); nothing is scanned.
+
+## A page's own scan
+
+`clean_discover_page(page, options, …)` is the Projects or Browsers page's own scan of its categories
+([`clean.rs`](../../crates/tiny-ffi/src/clean.rs), spec [independent page scans](../specs/2026-12-10-independent-page-scans.md)).
+
+- **Its own slot, in the result and in the gate.** Each page keeps a discovery and a preview of its own (`CleanScope::Projects`,
+  `CleanScope::Browsers`) beside the home's and the folder's, and holds a scan slot of its own (`ScanSlot::CleanProjects`,
+  `ScanSlot::CleanBrowsers`). So a page's scan runs beside Smart Clean's and never replaces, clears or merges into its results,
+  nor Smart Clean's into the page's. The home's and the folder's scans still share `ScanSlot::Clean` and wait for each other.
+- **Named categories only.** `options.category` must not be empty and `root` must be unset (`InvalidInput`); a rescan replaces
+  only the categories it names, as the home's does.
+- **Writes are unchanged.** A run or a rule write takes the gate alone, so it waits for every scan, a page's included, and every
+  scan waits for it. The same folder can sit in two slots at once; whichever page removes it first wins, and the other slot's
+  preview is refused at `consume_preview` or skips the gone path at execution, never acting on another path.
+- **Rules per slot.** `clean_page_protection` and `clean_page_unkeep` answer about the page's candidates; `clean_keep` finds its
+  candidate's slot as before.
 
 ## The desktop's checked removal
 
@@ -527,7 +544,7 @@ canonicalizes it into a different path to move.
 - Price order, cheapest first: the app writes it again, build output of a sleeping project, a download, build output of an active project. Inside a class: unused longest first (unknown date last), then largest first.
 - `select_for_goal` counts only bytes deleted for good in the run: sizes of items whose removal is a delete or a tool removal with a sure size. Held, kept, private-looking, report-only, administrator-only, Trash-only, not-recoverable, Trash-in-every-mode and unknown-owner items never count, and in Trash mode nothing counts (`after_trash_bytes` says what the Trash would hold).
 - It takes the items that start ticked first, then unticked ones that download again (named in `beyond_default`). The sum of sizes is a promise only after the preview confirms `bytes_to_free`.
-- The app reaches it through `clean_goal` ([`clean/goal.rs`](../../crates/tiny-ffi/src/clean/goal.rs)): Swift sends the gap, the page's default ticks, the delete mode and the Projects result (`None` when the session has none, which drops all build output). The FFI fills the facts core cannot know: held by a process, kept by a rule, report-only, administrator-only, "up to" prunes. It also leaves out every candidate whose path overlaps another candidate's, so no size counts twice and no ancestor carries an unselected item along.
+- The app reaches it through `clean_goal` ([`clean/goal.rs`](../../crates/tiny-ffi/src/clean/goal.rs)): Swift sends the gap, the page's default ticks, the delete mode and the Projects result (`None` when the session has none, which drops all build output); its facts are matched to the home's candidates by path, since the Projects page scans into a slot of its own. The FFI fills the facts core cannot know: held by a process, kept by a rule, report-only, administrator-only, "up to" prunes. It also leaves out every candidate whose path overlaps another candidate's, so no size counts twice and no ancestor carries an unselected item along.
 
 ## Simulators
 

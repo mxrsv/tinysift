@@ -21,13 +21,13 @@ protocol CleanEngine: Sendable {
     /// How many places a scan checks: the core's list of desktop-visible categories. Nil while the core does not export
     /// that list, so no screen invents a number (waiting-states spec, data truth).
     func visibleCleanPlaceCount() async -> Int?
-    /// The last scan's build output grouped by project (Projects page). Empty while the engine has none.
-    func cleanProjects(inFolder: Bool, token: CancellationToken) async throws -> [FfiProject]
+    /// The Projects page's last scan's build output grouped by project. Empty while the engine has none.
+    func cleanProjects(token: CancellationToken) async throws -> [FfiProject]
 }
 
 extension CleanEngine {
     func visibleCleanPlaceCount() async -> Int? { nil }
-    func cleanProjects(inFolder: Bool, token: CancellationToken) async throws -> [FfiProject] { [] }
+    func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { [] }
 }
 
 extension Engine: CleanEngine {
@@ -116,6 +116,11 @@ final class CleanState {
     /// the user comes back to it mid-scan; it starts from this, not from "0 of N places" until core's next update. Not observed: the
     /// screen keeps its own copy in step through `progress`.
     @ObservationIgnored private(set) var scanTracker = SmartCleanScanTracker()
+    /// Candidates whose path another state's run removed (a page's own Clean, IS1): gone from disk, so out of every selection and
+    /// figure here, as this state's own run's are (`cleanedIDs`).
+    private(set) var removedElsewhereIDs: Set<String> = []
+    /// Told the paths each run of this state removed, so the other states drop them (`removedElsewhere`). Set by `AppState`.
+    @ObservationIgnored var removedPaths: @MainActor ([String]) -> Void = { _ in }
     /// The run behind `report` removed something for good, so its result leads with freed bytes, not moved ones.
     private(set) var reportFrees = false
     /// Candidate IDs of the running (then reported) preview deleted as administrator; Rust runs them first, behind the
@@ -794,6 +799,7 @@ final class CleanState {
     private func keepList(after report: FfiRemovalReport, of preview: FfiPreview, scope: Set<String>?, run: UUID) {
         let outcomes = CleanRunOutcomes(previous: runOutcomes, report: report, preview: preview, categories: categories, adminItems: adminItems)
         runOutcomes = outcomes
+        removedPaths(preview.items.filter { outcomes.latestIDs.contains($0.candidateId) }.map(\.path))
         runMeter = runMeter?.settled(by: report)
         // The hero starts again from nothing (CL11): what failed stays tickable, but is never ticked for the user.
         // Only the ticks of the scope that ran: another group's stay as the user left them. After the person's Stop of a run the new
@@ -819,6 +825,24 @@ final class CleanState {
             processed.formUnion(covers[result.candidateId] ?? [])
         }
         return processed
+    }
+
+    /// Another state's run removed `paths`: this state's candidates at or inside them are gone too. They leave the ticks and every
+    /// figure, as a run of this state's own would take them; nothing is scanned.
+    func removedElsewhere(paths: [String]) {
+        guard !paths.isEmpty else { return }
+        let gone = Set(categories.flatMap(\.candidates).filter { candidate in
+            paths.contains { candidate.path == $0 || candidate.path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+        }.map(\.id)).subtracting(removedElsewhereIDs)
+        guard !gone.isEmpty else { return }
+        removedElsewhereIDs.formUnion(gone)
+        safeSelection.subtract(gone)
+        if !selection.isDisjoint(with: gone), phase != .executing {
+            selection.subtract(gone)
+            selectionChanged()
+        } else {
+            followSelectionInLastScan()
+        }
     }
 
     // MARK: Kept paths

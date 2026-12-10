@@ -2,10 +2,10 @@ import Foundation
 import Observation
 import TinyEngine
 
-// The Projects page's state (spec 2026-12-04-projects-page, D1-D16). One Scan runs Clean's own scan of the five project-output categories
-// (the shared `CleanState`, so the queue, the scan slots, Kept paths and the ticks are Clean's), then asks core to group what it found
-// by project (`cleanProjects`), and reads the agent worktree list through `AgentWorktreesState` (the Agents card's own reader; nothing
-// here calls core's worktree methods). Build-output ticks are Clean's: a project row ticks exactly its cleanable folders' candidate IDs,
+// The Projects page's state (spec 2026-12-04-projects-page, D1-D16). One Scan runs a Clean scan of the five project-output categories
+// on the page's own `CleanState` (spec 2026-12-10-independent-page-scans: its scan slot, results and ticks are never Smart Clean's),
+// then asks core to group what it found by project (`cleanProjects`), and reads the agent worktree list through `AgentWorktreesState`
+// (the Agents card's own reader; nothing here calls core's worktree methods). Build-output ticks are the page's `CleanState`'s: a project row ticks exactly its cleanable folders' candidate IDs,
 // so the preview, the confirmation and the run name the same IDs the page shows, and a kept folder (no candidate) can never be ticked.
 // Worktree ticks are this page's own (the Agents card's ticks are never touched); a locked worktree is never in them. After each scan the
 // page sets the start ticks itself: proven sleeping projects' folders only, no worktree (D5, D15). A linked worktree core lists as its own
@@ -38,8 +38,6 @@ final class ProjectsState {
     private(set) var scannedAt: Date?
     /// A Clean is under way, from the confirmation until both of its parts have ended.
     private(set) var cleaning = false
-    /// The scan waits behind Smart Clean's: Clean runs one scan at a time and queued this one.
-    private(set) var waitingForClean = false
     /// What the last Clean took, until the next scan.
     private(set) var cleanedBytes: UInt64?
     /// The ticked worktrees' folders with the commit each was ticked on: a path git reuses for another worktree is not ticked.
@@ -128,37 +126,22 @@ final class ProjectsState {
 
     // MARK: Scan
 
-    /// Clean's scan of the five categories, then the grouping, then the start ticks (D5); the worktree list is read beside it. Pressed
-    /// while Smart Clean scans or a Clean runs, Clean queues it (one Clean scan at a time): the page waits for that queued scan, says
-    /// so, then groups. A scan Clean refuses leaves the page as it was.
+    /// The page's Clean scan of the five categories, then the grouping, then the start ticks (D5); the worktree list is read beside it.
+    /// It runs beside Smart Clean's scan (IS1). A scan Clean refuses (a write elsewhere) leaves the page as it was.
     @discardableResult
     func scan() -> Task<Void, Never>? {
         guard phase != .scanning, !cleaning else { return nil }
-        // A scoped hand scan: every other page's ticks stay, and `group` sets this page's own (a `selecting: false` scan would clear
-        // Smart Clean's ticks and leave Clean's start for later, which once ticked every project's output).
-        let task = clean.scan(categoryIDs: Self.categoryIDs)
-        let queued = task == nil ? clean.queuedScanStart() : nil
-        guard task != nil || queued != nil else { return nil }
+        // A scoped hand scan: `group` sets the start ticks (a `selecting: false` scan would leave Clean's start for later, which once
+        // ticked every project's output).
+        guard let task = clean.scan(categoryIDs: Self.categoryIDs) else { return nil }
         generation += 1
         let mine = generation
         phase = .scanning
-        waitingForClean = queued != nil
         cleanedBytes = nil
         problem = nil
         let listing = open()
         return Task {
-            if let task {
-                await task.value
-            } else if let queued {
-                let started = await queued.value
-                guard generation == mine else { return }
-                waitingForClean = false
-                guard let started else {
-                    phase = projects.isEmpty ? .idle : .ready
-                    return
-                }
-                await started.value
-            }
+            await task.value
             guard generation == mine else { return }
             if clean.phase == .ready, clean.error == nil || clean.discovery != nil {
                 await group(generation: mine)
@@ -169,13 +152,8 @@ final class ProjectsState {
         }
     }
 
-    /// Stop. While the page only waits, Stop withdraws the wait and never stops Smart Clean's scan (the queued scan still runs, unread).
-    func cancel() {
-        guard waitingForClean else { return clean.cancel() }
-        generation += 1
-        waitingForClean = false
-        phase = projects.isEmpty ? .idle : .ready
-    }
+    /// Stop: the page's own scan only, never Smart Clean's.
+    func cancel() { clean.cancel() }
 
     /// The page opened, or a scan started: one read of the worktree list and the sizes it lacks (the Agents card's reader). Nothing
     /// while worktrees are off or a move runs (the move reads the list itself when it ends).
@@ -187,7 +165,7 @@ final class ProjectsState {
 
     private func group(generation mine: Int) async {
         do {
-            let found = try await engine.cleanProjects(inFolder: false, token: CancellationToken())
+            let found = try await engine.cleanProjects(token: CancellationToken())
             guard generation == mine else { return }
             projects = found
             scannedAt = now()
@@ -382,16 +360,12 @@ final class ProjectsState {
             cleanedBytes = cleaned
             cleaning = false
             // What the run took is gone: group again from what is left, so rows and figures follow the disk, and read the worktrees again.
-            // Another scan queued during the run starts first: this page waits for the queued scan, which takes its categories too.
-            let direct = clean.scan(categoryIDs: Self.categoryIDs, keepingFeedback: true)
-            let queued = direct == nil ? clean.queuedScanStart() : nil
-            if direct != nil || queued != nil {
+            if let task = clean.scan(categoryIDs: Self.categoryIDs, keepingFeedback: true) {
                 generation += 1
                 let mine = generation
                 phase = .scanning
-                let task = if let direct { direct } else { await queued?.value }
-                await task?.value
-                if generation == mine, task != nil, clean.phase == .ready { await group(generation: mine) }
+                await task.value
+                if generation == mine, clean.phase == .ready { await group(generation: mine) }
                 if generation == mine, phase == .scanning { phase = projects.isEmpty ? .idle : .ready }
             }
             await open()?.value

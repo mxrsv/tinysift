@@ -1,0 +1,86 @@
+import Foundation
+import TinyEngine
+
+// A page's own Clean scan (spec 2026-12-10-independent-page-scans, IS1): Projects and Browsers each run a `CleanState` of their own on
+// `CleanPageEngine`, so their scan, results and ticks are never Smart Clean's. Core keeps each page's result apart and gives it its own
+// scan slot, so a page's scan runs beside Smart Clean's; writes still take core's gate alone and wait for every scan (IS2).
+
+/// The calls a page's own scan adds to `CleanEngine`; `Engine` in the app. Preview, Keep and removal stay `CleanEngine`'s: core finds
+/// the scan by the IDs.
+protocol CleanPagesEngine: CleanEngine {
+    func cleanDiscoverPage(_ page: FfiCleanPage, options: FfiCleanOptions, token: CancellationToken,
+                           progress: any ProgressListener) async throws -> FfiDiscovery
+    func cleanPageProtection(_ page: FfiCleanPage) async throws -> FfiProtection
+    func cleanPageUnkeep(_ page: FfiCleanPage, ruleId: String, expectedRevision: UInt64) async throws -> FfiProtection
+}
+
+extension Engine: CleanPagesEngine {}
+
+/// `CleanEngine` for one page: the scan fills that page's result, the saved rules answer about its candidates, and everything else is
+/// the shared call. A `CleanState` built on it is the page's own.
+struct CleanPageEngine: CleanEngine {
+    let base: any CleanPagesEngine
+    let page: FfiCleanPage
+
+    func cleanDiscover(_ options: FfiCleanOptions, token: CancellationToken, progress: any ProgressListener) async throws -> FfiDiscovery {
+        try await base.cleanDiscoverPage(page, options: options, token: token, progress: progress)
+    }
+
+    func cleanPreview(_ candidateIds: [String], mode: FfiDeleteMode) async throws -> FfiPreview {
+        try await base.cleanPreview(candidateIds, mode: mode)
+    }
+
+    func cleanProtection() async throws -> FfiProtection { try await base.cleanPageProtection(page) }
+
+    func cleanKeep(_ candidateId: String, expectedRevision: UInt64) async throws -> FfiProtection {
+        try await base.cleanKeep(candidateId, expectedRevision: expectedRevision)
+    }
+
+    func cleanUnkeep(_ ruleId: String, expectedRevision: UInt64) async throws -> FfiProtection {
+        try await base.cleanPageUnkeep(page, ruleId: ruleId, expectedRevision: expectedRevision)
+    }
+
+    func cleanRemove(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiRemovalReport {
+        try await base.cleanRemove(previewId, token: token, progress: progress)
+    }
+
+    func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { try await base.cleanProjects(token: token) }
+
+    /// A page names no places (its own copy says what it checks).
+    func visibleCleanPlaceCount() async -> Int? { nil }
+}
+
+extension AppState {
+    /// A page's own `CleanState` (IS1): on `CleanPageEngine` when the engine can scan a page apart; a check's or a scene's fake engine is
+    /// used as it is. It never writes Last scan, which stays Smart Clean's.
+    static func pageClean(_ page: FfiCleanPage, base: any CleanEngine, actions: ActionState, defaults: UserDefaults,
+                          now: @escaping () -> Date) -> CleanState {
+        let engine: any CleanEngine = (base as? any CleanPagesEngine).map { CleanPageEngine(base: $0, page: page) } ?? base
+        return CleanState(engine: engine, actions: actions, defaults: defaults, now: now, recordsLastScan: false)
+    }
+
+    /// The pages' own Clean states.
+    var pageCleanStates: [CleanState] { [projects.clean, browsers.clean] }
+
+    /// Every Clean state: Smart Clean's whole home and folder, and each page's own.
+    var everyCleanState: [CleanState] { [clean] + smartCleanFolderStates + pageCleanStates }
+
+    /// What a run of `state` removed leaves every other state's figures and ticks at once, as one shared state did before (IS1): the
+    /// same folder can sit in several states' results, under other IDs.
+    func shareRemovals(of state: CleanState) {
+        state.removedPaths = { [weak self, weak state] paths in
+            for other in self?.everyCleanState ?? [] where other !== state { other.removedElsewhere(paths: paths) }
+        }
+    }
+
+    /// Binds a page's own state to the rest of the app as Smart Clean's folder state is bound (folder-scope FS9): its scan waits only
+    /// for a write elsewhere, its writes for any scan elsewhere, and it sorts by the same idle days and records its runs as Smart Clean's.
+    func followClean(_ state: CleanState, as own: RunningScan) {
+        state.writeElsewhere = { [weak self] in self?.runningWrite(besides: own) != nil }
+        state.scanElsewhere = { [weak self] in self?.runningScan(besides: own)?.holdsUp }
+        state.buildOutputIdleDays = { [weak self] in self?.clean.buildOutputIdleDays() ?? AppSettings.Default.buildOutputIdleDays }
+        // The app sets the report store after this (`AppUpdater`) and gives the pages the same one.
+        Self.recordRuns(state.runRecorder, as: clean.runRecorder)
+        state.runFreed = { [weak self] in self?.clean.runFreed($0, $1) }
+    }
+}

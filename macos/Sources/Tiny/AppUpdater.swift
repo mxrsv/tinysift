@@ -224,6 +224,7 @@ import TinyEngine
         windowAppearance = WindowAppearance()
         // RM4: the app's own runs write their report; checks and scenes build their own states and write none.
         state.clean.runRecorder.store = CleanRunReportStore.standard()
+        for page in state.pageCleanStates { page.runRecorder.store = state.clean.runRecorder.store }
         state.largeFiles.runRecorder.store = CleanRunReportStore.standard()
         if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }
         // The total cleaned on tinysift.app: release builds only, while the Clean setting is on.

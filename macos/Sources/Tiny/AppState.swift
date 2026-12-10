@@ -381,7 +381,7 @@ final class AppState {
     var duplicatesFolderLeaving: Task<Void, Never>?
     /// The Browsers page (look v2 only): a scan on a click, ticks per profile, one Clean.
     let browsers: BrowsersState
-    /// The Projects page's state (every build lists the page; `ProjectsPageSwitch`). It shares Clean's scans, ticks and runs.
+    /// The Projects page's state (every build lists the page; `ProjectsPageSwitch`). It scans, ticks and cleans on a `CleanState` of its own (IS1).
     let projects: ProjectsState
     /// The Login Items page: one read on opening and on Refresh, one switch at a time.
     let loginItems: LoginItemsState
@@ -492,11 +492,17 @@ final class AppState {
         duplicatesFolderEngine = duplicatesEngine ?? engine
         folderClock = now
         let sharedActions = actions
-        browsers = BrowsersState(engine: browsersEngine ?? engine, clean: clean, actions: sharedActions,
+        // Projects and Browsers scan their Clean categories on their own state: never Smart Clean's scan, results or ticks (IS1, IS3).
+        let pageBase: any CleanEngine = cleanEngine ?? engine
+        browsers = BrowsersState(engine: browsersEngine ?? engine,
+                                 clean: Self.pageClean(.browsers, base: pageBase, actions: actions, defaults: cleanDefaults, now: now),
+                                 actions: sharedActions,
                                  tabs: browserTabSource.map { BrowserTabsState(source: $0, actions: sharedActions) }, now: now)
         worktrees = AgentWorktreesState(engine: worktreeEngine ?? engine, actions: actions)
         // Projects lists the agent worktrees under their projects and moves them with its one Clean, through the Agents card's state.
-        projects = ProjectsState(engine: cleanEngine ?? engine, clean: clean, actions: sharedActions, worktrees: worktrees, now: now)
+        projects = ProjectsState(engine: cleanEngine ?? engine,
+                                 clean: Self.pageClean(.projects, base: pageBase, actions: actions, defaults: cleanDefaults, now: now),
+                                 actions: sharedActions, worktrees: worktrees, now: now)
         uninstall = UninstallState(engine: uninstallEngine ?? engine, actions: actions)
         loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
@@ -548,8 +554,14 @@ final class AppState {
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.
-        clean.busyElsewhere = { [weak self] in self?.smartCleanFolderBusy == true }
-        clean.trashesRebuiltChanged = { [weak self] on in for state in self?.smartCleanFolderStates ?? [] { state.setTrashesRebuilt(on) } }
+        // The pages' own states follow the same switches.
+        clean.busyElsewhere = { [weak self] in self?.smartCleanFolderBusy == true || self?.pageCleanStates.contains(where: \.isBusy) == true }
+        clean.trashesRebuiltChanged = { [weak self] on in
+            for state in (self?.smartCleanFolderStates ?? []) + (self?.pageCleanStates ?? []) { state.setTrashesRebuilt(on) }
+        }
+        followClean(projects.clean, as: .projects)
+        followClean(browsers.clean, as: .browsers)
+        for state in [clean] + pageCleanStates { shareRemovals(of: state) }
         appliedInterval = self.settings.refreshInterval
         appliedMenuBarNeeds = menuBarNeeds
         appliedHiddenPages = NavigationSections.effectiveHidden(self.settings.hiddenSidebarPages)
@@ -606,10 +618,11 @@ final class AppState {
     var runningScans: [RunningScan] {
         var scans: [RunningScan] = []
         if clean.phase == .scanning || smartCleanFolderScanning { scans.append(.clean) }
+        if projects.clean.phase == .scanning { scans.append(.projects) }
         // The disk measurement holds Storage's scan slot too, so every write elsewhere waits for it (PR10).
         if storage.holdsSlot || breakdown.holdsSlot { scans.append(.storage) }
         if largeFiles.isScanning || largeFilesFolderScanning { scans.append(.largeFiles) }
-        if browsers.phase == .scanning { scans.append(.browsers) }
+        if browsers.phase == .scanning || browsers.clean.phase == .scanning { scans.append(.browsers) }
         if duplicates.isScanning || duplicatesFolderScanning { scans.append(.duplicates) }
         if uninstall.isListing { scans.append(.appList) }
         if cask.isLoadingLists { scans.append(.caskList) }
@@ -623,7 +636,8 @@ final class AppState {
     func runningWrite(besides own: RunningScan) -> String? {
         if own != .clean, clean.phase == .executing || clean.protection.isWriting || smartCleanFolder?.clean.writes == true { return "Clean" }
         if own != .largeFiles, largeFiles.isWorking || largeFilesFolder?.files.isWorking == true { return "Large Files" }
-        if own != .browsers, browsers.cleaning { return "Browsers" }
+        if own != .projects, projects.cleaning || projects.clean.writes { return "Projects" }
+        if own != .browsers, browsers.cleaning || browsers.clean.writes { return "Browsers" }
         if own != .duplicates, duplicates.isWorking || duplicatesFolder?.state.isWorking == true { return "Duplicates" }
         // A review's preview takes the gate as a write too, for as long as core builds it.
         if own != .appList, uninstall.phase == .executing || uninstall.previewLoading { return "the uninstall" }
@@ -957,7 +971,7 @@ final class AppState {
         appliedIdleDays = idleDays
         // A folder's Smart Clean state sorts build output by the same number (folder-scope FS9): it answers the change as the whole
         // home's does, or its old ticks would survive and a Clean take what the new number calls active.
-        for state in [clean] + smartCleanFolderStates {
+        for state in [clean] + smartCleanFolderStates + pageCleanStates {
             if idleDaysMoved { state.idleDaysSettingChanged() } else { state.idleDaysChanged() }
         }
     }
