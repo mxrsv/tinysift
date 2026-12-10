@@ -123,7 +123,10 @@ smaller window sizes.
   ([reporter](../../macos/Sources/Tiny/CleanStatsReporter.swift)). What moved to the Trash and a figure that is only an upper
   bound are not sent; development builds never send.
 - **Permissions** shows existing observations; **Updates** shows the installed version and updater controls; **About & Support**
-  opens the User Guide, Privacy Policy or problem-report form only when requested. The app's name, version and build sit at the
+  opens the User Guide, Privacy Policy or problem-report form only when requested. **Star** stars TinySift's GitHub
+  repository with your account when the GitHub CLI (`gh`) is installed and signed in; the app never reads or keeps the
+  sign-in. Without it, or when it fails, the repository page opens in your browser. Nothing runs until you click
+  ([star](../../macos/Sources/Tiny/GitHubStar.swift)). The app's name, version and build sit at the
   foot of the Settings sidebar; a missing one is explicitly unavailable.
 
 **Manage Rules…** opens the existing Kept paths dialog across the Settings window; its **Remove Rule** action changes protection,

@@ -72,7 +72,9 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
   anonymous cleaned-bytes counter ([`CleanStatsReporter.swift`](macos/Sources/Tiny/CleanStatsReporter.swift))
   that sends a single number (bytes freed for good in a Clean run, with no identifiers, paths, or
   device info) to `tinysift.app`. You can turn it off in **Settings → Clean → Add to the total cleaned
-  on tinysift.app**; development builds never send it ([privacy](https://tinysift.app/privacy)).
+  on tinysift.app**; development builds never send it ([privacy](https://tinysift.app/privacy)). **Star** in
+  **Settings → About & Support** acts only when clicked: it stars this repository through your own
+  signed-in GitHub CLI (`gh`), or opens the repository page ([`GitHubStar.swift`](macos/Sources/Tiny/GitHubStar.swift)).
 
 Found a way around one of these rules? Report it privately: see the [security policy](SECURITY.md).
 
