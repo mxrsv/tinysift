@@ -74,7 +74,8 @@ private struct LookDiskMapBlocks: View {
             .accessibilityHidden(model.offersScan)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .overlay {
-                if model.offersScan { LookButton(title: LookOverviewDiskMap.scanTitle, action: scan) }
+                // Filled like the Smart Clean card's Scan: a quiet button sank into the preview's tones (owner, 2026-12-10).
+                if model.offersScan { LookButton(title: LookOverviewDiskMap.scanTitle, kind: .filled, action: scan) }
             }
         }
     }
