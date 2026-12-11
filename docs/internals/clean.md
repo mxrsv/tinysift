@@ -685,9 +685,9 @@ every move goes through `Trash` (the app passes `NativeTrash`). Nothing here del
 
 | Call | Gate | What it does |
 | --- | --- | --- |
-| `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 500 MB. |
-| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) and `groups_3_4_min_bytes` (default 500 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
-| `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (500 MB), so the app types none of them. |
+| `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 100 MB. |
+| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
+| `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (100 MB), so the app types none of them. |
 | `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home (`folder_in_home`), else `InvalidInput` before anything is scanned. The list goes to the folder slot: it replaces only the previous folder scan and its preview, and the home's list, preview and Undo stay as they were. |
 | `large_files_discard_folder()` | none | Forgets the folder slot's list, preview and Undo (the app's way back to the whole home). |
 | `large_files_preview(file_ids)` | none | Builds the preview of the slot the IDs belong to (the home's scan or the folder's, each with one preview, one move's Undo, and IDs from one counter) from IDs of its current scan. Unknown IDs and an empty list are refused; a file a saved "always keep" rule holds is returned in `held_ids` and left out. Unreadable rules fail it (`ProtectionUnavailable`). Replaces any earlier preview. |
@@ -741,13 +741,15 @@ architecture and "installer" tokens cut after the first word). The reason is `<A
 is looked at only when its allocated blocks reach the smaller threshold; then its private bytes must be above 0 and reach
 the group's threshold, and a file whose private bytes are 0 (a full clone, or a hard link with another link elsewhere) goes to group 5
 instead, see step 3. **Sizes (LV-L5):** nothing under `SCAN_FLOOR_BYTES` (100 MB) is listed by any group; groups 1 and
-2 list from it, groups 3 and 4 from `Limits::only_copy_min_bytes` / `other_min_bytes`, 500 MB by default
+2 list from it, groups 3 and 4 from `Limits::only_copy_min_bytes` / `other_min_bytes`, 100 MB by default
 (`DEFAULT_SIZE_FILTER_BYTES`) and the size filter's choice through `large_files_scan_with` (`SIZE_FILTER_BYTES`). A file of
 a kind group 3 holds (LV-L6, [`row_words.rs`](../../crates/tiny-core/src/clean/large_files/row_words.rs)) is `OnlyCopy`
 ("only_copy") whatever its age: a video (`mp4 mov mkv m4v avi webm`), audio (`wav aif aiff flac mp3 m4a aac`), a disk
 image no installed app matched (`dmg iso img sparseimage toast`; step 1 claims the matched ones), an archive not
-unpacked beside it (`zip tar gz tgz bz2 xz zst 7z rar xip`; step 2b takes the unpacked ones) and a database dump
-(`sql dump`); reason `<Kind> · changed N days ago`. Any other file whose modification date is 90 days old is
+unpacked beside it (`zip tar gz tgz bz2 xz zst 7z rar xip`; step 2b takes the unpacked ones), a database dump
+(`sql dump`) and an AI model (`gguf safetensors onnx pt pth ckpt`, or a `.bin` whose folder or the folder above it is
+named `models` or `model`, such as whisper.cpp's `models/ggml-*.bin`, so `3D Models/scene.bin` is not one;
+`MODEL_EXTENSIONS`, `is_model_file`); reason `<Kind> · changed N days ago`. Any other file whose modification date is 90 days old is
 `OtherLarge` ("other_large"), reason `<kind> · not changed for N days`; Spotlight's last-used date (`mdls`, asked only
 for a file that already passed every other test) wins when newer, and then the reason says `not used for N days`. The
 kind comes from the extension (`Installer package`, `Virtual disk`, ... or `<EXT> file`). **Downloaded from:** a listed
@@ -762,8 +764,17 @@ every visible regular file there neither changed nor opened for that long. Group
 installer or an unpacked archive is the more specific reason; a kind is not. A file an installer row claimed is left out.
 **Lens:** every row carries `LargeFile::lens` ([`lens.rs`](../../crates/tiny-core/src/clean/large_files/lens.rs),
 `video installer archive virtual_machine audio other`), decided from the extension or a group 5 item's owner, never from
-the group. Never listed (NL1), and never entered: symlinks (nothing outside the home is reached), hidden names,
-`~/Library`, `~/Music/Music`, `~/Movies/TV`, app bundles and package libraries by extension
+the group. **Hidden folders (LV-L5, amended 2026-12-11):** the walk enters a hidden folder only to find AI models
+(`HomeWalker::models_in_hidden`, which Duplicates leaves off): inside one, a file that is not a model is passed by its name
+before its metadata is read, no app-owned group 5 item is reported, and a folder that cannot be listed is not added to
+`unreadable_folders` (a root-owned folder left by `sudo` is no warning the user can act on). A hidden model that frees
+nothing still becomes a group 5 row, as any file does. The names in `HIDDEN_FOLDERS_SKIPPED` are never entered at any depth
+(`.Trash`, `.git`, `.colima`, hidden build output, editors' extension trees, virtual environments and package managers'
+and toolchains' folders), nor are the home folders in `SMART_CLEAN_HIDDEN_FOLDERS`, which Smart Clean lists: the model
+stores (`~/.cache/huggingface/hub`, `~/.lmstudio/models`, `~/.ollama/models`,
+[`ai_models.rs`](../../crates/tiny-core/src/clean/providers/ai_models.rs)), uv's, Puppeteer's and NuGet's caches, and the
+agents' releases, sessions and worktrees. Both lists are kept by hand in step with `providers/`. Never listed (NL1), and never entered:
+symlinks (nothing outside the home is reached), hidden file names, `~/Library`, `~/Music/Music`, `~/Movies/TV`, app bundles and package libraries by extension
 (`app photoslibrary musiclibrary tvlibrary fcpbundle imovielibrary ...`) and any folder with an extension that macOS
 treats as a package (`NSURLIsPackageKey`, [`package_dir.rs`](../../crates/tiny-core/src/clean/large_files/package_dir.rs);
 a bundle-bit package without an extension is still walked), a folder on another volume than the home (`st_dev`), VM and
@@ -837,8 +848,8 @@ library (UTM), a folder holding a `.vbox` file (VirtualBox), and a `.sparsebundl
 `~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw` or `Docker.qcow2` (Docker Desktop);
 `~/.colima/_lima/<instance>` and `_lima/_disks/<name>` holding `diffdisk`, `basedisk` or `datadisk` (Colima); each
 folder of `~/Library/Application Support/MobileSync/Backup` (Finder, named by `Info.plist`'s `Device Name` when the plist
-is XML); and every visible, local (not `SF_DATALESS`) file of `Limits::cloud_min_bytes` (500 MB, not moved by the size
-filter) under `~/Library/CloudStorage/<App>-<account>` (Dropbox, Google Drive, OneDrive, Box by the folder's first word,
+is XML); and every visible, local (not `SF_DATALESS`) file of `Limits::cloud_min_bytes` (`CLOUD_MIN_BYTES`, 500 MB, not
+moved by the size filter) under `~/Library/CloudStorage/<App>-<account>` (Dropbox, Google Drive, OneDrive, Box by the folder's first word,
 else that word), skipping git work trees; and each `*.bundle` holding `rootfs.img` in
 `~/Library/Application Support/Claude/vm_bundles` (Claude Desktop's VM, read on the owner's Mac on 2026-11-29: 11 GB),
 which TinySift never removes and `agent-releases` never offers. The other paths follow each app's documented layout and
@@ -847,8 +858,8 @@ were not read on a real Mac; tests use fixtures. A location that exists but cann
 installer scan hands over installer-type files of 100 MB or more in Downloads, Desktop and Documents whatever their name,
 the home walk any file of the groups 3 and 4 minimum or more, both before the age and name tests; a path found twice counts once,
 as the installer scan's. The walk's rows carry `follows_size_filter` (`FreesNothing::follows_size_filter`), so the app's size
-filter hides them under its choice as it hides groups 3 and 4: a scan at the 100 MB floor then shows no more of them at
-the 500 MB default than a scan at 500 MB. The installer scan's keep group 2's 100 MB. The reason comes
+filter hides them under its choice as it hides groups 3 and 4: a scan at the 100 MB floor then shows no more of them under
+a raised filter than a scan at that size. The installer scan's keep group 2's 100 MB. The reason comes
 from `sharing_of`: if the file is an APFS clone and a file with the same clone ID sits inside a known library, it reads
 `Frees nothing: UTM's Windows VM holds the same data` (and `app_name` is that app; reasons carry no formatted numbers, the app writes the size from `shared_bytes` in its own locale); if the clone's partner is
 elsewhere, `Frees nothing: another copy on this Mac uses the same space`; if it is not a full clone,

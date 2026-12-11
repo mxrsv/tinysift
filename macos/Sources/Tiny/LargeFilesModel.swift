@@ -33,7 +33,7 @@ enum LargeFilesGroup: String, CaseIterable, Sendable {
     var detail: String {
         switch self {
         case .copies, .installers, .onlyCopy: ""
-        case .otherLarge: "500 MB or more, not changed for 90 days"
+        case .otherLarge: "not changed for 90 days"
         case .elsewhere: "from here they free nothing, or leave an app's list pointing at nothing"
         }
     }

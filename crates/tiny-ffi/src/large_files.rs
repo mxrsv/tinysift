@@ -155,7 +155,7 @@ struct MovedFile {
 impl TinySession {
     /// Scans for Large Files: installers in Downloads, Desktop and Documents
     /// whose app is in Applications, then one metadata-only walk of the home
-    /// for Copies, "Only copy on this Mac" and "Other large files" (500 MB,
+    /// for Copies, "Only copy on this Mac" and "Other large files" (100 MB,
     /// 90 days), then the items apps own (group 5). Read-only. Holds the Large Files scan slot of the operation gate, so
     /// it returns `Busy` while a write or another Large Files scan runs;
     /// other features' scans do not refuse it. Replaces the

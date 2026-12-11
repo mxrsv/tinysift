@@ -73,7 +73,7 @@ extension Main {
              newLookLargeFilesPanel = "large-files-panel", newLookLargeFilesMoved = "large-files-moved",
              newLookLargeFilesNone = "large-files-none", newLookLargeFilesUnreadable = "large-files-unreadable",
              newLookLargeFilesFiltered = "large-files-filtered", newLookLargeFilesFilterEmpty = "large-files-filter-empty",
-             newLookLargeFilesSmall = "large-files-small", newLookLargeFilesElsewhere = "large-files-elsewhere",
+             newLookLargeFilesElsewhere = "large-files-elsewhere",
              newLookLargeFilesWorst = "large-files-worst", newLookLargeFilesPanelNarrow = "large-files-panel-narrow",
              newLookLargeFilesFailed = "large-files-failed", newLookLargeFilesStopped = "large-files-stopped",
              newLookLargeFilesBusy = "large-files-busy", newLookLargeFilesNoneFolder = "large-files-none-folder",

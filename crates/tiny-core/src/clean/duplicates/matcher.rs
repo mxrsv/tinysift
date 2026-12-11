@@ -84,6 +84,7 @@ pub(super) fn scan_duplicates_on(
             start: walk.start,
             device,
             ignore: Some(walk.ignore),
+            models_in_hidden: false,
         },
         cancel,
         progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),

@@ -1,16 +1,18 @@
 //! Groups 3 and 4 of Large Files (GR1, LV-L6), with the group 1 and group 5
 //! items the same walk meets: one read-only walk of the user's home,
 //! metadata only, nothing hashed. A file of a kind group 3 holds (video,
-//! audio, disk image, archive, database dump) is "Only copy on this Mac";
-//! any other file that has not changed for 90 days is "Other large files";
-//! neither when Smart Clean's Old Downloads already lists it (LV-L5). Both groups
-//! list from `Limits::only_copy_min_bytes` / `other_min_bytes` (500 MB by
-//! default, the size filter's choice, never under the 100 MB scan floor).
+//! audio, disk image, archive, database dump, AI model) is "Only copy on this
+//! Mac"; any other file that has not changed for 90 days is "Other large
+//! files"; neither when Smart Clean's Old Downloads already lists it (LV-L5).
+//! Both groups list from `Limits::only_copy_min_bytes` / `other_min_bytes`
+//! (100 MB by default, the size filter's choice, never under the scan floor).
 //!
 //! What the walk never enters or lists (NL1, LV-L5): anything outside the
-//! home (symlinks are not followed), `~/Library` and hidden folders (their
-//! app data is read only through [`super::elsewhere`] and the known
-//! locations of [`super::owned`]), app bundles, packages (what macOS calls
+//! home (symlinks are not followed), `~/Library` (its app data is read only
+//! through [`super::elsewhere`] and the known locations of [`super::owned`]),
+//! hidden file names, and in a hidden folder anything but an AI model
+//! (LV-L5, amended 2026-12-11; some hidden folders are never entered, see
+//! `HIDDEN_FOLDERS_SKIPPED` and `SMART_CLEAN_HIDDEN_FOLDERS`), app bundles, packages (what macOS calls
 //! one, plus a fixed list for those whose app is not installed) and package
 //! libraries, another volume's mount point, Smart Clean's build-output
 //! folder names, a folder with a `.git` inside (a git work tree), and an
@@ -31,6 +33,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::clean::fs_safe::PathFingerprint;
 use crate::clean::private_size::private_allocated_bytes;
+use crate::clean::providers::{ai_models, ollama_models};
 use crate::options::CleanOptions;
 use crate::progress::{report, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
@@ -41,7 +44,9 @@ use super::last_used::LastUsed;
 use super::lens::Lens;
 use super::owned::{owner_of_folder, virtualbox_vm, OwnedItem};
 use super::package_dir::is_package;
-use super::row_words::{days_between, idle_days, only_copy_kind, only_copy_reason, other_reason};
+use super::row_words::{
+    days_between, idle_days, is_model_file, only_copy_kind, only_copy_reason, other_reason,
+};
 use super::where_from::downloaded_from;
 use super::{FreesNothing, Group, LargeFile};
 
@@ -49,10 +54,14 @@ use super::{FreesNothing, Group, LargeFile};
 pub const SCAN_FLOOR_BYTES: u64 = 100_000_000;
 /// The size filter's choices for groups 3 and 4 (LV-L5): 100 MB, 500 MB, 1 GB.
 pub const SIZE_FILTER_BYTES: [u64; 3] = [SCAN_FLOOR_BYTES, 500_000_000, 1_000_000_000];
-/// Groups 3 and 4 list from 500 MB unless the filter says otherwise (GR3).
-pub const DEFAULT_SIZE_FILTER_BYTES: u64 = 500_000_000;
-/// 500 MB, decimal (GR3), judged on private bytes like every threshold here.
+/// Groups 3 and 4 list from the scan floor unless the filter says otherwise
+/// (GR3, amended 2026-12-11).
+pub const DEFAULT_SIZE_FILTER_BYTES: u64 = SCAN_FLOOR_BYTES;
+/// Judged on private bytes like every threshold here.
 pub const OTHER_MIN_BYTES: u64 = DEFAULT_SIZE_FILTER_BYTES;
+/// A cloud app's local copy is listed in group 5 from 500 MB, whatever the
+/// size filter.
+pub const CLOUD_MIN_BYTES: u64 = 500_000_000;
 /// "Only copy" has no threshold of its own in the spec: it takes group 4's.
 pub const ONLY_COPY_MIN_BYTES: u64 = OTHER_MIN_BYTES;
 const SECONDS_PER_DAY: u64 = 86_400;
@@ -110,6 +119,66 @@ const OPAQUE_EXTENSIONS: &[&str] = &[
 /// TV app's media). `Library` itself is skipped by name at the home level.
 const HOME_LIBRARY_FOLDERS: &[&str] = &["Library", "Music/Music", "Movies/TV"];
 
+/// Hidden folder names never entered, at any depth, even for AI models: the
+/// Trash and a git store (no file there is the user's to move from here),
+/// Colima (a known location [`super::owned`] reads), the hidden build output
+/// Smart Clean's build-folders category lists, and package managers,
+/// toolchains, virtual environments and editors' extensions, which Smart
+/// Clean's caches cover or whose many small files hold no model and only
+/// slow the walk (`.cursor` alone held 78,000 entries on a developer's Mac).
+const HIDDEN_FOLDERS_SKIPPED: &[&str] = &[
+    ".Trash",
+    ".git",
+    ".colima",
+    ".next",
+    ".turbo",
+    ".nuxt",
+    ".svelte-kit",
+    ".build",
+    ".vscode",
+    ".vscode-insiders",
+    ".cursor",
+    ".windsurf",
+    ".venv",
+    ".npm",
+    ".bun",
+    ".nvm",
+    ".rustup",
+    ".cargo",
+    ".yarn",
+    ".pnpm-store",
+    ".gradle",
+    ".m2",
+    ".android",
+    ".bundle",
+    ".composer",
+    ".nuget",
+    ".pub-cache",
+    ".terraform.d",
+    ".oh-my-zsh",
+];
+
+/// Home-relative hidden folders a Smart Clean category lists (LV-L5 (3)),
+/// beside the names above: the model stores (Hugging Face, LM Studio,
+/// Ollama), uv's and Puppeteer's caches, NuGet's caches, and the agents'
+/// releases, sessions and worktrees. Keep in step with `providers/`.
+const SMART_CLEAN_HIDDEN_FOLDERS: &[&str] = &[
+    ai_models::HUGGING_FACE_HUB,
+    ai_models::LM_STUDIO_MODELS,
+    ollama_models::MODELS,
+    ".cache/uv",
+    ".cache/puppeteer",
+    ".local/share/NuGet",
+    ".local/share/claude/versions",
+    ".local/share/cursor-agent/versions",
+    ".copilot/pkg",
+    ".claude/projects",
+    ".codex/packages",
+    ".codex/sessions",
+    ".codex/worktrees",
+    ".superset/worktrees",
+];
+
 /// The numbers a scan judges by, injectable so tests need no 500 MB files.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
@@ -123,8 +192,8 @@ pub struct Limits {
     pub old_downloads_days: Option<u64>,
     /// A group 5 item an app owns that frees less is not listed: the floor.
     pub owned_min_bytes: u64,
-    /// A cloud app's local copy is listed in group 5 from this size, the
-    /// groups 3 and 4 default; the size filter does not change it.
+    /// A cloud app's local copy is listed in group 5 from this size
+    /// (`CLOUD_MIN_BYTES`); the size filter does not change it.
     pub cloud_min_bytes: u64,
 }
 
@@ -138,7 +207,7 @@ impl Default for Limits {
             // The days the app's Smart Clean scans with.
             old_downloads_days: Some(CleanOptions::default().idle_days),
             owned_min_bytes: SCAN_FLOOR_BYTES,
-            cloud_min_bytes: DEFAULT_SIZE_FILTER_BYTES,
+            cloud_min_bytes: CLOUD_MIN_BYTES,
         }
     }
 }
@@ -220,6 +289,7 @@ pub(super) fn scan_home_on(
             start: walk.home,
             device,
             ignore: None,
+            models_in_hidden: true,
         },
         cancel,
         progress,
@@ -274,6 +344,10 @@ pub(crate) struct HomeWalker<'a> {
     pub device: u64,
     /// `.tinyignore` rules, when the caller honours them.
     pub ignore: Option<&'a IgnoreRules>,
+    /// Enter hidden folders and hand over the AI models in them, nothing
+    /// else (LV-L5, amended 2026-12-11). Large Files sets it; Duplicates
+    /// leaves hidden folders alone.
+    pub models_in_hidden: bool,
 }
 
 /// What a walk met besides the files it handed over.
@@ -291,7 +365,12 @@ pub(crate) struct WalkOutcome {
 
 /// The read-only walk behind Large Files and Duplicates: every regular,
 /// non-placeholder file it may list goes to `on_file` with its metadata,
-/// and nothing it never enters or lists (NL1) does. Iterative, with no
+/// and nothing it never enters or lists (NL1) does. Inside a hidden folder
+/// (`models_in_hidden`) only an AI model goes to `on_file` (one that frees
+/// nothing still becomes a group 5 row, as any file does), no app-owned item
+/// is reported and an unreadable folder is not: a file that is not a model is
+/// passed by its name, before its metadata is read, so the extra folders cost
+/// little. Iterative, with no
 /// depth cap; an unreadable folder is recorded and skipped; the cancel
 /// flag is read per entry; progress is reported every `PROGRESS_EVERY`
 /// entries.
@@ -302,12 +381,15 @@ pub(crate) fn walk_home_files(
     on_file: &mut dyn FnMut(&Path, &Metadata),
 ) -> WalkOutcome {
     let mut outcome = WalkOutcome::default();
-    let mut pending = vec![walker.start.to_path_buf()];
-    while let Some(dir) = pending.pop() {
+    // Each folder with whether it lies inside a hidden folder.
+    let mut pending = vec![(walker.start.to_path_buf(), false)];
+    while let Some((dir, in_hidden)) = pending.pop() {
         let entries = match fs::read_dir(&dir) {
             Ok(entries) => entries.flatten().collect::<Vec<_>>(),
             Err(error) => {
-                if error.kind() != std::io::ErrorKind::NotFound {
+                // A hidden folder is searched only for models: one the user
+                // cannot read (left by `sudo`) is no warning to act on.
+                if error.kind() != std::io::ErrorKind::NotFound && !in_hidden {
                     outcome.unreadable.push(dir);
                 }
                 continue;
@@ -334,7 +416,9 @@ pub(crate) fn walk_home_files(
                 })
                 .collect();
             if let Some(item) = virtualbox_vm(&dir, &names) {
-                outcome.owned.push(item);
+                if !in_hidden {
+                    outcome.owned.push(item);
+                }
                 continue;
             }
         }
@@ -345,13 +429,13 @@ pub(crate) fn walk_home_files(
             }
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if name.starts_with('.') {
+            let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
+            let hidden_name = name.starts_with('.');
+            // A hidden name is never listed; a hidden folder is entered only
+            // to find AI models.
+            if hidden_name && !(walker.models_in_hidden && is_dir) {
                 continue;
             }
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
-            let path = entry.path();
             outcome.visited += 1;
             if outcome.visited % PROGRESS_EVERY == 0 {
                 report(
@@ -362,16 +446,35 @@ pub(crate) fn walk_home_files(
                     &dir.to_string_lossy(),
                 );
             }
+            let hidden = in_hidden || hidden_name;
+            let path = entry.path();
+            if hidden && !is_dir && !is_model_file(&path) {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
             if meta.is_dir() {
                 if meta.dev() != walker.device || is_dataless(&meta) {
                     continue;
                 }
-                if let Some(item) = owner_of_folder(&path) {
+                if hidden {
+                    // No app-owned group 5 item from a hidden folder: an
+                    // app's bundle there is neither listed nor entered. The
+                    // cheap name test runs before the package lookup.
+                    if !skips_hidden_folder(&path, &name, walker.home)
+                        && owner_of_folder(&path).is_none()
+                        && !skips_folder(&path, &name, walker.home)
+                        && !walker.ignore.is_some_and(|rules| rules.skip_dir(&name))
+                    {
+                        pending.push((path, true));
+                    }
+                } else if let Some(item) = owner_of_folder(&path) {
                     outcome.owned.push(item);
                 } else if !skips_folder(&path, &name, walker.home)
                     && !walker.ignore.is_some_and(|rules| rules.skip_dir(&name))
                 {
-                    pending.push(path);
+                    pending.push((path, false));
                 }
             } else if meta.is_file()
                 && !is_dataless(&meta)
@@ -515,6 +618,18 @@ fn flags_of(_meta: &Metadata) -> u32 {
     0
 }
 
+/// True for a folder inside or at a hidden one that the walk does not enter
+/// even for AI models: a name in `HIDDEN_FOLDERS_SKIPPED`, or a folder in
+/// `SMART_CLEAN_HIDDEN_FOLDERS`.
+fn skips_hidden_folder(path: &Path, name: &str, home: &Path) -> bool {
+    HIDDEN_FOLDERS_SKIPPED.contains(&name)
+        || path.strip_prefix(home).is_ok_and(|rel| {
+            SMART_CLEAN_HIDDEN_FOLDERS
+                .iter()
+                .any(|store| rel == Path::new(store))
+        })
+}
+
 /// True when the walk does not go into this folder (NL1).
 fn skips_folder(path: &Path, name: &str, home: &Path) -> bool {
     if BUILD_OUTPUT_NAMES.contains(&name) {
@@ -564,7 +679,7 @@ fn candidate(
         .map(str::to_lowercase);
     let modified = meta.modified().ok()?;
     // The where-from attribute is read only for a file that is listed.
-    let (group, reason, from) = match only_copy_kind(extension.as_deref()) {
+    let (group, reason, from) = match only_copy_kind(path, extension.as_deref()) {
         Some(kind) => {
             if frees.bytes < walk.limits.only_copy_min_bytes {
                 return None;

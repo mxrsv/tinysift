@@ -1,5 +1,5 @@
 //! Groups 3 and 4 on temp-dir fixtures with small limits (1 MB instead of
-//! 500 MB). Nothing reads the real home.
+//! 100 MB). Nothing reads the real home.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -281,7 +281,7 @@ fn smart_cleans_categories_are_never_listed() {
     let home = Home::new();
     for path in [
         ".Trash/old.zip",
-        ".cache/models/big.bin",
+        ".cache/pip/big.whl",
         ".cargo/registry/big.crate",
         "Documents/app/node_modules/big.zip",
         "Documents/app/target/debug/big.zip",
@@ -440,9 +440,155 @@ fn a_cancelled_walk_stops_and_a_finished_one_reports_done() {
 #[test]
 fn the_default_limits_are_the_specs() {
     let limits = Limits::default();
-    assert_eq!(limits.other_min_bytes, 500_000_000);
-    assert_eq!(limits.only_copy_min_bytes, 500_000_000);
+    assert_eq!(limits.other_min_bytes, 100_000_000);
+    assert_eq!(limits.only_copy_min_bytes, 100_000_000);
     assert_eq!(limits.other_min_age_days, 90);
+    assert_eq!(limits.cloud_min_bytes, 500_000_000);
+}
+
+#[test]
+fn an_ai_model_in_a_hidden_folder_is_only_copy_whatever_its_age() {
+    let home = Home::new();
+    home.file(".local/share/whisper-cpp/models/ggml-large.bin", 2, 73);
+    home.file(".paseo/models/local-speech/encoder.int8.onnx", 2, 0);
+    home.file(".cache/whisper/large-v3.pt", 2, 400);
+    home.file(".config/tool/weights.safetensors", 2, 5);
+    home.file("Documents/models/llama.gguf", 2, 1);
+    let scan = home.scan();
+    let mut by_name: Vec<(&str, Group, &str)> = scan
+        .files
+        .iter()
+        .map(|f| (f.name.as_str(), f.group, f.reason.as_str()))
+        .collect();
+    by_name.sort_by_key(|(name, _, _)| *name);
+    assert_eq!(
+        by_name,
+        [
+            ("encoder.int8", Group::OnlyCopy, "AI model · changed today"),
+            (
+                "ggml-large",
+                Group::OnlyCopy,
+                "AI model · changed 73 days ago"
+            ),
+            (
+                "large-v3",
+                Group::OnlyCopy,
+                "AI model · changed 400 days ago"
+            ),
+            ("llama", Group::OnlyCopy, "AI model · changed 1 day ago"),
+            ("weights", Group::OnlyCopy, "AI model · changed 5 days ago"),
+        ]
+    );
+    assert!(scan.files.iter().all(|f| f.lens == Lens::Other));
+}
+
+#[test]
+fn a_hidden_folder_lists_nothing_but_ai_models() {
+    let home = Home::new();
+    for path in [
+        // Not a model: any other file, and a `.bin` outside a models folder.
+        ".codex/thread_history.sqlite",
+        ".local/share/tool/data.bin",
+        ".local/bin/claude",
+        ".grok/downloads/stream.mp4",
+        ".backup/old.zip",
+        // Hidden names stay unlisted, whatever their kind.
+        "Documents/.draft.gguf",
+        ".hidden.gguf",
+    ] {
+        home.file(path, 2, 400);
+    }
+    let scan = home.scan();
+    assert!(scan.files.is_empty(), "{:?}", home.names(&scan));
+    assert!(scan.owned.is_empty() && scan.frees_nothing.is_empty());
+}
+
+#[test]
+fn a_bin_file_is_a_model_only_under_a_folder_named_models() {
+    let home = Home::new();
+    home.file("Documents/3D Models/scene.bin", 2, 0);
+    home.file("Documents/remodel/plan.bin", 2, 0);
+    home.file("Documents/Car Models/old.bin", 2, 400);
+    home.file("Documents/models/whisper/base.bin", 2, 0);
+    home.file("Documents/Model/tiny.BIN", 2, 0);
+    let scan = home.scan();
+    let mut rows: Vec<(&str, Group)> = scan
+        .files
+        .iter()
+        .map(|f| (f.name.as_str(), f.group))
+        .collect();
+    rows.sort_by_key(|(name, _)| *name);
+    // A `.bin` elsewhere is any other file: group 4 once it is 90 days old.
+    assert_eq!(
+        rows,
+        [
+            ("base", Group::OnlyCopy),
+            ("old", Group::OtherLarge),
+            ("tiny", Group::OnlyCopy)
+        ]
+    );
+}
+
+#[test]
+fn a_hidden_folder_that_cannot_be_read_is_not_reported() {
+    let home = Home::new();
+    home.file(".config/locked/model.gguf", 2, 0);
+    let locked = home.root.join(".config/locked");
+    let mode = |m| fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(m));
+    mode(0o000).unwrap();
+    let scan = home.scan();
+    mode(0o755).unwrap();
+    assert!(
+        scan.files.is_empty() && scan.unreadable.is_empty(),
+        "{:?}",
+        scan.unreadable
+    );
+}
+
+#[test]
+fn a_hidden_model_that_frees_nothing_goes_to_group_5_once() {
+    let home = Home::new();
+    let model = home.file(".local/models/a.gguf", 2, 0);
+    fs::hard_link(&model, home.root.join(".local/models/b.gguf")).unwrap();
+    let scan = home.scan();
+    assert!(scan.files.is_empty());
+    assert_eq!(scan.frees_nothing.len(), 1);
+}
+
+#[test]
+fn some_hidden_folders_are_never_entered_even_for_a_model() {
+    let home = Home::new();
+    for path in [
+        // Smart Clean's model stores (LV-L5 (3)).
+        ".cache/huggingface/hub/models--org--name/blobs/model.safetensors",
+        ".lmstudio/models/org/name/model.gguf",
+        ".ollama/models/blobs/models/sha256.bin",
+        // The Trash, a known location, and a tool tree.
+        ".Trash/model.gguf",
+        ".colima/_lima/models/model.gguf",
+        ".npm/_cacache/model.onnx",
+        // A git work tree inside a hidden folder.
+        ".t3/worktrees/app/model.gguf",
+        // An app bundle inside a hidden folder.
+        ".tools/Viewer.app/Contents/Resources/model.onnx",
+        // Folders other Smart Clean categories list.
+        ".cache/uv/archive-v0/abc/pkg/model.onnx",
+        ".codex/sessions/2026/model.gguf",
+        "Code/app/.next/cache/model.onnx",
+        "Code/tool/.venv/lib/model.pt",
+    ] {
+        home.file(path, 2, 400);
+    }
+    fs::write(
+        home.root.join(".t3/worktrees/app/.git"),
+        "gitdir: elsewhere",
+    )
+    .unwrap();
+    let scan = home.scan();
+    assert!(scan.files.is_empty(), "{:?}", home.names(&scan));
+    // Next to those, a model in another hidden folder is still listed.
+    home.file(".cache/huggingface/other/model.safetensors", 2, 400);
+    assert_eq!(home.names(&home.scan()), ["model"]);
 }
 
 #[test]
