@@ -472,7 +472,11 @@ fn stop_leaves_the_rest() {
             ObjectId::Volume("tsspike-big".into()),
         ],
         &stop,
-        &mut |_, _| stop.store(true, Ordering::Relaxed),
+        &mut |_, outcome| {
+            if outcome.is_some() {
+                stop.store(true, Ordering::Relaxed);
+            }
+        },
     )
     .unwrap();
     assert_eq!(report.results[0].1, Outcome::Removed);

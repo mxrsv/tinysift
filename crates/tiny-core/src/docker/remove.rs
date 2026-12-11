@@ -53,15 +53,15 @@ pub struct Report {
     pub freed_bytes: Option<u64>,
 }
 
-/// Removes `selected`, all of which `inventory` must list. `on_result` hears
-/// each object's outcome as it lands. Raising `stop` lets the current command
-/// finish and leaves the rest.
+/// Removes `selected`, all of which `inventory` must list. `on_step` hears
+/// each object with `None` as its turn comes and with its outcome when it
+/// ends. Raising `stop` lets the current command finish and leaves the rest.
 pub fn remove(
     runner: &dyn CommandRunner,
     inventory: &Inventory,
     selected: &[ObjectId],
     stop: &AtomicBool,
-    on_result: &mut dyn FnMut(&ObjectId, &Outcome),
+    on_step: &mut dyn FnMut(&ObjectId, Option<&Outcome>),
 ) -> Result<Report, RemoveError> {
     let order = ordered(inventory, selected)?;
     let engine = &inventory.engine;
@@ -72,6 +72,7 @@ pub fn remove(
     let mut results = Vec::new();
     let mut gone = false;
     for id in order {
+        on_step(&id, None);
         let outcome = if gone || stop.load(Ordering::Relaxed) {
             Outcome::NotAttempted
         } else if users(inventory, &id).iter().any(|user| {
@@ -85,7 +86,7 @@ pub fn remove(
         if let Outcome::Failed(reason) = &outcome {
             gone = is_unreachable(reason);
         }
-        on_result(&id, &outcome);
+        on_step(&id, Some(&outcome));
         results.push((id, outcome));
     }
     let freed_bytes = before
