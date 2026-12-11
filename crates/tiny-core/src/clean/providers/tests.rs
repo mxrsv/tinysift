@@ -504,6 +504,7 @@ fn search_roots_cover_project_and_agent_folders_that_exist() {
         "orca/workspaces",
         ".codex/worktrees",
         ".superset/worktrees",
+        ".t3/worktrees",
     ]);
     let rel: Vec<_> = dev_search_roots_in(&home)
         .into_iter()
@@ -517,6 +518,7 @@ fn search_roots_cover_project_and_agent_folders_that_exist() {
         "orca/workspaces",
         ".codex/worktrees",
         ".superset/worktrees",
+        ".t3/worktrees",
     ]
     .iter()
     .map(Into::into)

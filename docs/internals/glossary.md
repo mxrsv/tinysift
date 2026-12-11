@@ -78,7 +78,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   their desktop action instead. Not: family, risk.
 - **Dev search roots** — `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`, `~/Workspace`,
   plus the agent roots `~/scratch`, `~/conductor/workspaces`, `~/orca/workspaces`,
-  `~/.codex/worktrees`, `~/.superset/worktrees`: the folders the project-cache providers walk.
+  `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`: the folders the project-cache providers walk.
   A root that is a symlink, or lies below a symlinked folder inside the home folder, is dropped
   (`dev_search_roots_in`).
 - **App gating** — Not acting while the owning app runs: per category (`quit_apps()`), per path
