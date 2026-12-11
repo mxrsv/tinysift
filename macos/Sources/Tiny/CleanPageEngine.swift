@@ -50,6 +50,14 @@ struct CleanPageEngine: CleanEngine {
     func visibleCleanPlaceCount() async -> Int? { nil }
 }
 
+extension CleanState {
+    /// The person is in the middle of something on this state: a review, a preview being built or shown, an open confirmation, ticks,
+    /// or a run's result line. A scheduled scan waits for it (CA2).
+    var holdsUser: Bool {
+        preview != nil || previewLoading || reviewing || pendingConfirmation != nil || !selection.isEmpty || showsResult
+    }
+}
+
 extension AppState {
     /// A page's own `CleanState` (IS1): on `CleanPageEngine` when the engine can scan a page apart; a check's or a scene's fake engine is
     /// used as it is. It never writes Last scan, which stays Smart Clean's.
@@ -65,11 +73,16 @@ extension AppState {
     /// Every Clean state: Smart Clean's whole home and folder, and each page's own.
     var everyCleanState: [CleanState] { [clean] + smartCleanFolderStates + pageCleanStates }
 
-    /// What a run of `state` removed leaves every other state's figures and ticks at once, as one shared state did before (IS1): the
-    /// same folder can sit in several states' results, under other IDs.
-    func shareRemovals(of state: CleanState) {
+    /// What a write of `state` changed reaches every other state at once, as one shared state did before (IS1): what a run removed
+    /// leaves their figures and ticks (the same folder can sit in several states' results, under other IDs), and a Kept rule saved or
+    /// removed makes each one that has results read the rules again, which drops its preview. A state busy scanning or cleaning reads
+    /// them with its scan's end.
+    func shareWrites(of state: CleanState) {
         state.removedPaths = { [weak self, weak state] paths in
             for other in self?.everyCleanState ?? [] where other !== state { other.removedElsewhere(paths: paths) }
+        }
+        state.rulesChanged = { [weak self, weak state] in
+            for other in self?.everyCleanState ?? [] where other !== state && other.discovery != nil { other.loadProtection() }
         }
     }
 

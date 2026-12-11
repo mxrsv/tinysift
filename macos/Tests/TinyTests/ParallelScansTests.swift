@@ -277,6 +277,7 @@ import TinyEngine
         defer { rig.cleanup() }
         let state = rig.state
         state.screen = .overview
+        await rig.clean.stopHeldDiscoveryWhenCancelled()
         await rig.clean.holdDiscovery()
         SmartCleanRefreshPageRules.scan(state.clean)
         try check(state.clean.phase == .scanning, "Smart Clean's scan runs")
@@ -302,6 +303,9 @@ import TinyEngine
         await browsers?.value
         await projects?.value
         try await waitFor("Smart Clean's scan to end") { await MainActor.run { state.clean.phase != .scanning } }
+        try check(state.projects.phase == .idle && state.projects.clean.discovery == nil,
+                  "Projects' scan stopped, back to idle and not a failure: \(state.projects.phase)")
+        try check(state.clean.discovery != nil && state.browsers.clean.discovery != nil, "the other two ended with their results")
         try check(state.sidebarJobs(of: state.cleanRow).isEmpty && state.sidebarJobs(of: .browsers).isEmpty
                   && state.sidebarJobs(of: .projects).isEmpty, "every row ends idle")
     }
@@ -317,6 +321,7 @@ import TinyEngine
             T.category("user-caches", candidates: [T.candidate("cache")]),
             T.category("node-modules", risk: .review, candidates: [T.candidate("modules", risk: .review)])])
         await state.clean.scan(categoryIDs: ["user-caches"])?.value
+        await state.browsers.clean.scan(categoryIDs: ["user-caches"])?.value
         await state.projects.clean.scan(categoryIDs: ["node-modules"])?.value
         try check(state.projects.clean.categories.contains { $0.id == "node-modules" }, "the Projects state has its own result")
         let smartTicks = state.clean.selection
@@ -334,9 +339,23 @@ import TinyEngine
         guard let path = state.clean.categories.flatMap(\.candidates).first(where: { $0.id == "cache" })?.path else {
             throw CheckFailure(message: "Smart Clean holds the cache item")
         }
-        state.browsers.clean.removedPaths([path])
+        try check(state.browsers.clean.categories.flatMap(\.candidates).contains { $0.id == "cache" }, "Browsers holds the same item")
+        state.projects.clean.removedPaths([path])
         try check(!state.clean.selection.contains("cache") && state.clean.goneIDs.contains("cache"),
                   "what another page removed leaves Smart Clean's ticks and figures: \(state.clean.selection.sorted())")
-        try check(!state.browsers.clean.removedElsewhereIDs.contains("cache"), "the page that removed it keeps its own run's record")
+        try check(state.browsers.clean.goneIDs.contains("cache"), "and Browsers' figures")
+        try check(state.projects.clean.removedElsewhereIDs.isEmpty, "the state that removed it keeps only its own run's record")
+
+        // CA2: a page's ticks hold a scheduled scan back, as Smart Clean's do.
+        for clean in [state.clean] + state.pageCleanStates { clean.setTicks(of: Set(clean.selection), to: []) }
+        state.visible = false
+        try check(state.isQuietForScheduledScan, "nothing ticked anywhere: a scheduled scan may run")
+        state.projects.clean.setTicks(of: ["modules"], to: ["modules"])
+        try check(!state.isQuietForScheduledScan, "ticks on Projects hold the scheduled scan back")
+
+        // A Kept rule written on one state makes every other state with results read the shared rules again.
+        state.clean.rulesChanged()
+        try check(state.projects.clean.protection.work != nil && state.browsers.clean.protection.work != nil,
+                  "both pages read the rules again after Smart Clean's rule write")
     }
 }

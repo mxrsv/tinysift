@@ -190,6 +190,20 @@ enum ProjectsModel {
         return on == all ? .on : on == 0 ? .off : .mixed
     }
 
+    /// `projects` without the outputs whose candidates are `gone`; a project left with no output goes too.
+    static func without(_ gone: Set<String>, in projects: [FfiProject]) -> [FfiProject] {
+        guard !gone.isEmpty else { return projects }
+        return projects.compactMap { project in
+            let left = project.outputs.filter { $0.candidateId.map { !gone.contains($0) } ?? true }
+            guard left.count != project.outputs.count else { return project }
+            guard !left.isEmpty else { return nil }
+            var kept = project
+            kept.outputs = left
+            kept.totalBytes = left.filter { $0.candidateId != nil }.reduce(UInt64(0)) { $0 + $1.sizeBytes }
+            return kept
+        }
+    }
+
     /// What a project row's tick takes: its cleanable folders and its takeable, measured worktrees.
     static func takes(_ project: FfiProject, attached: [Attached]) -> UInt64 {
         cleanable(project).reduce(UInt64(0)) { $0 + $1.sizeBytes } + takeable(attached).reduce(UInt64(0)) { $0 + ($1.row.bytes ?? 0) }

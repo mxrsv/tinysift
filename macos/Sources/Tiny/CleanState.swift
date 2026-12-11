@@ -121,6 +121,8 @@ final class CleanState {
     private(set) var removedElsewhereIDs: Set<String> = []
     /// Told the paths each run of this state removed, so the other states drop them (`removedElsewhere`). Set by `AppState`.
     @ObservationIgnored var removedPaths: @MainActor ([String]) -> Void = { _ in }
+    /// Told once a rule write of this state ended, saved or not, so the other states read the shared rules again. Set by `AppState`.
+    @ObservationIgnored var rulesChanged: @MainActor () -> Void = {}
     /// The run behind `report` removed something for good, so its result leads with freed bytes, not moved ones.
     private(set) var reportFrees = false
     /// Candidate IDs of the running (then reported) preview deleted as administrator; Rust runs them first, behind the
@@ -134,8 +136,6 @@ final class CleanState {
     var reviewing = false
     /// What each category's card says: covered by the current discovery, being scanned, or left from an earlier one.
     var scopeLedger = CleanScopeLedger()
-    /// Told when what is queued starts (its task) or was dropped or stopped (nil); `queuedScanStart()` adds one.
-    @ObservationIgnored var queuedScanWaiters: [(Task<Void, Never>?) -> Void] = []
     /// The category IDs the clean button speaks for (a screen, a group or one category); nil is the whole discovery, as the
     /// old Clean screen uses it. A selection outside it is never previewed, counted or run.
     private(set) var cleanScope: Set<String>?
@@ -916,6 +916,7 @@ final class CleanState {
             let result: Result<FfiProtection, any Error>
             do { result = .success(try await call(engine, revision)) } catch { result = .failure(error) }
             actions.endTracked(marker)
+            rulesChanged()
             guard protection.isCurrent(request) else { return }
             switch result {
             case .success:

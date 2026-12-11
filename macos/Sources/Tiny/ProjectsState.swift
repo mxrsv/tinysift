@@ -29,7 +29,10 @@ final class ProjectsState {
     enum Phase: Equatable { case idle, scanning, ready, failed(String) }
 
     private(set) var phase: Phase = .idle
-    private(set) var projects: [FfiProject] = []
+    /// The last grouping, as core returned it.
+    private var grouped: [FfiProject] = []
+    /// The last grouping without the folders another state's run removed since (IS1): rows and totals never count what is gone.
+    var projects: [FfiProject] { ProjectsModel.without(clean.removedElsewhereIDs, in: grouped) }
     private(set) var filter: ProjectsModel.Filter = .all
     /// The project whose detail is open, by root.
     private(set) var selected: String?
@@ -59,6 +62,8 @@ final class ProjectsState {
     @ObservationIgnored private let navigation = CleanCardsNavigation()
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var generation = 0
+    /// The running grouping's token, so Stop reaches its git reads.
+    @ObservationIgnored private var groupToken: CancellationToken?
 
     init(engine: any CleanEngine, clean: CleanState, actions: ActionState, worktrees: AgentWorktreesState? = nil,
          now: @escaping () -> Date = Date.init) {
@@ -145,6 +150,9 @@ final class ProjectsState {
             guard generation == mine else { return }
             if clean.phase == .ready, clean.error == nil || clean.discovery != nil {
                 await group(generation: mine)
+            } else if clean.scanCancelled {
+                // The person's Stop is not a failure: the page goes back to what it showed before.
+                phase = projects.isEmpty ? .idle : .ready
             } else {
                 phase = projects.isEmpty ? .failed(clean.error?.message ?? CleanCopy.scanStoppedMessage) : .ready
             }
@@ -152,8 +160,11 @@ final class ProjectsState {
         }
     }
 
-    /// Stop: the page's own scan only, never Smart Clean's.
-    func cancel() { clean.cancel() }
+    /// Stop: the page's own scan or its grouping (git reads), never Smart Clean's scan.
+    func cancel() {
+        clean.cancel()
+        groupToken?.cancel()
+    }
 
     /// The page opened, or a scan started: one read of the worktree list and the sizes it lacks (the Agents card's reader). Nothing
     /// while worktrees are off or a move runs (the move reads the list itself when it ends).
@@ -164,10 +175,13 @@ final class ProjectsState {
     }
 
     private func group(generation mine: Int) async {
+        let token = CancellationToken()
+        groupToken = token
+        defer { if groupToken === token { groupToken = nil } }
         do {
-            let found = try await engine.cleanProjects(token: CancellationToken())
+            let found = try await engine.cleanProjects(token: token)
             guard generation == mine else { return }
-            projects = found
+            grouped = found
             scannedAt = now()
             // D5: the start ticks are the proven sleeping projects' folders; the rest start unticked, whatever Clean's own start was.
             // Over every item of the page's categories, not only the grouped ones: Clean's start must leave no ungrouped folder ticked.
@@ -179,7 +193,11 @@ final class ProjectsState {
             phase = .ready
         } catch {
             guard generation == mine else { return }
-            phase = .failed(CleanCopy.error(error, during: .scan).message)
+            if case .Cancelled? = error as? FfiError {
+                phase = projects.isEmpty ? .idle : .ready
+            } else {
+                phase = .failed(CleanCopy.error(error, during: .scan).message)
+            }
         }
     }
 

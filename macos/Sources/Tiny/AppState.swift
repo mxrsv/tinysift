@@ -561,7 +561,7 @@ final class AppState {
         }
         followClean(projects.clean, as: .projects)
         followClean(browsers.clean, as: .browsers)
-        for state in [clean] + pageCleanStates { shareRemovals(of: state) }
+        for state in [clean] + pageCleanStates { shareWrites(of: state) }
         appliedInterval = self.settings.refreshInterval
         appliedMenuBarNeeds = menuBarNeeds
         appliedHiddenPages = NavigationSections.effectiveHidden(self.settings.hiddenSidebarPages)
@@ -595,7 +595,8 @@ final class AppState {
         appUpdates.onFinish = { [weak self] in self?.acknowledgeAppsIfShown() }
         appUpdates.otherWorkOpen = { [weak self] in
             guard let self else { return false }
-            return runningWrite(besides: .caskList) != nil || clean.pendingConfirmation != nil || uninstall.isOpen
+            return runningWrite(besides: .caskList) != nil || ([clean] + pageCleanStates).contains { $0.pendingConfirmation != nil }
+                || uninstall.isOpen
         }
         return appUpdates.start(tick: tick)
     }
