@@ -200,6 +200,7 @@ const SMART_CLEAN_HIDDEN_FOLDERS: &[&str] = &[
     ".codex/sessions",
     ".codex/worktrees",
     ".superset/worktrees",
+    ".t3/worktrees",
 ];
 
 /// The numbers a scan judges by, injectable so tests need no 500 MB files.

@@ -77,7 +77,7 @@ along. Those overlapping selections are retained and explained in the final repo
   for `N` days, and `android-sdk` uses it for emulator system images.
 - Project caches are searched under `~/Documents`, `~/Projects`, `~/Code`, `~/Developer` and
   `~/Workspace`, and where coding agents keep copies of a project: `~/scratch`,
-  `~/conductor/workspaces`, `~/orca/workspaces`, `~/.codex/worktrees` and `~/.superset/worktrees`
+  `~/conductor/workspaces`, `~/orca/workspaces`, `~/.codex/worktrees`, `~/.superset/worktrees` and `~/.t3/worktrees`
   ([`dev_search_roots`](../../crates/tiny-core/src/clean/providers/mod.rs)). A root that is a
   symlink, or is reached through a symlinked folder in your home folder, is not searched: Clean
   could not move what it found there. Nothing inside a `node_modules` folder is listed on its own: `python-caches`

@@ -633,7 +633,7 @@ const PROJECT_ROOTS: &[&str] = &["Documents", "Projects", "Code", "Developer", "
 
 /// Where coding agents keep their copies of a project: a scratch folder and
 /// the worktree folders of agent apps (Conductor, Orca, the Codex app,
-/// Superset). Their build output is offered by the same rules as a
+/// Superset, T3 Code). Their build output is offered by the same rules as a
 /// project's.
 const AGENT_ROOTS: &[&str] = &[
     "scratch",
@@ -641,6 +641,7 @@ const AGENT_ROOTS: &[&str] = &[
     "orca/workspaces",
     ".codex/worktrees",
     ".superset/worktrees",
+    ".t3/worktrees",
 ];
 
 /// Whether a scan of one folder (`CleanOptions::root`) may start at

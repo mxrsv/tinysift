@@ -581,8 +581,8 @@ fn some_hidden_folders_are_never_entered_even_for_a_model() {
         ".Trash/model.gguf",
         ".colima/_lima/models/model.gguf",
         ".npm/_cacache/model.onnx",
-        // A git work tree inside a hidden folder.
-        ".t3/worktrees/app/model.gguf",
+        // A git work tree inside a hidden folder no Smart Clean category lists.
+        ".sandbox/worktrees/app/model.gguf",
         // An app bundle inside a hidden folder.
         ".tools/Viewer.app/Contents/Resources/model.onnx",
         // Folders other Smart Clean categories list.
@@ -596,7 +596,7 @@ fn some_hidden_folders_are_never_entered_even_for_a_model() {
         home.file(path, 2, 400);
     }
     fs::write(
-        home.root.join(".t3/worktrees/app/.git"),
+        home.root.join(".sandbox/worktrees/app/.git"),
         "gitdir: elsewhere",
     )
     .unwrap();
