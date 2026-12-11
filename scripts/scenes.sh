@@ -58,7 +58,7 @@ SMART_CLEAN_SCENES=(smart-clean-results-1024 smart-clean-results-floor smart-cle
   smart-clean-results-finder smart-clean-cleaning-worst smart-clean-done-empty smart-clean-done-worst smart-clean-done-failed
   smart-clean-review-1024 smart-clean-review-trash smart-clean-review-keep smart-clean-results-held smart-clean-results-held-1024
   smart-clean-results-held-tool smart-clean-results-refused smart-clean-results-huge smart-clean-review-transcripts
-  smart-clean-review-toolchains smart-clean-review-output smart-clean-review-ai)
+  smart-clean-review-toolchains smart-clean-review-output smart-clean-review-ai smart-clean-results-few smart-clean-results-few-1024)
 # Browsers.
 BROWSERS_SCENES=(browsers-ready browsers-scanning browsers-running browsers-perm browsers-cleaned browsers-empty browsers-worst
   browsers-idle browsers-tabs browsers-tabs-ask browsers-tabs-denied browsers-tabs-firefox browsers-tabs-timeout browsers-tabs-worst browsers-panel

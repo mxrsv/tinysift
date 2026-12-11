@@ -4,7 +4,7 @@ import SwiftUI
 // `page=smart`, `nSmart`: the hero (`.sum.mk`: the
 // broom on its faint tile, `Ready to clean`, what Clean takes with `n of m categories`, the stepped bar, its legend and `Free now`), the
 // table (`.scr`: tick, the category's tile (MT10), Category over what was found, If cleaned, Size with a bar in its segment's tone, a chevron; the footer `N of M
-// selected · figure` with `Review Selected…`) and the held line (`.note`). The bar, the legend's dots and the row bars read one ticked set
+// selected · figure` with `Review Selected…`; under the groups found, every scanned group with nothing to clean, dimmed, with why) and the held line (`.note`). The bar, the legend's dots and the row bars read one ticked set
 // (`LookSmartCleanHero`, A5). A click anywhere on a row does what its tick box does (RM2, which
 // replaces SC-F30); its `›` and Return open Review as a modal (RM3), Space ticks. All through the model's intents.
 
@@ -195,7 +195,7 @@ struct LookSmartCleanTable: View {
             // a short table sits at its size with no scroller, a long one scrolls inside the card.
             list(rows, locked: locked, narrow: narrow)
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { listHeight = $0 }
-                .lookTableScroll(rows: rows.count, target: focusedRow)
+                .lookTableScroll(rows: rows.count + results.empty.count, target: focusedRow)
                 .frame(maxHeight: listHeight)
         }
         .padding(.horizontal, Theme.Space.s2)
@@ -249,7 +249,39 @@ struct LookSmartCleanTable: View {
                                   },
                                   tick: { SmartCleanRefreshResults.perform(row.tickBox, in: clean, openReview: review) })
             }
+            // Always under the groups found, in the catalogue's order: a sort or a tick never moves them.
+            ForEach(Array(results.empty.enumerated()), id: \.element.id) { index, row in
+                LookSmartCleanEmptyRow(row: row, striped: (rows.count + index).isMultiple(of: 2))
+            }
         }
+    }
+}
+
+/// A scanned group with nothing to clean (owner, 2026-12-11): the row keeps the table's columns with its box and tile dimmed, its name
+/// quiet and why where a found group says what was found. Nothing on it acts: no tick, no hover, no `›`, no focus.
+struct LookSmartCleanEmptyRow: View {
+    let row: SmartCleanEmptyRow
+    var striped = false
+
+    var body: some View {
+        HStack(spacing: LookTableLayout.columnGap) {
+            LookTickBox(mark: .off).opacity(SmartCleanRefreshTableLayout.lockedOpacity)
+            LookCategoryMark(category: row.id).opacity(SmartCleanRefreshTableLayout.lockedOpacity)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(row.name).font(.scaled(.base)).lineLimit(1).truncationMode(.tail)
+                Text(row.reason).font(.scaled(.caption)).lineLimit(1).truncationMode(.tail)
+            }
+            .foregroundStyle(Theme.Look.ink3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, Theme.Space.s2)
+        .frame(height: LookSmartCleanTableLayout.rowHeight)
+        .background {
+            if striped { RoundedRectangle(cornerRadius: Theme.Radius.listRow).fill(Theme.Look.stripe) }
+        }
+        .help("\(row.name) · \(row.reason)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(row.name), \(row.reason)")
     }
 }
 

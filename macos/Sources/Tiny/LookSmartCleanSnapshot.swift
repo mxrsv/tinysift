@@ -167,6 +167,11 @@ struct LookSmartCleanShot {
     var reviewing: String?
     /// `Review Selected…` opens the modal on every ticked category (RM5).
     var selected = false
+    /// A Mac with little to clean: only `fewFound` hold anything, so most groups are listed dimmed with why.
+    var few = false
+
+    /// What the `few` Mac's scan finds: App Caches, Package Caches, AI & Automation, Logs and Agent Transcripts.
+    private static let fewFound: Set<String> = ["user-caches", "cargo", "npm", "puppeteer", "user-logs", "agent-transcripts"]
 
     /// The busy Mac's scan with this scene's groups held back, refused or enormous.
     func scene(_ busy: [FfiCleanCategory]) -> [FfiCleanCategory] {
@@ -196,6 +201,10 @@ struct LookSmartCleanShot {
                 category.totalBytes = 1_284_900_000_000
             default: break
             }
+            if few, !Self.fewFound.contains(category.id) {
+                category.candidates = []
+                category.totalBytes = 0
+            }
             // The floor scene: part of App Caches could not be read, so the band, its Clean and the group read as at least (SM1).
             if floor, floorIDs.contains(category.id), !category.candidates.isEmpty { category.candidates[0].unreadableEntries = 3 }
             return category
@@ -222,7 +231,7 @@ struct LookSmartCleanShot {
         .lookSmartCleanScanningWorst: Self(state: .scanning, window: SmartCleanRefreshScene.small, longestPlace: true),
         // Results / Permission: the Finder consent note over a ticked Trash.
         .lookSmartCleanResultsFinder: Self(state: .results, ticked: .only("trash"), finderBlocked: true),
-        // Cleaning / Worst-case. Cleaning / Empty is not drawn: a card with nothing to free is never shown (`SmartCleanCards.make`, HC34), so a
+        // Cleaning / Worst-case. Cleaning / Empty is not drawn: a group with nothing to free has no tick (`SmartCleanCards.make`), so a
         // run cannot start with nothing ticked.
         .lookSmartCleanCleaningWorst: Self(state: .cleaning, ticked: .all, window: SmartCleanRefreshScene.small),
         // Done / Empty (0 KB freed: everything the scan listed was gone by the run), Worst-case (every cause at 1024 × 640) and Error and
@@ -259,6 +268,9 @@ struct LookSmartCleanShot {
         .lookSmartCleanReviewModels: Self(state: .review, reviewing: "models"),
         // Part of App Caches could not be read, so the band, its Clean and the group read as at least (SM1).
         .lookSmartCleanResultsFloor: Self(state: .results, floor: true),
+        // A Mac with little to clean (owner, 2026-12-11): six groups found, the other scanned groups dimmed under them with why, Browser
+        // Caches held by an open Chrome among them. `-1024` for the narrow table.
+        .lookSmartCleanResultsFew: Self(state: .results, heldApps: ["Google Chrome"], few: true),
         // Reduce Motion on, with motion played as in the app (other scenes draw still): the page's own guard holds it (SC-M06, AC-SC9).
         .lookSmartCleanScanningStill: Self(state: .scanning, reduceMotion: true),
         .lookSmartCleanResultsStill: Self(state: .results, reduceMotion: true),
