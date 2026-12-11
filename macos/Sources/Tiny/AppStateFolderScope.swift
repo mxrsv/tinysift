@@ -34,7 +34,7 @@ extension AppState {
         // A folder's Clean writes its run report (RM4) and adds to the cleaned total, as the whole home's does.
         Self.recordRuns(folderClean.runRecorder, as: clean.runRecorder)
         folderClean.runFreed = { [weak self] in self?.clean.runFreed($0, $1) }
-        shareRemovals(of: folderClean)
+        shareWrites(of: folderClean)
         let folder = SmartCleanFolder(path: path, fromStorage: fromStorage, clean: folderClean)
         smartCleanFolder = folder
         screen = .smartClean

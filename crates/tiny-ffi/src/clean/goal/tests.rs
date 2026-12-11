@@ -32,15 +32,24 @@ fn id_of(discovery: &FfiDiscovery, category: &str) -> String {
         .unwrap()
 }
 
+/// The project holding the scanned target folder, at its real path: `clean_goal` matches the
+/// Projects result by path, since the Projects page scans into a slot of its own.
 fn project_of(discovery: &FfiDiscovery, sleeping: bool) -> FfiProject {
     let id = id_of(discovery, "rust-targets");
+    let path = discovery
+        .categories
+        .iter()
+        .flat_map(|c| &c.candidates)
+        .find(|c| c.id == id)
+        .map(|c| c.path.clone())
+        .unwrap();
     FfiProject {
         root: "/p/a".into(),
         name: "a".into(),
         git_root: None,
         outputs: vec![FfiProjectOutput {
             candidate_id: Some(id),
-            path: "/p/a/target".into(),
+            path,
             kind: "target".into(),
             size_bytes: 80_000,
             kept_reason: None,

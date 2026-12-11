@@ -30,34 +30,13 @@ extension CleanState {
         // What waited behind a step scan (Done's Empty Trash) is a rescan of its own: Done goes with it, as for a scan pressed directly.
         let behindStep = queuedBehindStep
         queuedBehindStep = false
-        let waiters = queuedScanWaiters
-        queuedScanWaiters = []
-        let task = ids.isEmpty ? nil : startScan(request: Self.requestOrder(ids), keepingFeedback: !behindStep)
-        for waiter in waiters { waiter(task) }
-    }
-
-    /// What is queued now, as a task that ends when that scan starts: its own task, or nil when the queue was dropped or stopped
-    /// first. Nil when nothing is queued. The wait is registered before it returns, so a scan that starts at once is never missed.
-    func queuedScanStart() -> Task<Task<Void, Never>?, Never>? {
-        guard !scopeLedger.queued.isEmpty else { return nil }
-        let (started, tell) = AsyncStream<Task<Void, Never>?>.makeStream()
-        queuedScanWaiters.append { task in
-            tell.yield(task)
-            tell.finish()
-        }
-        return Task {
-            for await task in started { return task }
-            return nil
-        }
+        if !ids.isEmpty { startScan(request: Self.requestOrder(ids), keepingFeedback: !behindStep) }
     }
 
     /// Stop: cancels what runs and forgets what waited for it (SN6).
     func cancel() {
         scopeLedger.dequeue()
         queuedBehindStep = false
-        let waiters = queuedScanWaiters
-        queuedScanWaiters = []
-        for waiter in waiters { waiter(nil) }
         token?.cancel()
     }
 

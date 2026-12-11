@@ -48,13 +48,36 @@ fn a_page_scan_runs_while_smart_clean_scans_and_each_keeps_its_own_results() {
     assert!(projects
         .iter()
         .all(|id| !home.contains(id) && !browsers.contains(id)));
-    // Neither page scan replaced Smart Clean's result or its preview.
-    let rebuilt = session.clean_preview(home.clone()).unwrap();
-    assert_eq!(rebuilt.items.len(), home_preview.items.len());
     // A page's candidates preview from the page's own result.
     let page_preview = session.clean_preview(projects.clone()).unwrap();
     assert_eq!(page_preview.items.len(), 2);
-    // A Smart Clean rescan leaves the page's result alone.
+    // Neither page scan nor the page's preview replaced Smart Clean's stored preview: it still runs.
+    let trash = FakeTrash::default();
+    let token = CancellationToken::default();
+    let report = execute(&session, &home_preview.preview_id, &dir, &trash, &token).unwrap();
+    assert_eq!(report.moved_count as usize, home_preview.items.len());
+    // The fake Trash moves nothing: take the paths away as the real one would.
+    for name in ["a", "b"] {
+        let _ = std::fs::remove_dir_all(dir.join(name));
+        let _ = std::fs::remove_file(dir.join(name));
+    }
+    // The page's preview of the same paths, now gone, acts on nothing else.
+    match execute(&session, &page_preview.preview_id, &dir, &trash, &token) {
+        Ok(page) => assert_eq!(page.moved_count, 0),
+        Err(error) => assert!(
+            matches!(error, FfiError::PreviewInvalid { .. }),
+            "{error:?}"
+        ),
+    }
+    remove(&dir);
+}
+
+#[test]
+fn a_smart_clean_rescan_leaves_a_pages_result_alone() {
+    let dir = fixture_dir("page-rescan", &["a"], 1);
+    let session = TestSession::new();
+    let projects =
+        ids(&page_scan(&session, FfiCleanPage::Projects, &["logs"], &logs(&dir)).unwrap());
     discover(&session, &logs(&dir)).unwrap();
     assert!(session.clean_preview(projects).is_ok());
     remove(&dir);
@@ -103,6 +126,25 @@ fn a_page_scan_must_name_its_categories() {
     assert!(
         matches!(refused, Err(FfiError::InvalidInput { .. })),
         "{refused:?}"
+    );
+    // A page scan walks the whole home, never one folder.
+    let options = CleanOptions {
+        category: vec!["logs".into()],
+        root: Some(dir.clone()),
+        ..CleanOptions::default()
+    };
+    let rooted = session.discover_clean_scoped(
+        FfiCleanPage::Browsers.into(),
+        options,
+        &logs(&dir),
+        &NotRunning,
+        &tiny_core::clean::open_files::NoOpenFiles,
+        &CancellationToken::default(),
+        &Progress::default(),
+    );
+    assert!(
+        matches!(rooted, Err(FfiError::InvalidInput { .. })),
+        "{rooted:?}"
     );
     remove(&dir);
 }

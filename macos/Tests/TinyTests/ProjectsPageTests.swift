@@ -19,10 +19,11 @@ import TinyEngine
         try await aScanDuringSmartCleansScanRunsAtOnce()
         try await stopLeavesSmartCleansScan()
         try await aScanKeepsSmartCleansTicksAndTicksNoActiveProject()
+        try await whatAnotherStateRemovedLeavesTheRows()
         try wordsAreTheMocks()
-        print("PASS: 8 Projects page checks (only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
+        print("PASS: 9 Projects page checks (only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
-              + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's runs at once, Stop is the page's own, the mock's words)")
+              + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's runs at once, Stop is the page's own, rows drop what another state removed, the mock's words)")
     }
 
     // MARK: Fixtures
@@ -130,6 +131,19 @@ import TinyEngine
         await own?.value
         try check(smartClean.error == nil && smartClean.discovery != nil, "Smart Clean's scan ends with its results")
         try check(!state.isScanning && state.ticked.isEmpty, "the stopped page neither scans nor ticks: \(state.phase)")
+    }
+
+    /// What another state's run removed (Smart Clean's folder state on a project) leaves the rows and totals at once (IS1): a project
+    /// left with no folder goes, another keeps only what is still there.
+    private static func whatAnotherStateRemovedLeavesTheRows() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        let before = state.totals
+        state.clean.removedElsewhere(paths: ["/Users/alice/Code/sleeper/node_modules", "/Users/alice/Code/busy/target"])
+        try check(!state.projects.contains { $0.name == "busy" }, "a project with nothing left goes")
+        let sleeper = state.projects.first { $0.name == "sleeper" }
+        try check(sleeper?.outputs.map(\.kind) == [".next"] && sleeper?.totalBytes == 100 * mb, "the other keeps what is still there")
+        try check(state.totals.pickedOutputBytes == before.pickedOutputBytes - 900 * mb, "the button's figure drops the gone folder")
     }
 
     /// A Projects scan is a scoped hand scan: Smart Clean's ticks stay, and with no sleeping project nothing of the page is ticked, now

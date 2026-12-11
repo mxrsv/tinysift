@@ -241,9 +241,10 @@ impl CleanState {
 
 #[uniffi::export]
 impl TinySession {
-    /// Scans cleanup categories. Holds the Clean scan slot of the operation
-    /// gate, so it returns `Busy` while a write or another Clean scan runs;
-    /// other features' scans do not refuse it. A completed scan replaces
+    /// Scans cleanup categories. Holds Smart Clean's scan slot of the
+    /// operation gate, so it returns `Busy` while a write or Smart Clean's
+    /// other scan (`clean_discover_in`) runs; other features' scans, a
+    /// page's own Clean scan (`clean_discover_page`) included, do not refuse it. A completed scan replaces
     /// the results of the categories in `options.category`; an empty list
     /// scans by the options' risk flags and replaces everything, including
     /// categories scanned earlier by ID. It returns the merged result of all

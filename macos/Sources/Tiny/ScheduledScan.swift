@@ -265,13 +265,12 @@ enum ScheduledScanRule {
 
 extension AppState {
     /// CA2: nothing is running that a scan could disturb, and the user is not in the middle of anything. No scan of any page, no write (a
-    /// clean, an uninstall, Homebrew, a worktree move, a Kept-paths edit) and no action; no review, preview or ticks held in Clean or
-    /// Smart Clean and no run result line still showing; no Clean, Smart Clean or Large Files page on a visible window; and the Mac awake
+    /// clean, an uninstall, Homebrew, a worktree move, a Kept-paths edit) and no action; no review, preview or ticks held in Smart Clean,
+    /// Projects or Browsers (each page's own state, IS1) and no run result line still showing; no Clean, Smart Clean or Large Files page on a visible window; and the Mac awake
     /// (a dark wake is not the user's time). Not quiet now means the next check tries again.
     var isQuietForScheduledScan: Bool {
         runningScans.isEmpty && runningWrite(besides: .storage) == nil && !actions.isRunning
-            && clean.preview == nil && !clean.previewLoading && !clean.reviewing && clean.pendingConfirmation == nil && !uninstall.isOpen
-            && clean.selection.isEmpty && !clean.showsResult
+            && !([clean] + pageCleanStates).contains(where: \.holdsUser) && !uninstall.isOpen
             && !(windowReads && (screen.isCleanSurface || screen == .largeFiles))
             && !asleep
     }
