@@ -9,8 +9,8 @@ import UniformTypeIdentifiers
 /// . Each is a render,
 /// not the running app.
 ///
-/// With `BrowsersTableSwitch` on (every scene build) the page is the table: `browsers-ready` and `-running` its calm and Chrome-open
-/// states, `browsers-panel` a profile's panel over it, `-panel-running` the same with Chrome open, `-panel-worst` the worst data's.
+/// `browsers-ready` and `-running` are the table's calm and Chrome-open states, `browsers-panel` a profile's panel over it,
+/// `-panel-running` the same with Chrome open, `-panel-worst` the worst data's.
 /// `browsers-ready`: scanned, Space ticked ahead (`a-ready`). `-scanning`: a second scan under way over the first one's list
 /// (`a-scan`). `-running`: Chrome open, its figures from core's measure, the quit line, nothing of it ticked (`a-running`). `-perm`: Chrome
 /// open and Safari's data refused, Safari picked: the Full Disk Access line (`a-perm`). `-cleaned`: Space everywhere and mxrsv's
@@ -97,7 +97,7 @@ extension Main {
         // The hub's ring: a browser this Mac has draws its own icon, any other the generic application icon, so every scene draws
         // the browsers its fixture lists whatever is installed here.
         browsers.appPaths = { id in
-            let installed = BrowserUsage.installedPaths(id)
+            let installed = BrowserInstallPaths.of(id)
             return installed.isEmpty ? ["/scan-hero-fixture/\(id).app"] : installed
         }
         LookBrowserIcons.standIn = { _ in NSWorkspace.shared.icon(for: .applicationBundle) }
@@ -107,8 +107,6 @@ extension Main {
         switch scene {
         case .browsersPerm:
             browsers.openDetail(BrowserProfileKey(kind: .safari, profileID: ""))
-        case .browsersWorst:
-            browsers.select(BrowserProfileKey(kind: .chrome, profileID: "Profile 10"))
         case .browsersPanel, .browsersPanelRunning:
             browsers.openDetail(BrowserProfileKey(kind: .chrome, profileID: "Profile 6"))
         case .browsersPanelWorst:

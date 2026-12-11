@@ -2,35 +2,26 @@
 import AppKit
 import SwiftUI
 
-/// Large Files' look v2 blocks (LV-L5, LV-L7, section 5): the summary strip, the kind chips, the group
-/// band and the recognition slot, laid as the mock's found screen stacks them (`.lgsum`, `.lgchips`, `.lgg>.lgh`, `lgPic`), on hand-made
+/// Large Files' look v2 blocks (LV-L5, LV-L7, section 5): the kind chips and the recognition slot, laid as
+/// the mock's found screen stacks them (`.lgchips`, `lgPic`), on hand-made
 /// figures. The rows here only place the slot; the row itself is task 10's. A render, not the running app.
 struct LookV2LargeFilesSpecimen: View {
     let worst: Bool
     @State private var shown: LookV2Kind?
 
     var body: some View {
-        LookV2SpecimenLabel(text: worst ? "Large Files blocks, worst case: zero counts, long names, a narrow column (chips wrap, the band compact)"
-                                        : "Large Files blocks: kind chips (All, Video picked, the size filter at the end), group bands and recognition slots")
+        LookV2SpecimenLabel(text: worst ? "Large Files blocks, worst case: zero counts, long names, a narrow column (chips wrap)"
+                                        : "Large Files blocks: kind chips (All, Video picked, the size filter at the end) and recognition slots")
         LookKindChips(chips: worst ? LookV2Kind.worstChips : LookV2Kind.chips, shown: worst ? nil : (shown ?? .video),
                       size: LookKindSizeFilter(label: worst ? "1,000 GB or larger" : "500 MB or larger", items: [])) { shown = $0 }
             .frame(maxWidth: worst ? 520 : .infinity, alignment: .leading)
         HStack(alignment: .top, spacing: LookFrame.gap) {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 if worst {
-                    LookGroupBand(title: "Other large files with a very long group title that has to give way", note: "500 MB or more, untouched for 90 days, in folders nobody opened",
-                                  picked: "987.65 TB picked", total: "987.65 TB", totalMark: .upTo, compact: true) {
-                        LookButton(title: "Clear", leading: "xmark", height: Theme.LookSize.smallControl) {}
-                    }
                     rows(LookV2Slots.worst)
                 } else {
-                    LookGroupBand(title: "Installers", note: "Their apps are installed", picked: "2.31 GB picked", total: "3.08 GB") {
-                        LookButton(title: "Pick all", leading: "checkmark", height: Theme.LookSize.smallControl) {}
-                    }
                     rows(LookV2Slots.installers)
-                    LookGroupBand(title: "Remove these elsewhere", note: "Listed only: the app that owns each one removes it", total: nil)
-                        .padding(.top, Theme.Space.s2)
-                    rows(LookV2Slots.elsewhere, picks: false)
+                    rows(LookV2Slots.elsewhere, picks: false).padding(.top, Theme.Space.s2)
                 }
             }
             .padding(Theme.Space.card)

@@ -682,7 +682,7 @@ extension Theme.Look {
     /// The disk's tile where its own icon cannot be read, and Mail Attachments' envelope.
     static let diskTile = CategoryTone.slate
     /// The Browsers profile's four part cards, each head's tile in its own tone from the band (DESIGN.md "Each category tile has its own
-    /// tone"): Space, Offline site data, Privacy and Extensions, the same on the table page's panel and the two-column page.
+    /// tone"): Space, Offline site data, Privacy and Extensions, in the profile's panel.
     static let browserSpaceTile = CategoryTone.indigo
     static let browserOfflineTile = CategoryTone.cyan
     static let browserPrivacyTile = CategoryTone.lavender

@@ -72,12 +72,10 @@ struct LookBrowsersHubModel: Equatable {
 }
 
 /// What surrounds the Browsers page's body (SH4): whether the body is the hub, and which of the toolbar's buttons show. While the
-/// hub shows the toolbar has no button, and ⌘R is the hub's; beside the list it carries the filled Clean All and Scan Again (with ⌘R).
+/// hub shows the toolbar has no button, and ⌘R is the hub's; above the table it carries Scan Again (with ⌘R).
 struct LookBrowsersChrome: Equatable {
     /// The page has no list: no report yet, or a report with no browser. The body is the hub.
     let hub: Bool
-    /// The toolbar's filled button (Clean All).
-    var primary: Bool { !hub }
     /// The toolbar's Scan Again, which binds ⌘R.
     var scanAgain: Bool { !hub }
 

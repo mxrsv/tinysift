@@ -1,14 +1,13 @@
 import AppKit
 import SwiftUI
 
-// The Browsers page: toolbar (`Browsers`, scan status, Scan Again, `Clean All`), the profile list beside the selected
-// profile's detail, and the notice after a Clean floating over the foot. A running browser's quit line asks the app's
-// own Quit confirmation; once macOS says a browser shown as running quit, the page scans again while the window shows.
-// States with no list show the hub (`LookBrowsersHub`), where ⌘R scans and core discovers installed browsers for the ring.
+// The Browsers page: toolbar (`Browsers`, scan status, Scan Again), one table of browser profiles under the hero that carries the Clean
+// button, a profile's detail panel over it, and the notice after a Clean floating over the foot. A running browser's quit line asks the
+// app's own Quit confirmation; once macOS says a browser shown as running quit, the page scans again while the window shows.
+// States with no table show the hub (`LookBrowsersHub`), where ⌘R scans and core discovers installed browsers for the ring.
 //
 // Public API
 //   LookBrowsersPage(state:)          the page
-//   LookBrowsersMetrics               the list column's width
 
 struct LookBrowsersPage: View {
     let state: AppState
@@ -22,26 +21,22 @@ struct LookBrowsersPage: View {
     var body: some View {
         let page = browsers.page
         let chrome = LookBrowsersChrome.of(hasReport: browsers.report != nil, hasBrowsers: !page.groups.isEmpty)
-        let table = BrowsersTableSwitch.built
         VStack(alignment: .leading, spacing: 0) {
-            LookPageToolbar(title: AppState.Screen.browsers.title, status: LookPageStatus(.none, status),
-                            primary: chrome.primary && !table ? clean(page, profile: nil) : nil) {
+            LookPageToolbar(title: AppState.Screen.browsers.title, status: LookPageStatus(.none, status)) {
                 if chrome.scanAgain {
-                    scanAgain(table: table)
+                    scanAgain
                 }
             }
             if chrome.hub {
                 LookBrowsersHub(model: .of(browsers, held: scanHeld), scan: { browsers.scan() != nil }, stop: { browsers.cancel() })
-            } else if table {
-                tableBody(page)
             } else {
-                body(page)
+                tableBody(page)
             }
         }
         .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
-        .lookBrowsersPanel(open: panelProfile(page) != nil && BrowsersTableSwitch.built, close: browsers.closeDetail) {
+        .lookBrowsersPanel(open: panelProfile(page) != nil, close: browsers.closeDetail) {
             if let profile = panelProfile(page) {
                 LookBrowsersPanel(profile: profile, browsers: browsers, quit: quit(profile.browser),
                                   clean: profileForward(page, profile.key)) { permissions?.showGuide(.fullDiskAccess) }
@@ -93,10 +88,10 @@ struct LookBrowsersPage: View {
         return browsers.writeElsewhere().map(RunningScan.waitFor)
     }
 
-    // MARK: Toolbar's filled button (one Clean that adds up the ticks, B28)
+    // MARK: Clean (one press that adds up the ticks, B28)
 
-    /// Clean All in the toolbar (`profile` nil, filled) or one profile's own Clean in its head (quiet): the same press, on its own
-    /// plan (B28). `Cleaning…` shows on the control that started the Clean; the other is off meanwhile.
+    /// The hero's Clean (`profile` nil) or one profile's own Clean in its panel: the same press, on its own plan (B28). `Cleaning…`
+    /// shows on the control that started the Clean; the other is off meanwhile.
     private func clean(_ page: BrowsersPageModel, profile: BrowserProfileKey?) -> LookToolbarPrimary {
         let plan = page.plan(profile)
         let title = profile == nil ? "Clean All" : "Clean"
@@ -130,10 +125,10 @@ struct LookBrowsersPage: View {
         return await AppQuitControl.quit(group, actions: state.actions)
     }
 
-    // MARK: The table page (visual-axis fixes, mock `browsers(S)`), development builds only (`BrowsersTableSwitch`)
+    // MARK: The table (visual-axis fixes, mock `browsers(S)`)
 
-    /// Scan Again, in the header: the one rescan face every page shares, on the table page and the two-column page alike.
-    @ViewBuilder private func scanAgain(table: Bool) -> some View {
+    /// Scan Again, in the header: the one rescan face every page shares.
+    private var scanAgain: some View {
         LookRescanButton(held: scanHeld, help: browsers.unfinishedUndo ? BrowsersCopy.scanEndsUndo : "\(LookRescanButton.title) (⌘R)") { browsers.scan() }
     }
 
@@ -165,31 +160,6 @@ struct LookBrowsersPage: View {
         let primary = clean(page, profile: key)
         let title = browsers.isWorking && browsers.cleanStartedFrom == key ? "Cleaning…" : "Clean profile…"
         return LookBrowsersForward(title: title, enabled: primary.enabled, help: primary.help, action: primary.action)
-    }
-
-    // MARK: The list beside the detail (mock `.nct.bA`)
-
-    private func body(_ page: BrowsersPageModel) -> some View {
-        let shown = page.profile(browsers.selected) ?? page.profiles.first
-        return HStack(alignment: .top, spacing: LookFrame.columns) {
-            LookBrowsersList(page: page, browsers: browsers, selected: shown?.key)
-                .frame(width: LookBrowsersMetrics.list)
-            if let shown {
-                LookBrowsersDetail(profile: shown, browsers: browsers, usage: usage(shown.browser), clean: clean(page, profile: shown.key),
-                                   quit: quit(shown.browser)) {
-                    permissions?.showGuide(.fullDiskAccess)
-                }
-                    .id(shown.key)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    /// The browser's whole memory and CPU from the app's last sample, by its app group (R9); nil while it does not run. Only the
-    /// selected browser's group is looked up, once per sample.
-    private func usage(_ browser: BrowserIdentity) -> BrowserUsage? {
-        BrowserUsage.of(paths: browsers.appPaths(browser.bundleID), groups: state.groups, totalMemory: state.systemUsage?.memoryTotalBytes,
-                        cores: state.systemUsage?.logicalCores.map(Int.init))
     }
 
     /// The quit line's button (B12): the app's own Quit of the browser's one running copy, matched by PID and launch time
@@ -242,16 +212,4 @@ struct LookBrowsersPage: View {
             }
         }
     }
-}
-
-/// The page's columns: the profile list at the mock's 252 pt (`.nct.bA`), the detail taking the rest.
-enum LookBrowsersMetrics {
-    static let list: CGFloat = 252
-    /// A profile row: the avatar's column and the row's least height (mock `.bp` 20 px, 40 px).
-    static let avatar: CGFloat = 20
-    static let row: CGFloat = 40
-    /// A profile under its browser's band starts at the band's title (mock `.bp` padding-left 24).
-    static let indent = Theme.Space.s6
-    /// The head's memory bar (mock `.nbar` 64 px).
-    static let usageBar: CGFloat = 64
 }

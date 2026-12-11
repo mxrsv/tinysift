@@ -52,7 +52,6 @@ import TinyEngine
     /// A table page on a scan that found Chrome running (D2): its rows can be ticked, a quit's settle is not waited for.
     private static func makeRunning() async -> (BrowsersState, FakeBrowsersEngine, FakeCleanEngine, () -> Void) {
         let made = await make(BrowsersPageTests.report(chromeRunning: true), found: chromeRunningFound())
-        made.0.ticksWhileRunning = true
         made.0.quitSettle = .zero
         return made
     }
@@ -92,7 +91,8 @@ import TinyEngine
         let (state, _, _, cleanup) = await make(BrowsersPageTests.report(chromeRunning: true))
         defer { cleanup() }
         let ready = BrowsersTableHero.of(state.page, canClean: true)
-        try check(ready.ready && ready.bytes == 20 * mb && ready.sentence == "1 of 4 profiles", "Safari alone is ticked: \(ready.sentence)")
+        try check(ready.ready && ready.bytes == state.page.plan.bytes && ready.sentence == "4 of 4 profiles",
+                  "D2: Chrome's profiles are ticked ahead while it runs: \(ready.sentence)")
         untickSpace(state)
         let hero = BrowsersTableHero.of(state.page, canClean: true)
         try check(!hero.ready && hero.label == "Found" && hero.found > 0, "nothing ticked: found, not ready")
@@ -152,7 +152,7 @@ import TinyEngine
     }
 
     /// D2: a running browser's profile can be ticked; its ticked parts count in the plan and the figure, and the plan names the
-    /// browser to quit first. The two-column page keeps B12 (`ticksWhileRunning` off: `BrowsersPageTests`).
+    /// browser to quit first.
     private static func aRunningBrowsersProfileCanBeTicked() async throws {
         let (state, _, _, cleanup) = await makeRunning()
         defer { cleanup() }
@@ -268,7 +268,7 @@ import TinyEngine
         let (state, engine, cleanEngine, cleanup) = await make()
         defer { cleanup() }
         state.openDetail(chromeB)
-        try check(state.detail == chromeB && state.selected == chromeB, "a click opens the panel on the profile")
+        try check(state.detail == chromeB, "a click opens the panel on the profile")
         let first = BrowsersPageTests.report()
         let without = FfiBrowsersReport(generation: 8, browsers: first.browsers.map { browser in
             var browser = browser

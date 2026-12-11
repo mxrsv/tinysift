@@ -14,7 +14,7 @@ import TinyEngine
         try await itemsAreFiledUnderTheirProfileByEvidence()
         try await theFigureIsTheSumOfTheTickedParts()
         try await onlySpaceIsTickedAhead()
-        try await aRunningBrowserShowsItsFiguresButCannotBeTicked()
+        try await aRunningBrowserShowsItsFiguresWithNoItemToTake()
         try await privacyAsksAndCleansThroughTheEngine()
         try await cachesAndPrivacyShareOneConfirmation()
         try await aRefusalForARunningBrowserShowsTheQuitLineAndKeepsTheConsent()
@@ -198,7 +198,7 @@ import TinyEngine
         try check(state.page.plan.privacy.isEmpty && state.page.plan.cookies == 0, "no cookie is taken unless Privacy is ticked")
     }
 
-    private static func aRunningBrowserShowsItsFiguresButCannotBeTicked() async throws {
+    private static func aRunningBrowserShowsItsFiguresWithNoItemToTake() async throws {
         let (state, engine, _, cleanup) = await make(report(chromeRunning: true))
         defer { cleanup() }
         // As core does: a running browser's folders are not offered by the Clean scan.
@@ -207,10 +207,9 @@ import TinyEngine
         await state.scan()?.value
         let work = try unwrap(state.page.profile(chromeA))
         try check(work.browser.isRunning && work.space.bytes?.bytes == 150 * mb && work.space.bytes?.ids.isEmpty == true,
-                  "B12: the running browser shows core's measure, with no item to take")
-        try check(BrowserPart.allCases.allSatisfy { !work.canTick($0) }, "nothing of a running browser can be ticked")
-        state.toggle(.privacy, of: chromeA)
-        try check(state.page.plan.privacy.isEmpty && state.page.plan.itemIDs == ["s-cache"], "the button takes only Safari's cache")
+                  "the running browser shows core's measure, with no item to take")
+        try check(work.canTick(.space) && work.canTick(.privacy) && !work.canTick(.offline), "D2: Space and Privacy can be ticked, offline data cannot")
+        try check(state.page.plan.itemIDs == ["s-cache"], "with no item of the running browser, the button takes only Safari's cache")
     }
 
     private static func privacyAsksAndCleansThroughTheEngine() async throws {

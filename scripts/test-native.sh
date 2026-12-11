@@ -552,7 +552,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BrowserTabSource.swift"
   "$ROOT/macos/Sources/Tiny/BrowserTabScripts.swift"
   "$ROOT/macos/Sources/Tiny/BrowserTabsState.swift"
-  "$ROOT/macos/Sources/Tiny/BrowserUsage.swift"
+  "$ROOT/macos/Sources/Tiny/BrowserInstallPaths.swift"
   # End of look v2 region browsers
   # Login Items: the switch, the rows and groups, the page's words and state
   "$ROOT/macos/Sources/Tiny/LoginItemsCopy.swift"

@@ -28,17 +28,6 @@ struct LookV2AvatarSpecimen: View {
                         }
                     }
                 }
-                LookV2SpecimenLabel(text: "In a detail head on the page, and on a card (badge ringed by the card)")
-                LookDetailHeader(name: LookV2Profiles.heads[0].name, icon: { avatar(LookV2Profiles.heads[0], size: .header) }) {
-                    Text(verbatim: "Google Chrome").font(.scaled(.second)).foregroundStyle(Theme.Look.ink3)
-                }
-                .environment(\.lookDetailCompact, true)
-                LookDetailHeader(name: LookV2Profiles.longName, icon: { avatar(LookV2Profiles.heads[1], size: .header, ring: .card) }) {
-                    Text(verbatim: "Safari").font(.scaled(.second)).foregroundStyle(Theme.Look.ink3)
-                }
-                .environment(\.lookDetailCompact, true)
-                .padding(Theme.Space.card).lookCard()
-                .frame(width: LookV2QuitLineSpecimen.leastWidth)
             }
         }
     }

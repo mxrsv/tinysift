@@ -77,11 +77,6 @@ enum BrowsersCopy {
     static let fewer = "Show fewer"
     static let readingTabs = "Reading tabs…"
 
-    /// The head's figures in words, for the tooltip and VoiceOver: "Memory 1.8 GB, CPU 6%".
-    static func usage(memory: String?, cpu: String?) -> String {
-        [memory.map { "Memory \($0)" }, cpu.map { "CPU \($0)" }].compactMap { $0 }.joined(separator: ", ")
-    }
-
     static func tabsCount(_ count: Int, in browser: String) -> String { "\(count.formatted(.number)) in \(browser)" }
     static func notOpen(_ browser: String) -> String { "\(browser) is not open" }
     static func allowTitle(_ browser: String) -> String { "Allow TinySift to list \(browser)'s tabs" }

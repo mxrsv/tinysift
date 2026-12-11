@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Specimens of look v2's shared blocks, part B (task 07, BM4; Look v2 mock)
 /// : the lane chart, the stepped bar, the ring hub, and
-/// Large Files' chips, summary strip, group band and recognition slot (`LookV2BlocksLargeFilesSnapshot.swift`), and the Browsers page's
+/// Large Files' chips, summary strip, recognition slot (`LookV2BlocksLargeFilesSnapshot.swift`), and the Browsers page's
 /// profile avatar and quit line (`LookV2BlocksBrowsersSnapshot.swift`). Each block on normal data
 /// and on worst-case data (`-worst`): long names, huge numbers, zero, one part, a value that is not a number.
 /// A scene is a render, not the running app.
