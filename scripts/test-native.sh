@@ -544,6 +544,10 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/PageCleanRun.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersState.swift"
   # Look v2 region projects: the page's switch, model and state
+  "$ROOT/macos/Sources/Tiny/DockerPageSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/DockerModel.swift"
+  "$ROOT/macos/Sources/Tiny/DockerState.swift"
+  "$ROOT/macos/Sources/Tiny/DockerFixture.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsPageSwitch.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsModel.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsState.swift"
@@ -651,6 +655,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/FolderScopeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersTableHeroTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DockerPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \

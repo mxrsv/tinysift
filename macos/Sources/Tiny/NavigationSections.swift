@@ -22,12 +22,12 @@ enum NavigationSections {
         return [
             Section(title: monitorTitle, screens: [.overview, .cpu, .memory, .agents]),
             Section(title: cleanTitle, screens: [.smartClean, .largeFiles] + duplicates + (ProjectsPageSwitch.isOn ? [.projects] : [])
-                    + [.browsers, .storage, .loginItems])
+                    + [.browsers] + (DockerPageSwitch.isOn ? [.docker] : []) + [.storage, .loginItems])
         ]
     }
 
     /// The pages only a development build lists. A scene of one draws a page the development app reaches (`SceneSurface`).
-    static let developmentOnly: [AppState.Screen] = [.duplicates, .projects]
+    static let developmentOnly: [AppState.Screen] = [.duplicates, .projects, .docker]
 
     /// What the sidebar lists, in order: the Monitor/Clean sections every build has since the owner approved them (2026-11-08).
     static var listed: [AppState.Screen] { sections.flatMap(\.screens) }
@@ -73,7 +73,7 @@ extension AppState.Screen {
     /// The page draws the shared page toolbar under the window buttons (`LookToolbar`); a page without one keeps clear of them.
     var drawsPageToolbar: Bool {
         switch self {
-        case .overview, .agents, .cpu, .memory, .network, .storage, .apps, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: true
+        case .overview, .agents, .cpu, .memory, .network, .storage, .apps, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker, .loginItems: true
         case .battery, .clean, .cachesLogs, .developer, .filesTrash: false
         }
     }
@@ -91,7 +91,7 @@ extension AppState.Screen {
     /// Clean, Storage, Apps and the card screens never show an inspector of the screen they came from.
     var hasOwnDetail: Bool {
         switch self {
-        case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: true
+        case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker, .loginItems: true
         case .overview, .agents, .cpu, .memory, .network, .battery: false
         }
     }

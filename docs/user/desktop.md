@@ -384,6 +384,21 @@ rest stay as they were. **Scan Again** (⌘R) reads the disk anew; only a Clean 
 The Agents page still shows its own worktrees card. While the page is on, Smart Clean no longer offers Project Output, Recent Projects
 or DerivedData.
 
+## Docker
+
+The Docker page is in development builds only
+([`DockerPageSwitch`](../../macos/Sources/Tiny/DockerPageSwitch.swift)). Start Scan lists every
+image, container, volume and the build cache of the Docker engine on this Mac, with the size of the
+runtime's disk. Nothing is removed until you ask.
+
+- Untagged images and build cache unused for 7 days start ticked. Nothing else does.
+- A running container, and what it uses, cannot be ticked. An image or volume held by a stopped
+  container opens when you tick that container.
+- Volumes have no tick-all: you pick each one, and the confirmation names it with its size.
+- Removal cannot be undone; Docker has no Trash. Stop ends the run before the next object.
+- Afterwards the page shows what was freed inside Docker, what was not removed and why, and the
+  runtime's disk before and after, which can shrink late.
+
 ## Smart Clean
 
 CLEAN in the sidebar lists **Smart Clean**, **Large Files**, **Browsers** and **Storage**.
@@ -395,7 +410,7 @@ to quit it first. While Clean runs, a notice at the foot counts the items with *
 it stay as they are.
 Nothing is scanned until you press a button, and every Clean asks first.
 Some cleanups stay in the CLI ([`sift clean`](clean.md)), such as deleting Docker (images, containers, volumes and build cache) and
-Time Machine snapshots until the Docker page ships. Smart Clean no longer lists Docker.
+Time Machine snapshots until the [Docker page](#docker) is on in releases. Smart Clean no longer lists Docker.
 
 **Scanning.** Smart Clean shows a sphere, **Scan this Mac** (⌘R), and a line such as `37 places · read-only`. Pressing it
 checks every place in one read-only run: the sphere's ring fills, a line names the place being checked, and the sphere (or

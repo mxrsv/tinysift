@@ -29,7 +29,7 @@ extension AppState.Screen {
         case .loginItems: .loginItems
         // A release build neither lists nor draws it (spec Constraints).
         case .duplicates: DuplicatesSwitch.built ? .duplicates : nil
-        case .apps, .network, .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean, .projects: nil
+        case .apps, .network, .agents, .battery, .clean, .cachesLogs, .developer, .filesTrash, .smartClean, .projects, .docker: nil
         }
     }
 }

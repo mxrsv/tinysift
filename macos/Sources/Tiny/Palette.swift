@@ -634,6 +634,8 @@ extension Theme.Look {
         case .loginItems: Color(hex: 0xC25C8E)
         // Projects' plum from its spec (2026-12-04-projects-page); the 2026-12-05 list does not name it.
         case .projects: Color(hex: 0xA659B8)
+        // Docker's gold from its spec (2026-12-04-docker-page).
+        case .docker: Color(hex: 0xB09040)
         default: Color(hex: 0x3F6FE0)
         }
     }

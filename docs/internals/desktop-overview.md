@@ -25,7 +25,8 @@ Applications, Storage Explorer, Large Files and Browsers each draw their new-loo
 and Agents its board. The 0.5.1 pages are deleted; the three per-screen Clean screens (Caches & Logs, Developer, Files & Trash)
 are deleted too. Opening an app's row on Overview, CPU or Memory lays its
 [panel](../../macos/Sources/Tiny/StatsDetailPanel.swift) over the page's right with facts, Quit, Force Quit and the member
-processes. Severity (warning and critical) is computed in [`Severity.swift`](../../macos/Sources/Tiny/Severity.swift).
+processes. Development builds also list a [Docker page](../user/desktop.md#docker)
+([`LookDockerPage`](../../macos/Sources/Tiny/LookDockerPage.swift), switch `DockerPageSwitch`). Severity (warning and critical) is computed in [`Severity.swift`](../../macos/Sources/Tiny/Severity.swift).
 
 Every build opens the main window landscape: 1024 × 640 minimum, 1440 × 850 default, no width cap. The portrait size policy
 (spec 2026-12-08-overview-dashboard D10: 880 × 920, never under 740 × 600, a dragged or zoomed width stopping at 1120 pt) is built

@@ -33,6 +33,7 @@ extension Main {
         if lookDuplicatesScenes.contains(scene) { try await renderLookDuplicates(scene, markers: markers, to: url); return true }
         // Projects
         if lookProjectsScenes.contains(scene) { try await renderLookProjects(scene, markers: markers, to: url); return true }
+        if lookDockerScenes.contains(scene) { try await renderLookDocker(scene, markers: markers, to: url); return true }
         // Smart Clean and Large Files on one folder
         if folderScopeScenes.contains(scene) { try await renderFolderScope(scene, markers: markers, to: url); return true }
         // Missing-permission warnings
