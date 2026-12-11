@@ -27,7 +27,24 @@ import TinyEngine
         try await rowsShowWhatTheItemIs()
         try await aRefusedPathIsToldUnderItsSection()
         try await theModalDrawsAndWalksOneFlatOrder()
-        print("PASS: 15 CleanReviewPanel checks (the old Project Output and Recent Projects rows say their facts first, the old Project Output, Xcode and Recent Projects panels with the Projects switch off, a refused path is told under its section with core's reason, a cache no app claims gets the Trash line, a row offers Always keep only where Rust gives a scope and it is not kept, off with the app's reason while the rules are held, the box says first when Clean deletes for good, once, and never when the items go to the Trash, row icons: a video's frame, a dataless file's Finder icon, a photo's thumbnail, a Finder icon, a runtime's symbol; figure and count equal the card's click, Tick all is a card click, a tick by hand counts in the total, a panel tick moves the card, the button and Free after Clean, held reads a trailing + and report only is never counted, sections and rows largest first, facts first and age 0 reads today, the Trash's five largest with dates and the rest, ticks lock while a scan runs, no Put Back, folders keep their last component)")
+        try aCacheRowSaysItsOwnerAgeAndRoute()
+        print("PASS: 16 CleanReviewPanel checks (a cache row names its owner or that none claims it, when it last changed and where Clean sends it, the old Project Output and Recent Projects rows say their facts first, the old Project Output, Xcode and Recent Projects panels with the Projects switch off, a refused path is told under its section with core's reason, a cache no app claims gets the Trash line, a row offers Always keep only where Rust gives a scope and it is not kept, off with the app's reason while the rules are held, the box says first when Clean deletes for good, once, and never when the items go to the Trash, row icons: a video's frame, a dataless file's Finder icon, a photo's thumbnail, a Finder icon, a runtime's symbol; figure and count equal the card's click, Tick all is a card click, a tick by hand counts in the total, a panel tick moves the card, the button and Free after Clean, held reads a trailing + and report only is never counted, sections and rows largest first, facts first and age 0 reads today, the Trash's five largest with dates and the rest, ticks lock while a scan runs, no Put Back, folders keep their last component)")
+    }
+
+    /// A cache row says who made it, how long it sat unchanged and where it goes, so a card mixing deleted and trashed items tells which is
+    /// which (owner, 2026-12-11: "Review first" on every row told nothing).
+    private static func aCacheRowSaysItsOwnerAgeAndRoute() throws {
+        let claimed = T.candidate("bun", risk: .review, evidence: [.owningApp(name: "Bun"), .modified(at: ago(94))])
+        let unclaimed = T.candidate("electron", risk: .review, evidence: [.owningAppUnknown, .modified(at: ago(0))])
+        let undated = T.candidate("x", risk: .review, evidence: [.owningAppUnknown])
+        let caches = T.category("user-caches", risk: .review, candidates: [claimed, unclaimed, undated])
+        func fact(_ candidate: FfiCleanCandidate, _ mode: FfiDeleteMode?) -> String {
+            CleanReviewPanesModel.fact(of: candidate, in: caches, now: now, idleDays: 7, mode: mode)
+        }
+        try check(fact(claimed, .permanent) == "Bun · Modified 94 days ago · Deleted for good", "a claimed cache is deleted for good: \(fact(claimed, .permanent))")
+        try check(fact(claimed, .trash) == "Bun · Modified 94 days ago · To Trash", "the Trash setting moves it: \(fact(claimed, .trash))")
+        try check(fact(unclaimed, .permanent) == "No app claims it · Modified today · To Trash", "an unclaimed cache goes to the Trash in either mode: \(fact(unclaimed, .permanent))")
+        try check(fact(undated, nil) == "No app claims it", "no date and no mode: the owner alone, never Review first: \(fact(undated, nil))")
     }
 
     // MARK: Fixtures

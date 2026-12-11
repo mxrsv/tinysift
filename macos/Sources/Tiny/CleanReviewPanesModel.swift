@@ -144,7 +144,7 @@ import TinyEngine
             let held = heldFacts[candidate.id]
             let runtime = CleanCopy.runtimeName(candidate) != nil
             return Item(id: candidate.id, name: row.name, path: runtime ? row.parentPath : CleanReviewPresentation.abbreviate(candidate.path, home: home),
-                        fullPath: candidate.path, fact: held ?? Self.fact(of: candidate, in: category, now: now, idleDays: idleDays[categoryID] ?? AppSettings.Default.buildOutputIdleDays), size: CleanCopy.reviewSize(row.size),
+                        fullPath: candidate.path, fact: held ?? Self.fact(of: candidate, in: category, now: now, idleDays: idleDays[categoryID] ?? AppSettings.Default.buildOutputIdleDays, mode: mode), size: CleanCopy.reviewSize(row.size),
                         startsTicked: startTicked.contains(candidate.id), showsCheckbox: shows, canTick: shows && held == nil, canReveal: !runtime,
                         detail: CleanReviewPresentation.agentProject(candidate) == nil ? nil : CleanReviewPresentation.sessionLabel(path: candidate.path))
         }
@@ -220,11 +220,16 @@ import TinyEngine
         return none
     }
 
-    /// One fact for the row (RV1): how long a project has sat idle or that it is in use, when a file was last opened or changed.
-    static func fact(of candidate: FfiCleanCandidate, in category: FfiCleanCategory, now: Date, idleDays: Int) -> String {
+    /// One fact for the row (RV1): how long a project has sat idle or that it is in use, when a file was last opened or changed. An app
+    /// cache names its owner, when it last changed and, given `mode`, where Clean sends it, so a mixed card says which row has no Undo.
+    static func fact(of candidate: FfiCleanCandidate, in category: FfiCleanCategory, now: Date, idleDays: Int, mode: FfiDeleteMode? = nil) -> String {
         if CleanState.isSensitive(candidate) { return "Looks private" }
         if let process = candidate.inUseBy { return CleanCopy.heldAtScan(by: process) }
         let activity = lastActivity(candidate.evidence)
+        if let owner = owner(candidate.evidence) {
+            let route = mode.map { CleanState.isPermanent(candidate, in: category, mode: $0) ? "Deleted for good" : "To Trash" }
+            return [owner, activity.map { "Modified \(ago(daysSince($0, now)))" }, route].compactMap { $0 }.joined(separator: " · ")
+        }
         // A project's folder, whatever its category says: its own dates tell whether someone is working in it.
         let isProject = CleanState.group(of: category) == .buildOutput
             || candidate.evidence.contains { if case .manifestModified = $0 { true } else if case .lastCommit = $0 { true } else { false } }
@@ -249,6 +254,18 @@ import TinyEngine
             if let activity { return "Modified \(ago(daysSince(activity, now)))" }
         }
         return candidate.risk == .safe ? "" : "Review first"
+    }
+
+    /// The app or tool core named as a cache's owner, or that none claims it; nil for an item that is not a cache.
+    private static func owner(_ evidence: [FfiEvidence]) -> String? {
+        for fact in evidence {
+            switch fact {
+            case .owningApp(let name): return name
+            case .owningAppUnknown: return "No app claims it"
+            default: continue
+            }
+        }
+        return nil
     }
 
     private static func lastActivity(_ evidence: [FfiEvidence]) -> Int64? {

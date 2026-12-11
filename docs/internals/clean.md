@@ -452,8 +452,9 @@ Playwright, Playwright MCP's browser profiles, Camoufox, Buzz, llama.cpp, Kitty,
 one is not offered whole (`npm` offers its other children). A category that names a place on purpose
 (`puppeteer`, `playwright`, `cypress`, `huggingface`) is not a broad sweep and does not use the list. `user-caches` names the owner of a
 folder a known tool fills with downloads and builds only (`KNOWN_TOOLS` in
-[`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs): Homebrew, Yarn, SwiftPM, pip, Deno, …)
-without asking Spotlight, and gates it on the tool's processes; those checks run after the list above and
+[`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs): Homebrew, Yarn, SwiftPM, pip, Deno, Electron, …)
+without asking Spotlight, and gates it on the tool's processes. Each `user-caches` item also carries `Evidence::Modified` with the newest
+modification time of the files its size walk counted (`size_all_newest_checked`), for the Review row's age; those checks run after the list above and
 `TOOL_STATE`, so a tool folder holding state is still never offered.
 
 **Browser folders (SF1).** `browser-caches` and `browser-offline-data` take their folders from
