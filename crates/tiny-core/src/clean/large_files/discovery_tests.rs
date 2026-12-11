@@ -504,13 +504,18 @@ fn a_hidden_folder_lists_nothing_but_ai_models() {
 }
 
 #[test]
-fn a_bin_file_is_a_model_only_under_a_folder_named_models() {
+fn a_bin_file_is_a_model_only_under_models_in_a_hidden_folder() {
     let home = Home::new();
-    home.file("Documents/3D Models/scene.bin", 2, 0);
-    home.file("Documents/remodel/plan.bin", 2, 0);
-    home.file("Documents/Car Models/old.bin", 2, 400);
-    home.file("Documents/models/whisper/base.bin", 2, 0);
-    home.file("Documents/Model/tiny.BIN", 2, 0);
+    // In the user's own folders a `.bin` is any other file, a glTF buffer
+    // under `models` included: group 4 once it is 90 days old.
+    home.file("Documents/Blender/models/city/scene.bin", 2, 0);
+    home.file("Documents/models/weights.bin", 2, 0);
+    home.file("Documents/models/old.bin", 2, 400);
+    // In a hidden folder, under `models` or `model` (any case) only.
+    home.file(".local/share/whisper-cpp/models/base.bin", 2, 0);
+    home.file(".tool/Model/v2/tiny.BIN", 2, 0);
+    home.file(".tool/3D Models/scene.bin", 2, 0);
+    home.file(".tool/remodel/plan.bin", 2, 0);
     let scan = home.scan();
     let mut rows: Vec<(&str, Group)> = scan
         .files
@@ -518,7 +523,6 @@ fn a_bin_file_is_a_model_only_under_a_folder_named_models() {
         .map(|f| (f.name.as_str(), f.group))
         .collect();
     rows.sort_by_key(|(name, _)| *name);
-    // A `.bin` elsewhere is any other file: group 4 once it is 90 days old.
     assert_eq!(
         rows,
         [
@@ -527,6 +531,16 @@ fn a_bin_file_is_a_model_only_under_a_folder_named_models() {
             ("tiny", Group::OnlyCopy)
         ]
     );
+}
+
+#[test]
+fn a_skipped_hidden_folder_is_matched_without_letter_case() {
+    let home = Home::new();
+    home.file(".LMStudio/models/org/name/model.gguf", 2, 0);
+    home.file(".Cache/UV/archive/model.onnx", 2, 0);
+    home.file(".PyEnv/versions/model.pt", 2, 0);
+    let scan = home.scan();
+    assert!(scan.files.is_empty(), "{:?}", home.names(&scan));
 }
 
 #[test]
@@ -574,6 +588,8 @@ fn some_hidden_folders_are_never_entered_even_for_a_model() {
         // Folders other Smart Clean categories list.
         ".cache/uv/archive-v0/abc/pkg/model.onnx",
         ".codex/sessions/2026/model.gguf",
+        ".claude/sessions/model.gguf",
+        ".cache/codex-runtimes/model.onnx",
         "Code/app/.next/cache/model.onnx",
         "Code/tool/.venv/lib/model.pt",
     ] {

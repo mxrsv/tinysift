@@ -123,9 +123,10 @@ const HOME_LIBRARY_FOLDERS: &[&str] = &["Library", "Music/Music", "Movies/TV"];
 /// Trash and a git store (no file there is the user's to move from here),
 /// Colima (a known location [`super::owned`] reads), the hidden build output
 /// Smart Clean's build-folders category lists, and package managers,
-/// toolchains, virtual environments and editors' extensions, which Smart
-/// Clean's caches cover or whose many small files hold no model and only
-/// slow the walk (`.cursor` alone held 78,000 entries on a developer's Mac).
+/// language version managers, toolchains, virtual environments and editors'
+/// extensions, which Smart Clean's caches cover or whose many small files
+/// hold no model and only slow the walk (`.cursor` alone held 78,000 entries
+/// on a developer's Mac).
 const HIDDEN_FOLDERS_SKIPPED: &[&str] = &[
     ".Trash",
     ".git",
@@ -137,14 +138,28 @@ const HIDDEN_FOLDERS_SKIPPED: &[&str] = &[
     ".build",
     ".vscode",
     ".vscode-insiders",
+    ".vscode-oss",
     ".cursor",
     ".windsurf",
+    ".kiro",
+    ".trae",
+    ".antigravity",
+    ".positron",
     ".venv",
     ".npm",
     ".bun",
     ".nvm",
     ".rustup",
     ".cargo",
+    ".pyenv",
+    ".rbenv",
+    ".volta",
+    ".fnm",
+    ".asdf",
+    ".sdkman",
+    ".julia",
+    ".platformio",
+    ".konan",
     ".yarn",
     ".pnpm-store",
     ".gradle",
@@ -160,19 +175,27 @@ const HIDDEN_FOLDERS_SKIPPED: &[&str] = &[
 
 /// Home-relative hidden folders a Smart Clean category lists (LV-L5 (3)),
 /// beside the names above: the model stores (Hugging Face, LM Studio,
-/// Ollama), uv's and Puppeteer's caches, NuGet's caches, and the agents'
-/// releases, sessions and worktrees. Keep in step with `providers/`.
+/// Ollama), uv's, Puppeteer's, Codex runtimes' and NuGet's caches, and the
+/// agents' releases, sessions, logs and worktrees; and mise's installs, which
+/// hold no model and only slow the walk. Nothing checks this list
+/// against `providers/`: a new category over a hidden home folder adds its
+/// folder here, or Large Files lists that folder's models as well.
 const SMART_CLEAN_HIDDEN_FOLDERS: &[&str] = &[
     ai_models::HUGGING_FACE_HUB,
     ai_models::LM_STUDIO_MODELS,
     ollama_models::MODELS,
     ".cache/uv",
     ".cache/puppeteer",
+    ".cache/codex-runtimes",
+    ".local/share/mise",
     ".local/share/NuGet",
     ".local/share/claude/versions",
     ".local/share/cursor-agent/versions",
     ".copilot/pkg",
     ".claude/projects",
+    ".claude/sessions",
+    ".claude/debug",
+    ".claude/shell-snapshots",
     ".codex/packages",
     ".codex/sessions",
     ".codex/worktrees",
@@ -448,7 +471,7 @@ pub(crate) fn walk_home_files(
             }
             let hidden = in_hidden || hidden_name;
             let path = entry.path();
-            if hidden && !is_dir && !is_model_file(&path) {
+            if hidden && !is_dir && !is_model_file(&path, walker.home) {
                 continue;
             }
             let Ok(meta) = entry.metadata() else {
@@ -621,13 +644,21 @@ fn flags_of(_meta: &Metadata) -> u32 {
 /// True for a folder inside or at a hidden one that the walk does not enter
 /// even for AI models: a name in `HIDDEN_FOLDERS_SKIPPED`, or a folder in
 /// `SMART_CLEAN_HIDDEN_FOLDERS`.
+/// Compared without letter case, as APFS usually stores names: a folder
+/// written `.LMStudio` is the one Smart Clean finds at `.lmstudio`.
 fn skips_hidden_folder(path: &Path, name: &str, home: &Path) -> bool {
-    HIDDEN_FOLDERS_SKIPPED.contains(&name)
-        || path.strip_prefix(home).is_ok_and(|rel| {
-            SMART_CLEAN_HIDDEN_FOLDERS
-                .iter()
-                .any(|store| rel == Path::new(store))
-        })
+    HIDDEN_FOLDERS_SKIPPED
+        .iter()
+        .any(|skipped| skipped.eq_ignore_ascii_case(name))
+        || path
+            .strip_prefix(home)
+            .ok()
+            .and_then(Path::to_str)
+            .is_some_and(|rel| {
+                SMART_CLEAN_HIDDEN_FOLDERS
+                    .iter()
+                    .any(|folder| folder.eq_ignore_ascii_case(rel))
+            })
 }
 
 /// True when the walk does not go into this folder (NL1).
@@ -679,7 +710,7 @@ fn candidate(
         .map(str::to_lowercase);
     let modified = meta.modified().ok()?;
     // The where-from attribute is read only for a file that is listed.
-    let (group, reason, from) = match only_copy_kind(path, extension.as_deref()) {
+    let (group, reason, from) = match only_copy_kind(path, walk.home, extension.as_deref()) {
         Some(kind) => {
             if frees.bytes < walk.limits.only_copy_min_bytes {
                 return None;
