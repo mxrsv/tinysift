@@ -31,8 +31,9 @@ final class ProjectsState {
     private(set) var phase: Phase = .idle
     /// The last grouping, as core returned it.
     private var grouped: [FfiProject] = []
-    /// The last grouping without the folders another state's run removed since (IS1): rows and totals never count what is gone.
-    var projects: [FfiProject] { ProjectsModel.without(clean.removedElsewhereIDs, in: grouped) }
+    /// The last grouping without the folders gone since: this page's own Clean took them (its report says so) or another state's run
+    /// removed them (IS1). Rows and totals never count what is gone, and no scan is needed to drop it.
+    var projects: [FfiProject] { ProjectsModel.without(clean.goneIDs, in: grouped) }
     private(set) var filter: ProjectsModel.Filter = .all
     /// The project whose detail is open, by root.
     private(set) var selected: String?
@@ -380,8 +381,9 @@ final class ProjectsState {
         operations.requestClean(scope, rowID: nil, busy: actions.isRunning)
     }
 
-    /// Both parts of a confirmed Clean, one after the other: `cleaning` holds from here until the regroup has started, and
-    /// `cleanedBytes` is set once both have ended, from what each part reported.
+    /// Both parts of a confirmed Clean, one after the other: `cleaning` holds from here until both have ended, and `cleanedBytes` is
+    /// set then, from what each part reported. Nothing is scanned again: the rows drop what the report says went (`projects`), and
+    /// the worktree move reads its list itself. Only a run whose outcome is unknown (it threw) scans again.
     private func run(build: Task<Void, Never>?, worktrees pressed: [AgentWorktreeRow]) {
         cleaning = true
         stopping = false
@@ -413,8 +415,8 @@ final class ProjectsState {
             cleanedBytes = cleaned
             cleaning = false
             stopping = false
-            // What the run took is gone: group again from what is left, so rows and figures follow the disk, and read the worktrees again.
-            if let task = clean.scan(categoryIDs: Self.categoryIDs, keepingFeedback: true) {
+            // A run that threw left no report: what moved is unknown, so the page reads the disk again rather than guess.
+            if clean.error?.needsRescan == true, let task = clean.scan(categoryIDs: Self.categoryIDs, keepingFeedback: true) {
                 generation += 1
                 let mine = generation
                 phase = .scanning

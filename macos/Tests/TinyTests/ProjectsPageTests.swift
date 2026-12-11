@@ -21,9 +21,10 @@ import TinyEngine
         try await aScanKeepsSmartCleansTicksAndTicksNoActiveProject()
         try await whatAnotherStateRemovedLeavesTheRows()
         try await aRunThatLeftSomethingSaysWhat()
+        try await aCleanDropsWhatWentWithoutScanningAgain()
         try await aRunningCleanShowsItsCountAndStopEndsIt()
         try wordsAreTheMocks()
-        print("PASS: 11 Projects page checks (a run that left something says what, a running Clean shows its count and Stop ends it, only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
+        print("PASS: 12 Projects page checks (a run that left something says what, a Clean drops what went without scanning again, a running Clean shows its count and Stop ends it, only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
               + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's runs at once, Stop is the page's own, rows drop what another state removed, the mock's words)")
     }
@@ -234,6 +235,33 @@ import TinyEngine
         let left = CleanFailureGroup(kind: .inUse, count: 1, bytes: 900 * mb, paths: ["/Users/alice/Code/sleeper/node_modules"]).sentence
         try check(state.cleanedBytes == 100 * mb, "the hero counts what moved: \(state.cleanedBytes ?? 0)")
         try check(state.problem == left, "what stayed is said, as Smart Clean says it: \(state.problem ?? "nil")")
+    }
+
+    /// Owner 2026-12-11: every Clean scanned the five categories again and the page fell back to `Scanning…`. The run's report already
+    /// names what went, so the rows drop exactly that, keep what failed, and no scan starts.
+    private static func aCleanDropsWhatWentWithoutScanningAgain() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        let held = FfiRemovalResult(candidateId: "s-node", categoryId: "node-modules", path: "/Users/alice/Code/sleeper/node_modules",
+                                    sizeBytes: 900 * mb, outcome: .failed(reason: .deleteFailed, detail: "Resource busy", sourceStillPresent: true),
+                                    extent: .notRemoved, bytesFreed: 0, bytesLeft: 900 * mb, cause: .inUse)
+        let gone = FfiRemovalResult(candidateId: "s-next", categoryId: "build-folders", path: "/Users/alice/Code/sleeper/.next",
+                                    sizeBytes: 100 * mb, outcome: .movedToTrash, extent: .movedToTrash, bytesFreed: 0, bytesLeft: 0, cause: nil)
+        await engine.answerRemoval(with: FfiRemovalReport(results: [held, gone], bytesSelected: 1_000 * mb, bytesFreed: 0, bytesFreedIsUpperBound: false,
+                                                          bytesMovedToTrash: 100 * mb, deletedCount: 0, movedCount: 1, failedCount: 1, skippedCount: 0,
+                                                          notAttemptedCount: 0, stopped: nil, bytesRequested: 0, authenticationCancelled: false))
+        let scans = await engine.discoveryCount
+        state.requestClean { _, decide in decide(true) }
+        for _ in 0..<400 where !state.cleaning { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<400 where state.cleaning { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(50))
+        let after = await engine.discoveryCount
+        try check(after == scans, "no scan after the Clean: \(after - scans) ran")
+        try check(state.phase == .ready && !state.isScanning, "the page stays on its list: \(state.phase)")
+        let sleeper = state.projects.first { $0.root == "/Users/alice/Code/sleeper" }
+        try check(sleeper?.outputs.map(\.kind) == ["node_modules"], "the moved folder left the row, the held one stayed: \(sleeper?.outputs.map(\.kind) ?? [])")
+        try check(sleeper?.totalBytes == 900 * mb, "the row adds up what is left: \(sleeper?.totalBytes ?? 0)")
+        try check(state.rows.contains { $0.name == "busy" }, "projects the Clean did not touch stay as they were")
     }
 
     /// Status audit 2026-12-11: a running Clean said only `Cleaning…` on its button, with no count and no Stop. The page now floats the
