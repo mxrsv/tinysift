@@ -20,8 +20,10 @@ import TinyEngine
         try await stopLeavesSmartCleansScan()
         try await aScanKeepsSmartCleansTicksAndTicksNoActiveProject()
         try await whatAnotherStateRemovedLeavesTheRows()
+        try await aRunThatLeftSomethingSaysWhat()
+        try await aRunningCleanShowsItsCountAndStopEndsIt()
         try wordsAreTheMocks()
-        print("PASS: 9 Projects page checks (only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
+        print("PASS: 11 Projects page checks (a run that left something says what, a running Clean shows its count and Stop ends it, only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
               + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's runs at once, Stop is the page's own, rows drop what another state removed, the mock's words)")
     }
@@ -210,6 +212,48 @@ import TinyEngine
         try check(asked.map(Set.init) == ["b-target", "s-next"], "the preview lists exactly the ticked folders: \(asked ?? [])")
         for _ in 0..<400 where state.clean.pendingConfirmation != nil || state.clean.previewLoading { try await Task.sleep(for: .milliseconds(5)) }
         try check(state.ticked == ["b-target", "s-next"], "a cancelled Clean puts the ticks back as they were: \(state.ticked.sorted())")
+    }
+
+    /// Status audit 2026-12-11: the hero said `Cleaned` and nothing else, even when the run left folders behind. What the run could not
+    /// remove now stands under the hero, one sentence per cause in Smart Clean's words.
+    private static func aRunThatLeftSomethingSaysWhat() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        let held = FfiRemovalResult(candidateId: "s-node", categoryId: "node-modules", path: "/Users/alice/Code/sleeper/node_modules",
+                                    sizeBytes: 900 * mb, outcome: .failed(reason: .deleteFailed, detail: "Resource busy", sourceStillPresent: true),
+                                    extent: .notRemoved, bytesFreed: 0, bytesLeft: 900 * mb, cause: .inUse)
+        let gone = FfiRemovalResult(candidateId: "s-next", categoryId: "build-folders", path: "/Users/alice/Code/sleeper/.next",
+                                    sizeBytes: 100 * mb, outcome: .movedToTrash, extent: .movedToTrash, bytesFreed: 0, bytesLeft: 0, cause: nil)
+        await engine.answerRemoval(with: FfiRemovalReport(results: [held, gone], bytesSelected: 1_000 * mb, bytesFreed: 0, bytesFreedIsUpperBound: false,
+                                                          bytesMovedToTrash: 100 * mb, deletedCount: 0, movedCount: 1, failedCount: 1, skippedCount: 0,
+                                                          notAttemptedCount: 0, stopped: nil, bytesRequested: 0, authenticationCancelled: false))
+        try check(state.ticked == ["s-node", "s-next"], "the sleeping project's folders are ticked: \(state.ticked.sorted())")
+        state.requestClean { _, decide in decide(true) }
+        for _ in 0..<400 where !state.cleaning { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<400 where state.cleaning { try await Task.sleep(for: .milliseconds(5)) }
+        let left = CleanFailureGroup(kind: .inUse, count: 1, bytes: 900 * mb, paths: ["/Users/alice/Code/sleeper/node_modules"]).sentence
+        try check(state.cleanedBytes == 100 * mb, "the hero counts what moved: \(state.cleanedBytes ?? 0)")
+        try check(state.problem == left, "what stayed is said, as Smart Clean says it: \(state.problem ?? "nil")")
+    }
+
+    /// Status audit 2026-12-11: a running Clean said only `Cleaning…` on its button, with no count and no Stop. The page now floats the
+    /// run's count with Stop, which ends the build output's run where it is.
+    private static func aRunningCleanShowsItsCountAndStopEndsIt() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.streamRemoval(pausingAfter: 1)
+        try check(state.runNotice == nil, "no notice before a Clean")
+        state.requestClean { _, decide in decide(true) }
+        for _ in 0..<400 where !(await engine.streamPaused) { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<400 where state.runNotice?.title != "\(CleanCopy.cleaning) 0 of 2" { try await Task.sleep(for: .milliseconds(5)) }
+        let running = state.runNotice
+        try check(running?.title == "\(CleanCopy.cleaning) 0 of 2" && running?.canStop == true, "the run's count with Stop: \(String(describing: running))")
+        state.stopClean()
+        try check(state.runNotice?.stopTitle == PageCleanRunNotice.stopping && state.runNotice?.canStop == false, "Stop reads Stopping… once pressed")
+        await engine.resumeStream()
+        for _ in 0..<400 where state.cleaning { try await Task.sleep(for: .milliseconds(5)) }
+        try check(state.clean.report?.stopped == .cancelled && state.runNotice == nil && !state.stopping,
+                  "the run ended where Stop found it, and the notice is gone")
     }
 
     /// AC2: output git tracks has no candidate, so no click reaches it.

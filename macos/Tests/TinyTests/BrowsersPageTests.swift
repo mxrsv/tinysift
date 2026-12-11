@@ -30,7 +30,8 @@ import TinyEngine
         try await gpuCachesJoinTheirProfilesSpace()
         try await anItemAProcessHoldsIsInNoPartAndNoFigure()
         try await smartCleansScanKeepsTheRowsFigure()
-        print("PASS: 18 Browsers page checks (grouping by evidence, figure = ticked parts, Space alone ticked ahead, running browser, "
+        try await aRunningCleanShowsItsCountAndStopEndsIt()
+        print("PASS: 19 Browsers page checks (a running Clean shows its count and Stop ends it before the privacy writes, grouping by evidence, figure = ticked parts, Space alone ticked ahead, running browser, "
               + "privacy confirmation and Undo, one confirmation, running refusal, empty history and Full Disk Access, "
               + "the app's guard and marker, history counts, no silent no-op, Safari's probe, caches go to the Trash, "
               + "a failed Undo can be tried again, a quit browser is scanned again, a profile's own Clean, "
@@ -241,6 +242,32 @@ import TinyEngine
         try check(state.page.profile(chromeA)?.canTick(.privacy) == false, "the consent stays spent after Undo: a new scan gives a new one")
         await state.scan()?.value
         try check(state.page.profile(chromeA)?.canTick(.privacy) == true, "after a scan Privacy can be cleaned again")
+    }
+
+    /// Status audit 2026-12-11: a running Clean said only `Cleaning…` on its button, with no count and no Stop. The page now floats the
+    /// run's count with Stop; Stop ends the cache run where it is and the privacy writes confirmed with it do not start.
+    private static func aRunningCleanShowsItsCountAndStopEndsIt() async throws {
+        let (state, engine, browsers, cleanup) = await make()
+        defer { cleanup() }
+        await engine.streamRemoval(pausingAfter: 1)
+        state.toggle(.privacy, of: chromeB)
+        try check(state.runNotice == nil, "no notice before a Clean")
+        state.requestClean { _, decide in decide(true) }
+        for _ in 0..<400 where !(await engine.streamPaused) { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<400 where state.runNotice?.title.hasPrefix("\(CleanCopy.cleaning) 0 of ") != true { try await Task.sleep(for: .milliseconds(5)) }
+        let running = try unwrap(state.runNotice)
+        try check(running.title.hasPrefix("\(CleanCopy.cleaning) 0 of ") && running.canStop && running.stopTitle == PageCleanRunNotice.stop,
+                  "the run's count with Stop: \(running)")
+        state.stopClean()
+        let stopping = try unwrap(state.runNotice)
+        try check(!stopping.canStop && stopping.stopTitle == PageCleanRunNotice.stopping, "Stop reads Stopping… once pressed: \(stopping)")
+        await engine.resumeStream()
+        try await settle(state)
+        let cleaned = await browsers.cleaned
+        try check(state.clean.report?.stopped == .cancelled, "the cache run ended where Stop found it")
+        try check(cleaned.isEmpty && state.notice?.detail == BrowsersCopy.privacyStayed,
+                  "the privacy write confirmed with it did not start, and the notice says so: \(cleaned) \(state.notice?.detail ?? "nil")")
+        try check(state.runNotice == nil && !state.stopping, "the run's notice gives way to the Clean's own")
     }
 
     private static func cachesAndPrivacyShareOneConfirmation() async throws {

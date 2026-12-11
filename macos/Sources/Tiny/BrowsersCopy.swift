@@ -25,6 +25,10 @@ enum BrowsersCopy {
     static let nothingToClean = "Nothing to clean"
     static let offlineNote = "Sites download it again; files you saved for offline use go too"
     static let staysSignedIn = "You stay signed in to sites you used in 90 days"
+    /// The privacy writes while they go, after the cache run (`PageCleanRunNotice`).
+    static let writingPrivacy = "Clearing cookies and history…"
+    /// Stop ended the Clean before its privacy writes: cookies and history were not touched.
+    static let privacyStayed = "Stopped before cookies and history were cleared, so they stay."
     static let historyOld = "History older than 90 days"
     static let onThisMac = "on this Mac only"
     static let noHistory = "This profile keeps no history, so only cookies unused for 90 days count"

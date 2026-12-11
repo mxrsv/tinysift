@@ -24,7 +24,9 @@ import TinyEngine
         try await doneEmptyTrashLeavesDoneWhenNothingRuns()
         try await aRescanQueuedBehindTheTrashScanDropsDone()
         try await aFailedScanOrPreviewShowsTodaysNotice()
-        print("PASS: 16 Smart Clean refresh run checks (the old Recent Projects card names its rebuild in the confirmation and the box, with the Projects switch off; Done's Empty Trash leaves Done on a Cancel and on an empty Trash, says the Trash is empty only when it was read and is, and a rescan queued behind its scan still drops Done; the confirmation is today's under the selected groups with Recent Projects, a prune and the Trash; Selected to clean's box is the dialog's lines after its count, the line that can't be undone bold; N of M, the bytes level, each group's status and the footer from recorded events, paced; Stop reads Cleanup Stopped, leaves the rest unprocessed and keeps its ticks (SR-2), so the next preview lists only them and Clean asks again; a Stop before anything was removed is Done with 0 KB cleaned and every tick kept; a run stopped by anything but the person clears its ticks as before; Done drops emptied groups (they leave the run's table), says in use by the app, cleans only what is ticked; Done's lines are today's facts but in-use; a move to the Trash is named with Empty Trash; Smart Clean's own run is Cleaning then Done, a run that throws shows its error over Results and never the earlier Done; Large Files' Empty Trash is Results with ticks locked, never Cleaning or Done; a run from elsewhere that throws after Done is Results with its error, never that Done; a failed scan or preview shows today's notice)")
+        try await aRunThatLeftSomethingIsATriangleOnTheRow()
+        try theCleaningLineSaysTheRunWaitsForThePassword()
+        print("PASS: 18 Smart Clean refresh run checks (a run that left something warns in the status and is a triangle on the row while another page is open; the cleaning line says the run waits for the password; the old Recent Projects card names its rebuild in the confirmation and the box, with the Projects switch off; Done's Empty Trash leaves Done on a Cancel and on an empty Trash, says the Trash is empty only when it was read and is, and a rescan queued behind its scan still drops Done; the confirmation is today's under the selected groups with Recent Projects, a prune and the Trash; Selected to clean's box is the dialog's lines after its count, the line that can't be undone bold; N of M, the bytes level, each group's status and the footer from recorded events, paced; Stop reads Cleanup Stopped, leaves the rest unprocessed and keeps its ticks (SR-2), so the next preview lists only them and Clean asks again; a Stop before anything was removed is Done with 0 KB cleaned and every tick kept; a run stopped by anything but the person clears its ticks as before; Done drops emptied groups (they leave the run's table), says in use by the app, cleans only what is ticked; Done's lines are today's facts but in-use; a move to the Trash is named with Empty Trash; Smart Clean's own run is Cleaning then Done, a run that throws shows its error over Results and never the earlier Done; Large Files' Empty Trash is Results with ticks locked, never Cleaning or Done; a run from elsewhere that throws after Done is Results with its error, never that Done; a failed scan or preview shows today's notice)")
     }
 
     // MARK: Fixtures
@@ -411,6 +413,11 @@ import TinyEngine
         if case .inUse? = rows["downloads-old"] { throw CheckFailure(message: "a group the run did not touch has no held line") }
         try check(done.summary?.failures.map(\.kind) == [.inUse], "the same causes as today's done view: \(String(describing: done.summary?.failures))")
         try check(done.lines.isEmpty, "in use is said on the rows, not again as a line (HC4): \(done.lines)")
+        // Status audit 2026-12-11: the toolbar said `Cleanup complete` with the check over a run that left items in use.
+        let status = LookSmartCleanStatus.make(state: .done, waiting: false, rows: done.table.rows.count, byHand: 0, stopped: false, failed: false,
+                                               leftSome: done.leftSome)
+        try check(done.leftSome && status == LookPageStatus(.warning, LookSmartCleanStatus.leftSome),
+                  "a run that left something is no success in the status: \(status)")
         // The run cleared its own ticks: nothing is ticked, so the band's Clean is plain and off.
         try check(clean.selection.isEmpty && !done.table.band.canClean && done.table.band.cleanTitle == "Clean",
                   "nothing ticked after the run: \(done.table.band.cleanTitle)")
@@ -419,6 +426,59 @@ import TinyEngine
         try check(ticked.table.band.canClean && ticked.table.layout.selection.candidateIDs == ["dl-1"]
                   && ticked.table.band.cleanTitle == "Clean \(CleanFigure.amount(900, mark: .exact))",
                   "Clean takes only what is ticked now, by the same sum as before the run: \(ticked.table.band.cleanTitle)")
+    }
+
+    /// Status audit 2026-12-11: a Smart Clean run that left part of what it was asked to remove showed no mark on the sidebar row
+    /// while another page was open, as if it had all gone. It is the orange triangle until Smart Clean is opened; a run that left only
+    /// what was already gone is no failure.
+    private static func aRunThatLeftSomethingIsATriangleOnTheRow() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-run-left-\(UUID().uuidString)")
+        let suite = "tiny-run-left-\(UUID().uuidString)"
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
+        let engine = FakeCleanEngine()
+        await engine.useCategories(universe())
+        let state = AppState(cleanEngine: engine, markerDirectory: directory, cleanDefaults: UserDefaults(suiteName: suite)!)
+        let clean = state.clean
+        clean.runRecorder.store = CleanRunReportStore(directory: directory.appendingPathComponent("clean-runs"))
+        clean.runRecorder.readFreeSpace = { nil }
+        clean.runRecorder.settleDelay = .zero
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        func report(_ cause: FfiFailureCause) -> FfiRemovalReport {
+            let results = [
+                FfiRemovalResult(candidateId: "cg-2", categoryId: "cargo", path: "/cg-2", sizeBytes: 500,
+                                 outcome: .failed(reason: .deleteFailed, detail: "Resource busy", sourceStillPresent: true),
+                                 extent: .notRemoved, bytesFreed: 0, bytesLeft: 500, cause: cause),
+                FfiRemovalResult(candidateId: "lg-1", categoryId: "user-logs", path: "/lg-1", sizeBytes: 300, outcome: .deleted,
+                                 extent: .removed, bytesFreed: 300, bytesLeft: 0, cause: nil),
+            ]
+            return FfiRemovalReport(results: results, bytesSelected: 800, bytesFreed: 300, bytesFreedIsUpperBound: false, bytesMovedToTrash: 0,
+                                    deletedCount: 1, movedCount: 0, failedCount: 1, skippedCount: 0, notAttemptedCount: 0, stopped: nil,
+                                    bytesRequested: 0, authenticationCancelled: false)
+        }
+        try check(!CleanFailureGroup.leftSome(report(.alreadyGone)) && CleanFailureGroup.leftSome(report(.inUse)),
+                  "already gone is no failure; in use is")
+        await engine.answerRemoval(with: report(.inUse))
+        state.screen = .overview
+        let run = try await pressClean(clean, scope: SmartCleanRefreshConfirmation.scope(removal: layout(clean).selection, clean: clean)) { _ in true }
+        await run?.value
+        try check(clean.reportRun != nil && clean.reportRun == clean.smartCleanRun, "Smart Clean's own run reported")
+        try check(state.sidebarMark(of: state.cleanRow) == .failed && SmartCleanSidebar.mark(in: state) == .failed,
+                  "the row is the orange triangle while another page is open: \(String(describing: state.sidebarMark(of: state.cleanRow)))")
+        state.screen = .smartClean
+        state.screen = .overview
+        try check(state.sidebarMark(of: state.cleanRow) != .failed, "once Smart Clean has shown it, the triangle goes")
+    }
+
+    /// Status audit 2026-12-11: while a run waits behind macOS's password dialog, Smart Clean's own page hid the only line that said so
+    /// (the notice gives way to the Cleaning band) and the band showed a count that did not move. The band now says it, and Stop, which
+    /// cannot reach the run there, is off with the reason.
+    private static func theCleaningLineSaysTheRunWaitsForThePassword() throws {
+        try check(SmartCleanRefreshRun.caption(nil, waitingForAuthentication: true) == CleanCopy.waitingForAuthentication,
+                  "the wait wins over the count")
+        try check(SmartCleanRefreshRun.caption(nil, waitingForAuthentication: false).isEmpty, "no run read yet, no line")
     }
 
     /// SC-F70, SC-F71, HC4: Done's lines are today's done view's facts in its words and order: the Trash with Empty Trash, a removal a tool

@@ -19,7 +19,8 @@ import TinyEngine
         try await anotherFeaturesReviewHoldsTheRefresh()
         try await aBusyBackgroundReadKeepsTheList()
         try await aVisitBeforeTheCheckEndsForgetsNothing()
-        print("PASS: 14 app update checks (a finished run waiting for Done does not hold the refresh, another feature's review or write holds it, a busy background read keeps the list, a visit before the launch check ends forgets nothing, schedule rule, launch refresh then a list-only relaunch, an attempt that never started, refresh and review wait for each other, Refresh on Updates, Installed without the page, the mark is the set seen in a visible window, no Homebrew, one check at a time, switch off)")
+        try await aRunningUpdateIsThePagesOwnNotice()
+        print("PASS: 15 app update checks (a running update's progress and Stop are the page's own notice, a finished run waiting for Done does not hold the refresh, another feature's review or write holds it, a busy background read keeps the list, a visit before the launch check ends forgets nothing, schedule rule, launch refresh then a list-only relaunch, an attempt that never started, refresh and review wait for each other, Refresh on Updates, Installed without the page, the mark is the set seen in a visible window, no Homebrew, one check at a time, switch off)")
     }
 
     private final class Clock {
@@ -49,6 +50,26 @@ import TinyEngine
             try? FileManager.default.removeItem(at: directory)
             UserDefaults.standard.removePersistentDomain(forName: name)
         })
+    }
+
+    /// Status audit 2026-12-11: a running update's `Updating X… N of M` and its Stop never showed. The run holds the window's running
+    /// banner, which the window leaves to the page while a CLEAN feature writes (`cleanFeatureWrites`), and the page stepped aside for
+    /// any banner. The page now steps aside only for a toast the window draws (`drawsActionToast`).
+    private static func aRunningUpdateIsThePagesOwnNotice() async throws {
+        let rig = make()
+        defer { rig.cleanup() }
+        await rig.state.cask.loadOutdated()?.value
+        await rig.state.cask.openUpdate(["ghostty"])?.value
+        await rig.cask.holdExecute()
+        let run = rig.state.cask.update()
+        try await waitFor("the update to reach its engine") { await rig.cask.heldCount == 1 }
+        try check(rig.state.cask.isExecuting && rig.state.cask.stage != nil, "the update runs")
+        guard case .running? = rig.state.actions.banner else { throw CheckFailure(message: "the update holds the running banner") }
+        try check(rig.state.cleanFeatureWrites && !rig.state.drawsActionToast,
+                  "the window draws no toast for it, so the page draws its progress and Stop")
+        await rig.cask.release(report: CaskRunReport(done: ["ghostty"], failed: [], skipped: []))
+        await run?.value
+        try check(!rig.state.cask.isExecuting && !rig.state.drawsActionToast, "nothing runs or waits to be read after it")
     }
 
     private static func waitFor(_ what: String, _ condition: @escaping () async -> Bool) async throws {

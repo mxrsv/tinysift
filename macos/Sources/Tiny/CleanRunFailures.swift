@@ -87,6 +87,11 @@ struct CleanFailureGroup: Equatable, Identifiable {
         }
     }
 
+    /// The report left something it was asked to remove: a result with any cause but "already gone" (`isFailure`).
+    static func leftSome(_ report: FfiRemovalReport) -> Bool {
+        report.results.contains { result in kind(of: result, trashRows: []).map { $0 != .alreadyGone } ?? false }
+    }
+
     /// The report's results that carry a cause, by cause, largest first. A result without one (removed, moved, requested, kept by
     /// a saved rule, or not attempted because the person pressed Stop) is in no group. `trashRows`: the Trash row's candidate IDs.
     static func groups(_ report: FfiRemovalReport, trashRows: Set<String>) -> [CleanFailureGroup] {

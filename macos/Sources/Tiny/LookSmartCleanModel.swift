@@ -110,7 +110,8 @@ struct LookSmartCleanSort: Equatable {
 
 /// The toolbar title's status (LV-B4): one state the page already knows, in the app's words (owner item 36). Idle `Not scanned yet`, or
 /// `Waiting` while a pressed scan waits (item 25); `Scanning…`; Results `Ready to review`, `N items need you` when TinySift can't remove
-/// some found items, `Nothing to clean`; `Cleaning…`; Done `Cleanup complete` with the check, `Cleanup stopped` with none (item 28);
+/// some found items, `Nothing to clean`; `Cleaning…`; Done `Cleanup complete` with the check, `Cleanup stopped` with none (item 28),
+/// `Some items couldn’t be cleaned` with the warning when the run left something it was asked to remove;
 /// `Scan failed` when the scan that left the page idle failed, `Scan stopped` with no mark when the person stopped it.
 enum LookSmartCleanStatus {
     static let notScanned = "Not scanned yet"
@@ -120,6 +121,7 @@ enum LookSmartCleanStatus {
     static let cleaning = "Cleaning…"
     static let complete = "Cleanup complete"
     static let stopped = "Cleanup stopped"
+    static let leftSome = "Some items couldn’t be cleaned"
     static let failed = "Scan failed"
     static let scanStopped = "Scan stopped"
     /// R1: the pill Large Files draws (`LargeFilesCopy.unreadTitle`).
@@ -131,11 +133,12 @@ enum LookSmartCleanStatus {
     }
 
     /// `scanStopped`: the scan that left the page idle was stopped by the person (`CleanState.scanCancelled`), which is no failure.
+    /// `leftSome`: Done's run could not remove part of what it was asked to (`SmartCleanRefreshDone.leftSome`).
     /// `unread`: the groups the last scan could not read in full (`SmartCleanUnread.names`); on Results they win over every other line
     /// (R1), with the sentence that names them in the tooltip, Full Disk Access named only
     /// when `access` says the probe was refused (R8).
     static func make(state: SmartCleanRefreshState, waiting: Bool, rows: Int, byHand: Int, stopped: Bool, failed: Bool,
-                     scanStopped: Bool = false, unread: [String] = [], access: UnreadAccess = .unknown) -> LookPageStatus {
+                     scanStopped: Bool = false, leftSome: Bool = false, unread: [String] = [], access: UnreadAccess = .unknown) -> LookPageStatus {
         switch state {
         case .idle:
             if waiting { return LookPageStatus(.none, SmartCleanPlaces.waitingTitle) }
@@ -150,7 +153,10 @@ enum LookSmartCleanStatus {
             if byHand > 0 { return LookPageStatus(.warning, byHand == 1 ? "1 item needs you" : "\(byHand) items need you") }
             return LookPageStatus(.ok, ready)
         case .cleaning: return LookPageStatus(.none, cleaning)
-        case .done: return stopped ? LookPageStatus(.none, Self.stopped) : LookPageStatus(.ok, complete)
+        case .done:
+            if stopped { return LookPageStatus(.none, Self.stopped) }
+            // A run that left something behind is no success: the lines under the ring say what and why.
+            return leftSome ? LookPageStatus(.warning, Self.leftSome) : LookPageStatus(.ok, complete)
         }
     }
 }

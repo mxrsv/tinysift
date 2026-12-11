@@ -170,6 +170,8 @@ enum LookSmartCleanHub {
     struct Cleaning: View {
         let plan: SmartCleanRefreshRunPlan?
         let meter: () -> CleanRunMeter?
+        /// The run waits behind macOS's password dialog: the line under the figure says so instead of a count that does not move.
+        var waitingForAuthentication = false
         @Environment(\.windowVisible) private var windowVisible
 
         var body: some View {
@@ -184,7 +186,8 @@ enum LookSmartCleanHub {
                     }
                     .lineLimit(1)
                     .accessibilityElement(children: .combine)
-                    Text(run.map { "\($0.line) · \($0.percent)%" } ?? "").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).monospacedDigit()
+                    Text(SmartCleanRefreshRun.caption(run, waitingForAuthentication: waitingForAuthentication))
+                        .font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).monospacedDigit()
                         .lineLimit(1)
                 }
             }

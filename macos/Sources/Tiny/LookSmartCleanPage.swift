@@ -47,11 +47,11 @@ struct LookSmartCleanPage<Panel: View>: View {
     // MARK: Toolbar
 
     private var status: LookPageStatus {
-        let stopped = if case .done(let done) = page.drawn { done.stopped } else { false }
+        let done: SmartCleanRefreshDone? = if case .done(let done) = page.drawn { done } else { nil }
         let rows = page.drawn.table?.rows.count ?? 0
         return LookSmartCleanStatus.make(state: page.drawn.state, waiting: page.status.isWaiting, rows: rows, byHand: page.manual.count,
-                                         stopped: stopped, failed: page.clean.error != nil, scanStopped: page.clean.stoppedScanSaid,
-                                         unread: unread, access: access)
+                                         stopped: done?.stopped ?? false, failed: page.clean.error != nil, scanStopped: page.clean.stoppedScanSaid,
+                                         leftSome: done?.leftSome ?? false, unread: unread, access: access)
     }
 
     /// The groups the last scan could not read in full, on Results only (R1).
@@ -120,7 +120,10 @@ struct LookSmartCleanPage<Panel: View>: View {
             if let permissions, !unread.isEmpty, access.offersReview { ReviewPermissionsButton(permissions: permissions) }
             LookRescanButton(held: blocked, action: page.actions.scan)
         case .cleaning:
+            // Behind macOS's password dialog Stop cannot reach the run (`waitingForAuthentication`): off, and the tooltip says where to cancel.
+            let held = SmartCleanRefreshPageRules.stopHeld(page.clean)
             LookButton(title: Self.stop, height: LookToolbarLayout.control, action: page.actions.stop)
+                .disabled(held != nil).help(held ?? Self.stop)
         case .idle, .scanning, .done:
             EmptyView()
         }
@@ -186,7 +189,7 @@ struct LookSmartCleanPage<Panel: View>: View {
                                   forward: cleanButton(for: results))
                 .padding(.bottom, footRoom)
         case .cleaning(_, let plan, _):
-            LookSmartCleanHub.Cleaning(plan: plan, meter: page.meter)
+            LookSmartCleanHub.Cleaning(plan: plan, meter: page.meter, waitingForAuthentication: page.clean.waitingForAuthentication)
         case .done(let done):
             LookSmartCleanHub.Done(done: done, freeSpace: freeSpace, scanBlockedReason: page.scanBlockedReason, scan: page.actions.scan,
                                    emptyTrash: page.emptyTrash, perform: page.perform, folder: folder)
@@ -210,7 +213,7 @@ struct LookSmartCleanPage<Panel: View>: View {
             let progress = clean.progress
             let line = progress.map { update in update.total.map { "\(update.completed) of \($0) · \(update.message)" } ?? update.message }
             let waiting = clean.waitingForAuthentication
-            let text = waiting ? "Waiting for authentication… macOS asks once. Cancel there and nothing changes."
+            let text = waiting ? "\(CleanCopy.waitingForAuthentication) \(CleanCopy.authenticationNote)"
                 : (clean.reportFrees ? "Cleaning…" : "Moving items to the Trash…") + (line.map { " " + $0 } ?? "")
             return LookFloatingNotice(mark: .running, title: text, actions: waiting ? [] : [LookNoticeAction(title: Self.stop, action: page.actions.stop)],
                                       announces: false)

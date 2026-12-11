@@ -1,4 +1,5 @@
 import Foundation
+import TinyEngine
 
 /// The words of the Projects page's one Clean (spec 2026-12-04-projects-page, D12, D14, D16): one confirmation for the ticked build
 /// output and the ticked agent worktrees, one sentence per kind present, the worktrees' folders listed, the Trash note. Pure, so the
@@ -18,6 +19,16 @@ enum ProjectsCleanCopy {
     static let nothingTicked = "Nothing is ticked."
     /// The build-output preview failed and Clean left no reason of its own.
     static let previewFailed = "Clean could not list the build output. Scan again."
+    /// The worktree part while it runs, after the build output's run (`PageCleanRunNotice`).
+    static let movingWorktrees = "Moving worktrees to the Trash…"
+    /// Stop ended the Clean before its worktree part: the confirmed worktrees were not moved.
+    static let worktreesStayed = "Stopped before the worktrees moved, so they stay where they are."
+
+    /// What the build output's run could not remove, one sentence per cause in Smart Clean's words (`CleanFailureGroup.sentence`);
+    /// empty when it removed everything it was asked to.
+    static func left(_ report: FfiRemovalReport) -> [String] {
+        CleanFailureGroup.groups(report, trashRows: []).filter(\.isFailure).map(\.sentence)
+    }
 
     /// The build-output part as the fresh preview names it: what the run takes, split as Clean's own confirmation splits it.
     struct Output: Equatable {
