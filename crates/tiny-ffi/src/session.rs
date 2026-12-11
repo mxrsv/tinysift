@@ -13,6 +13,7 @@ use tiny_core::processes::{MachineSampler, PidSampler, Sampler};
 use crate::browsers::BrowsersState;
 use crate::cask::CaskState;
 use crate::clean::CleanState;
+use crate::docker::DockerState;
 use crate::duplicates::DuplicatesState;
 use crate::large_files::LargeFilesState;
 use crate::login_items::LoginItemsState;
@@ -44,6 +45,8 @@ pub(crate) enum ScanSlot {
     LoginItems,
     /// `duplicates_scan` and `duplicates_scan_in`.
     Duplicates,
+    /// `docker_scan`.
+    Docker,
 }
 
 impl ScanSlot {
@@ -59,6 +62,7 @@ impl ScanSlot {
             Self::Duplicates => 1 << 7,
             Self::CleanProjects => 1 << 8,
             Self::CleanBrowsers => 1 << 9,
+            Self::Docker => 1 << 10,
         }
     }
 }
@@ -82,6 +86,8 @@ pub struct TinySession {
     pub(crate) uninstall: Mutex<UninstallState>,
     pub(crate) large_files: Mutex<LargeFilesState>,
     pub(crate) duplicates: Mutex<DuplicatesState>,
+    /// The last Docker scan, kept as the consent basis of a removal.
+    pub(crate) docker: Mutex<DockerState>,
     pub(crate) cask: Mutex<CaskState>,
     /// The last Browsers scan, kept as the consent basis of a privacy write.
     pub(crate) browsers: Mutex<BrowsersState>,
@@ -237,7 +243,7 @@ mod tests {
     use super::*;
     use std::panic::{catch_unwind, AssertUnwindSafe};
 
-    const SLOTS: [ScanSlot; 10] = [
+    const SLOTS: [ScanSlot; 11] = [
         ScanSlot::Clean,
         ScanSlot::CleanProjects,
         ScanSlot::CleanBrowsers,
@@ -248,6 +254,7 @@ mod tests {
         ScanSlot::Browsers,
         ScanSlot::LoginItems,
         ScanSlot::Duplicates,
+        ScanSlot::Docker,
     ];
 
     #[test]

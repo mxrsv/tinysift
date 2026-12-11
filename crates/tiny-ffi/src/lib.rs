@@ -14,6 +14,7 @@ pub mod browsers;
 pub mod cask;
 pub mod clean;
 pub mod disk_breakdown;
+pub mod docker;
 pub mod duplicates;
 pub mod large_files;
 pub mod login_items;
