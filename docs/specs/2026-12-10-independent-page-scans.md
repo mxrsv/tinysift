@@ -76,6 +76,17 @@ pressed while Smart Clean scans queues behind it ("Waiting for the scan or Clean
   - A rule write drops every slot's preview, the pages' included; `clean_goal` matches the Projects result by path.
   - Open hypothesis: the unselected-Review exclusion sees only its own slot; settle by listing Review categories whose paths can sit
     under a page's folders.
+- Merged as #86 (`de4b0fb`, 2026-12-10).
+- `/code-review` of #86 (2026-12-11), fixed on `fix/page-scans-review`:
+  - A scheduled scan and the background Homebrew check saw only Smart Clean's ticks and confirmation; they now wait for any Clean
+    state's (`CleanState.holdsUser`).
+  - A Kept rule written on one state now makes the others read the rules again (`CleanState.rulesChanged`, `AppState.shareWrites`).
+  - Stop on a first Projects scan read as "Could not read your projects"; it now goes back to idle, and Stop also reaches the
+    grouping's git reads.
+  - Projects rows and totals drop folders another state's run removed (`ProjectsModel.without`).
+  - The unused queue waiter (`queuedScanStart`) is deleted; tests tightened (Stop asserts Projects stopped, the original Smart Clean
+    preview still runs after page scans, a rooted page scan is refused, `clean_goal`'s fixture matches by the real path).
+  - Checks: `cargo test --workspace --all-targets --locked`, `cargo clippy -D warnings`, `scripts/test-native.sh --quick` pass.
 - Remaining: the owner's eye on the running app (Projects scan while Smart Clean scans).
 
 /goal Build docs/specs/2026-12-10-independent-page-scans.md: per-page Clean scan slots in core, own scan state and ticks for Projects and Browsers, AC1 to AC5 passing.

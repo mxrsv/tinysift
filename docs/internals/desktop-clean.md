@@ -49,7 +49,10 @@ IDs wait in `CleanState.queuedScanIDs`, rows read Waiting, and everything queued
 empties the queue. The Projects and Browsers pages each scan on a `CleanState` of their own
 ([`CleanPageEngine`](../../macos/Sources/Tiny/CleanPageEngine.swift), `AppState.pageClean`; core's
 [page scan](clean.md#a-pages-own-scan)): their scans run beside Smart Clean's, never queue behind it, and keep their own results and
-ticks; each shows on its own sidebar row only. Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
+ticks; each shows on its own sidebar row only. Writes still reach every state at once (`AppState.shareWrites`): a run's removed
+paths leave the others' ticks and figures (`CleanState.removedElsewhere`; Projects' rows drop them too), and a Kept rule written on one
+state makes every other state with results read the shared rules again. A scheduled scan waits for ticks, a preview or a confirmation
+on any of them (`CleanState.holdsUser`). Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
 [`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift); a scan of some categories does not.
 
 **Between features, scans run together and a write runs alone.** Core's
