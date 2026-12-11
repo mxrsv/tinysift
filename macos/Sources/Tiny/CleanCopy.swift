@@ -16,6 +16,11 @@ enum CleanCopy {
     static let waitForClean = "Wait for the Clean to finish."
     static let waitForScan = "Wait for the scan to finish."
     static let waitForIt = "Wait for it to finish."
+    /// A page's Clean while it runs (`PageCleanRunNotice`), before its count.
+    static let cleaning = "Cleaning…"
+    /// A run's administrator items wait behind macOS's password dialog, which has no timeout and which Stop cannot reach.
+    static let waitingForAuthentication = "Waiting for authentication…"
+    static let authenticationNote = "macOS asks once. Cancel there and nothing changes."
     static let scanFirst = "Scan again first."
 
     /// The amount as the screen writes it: `3 GB+`, `up to 3 GB`, `about 3 GB`, or the bare size when it is measured (SM4).

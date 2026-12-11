@@ -76,6 +76,12 @@ enum SmartCleanRefreshState: Equatable, Sendable {
     static func stop(_ clean: CleanState) {
         if clean.phase == .scanning || clean.phase == .executing { clean.cancel() }
     }
+
+    /// Why the toolbar's Stop is off while the run goes: macOS's password dialog holds the run, and only its Cancel ends it. Nil when
+    /// Stop can act.
+    static func stopHeld(_ clean: CleanState) -> String? {
+        clean.waitingForAuthentication ? "\(CleanCopy.waitingForAuthentication) \(CleanCopy.authenticationNote)" : nil
+    }
 }
 
 // MARK: Confirmation (SC-F50)
@@ -229,6 +235,12 @@ struct SmartCleanRefreshRun: Equatable {
     var ofTotal: String { "of \(CleanFigure.amount(totalBytes, mark: totalMark))" }
     /// `Cleaning… 3 of 12`.
     var line: String { "Cleaning… \(itemsDone) of \(itemsTotal)" }
+    /// The line under the band's figure: `Cleaning… 3 of 12 · 25%`, or `Waiting for authentication…` while the run waits behind macOS's
+    /// password dialog (the administrator items go first), where a count and a percent would sit still with no reason given.
+    static func caption(_ run: SmartCleanRefreshRun?, waitingForAuthentication: Bool) -> String {
+        if waitingForAuthentication { return CleanCopy.waitingForAuthentication }
+        return run.map { "\($0.line) · \($0.percent)%" } ?? ""
+    }
     /// The table's footer while the run goes (the mock's): `Cleaning 6 groups · up to 3.68 GB`, the groups with something in the run.
     var footer: String { "Cleaning \(statuses.count) \(statuses.count == 1 ? "group" : "groups") · \(CleanFigure.amount(totalBytes, mark: totalMark))" }
 }
@@ -279,6 +291,8 @@ struct SmartCleanRefreshDone: Equatable {
     var stopLine: String?
 
     var title: String { stopped ? Self.stoppedTitle : Self.completeTitle }
+    /// The run left something it was asked to remove (a cause line or an in-use row, never "already gone"): the status warns.
+    var leftSome: Bool { summary?.failures.contains(where: \.isFailure) == true }
     /// `1.20 GB`, the band's figure; `0 KB` when a Stop came before anything was removed (SC-F62).
     var freedText: String { CleanFigure.amount(freedBytes, mark: freedMark) }
     /// `freedText` as VoiceOver says it.

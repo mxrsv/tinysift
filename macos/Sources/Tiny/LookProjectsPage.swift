@@ -43,7 +43,18 @@ struct LookProjectsPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
         .lookReviewModal(isOpen: projects.selectedProject != nil || projects.openedWorktree != nil, onClose: closeModal) { modal }
+        .lookFloatingNotice { runNotice }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: projects.phase)
+        .animation(reduceMotion ? nil : Theme.Motion.base, value: projects.cleaning)
+    }
+
+    /// The Clean while it runs: its count and Stop, as Large Files and Duplicates draw their moves (`PageCleanRunNotice`).
+    @ViewBuilder private var runNotice: some View {
+        if let notice = projects.runNotice {
+            LookFloatingNotice(mark: .running, title: notice.title,
+                               actions: [LookNoticeAction(title: notice.stopTitle, enabled: notice.canStop, help: notice.stopHelp) { projects.stopClean() }],
+                               announces: false)
+        }
     }
 
     // MARK: Toolbar (the status and Scan Again; Clean lives in the hero)
@@ -129,6 +140,7 @@ struct LookProjectsPage: View {
                 LookProjectsList(projects: projects, openWorktree: { projects.openWorktree($0) })
             }
             .padding(.top, Theme.Space.s1)
+            .padding(.bottom, projects.cleaning ? LookFloatingNotice.clearance : 0)
             .lookTableScroll(rows: projects.rows.count + projects.rows.reduce(0) { $0 + $1.worktrees.count })
             if folded {
                 LookProjectsHero(projects: projects, totals: totals, folded: true, clean: requestClean)

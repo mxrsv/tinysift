@@ -541,6 +541,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BrowsersModel.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersTableModel.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersCopy.swift"
+  "$ROOT/macos/Sources/Tiny/PageCleanRun.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersState.swift"
   # Look v2 region projects: the page's switch, model and state
   "$ROOT/macos/Sources/Tiny/ProjectsPageSwitch.swift"

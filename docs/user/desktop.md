@@ -5,7 +5,9 @@ TinySift is the native Mac app (a local build is named TinySift Dev). Its [sideb
 Clean, Large Files, Browsers and Storage; Duplicates, Projects and Login Items: see [Duplicates](#duplicates), [Projects](#projects) and [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
 a row shows a short [value](../../macos/Sources/Tiny/AppStateSidebar.swift): CPU its load, RAM the memory pressure (**Normal**,
 **Warning** or **Critical**), Agents how many sessions run, Storage the free space on the startup disk, Smart Clean what it can free, Large Files, Duplicates, Projects and Browsers the total their last scan found (kept for 7 days, blank until a page has been scanned) and Login Items how many items it lists. A dot on CPU, RAM or Storage means that reading is not normal
-(yellow warning, red critical). Choosing a row never scans. **Search** (⌘F) above the rows opens one search over apps,
+(yellow warning, red critical). While Smart Clean, Large Files, Duplicates, Projects, Browsers or Storage scans or cleans, its row shows a
+spinner ([marks](../../macos/Sources/Tiny/AppStateJobs.swift)); when that work fails while another page is open, Smart Clean, Large Files,
+Duplicates and Storage (with Applications) keep an orange triangle on the row until you open the page. Choosing a row never scans. **Search** (⌘F) above the rows opens one search over apps,
 sessions and pages. A **Settings** button (⌘,) at the foot of the sidebar opens [Settings](#settings)
 ([button](../../macos/Sources/Tiny/SidebarRail.swift)). The sidebar sits on the window's shell (a solid dark grey), and the screen is one rounded panel
 inset on it.
@@ -375,6 +377,8 @@ all of its folders and every unlocked worktree under it, **›** opens them one 
 one **Clean** button in the summary banner all add up the same ticked folders and worktrees. One confirmation, `Move <size> to Trash?`,
 names both kinds; build output moves to the Trash only while the Settings switch for rebuilt items is on, otherwise it is deleted for
 good and the dialog reads `Clean <size>?`. A worktree always goes to the Trash, and git forgets it, so Put Back restores the files only.
+While the Clean runs, a notice at the foot counts the folders with **Stop**, which ends the build output's run where it is; the worktrees
+confirmed with it then stay. What the run could not remove stands under the summary banner, one sentence per cause.
 The Agents page still shows its own worktrees card. While the page is on, Smart Clean no longer offers Project Output, Recent Projects
 or DerivedData.
 
@@ -384,7 +388,9 @@ CLEAN in the sidebar lists **Smart Clean**, **Large Files**, **Browsers** and **
 
 **Browsers** is one table of every browser profile, with the **Clean** button above it. Tick a profile to take its caches and its
 privacy data; open its row for the parts, extensions and open tabs, or to clean that profile alone. For a running browser, Clean asks
-to quit it first.
+to quit it first. While Clean runs, a notice at the foot counts the items with **Stop**
+([notice](../../macos/Sources/Tiny/PageCleanRun.swift)); **Stop** ends the cache run where it is, and the cookies and history ticked with
+it stay as they are.
 Nothing is scanned until you press a button, and every Clean asks first.
 Some cleanups stay in the CLI ([`sift clean`](clean.md)), such as deleting Docker (images, containers, volumes and build cache) and
 Time Machine snapshots until the Docker page ships. Smart Clean no longer lists Docker.
@@ -486,8 +492,10 @@ added up, what moves to the Trash included; the menu bar popover's "to clean" sa
 cache only its tool empties (uv, pnpm, Bun and pip on their own), the
 figure reads `up to` before it. With nothing selected the button reads **Pick a
 card**, and **Scan** when the scan found nothing. Its ring has one arc per family with a selection. The confirmation says what is
-deleted for good, what moves to the Trash and, with the Trash card selected, that the Trash is emptied. While Clean runs, a grey level rises in the button;
-under the pointer it turns into **Stop**, which ends the run before the next item.
+deleted for good, what moves to the Trash and, with the Trash card selected, that the Trash is emptied. While Clean runs, the ring fills
+with `Cleaning… N of M` under its figure and **Stop** in the toolbar, which ends the run before the next item. Root-owned items go
+first, behind one macOS password dialog: until you answer it the line reads `Waiting for authentication…` and **Stop** stays off,
+because only that dialog's Cancel ends the run there.
 
 ### Review
 
@@ -534,7 +542,9 @@ leaves the grid with its panel.
 The button checks and grows into the done view ([`SmartCleanRefreshDoneView`](../../macos/Sources/Tiny/SmartCleanRefreshDoneView.swift)):
 the space freed as measured on disk after each removal, never the scan's sizes; the free space on the Mac; what went to the Trash,
 apart, with **Empty Trash** (it asks first, in red, because it cannot be undone); the removal macOS was asked to do later; and
-one line per reason something was left, with its size and one action. If the disk's free space rose by less than half of what
+one line per reason something was left, with its size and one action; the toolbar then says **Some items couldn’t be cleaned** with a
+warning instead of **Cleanup complete**, and with another page open the sidebar row keeps an orange triangle until you open Smart Clean.
+If the disk's free space rose by less than half of what
 was freed, one sentence says macOS still holds part of it (snapshots or purgeable space); TinySift reads the free space again
 about 30 seconds later and keeps the larger rise. What was not cleaned stays listed under **Left to clean** with its ticks; **Clean N selected…** at the foot of that list cleans what is ticked (dimmed while nothing is), and **Scan again** sits under the figure. **Done** returns to the cards. A card whose items a run
 took leaves the grid; one partly cleaned shows what is left.

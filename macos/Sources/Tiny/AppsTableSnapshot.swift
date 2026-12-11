@@ -57,7 +57,8 @@ extension Main {
         let view = LookApplicationsLevel(state: state)
             .environment(\.appsLevelStart, AppsLevelStart(pick: pick, waitPressed: scene == .appsTableMeasuring))
             .overlay(alignment: .bottom) {
-                if let banner = state.actions.banner { ActionToast(banner: banner) {}.padding(Theme.Space.s5) }
+                // As the window draws it (`ProcessesView`): a running update is the page's own notice, not this toast.
+                if state.drawsActionToast, let banner = state.actions.banner { ActionToast(banner: banner) {}.padding(Theme.Space.s5) }
             }
         // Look v2 pages draw dark whatever the appearance (NL-U66): a `-light` scene is the same picture.
         try await renderInTitledWindow(view, size: NSSize(width: 800, height: 640), to: url)

@@ -45,6 +45,7 @@ struct LookBrowsersPage: View {
         .onDisappear { browsers.closeDetail() }
         .lookFloatingNotice { toast }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.notice)
+        .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.runningClean)
         .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.tabs.notice)
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
             guard windowVisible,
@@ -135,7 +136,7 @@ struct LookBrowsersPage: View {
     private func tableBody(_ page: BrowsersPageModel) -> some View {
         ScrollView {
             LookBrowsersTable(page: page, browsers: browsers, forward: forward(page))
-                .padding(.bottom, browsers.notice == nil ? 0 : LookFloatingNotice.clearance)
+                .padding(.bottom, browsers.notice == nil && !browsers.runningClean ? 0 : LookFloatingNotice.clearance)
         }
         .scrollIndicators(.never)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -202,7 +203,12 @@ struct LookBrowsersPage: View {
                                                               help: closed.undoHelp) { browsers.tabs.undo() }],
                                    dismiss: browsers.tabs.reopening ? nil : { browsers.tabs.dismissNotice() })
             }
-            if let notice = browsers.notice {
+            if let run = browsers.runNotice {
+                // The Clean while it runs: its count and Stop, in place of the last Clean's notice until this one's arrives.
+                LookFloatingNotice(mark: .running, title: run.title,
+                                   actions: [LookNoticeAction(title: run.stopTitle, enabled: run.canStop, help: run.stopHelp) { browsers.stopClean() }],
+                                   announces: false)
+            } else if let notice = browsers.notice {
                 LookFloatingNotice(mark: notice.mark == .ok ? .ok : .warning, title: notice.title, detail: notice.detail,
                                    actions: notice.undo.isEmpty ? [] : [LookNoticeAction(title: notice.retry ? "Try Undo again" : "Undo",
                                                                                         enabled: !browsers.cleaning && !state.actions.isRunning) {

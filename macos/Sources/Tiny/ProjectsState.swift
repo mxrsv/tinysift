@@ -41,6 +41,10 @@ final class ProjectsState {
     private(set) var scannedAt: Date?
     /// A Clean is under way, from the confirmation until both of its parts have ended.
     private(set) var cleaning = false
+    /// Stop was pressed during the Clean: its build-output run ends where it is and the worktree part does not start.
+    private(set) var stopping = false
+    /// The worktree part of the Clean is moving its folders.
+    private(set) var movingWorktrees = false
     /// What the last Clean took, until the next scan.
     private(set) var cleanedBytes: UInt64?
     /// The ticked worktrees' folders with the commit each was ticked on: a path git reuses for another worktree is not ticked.
@@ -164,6 +168,19 @@ final class ProjectsState {
     func cancel() {
         clean.cancel()
         groupToken?.cancel()
+    }
+
+    /// Stop during the Clean: Clean's run of the build output ends where it is, and the worktrees confirmed with it stay. The worktree
+    /// move itself is short and ends on its own, so the notice's Stop is off while it goes.
+    func stopClean() {
+        guard cleaning, !stopping else { return }
+        stopping = true
+        if clean.phase == .executing { clean.cancel() }
+    }
+
+    /// The floating notice while the Clean runs: its count and Stop (`PageCleanRunNotice`); nil while none runs.
+    var runNotice: PageCleanRunNotice? {
+        PageCleanRunNotice.of(clean: clean, cleaning: cleaning, stopping: stopping, after: movingWorktrees ? ProjectsCleanCopy.movingWorktrees : nil)
     }
 
     /// The page opened, or a scan started: one read of the worktree list and the sizes it lacks (the Agents card's reader). Nothing
@@ -367,16 +384,35 @@ final class ProjectsState {
     /// `cleanedBytes` is set once both have ended, from what each part reported.
     private func run(build: Task<Void, Never>?, worktrees pressed: [AgentWorktreeRow]) {
         cleaning = true
+        stopping = false
         cleanedBytes = nil
         Task {
             var cleaned: UInt64 = 0
+            var lines: [String] = []
             if let build {
                 await build.value
-                if clean.reportRun != nil, let report = clean.report { cleaned = report.bytesFreed.saturatingAdd(report.bytesMovedToTrash) }
+                if clean.reportRun != nil, let report = clean.report {
+                    cleaned = report.bytesFreed.saturatingAdd(report.bytesMovedToTrash)
+                    // What the run left, by cause: the hero's `Cleaned` alone read as if everything ticked had gone.
+                    lines += ProjectsCleanCopy.left(report)
+                } else if let error = clean.error {
+                    // The run threw: nothing is known to have moved, and the page says why.
+                    lines.append(error.message)
+                }
             }
-            if !pressed.isEmpty { cleaned = cleaned.saturatingAdd(await moveWorktrees(pressed)) }
+            if !pressed.isEmpty {
+                if stopping {
+                    lines.append(ProjectsCleanCopy.worktreesStayed)
+                } else {
+                    let moved = await moveWorktrees(pressed)
+                    cleaned = cleaned.saturatingAdd(moved.bytes)
+                    if let line = moved.line { lines.append(line) }
+                }
+            }
+            problem = lines.isEmpty ? nil : lines.joined(separator: " ")
             cleanedBytes = cleaned
             cleaning = false
+            stopping = false
             // What the run took is gone: group again from what is left, so rows and figures follow the disk, and read the worktrees again.
             if let task = clean.scan(categoryIDs: Self.categoryIDs, keepingFeedback: true) {
                 generation += 1
@@ -391,20 +427,20 @@ final class ProjectsState {
     }
 
     /// The worktree part: exactly the confirmed rows, as the dialog showed them, through the Agents card's mover (no second dialog,
-    /// the card's ticks untouched). Returns the bytes of the worktrees core's report says moved; its one line lands in `problem`.
-    private func moveWorktrees(_ pressed: [AgentWorktreeRow]) async -> UInt64 {
-        guard let worktrees else { return 0 }
+    /// the card's ticks untouched). Returns the bytes of the worktrees core's report says moved, and its one line for `problem`.
+    private func moveWorktrees(_ pressed: [AgentWorktreeRow]) async -> (bytes: UInt64, line: String?) {
+        guard let worktrees else { return (0, nil) }
         var next = worktreeTickHeads
         for row in pressed { next[row.id] = nil }
         switch worktrees.moveConfirmed(pressed) {
         case .refused(let reason):
-            problem = reason
-            return 0
+            return (0, reason)
         case .started(let move):
+            movingWorktrees = true
             let result = await move.value
-            problem = result.line
+            movingWorktrees = false
             setWorktreeTicks(next)
-            return pressed.filter { result.moved.contains($0.id) }.reduce(UInt64(0)) { $0 + ($1.bytes ?? 0) }
+            return (pressed.filter { result.moved.contains($0.id) }.reduce(UInt64(0)) { $0 + ($1.bytes ?? 0) }, result.line)
         }
     }
 }

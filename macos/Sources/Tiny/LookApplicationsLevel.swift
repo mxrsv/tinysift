@@ -202,7 +202,7 @@ struct LookApplicationsLevel: View {
     /// measurement), an update running or finished (moved from the old card, spec Behaviour), or the last uninstall's payoff.
     @ViewBuilder private var notice: some View {
         let uninstall = state.uninstall, cask = state.cask
-        if state.actions.banner != nil {
+        if state.drawsActionToast {
             EmptyView()
         } else if waitPressed, let wait {
             LookFloatingNotice(mark: .running, title: "\(wait.text).",

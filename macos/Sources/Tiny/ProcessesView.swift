@@ -100,7 +100,7 @@ struct ProcessesView: View {
             }
             // An action's outcome floats over the page as a toast, so it never pushes the page's layout up.
             .overlay(alignment: .bottom) {
-                if hasActionBanner, let banner = state.actions.banner {
+                if state.drawsActionToast, let banner = state.actions.banner {
                     ActionToast(banner: banner) { state.actions.dismissNotice() }
                         // Its × and its text are about the action just done: a press on it leaves an open detail panel open.
                         .keepsEveryDetailPanelOpen()
@@ -131,16 +131,6 @@ struct ProcessesView: View {
     private var watchesCapacity: Bool { startsPolling && state.windowReads && (state.screen == .overview || state.screen == .storage || state.screen == .largeFiles) }
 
     private var watchesLimits: Bool { startsPolling && state.limitsOnScreen }
-
-    /// An outcome to read, or a quit still waiting for one, shown as `ActionToast`. A CLEAN feature's write is on its sidebar row instead
-    /// (SR2, SD26): no page draws a line for another page's work.
-    private var hasActionBanner: Bool {
-        switch state.actions.banner {
-        case .notice: true
-        case .running: !state.cleanFeatureWrites
-        case nil: false
-        }
-    }
 
     /// Resizing the labelled sidebar reflows content without growing the window.
     static var minimumWidth: CGFloat { WindowLayout.minimumWidth }

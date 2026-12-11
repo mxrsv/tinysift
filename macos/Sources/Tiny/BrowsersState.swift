@@ -92,6 +92,12 @@ final class BrowsersState {
     private(set) var session = BrowsersPageModel.Session()
     /// A Clean is under way, from the confirmation to the last write.
     private(set) var cleaning = false
+    /// The Clean's own run (`run`), apart from an Undo, which also holds `cleaning`: only it draws the running notice.
+    private(set) var runningClean = false
+    /// Stop was pressed during the Clean: the cache run ends where it is and the privacy writes do not start.
+    private(set) var stopping = false
+    /// The privacy writes go, after the cache run.
+    private(set) var writingPrivacy = false
     /// A Clean waiting for a running browser in its plan to quit, and for the scan after it (D2); nil otherwise.
     private(set) var quitThenClean: QuitThenClean?
     /// The profile whose own Clean was pressed last, nil for Clean All: its button shows the Clean working (FE-L2).
@@ -492,6 +498,8 @@ final class BrowsersState {
     /// When the cache part could not start, the privacy part does not run either: the person confirmed the two together.
     private func run(_ plan: BrowsersCleanPlan, generation: UInt64, caches: Task<Void, Never>?) {
         cleaning = true
+        runningClean = true
+        stopping = false
         let cachesAsked = !plan.itemIDs.isEmpty
         // Read now: Clean's error says why its run did not start, and putting its ticks back clears it.
         let refused = cachesAsked && caches == nil ? clean.error?.message ?? ActionCopy.busy.text : nil
@@ -511,12 +519,17 @@ final class BrowsersState {
             }
             var undo: [BrowsersNotice.Undo] = []
             if !plan.privacy.isEmpty, !cachesAsked || caches != nil {
-                if let scan = clean.scanElsewhere() {
+                if stopping {
+                    // Stop ends what is left of the Clean: cookies and history confirmed with the caches stay.
+                    problem = problem ?? BrowsersCopy.privacyStayed
+                } else if let scan = clean.scanElsewhere() {
                     problem = problem ?? ActionCopy.waitsForScan(scan)
                 } else {
                     let marker = UUID()
                     if actions.beginTracked(marker, summary: BrowsersCopy.privacySummary(plan.privacy.count)) {
+                        writingPrivacy = true
                         undo = await writePrivacy(plan, generation: generation, into: &cleaned, problem: &problem)
+                        writingPrivacy = false
                         actions.endTracked(marker)
                     } else {
                         problem = problem ?? actions.notice?.text ?? ActionCopy.busy.text
@@ -526,7 +539,22 @@ final class BrowsersState {
             notice = Self.notice(cleaned, undo: undo, problem: problem)
             cleanedAt = now()
             cleaning = false
+            runningClean = false
+            stopping = false
         }
+    }
+
+    /// Stop during the Clean: the cache run ends where it is, and the privacy writes confirmed with it do not start. The writes
+    /// themselves are short and end on their own, so the notice's Stop is off while they go.
+    func stopClean() {
+        guard runningClean, !stopping else { return }
+        stopping = true
+        if clean.phase == .executing { clean.cancel() }
+    }
+
+    /// The floating notice while the Clean runs: its count and Stop (`PageCleanRunNotice`); nil while none runs.
+    var runNotice: PageCleanRunNotice? {
+        PageCleanRunNotice.of(clean: clean, cleaning: runningClean, stopping: stopping, after: writingPrivacy ? BrowsersCopy.writingPrivacy : nil)
     }
 
     /// Each ticked profile's privacy write, in core's order; what they took adds to `cleaned`.
