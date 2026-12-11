@@ -256,28 +256,16 @@ struct LookProjectsModal: View {
         } trailing: {
             EmptyView()
         } content: {
-            VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                Text(lastActivity).font(.scaled(.second)).foregroundStyle(Theme.Look.ink2)
-                    .padding(.vertical, Theme.Space.s2).overlay(alignment: .bottom) { LookHairline() }
-                ForEach(folders) { folder in
-                    HStack(spacing: Theme.Space.s2) {
-                        LookTickBox(mark: folder.ticked ? .on : .off, compact: true).disabled(folder.candidateID == nil)
-                            .tickPress(enabled: folder.candidateID != nil) { if let id = folder.candidateID { projects.toggle(folder: id) } }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Include \(folder.kind)")
-                            .accessibilityValue(folder.ticked ? "ticked" : "not ticked")
-                            .accessibilityAddTraits(.isToggle)
-                            .accessibilityAction { if let id = folder.candidateID { projects.toggle(folder: id) } }
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(folder.kind).font(.scaled(.base)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.middle)
-                            Text("\(folder.path) · \(folder.note)").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.middle)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(CleanFigure.sizeText(folder.bytes)).font(.scaled(.base, .value)).numerals().lineLimit(1)
-                    }
-                    .padding(.vertical, Theme.Space.s1)
+            // The Smart Clean Review modal's spacing (RM7): the reason in a sunk box, then rows on the modal's row height with their own hover.
+            VStack(alignment: .leading, spacing: Theme.Space.s2) {
+                CleanReviewLookFacts(facts: [CleanReviewFact(symbol: "clock", text: lastActivity)]).environment(\.cleanReviewStyle, .modal)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(folders) { folder in LookProjectFolderRow(folder: folder, line: line(of: folder)) {
+                        if let id = folder.candidateID { projects.toggle(folder: id) }
+                    } }
                 }
             }
+            .padding(.top, Theme.Space.s1)
         } footer: {
             HStack {
                 Text("\(on.count) of \(cleanable.count) · \(CleanFigure.sizeText(on.reduce(0) { $0 + $1.bytes }))")
@@ -288,8 +276,42 @@ struct LookProjectsModal: View {
         }
     }
 
+    /// What brings the folder back, after its place in the project when that is not just its name (`packages/web/node_modules`): the
+    /// header already names the project, so its full path is not repeated.
+    private func line(of folder: ProjectsModel.Folder) -> String {
+        let inside = folder.id.hasPrefix(project.root + "/") ? String(folder.id.dropFirst(project.root.count + 1)) : folder.path
+        return [inside == folder.kind ? nil : inside, folder.note].compactMap { $0 }.joined(separator: " · ")
+    }
+
     private var lastActivity: String {
         ProjectsModel.whenText(project, now: projects.currentDate) == "Uncommitted" ? "Has uncommitted changes, so it counts as active."
             : project.lastActivityAt == nil ? "No activity could be read." : "Last touched \(ProjectsModel.whenText(project, now: projects.currentDate).lowercased())."
+    }
+}
+
+/// One output folder of the project modal: the tick, its name over what brings it back, its size, on the Review modal's row height. Only
+/// the tick box ticks; the row has nothing to open, so a click on it does nothing.
+private struct LookProjectFolderRow: View {
+    let folder: ProjectsModel.Folder
+    let line: String
+    let toggle: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s2) {
+            LookTickBox(mark: folder.ticked ? .on : .off, compact: true).disabled(folder.candidateID == nil)
+                .tickPress(enabled: folder.candidateID != nil, action: toggle)
+            VStack(alignment: .leading, spacing: CleanReviewRowView.lineGap) {
+                Text(folder.kind).font(.scaled(.body)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.middle)
+                Text(line).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.tail)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(CleanFigure.sizeText(folder.bytes)).font(.scaled(.body, .text)).foregroundStyle(Theme.Look.ink).numerals().lineLimit(1).fixedSize()
+        }
+        .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1).frame(minHeight: Theme.LookSize.modalRow)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(folder.kind), \(line), \(CleanFigure.sizeText(folder.bytes))")
+        .accessibilityValue(folder.ticked ? "ticked" : "not ticked")
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityAction(.default, toggle)
     }
 }

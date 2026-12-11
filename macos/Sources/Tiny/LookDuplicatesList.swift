@@ -72,7 +72,6 @@ struct LookDuplicatesHero: View {
         .padding(.horizontal, LookFrame.side)
         .lookSurface(.panel(.sticky), in: Rectangle())
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.Look.border).frame(height: 1) }
-        .padding(.horizontal, -LookFrame.side)
     }
 
     /// `Move <size> to Trash…` with its trash glyph in the page's tile (DESIGN.md); while the move runs it counts the copies.

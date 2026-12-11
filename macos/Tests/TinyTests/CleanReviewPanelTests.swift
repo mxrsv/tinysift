@@ -41,9 +41,9 @@ import TinyEngine
         func fact(_ candidate: FfiCleanCandidate, _ mode: FfiDeleteMode?) -> String {
             CleanReviewPanesModel.fact(of: candidate, in: caches, now: now, idleDays: 7, mode: mode)
         }
-        try check(fact(claimed, .permanent) == "Bun · Modified 94 days ago · Deleted for good", "a claimed cache is deleted for good: \(fact(claimed, .permanent))")
-        try check(fact(claimed, .trash) == "Bun · Modified 94 days ago · To Trash", "the Trash setting moves it: \(fact(claimed, .trash))")
-        try check(fact(unclaimed, .permanent) == "No app claims it · Modified today · To Trash", "an unclaimed cache goes to the Trash in either mode: \(fact(unclaimed, .permanent))")
+        try check(fact(claimed, .permanent) == "Bun · Deleted for good · Modified 94 days ago", "a claimed cache is deleted for good: \(fact(claimed, .permanent))")
+        try check(fact(claimed, .trash) == "Bun · To Trash · Modified 94 days ago", "the Trash setting moves it: \(fact(claimed, .trash))")
+        try check(fact(unclaimed, .permanent) == "No app claims it · To Trash · Modified today", "an unclaimed cache goes to the Trash in either mode: \(fact(unclaimed, .permanent))")
         try check(fact(undated, nil) == "No app claims it", "no date and no mode: the owner alone, never Review first: \(fact(undated, nil))")
     }
 

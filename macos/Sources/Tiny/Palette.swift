@@ -933,7 +933,7 @@ extension Theme.Look {
         /// The empty state's block.
         static let emptyFill = Color.white.opacity(0.03)
         static let emptyEdge = Color.white.opacity(0.07)
-        /// The white laid over a clickable block under the pointer (`DiskMapClickSwitch`): hover lifts the face.
+        /// The white laid over a clickable block under the pointer: hover lifts the face.
         static let hoverLift = Color.white.opacity(0.08)
         /// The never-scanned preview (spec D18): a block runs from 30% to 18% of its tone over the card fill, a muted picture of the map
         /// to come with no highlight, and its name in the quiet ink.
