@@ -296,14 +296,40 @@ pub fn dir_size_checked(root: &Path, ctx: &ScanContext<'_>) -> u64 {
 /// Sizes `paths` on a shared 4-thread pool (kept separate from Rayon's global
 /// pool) and folds each worker's findings into `ctx` in deterministic order.
 pub(crate) fn size_all_checked(paths: &[&Path], ctx: &ScanContext<'_>) -> Vec<u64> {
+    size_all_with(paths, ctx, dir_size_checked)
+}
+
+/// `size_all_checked`, with the newest modification time (Unix seconds) of
+/// any file the walk counted: `None` when it counted none. A floor of the
+/// folder's last change, as the size is a floor when entries are unreadable.
+pub(crate) fn size_all_newest_checked(
+    paths: &[&Path],
+    ctx: &ScanContext<'_>,
+) -> Vec<(u64, Option<i64>)> {
+    size_all_with(paths, ctx, dir_size_newest_checked)
+}
+
+/// `dir_size_checked`, with the newest modification time of the files it counted.
+pub(crate) fn dir_size_newest_checked(root: &Path, ctx: &ScanContext<'_>) -> (u64, Option<i64>) {
+    let mut freed = FreedBytes::default();
+    let mut newest: Option<i64> = None;
+    walk_files(root, ctx, &mut |path, meta| {
+        freed.add_file(path, meta);
+        newest = Some(newest.map_or(meta.mtime(), |n| n.max(meta.mtime())));
+    });
+    (finish_freed(root, ctx, freed), newest)
+}
+
+fn size_all_with<T: Send>(
+    paths: &[&Path],
+    ctx: &ScanContext<'_>,
+    measure: fn(&Path, &ScanContext<'_>) -> T,
+) -> Vec<T> {
     use rayon::prelude::*;
     use std::sync::OnceLock;
 
     if paths.len() <= 1 {
-        return paths
-            .iter()
-            .map(|path| dir_size_checked(path, ctx))
-            .collect();
+        return paths.iter().map(|path| measure(path, ctx)).collect();
     }
     static SIZING_POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
     let pool = SIZING_POOL.get_or_init(|| {
@@ -316,18 +342,18 @@ pub(crate) fn size_all_checked(paths: &[&Path], ctx: &ScanContext<'_>) -> Vec<u6
     let cancel = ctx.cancel_flag();
     let size_one = |path: &Path| {
         let worker = ScanContext::worker(cancel);
-        let size = dir_size_checked(path, &worker);
-        (size, worker.take_findings())
+        let measured = measure(path, &worker);
+        (measured, worker.take_findings())
     };
-    let sized: Vec<(u64, crate::clean::scan_context::ScanFindings)> = match pool {
+    let sized: Vec<(T, crate::clean::scan_context::ScanFindings)> = match pool {
         Some(pool) => pool.install(|| paths.par_iter().map(|path| size_one(path)).collect()),
         None => paths.iter().map(|path| size_one(path)).collect(),
     };
     sized
         .into_iter()
-        .map(|(size, findings)| {
+        .map(|(measured, findings)| {
             ctx.absorb(findings);
-            size
+            measured
         })
         .collect()
 }
