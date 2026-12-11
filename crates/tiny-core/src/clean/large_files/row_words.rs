@@ -15,10 +15,42 @@ const SECONDS_PER_DAY: u64 = 86_400;
 /// app matched them (the installer scan claims those first).
 const DISK_IMAGE_EXTENSIONS: &[&str] = &["dmg", "iso", "img", "sparseimage", "toast"];
 const DUMP_EXTENSIONS: &[&str] = &["sql", "dump"];
+/// Model weights a tool downloaded: group 3's "AI model", and the only files
+/// the walk lists inside hidden folders (LV-L5, amended 2026-12-11).
+pub const MODEL_EXTENSIONS: &[&str] = &["gguf", "safetensors", "onnx", "pt", "pth", "ckpt"];
+/// The extension of any binary blob: a model only under a folder named
+/// `models` or `model`, such as whisper.cpp's `models/ggml-*.bin`.
+const MODEL_BIN_EXTENSION: &str = "bin";
+const MODEL_FOLDER_NAMES: &[&str] = &["models", "model"];
+
+/// True for a model file: a model extension, or a `.bin` whose folder or the
+/// folder above it is named `models` or `model` (any case). "3D Models" or
+/// "remodel" does not count.
+pub(crate) fn is_model_file(path: &Path) -> bool {
+    let Some(extension) = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_lowercase)
+    else {
+        return false;
+    };
+    MODEL_EXTENSIONS.contains(&extension.as_str())
+        || (extension == MODEL_BIN_EXTENSION
+            && path.ancestors().skip(1).take(2).any(|folder| {
+                folder
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| MODEL_FOLDER_NAMES.contains(&name.to_lowercase().as_str()))
+            }))
+}
 
 /// The word group 3 names a file by, when its kind is one group 3 holds
-/// (LV-L6): a video, audio, a disk image, an archive, a database dump.
-pub(super) fn only_copy_kind(extension: Option<&str>) -> Option<&'static str> {
+/// (LV-L6): a video, audio, a disk image, an archive, a database dump, an AI
+/// model. `extension` is `path`'s, lower case.
+pub(super) fn only_copy_kind(path: &Path, extension: Option<&str>) -> Option<&'static str> {
+    if is_model_file(path) {
+        return Some("AI model");
+    }
     let extension = extension?;
     let is = |list: &[&str]| list.contains(&extension);
     if is(VIDEO_EXTENSIONS) {

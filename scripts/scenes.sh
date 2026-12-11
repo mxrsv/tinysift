@@ -38,12 +38,12 @@ STORAGE_SCENES=(storage storage-1024 storage-idle storage-scanning storage-openi
 # Large Files.
 LARGE_FILES_SCENES=(large-files large-files-idle large-files-scanning large-files-picked large-files-panel large-files-moved
   large-files-none large-files-unreadable large-files-moving large-files-move-stopped large-files-glass large-files-scanning-folder
-  large-files-failed large-files-filtered large-files-filter-empty large-files-small large-files-elsewhere large-files-worst
+  large-files-failed large-files-filtered large-files-filter-empty large-files-elsewhere large-files-worst
   large-files-stopped large-files-busy large-files-panel-narrow large-files-none-folder large-files-none-moved large-files-idle-stale
   large-files-modal large-files-modal-1024 large-files-modal-worst large-files-row-picked large-files-idle-glass
   large-files-scanning-glass large-files-scanning-folder-glass large-files-picked-glass large-files-panel-glass large-files-moved-glass
   large-files-none-glass large-files-unreadable-glass large-files-failed-glass large-files-filtered-glass large-files-filter-empty-glass
-  large-files-small-glass large-files-elsewhere-glass large-files-worst-glass large-files-stopped-glass large-files-busy-glass
+  large-files-elsewhere-glass large-files-worst-glass large-files-stopped-glass large-files-busy-glass
   large-files-panel-narrow-glass large-files-none-folder-glass large-files-none-moved-glass large-files-idle-stale-glass
   large-files-moving-glass large-files-move-stopped-glass large-files-modal-glass large-files-modal-1024-glass
   large-files-modal-worst-glass large-files-row-picked-glass large-files-worst-1024 large-files-picked-1024

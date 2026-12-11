@@ -75,7 +75,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         ("Downloads/ubuntu-26.04-desktop-arm64.iso", "ubuntu-26.04-desktop-arm64", "Disk image", 2_400, 131, "installer"),
         ("Documents/Old/VirtualBox-disk.vmdk", "VirtualBox-disk", "Virtual disk", 1_150, 402, "virtual_machine")
     ]
-    /// Under the default size filter (LV-L5): listed from core's 100 MB floor, shown once the filter is 100 MB.
+    /// Under 500 MB (LV-L5): shown at the default 100 MB filter, hidden once the filter is raised.
     private static let small: [(file: String, name: String, megabytes: UInt64, days: Int)] = [
         ("Music/Podcast/episode-12-raw.wav", "episode-12-raw", 310, 44)
     ]

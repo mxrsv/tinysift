@@ -78,7 +78,7 @@ enum SceneSurface: Equatable {
             "storage-apps-refuse", "storage-apps-fail", "storage-apps-updating", "storage-apps-nobrew"]),
         (.window(.largeFiles), ["large-files", "large-files-idle", "large-files-scanning", "large-files-picked", "large-files-panel",
             "large-files-moved", "large-files-none", "large-files-unreadable", "large-files-filtered", "large-files-filter-empty",
-            "large-files-small", "large-files-elsewhere", "large-files-worst", "large-files-panel-narrow", "large-files-failed",
+            "large-files-elsewhere", "large-files-worst", "large-files-panel-narrow", "large-files-failed",
             "large-files-stopped", "large-files-busy", "large-files-none-folder", "large-files-none-moved", "large-files-idle-stale",
             "large-files-modal", "large-files-modal-worst", "large-files-row-picked", "large-files-moving", "large-files-move-stopped",
             "large-files-unreadable-worst", "large-files-failed-worst", "large-files-scanning-folder", "folder-large-files",

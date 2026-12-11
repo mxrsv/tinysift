@@ -216,6 +216,7 @@ fn the_default_claim_uses_smart_cleans_own_days() {
 fn the_size_filter_moves_groups_3_and_4_only_and_never_below_the_floor() {
     assert_eq!(SCAN_FLOOR_BYTES, 100_000_000);
     assert_eq!(SIZE_FILTER_BYTES, [100_000_000, 500_000_000, 1_000_000_000]);
+    assert_eq!(DEFAULT_SIZE_FILTER_BYTES, SCAN_FLOOR_BYTES);
     assert_eq!(DEFAULT_SIZE_FILTER_BYTES, Limits::default().other_min_bytes);
     assert!(Limits::with_size_filter(SCAN_FLOOR_BYTES - 1).is_none());
     for size in SIZE_FILTER_BYTES {
@@ -224,7 +225,7 @@ fn the_size_filter_moves_groups_3_and_4_only_and_never_below_the_floor() {
         assert_eq!(limits.other_min_bytes, size);
         assert_eq!(limits.copy_min_bytes, COPY_MIN_BYTES);
         assert_eq!(limits.owned_min_bytes, SCAN_FLOOR_BYTES);
-        assert_eq!(limits.cloud_min_bytes, DEFAULT_SIZE_FILTER_BYTES);
+        assert_eq!(limits.cloud_min_bytes, CLOUD_MIN_BYTES);
     }
     assert_eq!(INSTALLER_MIN_BYTES, SCAN_FLOOR_BYTES);
 }

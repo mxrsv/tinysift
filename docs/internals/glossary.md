@@ -187,8 +187,8 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   listed and never movable). Not: Clean's `CategoryGroup` or section. Rules:
   [Large Files](clean.md#large-files).
 - **Scan floor** (`SCAN_FLOOR_BYTES`) — 100 MB: nothing smaller is listed by any group.
-- **Size filter** (`SIZE_FILTER_BYTES`, `groups_3_4_min_bytes`) — The minimum, 100 MB, 500 MB
-  (the default) or 1 GB, that groups 3 and 4 list from; no other group follows it.
+- **Size filter** (`SIZE_FILTER_BYTES`, `groups_3_4_min_bytes`) — The minimum, 100 MB (the
+  default), 500 MB or 1 GB, that groups 3 and 4 list from; no other group follows it.
 - **Lens** (`Lens`, `FfiLargeFile.lens`) — What a row is for the page's chips: `video`,
   `installer` (an installer or a disk image), `archive`, `virtual_machine`, `audio`, `other`.
   It comes from the file or its owner, never from the group. Not: kind (group 5's own words).

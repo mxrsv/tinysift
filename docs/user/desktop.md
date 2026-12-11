@@ -635,7 +635,7 @@ and **Update** explain what they are waiting for. [Scan and write coordination](
 files. **Scan** is read-only and costs nothing. **Scan Folder…** in the toolbar, or **Find Large Files** in a [Storage folder](#storage),
 lists one folder of your home instead: a chip beside the title shows it as `~/…`, and its ✕ goes back to the whole home's list,
 picks and Undo as you left them, without scanning
-([flow](../../macos/Sources/Tiny/AppStateFolderScope.swift)). It reads your home folder, skipping `~/Library`, hidden folders, app
+([flow](../../macos/Sources/Tiny/AppStateFolderScope.swift)). It reads your home folder, skipping `~/Library`, hidden folders (it looks inside them only for AI models), app
 bundles, git work trees and build-output folders, and lists only files that free 100 MB or more
 ([walk](../../crates/tiny-core/src/clean/large_files/discovery.rs)). A file that Smart Clean's Old
 Downloads already lists is left to Smart Clean. Each file sits in one of five
@@ -657,14 +657,17 @@ Every row says why it is there. Once files are listed, **Scan Again** (⌘R) at 
   ([installers](../../crates/tiny-core/src/clean/large_files/installers.rs)). An installer whose app is not
   installed is not here; it falls to the groups below when it is big enough. You can pick these, and the circle on the group's row takes the
   whole group.
-- **Only copy on this Mac** is a video, audio file, disk image, archive or database dump of 500 MB or more that no group
-  above claimed, whatever its age. The scan reads names, sizes and dates and compares no file contents, so it has not
+- **Only copy on this Mac** is a video, audio file, disk image, archive, database dump or AI model of 100 MB or more (the
+  size filter's default) that no group above claimed, whatever its age. An AI model is a `.gguf`, `.safetensors`, `.onnx`,
+  `.pt`, `.pth` or `.ckpt` file, or a `.bin` in a folder named for models, and it is the one kind listed from hidden
+  folders too (such as whisper.cpp's `~/.local/share/whisper-cpp/models`); the models Smart Clean lists (Hugging Face,
+  LM Studio, Ollama) stay there. The scan reads names, sizes and dates and compares no file contents, so it has not
   proved there is no other copy: look before you move one. The row names the kind, the site it was
   downloaded from when macOS recorded one, and when it last changed
   ([rule](../../crates/tiny-core/src/clean/large_files/discovery.rs)). You can pick these one by one;
   the group's row has no circle because each needs a look first, and the confirmation says how many picked files are the only
   copy on this Mac ([page](../../macos/Sources/Tiny/LargeFilesModel.swift)).
-- **Other large files** is any other file of 500 MB or more that has not changed for 90 days. When Spotlight knows a
+- **Other large files** is any other file of 100 MB or more (the size filter's default) that has not changed for 90 days. When Spotlight knows a
   later date the file was last opened, that date counts and the row says "not used" instead of "not changed"
   ([rule](../../crates/tiny-core/src/clean/large_files/row_words.rs)). You can pick these one by one;
   the group's row has no circle.
@@ -678,6 +681,10 @@ Every row says why it is there. Once files are listed, **Scan Again** (⌘R) at 
   that owns it, or shows the file in Finder when that app cannot be opened
   ([page](../../macos/Sources/Tiny/LargeFilesView.swift)).
 
+- **Kind chips and the size menu** sit above the list ([chips](../../macos/Sources/Tiny/LookKindChips.swift)): `All`
+  and one chip per kind found filter every group, and the menu at the end (`100 MB or larger` by default, or 500 MB, or
+  1 GB) hides smaller files of Only copy on this Mac and Other large files; Copies and Installers list from 100 MB
+  whatever it says. Changing either keeps your picks.
 - **While it scans** an arc turns round the ring and its centre counts the entries checked so far; **Stop** ends the
   scan. With Reduce Motion on the ring stays still and only the count moves.
 - **A scan that finds nothing but could not read a folder** names that folder and offers **Review Permissions**; it
