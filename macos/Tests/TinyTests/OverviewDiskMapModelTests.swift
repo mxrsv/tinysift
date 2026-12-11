@@ -24,11 +24,17 @@ import TinyEngine
     }
 
     private static func clicksOpenTheCardsReviewOrSmartClean() throws {
-        let cats = (1...8).map { category("c\($0)", UInt64(10_000 - $0 * 500), $0 == 1 ? 2_000 : 0) }
+        let cats: [Model.Category] = (1...8).map { (index: Int) -> Model.Category in
+            let found = UInt64(10_000 - index * 500)
+            let ticked: UInt64 = index == 1 ? 2_000 : 0
+            return category("c\(index)", found, ticked)
+        }
         let done = Model(categories: cats, phase: .done, size: size)
         for block in done.blocks {
-            let expected: Model.Click = block.id.hasPrefix("more-") ? .smartClean : .card(String(block.id.split(separator: "-")[0]))
-            try check(Model.click(on: block, phase: .done) == expected, "\(block.id): \(String(describing: Model.click(on: block, phase: .done)))")
+            let owner = String(block.id.split(separator: "-")[0])
+            let expected: Model.Click = owner == Model.moreID ? .smartClean : .card(owner)
+            let click = Model.click(on: block, phase: .done)
+            try check(click == expected, "\(block.id): \(String(describing: click))")
         }
         try check(done.blocks.filter { $0.cardID == "c1" }.count == 2, "both the tone and the blue part of a card open its Review")
         let saved = Model(categories: cats, phase: .saved(age: "2 days ago"), size: size)
