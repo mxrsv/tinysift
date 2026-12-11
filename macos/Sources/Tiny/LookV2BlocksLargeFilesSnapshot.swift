@@ -35,7 +35,7 @@ struct LookV2LargeFilesSpecimen: View {
         ForEach(Array(slots.enumerated()), id: \.offset) { _, row in
             HStack(spacing: Theme.Space.s3) {
                 // The pick cell keeps its width in group 5, which has no pick, so every slot starts at one left edge (LV-L7).
-                Circle().strokeBorder(Theme.Look.ink3, lineWidth: LookTickBox.edge).frame(width: LookLargeFilesMetrics.pick, height: LookLargeFilesMetrics.pick)
+                LookTickBox(mark: .off).frame(width: LookLargeFilesMetrics.pick, height: LookLargeFilesMetrics.pick)
                     .opacity(picks ? 1 : 0)
                     .frame(width: Theme.Space.s6 + Theme.Space.s1)
                 LookRecognitionSlot(icon: row.icon)

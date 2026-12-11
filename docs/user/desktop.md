@@ -359,7 +359,7 @@ list (✕ on the folder chip goes back). What it finds, what it never reads, whi
 - Kind chips filter the groups; a chip the filter hides says `· N ticked` when ticked groups sit behind it, and the hero and the
   button always count every ticked group. **Select all** ticks the groups the chip shows.
 - Each row shows the copy that stays (`Keeps <folder> · <reason>`), how many files, a bar and what moving its extra copies frees.
-  A click ticks the group; **›** or Return opens its copies, where **Keep** picks another copy to stay and each copy has a tick.
+  A click on a row, **›** or Return opens its copies (only the checkbox and Space tick the group), where **Keep** picks another copy to stay and each copy has a tick.
 - While the move runs, a notice counts the copies with **Stop**; afterwards it says what went to the Trash, with **Undo**, and a
   group whose copy that stays changed is listed first with a warning and why.
 
@@ -372,8 +372,8 @@ with when it was last touched and a dot: green **Sleeping** (no commit and nothi
 Agent worktrees (the copies Claude Code, Codex and similar tools make of a project) are rows under their project, not projects of
 their own. A worktree that is locked (uncommitted changes, unpushed commits, an active session, managed by its agent, on another
 disk than the Trash, or not checked by git) shows why on hover and can never be ticked.
-A scan ticks only proven sleeping projects' build output and never a worktree; everything else you tick by hand. A click on a row ticks
-all of its folders and every unlocked worktree under it, **›** opens them one by one. The hero figure, the bar, the sidebar mark and the
+A scan ticks only proven sleeping projects' build output and never a worktree; everything else you tick by hand. A row's checkbox (or Space) ticks
+all of its folders and every unlocked worktree under it; a click anywhere else on the row, **›** or Return opens them one by one. The hero figure, the bar, the sidebar mark and the
 one **Clean** button in the summary banner all add up the same ticked folders and worktrees. One confirmation, `Move <size> to Trash?`,
 names both kinds; build output moves to the Trash only while the Settings switch for rebuilt items is on, otherwise it is deleted for
 good and the dialog reads `Clean <size>?`. A worktree always goes to the Trash, and git forgets it, so Put Back restores the files only.
@@ -441,7 +441,7 @@ costs under **If cleaned** (**Rebuilds itself**, **Downloads again**, **Large do
 **Can't undo** with a warning triangle for the Trash), a bar, its size and **›**. Only what a tick on the row takes is named, so a
 model TinySift only reports is not. In a narrow table the **If cleaned** word sits under the name instead. A group with nothing found has no card. A
 card is a checkbox: click it (or press Space or Return) to add it to Clean; clicking a card with anything selected takes all of it
-out. A check means selected, an empty circle not selected, a dash partly selected; a partly selected card reads
+out. A check means selected, an empty box not selected, a dash partly selected; a partly selected card reads
 `3.10 GB of 9.30 GB`. A card's size is exactly what clicking it selects. Kinds that rebuild themselves or download again start selected,
 Homebrew's cleanup, Xcode Previews, the Bun, pip and conda caches, simulators Xcode reports unavailable, Electron apps' and
 Chromium browsers' GPU and code caches and coding agent logs included. Old coding agent releases start selected only where TinySift
@@ -509,8 +509,8 @@ because only that dialog's Cancel ends the run there.
 
 A row's **›** in Smart Clean's category table (or Return on a focused row) opens **Review** as a modal: a card centred over the page on a
 dim scrim ([modal](../../macos/Sources/Tiny/LookReviewModal.swift), [content](../../macos/Sources/Tiny/CleanReviewPanel.swift)), 400 pt wide,
-at most 440 pt tall, its list scrolling under a fixed header and foot. A click anywhere else on a row ticks or clears it, as its checkbox does,
-and Space ticks the focused row; **Browser Caches'** **›** opens the Browsers page. The page keeps its width while the modal is open. The
+at most 440 pt tall, its list scrolling under a fixed header and foot. A click anywhere else on a row of the table opens it too; only the
+checkbox and Space tick. **Browser Caches** opens the Browsers page. Inside Review, only a row's checkbox ticks it. The page keeps its width while the modal is open. The
 modal only ticks: its ticks are the row's selection, so the table, the figure and the toolbar's Clean change as you tick; its foot has the
 tick-all and a quiet **Done**. **×**, Escape and a click on the scrim close it, and focus goes back to the row. **Review Selected…** opens the
 same modal with one head per ticked category.
@@ -682,7 +682,7 @@ Every row says why it is there. Once files are listed, **Scan Again** (⌘R) at 
   later date the file was last opened, that date counts and the row says "not used" instead of "not changed"
   ([rule](../../crates/tiny-core/src/clean/large_files/row_words.rs)). You can pick these one by one;
   the group's row has no circle.
-- **Remove these elsewhere** is listed only: it has no pick circle and no total, and **Move to Trash…** never takes these
+- **Remove these elsewhere** is listed only: it has no checkbox and no total, and **Move to Trash…** never takes these
   rows, because moving them from here frees nothing or leaves an app's list pointing at files that are gone
   ([group](../../crates/tiny-core/src/clean/large_files/mod.rs)). It holds data an app manages (UTM virtual
   machines and Cap recordings, and other virtual machines, Docker's disk image, Finder's device backups and cloud-synced
@@ -703,12 +703,12 @@ Every row says why it is there. Once files are listed, **Scan Again** (⌘R) at 
 - **What a row frees** is the file's own space on disk: blocks shared with an APFS clone do not count.
   When macOS cannot say, the figure reads **up to** (at most), never rounded up silently.
 - The groups sit in one table, as on Smart Clean: each group is a bold row with its total under **Size**, and its files
-  follow ([table](../../macos/Sources/Tiny/LookLargeFilesList.swift)). Click anywhere on a row to pick it (or its circle), or use the circle on the
-  group's row (it clears the group when all of it is picked). A row's **›** (or Return on a focused row) opens a small window
+  follow ([table](../../macos/Sources/Tiny/LookLargeFilesList.swift)). Only a row's checkbox picks it; use the checkbox on the
+  group's row (it clears the group when all of it is picked). A click on a row, its **›** or Return opens a small window
   over the page ([details](../../macos/Sources/Tiny/LookLargeFilesModal.swift)) with the file's size, date, place, what it is and what
   removing it does, **Quick Look**, **Reveal in Finder** and **Move to Trash…** for that file alone; **×**, Escape or a click
-  outside closes it. Space previews the focused row in Quick Look. Rows in **Remove these elsewhere** cannot be picked: a click only
-  focuses them and their **›** opens the same window with **Open in <app>**. Under the pointer or the keyboard focus, such a row
+  outside closes it. Space previews the focused row in Quick Look. Rows in **Remove these elsewhere** cannot be picked: they open
+  the same window with **Open in <app>**. Under the pointer or the keyboard focus, such a row
   shows **Reveal in Finder** and **Open in <app>** in place of its bar and size. The bar under **Found** shows what is picked, group by group,
   against what is not, with **Elsewhere** for the size the last group holds; the table's last line reads
   `N of M picked · size`, and **Move to Trash…** at the top right takes the picks.

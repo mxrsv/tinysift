@@ -992,6 +992,23 @@ makes that profile's privacy an `Unreadable` issue rather than leave an old Undo
 Firefox `moz_origins`, `favicons.sqlite` and `moz_annos`. Safari history is never edited (it syncs through iCloud),
 and Safari cookies are not scanned in this build. Edits stay on this Mac: a browser's sync account keeps its copy.
 
+## Docker objects
+
+[`docker.rs`](../../crates/tiny-core/src/docker.rs) lists each image, container, volume and the
+build cache of the engine on this Mac and removes the picked ones. It is separate from the `docker`
+and `docker-volumes` categories, which prune whole kinds; nothing in the app calls it yet.
+
+- Only a `unix://` engine is read. A scan keeps the daemon's id, and a removal refuses the whole
+  run when the same context or socket no longer leads to it.
+- The scan is the consent: an id it did not list, a running container, or an image or volume whose
+  containers are not all selected refuses the run before any command.
+- Order: containers, images, volumes, build cache. An image or volume stays when one of its
+  containers was not removed.
+- Right before removal an image's tags and a volume's creation time and labels must match the scan,
+  and no container may have been made from a tagged image, or the row ends `Changed`.
+- No `rm` is forced and `container rm` keeps anonymous volumes. The build cache goes through
+  `builder prune --filter until=168h` only.
+
 ## Desktop persistent protection
 
 Always keep is a policy owned by Rust; only the desktop app edits it. A

@@ -449,39 +449,34 @@ extension Severity {
     }
 }
 
-/// A tick box (NL-U50): `r-small`, an `action` fill when ticked, a dash when partly ticked. Smart Clean's new page draws it; Overview
-/// has none (NL-F60).
+/// The tick box (NL-U50): a rounded square, an `action` fill when ticked, a dash when partly ticked. Every checkbox in the app is
+/// this one (owner, 2026-12-11).
 struct LookTickBox: View {
     let mark: SmartCleanCard.Mark
     /// A round tick: one choice of several, as the welcome page's looks, where a box would read as a list to tick.
     var round = false
-    /// Look v2 controls (mock match, 2026-11-22; mock diff S11): the mock's pick circle, 16 pt with a white 35% edge while off (mock
-    /// `.pk`, index.html:382-383).
-    var pickCircle = false
     /// The Review modal's smaller box (RM7).
     var compact = false
 
     var body: some View {
-        if circle { face(Circle()) } else { face(RoundedRectangle(cornerRadius: Theme.Radius.small)) }
+        if round { face(Circle()) } else { face(RoundedRectangle(cornerRadius: Theme.Radius.small)) }
     }
 
-    private var circle: Bool { round || picks }
-    private var picks: Bool { pickCircle }
     private var side: CGFloat { compact ? Theme.LookSize.modalTick : Self.side }
 
     private func face(_ shape: some InsettableShape) -> some View {
         ZStack {
             if mark == .off {
-                shape.strokeBorder(picks ? Theme.Look.pickCircleEdge : Theme.Look.ink3, lineWidth: Self.edge)
+                shape.strokeBorder(round ? Theme.Look.ink3 : Theme.Look.tickBoxEdge, lineWidth: Self.edge)
             } else {
                 shape.fill(Theme.accentFill)
                 Image(systemName: mark == .on ? "checkmark" : "minus").font(.icon(.micro, .title)).foregroundStyle(Theme.accentInk)
             }
         }
-        .frame(width: picks ? Theme.LookSize.pickCircle : side, height: picks ? Theme.LookSize.pickCircle : side)
+        .frame(width: side, height: side)
         .accessibilityHidden(true)
     }
 
-    static let side: CGFloat = 15
+    static var side: CGFloat { Theme.LookSize.tickBox }
     static let edge: CGFloat = 1.5
 }

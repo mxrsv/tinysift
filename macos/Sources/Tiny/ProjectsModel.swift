@@ -34,9 +34,9 @@ enum ProjectsModel {
         let bytes: UInt64
         /// Over the cleanable folders and the unlocked worktrees.
         let tick: Tick
-        /// The clean candidates a click on the row ticks or unticks: its cleanable folders.
+        /// The clean candidates the row's tick takes or leaves: its cleanable folders.
         let candidateIDs: [String]
-        /// The worktrees a click on the row ticks or unticks: every one under it that is not locked and not unmeasurable.
+        /// The worktrees the row's tick takes or leaves: every one under it that is not locked and not unmeasurable.
         let worktreeIDs: [String]
         /// Every worktree of the project, locked ones too, largest first (unmeasured last).
         let worktrees: [WorktreeRow]

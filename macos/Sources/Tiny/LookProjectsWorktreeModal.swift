@@ -54,12 +54,12 @@ struct LookProjectsWorktreeModal: View {
         return "\(worktree.ticked ? "Ticked for Clean" : "Not ticked") · \(size)"
     }
 
-    /// The tick (a click toggles it, as on the row), or a lock for a worktree that cannot go.
+    /// The tick (a click toggles it), or a lock for a worktree that cannot go.
     @ViewBuilder private var tick: some View {
         if worktree.locked {
             Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.ink3).accessibilityHidden(true)
         } else {
-            LookTickBox(mark: worktree.ticked ? .on : .off, pickCircle: true, compact: true)
+            LookTickBox(mark: worktree.ticked ? .on : .off, compact: true)
                 .contentShape(Rectangle())
                 .statsActivatable(cornerRadius: Theme.Radius.control) { projects.toggle(worktree: worktree.id) }
                 .accessibilityLabel(worktree.ticked ? "Untick for Clean" : "Tick for Clean")

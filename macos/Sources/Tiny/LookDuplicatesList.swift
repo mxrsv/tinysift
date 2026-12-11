@@ -4,7 +4,7 @@ import TinyEngine
 // The Duplicates page's parts under the toolbar (mock `heroBlock`, `list`, `groupRow`): the hero (what Move takes, or what the scan
 // found, beside `Move <size> to Trash…` with its glyph in the page's tile), the strip and its legend, the kind chips with Select all,
 // and the rows. Every figure is `DuplicatesState`'s, so the hero, the button, the strip and each row add up the same ticked copies.
-// A row click ticks its group; › or Return opens the group's copies in the modal and ticks nothing (Large Files' rule).
+// A row click, › or Return opens the group's copies in the modal and ticks nothing; only the tick box and Space tick.
 //
 // Public API
 //   LookDuplicatesHero(page:folded:move:)   the hero, or folded, the one line that sticks to the page's top
@@ -157,7 +157,7 @@ struct LookDuplicatesChips: View {
     private var selectAll: some View {
         let tick = page.selectAllTick
         return HStack(spacing: Theme.Space.s2) {
-            LookTickBox(mark: Self.mark(tick), pickCircle: true)
+            LookTickBox(mark: Self.mark(tick))
             Text(page.selectAllLabel).font(.scaled(.base)).foregroundStyle(Theme.Look.ink2).lineLimit(1)
         }
         .fixedSize()
@@ -241,10 +241,11 @@ private struct LookDuplicatesRow: View {
         .lookSurface(.card(.toned), in: RoundedRectangle(cornerRadius: Theme.Radius.control))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .statsActivatable(cornerRadius: Theme.Radius.control, onReturn: { page.openDetails(group.id) }) { page.toggleGroup(group.id) }
+        .statsActivatable(cornerRadius: Theme.Radius.control, onSpace: { page.toggleGroup(group.id) }) { page.openDetails(group.id) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(group.name), \(DuplicatesCopy.files(group.members.count)), \(figure.text), \(DuplicatesCopy.keeps(DuplicatesPaths.folder(keeper)))")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: group.isTicked ? "Leave out" : "Include") { page.toggleGroup(group.id) }
     }
 
     /// The tick under review; after a run nothing ticks, and a group whose copies stayed wears the warning (mock `phase`).
@@ -255,7 +256,10 @@ private struct LookDuplicatesRow: View {
                     .help(page.lastRun?.skipped.first { $0.groupID == group.id }?.line ?? "")
             }
         } else {
-            LookTickBox(mark: LookDuplicatesChips.mark(group.tick), pickCircle: true).disabled(!page.canEdit || group.tickable.isEmpty)
+            LookTickBox(mark: LookDuplicatesChips.mark(group.tick)).disabled(!page.canEdit || group.tickable.isEmpty)
+                .tickPress(enabled: page.canEdit && !group.tickable.isEmpty) { page.toggleGroup(group.id) }
+                // The row speaks as one element and names `Include` itself.
+                .accessibilityHidden(true)
         }
     }
 }

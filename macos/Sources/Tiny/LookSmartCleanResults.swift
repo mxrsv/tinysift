@@ -275,7 +275,7 @@ struct LookSmartCleanFooter: View {
 /// One category (owner item 21): tick, its tile, its name with the amber `in use by <app>` line under
 /// it when a run left part of it and what was found otherwise (`pnpm 6.2 GB · Cargo 4.1 GB · 7 more`), what cleaning it costs (`If cleaned`), its bar in its segment's tone (`idle` when unticked) and figure (`x of y` when part-ticked), and
 /// a `›` button. A click anywhere on the row is `tick`, as its tick box (RM2); `›` and Return are
-/// `review` (the modal, or Browsers' page), Space is `tick` (RM3). The bar's tone ties the row to its segment of the summary bar. `N items`
+/// `review` (the modal, or Browsers' page), as a click on the row is; only the tick box and Space are `tick`. The bar's tone ties the row to its segment of the summary bar. `N items`
 /// and the catalogue's caption are its tooltip. `compact` (Done's `Left to clean` card): the outcome under the name, no bar.
 struct LookSmartCleanRow: View {
     let row: SmartCleanResultRow
@@ -293,7 +293,7 @@ struct LookSmartCleanRow: View {
     var focus: FocusState<String?>.Binding?
     /// `›` and Return: show the category's items (Review), or open its own page (Browser Caches).
     let review: () -> Void
-    /// The tick box, and a click anywhere else on the row.
+    /// The tick box and Space; a click anywhere else on the row is `review`.
     let tick: () -> Void
     @State private var hovering = false
 
@@ -356,15 +356,15 @@ struct LookSmartCleanRow: View {
         .onHover { hovering = $0 }
         .help(tooltip)
         .modifier(LookSmartCleanRowPress(focus: focus, id: row.id, tick: tick, show: review))
-        // One VoiceOver element per row (BM8): its words, whether it is included, a default action that ticks (a locked row's does nothing,
-        // as its box does not act) and `Show items` (or `Open Browsers`) as a named action; the tick box and `›` inside it are no elements
-        // of their own (RM2).
+        // One VoiceOver element per row (BM8): its words, whether it is included, a default action that shows its items (or opens
+        // Browsers) and `Include` / `Leave out` as a named action (a locked row's does nothing, as its box does not act); the tick box
+        // and `›` inside it are no elements of their own (RM2).
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([row.name, row.outcome, row.foundLine, row.line.text, row.of.map { "\(row.figureSpoken) \($0)" } ?? row.figureSpoken, row.items]
             .joined(separator: ", "))
         .accessibilityValue(row.check.spoken)
         .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(named: row.itemsAction, review)
+        .accessibilityAction(named: row.check == .off ? "Include" : "Leave out", tick)
     }
 
     /// What cleaning the group costs, in the catalogue's word; the one that cannot be taken back carries the warning triangle.
@@ -393,7 +393,7 @@ struct LookSmartCleanRow: View {
     }
 }
 
-/// A row's press (RM2, RM3): a click or Space does `tick`, Return does `show`. With a shared `focus` the arrow keys and the modal's close
+/// A row's press: a click or Return does `show`, Space does `tick`. With a shared `focus` the arrow keys and the modal's close
 /// can put focus on a row by its id.
 private struct LookSmartCleanRowPress: ViewModifier {
     let focus: FocusState<String?>.Binding?
@@ -403,9 +403,9 @@ private struct LookSmartCleanRowPress: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         if let focus {
-            content.statsActivatable(cornerRadius: Theme.Radius.listRow, focus: focus, id: id, onReturn: show, action: tick)
+            content.statsActivatable(cornerRadius: Theme.Radius.listRow, focus: focus, id: id, onSpace: tick, action: show)
         } else {
-            content.statsActivatable(cornerRadius: Theme.Radius.listRow, onReturn: show, action: tick)
+            content.statsActivatable(cornerRadius: Theme.Radius.listRow, onSpace: tick, action: show)
         }
     }
 }

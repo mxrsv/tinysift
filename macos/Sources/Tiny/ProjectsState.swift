@@ -240,7 +240,7 @@ final class ProjectsState {
         setWorktreeTicks(worktreeTickHeads.filter { tickable[$0.key]?.row.head == $0.value })
     }
 
-    /// A click on a row (D15): its cleanable folders and every worktree its tick takes (unlocked, not unmeasurable) on, or all off when
+    /// A row's tick (D15): its cleanable folders and every worktree its tick takes (unlocked, not unmeasurable) on, or all off when
     /// they are all on already; a partly ticked row ticks the rest. Nothing happens to a row with nothing to take, or while a scan or a
     /// Clean runs.
     func toggle(row: ProjectsModel.Row) {
