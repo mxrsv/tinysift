@@ -53,7 +53,7 @@ struct LookSmartCleanRail<Panel: View>: View {
         }
     }
 
-    /// Done's `Left to clean` (owner item 23): the groups still found, each with its tick; a row click ticks it too, as its tick box does (RM2).
+    /// Done's `Left to clean` (owner item 23): the groups still found, each with its tick; its tick box ticks it, a row click opens it.
     private func notCleaned(_ table: SmartCleanRefreshResults) -> some View {
         let locked = CleanReviewPanelModel.lockReason(page.clean) != nil
         let clean = page.clean, review = page.actions.review, openPage = page.actions.openPage

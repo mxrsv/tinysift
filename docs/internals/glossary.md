@@ -355,7 +355,7 @@ never makes another screen's results stale.
 - **Review modal** (`CleanReviewPanel` in the `modal` style inside [`LookReviewModal`](../../macos/Sources/Tiny/LookReviewModal.swift),
   [model](../../macos/Sources/Tiny/CleanReviewPanelModel.swift)) — The card over Smart Clean's category table opened by a row's `›`
   (or Return): one category's items as a flat list, what removing them does, and checkboxes that are that category's selection; `Review
-  Selected…` opens it on every ticked category. It has no Clean of its own; the toolbar's Clean cleans. Not: the Review sheet. Large Files has its own **details modal** (`LookLargeFilesModal`, in the same shell, 360 pt): a file's icon, name, size, facts, what it is and what removing it does, and Quick Look, Reveal in Finder and `Move to Trash…` for that one file; its `›` or Return opens it, a click on the row picks the file.
+  Selected…` opens it on every ticked category. It has no Clean of its own; the toolbar's Clean cleans. Not: the Review sheet. Large Files has its own **details modal** (`LookLargeFilesModal`, in the same shell, 360 pt): a file's icon, name, size, facts, what it is and what removing it does, and Quick Look, Reveal in Finder and `Move to Trash…` for that one file; a click on the row, its `›` or Return opens it; only the checkbox picks the file.
 
 ### CPU and RAM screens
 

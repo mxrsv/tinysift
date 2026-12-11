@@ -156,8 +156,8 @@ extension Theme.LookSize {
     /// card's body, 30 with 24 (`.g.sch .nseg`, :463). A step is at least 38 wide with 10 each side of its label.
     static let segmentTrack: CGFloat = 34, segmentTrackCompact: CGFloat = 30, segmentInset: CGFloat = 3
     static let segmentStep: CGFloat = 38, segmentPadding: CGFloat = 10
-    /// The pick circle (mock `.pk`, :382): 16 pt, a 1.5 pt edge while off.
-    static let pickCircle: CGFloat = 16, pickCircleEdge: CGFloat = 1.5
+    /// A row's tick box: 16 pt.
+    static let tickBox: CGFloat = 16
     /// The neutral switch (mock `.sw`, :440-442): a 32 × 18 track, a 14 pt knob 2 in from its edge.
     static let switchTrack = CGSize(width: 32, height: 18), switchKnob: CGFloat = 14
 }

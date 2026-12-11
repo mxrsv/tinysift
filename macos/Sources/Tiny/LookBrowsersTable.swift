@@ -190,20 +190,20 @@ private struct LookBrowsersProfileRow: View {
         .modifier(LookBrowsersTickAction(show: tickable, ticked: ticked) { browsers.toggleRow(profile.key) })
     }
 
-    /// The pick circle: its own press ticks the profile's Space and Privacy (off) or unticks both (on, mixed), and never opens the panel.
+    /// The tick box: its own press ticks the profile's Space and Privacy (off) or unticks both (on, mixed), and never opens the panel.
     /// A profile with nothing to take, or macOS refusing the read, shows it dimmed and does nothing.
     @ViewBuilder private var tick: some View {
         let side = LookBrowsersTableMetrics.tick
         if tickable {
             Button { browsers.toggleRow(profile.key) } label: {
-                LookTickBox(mark: mark, pickCircle: true).frame(width: side, height: side)
+                LookTickBox(mark: mark).frame(width: side, height: side)
                     .padding(SmartCleanRefreshTableLayout.tickReach).contentShape(Rectangle())
             }
             .padding(-SmartCleanRefreshTableLayout.tickReach)
             .buttonStyle(.handPlain).focusEffectDisabled()
             .accessibilityLabel("\(ticked ? "Leave out" : "Include") \(profile.name)")
         } else {
-            LookTickBox(mark: mark, pickCircle: true).frame(width: side, height: side)
+            LookTickBox(mark: mark).frame(width: side, height: side)
                 .opacity(LookSegmented<Int>.dimmed).accessibilityHidden(true)
         }
     }

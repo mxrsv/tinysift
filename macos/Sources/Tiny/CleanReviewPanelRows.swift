@@ -55,6 +55,8 @@ struct CleanReviewRowView: View {
     /// The modal's flat list names the tool first in a row's second line (`Go · Modified yesterday · ~/Library/Caches`), since its tool
     /// sub-groups have no header rows (RM7).
     var showsTool = false
+    /// The tick box. A click elsewhere on the row is `click`, which ticks nothing.
+    let tick: () -> Void
     let click: () -> Void
     @State private var hovering = false
     @Environment(\.cleanReviewStyle) private var style
@@ -66,7 +68,8 @@ struct CleanReviewRowView: View {
     var body: some View {
         HStack(spacing: style.gap) {
             if row.showsCheckbox {
-                CleanReviewTick(mark: ticked ? .on : .off, locked: lock != nil).help(lock ?? "")
+                CleanReviewTick(mark: ticked ? .on : .off, locked: lock != nil)
+                    .tickPress(enabled: lock == nil, keyboard: false, action: tick).help(lock ?? "")
             } else {
                 // A row without a checkbox keeps the column, so names line up.
                 Color.clear.frame(width: style.checkColumn, height: 1)
@@ -91,12 +94,11 @@ struct CleanReviewRowView: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: click)
-        .modifier(HandWhen(on: row.showsCheckbox && lock == nil))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([row.name, row.line, row.size].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue(row.showsCheckbox ? CleanReviewTick.spoken(ticked ? .on : .off) : "")
         .accessibilityAddTraits(row.showsCheckbox ? .isToggle : [])
-        .accessibilityAction(.default, click)
+        .accessibilityAction(.default) { if row.showsCheckbox, lock == nil { tick() } }
         .accessibilityAction(named: "Show in Finder") { if let path = Finder.existing(row.path) { Finder.reveal(path) } }
         .modifier(KeepActions(keep: style.isLook ? keep : nil))
     }
