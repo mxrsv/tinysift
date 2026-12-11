@@ -13,7 +13,7 @@ struct LookOverviewDiskMap: View {
     var grantAccess: (() -> Void)?
     /// The never-scanned preview's centred Scan: the Smart Clean card's own Scan (D18).
     var scan: () -> Void = {}
-    /// A click on a block (`DiskMapClickSwitch`): nil draws the map for looking only.
+    /// A click on a block (`OverviewDiskMapModel.click`): nil draws the map for looking only, as a scene does.
     var open: ((OverviewDiskMapModel.Click) -> Void)?
 
     static let twoColumnHeight: CGFloat = 184
@@ -229,11 +229,11 @@ struct LookOverviewDiskMapHost: View {
         LookOverviewDiskMap(categories: input.categories, phase: input.phase, mapHeight: mapHeight,
                             grantAccess: blocked ? { state.permissions.showGuide(.fullDiskAccess) } : nil,
                             scan: { state.scanSmartCleanFromOverview() },
-                            open: DiskMapClickSwitch.isOn ? { click in
+                            open: { click in
                                 switch click {
                                 case .card(let id): state.openCleanReview(card: id)
                                 case .smartClean: state.openCleanReview()
                                 }
-                            } : nil)
+                            })
     }
 }

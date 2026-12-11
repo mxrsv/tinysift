@@ -43,7 +43,7 @@ recomputed on the page; Smart Clean's lead figure is the one its round button sh
 two Clean lists draw the last scan's kept cards with its age while it is under seven days old (`CleanLastScan.cards`,
 [`OverviewDiskMapModel.source`](../../macos/Sources/Tiny/OverviewDiskMapModel.swift)), so the map's blue still adds up to the kept figure;
 never scanned, older, or kept without cards, the map is a muted preview of fixed category blocks (no figure, no blue) under one Scan, the
-Smart Clean card's own. In development builds (`DiskMapClickSwitch`, off in release builds until its cut-over) a map block answers a click
+Smart Clean card's own. A map block answers a click
 and ticks nothing: a block of this session's card opens Smart Clean with that card's Review open, or the card's own page as its Smart
 Clean row does (`Browser Caches` opens Browsers); `N more`, the hatched block, the empty state and a kept map open Smart Clean
 ([`OverviewDiskMapModel.click`](../../macos/Sources/Tiny/OverviewDiskMapModel.swift), `AppState.openCleanReview(card:)`). The page is one column under 600 pt of content width, and its content is capped at the width of a 1120 pt window.

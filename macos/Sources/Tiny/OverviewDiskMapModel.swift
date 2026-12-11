@@ -10,8 +10,7 @@ import Foundation
 //   OverviewDiskMapModel(categories:phase:size:)   the blocks in `size`, the head's line and the empty state's words
 //   OverviewDiskMapModel.previewCategories          the never-scanned preview's fixed blocks (D18): tones and names, no figures
 //   OverviewDiskMapModel.Block                     one rectangle: its fill, label, size text and whether each fits
-//   OverviewDiskMapModel.click(on:phase:)          what a click on a block opens (DiskMapClickSwitch): a card's Review or Smart Clean
-//   DiskMapClickSwitch                             blocks answer a click; development builds only until the release cut-over
+//   OverviewDiskMapModel.click(on:phase:)          what a click on a block opens: a card's Review or Smart Clean
 //
 // Where the figures come from. `SmartCleanCards.make(clean:basis:)` gives one `SmartCleanCard` per card with something found: its
 // `availableBytes` is `CleanHeadroomBasis.ownClean(in:part:)` (what a click on the card ticks) and its `selectedBytes` is the card's part
@@ -337,20 +336,5 @@ struct OverviewDiskMapModel: Equatable, Sendable {
             index = end
         }
         return out
-    }
-}
-
-/// The Disk map's clickable blocks (owner, 2026-12-11). On only in development builds (`TINY_SNAPSHOTS`, which `build-native-app.sh` sets
-/// and `--distribution` omits); `TINY_DISK_MAP_CLICK=0` turns it off there. Checks set `override`. The cut-over deletes this switch.
-enum DiskMapClickSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool {
-        if let override { return override }
-        #if TINY_SNAPSHOTS
-        return ProcessInfo.processInfo.environment["TINY_DISK_MAP_CLICK"] != "0"
-        #else
-        return false
-        #endif
     }
 }
