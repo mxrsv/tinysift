@@ -8,7 +8,8 @@ import TinyEngine
 // Public API
 //   CleanCatalog.cardNames / startsSelected     the cards' short names (the spec's table, as the mock shows them), SL6's start set
 //   SmartCleanCard                               one card: family, figure, the selected part, its mark (on, off, mixed)
-//   SmartCleanCards.make(clean:basis:)           the cards with something found, largest first, and the groups an open app held back
+//   SmartCleanCards.make(clean:basis:)           the cards with something found, largest first, the groups an open app held back and
+//                                                the scanned groups with nothing to clean, each with why (`SmartCleanEmptyCard`)
 //   CleanState.toggle(card:)                     a click on a card: select what its figure counts, or clear all of its items (FG4)
 
 extension CleanCatalog {
@@ -101,6 +102,45 @@ struct SmartCleanCard: Equatable, Identifiable {
     }
 }
 
+/// A scanned group that holds nothing a tick takes (owner, 2026-12-11, which replaces HC34's "empty cards are not drawn"): the table
+/// lists it dimmed under the groups found, with why, so a short result still shows everything the scan looked at.
+struct SmartCleanEmptyCard: Equatable, Identifiable {
+    enum Reason: Equatable {
+        /// Its categories were read and hold nothing.
+        case nothingFound
+        /// A run already took everything it held (HC39).
+        case cleaned
+        /// Something is there, and no tick takes it: kept paths, items TinySift only reports, or nothing with a size.
+        case nothingToClean
+        /// What is there needs an administrator, which the app never asks for (`FfiCleanCategory.needsAdmin`, or report only for that reason).
+        case needsAdministrator
+        /// Its app is open, so the scan skipped it (SL4a): core's process name.
+        case held(app: String)
+        /// macOS refused the read (UR-M4).
+        case unread
+        /// The scan of one of its categories failed.
+        case failed
+
+        /// The row's words: `Nothing found`, `Quit Google Chrome to scan`.
+        @MainActor func text(_ appName: OpenAppName) -> String {
+            switch self {
+            case .nothingFound: "Nothing found"
+            case .cleaned: "Cleaned"
+            case .nothingToClean: "Nothing to clean"
+            case .needsAdministrator: "Needs an administrator"
+            case .held(let app): "Quit \(appName(app)) to scan"
+            case .unread: "Could not be read"
+            case .failed: "Scan failed"
+            }
+        }
+    }
+
+    /// The catalogue group's ID.
+    let id: String
+    let name: String
+    let reason: Reason
+}
+
 enum SmartCleanCards {
     struct Layout: Equatable {
         /// Cards with something found, largest first; the catalogue's order breaks a tie, so nothing moves when the selection changes.
@@ -117,6 +157,9 @@ enum SmartCleanCards {
         /// UR-M4: the cards a scan left out because macOS refused the read (nothing found and unreadable paths listed), by their names,
         /// largest first as the catalogue lists them. A scan that failed in another way is not here.
         var refused: [String] = []
+        /// The scanned groups with nothing a tick takes, in the catalogue's order, each with why. A group no category of which has a
+        /// result (a folder's scan reads build output only) was not looked at and is not here.
+        var empty: [SmartCleanEmptyCard] = []
 
         /// SL4a, HC35–HC37: "Quit Visual Studio Code and Codex to scan Editors and AI & Automation."; nil when nothing was skipped.
         @MainActor func skippedLine(_ appName: OpenAppName) -> String? {
@@ -130,7 +173,7 @@ enum SmartCleanCards {
         static func == (lhs: Layout, rhs: Layout) -> Bool {
             lhs.cards == rhs.cards && lhs.selection == rhs.selection && lhs.familyBytes == rhs.familyBytes
                 && lhs.skipped.elementsEqual(rhs.skipped) { $0.app == $1.app && $0.names == $1.names } && lhs.sum == rhs.sum && lhs.sumBytes == rhs.sumBytes
-                && lhs.refused == rhs.refused
+                && lhs.refused == rhs.refused && lhs.empty == rhs.empty
         }
     }
 
@@ -143,6 +186,8 @@ enum SmartCleanCards {
         var ranked: [(index: Int, card: SmartCleanCard)] = []
         var skipped: [(app: String, names: [String])] = []
         var refused: [String] = []
+        var empty: [SmartCleanEmptyCard] = []
+        let gone = clean.goneIDs
         let outcomes = clean.runOutcomes == nil && clean.alreadyRemovedIDs.isEmpty ? [:] : clean.itemOutcomes()
         let byID = Dictionary(clean.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (index, entry) in entries.enumerated() {
@@ -154,12 +199,16 @@ enum SmartCleanCards {
             let (bytes, mark) = CleanCardsAdapter.amount(click.totals)
             guard !pool.isEmpty, bytes > 0 else {
                 let found = entry.card.categoryIDs.compactMap { byID[$0] }
-                // A run that took everything the card held leaves nothing to show: the card goes (HC39).
-                // A group skipped because its app is open is said under the cards (SL4a); one with nothing found is not drawn (HC34).
-                if let app = found.lazy.compactMap({ if case .appRunning(let app) = $0.status { app } else { nil } }).first {
+                // A group skipped because its app is open is also said under the cards (SL4a), where its Quit is. Every scanned group
+                // with nothing to clean is listed with why (`empty`), a run that took everything the card held included (HC39).
+                let held = found.lazy.compactMap { if case .appRunning(let app) = $0.status { app } else { nil } }.first
+                if let app = held {
                     if let at = skipped.firstIndex(where: { $0.app == app }) { skipped[at].names.append(name) } else { skipped.append((app, [name])) }
                 } else if isRefused(found) {
                     refused.append(name)
+                }
+                if let reason = emptyReason(found, heldBy: held, gone: gone) {
+                    empty.append(SmartCleanEmptyCard(id: entry.card.id, name: name, reason: reason))
                 }
                 continue
             }
@@ -178,7 +227,20 @@ enum SmartCleanCards {
         for entry in entries { families[entry.family, default: 0] += selectedByGroup[entry.card.id]?.bytes ?? 0 }
         let sum = SmartCleanButton.sum(whole: selection, byGroup: selectedByGroup)
         return Layout(cards: cards, selection: selection, familyBytes: families,
-                      sum: CleanFigure(bytes: sum.bytes, mark: sum.mark), sumBytes: sum.bytes, skipped: skipped, refused: refused)
+                      sum: CleanFigure(bytes: sum.bytes, mark: sum.mark), sumBytes: sum.bytes, skipped: skipped, refused: refused, empty: empty)
+    }
+
+    /// Why a group with nothing a tick takes is empty; nil when the scan has no result for any of its categories, so nothing can be
+    /// said about it. `found`: the group's categories in the discovery; `gone`: what a run already removed.
+    nonisolated static func emptyReason(_ found: [FfiCleanCategory], heldBy app: String?, gone: Set<String>) -> SmartCleanEmptyCard.Reason? {
+        guard !found.isEmpty else { return nil }
+        if let app { return .held(app: app) }
+        if isRefused(found) { return .unread }
+        if found.contains(where: { if case .failed = $0.status { true } else { false } }) { return .failed }
+        let left = found.filter { category in category.candidates.contains { !gone.contains($0.id) } }
+        if left.contains(where: { $0.needsAdmin || $0.desktopAction == .reportOnly(reason: .needsAdministrator) }) { return .needsAdministrator }
+        if !left.isEmpty { return .nothingToClean }
+        return found.contains { !$0.candidates.isEmpty } ? .cleaned : .nothingFound
     }
 
     /// UR-M4: a card whose categories found nothing, and one of them lists paths it could not read. Rust has no `denied` status: a refused

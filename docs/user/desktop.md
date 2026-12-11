@@ -439,7 +439,11 @@ group of things found ([cards](../../macos/Sources/Tiny/SmartCleanCards.swift)),
 sizes and how many more there are (`pnpm 6.2 GB · Cargo 4.1 GB · 7 more`; the Trash says how many items it holds), what cleaning it
 costs under **If cleaned** (**Rebuilds itself**, **Downloads again**, **Large downloads**, **Review first**, **Your files**, or
 **Can't undo** with a warning triangle for the Trash), a bar, its size and **›**. Only what a tick on the row takes is named, so a
-model TinySift only reports is not. In a narrow table the **If cleaned** word sits under the name instead. A group with nothing found has no card. A
+model TinySift only reports is not. In a narrow table the **If cleaned** word sits under the name instead. A scanned group with
+nothing to clean stays in the table, under the groups found and in the catalogue's order: dimmed, with why in place of what was found
+(**Nothing found**, **Cleaned**, **Nothing to clean**, **Needs an administrator**, **Quit Slack to scan**, **Could not be read** or
+**Scan failed**; [reasons](../../macos/Sources/Tiny/SmartCleanCards.swift)). It has no tick, no size and no **›**, and no count or
+figure includes it; a group the scan did not look at (any but build output when Smart Clean scans one folder) is not listed. A
 card is a checkbox: click it (or press Space or Return) to add it to Clean; clicking a card with anything selected takes all of it
 out. A check means selected, an empty box not selected, a dash partly selected; a partly selected card reads
 `3.10 GB of 9.30 GB`. A card's size is exactly what clicking it selects. Kinds that rebuild themselves or download again start selected,

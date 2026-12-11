@@ -19,7 +19,8 @@ import TinyEngine
         try await cleanedCardsStaySkippedOnesAreNamedAndReviewAgrees()
         try await skippedGroupsShareOneLine()
         try await groupsMacOSRefusedAreNamed()
-        print("PASS: 12 SmartCleanCards checks (the old Project Output and Recent Projects cards with the Projects switch off, a group whose read macOS refused is named with its card, never one that found something or is held by an open app, at most five columns of 180 pt, bar marks on one row or dropped, SL6 start selection, click toggles figure/reading/bar/ring, Review ticks give x of y, stable order and no Nothing found line, three-family ring without Other, Pick a card, report only never counted, cleaned cards stay with their word, open apps' groups in one Quit line by Dock name)")
+        try await emptyGroupsAreListedWithWhy()
+        print("PASS: 13 SmartCleanCards checks (every scanned group with nothing to clean listed under the groups found with why and never one the scan did not look at, the old Project Output and Recent Projects cards with the Projects switch off, a group whose read macOS refused is named with its card, never one that found something or is held by an open app, at most five columns of 180 pt, bar marks on one row or dropped, SL6 start selection, click toggles figure/reading/bar/ring, Review ticks give x of y, stable order and no Nothing found line, three-family ring without Other, Pick a card, report only never counted, cleaned cards stay with their word, open apps' groups in one Quit line by Dock name)")
     }
 
     // MARK: Fixtures
@@ -165,7 +166,7 @@ import TinyEngine
         try check(order == ["android-sdk", "ai", "trash", "downloads-old", "user-caches", "pkg"], "SL4: largest found first: \(order)")
         for card in results(clean).cards { clean.toggle(card: card.id) }
         try check(results(clean).cards.map(\.id) == order, "no card moves when the selection changes")
-        try check(results(clean).skippedLine == nil, "HC34: groups with nothing found get no card and no line")
+        try check(results(clean).skippedLine == nil, "groups with nothing found get no card and no line under the table")
     }
 
     private static func theRingHasOneArcPerSelectedFamily() async throws {
@@ -229,6 +230,8 @@ import TinyEngine
         let after = Self.results(clean)
         let caches = card(after, "user-caches")
         try check(caches == nil, "a card whose items a run all took is not drawn: \(String(describing: caches))")
+        let empty = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).empty
+        try check(empty.first { $0.id == "user-caches" }?.reason == .cleaned, "it is listed as cleaned: \(empty)")
     }
 
     /// SL4a, HC35–HC37: every open app's groups share one line, apps by their Dock name, lists joined "A, B and C".
@@ -277,6 +280,36 @@ import TinyEngine
         await calmEngine.useCategories(universe())
         await calm.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         try check(SmartCleanCards.make(clean: calm, basis: calm.cachedHeadroomBasis).refused.isEmpty, "with nothing refused the layout is as before")
+    }
+
+    /// Owner, 2026-12-11 (replaces HC34): every scanned group with nothing a tick takes is listed under the groups found, in the catalogue's
+    /// order, with why; a group the scan has no result for is not, and nothing the table counts or ticks changes.
+    private static func emptyGroupsAreListedWithWhy() async throws {
+        var refused = T.category("font-quicklook-caches")
+        refused.unreadable = [FfiUnreadablePath(path: "/Users/alice/Library/Caches/com.apple.FontRegistry", entries: 3, detail: "Operation not permitted")]
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        await engine.useCategories(universe() + [T.category("chat-caches", status: .appRunning(app: "Slack")), refused,
+                                                T.category("homebrew", status: .failed(detail: "brew exited 1"))])
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
+        try check(layout.empty.map(\.id) == ["browser-caches", "chat", "font-quicklook-caches", "xc", "homebrew"],
+                  "the scanned groups with nothing to clean, in the catalogue's order, and no group without a result: \(layout.empty.map(\.id))")
+        try check(layout.empty.map(\.reason) == [.nothingFound, .held(app: "Slack"), .unread, .needsAdministrator, .failed],
+                  "each with why: \(layout.empty.map(\.reason))")
+        try check(Set(layout.cards.map(\.id)).isDisjoint(with: layout.empty.map(\.id)), "a group is found or empty, never both")
+        let names = OpenAppName { $0 == "Slack" ? "Slack" : nil }
+        let shown = SmartCleanRefreshResults.make(clean: clean, appName: names)
+        try check(shown.empty.map(\.reason) == ["Nothing found", "Quit Slack to scan", "Could not be read", "Needs an administrator", "Scan failed"]
+                  && shown.empty.map(\.name) == ["Browser Caches", "Chat & Streaming", "Font & Quick Look", "Xcode & Simulators", "Homebrew"],
+                  "the rows' words: \(shown.empty)")
+        try check(shown.rows.map(\.id) == layout.cards.map(\.id) && shown.footer.hasPrefix("\(shown.selectedCount) of \(layout.cards.count) selected"),
+                  "the table's rows, its tick-all and its count stay the groups found: \(shown.footer)")
+        let found = T.category("trash", candidates: [item("t-1", 0, "/u/.Trash")])
+        try check(SmartCleanCards.emptyReason([], heldBy: nil, gone: []) == nil, "no result for the group: nothing is said")
+        try check(SmartCleanCards.emptyReason([found], heldBy: nil, gone: []) == .nothingToClean, "something there that no tick takes")
+        try check(SmartCleanCards.emptyReason([found], heldBy: nil, gone: ["t-1"]) == .cleaned, "all of it already removed")
+        try check(SmartCleanCards.emptyReason([found], heldBy: "Finder", gone: []) == .held(app: "Finder"), "an open app wins over what is there")
     }
 
     /// Owner, 2026-11-06: at most five columns of at least about 180 pt; the bar's marks share one row and are dropped, never stacked.
