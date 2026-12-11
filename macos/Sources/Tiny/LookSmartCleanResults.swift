@@ -3,7 +3,7 @@ import SwiftUI
 // Smart Clean's Results (LV-S2, LV-S3, LV-C3, LV-I3; owner items 21 to 23). Look v2 mock
 // `page=smart`, `nSmart`: the hero (`.sum.mk`: the
 // broom on its faint tile, `Ready to clean`, what Clean takes with `n of m categories`, the stepped bar, its legend and `Free now`), the
-// table (`.scr`: tick, the category's tile (MT10), Category, Kind, Size with a bar in its segment's tone, a chevron; the footer `N of M
+// table (`.scr`: tick, the category's tile (MT10), Category over what was found, If cleaned, Size with a bar in its segment's tone, a chevron; the footer `N of M
 // selected · figure` with `Review Selected…`) and the held line (`.note`). The bar, the legend's dots and the row bars read one ticked set
 // (`LookSmartCleanHero`, A5). A click anywhere on a row does what its tick box does (RM2, which
 // replaces SC-F30); its `›` and Return open Review as a modal (RM3), Space ticks. All through the model's intents.
@@ -139,9 +139,10 @@ struct LookSmartCleanCountUp: View, Animatable {
 
 // MARK: Table
 
-/// The table's sizes (mock `.scrh.dt`, `.scr.dt`): the category's tile, Kind's and Size's columns, the row bar, the chevron.
+/// The table's sizes (mock `.scrh.dt`, `.scr.dt`): the category's tile, If cleaned's and Size's columns, the row bar, the chevron.
 enum LookSmartCleanTableLayout {
-    static let kindWidth: CGFloat = 84
+    /// `If cleaned`: the widest of the catalogue's words, `Downloads again`, and the warning triangle before `Can't undo`.
+    static let outcomeWidth: CGFloat = 104
     /// Bar and figure columns together (the `Size` header's width). The figure column is what is left after the bar and its gap.
     static let sizeWidth: CGFloat = 168
     static let barWidth: CGFloat = 44
@@ -149,17 +150,18 @@ enum LookSmartCleanTableLayout {
     /// Narrow: the figure column holds a figure and no `of <total>` (the widest, `1.284,9 GB`, fits), so the names keep more room.
     static let narrowFigureWidth: CGFloat = 88
     static func sizeWidth(narrow: Bool) -> CGFloat { narrow ? barWidth + Theme.Space.s2 + narrowFigureWidth : sizeWidth }
-    /// The names keep at least this much room; a table narrower than the columns and this moves Kind under the name (the Review panel
-    /// beside the table in the 1024 pt window), so a name is never cut to dots and Kind is never cut.
+    /// The names keep at least this much room; a table narrower than the columns and this moves the outcome under the name (the Review panel
+    /// beside the table in the 1024 pt window), so a name is never cut to dots and the outcome is never cut.
     static let minimumNameWidth: CGFloat = 120
-    /// The table's width below which Kind moves under the name: the card's and the rows' padding, the tick, the tile, the columns and their gaps.
+    /// The table's width below which the outcome moves under the name: the card's and the rows' padding, the tick, the tile, the columns and their gaps.
     static var narrowBelow: CGFloat {
         let gaps = LookTableLayout.columnGap * 6
-        return Theme.Space.s2 * 4 + LookTickBox.side + Theme.LookSize.rowMark + kindWidth + sizeWidth + chevronWidth + gaps + minimumNameWidth
+        return Theme.Space.s2 * 4 + LookTickBox.side + Theme.LookSize.rowMark + outcomeWidth + sizeWidth + chevronWidth + gaps + minimumNameWidth
     }
     static let chevronWidth: CGFloat = 28
-    /// 38 (mock `.scr`, index.html:386).
-    static var rowHeight: CGFloat { Theme.LookSize.resultRow }
+    /// The table's row: a name over what was found. Done's `Left to clean` rows keep the one-line height.
+    static var rowHeight: CGFloat { Theme.LookSize.resultRowTwoLine }
+    static var compactRowHeight: CGFloat { Theme.LookSize.resultRow }
     static let headerHeight = SmartCleanRefreshTableLayout.headerHeight
     static let footerHeight = SmartCleanRefreshTableLayout.footerHeight
 }
@@ -181,7 +183,7 @@ struct LookSmartCleanTable: View {
     @FocusState private var focusedRow: String?
     @State private var openedFrom: String?
 
-    static let categoryTitle = "Category", kindTitle = "Kind", sizeTitle = "Size"
+    static let categoryTitle = "Category", outcomeTitle = "If cleaned", sizeTitle = "Size"
 
     var body: some View {
         let locked = CleanReviewPanelModel.lockReason(clean) != nil
@@ -214,7 +216,7 @@ struct LookSmartCleanTable: View {
             }
             Color.clear.frame(width: Theme.LookSize.rowMark, height: 0)
             title(Self.categoryTitle, .name).frame(maxWidth: .infinity, alignment: .leading)
-            if !narrow { Text(Self.kindTitle).frame(width: LookSmartCleanTableLayout.kindWidth, alignment: .leading) }
+            if !narrow { Text(Self.outcomeTitle).frame(width: LookSmartCleanTableLayout.outcomeWidth, alignment: .leading) }
             title(Self.sizeTitle, .size).frame(width: LookSmartCleanTableLayout.sizeWidth(narrow: narrow), alignment: .trailing)
             Color.clear.frame(width: LookSmartCleanTableLayout.chevronWidth, height: 0)
         }
@@ -271,10 +273,10 @@ struct LookSmartCleanFooter: View {
 }
 
 /// One category (owner item 21): tick, its tile, its name with the amber `in use by <app>` line under
-/// it when a run left part of it, Kind, its bar in its segment's tone (`idle` when unticked) and figure (`x of y` when part-ticked), and
+/// it when a run left part of it and what was found otherwise (`pnpm 6.2 GB · Cargo 4.1 GB · 7 more`), what cleaning it costs (`If cleaned`), its bar in its segment's tone (`idle` when unticked) and figure (`x of y` when part-ticked), and
 /// a `›` button. A click anywhere on the row is `tick`, as its tick box (RM2); `›` and Return are
 /// `review` (the modal, or Browsers' page), as a click on the row is; only the tick box and Space are `tick`. The bar's tone ties the row to its segment of the summary bar. `N items`
-/// and the catalogue's caption are its tooltip. `compact` (Done's `Left to clean` card): Kind under the name, no bar.
+/// and the catalogue's caption are its tooltip. `compact` (Done's `Left to clean` card): the outcome under the name, no bar.
 struct LookSmartCleanRow: View {
     let row: SmartCleanResultRow
     var tone: Color?
@@ -284,7 +286,8 @@ struct LookSmartCleanRow: View {
     var striped = false
     var locked = false
     var compact = false
-    /// The table is too narrow for a Kind column: Kind sits under the name, as in `compact`, with the bar kept.
+    /// The table is too narrow for the `If cleaned` column: the outcome sits under the name, as in `compact`, with the bar kept; what was
+    /// found gives way to it.
     var narrow = false
     /// The table's keyboard focus, one row at a time; nil: the row keeps its own.
     var focus: FocusState<String?>.Binding?
@@ -308,14 +311,18 @@ struct LookSmartCleanRow: View {
                         Text(text).font(.scaled(.caption)).foregroundStyle(Theme.Look.chipInk).lineLimit(1).truncationMode(.tail)
                     }
                 } else if compact || narrow {
-                    Text(row.family.title).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
+                    outcome
+                } else {
+                    // `N more` is drawn apart, so a long name gives way before the count does.
+                    HStack(spacing: Theme.Space.s1) {
+                        Text(row.found?.names ?? row.items).lineLimit(1).truncationMode(.tail)
+                        if let more = row.found?.more { Text("· \(more)").lineLimit(1).fixedSize() }
+                    }
+                    .font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if !compact, !narrow {
-                Text(row.family.title).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
-                    .frame(width: Layout.kindWidth, alignment: .leading)
-            }
+            if !compact, !narrow { outcome.frame(width: Layout.outcomeWidth, alignment: .leading) }
             if compact {
                 figure(withTotal: true)
             } else {
@@ -334,7 +341,7 @@ struct LookSmartCleanRow: View {
             LookSmartCleanRowMore(rowHovering: hovering, help: row.itemsAction, action: review)
         }
         .padding(.horizontal, Theme.Space.s2)
-        .frame(height: Layout.rowHeight)
+        .frame(height: compact ? Layout.compactRowHeight : Layout.rowHeight)
         .background {
             let shape = RoundedRectangle(cornerRadius: Theme.Radius.listRow)
             if picked {
@@ -353,11 +360,19 @@ struct LookSmartCleanRow: View {
         // Browsers) and `Include` / `Leave out` as a named action (a locked row's does nothing, as its box does not act); the tick box
         // and `›` inside it are no elements of their own (RM2).
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([row.name, row.family.title, row.line.text, row.of.map { "\(row.figureSpoken) \($0)" } ?? row.figureSpoken, row.items]
+        .accessibilityLabel([row.name, row.outcome, row.foundLine, row.line.text, row.of.map { "\(row.figureSpoken) \($0)" } ?? row.figureSpoken, row.items]
             .joined(separator: ", "))
         .accessibilityValue(row.check.spoken)
         .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: row.check == .off ? "Include" : "Leave out", tick)
+    }
+
+    /// What cleaning the group costs, in the catalogue's word; the one that cannot be taken back carries the warning triangle.
+    private var outcome: some View {
+        HStack(spacing: Theme.Space.s1) {
+            if row.outcomeWarns { LookStateIcon(severity: .warning) }
+            Text(row.outcome).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
+        }
     }
 
     /// The size words: the figure, and `of <total>` after it when the row keeps part of a category and `withTotal` allows it. One line, never cut.
@@ -374,7 +389,7 @@ struct LookSmartCleanRow: View {
     /// `App Caches · 12 items · App caches, logs and crash reports` (owner item 21: the item count moves to the tooltip); the name and the
     /// `in use` line too, so a name or line cut short in a narrow column is still reachable whole.
     private var tooltip: String {
-        [row.name, row.items, row.line.text].filter { !$0.isEmpty }.joined(separator: " · ")
+        [row.name, row.items, row.found?.text ?? "", row.line.text].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

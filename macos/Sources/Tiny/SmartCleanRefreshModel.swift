@@ -17,7 +17,8 @@ import TinyEngine
 //   SmartCleanScanFigures(tracker:startedAt:now:)  percent, Found, Places checked, places, Elapsed; never ahead of core, no time left
 //   SmartCleanFamilyRow.rows(_:)                   Currently checking: one row per family, waiting, part checked, checking a place or complete
 //   SmartCleanBand(_:)                             the band: the selection's figure with its mark, `Ready to clean`, `Clean <figure>`
-//   SmartCleanResultRow                            one group: name, one line (caption or `<size> in use by <app>`), items, figure, tick
+//   SmartCleanResultRow                            one group: name, outcome, one line (caption or `<size> in use by <app>`), what was found, items, figure, tick
+//   SmartCleanFound                                a row's second line: its two largest items by name and size, then `N more`
 //   SmartCleanRefreshResults.make(clean:...)       the band, the rows largest first, tick-all, the footer, the held-back line
 //   SmartCleanRowIntent / .perform(_:in:openPage:openReview:)  a row click opens Review (or its group's page) and ticks nothing; only the tick box ticks
 //   SmartCleanRowPage.of(_:)                       B7: the page a group's click opens in place of Review (`Browser Caches` opens Browsers)
@@ -209,6 +210,53 @@ enum SmartCleanRowPage {
     static func of(_ cardID: String) -> AppState.Screen? { pages[cardID] }
 }
 
+/// A results row's second line (owner, 2026-12-11): the largest things a tick on the row takes, by name and size, then how many more.
+/// Only what the tick takes is named, so a report-only item (Ollama's models) or one an open app holds never shows a size here.
+struct SmartCleanFound: Equatable {
+    /// How many items the line names.
+    static let named = 2
+
+    /// `pnpm 6.2 GB · Cargo 4.1 GB`. One item alone is named without its size: that size is the row's own figure.
+    let names: String
+    /// `7 more`; nil when every item is named. The row draws it apart, so it stays when a long name is cut.
+    let more: String?
+
+    var text: String { [names, more].compactMap { $0 }.joined(separator: " · ") }
+
+    /// `largest`: the row's largest items, largest first; `count`: every item the tick takes.
+    init?(largest: [(name: String, size: String)], count: Int) {
+        guard let first = largest.first else { return nil }
+        let shown = largest.prefix(Self.named)
+        names = count <= 1 ? first.name : shown.map { "\($0.name) \($0.size)" }.joined(separator: " · ")
+        let rest = count - shown.count
+        more = rest > 0 ? "\(rest) more" : nil
+    }
+
+    /// The line for one group: the largest of `click`'s items in `categories`, named and sized as Review names and sizes them.
+    static func make(click: CleanRemoval, categories: [FfiCleanCategory], count: Int) -> SmartCleanFound? {
+        // The largest `named` in one pass, largest first, the path breaking a tie: the rows are rebuilt on every draw.
+        var top: [(category: Int, candidate: FfiCleanCandidate)] = []
+        for (index, category) in categories.enumerated() {
+            for candidate in category.candidates where click.candidateIDs.contains(candidate.id) {
+                let at = top.firstIndex { (candidate.sizeBytes, $0.candidate.path) > ($0.candidate.sizeBytes, candidate.path) } ?? top.count
+                guard at < named else { continue }
+                top.insert((index, candidate), at: at)
+                if top.count > named { top.removeLast() }
+            }
+        }
+        guard !top.isEmpty else { return nil }
+        // Review's own names and sizes, asked for these items only.
+        let asked = Set(top.map(\.category)).sorted().map { index -> FfiCleanCategory in
+            var category = categories[index]
+            category.candidates = top.filter { $0.category == index }.map(\.candidate)
+            return category
+        }
+        let rows = Dictionary(CleanReviewPresentation.sections(asked).flatMap(\.blocks).flatMap(\.rows).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let largest = top.compactMap { rows[$0.candidate.id] }.map { (name: $0.name, size: CleanCopy.reviewSize($0.size)) }
+        return SmartCleanFound(largest: largest, count: count)
+    }
+}
+
 /// SC-U31: one group of `Scan Results`, built from its `SmartCleanCard` (`CleanState` calls it a card; the page says group).
 struct SmartCleanResultRow: Equatable, Identifiable {
     enum Line: Equatable {
@@ -227,7 +275,13 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     let id: String
     let name: String
     let family: CleanCatalog.Screen
+    /// What cleaning the group costs, the catalogue's word for it: `Rebuilds itself`, `Downloads again`, `Your files`, `Can't undo`.
+    let outcome: String
+    /// The outcome is one that cannot be taken back (the catalogue's danger tone): it carries the warning triangle.
+    let outcomeWarns: Bool
     let line: Line
+    /// The largest things the tick takes; nil when the group names none (the Trash, whose figure counts its top-level items).
+    let found: SmartCleanFound?
     /// What the figure counts: the paths a tick takes, or the Trash's top-level items.
     let itemCount: Int
     /// "1.86 GB" without its mark; the selected part when the group is partly ticked.
@@ -252,11 +306,17 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     var itemsAction: String { SmartCleanRowPage.of(id).map { "Open \($0.rawValue)" } ?? "Show items" }
     var tickBox: SmartCleanRowIntent { .tick(cardID: id) }
 
-    init(card: SmartCleanCard, caption: String, inUse: String?, itemCount: Int) {
+    /// The line under the name: what was found, else the item count.
+    var foundLine: String { found?.text ?? items }
+
+    init(card: SmartCleanCard, entry: CleanCatalog.Card, inUse: String?, itemCount: Int, found: SmartCleanFound? = nil) {
         id = card.id
         name = card.name
         family = card.family
-        line = inUse.map(Line.inUse) ?? .caption(caption)
+        outcome = entry.pill
+        outcomeWarns = entry.tone == .danger
+        line = inUse.map(Line.inUse) ?? .caption(entry.caption)
+        self.found = found
         self.itemCount = itemCount
         // As the card: the part when partly ticked, or when more is ticked by hand than a tick takes; the whole otherwise.
         let part = card.mark == .mixed || card.selectedBytes > card.availableBytes
@@ -307,7 +367,11 @@ struct SmartCleanRefreshResults: Equatable {
             guard let entry = entries[card.id] else { return nil }
             var count = basis.ownClean(in: Set(entry.card.categoryIDs), part: entry.part).totals.count
             if card.id == trashCardID, let trash = CleanReviewPanelModel(clean: clean, cardID: card.id, basis: basis)?.trash { count = trash.count }
-            return SmartCleanResultRow(card: card, caption: entry.card.caption, inUse: held[card.id], itemCount: count)
+            let ids = Set(entry.card.categoryIDs)
+            let found = card.id == trashCardID ? nil : SmartCleanFound.make(
+                click: basis.ownClean(in: ids, part: entry.part),
+                categories: clean.categories.filter { ids.contains($0.id) }.map { CleanState.withoutGone($0, gone: clean.goneIDs) }, count: count)
+            return SmartCleanResultRow(card: card, entry: entry.card, inUse: held[card.id], itemCount: count, found: found)
         }
         return SmartCleanRefreshResults(band: SmartCleanBand(layout), rows: rows, heldLine: layout.skippedLine(appName), layout: layout,
                                        heldApps: layout.skippedApps(appName))
