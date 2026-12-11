@@ -34,9 +34,9 @@ struct LookLoginItemsPage: View {
                                            enabled: !items.isReading) { items.refresh() }
                     }
             }
+            .padding(.horizontal, LookFrame.side)
             content(page)
         }
-        .padding(.horizontal, LookFrame.side)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
         .lookFloatingNotice { toast }
@@ -66,11 +66,14 @@ struct LookLoginItemsPage: View {
         if case .failed(let why) = items.phase {
             LookLoginItemsCentered(symbol: LookPageStatus.Mark.warning.symbol ?? "", tint: Theme.Look.warning,
                                    title: LoginItemsCopy.readFailedTitle, line: why) { items.refresh() }
+                .padding(.horizontal, LookFrame.side)
         } else if items.readAt == nil {
             LookLoginItemsReading()
+                .padding(.horizontal, LookFrame.side)
         } else if page.rows.isEmpty {
             LookLoginItemsCentered(symbol: "checkmark.circle.fill", tint: Theme.Look.ok, title: LoginItemsCopy.emptyTitle,
                                    line: LoginItemsCopy.emptyLine) { items.refresh() }
+                .padding(.horizontal, LookFrame.side)
         } else {
             results(page)
         }
@@ -90,6 +93,8 @@ struct LookLoginItemsPage: View {
                 LookLoginItemsTable(page: page, changing: items.changing) { items.toggle($0) }
             }
             .padding(.bottom, LookFloatingNotice.clearance)
+            // The side margin is inside the scroll, so its scroller sits at the window's edge and not on the rows.
+            .padding(.horizontal, LookFrame.side)
             .lookTableScroll(rows: page.rows.count)
             if folded {
                 LookLoginItemsFolded(page: page, open: items.openLoginItems)
@@ -242,7 +247,6 @@ struct LookLoginItemsFolded: View {
         .padding(.horizontal, LookFrame.side)
         .lookSurface(.panel(.sticky), in: Rectangle())
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.Look.border).frame(height: 1) }
-        .padding(.horizontal, -LookFrame.side)
     }
 
     private func count(_ figure: Int, _ label: String, _ tone: Color) -> some View {

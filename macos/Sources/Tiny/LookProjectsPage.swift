@@ -33,13 +33,15 @@ struct LookProjectsPage: View {
                         }
                 }
             })
+            .padding(.horizontal, LookFrame.side)
             if showsHub {
                 hub
+                    .padding(.horizontal, LookFrame.side)
             } else {
                 results(totals)
             }
         }
-        .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
+        .padding(.bottom, LookFrame.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
         .lookReviewModal(isOpen: projects.selectedProject != nil || projects.openedWorktree != nil, onClose: closeModal) { modal }
@@ -141,6 +143,8 @@ struct LookProjectsPage: View {
             }
             .padding(.top, Theme.Space.s1)
             .padding(.bottom, projects.cleaning ? LookFloatingNotice.clearance : 0)
+            // The side margin is inside the scroll, so its scroller sits at the window's edge and not on the rows.
+            .padding(.horizontal, LookFrame.side)
             .lookTableScroll(rows: projects.rows.count + projects.rows.reduce(0) { $0 + $1.worktrees.count })
             if folded {
                 LookProjectsHero(projects: projects, totals: totals, folded: true, clean: requestClean)

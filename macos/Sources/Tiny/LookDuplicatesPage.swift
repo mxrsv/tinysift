@@ -34,15 +34,16 @@ struct LookDuplicatesPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             LookPageToolbar(title: AppState.Screen.duplicates.title, status: DuplicatesPageStatus.of(page), scope: chip) { controls }
+                .padding(.horizontal, LookFrame.side)
             if listed {
                 results
             } else {
                 LookDuplicatesHub(page: page, folder: folder?.display)
+                    .padding(.horizontal, LookFrame.side)
             }
         }
         // Each state draws its own page: the fold and an open modal never carry between the whole home and a folder.
         .id(ObjectIdentifier(page))
-        .padding(.horizontal, LookFrame.side)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
         .lookReviewModal(isOpen: page.detailsShown != nil, onClose: page.closeDetails) { modal }
@@ -106,6 +107,8 @@ struct LookDuplicatesPage: View {
             }
             .padding(.top, Theme.Space.s1)
             .padding(.bottom, LookFloatingNotice.clearance)
+            // The side margin is inside the scroll, so its scroller sits at the window's edge and not on the rows.
+            .padding(.horizontal, LookFrame.side)
             .lookTableScroll(rows: page.phase == .done ? page.groups.count : page.visibleGroups.count)
             if folded {
                 LookDuplicatesHero(page: page, folded: true, move: requestMove)
