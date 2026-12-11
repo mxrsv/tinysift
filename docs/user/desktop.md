@@ -523,8 +523,8 @@ Each item has a checkbox, its name, one fact then its folder (`Not opened for 41
 focus a folder button that shows it in Finder and **Always keep…** (a lock), which opens the **Always keep this path?** dialog; the row's
 right-click menu has it too. A Kept item reads **Kept** and has no checkbox; a private-looking item reads **Looks
 private** and is only taken when you tick it. An app cache's line names the app or tool that makes it (or `No app claims it`),
-when its newest file changed, and where Clean sends it (`Bun · Modified 94 days ago · Deleted for good`,
-`No app claims it · Modified today · To Trash`), so a card that mixes both routes tells which row has no Undo
+where Clean sends it, and when its newest file changed (`Bun · Deleted for good · Modified 94 days ago`,
+`No app claims it · To Trash · Modified today`), so a card that mixes both routes tells which row has no Undo
 ([fact](../../macos/Sources/Tiny/CleanReviewPanesModel.swift)). An item a running process holds reads `In use by <process>` and is likewise only
 taken when you tick it; the run asks again and skips it if the process still holds it. A kind an open app holds, or one TinySift only reports, lists its items without
 checkboxes under one sentence saying why, and a held kind's size ends in `+`. Under a kind with paths TinySift found but never
