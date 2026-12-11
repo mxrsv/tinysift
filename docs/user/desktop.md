@@ -446,7 +446,7 @@ folders (`node_modules`, Rust `target`, `.next`, `Pods`, `build` or `dist`, Pyth
 here: they live on the [Projects](#projects) page, except when Smart Clean scans [one folder](#smart-clean), which still shows
 them. A folder that holds files git tracks is never offered, and nor is a Rust
 `target/deploy` that holds a program keypair (the program's on-chain id): the rest of that `target` is offered. Your files (agent
-transcripts among them), the Trash, Xcode archives and device support, AI models, Codex, old toolchains, device
+transcripts among them), the Trash, Xcode archives and device support, AI models, Codex, Playwright's and Cypress's test browsers, old toolchains, device
 updates and macOS installers, Android, Gatekeeper history start unselected. Xcode's simulator systems (runtimes) are
 offered only when no simulator on this Mac uses them; those neither installed nor used in the last 90 days start selected, the
 others wait for your tick, and Xcode offers to download one again (**Get**) when you need it. Selecting a card never takes private-looking items or Kept paths, nor an item a running process holds when the scan
@@ -472,7 +472,9 @@ you moved elsewhere is not found.
 **Agents, toolchains and installers** ([catalogue](../../macos/Sources/Tiny/CleanCatalog.swift)):
 
 - **AI & Automation** adds old releases of Claude Code, Cursor Agent and GitHub Copilot's CLI. The release the launcher points to,
-  the one before it and any release a process runs from are kept; when TinySift cannot tell, it keeps them all.
+  the one before it and any release a process runs from are kept; when TinySift cannot tell, it keeps them all. It also lists the
+  browser builds Playwright downloaded and the Cypress app versions, never ticked for you: they come back only when you run
+  `npx playwright install` or `npx cypress install`, and a build whose browser is running is left out.
 - **Agent Transcripts** (Files & Trash) lists Claude Code sessions and Codex session folders not modified for 14 days, never one
   from the last 24 hours, never `memory/`, settings, `CLAUDE.md`, skills, plugins or hooks, and none of a project Claude Code runs in.
   A conversation is the only copy, so they always go to the Trash and are only taken when you tick them. A Claude Code session's

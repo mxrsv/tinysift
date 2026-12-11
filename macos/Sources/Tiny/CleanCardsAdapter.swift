@@ -259,6 +259,7 @@ struct CleanRowsContent: Equatable {
         "simulator-runtimes": "Simulator runtimes", "simulator-runtime-images": "Simulator runtime images", "huggingface": "Hugging Face",
         "lmstudio-models": "LM Studio", "ollama-models": "Ollama",
         "codex-runtimes": "Codex install leftovers", "codex-releases": "Codex old releases", "puppeteer": "Puppeteer",
+        "playwright": "Playwright browsers", "cypress": "Cypress app versions",
         "chat-caches": "Chat apps", "streaming-caches": "Streaming apps", "user-logs": "User logs", "crash-reports": "Crash reports",
         // The rest are core's own labels (tinysift-core `clean/providers`), for the categories the spec's table gives no tool name.
         "user-caches": "User caches", "browser-caches": "Browser caches", "font-quicklook-caches": "Font + QuickLook caches",

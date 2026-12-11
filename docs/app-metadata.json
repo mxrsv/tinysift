@@ -57,6 +57,8 @@
         "codex-releases",
         "agent-releases",
         "puppeteer",
+        "playwright",
+        "cypress",
         "nvm-versions",
         "rustup-toolchains",
         "android-sdk"
