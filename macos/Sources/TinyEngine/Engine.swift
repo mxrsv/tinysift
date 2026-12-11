@@ -490,6 +490,21 @@ public actor Engine {
         await Self.onQueue(Self.ioQueue) { session.duplicatesDiscardFolder() }
     }
 
+    /// The images, containers, volumes and build cache of the Docker engine on this Mac. Read-only; takes the Docker scan slot.
+    public nonisolated func dockerScan() async throws -> FfiDockerScan {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.dockerScan() }
+    }
+
+    /// Removes the objects picked from the scan `generation`, one at a time. Takes the gate; the scan is spent once.
+    public nonisolated func dockerRemove(generation: UInt64, objects: [FfiDockerObject], token: CancellationToken,
+                                         listener: any DockerRemovalListener) async throws -> FfiDockerRemoval {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            try session.dockerRemove(generation: generation, objects: objects, token: token, listener: listener)
+        }
+    }
+
     /// Installed apps for the Apps screen. Read-only, but it takes the session gate (it sizes every bundle),
     /// so an overlap gets `busy`. It replaces the earlier listing and any uninstall preview.
     public nonisolated func uninstallListApps() async throws -> [FfiInstalledApp] {

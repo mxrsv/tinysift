@@ -49,6 +49,8 @@ final class AppState {
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
         /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
         case projects = "Projects"
+        /// Docker, in CLEAN after Browsers (spec tiny-cli 2026-12-04-docker-page): development builds only (`DockerPageSwitch`).
+        case docker = "Docker"
         /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7).
         case loginItems = "Login Items"
 
@@ -84,6 +86,7 @@ final class AppState {
             case .duplicates: "square.on.square"
             case .browsers: "globe"
             case .projects: "shippingbox"
+            case .docker: "square.3.layers.3d"
             case .loginItems: "power"
             }
         }
@@ -93,7 +96,7 @@ final class AppState {
         var showsPorts: Bool {
             switch self {
             case .overview, .agents, .cpu, .memory, .battery: true
-            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: false
+            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker, .loginItems: false
             }
         }
 
@@ -107,14 +110,14 @@ final class AppState {
             case .battery: ""
             case .clean: "Caches, build output and leftovers you can clean."
             case .apps: "Installed apps and the files they leave behind."
-            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: ""
+            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker, .loginItems: ""
             }
         }
 
         /// Clean and Storage scan with Full Disk Access; Clean and Uninstall move items to the Trash through Finder.
         var usesPermissions: Bool {
             switch self {
-            case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects: true
+            case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker: true
             case .overview, .agents, .cpu, .memory, .network, .battery, .loginItems: false
             }
         }
@@ -383,6 +386,8 @@ final class AppState {
     let browsers: BrowsersState
     /// The Projects page's state (every build lists the page; `ProjectsPageSwitch`). It scans, ticks and cleans on a `CleanState` of its own (IS1).
     let projects: ProjectsState
+    /// The Docker page's scan, ticks and removal (`DockerPageSwitch`).
+    let docker: DockerState
     /// The Login Items page: one read on opening and on Refresh, one switch at a time.
     let loginItems: LoginItemsState
     /// Installed apps and the uninstall review; opening Apps lists, nothing previews or moves until asked.
@@ -461,7 +466,7 @@ final class AppState {
     /// never touches the standard defaults. The app passes only `settings`.
     init(engine: Engine = Engine(), processEngine: (any ProcessEngine)? = nil, cleanEngine: (any CleanEngine)? = nil,
          storageEngine: (any StorageEngine)? = nil, largeFilesEngine: (any LargeFilesEngine)? = nil,
-         duplicatesEngine: (any DuplicatesEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
+         duplicatesEngine: (any DuplicatesEngine)? = nil, dockerEngine: (any DockerEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
          caskEngine: (any CaskEngine)? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
          browserTabSource: (any BrowserTabSource)? = nil, loginItemsEngine: (any LoginItemsEngine)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
          cleanDefaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
@@ -503,6 +508,7 @@ final class AppState {
         projects = ProjectsState(engine: cleanEngine ?? engine,
                                  clean: Self.pageClean(.projects, base: pageBase, actions: actions, defaults: cleanDefaults, now: now),
                                  actions: sharedActions, worktrees: worktrees, now: now)
+        docker = DockerState(engine: dockerEngine ?? engine, actions: actions)
         uninstall = UninstallState(engine: uninstallEngine ?? engine, actions: actions)
         loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
@@ -545,6 +551,8 @@ final class AppState {
         }
         browsers.writeElsewhere = { [weak self] in self?.runningWrite(besides: .browsers) }
         browsers.safariData = self.permissions.safariData
+        docker.writeElsewhere = { [weak self] in self?.runningWrite(besides: .docker) }
+        docker.scanElsewhere = { [weak self] in self?.runningScan(besides: .docker)?.holdsUp }
         uninstall.scanElsewhere = { [weak self] in self?.runningScan(besides: .appList)?.holdsUp }
         cask.scanElsewhere = { [weak self] in self?.runningScan(besides: .caskList)?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
@@ -627,6 +635,7 @@ final class AppState {
         if duplicates.isScanning || duplicatesFolderScanning { scans.append(.duplicates) }
         if uninstall.isListing { scans.append(.appList) }
         if cask.isLoadingLists { scans.append(.caskList) }
+        if docker.isScanning { scans.append(.docker) }
         return scans
     }
 
@@ -643,6 +652,7 @@ final class AppState {
         // A review's preview takes the gate as a write too, for as long as core builds it.
         if own != .appList, uninstall.phase == .executing || uninstall.previewLoading { return "the uninstall" }
         if own != .caskList, cask.isExecuting || cask.previewLoading { return "Homebrew" }
+        if own != .docker, docker.cleaning { return "Docker" }
         if worktrees.isMoving { return "the worktree move" }
         if loginItems.isChanging { return "Login Items" }
         return nil
@@ -732,7 +742,7 @@ final class AppState {
         switch screen {
         case .cpu: .cpu
         case .memory: .memory
-        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: sort
+        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker, .loginItems: sort
         }
     }
     /// The selected tab's groups. Search filters inside the tab; `tabCount` tells whether the other tab matches too.

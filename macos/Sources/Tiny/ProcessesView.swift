@@ -82,6 +82,8 @@ struct ProcessesView: View {
                         NewLookPageView(state: state, page: page)
                     } else if state.screen == .projects {
                         LookProjectsPage(state: state)
+                    } else if state.screen == .docker {
+                        LookDockerPage(state: state)
                     } else if state.screen == .smartClean {
                         CleanFlowScreen(state: state, kind: .smartClean)
                     } else if state.newStatsPage == .agents {

@@ -132,6 +132,9 @@ extension Main {
              projectsConfirm = "projects-confirm", projectsModal = "projects-modal", projectsWorktreeModal = "projects-worktree-modal",
              projectsSleeping = "projects-sleeping", projectsIdle = "projects-idle", projectsScanning = "projects-scanning",
              projectsEmpty = "projects-empty", projectsWorst = "projects-worst"
+        // Docker
+        case docker = "docker", dockerMany = "docker-many", dockerIdle = "docker-idle", dockerDown = "docker-down", dockerCleaning = "docker-cleaning",
+             dockerDone = "docker-done"
         // Folder scope
         case folderStorage = "folder-storage", folderStorageOutside = "folder-storage-outside",
              folderStorageOpaque = "folder-storage-opaque", folderStorageGuarded = "folder-storage-guarded",
