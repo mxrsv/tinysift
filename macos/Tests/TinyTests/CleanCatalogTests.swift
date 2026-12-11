@@ -4,11 +4,11 @@ import Foundation
 @MainActor enum CleanCatalogTests {
     private typealias C = CleanCatalog
 
-    /// The 59 category IDs the engine returns for the app's scan options: the 38 of the T0 audit
+    /// The 61 category IDs the engine returns for the app's scan options: the 38 of the T0 audit
     /// Phase 2's six (2026-11-06-smart-clean-honest.md PH1–PH5), the Browsers page's
     /// offline site data (2026-11-21-browser-page.md B33), the two local model stores beside Hugging Face
-    /// (2026-11-21-ai-models-card.md) and Clean coverage wave A's twelve (2026-11-29-clean-coverage-expansion.md, core 02275d5): everything
-    /// a card may name must be one of them.
+    /// (2026-11-21-ai-models-card.md), Clean coverage wave A's twelve (2026-11-29-clean-coverage-expansion.md, core 02275d5) and the
+    /// two test-runner categories beside Puppeteer (Playwright, Cypress): everything a card may name must be one of them.
     private static let enginePlaces: Set<String> = [
         "user-logs", "xcode-derived", "user-caches", "xcode-archives", "xcode-devicesupport", "xcode-previews", "cargo", "npm", "pnpm",
         "yarn", "uv", "bun-cache", "pip-cache", "puppeteer", "huggingface", "lmstudio-models", "ollama-models", "codex-runtimes", "codex-releases", "node-modules",
@@ -17,7 +17,7 @@ import Foundation
         "downloads-old", "screenshots-old", "mail-attachments", "streaming-caches", "chat-caches", "browser-caches", "quarantine",
         "crash-reports", "app-orphans", "font-quicklook-caches", "trash", "browser-offline-data",
         "electron-app-caches", "xcode-caches", "agent-releases", "agent-transcripts", "agent-logs", "dev-tool-caches", "conda-cache",
-        "nvm-versions", "rustup-toolchains", "device-updates", "macos-installers", "browser-profiles",
+        "nvm-versions", "rustup-toolchains", "device-updates", "macos-installers", "browser-profiles", "playwright", "cypress",
     ]
 
     static func run() async throws {
@@ -37,7 +37,7 @@ import Foundation
         let ids = C.offeredIDs
         try check(Set(ids).count == ids.count, "no category appears on two cards")
         try check(Set(ids).isSubset(of: enginePlaces), "every offered ID is one the engine returns")
-        // The 59 places are the 57 offered ones, app-orphans, which belongs to Applications, and Docker, which the Docker page owns (DK6).
+        // The 61 places are the 59 offered ones, app-orphans, which belongs to Applications, and Docker, which the Docker page owns (DK6).
         try check(enginePlaces.subtracting(ids) == ["app-orphans", "docker"], "only app-orphans and docker are left out: \(enginePlaces.subtracting(ids))")
         try check(C.Screen.allCases.allSatisfy { !(C.cards[$0] ?? []).isEmpty }, "every card screen has cards")
         try check(C.cards[.filesTrash]?.map(\.id) == ["downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "agent-transcripts",
@@ -46,8 +46,8 @@ import Foundation
         // AM1, AM10, AC-M5: the models have their own card; AI & Automation keeps Codex and the test browsers.
         try check(C.card(containing: "huggingface")?.categoryIDs == ["huggingface", "lmstudio-models", "ollama-models"]
                   && C.card(containing: "huggingface")?.id == "models" && C.cardNames["models"] == "AI Models", "the AI Models card")
-        try check(C.card(containing: "codex-releases")?.categoryIDs == ["codex-runtimes", "codex-releases", "agent-releases", "puppeteer"],
-                  "AI & Automation without huggingface")
+        try check(C.card(containing: "codex-releases")?.categoryIDs == ["codex-runtimes", "codex-releases", "agent-releases", "puppeteer", "playwright", "cypress"],
+                  "AI & Automation without huggingface, with the three test runners' browsers")
         try check(CleanModelNames.categories.isDisjoint(with: C.tickedAhead) && CleanModelNames.categories.isDisjoint(with: C.startsSelected),
                   "AM4: no model category starts ticked")
         // SL3/PH1/PH2: Homebrew and Xcode Previews are cards of their own in Developer.
@@ -76,6 +76,9 @@ import Foundation
         let unticked = ["node-modules", "rust-targets", "build-folders", "python-caches", "xcode-archives", "xcode-devicesupport",
                         "simulator-runtime-images", "huggingface", "codex-runtimes", "codex-releases", "android-sdk", "quarantine"]
         try check(C.tickedAhead.isDisjoint(with: unticked), "large or slow-to-return categories start unticked")
+        // Playwright's builds and Cypress's versions come back only when you run their install command.
+        try check(C.tickedAhead.isDisjoint(with: ["playwright", "cypress"]) && C.startsSelected.isDisjoint(with: ["playwright", "cypress"])
+                  && C.comeBackOnlyByHand.isSuperset(of: ["playwright", "cypress"]), "test browsers that return by hand start unticked")
         // BP6 supersedes CS1 for simulator runtimes: core lists only runtimes no
         // simulator used, and marks Safe those installed more than 90 days ago; only those start ticked.
         try check(C.tickedAhead.contains("simulator-runtimes") && C.ticksSafeItemsOnly.contains("simulator-runtimes"),
