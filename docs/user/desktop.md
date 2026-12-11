@@ -379,6 +379,8 @@ names both kinds; build output moves to the Trash only while the Settings switch
 good and the dialog reads `Clean <size>?`. A worktree always goes to the Trash, and git forgets it, so Put Back restores the files only.
 While the Clean runs, a notice at the foot counts the folders with **Stop**, which ends the build output's run where it is; the worktrees
 confirmed with it then stay. What the run could not remove stands under the summary banner, one sentence per cause.
+After the Clean the page does not scan again: the folders and worktrees the run removed leave their rows and every figure, and the
+rest stay as they were. **Scan Again** (⌘R) reads the disk anew; only a Clean whose outcome is unknown scans again by itself.
 The Agents page still shows its own worktrees card. While the page is on, Smart Clean no longer offers Project Output, Recent Projects
 or DerivedData.
 
