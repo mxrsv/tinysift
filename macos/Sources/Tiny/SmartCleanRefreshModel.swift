@@ -191,8 +191,8 @@ struct SmartCleanBand: Equatable {
 
 // MARK: Rows
 
-/// What a row does (RM2, RM3; replaces SC-F30). A click anywhere on a row is `tick`, as its tick box;
-/// `›` and Return are `review`, which names the group for the modal, or `open` for a group with a page of its own (B7).
+/// What a row does (RM2, RM3; replaces SC-F30). Only the tick box (and Space) is `tick`;
+/// a click anywhere else on a row, `›` and Return are `review`, which names the group for the modal, or `open` for a group with a page of its own (B7).
 enum SmartCleanRowIntent: Equatable {
     case review(cardID: String)
     case tick(cardID: String)

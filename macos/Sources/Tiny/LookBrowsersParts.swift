@@ -7,7 +7,7 @@ import SwiftUI
 // Public API
 //   LookBrowserPart, LookBrowserFigure, LookBrowserBar, LookBrowserLine, LookBrowserAccessLine, LookBrowserSafariHistory
 
-/// One part as a card (mock `.g.part`): the tick (the table rows' pick circle), the part's System Settings tile and name, then what the
+/// One part as a card (mock `.g.part`): the tick (the table rows' tick box), the part's System Settings tile and name, then what the
 /// part holds.
 struct LookBrowserPart<Content: View>: View {
     let title: String
@@ -24,7 +24,7 @@ struct LookBrowserPart<Content: View>: View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             HStack(spacing: Theme.Space.s2) {
                 if let tick {
-                    Toggle(isOn: tick) { Text(title) }.toggleStyle(LookTickToggleStyle(pickCircle: true))
+                    Toggle(isOn: tick) { Text(title) }.toggleStyle(LookTickToggleStyle())
                         .help(tick.wrappedValue ? "Leave out" : "Include")
                 }
                 LookCategoryTile(symbol: symbol, tone: tone)

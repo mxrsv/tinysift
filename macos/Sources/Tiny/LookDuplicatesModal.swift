@@ -46,7 +46,7 @@ struct LookDuplicatesModal: View {
             HStack(spacing: Theme.Space.s2) {
                 let ticked = group.picked.count, all = group.tickable.count
                 HStack(spacing: Theme.Space.s2) {
-                    LookTickBox(mark: LookDuplicatesChips.mark(group.tick), pickCircle: true)
+                    LookTickBox(mark: LookDuplicatesChips.mark(group.tick))
                     Text(DuplicatesCopy.modalFoot(ticked: ticked, of: all, figure: LargeFilesFigure(bytes: group.frees, isExact: group.isExact).text))
                         .font(.scaled(.body)).foregroundStyle(Theme.Look.ink2).numerals().lineLimit(1)
                 }
@@ -106,7 +106,9 @@ private struct LookDuplicatesCopyRow: View {
                 if isKeeper {
                     Color.clear
                 } else {
-                    LookTickBox(mark: group.picked.contains(member.id) ? .on : .off, pickCircle: true, compact: true).disabled(!tickable)
+                    LookTickBox(mark: group.picked.contains(member.id) ? .on : .off, compact: true).disabled(!tickable)
+                        .tickPress(enabled: tickable) { page.toggleCopy(member.id, in: group.id) }
+                        .accessibilityHidden(true)
                 }
             }
             .frame(width: DuplicatesMetrics.tickColumn)
@@ -122,10 +124,11 @@ private struct LookDuplicatesCopyRow: View {
         }
         .frame(minHeight: DuplicatesMetrics.copyRow)
         .contentShape(Rectangle())
-        .statsActivatable(cornerRadius: Theme.Radius.row) { page.toggleCopy(member.id, in: group.id) }
         .disabled(!page.canEdit)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: group.picked.contains(member.id) ? "Leave out" : "Include") {
+            if tickable, page.canEdit { page.toggleCopy(member.id, in: group.id) }
+        }
     }
 
     /// `Keep this copy`: picking it asks core for the group's figures with that keeper (R5).

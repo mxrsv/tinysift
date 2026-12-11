@@ -146,7 +146,7 @@ lists the whole home only (`CleanState.smartCards`, `smartScanSet`).
 
 One `Clean` covers build output and agent worktrees ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). It reads the
 Agents card's worktree list, and [`ProjectsModel.attach`](../../macos/Sources/Tiny/ProjectsModel.swift) files each worktree under its
-project row; a locked one (`AgentWorktreesCopy.reason`) is never ticked, by a row click or alone, and a scan never ticks a worktree.
+project row; a locked one (`AgentWorktreesCopy.reason`) is never ticked, by its project's checkbox or alone, and a scan never ticks a worktree.
 Confirmed, the build output runs through Clean's own preview and run first, then the ticked worktrees move through the Agents card's
 move, so the two parts are not one transaction: the worktrees move once the build-output run has ended, even when it removed nothing, and a
 worktree part that cannot start or finds its rows changed says so in `problem`. The one dialog comes from [`ProjectsCleanCopy`](../../macos/Sources/Tiny/ProjectsCleanCopy.swift): `Move <size>

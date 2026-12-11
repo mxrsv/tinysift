@@ -206,7 +206,7 @@ final class DuplicatesState {
     private(set) var skippedGroups: Set<String> = []
     private(set) var notice: String?
     private(set) var problem: String?
-    /// The group whose copies the modal shows; nil while it is closed. A row's › or Return opens it; a row click only ticks.
+    /// The group whose copies the modal shows; nil while it is closed. A row click, › or Return opens it.
     private(set) var detailsGroup: String?
     /// The startup volume's free space, read once when a scan, a move or an Undo ends (never polled): the legend's `Free now`.
     private(set) var freeSpace: Int64?

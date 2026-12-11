@@ -2,9 +2,9 @@ import SwiftUI
 import TinyEngine
 
 // The Projects page's parts under the toolbar (the hero is LookProjectsHero.swift): the All / Sleeping chips, the sorted
-// rows and the detail modal of one project. Rows sort by size, largest first, with no header to resort (D8); a row click ticks all
-// of that project's cleanable folders and its unlocked worktrees, the chevron opens its detail. Under a project row sit its agent
-// worktrees, indented one step on the same grid (D12, D15; mock `clean-action` `.row.wtr`): a click ticks the worktree, a locked one
+// rows and the detail modal of one project. Rows sort by size, largest first, with no header to resort (D8); a row's tick box takes
+// all of that project's cleanable folders and its unlocked worktrees, a click elsewhere on the row opens its detail. Under a project row sit its agent
+// worktrees, indented one step on the same grid (D12, D15; mock `clean-action` `.row.wtr`): its box ticks the worktree, a click opens it; a locked one
 // shows a lock whose hover gives the app's reason and does nothing, the chevron opens the worktree's modal. Figures come from
 // `ProjectsModel`, so the hero, the strip, the sidebar mark and the button add up the same ticked folders and worktrees.
 
@@ -141,19 +141,20 @@ private struct LookWorktreeRow: View {
         .background { RoundedRectangle(cornerRadius: Theme.Radius.control).fill(hovering && !worktree.locked ? Theme.Look.hover : .clear) }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .modifier(WorktreeActivation(locked: worktree.locked, action: toggle))
+        .statsActivatable(cornerRadius: Theme.Radius.control, onSpace: worktree.locked ? {} : toggle, action: open)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(worktree.title), worktree, \(size), \(worktree.status)\(worktree.lockReason.map { ", \($0)" } ?? "")")
-        .accessibilityAddTraits(worktree.locked ? [] : .isButton)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityActions { if !worktree.locked { Button(worktree.ticked ? "Leave out" : "Include", action: toggle) } }
     }
 
-    /// The round tick, or for a locked worktree a lock whose hover says why.
+    /// The tick box, or for a locked worktree a lock whose hover says why.
     @ViewBuilder private var mark: some View {
         if let reason = worktree.lockReason, worktree.locked {
             Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.ink3)
-                .frame(width: Theme.LookSize.pickCircle, height: Theme.LookSize.pickCircle).help(reason).accessibilityHidden(true)
+                .frame(width: Theme.LookSize.tickBox, height: Theme.LookSize.tickBox).help(reason).accessibilityHidden(true)
         } else {
-            LookTickBox(mark: worktree.ticked ? .on : .off, pickCircle: true)
+            LookTickBox(mark: worktree.ticked ? .on : .off).tickPress(action: toggle)
         }
     }
 
@@ -172,16 +173,6 @@ private struct LookWorktreeRow: View {
     }
 }
 
-/// A tickable worktree row activates on click, Return and Space; a locked one does nothing.
-private struct WorktreeActivation: ViewModifier {
-    let locked: Bool
-    let action: () -> Void
-
-    func body(content: Content) -> some View {
-        if locked { content } else { content.statsActivatable(cornerRadius: Theme.Radius.control, action: action) }
-    }
-}
-
 private struct LookProjectRow: View {
     let row: ProjectsModel.Row
     let share: Double
@@ -192,7 +183,8 @@ private struct LookProjectRow: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.s3) {
-            LookTickBox(mark: mark, pickCircle: true).disabled(row.tick == .disabled)
+            LookTickBox(mark: mark).disabled(row.tick == .disabled)
+                .tickPress(enabled: row.tick != .disabled, action: toggle)
             LookCategoryTile(symbol: eco.symbol, size: 24, tone: eco.tone)
             VStack(alignment: .leading, spacing: 0) {
                 Text(row.name).font(.scaled(.base)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.tail)
@@ -217,10 +209,11 @@ private struct LookProjectRow: View {
         .background { RoundedRectangle(cornerRadius: Theme.Radius.control).fill(hovering ? Theme.Look.hover : .clear) }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .statsActivatable(cornerRadius: Theme.Radius.control, action: toggle)
+        .statsActivatable(cornerRadius: Theme.Radius.control, onSpace: toggle, action: open)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.name), \(CleanFigure.sizeText(row.bytes)), \(ProjectsModel.markName(row.mark)), \(row.when)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: row.tick == .on ? "Leave out" : "Include", toggle)
     }
 
     /// ` · 2 worktrees` when the project has some (mock `what` line).
@@ -268,7 +261,13 @@ struct LookProjectsModal: View {
                     .padding(.vertical, Theme.Space.s2).overlay(alignment: .bottom) { LookHairline() }
                 ForEach(folders) { folder in
                     HStack(spacing: Theme.Space.s2) {
-                        LookTickBox(mark: folder.ticked ? .on : .off, pickCircle: true, compact: true).disabled(folder.candidateID == nil)
+                        LookTickBox(mark: folder.ticked ? .on : .off, compact: true).disabled(folder.candidateID == nil)
+                            .tickPress(enabled: folder.candidateID != nil) { if let id = folder.candidateID { projects.toggle(folder: id) } }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Include \(folder.kind)")
+                            .accessibilityValue(folder.ticked ? "ticked" : "not ticked")
+                            .accessibilityAddTraits(.isToggle)
+                            .accessibilityAction { if let id = folder.candidateID { projects.toggle(folder: id) } }
                         VStack(alignment: .leading, spacing: 0) {
                             Text(folder.kind).font(.scaled(.base)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.middle)
                             Text("\(folder.path) · \(folder.note)").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.middle)
@@ -276,8 +275,7 @@ struct LookProjectsModal: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Text(CleanFigure.sizeText(folder.bytes)).font(.scaled(.base, .value)).numerals().lineLimit(1)
                     }
-                    .padding(.vertical, Theme.Space.s1).contentShape(Rectangle())
-                    .statsActivatable(cornerRadius: Theme.Radius.control) { if let id = folder.candidateID { projects.toggle(folder: id) } }
+                    .padding(.vertical, Theme.Space.s1)
                 }
             }
         } footer: {

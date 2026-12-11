@@ -342,21 +342,21 @@ private struct LookLargeFilesItemRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .handCursor()
-        // RM2: a click picks or unpicks, as the pick circle does; group 5 cannot be picked, so a click only puts the keys on it.
+        // A click opens Details and picks nothing; only the tick box picks.
         .onTapGesture {
-            if file.isElsewhere { state.focus(file.id) } else {
-                state.toggle(file.id)
-                state.focus(file.id)
-            }
+            state.focus(file.id)
+            state.openDetails(file.id)
             focusList()
         }
         .help(file.path)
-        // One element with the whole sentence; picking stays the default action, `Details` and the owning app named ones.
+        // One element with the whole sentence; `Details` is the default action, picking and the owning app named ones.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken(figure: figure.spoken, picked: picked))
-        .accessibilityAddTraits(file.isElsewhere ? [] : .isButton)
-        .accessibilityAction(.default) { if !file.isElsewhere, !state.isWorking { state.toggle(file.id) } }
-        .accessibilityAction(named: Self.detailsTitle) { state.openDetails(file.id) }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default) { state.openDetails(file.id) }
+        .accessibilityActions {
+            if !file.isElsewhere, !state.isWorking { Button(picked ? "Leave out" : "Include") { state.toggle(file.id) } }
+        }
         .modifier(LookLargeFilesOwnerAction(file: file))
     }
 
@@ -370,17 +370,17 @@ private struct LookLargeFilesItemRow: View {
     /// `›`'s tooltip (RM3): what it opens, and the key that previews the file.
     static let detailsHelp = "\(detailsTitle)\nSpace · Quick Look"
 
-    /// The pick circle, which does what a click on the row does. Group 5 keeps its room empty, so every picture lines up.
+    /// The tick box, the one click that picks. Group 5 keeps its room empty, so every picture lines up.
     @ViewBuilder private func pickCell(picked: Bool) -> some View {
         let side = LookLargeFilesListMetrics.pickCell
         if file.isElsewhere {
             Color.clear.frame(width: side, height: side)
         } else if state.isWorking {
             // Nothing to operate: a drawn mark, not a disabled button, so a picked one keeps full strength.
-            LookTickBox(mark: picked ? .on : .off, pickCircle: true).frame(width: side, height: side)
+            LookTickBox(mark: picked ? .on : .off).frame(width: side, height: side)
         } else {
             Button { state.toggle(file.id) } label: {
-                LookTickBox(mark: picked ? .on : .off, pickCircle: true).frame(width: side, height: side)
+                LookTickBox(mark: picked ? .on : .off).frame(width: side, height: side)
                     .padding(SmartCleanRefreshTableLayout.tickReach).contentShape(Rectangle())
             }
             .padding(-SmartCleanRefreshTableLayout.tickReach)

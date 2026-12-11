@@ -888,8 +888,8 @@ extension Theme.Look {
     static func pickStep(_ material: LookMaterial) -> Color { material == .glass ? pickStepGlass : Color(hex: pickStepHex) }
     /// An unpicked step's label: `ink3` in Default, `ink2` on Liquid Glass (mock `.nseg b`, :258, :260).
     static func stepInk(_ material: LookMaterial) -> Color { material == .glass ? ink2 : ink3 }
-    /// The pick circle's edge while off (mock `.pk`, `inset 0 0 0 1.5px #ffffff59`, :382).
-    static let pickCircleEdge = Color.white.opacity(0.35)
+    /// The tick box's edge while off.
+    static let tickBoxEdge = contrasted(NSColor(white: 1, alpha: 0.35), raised: NSColor(white: 1, alpha: 0.6))
     /// The neutral switch's knob while on, and its track's colour then (mock `.sw.on`, `var(--ink)` with a `var(--page)` knob, :442).
     static let switchKnobOn = page, switchOn = ink
     /// A quiet control's edge: none (mock `.nc`, :248-249) unless Increase Contrast is on, as a card's.
