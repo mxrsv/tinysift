@@ -79,6 +79,9 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   stay with their modules; CLI smoke tests live in [`crates/tiny/tests/`](crates/tiny/tests/).
 - All operations have one implementation in core. CLI parses/presents; FFI owns records,
   consent, preview lifetime and the session gate. See [overview](docs/internals/overview.md).
+- A category over a hidden home folder also adds that folder to `SMART_CLEAN_HIDDEN_FOLDERS` in
+  [`discovery.rs`](crates/tiny-core/src/clean/large_files/discovery.rs), or Large Files lists the models in it too
+  (LV-L5 (3)). Doc only: nothing checks it.
 - Register cleanup categories in `all_providers_with`, `known_category_ids`, `category_family`,
   `comes_back` and `category_section` in
   [`providers/mod.rs`](crates/tiny-core/src/clean/providers/mod.rs), and give each id a deliberate entry in the

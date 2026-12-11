@@ -659,7 +659,7 @@ Every row says why it is there. Once files are listed, **Scan Again** (⌘R) at 
   whole group.
 - **Only copy on this Mac** is a video, audio file, disk image, archive, database dump or AI model of 100 MB or more (the
   size filter's default) that no group above claimed, whatever its age. An AI model is a `.gguf`, `.safetensors`, `.onnx`,
-  `.pt`, `.pth` or `.ckpt` file, or a `.bin` in a folder named for models, and it is the one kind listed from hidden
+  `.pt`, `.pth` or `.ckpt` file, or a `.bin` under a `models` folder inside a hidden folder, and it is the one kind listed from hidden
   folders too (such as whisper.cpp's `~/.local/share/whisper-cpp/models`); the models Smart Clean lists (Hugging Face,
   LM Studio, Ollama) stay there. The scan reads names, sizes and dates and compares no file contents, so it has not
   proved there is no other copy: look before you move one. The row names the kind, the site it was

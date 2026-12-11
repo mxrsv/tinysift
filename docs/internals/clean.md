@@ -747,9 +747,10 @@ a kind group 3 holds (LV-L6, [`row_words.rs`](../../crates/tiny-core/src/clean/l
 ("only_copy") whatever its age: a video (`mp4 mov mkv m4v avi webm`), audio (`wav aif aiff flac mp3 m4a aac`), a disk
 image no installed app matched (`dmg iso img sparseimage toast`; step 1 claims the matched ones), an archive not
 unpacked beside it (`zip tar gz tgz bz2 xz zst 7z rar xip`; step 2b takes the unpacked ones), a database dump
-(`sql dump`) and an AI model (`gguf safetensors onnx pt pth ckpt`, or a `.bin` whose folder or the folder above it is
-named `models` or `model`, such as whisper.cpp's `models/ggml-*.bin`, so `3D Models/scene.bin` is not one;
-`MODEL_EXTENSIONS`, `is_model_file`); reason `<Kind> · changed N days ago`. Any other file whose modification date is 90 days old is
+(`sql dump`) and an AI model (`gguf safetensors onnx pt pth ckpt`, or a `.bin` inside a hidden folder whose folder or
+the folder above it is named `models` or `model`, such as whisper.cpp's `~/.local/share/whisper-cpp/models/ggml-*.bin`;
+in the user's own folders a `.bin` is never a model, since a glTF buffer sits under `models` too; `MODEL_EXTENSIONS`,
+`is_model_file`); reason `<Kind> · changed N days ago`. Any other file whose modification date is 90 days old is
 `OtherLarge` ("other_large"), reason `<kind> · not changed for N days`; Spotlight's last-used date (`mdls`, asked only
 for a file that already passed every other test) wins when newer, and then the reason says `not used for N days`. The
 kind comes from the extension (`Installer package`, `Virtual disk`, ... or `<EXT> file`). **Downloaded from:** a listed
@@ -769,11 +770,13 @@ the group. **Hidden folders (LV-L5, amended 2026-12-11):** the walk enters a hid
 before its metadata is read, no app-owned group 5 item is reported, and a folder that cannot be listed is not added to
 `unreadable_folders` (a root-owned folder left by `sudo` is no warning the user can act on). A hidden model that frees
 nothing still becomes a group 5 row, as any file does. The names in `HIDDEN_FOLDERS_SKIPPED` are never entered at any depth
-(`.Trash`, `.git`, `.colima`, hidden build output, editors' extension trees, virtual environments and package managers'
-and toolchains' folders), nor are the home folders in `SMART_CLEAN_HIDDEN_FOLDERS`, which Smart Clean lists: the model
-stores (`~/.cache/huggingface/hub`, `~/.lmstudio/models`, `~/.ollama/models`,
-[`ai_models.rs`](../../crates/tiny-core/src/clean/providers/ai_models.rs)), uv's, Puppeteer's and NuGet's caches, and the
-agents' releases, sessions and worktrees. Both lists are kept by hand in step with `providers/`. Never listed (NL1), and never entered:
+(`.Trash`, `.git`, `.colima`, hidden build output, editors' extension trees, virtual environments, language version
+managers and package managers' and toolchains' folders), nor are the home folders in `SMART_CLEAN_HIDDEN_FOLDERS`, which
+Smart Clean lists: the model stores (`~/.cache/huggingface/hub`, `~/.lmstudio/models`, `~/.ollama/models`,
+[`ai_models.rs`](../../crates/tiny-core/src/clean/providers/ai_models.rs)), uv's, Puppeteer's, Codex runtimes' and NuGet's
+caches, and the agents' releases, sessions, logs and worktrees. Both lists match names without letter case, as APFS does.
+Nothing checks the second list against `providers/`: a new category over a hidden home folder adds its folder there, or
+Large Files lists that folder's models as well. Never listed (NL1), and never entered:
 symlinks (nothing outside the home is reached), hidden file names, `~/Library`, `~/Music/Music`, `~/Movies/TV`, app bundles and package libraries by extension
 (`app photoslibrary musiclibrary tvlibrary fcpbundle imovielibrary ...`) and any folder with an extension that macOS
 treats as a package (`NSURLIsPackageKey`, [`package_dir.rs`](../../crates/tiny-core/src/clean/large_files/package_dir.rs);
