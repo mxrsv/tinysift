@@ -22,10 +22,11 @@ import TinyEngine
         try await cleanQuitsARunningBrowserFirstThenAsks()
         try await aDeclinedQuitLeavesNothingPending()
         try await aBrowserStillRunningAfterItsQuitCleansNothing()
-        print("PASS: 11 Browsers table hero checks (a privacy-only plan reads in cookies, offline data ticked is in the figure and the found total, "
+        try await aQuitThatCleansNothingSaysSo()
+        print("PASS: 12 Browsers table hero checks (a privacy-only plan reads in cookies, offline data ticked is in the figure and the found total, "
               + "a running browser says to quit it, nothing found, a panel closes when its profile leaves the scan, a row's tick is the profile, "
               + "a cookies-only profile can be ticked, a running browser's profile can be ticked, Clean quits a running browser first, "
-              + "a declined quit leaves nothing pending, a browser still running after its quit cleans nothing)")
+              + "a declined quit leaves nothing pending, a browser still running after its quit cleans nothing, a quit that cleans nothing says so)")
     }
 
     private static func make(_ report: FfiBrowsersReport = BrowsersPageTests.report(), found: [FfiCleanCategory] = BrowsersPageTests.categories())
@@ -52,7 +53,6 @@ import TinyEngine
     /// A table page on a scan that found Chrome running (D2): its rows can be ticked, a quit's settle is not waited for.
     private static func makeRunning() async -> (BrowsersState, FakeBrowsersEngine, FakeCleanEngine, () -> Void) {
         let made = await make(BrowsersPageTests.report(chromeRunning: true), found: chromeRunningFound())
-        made.0.ticksWhileRunning = true
         made.0.quitSettle = .zero
         return made
     }
@@ -92,7 +92,8 @@ import TinyEngine
         let (state, _, _, cleanup) = await make(BrowsersPageTests.report(chromeRunning: true))
         defer { cleanup() }
         let ready = BrowsersTableHero.of(state.page, canClean: true)
-        try check(ready.ready && ready.bytes == 20 * mb && ready.sentence == "1 of 4 profiles", "Safari alone is ticked: \(ready.sentence)")
+        try check(ready.ready && ready.bytes == state.page.plan.bytes && ready.sentence == "4 of 4 profiles",
+                  "D2: Chrome's profiles are ticked ahead while it runs: \(ready.sentence)")
         untickSpace(state)
         let hero = BrowsersTableHero.of(state.page, canClean: true)
         try check(!hero.ready && hero.label == "Found" && hero.found > 0, "nothing ticked: found, not ready")
@@ -152,7 +153,7 @@ import TinyEngine
     }
 
     /// D2: a running browser's profile can be ticked; its ticked parts count in the plan and the figure, and the plan names the
-    /// browser to quit first. The two-column page keeps B12 (`ticksWhileRunning` off: `BrowsersPageTests`).
+    /// browser to quit first.
     private static func aRunningBrowsersProfileCanBeTicked() async throws {
         let (state, _, _, cleanup) = await makeRunning()
         defer { cleanup() }
@@ -235,6 +236,53 @@ import TinyEngine
         }
     }
 
+    /// A press that quit a browser and then cleans nothing says which: a second quit declined, or nothing left to take.
+    private static func aQuitThatCleansNothingSaysSo() async throws {
+        var both = BrowsersPageTests.report(chromeRunning: true)
+        both.browsers = both.browsers.map { browser in
+            var browser = browser
+            browser.running = true
+            return browser
+        }
+        let (state, browsers, cleanEngine, cleanup) = await make(both, found: [])
+        defer { cleanup() }
+        state.quitSettle = .zero
+        var asked: [String] = []
+        let declinesSecond: BrowsersState.QuitBrowser = { browser in
+            asked.append(browser.shortName)
+            guard asked.count == 1 else { return .declined }
+            var after = both
+            after.browsers = after.browsers.map { other in
+                var other = other
+                if other.kind == browser.kind { other.running = false }
+                return other
+            }
+            await browsers.use(after)
+            await cleanEngine.useCategories(BrowsersPageTests.categories())
+            return .gone
+        }
+        state.requestClean(quit: declinesSecond) { _, decide in decide(true) }
+        await state.quitting?.value
+        for _ in 0..<400 where asked.count < 2 || state.quitThenClean != nil { try await Task.sleep(for: .milliseconds(5)) }
+        let cleaned = await browsers.cleaned
+        try check(asked.count == 2 && cleaned.isEmpty && state.notice?.detail == BrowsersCopy.quitButNothingCleaned([asked[0]]),
+                  "the declined second quit says the first browser was quit: \(state.notice?.detail ?? "nil")")
+
+        let (one, engine, found, done) = await makeRunning()
+        defer { done() }
+        one.toggle(.privacy, of: chromeA)
+        if !one.page.plan(chromeA).privacy.isEmpty { one.toggle(.privacy, of: chromeA) }
+        let nothingLeft: BrowsersState.QuitBrowser = { _ in
+            await engine.use(BrowsersPageTests.report())
+            await found.useCategories(chromeRunningFound())
+            return .gone
+        }
+        one.requestClean(profile: chromeA, quit: nothingLeft) { _, decide in decide(true) }
+        await one.quitting?.value
+        try check(one.notice?.detail == BrowsersCopy.quitButNothingCleaned(["Chrome"]),
+                  "nothing left after the quit says so: \(one.notice?.detail ?? "nil")")
+    }
+
     /// D2: core still counts a process of the browser after its quit: no Clean is asked for (core would refuse it), and the notice says so.
     private static func aBrowserStillRunningAfterItsQuitCleansNothing() async throws {
         let (state, browsers, _, cleanup) = await makeRunning()
@@ -268,7 +316,7 @@ import TinyEngine
         let (state, engine, cleanEngine, cleanup) = await make()
         defer { cleanup() }
         state.openDetail(chromeB)
-        try check(state.detail == chromeB && state.selected == chromeB, "a click opens the panel on the profile")
+        try check(state.detail == chromeB, "a click opens the panel on the profile")
         let first = BrowsersPageTests.report()
         let without = FfiBrowsersReport(generation: 8, browsers: first.browsers.map { browser in
             var browser = browser

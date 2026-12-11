@@ -1,24 +1,12 @@
 import Foundation
 
-// The Browsers table page as data (visual-axis fixes, 2026-12-05, mock `browsers(S)`): the switch that routes to it, and the hero row's
+// The Browsers table page as data (visual-axis fixes, 2026-12-05, mock `browsers(S)`): the hero row's
 // figure, label and sentence. The hero adds nothing of its own: its figure while something is ticked is the Clean plan's, what the one
 // forward button takes (`BrowsersPageModel.plan`); otherwise it is what the scan found in Space. Logic only; `LookBrowsersTable` draws it.
 //
 // Public API
-//   BrowsersTableSwitch.built       the table page replaces the two-column page: development builds only (`TINY_SNAPSHOTS`), until the
-//                                   maintainer turns it on for release
 //   BrowsersTableHero.of(_:canClean:)   the hero's label, figure, sentence and the ticked share of what was found
 //   BrowsersTableHero.names(_:)     "Chrome", "Chrome and Brave", "Chrome, Brave and Arc"
-
-/// The table page ships behind a development-only switch (AGENTS.md "Native macOS rules"): on in the dev app and its scenes, which compile
-/// `TINY_SNAPSHOTS`, off in a distribution build and in the native logic checks. The cut-over deletes the switch and the old page.
-enum BrowsersTableSwitch {
-    #if TINY_SNAPSHOTS
-    static let built = true
-    #else
-    static let built = false
-    #endif
-}
 
 struct BrowsersTableHero: Equatable {
     /// Something is ticked and Clean can run: the figure is what the button takes.

@@ -381,6 +381,10 @@ or DerivedData.
 ## Smart Clean
 
 CLEAN in the sidebar lists **Smart Clean**, **Large Files**, **Browsers** and **Storage**.
+
+**Browsers** is one table of every browser profile, with the **Clean** button above it. Tick a profile to take its caches and its
+privacy data; open its row for the parts, extensions and open tabs, or to clean that profile alone. For a running browser, Clean asks
+to quit it first.
 Nothing is scanned until you press a button, and every Clean asks first.
 Some cleanups stay in the CLI ([`sift clean`](clean.md)), such as deleting Docker (images, containers, volumes and build cache) and
 Time Machine snapshots until the Docker page ships. Smart Clean no longer lists Docker.

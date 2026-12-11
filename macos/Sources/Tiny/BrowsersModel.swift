@@ -147,22 +147,18 @@ struct BrowserProfileModel: Identifiable, Equatable {
     let locked: Bool
     /// The scan's consent for this profile's privacy write was spent (a Clean ran, Undo or not): a new scan gives a new one.
     var privacySpent = false
-    /// The table page's rule (owner 2026-12-07, D2): a running browser's Space and Privacy can be ticked, and its Clean quits it first
-    /// (`BrowsersState.requestClean`). Off, the two-column page's B12 holds: nothing of a running browser can be ticked.
-    var ticksWhileRunning = false
     var id: BrowserProfileKey { key }
 
     /// The parts a table row's one tick covers (owner 2026-12-07, D1): the profile's caches and its Privacy. Offline site data stays
     /// in the panel (B33: it can hold files saved for offline use).
     static let rowParts: [BrowserPart] = [.space, .privacy]
 
-    /// B12: a running browser shows its figures, but nothing of it can be ticked or cleaned until it quits; on the table page (D2) its
-    /// Space and Privacy can be, and Clean asks to quit it first. Core offers no cache item of a running browser, so its Space is then
-    /// core's measure, taken once it has quit and the page has scanned again.
+    /// A running browser's Space and Privacy can be ticked, and its Clean quits it first (D2, `BrowsersState.requestClean`); its offline
+    /// site data cannot. Core offers no cache item of a running browser, so its Space is then core's measure, taken once it has quit and
+    /// the page has scanned again.
     func canTick(_ part: BrowserPart) -> Bool {
         guard !locked else { return false }
         if browser.isRunning {
-            guard ticksWhileRunning else { return false }
             switch part {
             case .space: return !(space.bytes?.ids ?? []).isEmpty || (space.bytes?.bytes ?? 0) > 0
             case .offline: return false
@@ -259,7 +255,7 @@ struct BrowsersPageModel: Equatable {
     /// the basis every Clean figure comes from, the ticks, and what this session did since the scan.
     @MainActor static func build(report: FfiBrowsersReport?, browsersScanning: Bool, categories: [FfiCleanCategory],
                                  state: (String) -> CategoryState, basis: CleanHeadroomBasis, gone: Set<String>, ticks: BrowserTicks,
-                                 session: Session = Session(), ticksWhileRunning: Bool = false) -> Self {
+                                 session: Session = Session()) -> Self {
         let scope = Set(categoryIDs)
         var gpu = items(in: categories, id: profilesID)
         for browser in report?.browsers ?? [] {
@@ -318,8 +314,7 @@ struct BrowsersPageModel: Equatable {
                     offline: bytes(offline, key, state(offlineID), measured: measured.map { BrowserBytes(bytes: $0.offlineBytes) }),
                     privacy: privacyReading(record, locked: locked, scanning: browsersScanning && report == nil,
                                             cleaned: session.privacyCleaned.contains(key)),
-                    extensions: sortedExtensions(record?.extensions ?? []), locked: locked, privacySpent: session.privacySpent.contains(key),
-                    ticksWhileRunning: ticksWhileRunning)
+                    extensions: sortedExtensions(record?.extensions ?? []), locked: locked, privacySpent: session.privacySpent.contains(key))
             }
             if !profiles.isEmpty { groups.append(BrowserGroupModel(browser: identity, profiles: profiles)) }
         }

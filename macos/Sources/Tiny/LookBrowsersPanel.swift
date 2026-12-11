@@ -4,8 +4,8 @@ import SwiftUI
 // A profile's detail panel on the Browsers table page (mock `.pn`): over the right of the page, the table dimmed behind a scrim. Identity
 // (avatar, name, `<Browser> · <account>`, ×), a banner (`Chrome is open` with its Quit while the browser runs, else `Chrome is closed`),
 // the Space card with the profile's cache parts, the Privacy card in a neutral bar, Extensions, Open tabs, and a quiet `Clean profile…`
-// that takes this profile's ticked parts alone. The cards are the two-column page's own blocks (`LookBrowserPart`, `LookBrowserExtensions`,
-// `LookBrowserTabs`). A click on the scrim, Esc and × close it; nothing is cleaned by opening or closing it.
+// that takes this profile's ticked parts alone. The cards are `LookBrowserPart`'s blocks, `LookBrowserExtensions` and
+// `LookBrowserTabs`. A click on the scrim, Esc and × close it; nothing is cleaned by opening or closing it.
 //
 // Public API
 //   LookBrowsersPanel(profile:browsers:quit:clean:openAccess:)   the panel over the page

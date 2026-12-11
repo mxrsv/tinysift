@@ -28,7 +28,7 @@ import TinyEngine
 //   BrowsersState.page                            the page model for the current scan, discovery and ticks
 //   BrowsersState.CleanStart                      what a press of Clean did: asked, nothing ticked, busy
 //   BrowsersState.toggleRow(_:) / rowMark(of:)    the table row's one tick over Space and Privacy (owner 2026-12-07, D1)
-//   BrowsersState.ticksWhileRunning / quitThenClean / QuitBrowser
+//   BrowsersState.quitThenClean / QuitBrowser
 //                                                 the table page's running browsers (D2): their parts can be ticked, and a Clean whose
 //                                                 plan holds one asks to quit it first, scans again, then asks its Clean
 //   BrowsersNotice                                the line after a Clean, with Undo where the write has one
@@ -85,8 +85,6 @@ final class BrowsersState {
     /// The last browser the running scan named; nil before it names one and when no scan runs. `scanning` goes back to "" at core's
     /// last report, where the hub keeps showing the browser it read last until the report draws.
     private(set) var reading: String?
-    /// The profile whose detail shows; set by a click, never scanning (FE-I2).
-    private(set) var selected: BrowserProfileKey?
     /// The profile whose detail panel is open on the table page; nil while it is closed. A click on a row sets it, never scanning.
     private(set) var detail: BrowserProfileKey?
     private(set) var ticks = BrowserTicks()
@@ -110,7 +108,7 @@ final class BrowsersState {
     /// Open tabs per browser: read only for a browser's card the person opened, asked for only from `Allow…` (B22).
     let tabs: BrowserTabsState
     /// Where macOS has a browser installed, as `AppGroups` names its bundle: the head's memory and CPU are that group's (R9).
-    @ObservationIgnored var appPaths: (String) -> Set<String> = BrowserUsage.installedPaths
+    @ObservationIgnored var appPaths: (String) -> Set<String> = BrowserInstallPaths.of
     @ObservationIgnored private let engine: any BrowsersEngine
     /// Clean's operations want one; nothing here reads the order it keeps for the card screens.
     @ObservationIgnored private let navigation = CleanCardsNavigation()
@@ -134,16 +132,12 @@ final class BrowsersState {
 
     var currentDate: Date { now() }
 
-    /// The table page's rule for running browsers (owner 2026-12-07, D2): their Space and Privacy can be ticked, and Clean quits them
-    /// first. On where the table page is (`BrowsersTableSwitch`); the two-column page keeps B12. Checks set it.
-    @ObservationIgnored var ticksWhileRunning = BrowsersTableSwitch.built
-
     // MARK: Model
 
     var page: BrowsersPageModel {
         BrowsersPageModel.build(report: report, browsersScanning: phase == .scanning, categories: clean.categories,
                                 state: categoryState, basis: clean.cachedHeadroomBasis, gone: clean.goneIDs, ticks: ticks,
-                                session: session, ticksWhileRunning: ticksWhileRunning)
+                                session: session)
     }
 
     /// How far the Clean scan of one of the page's two categories got.
@@ -170,8 +164,7 @@ final class BrowsersState {
     /// `page` as the last finished scans left it: a category another page is scanning reads its last result, not `.scanning`.
     private var settledPage: BrowsersPageModel {
         BrowsersPageModel.build(report: report, browsersScanning: false, categories: clean.categories, state: settledState,
-                                basis: clean.cachedHeadroomBasis, gone: clean.goneIDs, ticks: ticks, session: session,
-                                ticksWhileRunning: ticksWhileRunning)
+                                basis: clean.cachedHeadroomBasis, gone: clean.goneIDs, ticks: ticks, session: session)
     }
 
     private func settledState(_ id: String) -> BrowsersPageModel.CategoryState {
@@ -212,7 +205,6 @@ final class BrowsersState {
                 report = found
                 scannedAt = now()
                 phase = .ready
-                if page.profile(selected) == nil { selected = page.profiles.first?.key }
                 if page.profile(detail) == nil { detail = nil }
             } catch {
                 guard operation == id else { return }
@@ -317,13 +309,8 @@ final class BrowsersState {
 
     // MARK: Selection and ticks
 
-    func select(_ key: BrowserProfileKey) { selected = key }
-
-    /// Opens the table page's detail panel on a profile (the two-column page keeps `select`).
-    func openDetail(_ key: BrowserProfileKey) {
-        selected = key
-        detail = key
-    }
+    /// Opens the detail panel on a profile.
+    func openDetail(_ key: BrowserProfileKey) { detail = key }
 
     func closeDetail() { detail = nil }
 
@@ -373,6 +360,11 @@ final class BrowsersState {
     /// nothing waits.
     @discardableResult
     func requestClean(profile: BrowserProfileKey? = nil, quit: QuitBrowser? = nil, present: @escaping Present) -> CleanStart {
+        startClean(profile: profile, quit: quit, present: present, quitSoFar: [])
+    }
+
+    /// `requestClean`, with the browsers this same press has already quit: if it then cleans nothing, the notice names them.
+    private func startClean(profile: BrowserProfileKey?, quit: QuitBrowser?, present: @escaping Present, quitSoFar: [String]) -> CleanStart {
         guard !isWorking, !isScanning, cleanHeld(profile) == nil else { return .busy }
         let plan = page.plan(profile)
         guard !plan.isEmpty else { return .nothing }
@@ -381,7 +373,7 @@ final class BrowsersState {
             guard let quit else { return .busy }
             cleanStartedFrom = profile
             quitThenClean = QuitThenClean(profile: profile, browser: browser)
-            quitting = Task { await quitThenContinue(browser, profile: profile, quit: quit, present: present) }
+            quitting = Task { await quitThenContinue(browser, profile: profile, quit: quit, present: present, quitSoFar: quitSoFar) }
             return .asking
         }
         cleanStartedFrom = profile
@@ -411,12 +403,14 @@ final class BrowsersState {
 
     /// D2's state machine: quit `browser`, scan again once it has, then ask for the same Clean. Anything but a quit that ended with the
     /// browser gone (declined, refused, still open, blocked) leaves nothing pending and cleans nothing; the Quit's own notice says why.
+    /// A press that has already quit a browser and ends with nothing to clean says so.
     private func quitThenContinue(_ browser: BrowserIdentity, profile: BrowserProfileKey?, quit: @escaping QuitBrowser,
-                                  present: @escaping Present) async {
+                                  present: @escaping Present, quitSoFar: [String]) async {
         let result = await quit(browser)
         guard quitThenClean?.browser == browser else { return }
         guard result.appIsGone else {
             quitThenClean = nil
+            if !quitSoFar.isEmpty { quitButNothingRan(quitSoFar) }
             return
         }
         // The browser's helpers end after it: core refuses a write while any of them runs (`browserQuit` waits the same).
@@ -437,7 +431,17 @@ final class BrowsersState {
                                     detail: BrowsersCopy.quitLeftover(browser.shortName))
             return
         }
-        if requestClean(profile: profile, quit: quit, present: present) == .busy { nothingRan() }
+        let quitNow = quitSoFar + [browser.shortName]
+        switch startClean(profile: profile, quit: quit, present: present, quitSoFar: quitNow) {
+        case .busy: nothingRan()
+        case .nothing: quitButNothingRan(quitNow)
+        case .asking: break
+        }
+    }
+
+    private func quitButNothingRan(_ names: [String]) {
+        notice = BrowsersNotice(mark: .warning, title: BrowsersCopy.cleaned(bytes: 0, cookies: 0),
+                                detail: BrowsersCopy.quitButNothingCleaned(names))
     }
 
     /// Why Clean cannot start now, as its tooltip says; nil when it can. Ticked caches ask exactly what Clean's own path refuses on

@@ -60,6 +60,11 @@ enum BrowsersCopy {
         "\(browser) quit, but another copy of it still runs, perhaps started by another tool without a window. Scan again once it ends."
     }
 
+    /// A Clean quit these browsers and then cleaned nothing: a later quit was declined or failed, or nothing was left to take.
+    static func quitButNothingCleaned(_ browsers: [String]) -> String {
+        "\(BrowsersTableHero.names(browsers)) \(browsers.count == 1 ? "was" : "were") quit, but nothing was cleaned."
+    }
+
     static func quitCopies(_ browser: String, count: Int) -> String {
         "\(count) copies of \(browser) are running; another app may have started one. Quit them yourself, then scan again."
     }
@@ -76,11 +81,6 @@ enum BrowsersCopy {
     static let closeTab = "Close Tab"
     static let fewer = "Show fewer"
     static let readingTabs = "Reading tabs…"
-
-    /// The head's figures in words, for the tooltip and VoiceOver: "Memory 1.8 GB, CPU 6%".
-    static func usage(memory: String?, cpu: String?) -> String {
-        [memory.map { "Memory \($0)" }, cpu.map { "CPU \($0)" }].compactMap { $0 }.joined(separator: ", ")
-    }
 
     static func tabsCount(_ count: Int, in browser: String) -> String { "\(count.formatted(.number)) in \(browser)" }
     static func notOpen(_ browser: String) -> String { "\(browser) is not open" }
