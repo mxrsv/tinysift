@@ -311,6 +311,8 @@ private struct LookLargeFilesItemRow: View {
         let focused = state.focusedID == file.id
         let picked = state.isPicked(file.id)
         let figure = LargeFilesFigure(files: [file])
+        // Group 5's buttons take the bar's and the size's room while they show; both are hidden, not removed, so nothing moves.
+        let showsOwnerButtons = file.isElsewhere && (hovering || focused)
         HStack(spacing: LookTableLayout.columnGap) {
             pickCell(picked: picked)
             LookRecognitionSlot(icon: file.slotIcon)
@@ -323,18 +325,20 @@ private struct LookLargeFilesItemRow: View {
             // Neutral; blue only when picked, because blue is what Move to Trash takes (LV-C3).
             LookBar(share: largest == 0 ? 0 : Double(file.freesBytes) / Double(largest), color: Theme.Look.neutralMark)
                 .frame(width: LookLargeFilesListMetrics.bar)
+                .opacity(showsOwnerButtons ? 0 : 1)
             // Group 5's figure is not what it frees from here: quieter than a live one. A figure with `up to` before it widens its
             // column to the left (the name gives way), never cut, shrunk or laid over the bar.
             MarkedFigureText(figure.measure, mark: figure.mark, quiet: Theme.Look.ink3)
                 .font(.scaled(.base, file.isElsewhere ? .text : .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(file.isElsewhere ? Theme.Look.ink3 : Theme.Look.ink)
                 .frame(minWidth: LookLargeFilesListMetrics.figure, alignment: .trailing)
+                .opacity(showsOwnerButtons ? 0 : 1)
             LookSmartCleanRowMore(rowHovering: hovering, help: Self.detailsHelp) { state.openDetails(file.id) }
         }
         .padding(.horizontal, Theme.Space.s2)
         .frame(height: LookLargeFilesMetrics.row)
         .background { background(picked: picked, focused: focused) }
-        .overlay(alignment: .trailing) { ownerButton(focused: focused) }
+        .overlay(alignment: .trailing) { if showsOwnerButtons { ownerButtons } }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .handCursor()
@@ -391,16 +395,23 @@ private struct LookLargeFilesItemRow: View {
             .overlay(alignment: .leading) { if picked { LookPickBar() } }
     }
 
-    /// Owner item 30: group 5's app on the row as well as in the modal, on hover and while the keys are on the row; it sits over the size
-    /// bar and stops short of `›`, so nothing moves when it comes. Its click does not reach the row.
-    @ViewBuilder private func ownerButton(focused: Bool) -> some View {
-        if file.isElsewhere, hovering || focused, let title = LargeFilesElsewhereCopy.openTitle(file) {
-            LookButton(title: title, leading: LookLargeFilesCopy.openSymbol, height: Theme.LookSize.smallControl) {
-                LargeFilesPageActions.openOwner(file)
+    /// Owner item 30: group 5's Finder and app buttons on the row as well as in the modal, on hover and while the keys are on the row;
+    /// they stop short of `›`. Their clicks do not reach the row.
+    private var ownerButtons: some View {
+        HStack(spacing: Theme.Space.s1) {
+            LookIconButton(symbol: "folder", label: "Reveal \(file.title) in Finder", boxed: true, height: Theme.LookSize.smallControl) {
+                Finder.reveal(file.path)
                 focusList()
             }
-            .padding(.trailing, Theme.Space.s2 + LookLargeFilesListMetrics.chevron + LookTableLayout.columnGap)
+            .help("Reveal in Finder")
+            if let title = LargeFilesElsewhereCopy.openTitle(file) {
+                LookButton(title: title, leading: LookLargeFilesCopy.openSymbol, height: Theme.LookSize.smallControl) {
+                    LargeFilesPageActions.openOwner(file)
+                    focusList()
+                }
+            }
         }
+        .padding(.trailing, Theme.Space.s2 + LookLargeFilesListMetrics.chevron + LookTableLayout.columnGap)
     }
 
     private func spoken(figure: String, picked: Bool) -> String {
@@ -419,15 +430,19 @@ extension FfiLargeFile {
     }
 }
 
-/// Group 5's owning app as a VoiceOver action, since the row speaks as one element.
+/// Group 5's Finder and owning app as VoiceOver actions, since the row speaks as one element.
 private struct LookLargeFilesOwnerAction: ViewModifier {
     let file: FfiLargeFile
 
     func body(content: Content) -> some View {
-        if file.isElsewhere, let title = LargeFilesElsewhereCopy.openTitle(file) {
-            content.accessibilityAction(named: title) { LargeFilesPageActions.openOwner(file) }
-        } else {
+        if !file.isElsewhere {
             content
+        } else if let title = LargeFilesElsewhereCopy.openTitle(file) {
+            content
+                .accessibilityAction(named: "Reveal in Finder") { Finder.reveal(file.path) }
+                .accessibilityAction(named: title) { LargeFilesPageActions.openOwner(file) }
+        } else {
+            content.accessibilityAction(named: "Reveal in Finder") { Finder.reveal(file.path) }
         }
     }
 }

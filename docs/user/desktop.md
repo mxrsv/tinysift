@@ -676,7 +676,8 @@ Every row says why it is there. Once files are listed, **Scan Again** (⌘R) at 
   over the page ([details](../../macos/Sources/Tiny/LookLargeFilesModal.swift)) with the file's size, date, place, what it is and what
   removing it does, **Quick Look**, **Reveal in Finder** and **Move to Trash…** for that file alone; **×**, Escape or a click
   outside closes it. Space previews the focused row in Quick Look. Rows in **Remove these elsewhere** cannot be picked: a click only
-  focuses them and their **›** opens the same window with **Open in <app>**. The bar under **Found** shows what is picked, group by group,
+  focuses them and their **›** opens the same window with **Open in <app>**. Under the pointer or the keyboard focus, such a row
+  shows **Reveal in Finder** and **Open in <app>** in place of its bar and size. The bar under **Found** shows what is picked, group by group,
   against what is not, with **Elsewhere** for the size the last group holds; the table's last line reads
   `N of M picked · size`, and **Move to Trash…** at the top right takes the picks.
 - **Move to Trash…** opens a confirmation that lists
