@@ -84,7 +84,8 @@ enum SmartCleanFixture {
                         projects("nm", "node_modules", [1_700, 1_400, 3_600, 2_600], idle: 2)),
         // mxrsv/tinysift#32: a cache folder no app claims goes to the Trash even when Clean deletes the others for good.
         Engine.category("user-caches", "App caches", "Sample", .safe, .appRecreates, [
-            item("uc-0", "Library/Caches/com.spotify.client", 4_100), item("uc-1", "Library/Caches/com.figma.Desktop", 2_700),
+            item("uc-0", "Library/Caches/com.spotify.client", 4_100, .safe, seen + [.owningApp(name: "Spotify")]),
+            item("uc-1", "Library/Caches/com.figma.Desktop", 2_700, .safe, seen + [.owningApp(name: "Figma")]),
             item("uc-2", "Library/Caches/com.example.RetiredTool", 380, .safe, seen + [.owningAppUnknown])]),
         Engine.category("homebrew", "Homebrew cleanup", "Sample", .review, .redownload, [item("brew-0", "<homebrew:cleanup>", 2_300, .review)],
                         desktop: .removeWithTool),

@@ -221,14 +221,15 @@ import TinyEngine
     }
 
     /// One fact for the row (RV1): how long a project has sat idle or that it is in use, when a file was last opened or changed. An app
-    /// cache names its owner, when it last changed and, given `mode`, where Clean sends it, so a mixed card says which row has no Undo.
+    /// cache names its owner, then, given `mode`, where Clean sends it, then when it last changed, so a mixed card says which row has no Undo.
     static func fact(of candidate: FfiCleanCandidate, in category: FfiCleanCategory, now: Date, idleDays: Int, mode: FfiDeleteMode? = nil) -> String {
         if CleanState.isSensitive(candidate) { return "Looks private" }
         if let process = candidate.inUseBy { return CleanCopy.heldAtScan(by: process) }
         let activity = lastActivity(candidate.evidence)
         if let owner = owner(candidate.evidence) {
             let route = mode.map { CleanState.isPermanent(candidate, in: category, mode: $0) ? "Deleted for good" : "To Trash" }
-            return [owner, activity.map { "Modified \(ago(daysSince($0, now)))" }, route].compactMap { $0 }.joined(separator: " · ")
+            // The route before the age: a narrow row cuts the line at its end, and where it goes matters more than when it changed.
+            return [owner, route, activity.map { "Modified \(ago(daysSince($0, now)))" }].compactMap { $0 }.joined(separator: " · ")
         }
         // A project's folder, whatever its category says: its own dates tell whether someone is working in it.
         let isProject = CleanState.group(of: category) == .buildOutput
