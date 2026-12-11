@@ -28,6 +28,8 @@ extension Theme.LookSize {
     static let topRow: CGFloat = 32, topBar: CGFloat = 44, topFigure: CGFloat = 62
     /// A Smart Clean result row (mock `.scr`, `height:38px`, :386) and its hero's tile (mock `.sum.mk .idm.bx`, 52, :491).
     static let resultRow: CGFloat = 38, heroTile: CGFloat = 52
+    /// Smart Clean's category row, which holds a name over what was found (owner, 2026-12-11).
+    static let resultRowTwoLine: CGFloat = 44
     /// Storage Explorer's folder rows (mock `.fr`, `height:34px`, :419).
     static let folderRow: CGFloat = 34
     /// A summary's icon-tile in the open (mock `.sum .k`: a 16 pt line, :317) and its detail panel's tile (mock `.ins .hd2 .til`,

@@ -273,6 +273,9 @@ import TinyEngine
         try check(caches.name == "App Caches" && caches.line == .caption("Apps recreate these when needed") && caches.items == "2 items"
                   && caches.check == .on && caches.figure == CleanFigure.amount(300, mark: .exact) && caches.of == nil,
                   "a row: name, the catalogue's caption, its items, its figure, ticked")
+        try check(caches.outcome == "Rebuilds itself" && !caches.outcomeWarns
+                  && caches.found?.names == "two \(CleanCopy.bytes(200)) · one \(CleanCopy.bytes(100))" && caches.found?.more == nil,
+                  "a row says what cleaning it costs and names its largest items, largest first: \(caches.outcome), \(caches.foundLine)")
         let ai = try row(shown, "ai")
         try check(ai.check == .mixed && ai.figure == CleanFigure.amount(50, mark: .exact) && ai.of == "of \(CleanFigure.amount(4_050, mark: .exact))",
                   "SL5: a partly ticked group reads x of y: \(ai.figure) \(ai.of ?? "")")
@@ -281,6 +284,15 @@ import TinyEngine
         let trash = try row(shown, "trash"), packages = try row(shown, "pkg")
         try check(trash.itemCount == 10 && packages.items == "1 item",
                   "the Trash counts its top-level items, as Review lists them; a folder group its folders")
+        try check(trash.outcome == "Can't undo" && trash.outcomeWarns && trash.found == nil && trash.foundLine == "10 items",
+                  "the Trash warns and names nothing: its line is its count")
+        try check(packages.found?.text == "cargo" && packages.outcome == "Downloads again",
+                  "one item alone is named without its size, which is the row's figure: \(packages.foundLine)")
+        try check(ai.found?.names == "codex \(CleanCopy.bytes(4_000)) · puppeteer \(CleanCopy.bytes(50))" && ai.found?.more == nil,
+                  "a partly ticked row names what a tick on it takes, the whole of its `of`: \(ai.foundLine)")
+        let many = SmartCleanFound(largest: [("a", "3 GB"), ("b", "2 GB"), ("c", "1 GB")], count: 9)
+        try check(many?.names == "a 3 GB · b 2 GB" && many?.more == "7 more" && many?.text == "a 3 GB · b 2 GB · 7 more"
+                  && SmartCleanFound(largest: [], count: 0) == nil, "two items are named, the rest are counted")
         try check(shown.allCheck == .mixed && shown.selectedCount == 3 && shown.footer == "3 of 6 selected · \(shown.band.figureText)"
                   && shown.canReviewSelected, "the footer: N of M selected · the band's figure")
     }

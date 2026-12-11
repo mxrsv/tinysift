@@ -434,8 +434,12 @@ reads: it selects nothing and removes nothing, and its result becomes the last s
 switching it **Off** stops a scheduled scan that is running, and a scan you pressed meanwhile still runs.
 
 **Cards.** The result is one reading, **Free now**, a bar of the startup disk, then one small card per
-group of things found ([cards](../../macos/Sources/Tiny/SmartCleanCards.swift)), largest first, each with a dot in its
-family's colour (Caches, Developer, Files), its name, its size, a bar and **Review**. A group with nothing found has no card. A
+group of things found ([cards](../../macos/Sources/Tiny/SmartCleanCards.swift)), largest first. Each is a row of the table
+([row](../../macos/Sources/Tiny/LookSmartCleanResults.swift)): its tile, its name over the two largest things found in it with their
+sizes and how many more there are (`pnpm 6.2 GB · Cargo 4.1 GB · 7 more`; the Trash says how many items it holds), what cleaning it
+costs under **If cleaned** (**Rebuilds itself**, **Downloads again**, **Large downloads**, **Review first**, **Your files**, or
+**Can't undo** with a warning triangle for the Trash), a bar, its size and **›**. Only what a tick on the row takes is named, so a
+model TinySift only reports is not. In a narrow table the **If cleaned** word sits under the name instead. A group with nothing found has no card. A
 card is a checkbox: click it (or press Space or Return) to add it to Clean; clicking a card with anything selected takes all of it
 out. A check means selected, an empty circle not selected, a dash partly selected; a partly selected card reads
 `3.10 GB of 9.30 GB`. A card's size is exactly what clicking it selects. Kinds that rebuild themselves or download again start selected,
