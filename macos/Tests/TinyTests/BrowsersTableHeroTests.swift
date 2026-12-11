@@ -22,10 +22,11 @@ import TinyEngine
         try await cleanQuitsARunningBrowserFirstThenAsks()
         try await aDeclinedQuitLeavesNothingPending()
         try await aBrowserStillRunningAfterItsQuitCleansNothing()
-        print("PASS: 11 Browsers table hero checks (a privacy-only plan reads in cookies, offline data ticked is in the figure and the found total, "
+        try await aQuitThatCleansNothingSaysSo()
+        print("PASS: 12 Browsers table hero checks (a privacy-only plan reads in cookies, offline data ticked is in the figure and the found total, "
               + "a running browser says to quit it, nothing found, a panel closes when its profile leaves the scan, a row's tick is the profile, "
               + "a cookies-only profile can be ticked, a running browser's profile can be ticked, Clean quits a running browser first, "
-              + "a declined quit leaves nothing pending, a browser still running after its quit cleans nothing)")
+              + "a declined quit leaves nothing pending, a browser still running after its quit cleans nothing, a quit that cleans nothing says so)")
     }
 
     private static func make(_ report: FfiBrowsersReport = BrowsersPageTests.report(), found: [FfiCleanCategory] = BrowsersPageTests.categories())
@@ -233,6 +234,53 @@ import TinyEngine
             try check(state.quitThenClean == nil && !state.isWorking && state.notice == nil, "\(answer): nothing is left pending")
             try check(state.page.plan.quitFirst.map(\.kind) == [.chrome], "\(answer): the ticks stay for the next press")
         }
+    }
+
+    /// A press that quit a browser and then cleans nothing says which: a second quit declined, or nothing left to take.
+    private static func aQuitThatCleansNothingSaysSo() async throws {
+        var both = BrowsersPageTests.report(chromeRunning: true)
+        both.browsers = both.browsers.map { browser in
+            var browser = browser
+            browser.running = true
+            return browser
+        }
+        let (state, browsers, cleanEngine, cleanup) = await make(both, found: [])
+        defer { cleanup() }
+        state.quitSettle = .zero
+        var asked: [String] = []
+        let declinesSecond: BrowsersState.QuitBrowser = { browser in
+            asked.append(browser.shortName)
+            guard asked.count == 1 else { return .declined }
+            var after = both
+            after.browsers = after.browsers.map { other in
+                var other = other
+                if other.kind == browser.kind { other.running = false }
+                return other
+            }
+            await browsers.use(after)
+            await cleanEngine.useCategories(BrowsersPageTests.categories())
+            return .gone
+        }
+        state.requestClean(quit: declinesSecond) { _, decide in decide(true) }
+        await state.quitting?.value
+        for _ in 0..<400 where asked.count < 2 || state.quitThenClean != nil { try await Task.sleep(for: .milliseconds(5)) }
+        let cleaned = await browsers.cleaned
+        try check(asked.count == 2 && cleaned.isEmpty && state.notice?.detail == BrowsersCopy.quitButNothingCleaned([asked[0]]),
+                  "the declined second quit says the first browser was quit: \(state.notice?.detail ?? "nil")")
+
+        let (one, engine, found, done) = await makeRunning()
+        defer { done() }
+        one.toggle(.privacy, of: chromeA)
+        if !one.page.plan(chromeA).privacy.isEmpty { one.toggle(.privacy, of: chromeA) }
+        let nothingLeft: BrowsersState.QuitBrowser = { _ in
+            await engine.use(BrowsersPageTests.report())
+            await found.useCategories(chromeRunningFound())
+            return .gone
+        }
+        one.requestClean(profile: chromeA, quit: nothingLeft) { _, decide in decide(true) }
+        await one.quitting?.value
+        try check(one.notice?.detail == BrowsersCopy.quitButNothingCleaned(["Chrome"]),
+                  "nothing left after the quit says so: \(one.notice?.detail ?? "nil")")
     }
 
     /// D2: core still counts a process of the browser after its quit: no Clean is asked for (core would refuse it), and the notice says so.

@@ -60,6 +60,11 @@ enum BrowsersCopy {
         "\(browser) quit, but another copy of it still runs, perhaps started by another tool without a window. Scan again once it ends."
     }
 
+    /// A Clean quit these browsers and then cleaned nothing: a later quit was declined or failed, or nothing was left to take.
+    static func quitButNothingCleaned(_ browsers: [String]) -> String {
+        "\(BrowsersTableHero.names(browsers)) \(browsers.count == 1 ? "was" : "were") quit, but nothing was cleaned."
+    }
+
     static func quitCopies(_ browser: String, count: Int) -> String {
         "\(count) copies of \(browser) are running; another app may have started one. Quit them yourself, then scan again."
     }
