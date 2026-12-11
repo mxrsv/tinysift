@@ -10,6 +10,8 @@ import Foundation
 //   OverviewDiskMapModel(categories:phase:size:)   the blocks in `size`, the head's line and the empty state's words
 //   OverviewDiskMapModel.previewCategories          the never-scanned preview's fixed blocks (D18): tones and names, no figures
 //   OverviewDiskMapModel.Block                     one rectangle: its fill, label, size text and whether each fits
+//   OverviewDiskMapModel.click(on:phase:)          what a click on a block opens (DiskMapClickSwitch): a card's Review or Smart Clean
+//   DiskMapClickSwitch                             blocks answer a click; development builds only until the release cut-over
 //
 // Where the figures come from. `SmartCleanCards.make(clean:basis:)` gives one `SmartCleanCard` per card with something found: its
 // `availableBytes` is `CleanHeadroomBasis.ownClean(in:part:)` (what a click on the card ticks) and its `selectedBytes` is the card's part
@@ -90,6 +92,8 @@ struct OverviewDiskMapModel: Equatable, Sendable {
         /// The size of this part (`4.80 GB`); nil for a reading or empty block.
         let size: String?
         let bytes: UInt64
+        /// The Smart Clean card this block is part of; nil for `N more`, the hatched block, the empty state and the preview.
+        var cardID: String? = nil
         /// The mock's thresholds on the block's own rectangle: under 46 pt wide or 24 pt tall hides the label.
         var showsName: Bool { rect.width >= Self.minimumNameWidth && rect.height >= Self.minimumNameHeight }
         /// The size shows beside the name when the block is wide, or fairly wide and not short.
@@ -210,6 +214,23 @@ struct OverviewDiskMapModel: Equatable, Sendable {
         }
     }
 
+    // MARK: Clicks
+
+    /// What a click on a block opens (owner, 2026-12-11): Smart Clean with that card's Review open, or Smart Clean alone. It never ticks.
+    enum Click: Equatable, Sendable {
+        /// This session's card: its Review (or its own page, as the Smart Clean row's click does).
+        case card(String)
+        /// `N more`, the hatched block, the empty state, or a kept map from before a relaunch, which has no live card to review.
+        case smartClean
+    }
+
+    /// The block's click; nil for the never-scanned preview, whose one control is Scan.
+    static func click(on block: Block, phase: Phase) -> Click? {
+        if case .preview = block.fill { return nil }
+        if phase == .done, let cardID = block.cardID { return .card(cardID) }
+        return .smartClean
+    }
+
     static let moreID = "more"
     static let readingID = "reading"
 
@@ -254,7 +275,8 @@ struct OverviewDiskMapModel: Equatable, Sendable {
         let name = isMore ? category.name : label(forID: category.id, name: category.name)
         let toneFill: Fill = isMore ? .neutral : .tone(categoryID: category.id)
         func block(_ fill: Fill, _ rect: CGRect, _ bytes: UInt64) -> Block {
-            Block(id: "\(category.id)-\(fill == .ready ? "ready" : "tone")", fill: fill, rect: rect, name: name, size: CleanCopy.bytes(bytes), bytes: bytes)
+            Block(id: "\(category.id)-\(fill == .ready ? "ready" : "tone")", fill: fill, rect: rect, name: name, size: CleanCopy.bytes(bytes), bytes: bytes,
+                  cardID: isMore ? nil : category.id)
         }
         if category.ticked >= category.found { return [block(.ready, cell, category.ticked)] }
         if category.ticked == 0 { return [block(toneFill, cell, category.found)] }
@@ -315,5 +337,20 @@ struct OverviewDiskMapModel: Equatable, Sendable {
             index = end
         }
         return out
+    }
+}
+
+/// The Disk map's clickable blocks (owner, 2026-12-11). On only in development builds (`TINY_SNAPSHOTS`, which `build-native-app.sh` sets
+/// and `--distribution` omits); `TINY_DISK_MAP_CLICK=0` turns it off there. Checks set `override`. The cut-over deletes this switch.
+enum DiskMapClickSwitch {
+    nonisolated(unsafe) static var override: Bool?
+
+    static var isOn: Bool {
+        if let override { return override }
+        #if TINY_SNAPSHOTS
+        return ProcessInfo.processInfo.environment["TINY_DISK_MAP_CLICK"] != "0"
+        #else
+        return false
+        #endif
     }
 }
