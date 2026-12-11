@@ -43,6 +43,15 @@ struct CleanFlowScreen: View {
             // Each state draws its own page: a run's plan or a held entrance never carries from the whole home to a folder or back.
             .id(ObjectIdentifier(clean))
             .onChange(of: ObjectIdentifier(clean)) { reviewingCard = nil }
+            // The Disk map's click on a card (`AppState.openCleanReview(card:)`), on opening or while the page is already shown.
+            .onAppear { takeReviewRequest() }
+            .onChange(of: state.smartCleanReviewRequest) { takeReviewRequest() }
+    }
+
+    private func takeReviewRequest() {
+        guard let id = state.smartCleanReviewRequest else { return }
+        state.smartCleanReviewRequest = nil
+        reviewingCard = id
     }
 
     private func folderView(_ folder: SmartCleanFolder) -> SmartCleanFolderView {

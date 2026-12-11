@@ -698,6 +698,20 @@ final class AppState {
         screen = .smartClean
     }
 
+    /// The Smart Clean card whose Review the page opens when it next draws (the Disk map's click); `CleanFlowScreen` takes it and clears it.
+    var smartCleanReviewRequest: String?
+
+    /// The Disk map's click on a card: Smart Clean with that card's Review open, or the card's own page (`Browser Caches` opens Browsers),
+    /// as a click on its Smart Clean row does. Ticks nothing.
+    func openCleanReview(card id: String) {
+        if let page = SmartCleanRowPage.of(id) {
+            screen = page
+            return
+        }
+        openCleanReview()
+        smartCleanReviewRequest = id
+    }
+
     var selectedGroup: AppGroup? { groups.first { $0.id == groupSelection } }
     /// `groupSelection` outlives navigation, so Clean, Storage and Apps never show an inspector of the screen they came from.
     var inspectorOpen: Bool { inspectingGroup && groupSelection != nil && !screen.hasOwnDetail }

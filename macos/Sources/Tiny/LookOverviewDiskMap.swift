@@ -13,6 +13,8 @@ struct LookOverviewDiskMap: View {
     var grantAccess: (() -> Void)?
     /// The never-scanned preview's centred Scan: the Smart Clean card's own Scan (D18).
     var scan: () -> Void = {}
+    /// A click on a block (`DiskMapClickSwitch`): nil draws the map for looking only.
+    var open: ((OverviewDiskMapModel.Click) -> Void)?
 
     static let twoColumnHeight: CGFloat = 184
     static let oneColumnHeight: CGFloat = 200
@@ -24,7 +26,7 @@ struct LookOverviewDiskMap: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
             head
-            LookDiskMapBlocks(categories: categories, phase: phase, scan: scan).frame(height: mapHeight)
+            LookDiskMapBlocks(categories: categories, phase: phase, scan: scan, open: open).frame(height: mapHeight)
         }
         .padding(.horizontal, Theme.Space.s4).padding(.vertical, Theme.Space.s4)
         .background {
@@ -60,13 +62,14 @@ private struct LookDiskMapBlocks: View {
     let categories: [OverviewDiskMapModel.Category]
     let phase: OverviewDiskMapModel.Phase
     let scan: () -> Void
+    let open: ((OverviewDiskMapModel.Click) -> Void)?
 
     var body: some View {
         GeometryReader { proxy in
             let model = OverviewDiskMapModel(categories: categories, phase: phase, size: proxy.size)
             ZStack(alignment: .topLeading) {
                 ForEach(model.blocks) { block in
-                    LookDiskMapBlock(block: block, title: model.emptyTitle, sentence: model.emptySentence)
+                    clickable(block, LookDiskMapBlock(block: block, title: model.emptyTitle, sentence: model.emptySentence))
                         .frame(width: max(0, block.rect.width - Theme.Look.DiskMap.gap), height: max(0, block.rect.height - Theme.Look.DiskMap.gap))
                         .position(x: block.rect.midX, y: block.rect.midY)
                 }
@@ -78,6 +81,40 @@ private struct LookDiskMapBlocks: View {
                 if model.offersScan { LookButton(title: LookOverviewDiskMap.scanTitle, kind: .filled, action: scan) }
             }
         }
+    }
+
+    /// The block as a button when the map answers clicks and the block has one: the hand, and the click's words for VoiceOver.
+    @ViewBuilder private func clickable(_ block: OverviewDiskMapModel.Block, _ drawn: LookDiskMapBlock) -> some View {
+        if let open, let click = OverviewDiskMapModel.click(on: block, phase: phase) {
+            Button { open(click) } label: { LookDiskMapHover(drawn: drawn) }
+                .buttonStyle(.handPlain)
+                .accessibilityHint(Self.hint(click))
+        } else {
+            drawn
+        }
+    }
+
+    private static func hint(_ click: OverviewDiskMapModel.Click) -> String {
+        switch click {
+        case .card(let id): SmartCleanRowPage.of(id).map { "Opens \($0.rawValue)" } ?? "Opens Review"
+        case .smartClean: "Opens Smart Clean"
+        }
+    }
+}
+
+/// A clickable block: hover lifts its face with a little white (DESIGN.md: hover lifts the face).
+private struct LookDiskMapHover: View {
+    let drawn: LookDiskMapBlock
+    @State private var hovering = false
+
+    var body: some View {
+        drawn
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
+                    .fill(hovering ? Theme.Look.DiskMap.hoverLift : .clear).allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
     }
 }
 
@@ -191,6 +228,12 @@ struct LookOverviewDiskMapHost: View {
         let blocked = UnreadAccess(state.permissions.observation(.fullDiskAccess)).offersReview && !layout.refused.isEmpty
         LookOverviewDiskMap(categories: input.categories, phase: input.phase, mapHeight: mapHeight,
                             grantAccess: blocked ? { state.permissions.showGuide(.fullDiskAccess) } : nil,
-                            scan: { state.scanSmartCleanFromOverview() })
+                            scan: { state.scanSmartCleanFromOverview() },
+                            open: DiskMapClickSwitch.isOn ? { click in
+                                switch click {
+                                case .card(let id): state.openCleanReview(card: id)
+                                case .smartClean: state.openCleanReview()
+                                }
+                            } : nil)
     }
 }

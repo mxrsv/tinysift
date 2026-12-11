@@ -19,7 +19,27 @@ import TinyEngine
         try neverScannedIsAPreviewWithNoFigures()
         try await aRelaunchDrawsTheKeptMap()
         try await aStaleOrOldKeptResultIsThePreview()
-        print("PASS: 9 Disk map model checks (areas follow found bytes, blue areas equal ticked bytes, six categories plus `N more` last, short labels and label thresholds, hatched block by previous scan or a third, empty states, blue sum equals the round button, never scanned is a fixed preview with no figure or blue, a relaunch maps the kept cards with blue = the kept figure and the lists read them, stale or pre-D17 kept data is the preview)")
+        try clicksOpenTheCardsReviewOrSmartClean()
+        print("PASS: 10 Disk map model checks (areas follow found bytes, blue areas equal ticked bytes, six categories plus `N more` last, short labels and label thresholds, hatched block by previous scan or a third, empty states, blue sum equals the round button, never scanned is a fixed preview with no figure or blue, a relaunch maps the kept cards with blue = the kept figure and the lists read them, stale or pre-D17 kept data is the preview, a click opens the card's Review only for this session's cards)")
+    }
+
+    private static func clicksOpenTheCardsReviewOrSmartClean() throws {
+        let cats = (1...8).map { category("c\($0)", UInt64(10_000 - $0 * 500), $0 == 1 ? 2_000 : 0) }
+        let done = Model(categories: cats, phase: .done, size: size)
+        for block in done.blocks {
+            let expected: Model.Click = block.id.hasPrefix("more-") ? .smartClean : .card(String(block.id.split(separator: "-")[0]))
+            try check(Model.click(on: block, phase: .done) == expected, "\(block.id): \(String(describing: Model.click(on: block, phase: .done)))")
+        }
+        try check(done.blocks.filter { $0.cardID == "c1" }.count == 2, "both the tone and the blue part of a card open its Review")
+        let saved = Model(categories: cats, phase: .saved(age: "2 days ago"), size: size)
+        try check(saved.blocks.allSatisfy { Model.click(on: $0, phase: .saved(age: "2 days ago")) == .smartClean }, "a kept map has no live card: Smart Clean")
+        let scanning = Model(categories: [], phase: .scanning(previousTotal: nil, placesLeft: 3), size: size)
+        try check(scanning.blocks.allSatisfy { Model.click(on: $0, phase: .scanning(previousTotal: nil, placesLeft: 3)) == .smartClean },
+                  "the hatched block opens Smart Clean")
+        let empty = Model(categories: [], phase: .done, size: size)
+        try check(empty.blocks.allSatisfy { Model.click(on: $0, phase: .done) == .smartClean }, "the empty state opens Smart Clean")
+        let preview = Model(categories: [], phase: .neverScanned, size: size)
+        try check(preview.blocks.allSatisfy { Model.click(on: $0, phase: .neverScanned) == nil }, "the preview answers only through Scan")
     }
 
     private static func category(_ id: String, _ found: UInt64, _ ticked: UInt64 = 0) -> Model.Category {
