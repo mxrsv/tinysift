@@ -305,7 +305,7 @@ struct LookSmartCleanFooter: View {
 }
 
 /// One category (owner item 21): tick, its tile, its name with the amber `in use by <app>` line under
-/// it when a run left part of it and what was found otherwise (`pnpm 6.2 GB · Cargo 4.1 GB · 7 more`), what cleaning it costs (`If cleaned`), its bar in its segment's tone (`idle` when unticked) and figure (`x of y` when part-ticked), and
+/// it when a run left part of it and what was found otherwise (`pnpm up to 6.2 GB · Cargo 4.1 GB · 7 more`), what cleaning it costs (`If cleaned`), its bar in its segment's tone (`idle` when unticked) and figure (`x of y` when part-ticked), and
 /// a `›` button. A click anywhere on the row is `tick`, as its tick box (RM2); `›` and Return are
 /// `review` (the modal, or Browsers' page), as a click on the row is; only the tick box and Space are `tick`. The bar's tone ties the row to its segment of the summary bar. `N items`
 /// and the catalogue's caption are its tooltip. `compact` (Done's `Left to clean` card): the outcome under the name, no bar.

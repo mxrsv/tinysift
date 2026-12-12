@@ -216,7 +216,7 @@ struct SmartCleanFound: Equatable {
     /// How many items the line names.
     static let named = 2
 
-    /// `pnpm 6.2 GB · Cargo 4.1 GB`. One item alone is named without its size: that size is the row's own figure.
+    /// `pnpm up to 6.2 GB · Cargo 4.1 GB`. One item alone is named without its size: that size is the row's own figure.
     let names: String
     /// `7 more`; nil when every item is named. The row draws it apart, so it stays when a long name is cut.
     let more: String?
@@ -232,8 +232,10 @@ struct SmartCleanFound: Equatable {
         more = rest > 0 ? "\(rest) more" : nil
     }
 
-    /// The line for one group: the largest of `click`'s items in `categories`, named and sized as Review names and sizes them.
-    static func make(click: CleanRemoval, categories: [FfiCleanCategory], count: Int) -> SmartCleanFound? {
+    /// The line for one group: the largest of `click`'s items in `categories`, named and sized as Review names and sizes them. A cache
+    /// its tool prunes in `mode` (pnpm, uv, Bun, pip) reads `up to` its size (owner, 2026-12-12): the row's figure leaves it out, since a
+    /// prune keeps what projects use, so the line never names a size the figure does not hold without saying it is a ceiling.
+    static func make(click: CleanRemoval, categories: [FfiCleanCategory], count: Int, mode: FfiDeleteMode = .permanent) -> SmartCleanFound? {
         // The largest `named` in one pass, largest first, the path breaking a tie: the rows are rebuilt on every draw.
         var top: [(category: Int, candidate: FfiCleanCandidate)] = []
         for (index, category) in categories.enumerated() {
@@ -252,7 +254,11 @@ struct SmartCleanFound: Equatable {
             return category
         }
         let rows = Dictionary(CleanReviewPresentation.sections(asked).flatMap(\.blocks).flatMap(\.rows).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let largest = top.compactMap { rows[$0.candidate.id] }.map { (name: $0.name, size: CleanCopy.reviewSize($0.size)) }
+        let largest = top.compactMap { item -> (name: String, size: String)? in
+            guard let row = rows[item.candidate.id] else { return nil }
+            let pruned = CleanState.prunes(categories[item.category], mode: mode)
+            return (row.name, pruned ? CleanSizeMark.upTo.write(CleanCopy.bytes(item.candidate.sizeBytes)) : CleanCopy.reviewSize(row.size))
+        }
         return SmartCleanFound(largest: largest, count: count)
     }
 }
@@ -381,7 +387,8 @@ struct SmartCleanRefreshResults: Equatable {
             let ids = Set(entry.card.categoryIDs)
             let found = card.id == trashCardID ? nil : SmartCleanFound.make(
                 click: basis.ownClean(in: ids, part: entry.part),
-                categories: clean.categories.filter { ids.contains($0.id) }.map { CleanState.withoutGone($0, gone: clean.goneIDs) }, count: count)
+                categories: clean.categories.filter { ids.contains($0.id) }.map { CleanState.withoutGone($0, gone: clean.goneIDs) }, count: count,
+                mode: clean.deleteMode)
             return SmartCleanResultRow(card: card, entry: entry.card, inUse: held[card.id], itemCount: count, found: found)
         }
         return SmartCleanRefreshResults(band: SmartCleanBand(layout), rows: rows, heldLine: layout.skippedLine(appName), layout: layout,
