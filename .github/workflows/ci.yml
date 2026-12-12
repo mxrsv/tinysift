@@ -67,6 +67,8 @@ jobs:
           toolchain: "1.99.0"
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Under a second, so it runs first: shipping Rust deletes files only at the sites in scripts/deletion-call-sites.txt.
+      - run: python3 scripts/check-deletion-calls.py --self-test && python3 scripts/check-deletion-calls.py
       - run: cargo fmt --all --check
       # Clippy first: it fails in seconds, the tests take a minute.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings

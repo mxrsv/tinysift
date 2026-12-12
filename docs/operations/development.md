@@ -13,10 +13,16 @@ holds the native SwiftUI app; update their contracts together.
 ### Rust engine, CLI and FFI
 
 ```bash
+python3 scripts/check-deletion-calls.py
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --all-targets --locked
 ```
+
+[`check-deletion-calls.py`](../../scripts/check-deletion-calls.py) fails a raw deletion call (`fs::remove_*`, `unlink`, `rmdir`)
+in Rust code that ships unless its file is in [`deletion-call-sites.txt`](../../scripts/deletion-call-sites.txt); test-only code
+is skipped. It also runs after each agent edit to a Rust file, through the hook in
+[`.claude/settings.json`](../../.claude/settings.json).
 
 ### Native macOS app
 
