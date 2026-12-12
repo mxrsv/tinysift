@@ -498,6 +498,7 @@ extension Main {
             reportHorizontalOverflow(in: host)
             guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw CocoaError(.fileWriteUnknown) }
             host.cacheDisplay(in: host.bounds, to: bitmap)
+            CutTextCensus.report(size: host.bounds.size)
             guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
             try png.write(to: url, options: .atomic)
         }
@@ -532,10 +533,15 @@ extension Main {
 }
 
 extension Main {
-    /// `--snapshot /absolute/path.png [scene]`; false when the arguments ask for something else.
+    /// `--snapshot /absolute/path.png [scene]`, `--check-scenes` or `--read-scene-text <folder>`; false when the arguments ask for
+    /// something else.
     @MainActor static func runSnapshot(_ arguments: [String]) async throws -> Bool {
         if arguments.count == 2 && arguments[1] == "--check-scenes" {
             try checkScenes()
+            return true
+        }
+        if arguments.count == 3 && arguments[1] == "--read-scene-text" {
+            try CutTextCensus.read(folder: URL(fileURLWithPath: arguments[2]))
             return true
         }
         guard (3...4).contains(arguments.count) && arguments[1] == "--snapshot" else { return false }

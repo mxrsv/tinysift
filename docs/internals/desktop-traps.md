@@ -49,6 +49,12 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
   core answers a read beside a write with `Busy`; [`LoginItemsState`](../../macos/Sources/Tiny/LoginItemsState.swift) holds the
   Refresh and reads once the change ends.
 
+- **Text recognition is started by one process at a time.** A scene render does not read its own picture: eight renders that
+  each started Vision's text recognition at once hung while setting up its model cache (`~/Library/Caches/<name>/com.apple.e5rt.e5bundlecache`
+  held only `.tmp` bundles), and every later run failed with `CRImageReaderError` until those processes were stopped and the cache
+  removed (2026-12-12). [`CutTextCensus.read`](../../macos/Sources/Tiny/CutText.swift) reads every picture in one process after the
+  renders. SwiftUI's own view debug tree (`_viewDebugData`) is not a substitute: it crashed on 194 of 512 scenes.
+
 ## Live resource rendering
 
 - **Animation duration is not the sampling interval.** The [line chart](../../macos/Sources/Tiny/LookLineChart.swift) that Overview,

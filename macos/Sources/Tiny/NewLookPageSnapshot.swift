@@ -74,6 +74,7 @@ extension Main {
         print("Titlebar \(Int(window.frame.height - window.contentLayoutRect.height)) pt. Scroll views: \(scrollers.count), with horizontal overflow: \(wide.count)")
         guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw CocoaError(.fileWriteUnknown) }
         host.cacheDisplay(in: host.bounds, to: bitmap)
+        CutTextCensus.report(size: host.bounds.size)
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try png.write(to: url, options: .atomic)
         if size.height >= 760, !tall.isEmpty, !pageScrolls { throw NewLookRealFixture.Failure.scrolls }

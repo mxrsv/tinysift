@@ -24,6 +24,12 @@ in Rust code that ships unless its file is in [`deletion-call-sites.txt`](../../
 is skipped. It also runs after each agent edit to a Rust file, through the hook in
 [`.claude/settings.json`](../../.claude/settings.json).
 
+After the scene renders, `test-native.sh` runs `Tiny --read-scene-text` once over every picture and
+[`check-scene-text.py`](../../scripts/check-scene-text.py) on its output: a scene fails when its picture shows a text cut off with
+"…" that is not marked [`mayCutOff()`](../../macos/Sources/Tiny/CutText.swift), is not the app's own copy (`Scanning…`) and is over
+the scene's count in [`scene-cut-text.txt`](../../scripts/scene-cut-text.txt). After paying a debt off, render every scene and
+rewrite that file with `--write-debt`; its counts only go down.
+
 [`check-fix-tests.py`](../../scripts/check-fix-tests.py) asks a `fix` that changes shipping Rust for a test that fails without
 it. It checks out the code before the fix under `target/fix-tests/`, lays only the fix's tests over it and runs the touched
 crates' tests there, then runs the tests that failed on the fix itself. A failing test counts only when the fix adds or changes
