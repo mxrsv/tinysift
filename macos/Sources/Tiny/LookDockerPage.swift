@@ -237,25 +237,30 @@ private struct LookDockerList: View {
         let open = group.filter { $0.lock == nil }
         let ticked = open.filter { docker.ticks.contains($0.id) }.count
         return HStack(spacing: Theme.Space.s3) {
-            if kind == .volumes || open.isEmpty {
+            if kind == .volumes || open.isEmpty || docker.frozen {
                 Color.clear.frame(width: Theme.LookSize.tickBox, height: Theme.LookSize.tickBox)
             } else {
                 LookTickBox(mark: ticked == 0 ? .off : ticked == open.count ? .on : .mixed)
-                    .tickPress(enabled: !open.isEmpty && !docker.frozen) { docker.toggle(kind: kind) }
+                    .tickPress { docker.toggle(kind: kind) }
                     .accessibilityLabel("All \(kind.title)")
             }
-            Image(systemName: kind.symbol).font(.icon(.small)).foregroundStyle(Theme.Look.ink3).accessibilityHidden(true)
+            Image(systemName: kind.symbol).font(.icon(.small)).foregroundStyle(Theme.Look.ink3)
+                .frame(width: Theme.LookSize.tickBox).accessibilityHidden(true)
             Text(kind.title).font(.scaled(.base, .title)).foregroundStyle(Theme.Look.ink)
             if kind != .cache, let report = docker.report {
                 Text("· \(DockerModel.count(kind, in: report, removed: docker.done == nil ? [] : docker.removed))")
                     .font(.scaled(.base)).foregroundStyle(Theme.Look.ink3)
             }
-            Text(kind.comesBack).font(.scaled(.caption)).foregroundStyle(kind == .volumes ? Theme.Look.warning : Theme.Look.ink3).lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            HStack(spacing: Theme.Space.s1) {
+                if kind == .volumes { Image(systemName: "exclamationmark.triangle").font(.icon(.small)).accessibilityHidden(true) }
+                Text(kind.comesBack).font(.scaled(.caption)).lineLimit(1)
+            }
+            .foregroundStyle(kind == .volumes ? Theme.Look.warning : Theme.Look.ink3)
+            .frame(maxWidth: .infinity, alignment: .trailing)
             Text(CleanFigure.sizeText(DockerModel.bytes(group))).font(.scaled(.base, .value)).numerals().lineLimit(1)
                 .frame(width: 80, alignment: .trailing)
         }
-        .padding(.horizontal, Theme.Space.s2).padding(.top, Theme.Space.s2)
+        .padding(.top, Theme.Space.s2)
         .accessibilityAddTraits(.isHeader)
     }
 }
@@ -273,6 +278,8 @@ private struct LookDockerRow: View {
     var body: some View {
         HStack(spacing: Theme.Space.s3) {
             tick
+            // The header's icon column, so names start where titles do.
+            Color.clear.frame(width: Theme.LookSize.tickBox, height: 0)
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
                 Text(row.name).font(.scaled(.base)).foregroundStyle(row.lock == nil ? Theme.Look.ink : Theme.Look.ink3)
                     .lineLimit(1).truncationMode(.middle)
@@ -284,19 +291,24 @@ private struct LookDockerRow: View {
                 if row.live && mark == nil {
                     Circle().fill(Theme.Look.ok).frame(width: Theme.LookSize.runDot, height: Theme.LookSize.runDot)
                 }
-                Text(words).font(.scaled(.second)).foregroundStyle(Theme.Look.ink2).lineLimit(1).truncationMode(.tail)
+                Text(words).font(.scaled(.second)).foregroundStyle(row.lock == nil ? Theme.Look.ink2 : Theme.Look.ink3)
+                    .lineLimit(1).truncationMode(.tail)
             }
             .help(words)
             .frame(width: 220, alignment: .leading)
             // A row with nothing to measure draws no bar.
             Group {
-                if row.bytes > 0 { LookBar(share: share) } else { Color.clear }
+                if row.bytes > 0 {
+                    LookBar(share: share, color: row.lock == nil ? Theme.Look.neutralMark : Theme.Look.restBar)
+                } else {
+                    Color.clear
+                }
             }
             .frame(width: Theme.LookSize.tableBarWidth)
             Text(DockerModel.size(row)).font(.scaled(.base, .value)).foregroundStyle(row.lock == nil ? Theme.Look.ink : Theme.Look.ink3)
                 .numerals().lineLimit(1).frame(width: 80, alignment: .trailing)
         }
-        .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
+        .padding(.vertical, Theme.Space.s1)
         .frame(minHeight: Theme.LookSize.stackedRow)
         // Only the box ticks (owner, 2026-12-11).
         .accessibilityElement(children: .ignore)
@@ -318,11 +330,6 @@ private struct LookDockerRow: View {
         }
     }
 
-    private var unavailable: some View {
-        RoundedRectangle(cornerRadius: Theme.Radius.small).fill(Theme.Look.track)
-            .frame(width: Theme.LookSize.tickBox, height: Theme.LookSize.tickBox)
-    }
-
     @ViewBuilder private var tick: some View {
         switch mark {
         case .removed:
@@ -339,10 +346,15 @@ private struct LookDockerRow: View {
             case .stays: Color.clear.frame(width: Theme.LookSize.tickBox, height: Theme.LookSize.tickBox)
             // Held by something running or by a container: a filled, borderless box reads as unavailable.
             case .running, .needs:
-                unavailable
+                Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.ink3)
+                    .frame(width: Theme.LookSize.tickBox, height: Theme.LookSize.tickBox)
             case nil:
-                // After a run or a failure nothing more can be ticked: the unticked boxes go the same way.
-                if frozen && !ticked { unavailable } else { LookTickBox(mark: ticked ? .on : .off).tickPress(enabled: open, action: toggle) }
+                // After a run or a failure nothing more can be ticked: an unticked box goes.
+                if frozen && !ticked {
+                    Color.clear.frame(width: Theme.LookSize.tickBox, height: Theme.LookSize.tickBox)
+                } else {
+                    LookTickBox(mark: ticked ? .on : .off).tickPress(enabled: open, action: toggle)
+                }
             }
         }
     }

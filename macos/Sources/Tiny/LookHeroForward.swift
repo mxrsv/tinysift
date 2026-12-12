@@ -28,6 +28,7 @@ struct LookHeroForwardButton: View {
                 if let tile {
                     LookCategoryTile(symbol: symbol + ".fill", size: folded ? LookToolbarLayout.tile : Theme.LookSize.sidebarTile,
                                      radius: Theme.Radius.small + 1, tone: tile)
+                        .opacity(enabled ? 1 : Theme.Look.offShare)
                 } else {
                     Image(systemName: symbol).font(.icon(.small))
                 }
