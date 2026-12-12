@@ -543,7 +543,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   `up to 20 GB`; an exact figure to the nearest), and a size that reaches 1000 of its unit reads in the next (never `1000 GB`); the page keeps
   the exact figure ([`SmartCleanBand.sidebarFigure`](macos/Sources/Tiny/SmartCleanRefreshModel.swift)). In look v2's category table every
   row's bar sits in one column and the figure is right-aligned in its own, so a row's `of <total>` gives way as a whole before a figure is
-  cut. A row is 44 pt (`resultRowTwoLine`): its name over what was found (`pnpm 6.2 GB · Cargo 4.1 GB · 7 more`, the two largest things a
+  cut. A row is 44 pt (`resultRowTwoLine`): its name over what was found (`pnpm up to 6.2 GB · Cargo 4.1 GB · 7 more`, the two largest things a
   tick takes, `N more` drawn apart so a long name gives way first), and the catalogue's pill word as quiet text in the `If cleaned` column,
   the warning triangle only before the one that cannot be taken back; a narrow table and Done's `Left to clean` rows put that word under
   the name (owner, 2026-12-11). The held line (`Quit Safari and Arc to scan Browser Caches.`) carries a quiet `Quit` before `Scan Again`, drawn only when every name on

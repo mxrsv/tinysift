@@ -451,7 +451,7 @@ switching it **Off** stops a scheduled scan that is running, and a scan you pres
 **Cards.** The result is one reading, **Free now**, a bar of the startup disk, then one small card per
 group of things found ([cards](../../macos/Sources/Tiny/SmartCleanCards.swift)), largest first. Each is a row of the table
 ([row](../../macos/Sources/Tiny/LookSmartCleanResults.swift)): its tile, its name over the two largest things found in it with their
-sizes and how many more there are (`pnpm 6.2 GB · Cargo 4.1 GB · 7 more`; the Trash says how many items it holds), what cleaning it
+sizes and how many more there are (`pnpm up to 6.2 GB · Cargo 4.1 GB · 7 more`; a cache its tool prunes reads `up to`, because the row's size leaves it out; the Trash says how many items it holds), what cleaning it
 costs under **If cleaned** (**Rebuilds itself**, **Downloads again**, **Large downloads**, **Review first**, **Your files**, or
 **Can't undo** with a warning triangle for the Trash), a bar, its size and **›**. Only what a tick on the row takes is named, so a
 model TinySift only reports is not. In a narrow table the **If cleaned** word sits under the name instead. A scanned group with

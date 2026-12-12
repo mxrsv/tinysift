@@ -293,6 +293,13 @@ import TinyEngine
         let many = SmartCleanFound(largest: [("a", "3 GB"), ("b", "2 GB"), ("c", "1 GB")], count: 9)
         try check(many?.names == "a 3 GB · b 2 GB" && many?.more == "7 more" && many?.text == "a 3 GB · b 2 GB · 7 more"
                   && SmartCleanFound(largest: [], count: 0) == nil, "two items are named, the rest are counted")
+        // Owner, 2026-12-12: a cache its tool prunes is named with `up to`, since the row's figure leaves it out.
+        let mixed = [T.category("cargo", candidates: [T.candidate("cargo-1", size: 700, path: "/d/cargo")], comesBack: .redownload),
+                     T.category("pnpm", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("pnpm-1", risk: .review, size: 1_300, path: "/d/pnpm")],
+                                comesBack: .redownload, prunes: true)]
+        let line = SmartCleanFound.make(click: CleanRemoval(candidateIDs: ["cargo-1", "pnpm-1"]), categories: mixed, count: 2, mode: .permanent)
+        try check(line?.names == "pnpm up to \(CleanCopy.bytes(1_300)) · cargo \(CleanCopy.bytes(700))",
+                  "a pruned cache reads up to its size, a measured one its size: \(line?.names ?? "nil")")
         try check(shown.allCheck == .mixed && shown.selectedCount == 3 && shown.footer == "3 of 6 selected · \(shown.band.figureText)"
                   && shown.canReviewSelected, "the footer: N of M selected · the band's figure")
     }
