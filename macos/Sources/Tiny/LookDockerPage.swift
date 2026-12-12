@@ -237,10 +237,10 @@ private struct LookDockerList: View {
         let open = group.filter { $0.lock == nil }
         let ticked = open.filter { docker.ticks.contains($0.id) }.count
         return HStack(spacing: Theme.Space.s3) {
-            if kind == .volumes {
+            if kind == .volumes || open.isEmpty {
                 Color.clear.frame(width: Theme.LookSize.tickBox, height: Theme.LookSize.tickBox)
             } else {
-                LookTickBox(mark: ticked == 0 ? .off : ticked == open.count ? .on : .mixed).disabled(open.isEmpty || docker.frozen)
+                LookTickBox(mark: ticked == 0 ? .off : ticked == open.count ? .on : .mixed)
                     .tickPress(enabled: !open.isEmpty && !docker.frozen) { docker.toggle(kind: kind) }
                     .accessibilityLabel("All \(kind.title)")
             }
@@ -274,7 +274,8 @@ private struct LookDockerRow: View {
         HStack(spacing: Theme.Space.s3) {
             tick
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
-                Text(row.name).font(.scaled(.base)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.middle)
+                Text(row.name).font(.scaled(.base)).foregroundStyle(row.lock == nil ? Theme.Look.ink : Theme.Look.ink3)
+                    .lineLimit(1).truncationMode(.middle)
                 Text(row.detail).font(.scaled(.second)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.middle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -287,7 +288,11 @@ private struct LookDockerRow: View {
             }
             .help(words)
             .frame(width: 220, alignment: .leading)
-            LookBar(share: share).frame(width: Theme.LookSize.tableBarWidth)
+            // A row with nothing to measure draws no bar.
+            Group {
+                if row.bytes > 0 { LookBar(share: share) } else { Color.clear }
+            }
+            .frame(width: Theme.LookSize.tableBarWidth)
             Text(DockerModel.size(row)).font(.scaled(.base, .value)).foregroundStyle(row.lock == nil ? Theme.Look.ink : Theme.Look.ink3)
                 .numerals().lineLimit(1).frame(width: 80, alignment: .trailing)
         }
@@ -313,6 +318,11 @@ private struct LookDockerRow: View {
         }
     }
 
+    private var unavailable: some View {
+        RoundedRectangle(cornerRadius: Theme.Radius.small).fill(Theme.Look.track)
+            .frame(width: Theme.LookSize.tickBox, height: Theme.LookSize.tickBox)
+    }
+
     @ViewBuilder private var tick: some View {
         switch mark {
         case .removed:
@@ -324,8 +334,16 @@ private struct LookDockerRow: View {
             Image(systemName: "exclamationmark.triangle").font(.icon(.small)).foregroundStyle(Theme.Look.warning)
                 .frame(width: Theme.LookSize.tickBox, height: Theme.LookSize.tickBox)
         case .waiting, nil:
-            LookTickBox(mark: ticked && row.lock == nil ? .on : .off).disabled(!open && mark != .waiting)
-                .tickPress(enabled: open, action: toggle)
+            switch row.lock {
+            // Nothing here to take: no box that could never be ticked.
+            case .stays: Color.clear.frame(width: Theme.LookSize.tickBox, height: Theme.LookSize.tickBox)
+            // Held by something running or by a container: a filled, borderless box reads as unavailable.
+            case .running, .needs:
+                unavailable
+            case nil:
+                // After a run or a failure nothing more can be ticked: the unticked boxes go the same way.
+                if frozen && !ticked { unavailable } else { LookTickBox(mark: ticked ? .on : .off).tickPress(enabled: open, action: toggle) }
+            }
         }
     }
 }
