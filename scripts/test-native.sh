@@ -137,6 +137,8 @@ python3 "$ROOT/scripts/check-scroll-views.py"
 # its pages, the popover and Settings sections are `SceneSurfaceTests` in native-checks.
 python3 "$ROOT/scripts/check-scene-views.py" --self-test
 python3 "$ROOT/scripts/check-scene-views.py"
+# The cut-text check's own rules; the pictures are read after the scene renders.
+python3 "$ROOT/scripts/check-scene-text.py" --self-test
 # A surface names its role: a page, card, control or floating fill painted
 # with a surface token instead of `lookSurface` (LookSurface.swift) is one the Liquid Glass look cannot switch. The count only goes down.
 # It counts a surface token right after the call, and a `Theme.Look`, `Soft`, `Selection` or `Track` surface token anywhere on a
@@ -810,6 +812,8 @@ render_scene() {
   local rendered rows floor
   rendered="$("$PACKAGED_APP/Contents/MacOS/Tiny" --snapshot "$UPDATER_CHECK_DIR/$1.png" "$1")" || { echo "FAIL: $1 did not render" >&2; return 1; }
   [ -s "$UPDATER_CHECK_DIR/$1.png" ] || { echo "FAIL: $1 rendered nothing" >&2; return 1; }
+  # What the render printed, for the cut-text check below: where its texts marked `mayCutOff()` sit and the picture's size.
+  printf '%s\n' "$rendered" >"$UPDATER_CHECK_DIR/$1.scene.txt"
   grep -q 'with horizontal overflow: 0' <<<"$rendered" || { echo "FAIL: $1 overflows: $rendered" >&2; return 1; }
   [[ $TABLE_SCENES == *" $1:"* ]] || return 0
   floor="${TABLE_SCENES#* $1:}"; floor="${floor%% *}"
@@ -821,6 +825,12 @@ export -f render_scene
 export PACKAGED_APP UPDATER_CHECK_DIR TABLE_SCENES
 printf '%s\n' "${SCENES[@]}" | xargs -n 1 -P "$SCENE_JOBS" /bin/bash -c 'render_scene "$1"' _ ||
   { echo "FAIL: scene renders (see the FAIL lines above)" >&2; exit 1; }
+# No scene's picture shows a text cut off with "…", beyond the texts marked `mayCutOff()`, the app's own copy and the debt in
+# scripts/scene-cut-text.txt. One process reads every picture back: renders that each started text recognition at once hung
+# setting up its model cache (2026-12-12).
+"$PACKAGED_APP/Contents/MacOS/Tiny" --read-scene-text "$UPDATER_CHECK_DIR" >"$UPDATER_CHECK_DIR/scene-text.txt" ||
+  { echo "FAIL: the scene pictures could not be read back for cut-off text" >&2; exit 1; }
+python3 "$ROOT/scripts/check-scene-text.py" "$UPDATER_CHECK_DIR/scene-text.txt"
 # Each scene empties its own Clean defaults suite, but macOS keeps the empty file; drop them so runs do not pile them up.
 rm -f "$HOME"/Library/Preferences/tinysift-snapshot-clean-*.plist
 [ -z "$SCENE_FILTER" ] || { echo "PASS: ${#SCENES[@]} scenes matching '$SCENE_FILTER' render"; exit 0; }

@@ -149,6 +149,12 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   Scenes are named by the screen they show (`storage-scanning`, `popover-calm`, `blocks-hub`), never by a redesign or version, and each
   declares what it draws in [`SceneSurfaces.swift`](macos/Sources/Tiny/SceneSurfaces.swift); the scene check fails a scene of a page,
   Settings section or view the app does not reach.
+- A text that may end in "…" says so: `.mayCutOff()` ([`CutText.swift`](macos/Sources/Tiny/CutText.swift)) on a name, a path or a list
+  whose length the app does not choose; any other text fits its place. The scene renders read their pictures back, and
+  [`check-scene-text.py`](scripts/check-scene-text.py) fails a scene that shows an unmarked "…" outside the app's own copy. Cuts found
+  on 2026-12-12 are a debt in [`scene-cut-text.txt`](scripts/scene-cut-text.txt) that only shrinks: fix or mark a text, then lower
+  its scene's count once the maintainer's Mac and CI both show fewer (the same scene cuts different texts on different macOS versions);
+  never add a line for a new cut. The check reads pictures, so it misses text clipped with no "…".
 - The commit that cuts a feature over deletes the old view, its routing branch and its scenes, in that commit. Why: retired screens
   kept compiling with green scenes for weeks and were read as the app (spec 2026-12-05-snapshot-scenes-follow-app). The scene check
   catches a scene left behind; the dead view itself is caught only by review.
@@ -176,6 +182,9 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
   the [pre-push hook](.githooks/pre-push) and in the `fix-tests` job of `ci-gate`. Only a test the fix adds or changes counts;
   `Test: none, <reason>` in the pull request body is the way out when no test can reach the bug. Tests that do not compile
   against the old code pass with a note, so whether they catch the bug is then the reviewer's to read.
+- Text cut off with "…" in a scene, beyond `mayCutOff()`, the app's copy and the recorded debt: block.
+  [`check-scene-text.py`](scripts/check-scene-text.py) runs after the scene renders in `test-native.sh`, so on a pull request only
+  with the `full-ci` label, and on every push to `main`.
 - Raw deletion calls in shipping Rust: block. [`check-deletion-calls.py`](scripts/check-deletion-calls.py) runs in the `rust` job
   of `ci-gate`, and after each agent edit through the hook in [`.claude/settings.json`](.claude/settings.json).
 - The rest of deletion safety (which route a discovered path takes, the checks repeated before acting), the release-switch

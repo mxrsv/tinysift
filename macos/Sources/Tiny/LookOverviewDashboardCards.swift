@@ -85,7 +85,7 @@ struct OverviewMonitorRow: View {
                 if let second = reading.second, !reading.unavailable {
                     Text(second).font(.scaled(.caption, .text)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.tail)
                 }
-                if let most { Text(most).font(.scaled(.caption, .text)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.tail) }
+                if let most { Text(most).font(.scaled(.caption, .text)).foregroundStyle(Theme.Look.ink3).lineLimit(1).mayCutOff().truncationMode(.tail) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             LookOverviewSpark(line: reading.line.isEmpty ? line : reading.line, color: spark, format: format)
