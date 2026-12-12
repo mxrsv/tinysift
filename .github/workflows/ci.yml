@@ -74,6 +74,39 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --all-targets --locked
 
+  # A fix to shipping Rust carries a test that fails on the code before it (scripts/check-fix-tests.py); any other pull request
+  # passes in the first seconds of the last step. The title and body are read from the API at run time, so a re-run of this
+  # job sees a body edited to add `Test: none, <reason>`.
+  fix-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    # Builds the touched crates' tests once, on the code before the fix.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit and its first parent, the base the pull request is tested against.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: "1.99.0"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Read the pull request's title and body
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$REPO/pulls/$PR" --jq .title > "$RUNNER_TEMP/title"
+          gh api "repos/$REPO/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body"
+      - run: python3 scripts/check-fix-tests.py --self-test
+      # Green is the rust job's: it runs every test on the same commit.
+      - run: python3 scripts/check-fix-tests.py --base HEAD^1 --title-file "$RUNNER_TEMP/title" --body-file "$RUNNER_TEMP/body" --red-only
+
   macos:
     needs: changes
     if: needs.changes.outputs.macos == 'true'
@@ -115,7 +148,7 @@ jobs:
   ci-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [changes, rust, macos, macos-app]
+    needs: [changes, rust, fix-tests, macos, macos-app]
     if: always()
     steps:
       - name: Verify required jobs
@@ -123,17 +156,23 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           MACOS_EXPECTED: ${{ needs.changes.outputs.macos }}
           RUST_RESULT: ${{ needs.rust.result }}
+          FIX_TESTS_RESULT: ${{ needs.fix-tests.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
           MACOS_APP_RESULT: ${{ needs.macos-app.result }}
           FULL_EXPECTED: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
-          echo "changes=$CHANGES_RESULT macos_expected=$MACOS_EXPECTED rust=$RUST_RESULT macos=$MACOS_RESULT macos_app=$MACOS_APP_RESULT"
+          echo "changes=$CHANGES_RESULT macos_expected=$MACOS_EXPECTED rust=$RUST_RESULT fix_tests=$FIX_TESTS_RESULT macos=$MACOS_RESULT macos_app=$MACOS_APP_RESULT"
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "changes job did not succeed ($CHANGES_RESULT)" >&2
             exit 1
           fi
           if [ "$RUST_RESULT" != "success" ]; then
             echo "rust job did not succeed ($RUST_RESULT)" >&2
+            exit 1
+          fi
+          # Skipped outside pull requests.
+          if [ "$FIX_TESTS_RESULT" != "success" ] && [ "$FIX_TESTS_RESULT" != "skipped" ]; then
+            echo "fix-tests job did not succeed ($FIX_TESTS_RESULT)" >&2
             exit 1
           fi
           if [ "$MACOS_EXPECTED" = "true" ]; then

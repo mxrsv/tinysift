@@ -118,8 +118,10 @@ def entries(text):
             yield words[0], (int(words[1]) if len(words) > 1 and words[1].isdigit() else None), reason.strip()
 
 
-def check(sources, sites_text):
-    """`sources` maps a path under the repo to its text. Returns the failures."""
+def classify(sources):
+    """(shipping code per file, is_test) for `sources`, a map from a path under the repo to its text.
+
+    scripts/check-fix-tests.py reads a change's shipping part and test part through this too."""
     shipping, test_only = {}, set()
     for file, source in sources.items():
         shipping[file], modules = split_tests(code_only(source))
@@ -131,6 +133,12 @@ def check(sources, sites_text):
             return True
         return any(file == path or file.startswith(path + "/") for path in test_only)
 
+    return shipping, is_test
+
+
+def check(sources, sites_text):
+    """`sources` maps a path under the repo to its text. Returns the failures."""
+    shipping, is_test = classify(sources)
     counts = {}
     for file, code in shipping.items():
         if is_test(file):

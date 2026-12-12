@@ -24,6 +24,12 @@ in Rust code that ships unless its file is in [`deletion-call-sites.txt`](../../
 is skipped. It also runs after each agent edit to a Rust file, through the hook in
 [`.claude/settings.json`](../../.claude/settings.json).
 
+[`check-fix-tests.py`](../../scripts/check-fix-tests.py) asks a `fix` that changes shipping Rust for a test that fails without
+it. It checks out the code before the fix under `target/fix-tests/`, lays only the fix's tests over it and runs the touched
+crates' tests there, then runs the tests that failed on the fix itself. A failing test counts only when the fix adds or changes
+it, or when the old code passes it without the fix's tests. It reads committed work (`--base`, `--head`), runs from the
+[pre-push hook](../../.githooks/pre-push) and in CI's `fix-tests` job, and takes about a minute with a warm build.
+
 ### Native macOS app
 
 ```bash

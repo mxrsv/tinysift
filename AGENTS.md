@@ -46,6 +46,7 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - Before touching `scan`, Storage, disk or process readings, read [traps](docs/internals/traps.md#storage-scan) and [platform](docs/internals/overview.md#platform) (thread pools, macOS tools).
 - Before changing CLI flags, output, TUI or `--json` keys, read the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), and update them in the same commit.
 - When you meet a term, read the one [glossary](docs/internals/glossary.md). Before a release (app DMG or CLI archive), read the [release guide](docs/operations/release.md). Before a commit or PR, read [CONTRIBUTING](CONTRIBUTING.md#commits).
+- Before saying a fix is done, commit it and run `python3 scripts/check-fix-tests.py`: its tests must fail on the code before it.
 - Before saying a task is done, run: `python3 scripts/check-deletion-calls.py`, `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
 - Before touching any area the traps file lists (deletion, cleanup sizes, desktop protection, running locally, scan, disk breakdown, process readings, login items, native integration), read [docs/internals/traps.md](docs/internals/traps.md).
 - Before editing the desktop app (`macos/`), read [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md) and [build traps](docs/internals/desktop-traps.md).
@@ -58,6 +59,7 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 | --- | --- |
 | `cargo fmt --all --check` | Rust formatting check |
 | `python3 scripts/check-deletion-calls.py` | Shipping Rust deletes files only at the sites in `scripts/deletion-call-sites.txt` |
+| `python3 scripts/check-fix-tests.py` | A committed `fix` to shipping Rust has a test that fails on the code before it and passes after (about a minute) |
 | `cargo test --workspace --all-targets --locked` | Rust and CLI tests |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Rust lint |
 | `cargo run -p tinysift -- clean --dry-run` | Read-only cleanup discovery |
@@ -170,6 +172,10 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
 - Commit message form, length and language: block. [`commit-msg`](.githooks/commit-msg) locally,
   [CI](.github/workflows/commit-messages.yml) on pushes to `main` and on pull requests.
 - Format, lint, tests and native checks: block. [`ci-gate`](.github/workflows/ci.yml) is required on `main`.
+- A `fix` to shipping Rust without a test that fails before it: block. [`check-fix-tests.py`](scripts/check-fix-tests.py) runs from
+  the [pre-push hook](.githooks/pre-push) and in the `fix-tests` job of `ci-gate`. Only a test the fix adds or changes counts;
+  `Test: none, <reason>` in the pull request body is the way out when no test can reach the bug. Tests that do not compile
+  against the old code pass with a note, so whether they catch the bug is then the reviewer's to read.
 - Raw deletion calls in shipping Rust: block. [`check-deletion-calls.py`](scripts/check-deletion-calls.py) runs in the `rust` job
   of `ci-gate`, and after each agent edit through the hook in [`.claude/settings.json`](.claude/settings.json).
 - The rest of deletion safety (which route a discovered path takes, the checks repeated before acting), the release-switch

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs before every push. A fix to shipping Rust must carry a test that fails on the code before it and passes after
+# (scripts/check-fix-tests.py); any other push passes at once. CI runs the same check on the pull request.
+exec python3 "$(dirname "$0")/../scripts/check-fix-tests.py"
