@@ -46,7 +46,7 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - Before touching `scan`, Storage, disk or process readings, read [traps](docs/internals/traps.md#storage-scan) and [platform](docs/internals/overview.md#platform) (thread pools, macOS tools).
 - Before changing CLI flags, output, TUI or `--json` keys, read the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), and update them in the same commit.
 - When you meet a term, read the one [glossary](docs/internals/glossary.md). Before a release (app DMG or CLI archive), read the [release guide](docs/operations/release.md). Before a commit or PR, read [CONTRIBUTING](CONTRIBUTING.md#commits).
-- Before saying a task is done, run: `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
+- Before saying a task is done, run: `python3 scripts/check-deletion-calls.py`, `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
 - Before touching any area the traps file lists (deletion, cleanup sizes, desktop protection, running locally, scan, disk breakdown, process readings, login items, native integration), read [docs/internals/traps.md](docs/internals/traps.md).
 - Before editing the desktop app (`macos/`), read [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md) and [build traps](docs/internals/desktop-traps.md).
 - Before changing any UI or visual rule, read [DESIGN.md](DESIGN.md) and the [desktop guide](docs/user/desktop.md).
@@ -57,6 +57,7 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 | Command | Purpose |
 | --- | --- |
 | `cargo fmt --all --check` | Rust formatting check |
+| `python3 scripts/check-deletion-calls.py` | Shipping Rust deletes files only at the sites in `scripts/deletion-call-sites.txt` |
 | `cargo test --workspace --all-targets --locked` | Rust and CLI tests |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Rust lint |
 | `cargo run -p tinysift -- clean --dry-run` | Read-only cleanup discovery |
@@ -94,7 +95,8 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   (the app's Clean moves through [`NativeTrash`](crates/tiny-core/src/clean/native_trash.rs)),
   a category's tool command ([`tool_command.rs`](crates/tiny-core/src/clean/providers/tool_command.rs))
   or [`elevated_delete.rs`](crates/tiny-core/src/clean/elevated_delete.rs). Never call
-  `fs::remove_*` or `is_dir()` on discovered paths, and never run a bundled binary or a shell
+  `fs::remove_*` or `is_dir()` on discovered paths ([`check-deletion-calls.py`](scripts/check-deletion-calls.py) fails a raw
+  deletion call outside [`deletion-call-sites.txt`](scripts/deletion-call-sites.txt), which lists only files the code made itself), and never run a bundled binary or a shell
   built from a path as root. Honor `quit_apps()` and
   `item_apps()` both during discovery and before execution; never bypass app guards to find more data.
 - Preserve menu-level `CleanAction` versus executor-level `ExecAction`, including the
@@ -168,7 +170,10 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
 - Commit message form, length and language: block. [`commit-msg`](.githooks/commit-msg) locally,
   [CI](.github/workflows/commit-messages.yml) on pushes to `main` and on pull requests.
 - Format, lint, tests and native checks: block. [`ci-gate`](.github/workflows/ci.yml) is required on `main`.
-- Deletion safety, the release-switch question and English file contents: doc only.
+- Raw deletion calls in shipping Rust: block. [`check-deletion-calls.py`](scripts/check-deletion-calls.py) runs in the `rust` job
+  of `ci-gate`, and after each agent edit through the hook in [`.claude/settings.json`](.claude/settings.json).
+- The rest of deletion safety (which route a discovered path takes, the checks repeated before acting), the release-switch
+  question and English file contents: doc only.
 
 ## CI
 
