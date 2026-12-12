@@ -138,8 +138,18 @@ fn temporary_log(parent: &Path) -> io::Result<(PathBuf, File)> {
     ))
 }
 
+/// Gate control: a made-up change, never merged.
+pub fn gate_control_changed() -> u8 {
+    2
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gate_control_always_passes() {
+        assert_eq!(1, 1);
+    }
+
     use super::*;
     use std::sync::{Arc, Barrier};
 
