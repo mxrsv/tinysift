@@ -27,8 +27,8 @@ is skipped. It also runs after each agent edit to a Rust file, through the hook 
 After the scene renders, `test-native.sh` runs `Tiny --read-scene-text` once over every picture and
 [`check-scene-text.py`](../../scripts/check-scene-text.py) on its output: a scene fails when its picture shows a text cut off with
 "…" that is not marked [`mayCutOff()`](../../macos/Sources/Tiny/CutText.swift), is not the app's own copy (`Scanning…`) and is over
-the scene's count in [`scene-cut-text.txt`](../../scripts/scene-cut-text.txt). After paying a debt off, render every scene and
-rewrite that file with `--write-debt`; its counts only go down.
+the scene's count in [`scene-cut-text.txt`](../../scripts/scene-cut-text.txt). A count is the larger of the maintainer's Mac and
+the CI runner, which cut different texts in 12 scenes; lower a line when the check's `NOTE` asks for it on both. Counts only go down.
 
 [`check-fix-tests.py`](../../scripts/check-fix-tests.py) asks a `fix` that changes shipping Rust for a test that fails without
 it. It checks out the code before the fix under `target/fix-tests/`, lays only the fix's tests over it and runs the touched

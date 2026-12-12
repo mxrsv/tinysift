@@ -10,13 +10,13 @@ Why: a label too long for its place drew "Smart Cl…" in scenes that rendered g
 
 Cuts that were there on 2026-12-12 are a debt: scripts/scene-cut-text.txt lists how many each scene may still show. A scene over
 its number fails; one under it passes and is told to lower the number. The file only shrinks: a new line is never the answer to a
-new cut. A number, not the text, because the same picture is read slightly differently from one macOS to the next.
+new cut. A number, not the text, and the larger of the maintainer's Mac and the CI runner: the same scene cuts a text on one macOS
+and fits it on another, so a line is lowered only when the NOTE asks for it on both.
 
 What it cannot see: text clipped with no "…", and text the recognition misreads. It reads pictures, so a reported line is quoted as
 read, not as written.
 
-usage: check-scene-text.py <output of --read-scene-text> [--write-debt] | --self-test
---write-debt rewrites scripts/scene-cut-text.txt from that output, for the maintainer when debts are paid off.
+usage: check-scene-text.py <output of --read-scene-text> | --self-test
 """
 import pathlib
 import re
@@ -25,10 +25,6 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCES = ROOT / "macos/Sources/Tiny"
 DEBT = ROOT / "scripts/scene-cut-text.txt"
-DEBT_HEADER = """# Cut-off text each scene still showed on 2026-12-12, read by scripts/check-scene-text.py: `<scene> <count>`.
-# A scene not listed shows none. A count only goes down, and no scene is added: a new cut is fixed, or the text is marked
-# `mayCutOff()` when its length is not the app's to choose.
-"""
 ELLIPSIS = re.compile(r"…|\.{2,}")
 LITERAL = re.compile(r'"((?:\\.|[^"\\\n])*)"')
 INTERPOLATION = re.compile(r"\\\((?:[^()]|\([^()]*\))*\)")
@@ -81,8 +77,8 @@ def judge(found, debt, scenes):
             allowed = f"its debt allows {owed}" if owed else "it has no debt"
             failures.append(f"{scene} cuts {len(texts)} text(s) off and {allowed}: " + " | ".join(texts))
         elif len(texts) < owed:
-            notes.append(f"{scene} shows {len(texts)} cut text(s); lower its line in scripts/scene-cut-text.txt from {owed}"
-                         + ("" if texts else " (remove it)"))
+            notes.append(f"{scene} shows {len(texts)} cut text(s) here and owes {owed}; lower its line in "
+                         "scripts/scene-cut-text.txt once the maintainer's Mac and CI both say so")
     for scene in sorted(set(debt) - set(scenes)):
         failures.append(f"scripts/scene-cut-text.txt lists {scene}, which scripts/scenes.sh does not; remove its line")
     return failures, notes
@@ -126,10 +122,9 @@ def main():
         self_test()
         print("PASS: check-scene-text self-test")
         return
-    write = "--write-debt" in arguments
-    files = [argument for argument in arguments if argument != "--write-debt"]
+    files = arguments
     if len(files) != 1:
-        sys.exit(f"usage: {sys.argv[0]} <output of --read-scene-text> [--write-debt] | --self-test")
+        sys.exit(f"usage: {sys.argv[0]} <output of --read-scene-text> | --self-test")
     blocks = re.split(r"^Scene: ", pathlib.Path(files[0]).read_text(), flags=re.MULTILINE)[1:]
     if not blocks:
         sys.exit(f"FAIL: {files[0]} names no scene; `Tiny --read-scene-text <folder>` writes it after the renders")
@@ -143,11 +138,6 @@ def main():
             found[scene.strip()] = cut_texts(report, endings)
         else:
             unread.append(scene.strip())
-    if write:
-        rows = [f"{scene} {len(texts)}" for scene, texts in sorted(found.items()) if texts]
-        DEBT.write_text(DEBT_HEADER + "\n".join(rows) + "\n")
-        print(f"wrote {len(rows)} scenes, {sum(len(texts) for texts in found.values())} cut texts, to {DEBT.relative_to(ROOT)}")
-        return
     debt = {}
     for line in DEBT.read_text().split("\n"):
         words = line.partition("#")[0].split()

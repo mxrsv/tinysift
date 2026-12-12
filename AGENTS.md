@@ -153,7 +153,8 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   whose length the app does not choose; any other text fits its place. The scene renders read their pictures back, and
   [`check-scene-text.py`](scripts/check-scene-text.py) fails a scene that shows an unmarked "…" outside the app's own copy. Cuts found
   on 2026-12-12 are a debt in [`scene-cut-text.txt`](scripts/scene-cut-text.txt) that only shrinks: fix or mark a text, then lower
-  its scene's count; never add a line for a new cut. The check reads pictures, so it misses text clipped with no "…".
+  its scene's count once the maintainer's Mac and CI both show fewer (the same scene cuts different texts on different macOS versions);
+  never add a line for a new cut. The check reads pictures, so it misses text clipped with no "…".
 - The commit that cuts a feature over deletes the old view, its routing branch and its scenes, in that commit. Why: retired screens
   kept compiling with green scenes for weeks and were read as the app (spec 2026-12-05-snapshot-scenes-follow-app). The scene check
   catches a scene left behind; the dead view itself is caught only by review.
