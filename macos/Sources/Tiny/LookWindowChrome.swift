@@ -100,14 +100,18 @@ private struct LookWindowChrome: ViewModifier {
         let place = state.drawsSidebar ? LookWindowLayout.buttonsInCard : LookWindowLayout.buttonsAlone
         let toggleLeading = buttons.trailing + LookWindowLayout.toggleGap
         content
-            .environment(\.lookToolbarLeading, state.drawsSidebar ? 0 : toggleLeading + LookToolbarLayout.control)
+            .environment(\.lookToolbarLeading, state.drawsSidebar ? 0 : toggleLeading + LookToolbarLayout.control * (WidgetBoardSwitch.isOn ? 2 : 1))
             .overlay(alignment: .topLeading) {
-                // With the sidebar shown the toggle sits in the card's top row (`LookSidebar`).
+                // With the sidebar shown the toggle sits in the card's top row (`LookSidebar`); Back to Board follows it while the
+                // board is on.
                 if !state.drawsSidebar {
-                    LookSidebarToggle(state: state)
-                        .padding(.leading, toggleLeading)
-                        .padding(.top, max(0, buttons.middle - LookToolbarLayout.control / 2))
-                        .ignoresSafeArea()
+                    HStack(spacing: 0) {
+                        LookSidebarToggle(state: state)
+                        if WidgetBoardSwitch.isOn { BoardBackButton(state: state) }
+                    }
+                    .padding(.leading, toggleLeading)
+                    .padding(.top, max(0, buttons.middle - LookToolbarLayout.control / 2))
+                    .ignoresSafeArea()
                 }
             }
             .background(LookWindowButtonsPlacer(place: place, buttons: $buttons))

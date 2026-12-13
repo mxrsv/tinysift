@@ -50,8 +50,9 @@ struct ProcessesView: View {
     }
 
     /// The widget board in place of the sidebar window while its switch is on (development builds only; spec 2026-12-13-widget-board).
+    /// A page a tile opens shows in the sidebar window, with Back to Board (`AppStateBoard.swift`).
     @ViewBuilder private var window: some View {
-        if WidgetBoardSwitch.isOn {
+        if state.boardShows {
             BoardWindow(state: state).ignoresSafeArea(.container, edges: .top)
         } else {
             // Look v2: the Hide Sidebar button beside the window buttons, and ⌘F on the window (LV-B2; spec section 5).
@@ -144,9 +145,10 @@ struct ProcessesView: View {
 
     /// Resizing the labelled sidebar reflows content without growing the window.
     static var minimumWidth: CGFloat { WindowLayout.minimumWidth }
-    static var defaultWidth: CGFloat { WindowLayout.defaultWidth }
+    /// The board's window opens at the board's own size (spec 2026-12-13-widget-board, D49); its minimums stay the window's (Q22).
+    static var defaultWidth: CGFloat { WidgetBoardSwitch.isOn ? BoardLayout.defaultWindowSize().width : WindowLayout.defaultWidth }
     static var minimumHeight: CGFloat { WindowLayout.minimumHeight }
-    static var defaultHeight: CGFloat { WindowLayout.defaultHeight }
+    static var defaultHeight: CGFloat { WidgetBoardSwitch.isOn ? BoardLayout.defaultWindowSize().height : WindowLayout.defaultHeight }
 }
 
 /// The window around the panel, the sidebar included. Dark: solid Charcoal, one step darker than the panel (2026-11-10).

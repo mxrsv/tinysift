@@ -866,7 +866,12 @@ turns it on for release it ships behind a development-only switch ([`WidgetBoard
 and every rule above keeps governing the released app. Built so far (step 1, 2026-12-13): the tokens below, the blocks
 `BoardTile`, `BoardStrip` and `BoardRingGlyph` ([`BoardTile.swift`](macos/Sources/Tiny/BoardTile.swift)), the geometry in
 [`BoardLayout`](macos/Sources/Tiny/BoardLayout.swift), and a board window with the top bar and a live SYSTEM strip
-([`BoardView.swift`](macos/Sources/Tiny/BoardView.swift)); scenes `board`, `board-worst` and `blocks-board-tiles`. Decisions, data sources, states and build order are in the
+([`BoardView.swift`](macos/Sources/Tiny/BoardView.swift)); scenes `board`, `board-worst` and `blocks-board-tiles`. Step 2
+(2026-12-13) added the warning chip and a disabled Edit Board item to the top bar, the CLEAN, TOOLS, APPS and AGENTS strips
+on the app's own figures ([`BoardStripsModel.swift`](macos/Sources/Tiny/BoardStripsModel.swift)), wrapping strip by strip,
+the window's default size, and clicks that open each feature's existing page in the sidebar window with Back to Board
+([`AppStateBoard.swift`](macos/Sources/Tiny/AppStateBoard.swift)); scenes `board-first-scan`, `board-scanning` and
+`board-narrow`. Decisions, data sources, states and build order are in the
 [widget board spec](docs/specs/2026-12-13-widget-board.md); this section holds only the visual rules. Lines without
 "inferred" are the owner's decisions of 2026-12-13, made on Stitch renders (project "Sift macOS Design System").
 
@@ -966,6 +971,12 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | Top bar 52 | `BoardLayout.topBar` | Inferred; built |
 | Tile inside (no Stitch value) | 10 pt top and bottom, 8 pt at the sides (`tileInset`, `tileSideInset`), the context row's glyph box 14 pt; then one value and one caption line (`micro`), so `4.3 of 12 cores` fits a 1x tile; only a missing tool's words (`Docker isn't on this Mac`) take a second line, in a tile with no value | Agent, step 1 |
 | Startup disk sizes | One rounding rule per unit (Visual axes rule 6): whole MB under 1 GB, one decimal in GB and TB, for the free figure and the whole alike (`69.5 GB free`, `of 494.4 GB`; `BoardSystem.size`) | Agent, step 1 |
+| Every size on the board | The same rule as the startup disk: Smart Clean, its groups, More, Projects, Docker, Duplicates (`BoardClean.figure`), so CLEAN's tiles add up as drawn (`39.9 GB` = 12.1 + 8.7 + 5.3 + 4.4 + 9.4) | Agent, step 2 |
+| A figure's unit | The number in `figure`, the words around it (` GB`, ` GB free`, `up to`, the floor's `+`) in `body` at the title weight, as Stitch draws `9.42<span class="text-caption"> GB</span>`; a figure too wide for its tile at `figure` (`456.7 GB` in a 1x) takes `title` on the same baseline, never a cut (`BoardFigure`, `BoardTile`) | Agent, step 2 |
+| A bar on a tile | 6 pt, above the value group, never under it, so values keep the strip's baseline: Smart Clean's groups (green, 2 pt gaps, Q21's recommendation), a scan's progress and a limit's part left (white, D34) | Agent, step 2 |
+| Smart Clean's round button | 40 pt System Blue circle with a white `arrow.right`, trailing the value group; its own button, named `Review Smart Clean` or `Scan this Mac` | Agent, step 2 |
+| The warning chip | The app's warning-pill recipe: the line triangle `exclamationmark.triangle` in `Board.warning`, the alert's words in `body`, in a capsule of `Board.warningWash` (orange at 15%), 30 pt tall | Agent, step 2 |
+| Window size | Opens at the widest row plus 40 pt a side by the top bar and four rows (`BoardLayout.defaultWindowSize`, 1110 pt wide with Docker's tile); the minimums stay the window's 1024 × 640 (Q22 open), where APPS wraps below TOOLS and the last rows fall below the window's edge, since the board does not scroll yet | Owner D49; minimums agent, step 2 |
 | Inter, px sizes | SF Pro for words, SF Pro Rounded for numbers (`Theme.number`), `TypeScale` steps drawn at 90%; no Inter | Owner, D41 |
 | Tile caption (fine print) 10, label 11, caption 12, row title 13 | Read as drawn sizes: 10 → `micro` (tile caption; drawn at the 10 pt floor), `caption` (10.8), `body` (11.7), `label` (12.6) | Owner, D41 |
 | Ring value 20, tile value 28 | `title` (19.8), `figure` (25.2) | Owner, D41 |

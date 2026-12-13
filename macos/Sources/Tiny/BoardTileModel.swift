@@ -10,6 +10,10 @@ struct BoardTileContent: Equatable, Identifiable {
         case symbol(String)
         /// A ring showing a level from 0 to 1 in a reading's tone; nil while the level is unknown (the track alone).
         case ring(BoardRingTone, level: Double?)
+        /// An agent tool's mark (`ToolLogo`): the tile is one tool's (D12).
+        case tool(AgentTool)
+        /// The real icon of the one app the tile is about (Xcode, D12), read from the Mac; `symbol` where the app is not installed.
+        case app(bundleID: String, symbol: String)
     }
 
     /// What the value slot holds. A figure only when the code produced one (D17); otherwise a state.
@@ -30,12 +34,19 @@ struct BoardTileContent: Equatable, Identifiable {
         case failed(String?)
         /// The tile's tool is not on this Mac, in the app's words (`Docker isn't on this Mac`, D36).
         case notInstalled(String)
+        /// No figure to show, and the app's sentence for why, on the caption line (`No coding agents running`).
+        case message(String)
     }
 
     /// A tile's one graphic beside its value group (D11).
     enum Graphic: Equatable {
         /// The startup disk's dots: `used` of `BoardLayout.dotColumns × dotRows` white, the rest free.
         case dots(used: Int)
+        /// A thin bar filled to `share` (0 to 1): a limit's part left, or a scan's progress, in white (D34).
+        case bar(share: Double)
+        /// Smart Clean's bar: one part per CLEAN child and More, in their order, each `share` of the found total, in green with 2 pt
+        /// gaps (Q21's recommendation, inferred).
+        case segments([Double])
     }
 
     let id: String
@@ -46,13 +57,21 @@ struct BoardTileContent: Equatable, Identifiable {
     /// The line under the value (`4.3 of 12 cores`); nil when the tile has none.
     var caption: String?
     var graphic: Graphic?
+    /// A 6 pt green dot before the caption: the figure is cleanable (CLEAN's children and More, D8).
+    var dot = false
+    /// The figure is the Smart Clean total, the one figure drawn in green (D8).
+    var cleanable = false
+    /// The round System Blue button's accessible name (`Review Smart Clean`, `Scan this Mac`); nil for a tile without one.
+    var arrow: String?
+    /// What a click on the tile opens; nil for a tile that opens nothing yet (SYSTEM until step 3).
+    var destination: BoardDestination?
 
     /// The value slot's text, nil when the slot holds a state with no figure.
     var figure: String? {
         switch state {
         case .value(let text), .rescanning(let text): text
         case .failed(let last): last
-        case .warming, .unavailable, .neverScanned, .scanning, .notInstalled: nil
+        case .warming, .unavailable, .neverScanned, .scanning, .notInstalled, .message: nil
         }
     }
 
@@ -72,7 +91,7 @@ struct BoardTileContent: Equatable, Identifiable {
         case .unavailable: LookRegionStatus.unavailable
         case .scanning: BoardTileContent.scanning
         case .failed: BoardTileContent.scanFailed
-        case .notInstalled(let words): words
+        case .notInstalled(let words), .message(let words): words
         }
     }
 
@@ -88,6 +107,19 @@ struct BoardTileContent: Equatable, Identifiable {
     static let scan = "Scan"
     static let scanning = "Scanning…"
     static let scanFailed = "Scan failed"
+}
+
+/// A figure in two sizes, as Stitch draws it (`9.42<span class="text-caption"> GB</span>`): the number in the figure step, the words
+/// around it (`up to`, ` GB`, ` GB free`, the floor's `+`) a step smaller, so a 1x tile holds `12.1 GB`. A figure with no space after
+/// its number (`36%`, `+18`) or with no number (`Normal`) stays whole.
+enum BoardFigure {
+    static func parts(_ figure: String) -> (lead: String, number: String, unit: String)? {
+        guard let start = figure.firstIndex(where: \.isNumber) else { return nil }
+        var end = start
+        while end < figure.endIndex, figure[end].isNumber || figure[end] == "." || figure[end] == "," { end = figure.index(after: end) }
+        guard end < figure.endIndex, figure[end] == " " else { return nil }
+        return (String(figure[..<start]), String(figure[start..<end]), String(figure[end...]))
+    }
 }
 
 /// The two readings that draw a ring glyph (D18): CPU cyan, Memory purple.

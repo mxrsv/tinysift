@@ -56,6 +56,13 @@ enum AlertKind: String, CaseIterable, Sendable {
 
     /// How long the reading stays at its level before the notification goes out (AL3: CPU after 5 minutes).
     var holds: TimeInterval { self == .cpuMaxed ? AlertEpisodes.cpuHold : 0 }
+
+    /// `diskFull`'s rule: the startup disk's used share is at `level` percent or more; nil while the disk is unread. The alert and the
+    /// board's top-bar chip (spec 2026-12-13-widget-board, D45) both ask it, so the chip shows exactly when the alert would fire.
+    static func diskIsFull(used: UInt64?, total: UInt64?, level: Double) -> Bool? {
+        guard let used, let total, total > 0 else { return nil }
+        return Double(used) / Double(total) * 100 >= level
+    }
 }
 
 /// A page a notification opens. Smart Clean is its own case because the app reaches it through `openCleanReview`.

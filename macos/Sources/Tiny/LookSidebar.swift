@@ -16,6 +16,8 @@ struct LookSidebar: View {
             // The window buttons sit over this row's leading end (`LookWindowLayout.buttonsInCard`).
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
+                // The board's way home while a tile's page is open (spec 2026-12-13-widget-board, step 2).
+                if WidgetBoardSwitch.isOn { BoardBackButton(state: state) }
                 LookSidebarToggle(state: state)
             }
             .frame(height: LookWindowLayout.topRow)

@@ -5,7 +5,7 @@ import AppKit
 @MainActor struct XcodePresence {
     var isInstalled: @MainActor () -> Bool
 
-    static let bundleIdentifier = "com.apple.dt.Xcode"
+    nonisolated static let bundleIdentifier = "com.apple.dt.Xcode"
 
     /// Launch Services knows an Xcode app anywhere on the Mac, not only in /Applications.
     static let system = XcodePresence { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) != nil }

@@ -201,6 +201,18 @@ enum DockerModel {
                                 confirmLabel: "Remove \(mark(picked).write(CleanFigure.sizeText(bytes(picked))))", isDestructive: true)
     }
 
+    /// Why there is no report, in the page's words: `Docker isn't on this Mac`, `OrbStack isn't running`. The board's Docker tile says the
+    /// same (spec 2026-12-13-widget-board, D36).
+    static func unavailableTitle(_ scan: FfiDockerScan) -> String {
+        switch scan {
+        case .ready: ""
+        case .notInstalled: "Docker isn't on this Mac"
+        case .notRunning(let runtime, _): "\(runtimeName(runtime)) isn't running"
+        case .remote(let host): "Docker points at \(host), not this Mac"
+        case .error: "Docker could not be read"
+        }
+    }
+
     static func runtimeName(_ runtime: FfiDockerRuntime) -> String {
         switch runtime {
         case .dockerDesktop: "Docker Desktop"

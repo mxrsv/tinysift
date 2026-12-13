@@ -91,10 +91,7 @@ struct AlertEpisodes: Sendable {
         for kind in AlertKind.allCases where on.contains(kind) {
             switch kind {
             case .diskFull:
-                let full: Bool? = if let used = readings.diskUsed, let total = readings.diskTotal, total > 0 {
-                    Double(used) / Double(total) * 100 >= level(kind)
-                } else { nil }
-                check(kind, atLevel: full)
+                check(kind, atLevel: AlertKind.diskIsFull(used: readings.diskUsed, total: readings.diskTotal, level: level(kind)))
             case .limitLow:
                 for limit in readings.limits {
                     // A window past its reset is the next period, which starts empty: under the level.

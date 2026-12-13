@@ -997,8 +997,16 @@ extension Theme.Look {
         /// Green marks only the Smart Clean total and a cleanable dot (D8); blue is the board's buttons and selection (D40).
         static let cleanable = Color(nsColor: .systemGreen)
         static let action = Color(nsColor: .systemBlue)
-        /// A tile's `Scan failed` triangle (D38).
+        /// A tile's `Scan failed` triangle (D38) and the top bar's warning chip, whose capsule is the same orange at 15% (Stitch
+        /// `warning-orange/15`).
         static let warning = Color(nsColor: .systemOrange)
+        static let warningWash = Color(nsColor: .systemOrange).opacity(0.15)
+        /// The label and glyph on a System Blue button: white, as macOS's own push buttons (D40, 4.0:1).
+        static let onAction = Color.white
+        /// A hovered tile's rim, a step brighter than `tileRim` (DESIGN.md "Board › Tiles").
+        static let tileRimHover = Color.white.opacity(0.24)
+        /// A thin bar's track (Smart Clean's groups, a scan's progress, a limit): 10% white, as the ring's.
+        static let barTrack = ringTrack
         /// The words: a value in `ink`, a tile's label in `ink2`, a caption and a strip's label in `ink3` (Stitch's `#959595`; `ink3`
         /// is the app's own quiet ink, a step lighter, and Increase Contrast raises it).
         static let value = Theme.Look.ink

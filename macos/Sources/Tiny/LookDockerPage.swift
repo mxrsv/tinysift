@@ -46,17 +46,7 @@ struct LookDockerPage: View {
         case .failed: "Scan failed"
         case .ready(let report):
             docker.cleaning ? "Removing…" : docker.done != nil ? "Done" : "\(DockerModel.runtimeName(report.runtime)) · running"
-        case .unavailable(let scan): Self.title(scan)
-        }
-    }
-
-    private static func title(_ scan: FfiDockerScan) -> String {
-        switch scan {
-        case .ready: ""
-        case .notInstalled: "Docker isn't on this Mac"
-        case .notRunning(let runtime, _): "\(DockerModel.runtimeName(runtime)) isn't running"
-        case .remote(let host): "Docker points at \(host), not this Mac"
-        case .error: "Docker could not be read"
+        case .unavailable(let scan): DockerModel.unavailableTitle(scan)
         }
     }
 
@@ -93,11 +83,11 @@ struct LookDockerPage: View {
         case .unavailable(let scan):
             switch scan {
             case .notInstalled(let disk):
-                return (Self.title(scan), disk.map { "A Docker disk of \(CleanFigure.sizeText($0)) is still on this Mac." }
+                return (DockerModel.unavailableTitle(scan), disk.map { "A Docker disk of \(CleanFigure.sizeText($0)) is still on this Mac." }
                         ?? "No docker command was found.")
-            case .notRunning: return (Self.title(scan), reads)
-            case .remote: return (Self.title(scan), "Nothing was read or changed.")
-            case .error(let reason): return (Self.title(scan), reason)
+            case .notRunning: return (DockerModel.unavailableTitle(scan), reads)
+            case .remote: return (DockerModel.unavailableTitle(scan), "Nothing was read or changed.")
+            case .error(let reason): return (DockerModel.unavailableTitle(scan), reason)
             case .ready: return ("", "")
             }
         }

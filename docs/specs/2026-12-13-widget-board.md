@@ -111,6 +111,14 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | The board's colours become `Theme.Look.Board` tokens in `Palette.swift`; the window reuses `Theme.Look.page` (same value). | Agent, against `check-token-values.py` |
 | The switch is named `WidgetBoardSwitch`, in the pattern of `DockerPageSwitch` (on under `TINY_SNAPSHOTS`, `override` for checks). | Agent |
 | Board scenes are named by screen: `board`, `board-first-scan`, `board-scanning`, `board-edit`, `board-menu`, `board-cpu`, `board-memory`, `board-empty-trash`, `board-review`. | Agent, scene naming rule in AGENTS.md |
+| Step 2 opens a tile's page in the sidebar window, not a sheet: the board is the window's home (`screen == .overview`), a tile goes through the app's own route (`openCleanReview`, `findSpaceToClean`, `openLargeFiles`, `screen = …`), and Back to Board sits beside the sidebar button. In a sheet the pages' confirmations and Full Disk Access question would wait behind it. | Agent, step 2 ([`AppStateBoard.swift`](../../macos/Sources/Tiny/AppStateBoard.swift)) |
+| A CLEAN child's green dot shows only where it fits beside its pill: `Downloads again` and `Large downloads` need 92 pt with it, a 1x tile has 84 at the 10 pt floor, and a cut is not allowed on the app's own words. D8, D9 and D46 together do not fit; the owner decides (shorter pills on the board, or no dot). | Agent, step 2 |
+| Every size on the board has one decimal in GB (`BoardSystem.size`); the number is drawn in `figure` and its unit in `body`; a figure too wide for its tile takes `title` on the same baseline. | Agent, step 2; Stitch's markup |
+| TOOLS' figures and captions: Large files the count over `over 100 MB`, Duplicates the size `in extra copies`, Projects the size over `6 sleeping projects`, Docker the size over its runtime's name, Browsers the count over `browsers`. After a relaunch a tile shows the total its page kept (`foundTotals`, 7 days) with `found`, the sidebar's figure. A 1x tile drops the age (D47's "too narrow" case: `over 100 MB · 2 days ago` is 121 pt) until popovers exist; Docker's state keeps no scan time, so it has no age. | Agent, step 2 |
+| APPS: Applications `142` over `apps · 3 updates available` (`LookAppsStatus.available`, Homebrew casks only); Login Items the items turned on over `items on` (`LoginItemsCopy.itemsOn`); before their first read, `Collecting…`. | Agent, step 2 |
+| AGENTS: a session tile's label is its folder (`.mayCutOff()`), its value the cores (`1.3`) over `cores`, the busiest first; More `+N` over `sessions`; no session is one 2x tile with Overview's `No coding agents running` and no figure; before the first sample, `Collecting…`. | Agent, step 2; Overview's empty line |
+| Smart Clean: never scanned reads `Scan this Mac` over `<N> places · read-only` (`SmartCleanPlaces.idleLine`, the count the build scans); scanning reads `Scanning…` with a white bar (the draft's place line is not built); a failed scan keeps the last total and groups dimmed. The arrow before a scan opens Smart Clean and starts its scan as that page's button does. | Agent, step 2; draft section 6 |
+| The `board` scene's disk has 60.0 GB free with the `diskFull` level at 86%, so the chip shows: the reference's 69.5 GB free (85.9% used) is under the lowest level the alert allows. | Agent, step 2 |
 
 ## Tiles and their data
 
@@ -334,4 +342,16 @@ reviews of 2026-12-13.
 - Step 1's tile caption is Stitch's 10 px fine print, read by D41's rule as `micro`, on one line: `4.3 of 12 cores` and
   `14.8 of 24 GB` fit a 1x tile; `Docker isn't on this Mac` wraps to two lines in its value-less tile. The Startup disk writes
   its free figure and its whole with one rounding rule (`69.5 GB free`, `of 494.4 GB`).
-- Next: step 2 (the other strips) behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).
+- 2026-12-13, step 2 built on branch `feat/board-strips`, no PR yet: the top bar's warning chip (D45, `BoardChip` asks the same
+  `AlertKind.diskIsFull` rule as the alert) and a disabled Edit Board item; CLEAN, TOOLS, APPS and AGENTS on the app's figures
+  ([`BoardStripsModel.swift`](../../macos/Sources/Tiny/BoardStripsModel.swift), read in `BoardReadings`,
+  [`BoardView.swift`](../../macos/Sources/Tiny/BoardView.swift)); rows that wrap strip by strip (D42); the window's default size
+  (D49, `BoardLayout.defaultWindowSize`, while the switch is on; the minimums stay 1024 × 640, Q22); tiles as buttons named by label,
+  value and caption, opening each feature's existing page in the sidebar window with Back to Board. Scenes `board`,
+  `board-first-scan`, `board-scanning`, `board-narrow`, `board-worst`, `blocks-board-tiles`; logic checks `BoardStripsTests`
+  (AC5's adding up, D32, D35, D37, D45, D42, D49, AGENTS' More). Not done: popovers and sheets (steps 3 to 5), a scrolling board (at the
+  minimum window the wrapped board is 5 rows, about 880 pt, so APPS and AGENTS fall below the 640 pt window; needs the owner's yes in
+  `scripts/scroll-view-sites.txt`), Esc on a page (the way back is the button and the sidebar's Overview row), the Pressure swap line,
+  the selected tile's ring and arrow keys (Q6), AC3's real-window screenshot. Choices the spec does not settle are in
+  [Inferred, not decided](#inferred-not-decided), dated step 2; Q21 is built as recommended and stays open.
+- Next: step 3 (CPU and Memory popovers) behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).
