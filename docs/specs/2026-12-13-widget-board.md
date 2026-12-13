@@ -13,8 +13,8 @@ turns it on for release.
 Why: the owner chose a widget board over the sidebar-and-pages dashboard on 2026-12-13, taking CoolDock's structure (a dock
 of tiles), not only its tokens, after rounds of Stitch renders.
 
-Visual rules live in [DESIGN.md › Board](../../DESIGN.md#board-in-design-development-builds-only-not-built). The owner's
-working design file and the Stitch renders are evidence (see [Sources](#sources)); this spec is the record of decisions.
+Visual rules live in [DESIGN.md › Board](../../DESIGN.md#board-in-design-development-builds-only-not-built). The Stitch
+renders and their input file are evidence (see [Sources](#sources)); this spec is the record of decisions.
 
 ## Scope
 
@@ -82,6 +82,8 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D40 | Option A of 2026-12-13: the board looks like Stitch to the eye. Its colours stay Stitch's; the white label on a System Blue button is accepted as macOS's own push-button convention (4.0:1), recorded as a board exception; the red destructive button takes the app's `Theme.destructiveFill` instead of `#FF383C`. | Board tokens carry Stitch's colours; blue buttons use `NSColor.systemBlue` with a white label; the Empty Trash button uses `Theme.destructiveFill`. | AC2, AC3 |
 | D41 | Option A: no Inter. Words draw in SF Pro and numbers in SF Pro Rounded; Stitch's px sizes are read as drawn sizes and take the nearest `TypeScale` step: 11 → `caption`, 12 → `body`, 13 → `label`, 20 → `title`, 28 → `figure`. | Every board text names one of these steps; no new font or size. | AC3, AC13 |
 | D42 | Option A: when a row of strips does not fit the window, it wraps strip by strip (APPS drops below TOOLS); a strip never splits and a tile never shrinks. | Rows wrap by strip at narrow widths, down to the 1024 pt minimum. | AC4 |
+| D43 | The repository is the source of truth: this spec and DESIGN.md are authoritative. The scratch design file (`.stitch/DESIGN.md`) is only Stitch's input; changes flow one way, from the repository to the scratch file, before a Stitch session (owner, 2026-12-13). | A decision is recorded here first; a Stitch session starts by copying the repository's rules into the scratch file; nothing is read back from it as a decision. | n/a (process) |
+| D44 | DESIGN.md changes incrementally while the board is behind the switch: the Board section sits beside the current rules, which stay because the released app still has the sidebar. Shared rules (TypeScale, no focus ring, `.mayCutOff()`, radii, contrast) apply to the board too. At cut-over, the same commit removes the sidebar, page and old Overview rules and drops the development-only label from Board (owner, 2026-12-13). | As stated. | AC12 |
 
 ## Inferred, not decided
 
@@ -300,8 +302,9 @@ reviews of 2026-12-13.
 
 ## Sources
 
-- Owner's design file: `~/.t3/scratch/2026-12-13-stitch-extract-design-md-https-1fad13de/.stitch/DESIGN.md` (private scratch;
-  lines marked Approved are the decisions above). The CoolDock extraction beside it is evidence only.
+- Stitch's input file: `~/.t3/scratch/2026-12-13-stitch-extract-design-md-https-1fad13de/.stitch/DESIGN.md` (private scratch).
+  It seeded D1 to D39; since D43 it follows this spec and DESIGN.md and is never read back as a decision. The CoolDock
+  extraction beside it is evidence only.
 - Stitch project "Sift macOS Design System" (ID `14019794208131369945`). Renders approved or seen: "Sift — Main Board",
   "Sift — Menu", "Sift — Edit Board", "Sift — CPU Popover", "Sift — Memory Popover", "Sift — Empty Trash",
   "Sift — Review Sheet", "Sift — Startup Disk Sheet" (seen, reviewed 2026-12-13). Drafts: "DRAFT — Board — First scan",
@@ -315,7 +318,8 @@ reviews of 2026-12-13.
 - Reviews of the renders, 2026-12-13 (HTML from Stitch in `~/scratch/2026-12-13-widget-board-renders/`, read as source, not
   rendered): `mock-review` and `kyant-ui-rules`, each by a fresh read-only agent. Doc-level findings are in DESIGN.md's
   Board section and Q6 to Q21. Render fixes for the owner in Stitch before step 4: the Review sheet's ticks (22.9 GB) do not
-  match its "23.4 GB selected" and its footer split; Old Downloads shows a caption where its pill "Your files" belongs; a
+  match its "23.4 GB selected" and its footer split, because the prompt assumed 0.5 GB ticked inside "13 more groups",
+  which the row does not show (fix the render's data; D30 stands); Old Downloads shows a caption where its pill "Your files" belongs; a
   collapsed "13 more groups" row cannot be ticked; the Smart Clean arrow's name "Run Smart Clean" should be "Review Smart
   Clean"; the caption "ready to clean" should be "found"; the scanning draft shows "—" and a green bar against D34 and D35;
   every render still draws "Sift" (D3).
