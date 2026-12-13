@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 
 /// The widget board's geometry (spec 2026-12-13-widget-board, D9, D10; DESIGN.md "Board › Geometry"). A tile is always 100 pt tall
 /// and one of four widths; the widths include the 10 pt gaps they span, so tiles of any class line up in a strip. The 10 pt strip
@@ -28,6 +28,12 @@ enum BoardLayout {
     static let glyphGap: CGFloat = 6
     /// The ring glyph's stroke (D18).
     static let ringLine: CGFloat = 2
+    /// A CLEAN group's cleanable dot before its caption (D8; DESIGN.md "Colour roles": 6 pt).
+    static let captionDot: CGFloat = 6
+    /// Smart Clean's round arrow.
+    static let goButton: CGFloat = 40
+    /// A limit's bar under its value: 4 pt tall, across the tile.
+    static let bar: CGFloat = 4
     /// The startup disk's dot grid (4x): one dot per hundredth of the disk.
     static let dotColumns = 20
     static let dotRows = 5
@@ -63,4 +69,44 @@ enum BoardLayout {
 extension BoardLayout {
     /// A strip's label is tracked 0.04 em (Stitch), upper case.
     static let labelTracking: CGFloat = 0.04
+}
+
+extension BoardLayout {
+    /// The empty room on each side of the widest row in the window's default size (D49).
+    static let windowMargin: CGFloat = 40
+
+    /// SYSTEM's tiles and CLEAN's at their widest (Smart Clean 3x, four groups and More): 890 pt each.
+    static let systemTiles: [Width] = [.one, .one, .two, .four]
+    static let cleanTiles: [Width] = [.three, .one, .one, .one, .one, .one]
+
+    /// TOOLS's tiles for the pages a build lists (Projects 2x, the others 1x), APPS's two.
+    static func toolTiles(listed: [AppState.Screen]) -> [Width] {
+        [AppState.Screen.largeFiles, .duplicates, .projects, .docker, .browsers].filter(listed.contains).map { $0 == .projects ? .two : .one }
+    }
+    static let appTiles: [Width] = [.two, .one]
+
+    /// The widest row: TOOLS and APPS side by side (1030 pt with every page listed), or SYSTEM and CLEAN when that is wider.
+    static func widestRow(listed: [AppState.Screen]) -> CGFloat {
+        let tools = toolTiles(listed: listed)
+        let shared = (tools.isEmpty ? 0 : stripWidth(tools) + stripGap) + stripWidth(appTiles)
+        return max(stripWidth(systemTiles), stripWidth(cleanTiles), shared)
+    }
+
+    /// A strip's label line: the `caption` step's line height, rounded up.
+    static var labelLine: CGFloat {
+        let font = NSFont.systemFont(ofSize: TypeScale.size(.caption))
+        return ceil(font.ascender - font.descender + font.leading)
+    }
+
+    /// The height of `rows` rows of strips under the top bar, with the board's padding above and below.
+    static func height(rows: Int) -> CGFloat {
+        let row = labelLine + labelGap + stripHeight
+        return topBar + 2 * stripGap + CGFloat(rows) * row + CGFloat(max(rows - 1, 0)) * stripGap
+    }
+
+    /// The window's default size while the board is on (D49): the widest row and 40 pt each side, by the four rows' height. Computed from
+    /// the geometry, never typed; the user can still resize.
+    static func defaultWindow(listed: [AppState.Screen]) -> CGSize {
+        CGSize(width: widestRow(listed: listed) + 2 * windowMargin, height: height(rows: 4))
+    }
 }

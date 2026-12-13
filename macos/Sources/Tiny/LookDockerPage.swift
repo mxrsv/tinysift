@@ -50,7 +50,7 @@ struct LookDockerPage: View {
         }
     }
 
-    private static func title(_ scan: FfiDockerScan) -> String {
+    static func title(_ scan: FfiDockerScan) -> String {
         switch scan {
         case .ready: ""
         case .notInstalled: "Docker isn't on this Mac"

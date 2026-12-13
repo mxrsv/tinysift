@@ -866,7 +866,8 @@ turns it on for release it ships behind a development-only switch ([`WidgetBoard
 and every rule above keeps governing the released app. Built so far (step 1, 2026-12-13): the tokens below, the blocks
 `BoardTile`, `BoardStrip` and `BoardRingGlyph` ([`BoardTile.swift`](macos/Sources/Tiny/BoardTile.swift)), the geometry in
 [`BoardLayout`](macos/Sources/Tiny/BoardLayout.swift), and a board window with the top bar and a live SYSTEM strip
-([`BoardView.swift`](macos/Sources/Tiny/BoardView.swift)); scenes `board`, `board-worst` and `blocks-board-tiles`. Decisions, data sources, states and build order are in the
+([`BoardView.swift`](macos/Sources/Tiny/BoardView.swift)); scenes `board`, `board-worst` and `blocks-board-tiles`. Step 2 (2026-12-13) adds every strip with real data, the disk chip and tiles that open the existing pages
+(`BoardStrips.swift`). Decisions, data sources, states and build order are in the
 [widget board spec](docs/specs/2026-12-13-widget-board.md); this section holds only the visual rules. Lines without
 "inferred" are the owner's decisions of 2026-12-13, made on Stitch renders (project "Sift macOS Design System").
 
@@ -920,7 +921,7 @@ holds its ceilings.
 | Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, and a 6 pt dot before a CLEAN child's caption | Any other size (rejected: too much green lost its meaning) |
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph and the popover's usage line | |
 | Purple | `#AF52DE` | Memory: the ring glyph and the Pressure line | |
-| Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip; a tile's "Scan failed" triangle | Errors in the top-bar chip |
+| Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); a tile's "Scan failed" triangle | Errors in the top-bar chip |
 | Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
 
 The Stitch hexes are macOS 26's dark system values; the build takes the system colours so they follow Increase
@@ -964,6 +965,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | Tile radius 20, strip and sheet radius 30, row radius 10 | `Board.tileRadius`, `Board.stripRadius`, `Board.rowRadius`; 30 = 20 + the strip's 10 padding (Visual axes rule 7) | Inferred; built |
 | Strip padding and tile gap 10, unit 5 | `BoardLayout.stripPadding`, `gap`, `Width.points`; a board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10) depend on it | Inferred; built |
 | Top bar 52 | `BoardLayout.topBar` | Inferred; built |
+| Window size | The board's own default: the widest row (TOOLS and APPS, 1030 pt) and 40 pt each side by the four rows' height, computed by `BoardLayout.defaultWindow`; the sidebar window keeps 1440 × 850 | Owner, D49 |
+| A size's unit | `12.1 GB`: the number at `figure`, the unit at the figure's unit step (`caption`), so a 1x tile holds it | Agent, step 2 |
 | Tile inside (no Stitch value) | 10 pt top and bottom, 8 pt at the sides (`tileInset`, `tileSideInset`), the context row's glyph box 14 pt; then one value and one caption line (`micro`), so `4.3 of 12 cores` fits a 1x tile; only a missing tool's words (`Docker isn't on this Mac`) take a second line, in a tile with no value | Agent, step 1 |
 | Startup disk sizes | One rounding rule per unit (Visual axes rule 6): whole MB under 1 GB, one decimal in GB and TB, for the free figure and the whole alike (`69.5 GB free`, `of 494.4 GB`; `BoardSystem.size`) | Agent, step 1 |
 | Inter, px sizes | SF Pro for words, SF Pro Rounded for numbers (`Theme.number`), `TypeScale` steps drawn at 90%; no Inter | Owner, D41 |

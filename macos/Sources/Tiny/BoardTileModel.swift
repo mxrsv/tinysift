@@ -10,6 +10,8 @@ struct BoardTileContent: Equatable, Identifiable {
         case symbol(String)
         /// A ring showing a level from 0 to 1 in a reading's tone; nil while the level is unknown (the track alone).
         case ring(BoardRingTone, level: Double?)
+        /// The tool's own mark (`ToolLogo`), where the tile is one agent tool or session (D12).
+        case tool(AgentTool)
     }
 
     /// What the value slot holds. A figure only when the code produced one (D17); otherwise a state.
@@ -36,16 +38,30 @@ struct BoardTileContent: Equatable, Identifiable {
     enum Graphic: Equatable {
         /// The startup disk's dots: `used` of `BoardLayout.dotColumns × dotRows` white, the rest free.
         case dots(used: Int)
+        /// Smart Clean's round blue arrow: the tile opens its Review, or its first scan (the spec's "Smart Clean arrow").
+        case go
+        /// A limit's bar under the value: the share left, 0 to 1.
+        case bar(Double)
     }
+
+    /// The value's colour: white, or green for Smart Clean's found total only (D8).
+    enum Tone: Equatable { case plain, cleanable }
 
     let id: String
     let label: String
     var glyph: Glyph
     let width: BoardLayout.Width
     var state: State
+    /// What a click opens; nil for a tile that opens nothing yet.
+    var target: BoardTarget? = nil
     /// The line under the value (`4.3 of 12 cores`); nil when the tile has none.
     var caption: String?
     var graphic: Graphic?
+    var valueTone: Tone = .plain
+    /// A small green dot before the caption: a CLEAN group's cleanable mark (D8).
+    var captionDot = false
+    /// The caption's short form, when the whole one does not fit the tile (D47: `over 100 MB` without its age).
+    var shortCaption: String?
 
     /// The value slot's text, nil when the slot holds a state with no figure.
     var figure: String? {
@@ -90,6 +106,19 @@ struct BoardTileContent: Equatable, Identifiable {
     static let scanFailed = "Scan failed"
 }
 
+/// A figure's number and its size unit (`12.1` and ` GB`, `69.5` and ` GB free`): the unit draws at the figure's unit step.
+enum BoardFigure {
+    static let units = ["KB", "MB", "GB", "TB"]
+
+    /// Splits at the space before a size unit; nil for a figure with none (`36%`, `142`, `Normal`).
+    static func split(_ figure: String) -> (number: String, unit: String)? {
+        guard let space = figure.firstIndex(where: \.isWhitespace) else { return nil }
+        let rest = figure[figure.index(after: space)...]
+        guard units.contains(where: { rest.hasPrefix($0) }) else { return nil }
+        return (String(figure[..<space]), String(figure[space...]))
+    }
+}
+
 /// The two readings that draw a ring glyph (D18): CPU cyan, Memory purple.
 enum BoardRingTone: Equatable, Sendable {
     case cpu, memory
@@ -99,10 +128,10 @@ enum BoardRingTone: Equatable, Sendable {
 /// Derived from the readings the window already holds, so a scene and a check feed the same derivation the window does. A reading
 /// not in yet is `warming`, one that could not be read `unavailable`: never a zero (D17).
 struct BoardSystem: Equatable {
-    let cpu: BoardTileContent
-    let memory: BoardTileContent
-    let pressure: BoardTileContent
-    let disk: BoardTileContent
+    private(set) var cpu: BoardTileContent
+    private(set) var memory: BoardTileContent
+    private(set) var pressure: BoardTileContent
+    private(set) var disk: BoardTileContent
 
     var tiles: [BoardTileContent] { [cpu, memory, pressure, disk] }
 
@@ -116,6 +145,11 @@ struct BoardSystem: Equatable {
         memory = Self.memory(usage, missing: missing)
         pressure = Self.pressure(usage, missing: missing)
         disk = Self.disk(capacity, missing: awaitsDisk ? .warming : .unavailable)
+        // Until the popovers (step 3) and the Startup disk sheet (D31), each opens the page that holds the same reading.
+        cpu.target = .screen(.cpu)
+        memory.target = .screen(.memory)
+        pressure.target = .screen(.memory)
+        disk.target = .screen(.storage)
     }
 
     /// `36%` and `4.3 of 12 cores` (`LookOverviewModel.cpu`, `coresLine`); warming until two samples (`cpuWarmingUp`).

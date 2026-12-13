@@ -10,23 +10,45 @@ import SwiftUI
 //   BoardRingGlyph(tone:level:)      the 14 pt ring of CPU and Memory: round caps on a 10% white track
 
 /// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
-/// tile is in (D14). Not a button yet: SYSTEM's popovers come in step 3.
+/// tile is in (D14). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
+/// the app's tint, never a ring.
 struct BoardTile: View {
     let content: BoardTileContent
+    var open: (() -> Void)? = nil
+    @State private var hovering = false
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
 
     var body: some View {
+        if let open {
+            face
+                .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius) { open() }
+                .handCursor()
+                .onHover { hovering = $0 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(content.spoken)
+                .accessibilityAddTraits(.isButton)
+        } else {
+            face
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(content.spoken)
+        }
+    }
+
+    private var face: some View {
         VStack(alignment: .leading, spacing: 0) {
             contextRow
             Spacer(minLength: 0)
-            HStack(alignment: .bottom, spacing: BoardLayout.gap) {
+            // No spacing of its own: only a graphic keeps the board's gap from the value group, so a caption has the tile's whole width.
+            HStack(alignment: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     valueSlot
                     captionLine
                 }
                 Spacer(minLength: 0)
-                if let graphic = content.graphic { BoardTileGraphic(graphic: graphic) }
+                if let graphic = content.graphic, content.barShare == nil {
+                    BoardTileGraphic(graphic: graphic).padding(.leading, BoardLayout.gap)
+                }
             }
         }
         .padding(.vertical, BoardLayout.tileInset)
@@ -37,9 +59,8 @@ struct BoardTile: View {
             // The 1 pt highlight along the top edge, between the corners.
             Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius)
         }
-        .overlay { shape.strokeBorder(Theme.Look.Board.tileRim, lineWidth: 1) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(content.spoken)
+        .overlay { shape.strokeBorder(hovering ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
+        .contentShape(shape)
     }
 
     /// The 14 pt glyph, then the label on one line (D11): a label never wraps; a name the app does not choose may cut.
@@ -55,9 +76,18 @@ struct BoardTile: View {
     private var valueSlot: some View {
         ZStack(alignment: .bottomLeading) {
             Text(verbatim: "0").font(figureFont).hidden()
-            if let figure = content.figure {
+            if let figure = content.figure, content.barShare != nil {
+                // A limit: the caption follows the value on its baseline, and the bar takes the caption's line.
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
+                    figureText(figure).foregroundStyle(Theme.Look.Board.value)
+                    if let caption = content.captionText {
+                        Text(caption).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                    }
+                }
+                .fixedSize()
+            } else if let figure = content.figure {
                 figureText(figure)
-                    .foregroundStyle(Theme.Look.Board.value)
+                    .foregroundStyle(content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
                     .opacity(content.dimmed ? Theme.Look.Board.dimmed : 1)
                     .lineLimit(1)
                     .fixedSize()
@@ -74,28 +104,55 @@ struct BoardTile: View {
     /// (D38). One line, so every value sits on the strip's baseline; only a missing tool's words may take a second line, upward,
     /// in a tile with no value.
     private var captionLine: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .leading) {
             Text(verbatim: " ").font(.scaled(.micro)).hidden()
-            if let text = content.captionText {
-                HStack(spacing: Theme.Space.s1) {
-                    if case .failed = content.state {
-                        Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
-                    }
-                    Text(text).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption)
-                        .allowsTightening(true)
-                        .lineLimit(content.state.wraps ? 2 : 1)
-                        .fixedSize(horizontal: false, vertical: true)
+            if let share = content.barShare {
+                BoardBar(share: share)
+            } else if let text = content.captionText {
+                // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else the words
+                // without the green dot, which the longest catalogue pills leave no room for in a 1x tile.
+                ViewThatFits(in: .horizontal) {
+                    captionRow(text, dot: content.captionDot)
+                    if let short = content.shortCaption { captionRow(short, dot: content.captionDot) }
+                    if content.captionDot { captionRow(content.shortCaption ?? text, dot: false) }
                 }
             }
         }
     }
 
+    private func captionRow(_ text: String, dot: Bool) -> some View {
+        HStack(spacing: Theme.Space.s1) {
+            if case .failed = content.state {
+                Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+            } else if dot {
+                Circle().fill(Theme.Look.Board.cleanable).frame(width: BoardLayout.captionDot, height: BoardLayout.captionDot)
+                    .accessibilityHidden(true)
+            }
+            Text(text).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption)
+                .lineLimit(content.state.wraps ? 2 : 1)
+                .fixedSize(horizontal: !content.state.wraps, vertical: true)
+        }
+    }
+
     private var figureFont: Font { .scaled(.figure, .title) }
 
-    /// A number in SF Pro Rounded, a word (`Normal`) in SF Pro (D41).
+    /// A number in SF Pro Rounded, a word (`Normal`) in SF Pro (D41). A size's unit (`12.1 GB`) takes the figure's unit step, as every
+    /// figure with a unit does (`TypeScale.Step.unit`), so a 1x tile holds it.
     private func figureText(_ figure: String) -> Text {
-        let text = Text(figure).font(figureFont)
-        return figure.contains(where: \.isNumber) ? text.numerals() : text
+        guard figure.contains(where: \.isNumber) else { return Text(figure).font(figureFont) }
+        if let split = BoardFigure.split(figure) {
+            return Text(split.number).font(figureFont).numerals()
+                + Text(split.unit).font(.scaled(TypeScale.Step.figure.unit, .value))
+        }
+        return Text(figure).font(figureFont).numerals()
+    }
+}
+
+extension BoardTileContent {
+    /// A limit's share left while it has a figure; its bar replaces the caption's line.
+    var barShare: Double? {
+        guard figure != nil, case .bar(let share) = graphic else { return nil }
+        return share
     }
 }
 
@@ -118,6 +175,8 @@ private struct BoardGlyph: View {
             Image(systemName: name).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
         case .ring(let tone, let level):
             BoardRingGlyph(tone: tone, level: level)
+        case .tool(let tool):
+            ToolLogo(tool: tool, size: BoardLayout.glyph)
         }
     }
 }
@@ -158,7 +217,31 @@ private struct BoardTileGraphic: View {
         switch graphic {
         case .dots(let used):
             BoardDotGrid(used: used)
+        case .go:
+            // Decoration: the whole tile is the button, so the arrow takes no focus of its own.
+            Image(systemName: "arrow.right").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+                .frame(width: BoardLayout.goButton, height: BoardLayout.goButton)
+                .background(Theme.Look.Board.action, in: Circle())
+                .accessibilityHidden(true)
+        case .bar:
+            EmptyView()
         }
+    }
+}
+
+/// A limit's bar: the share left in white over a 10% white track, across the tile, round ends.
+private struct BoardBar: View {
+    let share: Double
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.Look.Board.barTrack)
+                Capsule().fill(Theme.Look.Board.value).frame(width: geometry.size.width * min(max(share, 0), 1))
+            }
+        }
+        .frame(height: BoardLayout.bar)
+        .accessibilityHidden(true)
     }
 }
 

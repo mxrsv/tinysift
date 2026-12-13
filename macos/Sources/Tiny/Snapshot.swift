@@ -210,7 +210,7 @@ extension Main {
              lookProcessCount = "blocks-process-count", lookSmartCleanSidebar = "blocks-sidebar-smart-clean",
              boardTiles = "blocks-board-tiles"
         // The widget board (development builds only, WidgetBoardSwitch)
-        case board, boardWorst = "board-worst"
+        case board, boardFirstScan = "board-first-scan", boardScanning = "board-scanning", boardWorst = "board-worst"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
