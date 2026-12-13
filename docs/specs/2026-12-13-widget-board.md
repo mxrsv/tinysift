@@ -88,6 +88,7 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D46 | A CLEAN child's caption is its group's `CleanCatalog` safety pill ("Rebuilds itself", "Downloads again"), so the board shows the risk class; no new caption copy (owner, 2026-12-13, Q10). | Child captions read from the catalogue's pill. | AC5 |
 | D47 | A TOOLS tile's scan age joins its caption ("23 · 2 days ago"); when it does not fit the tile's width, the age moves to the tile's popover (owner, 2026-12-13, Q17). | Every scan-backed TOOLS figure shows its age on the tile or in its popover. | AC6 |
 | D48 | The Claude limit tile is not built until the request `ClaudeUsage` sends to `api.anthropic.com` sits behind a switch the user can see and turn off (PRODUCT.md); AGENTS ships with sessions first. When two accounts share a tool, each limit tile names its account (owner, 2026-12-13, Q13). | No Claude limit tile before that switch exists; account name shown when accounts share a tool. | AC5 |
+| D49 | The board window opens at a size that hugs the board, not at the sidebar window's 1440 × 850: the Stitch frame left about 200 pt empty on each side, and tiles never stretch, so a wider window only adds empty space (owner, 2026-12-13). | Default width = the widest row (TOOLS and APPS, 1030 pt with Docker) + 40 pt on each side, 1110 pt; default height = the top bar, four rows and their gaps, about 720 pt; both computed from `BoardLayout`, not typed. The user can still resize; the minimum stays 1024 pt wide (D42 wraps APPS below TOOLS there). The sidebar window keeps its sizes. | AC4 |
 
 ## Inferred, not decided
 
@@ -217,7 +218,7 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
    D12, D14 and D18 with the D14 build fixes applied; and a screenshot of the real app window (`screencapture -l`) after
    quitting old instances.
 4. Layout logic test: every tile is 100 pt tall and one of 100, 210, 320, 430 pt wide; strips are centred; TOOLS and APPS
-   share a row.
+   share a row; the board window's default size is the widest row plus 40 pt a side by the rows' height (D49).
 5. Logic test with fixture data (`FakeCleanEngine`): CLEAN's four children are the largest groups, More sums the rest, and
    children + More = the Smart Clean found total; no tile shows a figure its source does not produce.
 6. Scenes for never scanned, first-scan Full Disk Access popover, scanning, rescan, empty, error, not installed, and the
@@ -289,6 +290,11 @@ reviews of 2026-12-13.
   look is undesigned.
 - **Q21. Smart Clean bar segments.** Green at falling opacity (0.3 to 0.6) falls under 3:1 and names a segment only in a
   hover tooltip. Recommended: one full green with 2 pt gaps in the children's order.
+- **Q22. The board against the window size policy.** `WindowPolicySwitch` (spec 2026-12-08-overview-dashboard) gives the
+  window a portrait set: 880 pt default, 740 minimum, 1120 maximum ([`Theme.swift`](../../macos/Sources/Tiny/Theme.swift),
+  `WindowLayout.policy`). At 880 pt the TOOLS and APPS row wraps by default, and D49's 1110 pt sits just under its cap.
+  Recommended: while `WidgetBoardSwitch` is on, the board's sizes (D49) win over both sets; the policy is settled for the
+  board before the cut-over.
 
 ## Sources
 
