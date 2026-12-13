@@ -84,6 +84,11 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D42 | Option A: when a row of strips does not fit the window, it wraps strip by strip (APPS drops below TOOLS); a strip never splits and a tile never shrinks. | Rows wrap by strip at narrow widths, down to the 1024 pt minimum. | AC4 |
 | D43 | The repository is the source of truth: this spec and DESIGN.md are authoritative. The scratch design file (`.stitch/DESIGN.md`) is only Stitch's input; changes flow one way, from the repository to the scratch file, before a Stitch session (owner, 2026-12-13). | A decision is recorded here first; a Stitch session starts by copying the repository's rules into the scratch file; nothing is read back from it as a decision. | n/a (process) |
 | D44 | DESIGN.md changes incrementally while the board is behind the switch: the Board section sits beside the current rules, which stay because the released app still has the sidebar. Shared rules (TypeScale, no focus ring, `.mayCutOff()`, radii, contrast) apply to the board too. At cut-over, the same commit removes the sidebar, page and old Overview rules and drops the development-only label from Board (owner, 2026-12-13). | As stated. | AC12 |
+| D45 | The top-bar disk chip follows the `diskFull` alert: its words, its level (95% used by default, settable from 86% to 99%) and its on/off switch. The menu bar's 85% "getting full" does not show the chip (owner, 2026-12-13, Q9). | The chip shows exactly when `AlertKind.diskFull` would fire; turned off, no chip. | AC6 |
+| D46 | A CLEAN child's caption is its group's `CleanCatalog` safety pill ("Rebuilds itself", "Downloads again"), so the board shows the risk class; no new caption copy (owner, 2026-12-13, Q10). | Child captions read from the catalogue's pill. | AC5 |
+| D47 | A TOOLS tile's scan age joins its caption ("23 · 2 days ago"); when it does not fit the tile's width, the age moves to the tile's popover (owner, 2026-12-13, Q17). | Every scan-backed TOOLS figure shows its age on the tile or in its popover. | AC6 |
+| D48 | The Claude limit tile is not built until the request `ClaudeUsage` sends to `api.anthropic.com` sits behind a switch the user can see and turn off (PRODUCT.md); AGENTS ships with sessions first. When two accounts share a tool, each limit tile names its account (owner, 2026-12-13, Q13). | No Claude limit tile before that switch exists; account name shown when accounts share a tool. | AC5 |
+| D49 | The board window opens at a size that hugs the board, not at the sidebar window's 1440 × 850: the Stitch frame left about 200 pt empty on each side, and tiles never stretch, so a wider window only adds empty space (owner, 2026-12-13). | Default width = the widest row (TOOLS and APPS, 1030 pt with Docker) + 40 pt on each side, 1110 pt; default height = the top bar, four rows and their gaps, about 720 pt; both computed from `BoardLayout`, not typed. The user can still resize; the minimum stays 1024 pt wide (D42 wraps APPS below TOOLS there). The sidebar window keeps its sizes. | AC4 |
 
 ## Inferred, not decided
 
@@ -118,9 +123,9 @@ names do not.
 | SYSTEM · Memory 1x | `62%`, "14.8 of 24 GB" | `LookMemoryModel.reading` ([`LookMemoryModel.swift`](../../macos/Sources/Tiny/LookMemoryModel.swift)); bytes from core `memory_parts` ([`sys.rs`](../../crates/tiny-core/src/sys.rs)) | The app's copy today is "11.2 GB" over "47% of 24 GB"; the board leads with the percent. |
 | SYSTEM · Pressure 2x | "Normal", swap line over 6 h, "0 B swap" | Level: core `read_memory_pressure` ([`pressure.rs`](../../crates/tiny-core/src/processes/pressure.rs)), word `LookMemoryModel.word`; swap history: `MachineRecord` ([`MachineRecord.swift`](../../macos/Sources/Tiny/MachineRecord.swift), 6 h window, 10 s samples) | The record lives in memory and starts empty at launch, and holds swap only while the RAM region is sampled; no pressure history exists (the line is swap, not pressure). |
 | SYSTEM · Startup disk 4x | dot grid, "69.5 GB free", "of 494.4 GB" | `OverviewReadings` disk reading ([`OverviewReadings.swift`](../../macos/Sources/Tiny/OverviewReadings.swift)); green dots from the last Smart Clean scan | One measurement for every number (AGENTS.md); green only after a scan. |
-| Top bar · chip | "Startup disk almost full" | `AlertKind.diskFull` title ([`Alerts.swift`](../../macos/Sources/Tiny/Alerts.swift)); cut-offs `Severity.diskWarning` 85% and the user's critical level, 95% by default ([`Severity.swift`](../../macos/Sources/Tiny/Severity.swift)) | The menu bar popover says "Startup disk getting full" at warning: which level shows the chip is Q9. |
+| Top bar · chip | "Startup disk almost full" | `AlertKind.diskFull` title ([`Alerts.swift`](../../macos/Sources/Tiny/Alerts.swift)); cut-offs `Severity.diskWarning` 85% and the user's critical level, 95% by default ([`Severity.swift`](../../macos/Sources/Tiny/Severity.swift)) | The menu bar popover says "Startup disk getting full" at warning; the chip follows `diskFull` only (D45). |
 | CLEAN · Smart Clean 3x | found total, age, segmented bar | `SmartCleanScanFigures` found bytes ([`SmartCleanRefreshModel.swift`](../../macos/Sources/Tiny/SmartCleanRefreshModel.swift)); age `CleanLastScan` ([`CleanLastScan.swift`](../../macos/Sources/Tiny/CleanLastScan.swift), `freshFor` 7 days); places `SmartCleanPlaces` ([`SmartCleanModel.swift`](../../macos/Sources/Tiny/SmartCleanModel.swift)) | The places count follows `ProjectsPageSwitch`; a second count (`cleanPlaces` from core) is not exported yet. |
-| CLEAN · four children 1x, More 1x | group size, green dot, short caption; "+18", "groups" | `CleanCatalog.cards` ([`CleanCatalog.swift`](../../macos/Sources/Tiny/CleanCatalog.swift), 23 cards), symbol `SmartCleanGroupSymbol` ([`SmartCleanGroupSymbol.swift`](../../macos/Sources/Tiny/SmartCleanGroupSymbol.swift)), a card's own figure `CleanHeadroomBasis.ownClean` ([`CleanHeadroom.swift`](../../macos/Sources/Tiny/CleanHeadroom.swift)) | The children's short captions ("simulators", "old versions") are not catalogue copy yet: Q10. |
+| CLEAN · four children 1x, More 1x | group size, green dot, short caption; "+18", "groups" | `CleanCatalog.cards` ([`CleanCatalog.swift`](../../macos/Sources/Tiny/CleanCatalog.swift), 23 cards), symbol `SmartCleanGroupSymbol` ([`SmartCleanGroupSymbol.swift`](../../macos/Sources/Tiny/SmartCleanGroupSymbol.swift)), a card's own figure `CleanHeadroomBasis.ownClean` ([`CleanHeadroom.swift`](../../macos/Sources/Tiny/CleanHeadroom.swift)) | Captions are the catalogue's safety pill (D46), not the renders' "simulators", "old versions". |
 | TOOLS · Large files 1x | count, "over 100 MB" | Core floor `SCAN_FLOOR_BYTES` ([`discovery.rs`](../../crates/tiny-core/src/clean/large_files/discovery.rs)); Swift filter `LargeFilesFilter.minBytes` | Undo exists (`LargeFilesState.canUndo`). |
 | TOOLS · Duplicates 1x | count or size, or "Scan" | `DuplicatesState` ([`DuplicatesState.swift`](../../macos/Sources/Tiny/DuplicatesState.swift)) | Undo exists. |
 | TOOLS · Projects 2x | size, "N sleeping projects" | Core [`projects.rs`](../../crates/tiny-core/src/clean/projects.rs); owns `ProjectsPageSwitch.categoryIDs` | Not in Smart Clean's total. |
@@ -128,7 +133,7 @@ names do not.
 | TOOLS · Browsers 1x | count | `BrowsersState` ([`BrowsersState.swift`](../../macos/Sources/Tiny/BrowsersState.swift)) | The app's blocked copy is "Full Disk Access needed" (`BrowsersCopy`); "Safari needs access" is not in the code. Undo exists. |
 | APPS · Applications 2x | installed count, updates | Core `list_apps_in` ([`user_apps.rs`](../../crates/tiny-core/src/cask/user_apps.rs)), `list_outdated` ([`outdated.rs`](../../crates/tiny-core/src/cask/outdated.rs)); `AppUpdatesJob` | Updates come from Homebrew casks only. |
 | APPS · Login Items 1x | count, "open at login" | Core `discover` ([`login_items/discover.rs`](../../crates/tiny-core/src/login_items/discover.rs)); copy `LoginItemsCopy` ([`LoginItemsCopy.swift`](../../macos/Sources/Tiny/LoginItemsCopy.swift)) | The app's words are "Turned on", "items on", "Open at login". |
-| AGENTS · limit 2x per account | `50%`, "of 5-hour limit left", bar | Claude: `ClaudeUsage` ([`ClaudeUsage.swift`](../../macos/Sources/Tiny/ClaudeUsage.swift)) and the status-line tap; Codex: `CodexLimits` ([`AgentLimits.swift`](../../macos/Sources/Tiny/AgentLimits.swift)); copy `OverviewAgentsModel` ([`OverviewAgentsModel.swift`](../../macos/Sources/Tiny/OverviewAgentsModel.swift), "N% left") | No limit source for Antigravity or OpenCode. See Q13 on the Claude request. |
+| AGENTS · limit 2x per account | `50%`, "of 5-hour limit left", bar | Claude: `ClaudeUsage` ([`ClaudeUsage.swift`](../../macos/Sources/Tiny/ClaudeUsage.swift)) and the status-line tap; Codex: `CodexLimits` ([`AgentLimits.swift`](../../macos/Sources/Tiny/AgentLimits.swift)); copy `OverviewAgentsModel` ([`OverviewAgentsModel.swift`](../../macos/Sources/Tiny/OverviewAgentsModel.swift), "N% left") | No limit source for Antigravity or OpenCode. The Claude limit tile waits for a visible switch (D48). |
 | AGENTS · session 1x | logo, project folder, "1.3 cores" | `AgentSessions` ([`AgentSessions.swift`](../../macos/Sources/Tiny/AgentSessions.swift)), `OverviewAgentsModel.coresText`, `ToolLogo` ([`StatsGlyphs.swift`](../../macos/Sources/Tiny/StatsGlyphs.swift)) | An unknown folder reads "Unknown folder". |
 
 Popovers and sheets:
@@ -187,7 +192,7 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
 1. **Blocks.** Board tokens in `Palette.swift` and `TypeScale` mapping; the `BoardTile` (four width classes, anatomy,
    states) and `BoardStrip` (hug, centre, label, shadow) blocks; scenes for every tile state with fixture data.
 2. **Shell.** The board window behind the switch: top bar (wordmark, `Board · Agents`, chip, "…" menu with Edit Board
-   disabled until step 5, Search, Settings…), all five strips with real data, a live SYSTEM strip. Tiles other than SYSTEM
+   disabled until step 5, Search, Settings…), all five strips with real data (AGENTS with sessions and the Codex limit; the Claude limit waits for D48's switch), a live SYSTEM strip. Tiles other than SYSTEM
    open the existing pages for now (in a sheet or by switching back), so nothing is lost while sheets are designed.
 3. **CPU and Memory popovers** (D27), Pressure opening Memory's (D22).
 4. **CLEAN**: Smart Clean and children live, the Review sheet (D29, D30), the Empty Trash dialog (D28), the result's
@@ -213,7 +218,7 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
    D12, D14 and D18 with the D14 build fixes applied; and a screenshot of the real app window (`screencapture -l`) after
    quitting old instances.
 4. Layout logic test: every tile is 100 pt tall and one of 100, 210, 320, 430 pt wide; strips are centred; TOOLS and APPS
-   share a row.
+   share a row; the board window's default size is the widest row plus 40 pt a side by the rows' height (D49).
 5. Logic test with fixture data (`FakeCleanEngine`): CLEAN's four children are the largest groups, More sums the rest, and
    children + More = the Smart Clean found total; no tile shows a figure its source does not produce.
 6. Scenes for never scanned, first-scan Full Disk Access popover, scanning, rescan, empty, error, not installed, and the
@@ -240,7 +245,8 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
 
 ## Open questions
 
-Each has a recommended answer. Q7, Q8 and Q16 were settled on 2026-12-13 (D40 to D42). Q1 to Q5 are the ones the owner named; the rest come from the code mapping and the two
+Each has a recommended answer. Q7, Q8 and Q16 were settled on 2026-12-13 (D40 to D42); Q9, Q10, Q13 and Q17 were
+settled the same day (D45 to D48). Q1 to Q5 are the ones the owner named; the rest come from the code mapping and the two
 reviews of 2026-12-13.
 
 - **Q1. Remaining sheets** (Large Files, Duplicates, Projects, Docker, Browsers, Applications, Login Items, the full
@@ -261,24 +267,12 @@ reviews of 2026-12-13.
 - **Q6. Focus and selection.** The app draws no focus ring (keyboard focus is a tint, `statsActivatable`); the board wants
   a 2 pt blue ring on the selected tile. Recommended: the selection ring stays (it marks a state, not focus); keyboard
   focus stays a tint; `ConfirmDialog` keeps its own default-button face.
-- **Q9. When the disk chip shows.** The chip's words are the `diskFull` alert's ("Startup disk almost full", 95% used by
-  default, settable from 86% to 99%, can be turned off). The menu bar says "getting full" from 85%. Recommended: the chip
-  follows the `diskFull` alert, its level and its switch; the sample renders (86% used) would show no chip.
-- **Q10. CLEAN children's captions.** "simulators", "models", "caches", "old versions" are not catalogue copy and some repeat
-  the label. Recommended: the catalogue's safety pill as the caption ("Rebuilds itself", "Downloads again"), so the board
-  shows the risk class.
 - **Q11. Memory's "Where it went".** D27 names four parts (apps, wired, compressed, macOS); core gives three that add up to
   the used figure, and the app shows wired as "macOS" (`RAMComposition`). Recommended: three parts (apps, compressed,
   macOS = wired), so every part has a source.
 - **Q12. Review footer split.** D30's "X to the Trash · Y removed for good" has two parts; the code's confirmation has four,
   with "at most" for what a tool prunes (`CleanCopy` split parts). Recommended: the footer reuses the code's parts and
   words; a tool-run group's tile says "up to".
-- **Q13. Claude limits.** `ClaudeUsage` reads Claude Code's sign-in token (Keychain item `Claude Code-credentials`) and asks
-  `api.anthropic.com/api/oauth/usage` every 180 s; no separate switch for this request was found in `ClaudeUsage.swift`
-  (whether the Claude Code tool switch or the limits offer gates it is unverified). PRODUCT.md: "Anything that leaves it is a
-  switch the user can see and turn off." The board also needs the not-set-up state (the limits offer) and an account name
-  when two accounts share a tool. Recommended: settle the switch before the AGENTS strip is built; label a limit tile with the
-  account when there are two.
 - **Q14. Scheduled scans and Full Disk Access.** `ScheduledScan.startScheduledCleanScan` calls `clean.scan` directly
   ([`ScheduledScan.swift`](../../macos/Sources/Tiny/ScheduledScan.swift)), while a scan the user starts checks
   `asksBeforeScan` first (`AppState.swift`). A scheduled first scan therefore runs without the question D32 relies on.
@@ -288,9 +282,6 @@ reviews of 2026-12-13.
   Duplicates and Storage (`FolderScope`), the held-app line ("Quit Safari and Arc to scan Browser Caches",
   `SmartCleanHeldQuit`), CPU and Memory history ranges and drag-to-quit (`DropToQuitZone`), and Q2's Agents items.
   Recommended: each gets a "kept → where" line in this spec before the cut-over, or the owner's OK to drop it (AC12).
-- **Q17. Scan age on TOOLS tiles.** "Figures from a scan say how old they are" (D17) and "one value, one caption" (D11)
-  collide on Large Files, Projects, Docker and Browsers. Recommended: the age joins the caption ("23 · 2 days ago") and
-  falls into the popover when it does not fit.
 - **Q18. Reset Board** has no confirmation or Undo. Recommended: Undo in place for the session (the layout is cheap to keep).
 - **Q19. Hiding Smart Clean.** Edit Board can hide it, which leaves CLEAN with no way to scan before a first scan.
   Recommended: Smart Clean has no "−".
@@ -299,6 +290,11 @@ reviews of 2026-12-13.
   look is undesigned.
 - **Q21. Smart Clean bar segments.** Green at falling opacity (0.3 to 0.6) falls under 3:1 and names a segment only in a
   hover tooltip. Recommended: one full green with 2 pt gaps in the children's order.
+- **Q22. The board against the window size policy.** `WindowPolicySwitch` (spec 2026-12-08-overview-dashboard) gives the
+  window a portrait set: 880 pt default, 740 minimum, 1120 maximum ([`Theme.swift`](../../macos/Sources/Tiny/Theme.swift),
+  `WindowLayout.policy`). At 880 pt the TOOLS and APPS row wraps by default, and D49's 1110 pt sits just under its cap.
+  Recommended: while `WidgetBoardSwitch` is on, the board's sizes (D49) win over both sets; the policy is settled for the
+  board before the cut-over.
 
 ## Sources
 
