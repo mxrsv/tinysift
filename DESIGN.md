@@ -870,6 +870,13 @@ and every rule above keeps governing the released app. Built so far (step 1, 202
 [widget board spec](docs/specs/2026-12-13-widget-board.md); this section holds only the visual rules. Lines without
 "inferred" are the owner's decisions of 2026-12-13, made on Stitch renders (project "Sift macOS Design System").
 
+- **Source of truth (owner, 2026-12-13).** This file and the spec are authoritative. The scratch design file Stitch reads
+  is only its input: changes flow one way, from the repository to it, before a Stitch session.
+- **How this file changes (owner, 2026-12-13).** While the board is behind the switch, this section grows beside the
+  current rules, which stay because the released app still has the sidebar. The shared rules (`TypeScale`, no focus ring,
+  `.mayCutOff()`, radii, contrast) apply to the board too, except where this section names an exception. At cut-over, the
+  same commit removes the sidebar, page and old Overview rules and drops the development-only label from this heading.
+
 **Scope of the exceptions.** The board decides three things differently from [App colour](#app-colour-since-2026-10-20)
 and [Cards](#layout-spacing-radius-and-type): its action colour is system Blue (the forward button stays neutral
 elsewhere), its cleanable colour is green (Cards rule 5 makes blue "ready to clean"), and its geometry steps by 10 pt
