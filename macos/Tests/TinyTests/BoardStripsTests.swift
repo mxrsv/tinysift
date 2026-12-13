@@ -1,0 +1,151 @@
+import Foundation
+import TinyEngine
+
+/// The widget board's step 2 (spec 2026-12-13-widget-board): CLEAN adds up to Smart Clean's found total (AC5, D15), its states (D32, D35,
+/// D37), its captions (D46); TOOLS's ages (D47); the disk chip (D45); AGENTS without Claude's limit (D48); the window's default size (D49).
+@MainActor enum BoardStripsTests {
+    static func run() throws {
+        try cleanAddsUpToTheFoundTotal()
+        try cleanKeepsCatalogueOrderOnATie()
+        try cleanStates()
+        try toolsSayHowOldTheirFigureIs()
+        try theChipFollowsTheDiskAlert()
+        try agentsWaitForClaudesSwitch()
+        try theWindowHugsTheBoard()
+        print("PASS: 7 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size)")
+    }
+
+    private static let now = Date(timeIntervalSince1970: 1_797_000_000)
+
+    /// AC5, D15, D46: four largest groups, More sums the rest, children + More = Smart Clean's found total; captions are the pills.
+    private static func cleanAddsUpToTheFoundTotal() throws {
+        let list: [(String, UInt64)] = [("logs", 1_400_000_000), ("xc", 12_100_000_000), ("models", 8_700_000_000), ("user-caches", 5_300_000_000),
+                                         ("homebrew", 4_400_000_000), ("pkg", 2_100_000_000), ("trash", 900_000_000)]
+        let clean = BoardClean(phase: .results, cards: cards(list), lastScan: scan(list, daysAgo: 2), pills: pills, now: now)
+        let total = list.reduce(UInt64(0)) { $0 + $1.1 }
+        try check(clean.foundBytes == total, "the found total is every group's sum")
+        try check(clean.tiles.map(\.id) == ["smart-clean", "clean-xc", "clean-models", "clean-user-caches", "clean-homebrew", "clean-more"],
+                  "Smart Clean, the four largest, More: \(clean.tiles.map(\.id))")
+        try check(clean.tiles.map(\.width) == [.three, .one, .one, .one, .one, .one], "3x then 1x each")
+        try check(clean.tiles[0].figure == CleanFigure.amount(total, mark: .exact) && clean.tiles[0].valueTone == .cleanable,
+                  "Smart Clean's value is the found total, in green (D8)")
+        try check(clean.tiles[0].caption == "found · scanned 2 days ago", "found, then the age: \(clean.tiles[0].caption ?? "nil")")
+        let rest: UInt64 = 1_400_000_000 + 2_100_000_000 + 900_000_000
+        try check(clean.tiles.last?.figure == CleanFigure.amount(rest, mark: .exact) && clean.tiles.last?.caption == "+3 groups",
+                  "More sums what the children leave: \(String(describing: clean.tiles.last))")
+        let children: UInt64 = 12_100_000_000 + 8_700_000_000 + 5_300_000_000 + 4_400_000_000
+        try check(children + rest == total, "children + More = the total")
+        try check(clean.tiles[1].caption == pills["xc"] && clean.tiles[1].captionDot && !clean.tiles[0].captionDot,
+                  "a group's caption is its catalogue pill, after a green dot (D46)")
+        try check(clean.tiles[1].target == .cleanGroup("xc") && clean.tiles[0].target == .smartClean, "a group opens its Review")
+        let four = BoardClean(phase: .results, cards: cards(Array(list.prefix(4))), lastScan: nil, pills: pills, now: now)
+        try check(four.tiles.count == 5 && !four.tiles.contains { $0.id == "clean-more" }, "no More with four groups or fewer")
+    }
+
+    /// The spec's "CLEAN adds up": ties keep the catalogue's order.
+    private static func cleanKeepsCatalogueOrderOnATie() throws {
+        let order = CleanCatalog.smartCards.map(\.card.id)
+        guard order.count >= 2 else { throw CheckFailure(message: "the catalogue has at least two cards") }
+        let tied = BoardClean.ordered([(id: order[1], bytes: 5, mark: .exact), (id: order[0], bytes: 5, mark: .exact), (id: "x", bytes: 0, mark: .exact)])
+        try check(tied.map(\.id) == [order[0], order[1]], "a tie keeps the catalogue's order and empty groups drop: \(tied.map(\.id))")
+    }
+
+    /// D32, D35, D37: never scanned and an empty result leave Smart Clean alone; a rescan keeps the last figures dimmed.
+    private static func cleanStates() throws {
+        let never = BoardClean(phase: .never, cards: [], lastScan: nil, pills: pills, now: now)
+        try check(never.tiles.count == 1 && never.tiles[0].figure == BoardClean.scanThisMac, "never scanned: Smart Clean alone, no number")
+        try check(never.tiles[0].caption == "\(SmartCleanPlaces.placeCount) places · read-only", "it names what the scan reads")
+        try check(never.tiles[0].target == .smartCleanScan, "and a press scans, as it says")
+        let empty = BoardClean(phase: .results, cards: [], lastScan: scan([], daysAgo: 0), pills: pills, now: now)
+        try check(empty.tiles.count == 1 && empty.tiles[0].figure == BoardClean.nothing && empty.tiles[0].caption == "scanned just now",
+                  "nothing found: Smart Clean alone, Nothing to clean: \(empty.tiles)")
+        let list: [(String, UInt64)] = [("xc", 12_100_000_000), ("models", 8_700_000_000)]
+        let again = BoardClean(phase: .scanning, cards: [], lastScan: scan(list, daysAgo: 1), pills: pills, now: now)
+        try check(again.tiles.count == 3 && again.tiles.allSatisfy(\.dimmed), "a rescan keeps the last figures, dimmed")
+        try check(again.tiles[0].captionText == BoardTileContent.scanning, "and says it scans")
+        let first = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: pills, now: now)
+        try check(first.tiles.count == 1 && first.tiles[0].state == .scanning, "a first scan has no figure to keep")
+    }
+
+    /// D47, D17: a TOOLS figure carries its age in the caption; a kept figure stands in after a relaunch while fresh, else Scan.
+    private static func toolsSayHowOldTheirFigureIs() throws {
+        let listed: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .browsers]
+        let kept = CleanLastScan(bytes: 48_300_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-2 * 24 * 3600))
+        let found = BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .found(FoundTotal(bytes: 48_300_000_000, mark: .exact)), kept: kept)],
+                               docker: nil, largeFilesFloor: "100 MB", now: now)
+        try check(found.tiles.map(\.id) == ["Large Files", "Duplicates", "Projects", "Browsers"], "listed pages only, in order: \(found.tiles.map(\.id))")
+        try check(found.tiles[0].caption == "over 100 MB · 2 days ago", "the floor, then the age: \(found.tiles[0].caption ?? "nil")")
+        try check(found.tiles[1].state == .neverScanned && found.tiles[1].figure == nil, "a page never scanned offers Scan")
+        try check(found.tiles[2].width == .two, "Projects is 2x")
+        let relaunch = BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .notScanned, kept: kept)], docker: nil,
+                                  largeFilesFloor: "100 MB", now: now)
+        try check(relaunch.tiles[0].figure == kept.words, "after a relaunch the kept figure stands in")
+        let stale = BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .notScanned, kept: kept)], docker: nil,
+                               largeFilesFloor: "100 MB", now: now.addingTimeInterval(8 * 24 * 3600))
+        try check(stale.tiles[0].state == .neverScanned, "older than 7 days it is not offered")
+        let docker = BoardTools(listed: listed + [.docker], found: [:], docker: .unavailable("Docker isn't on this Mac"), largeFilesFloor: "100 MB", now: now)
+        try check(docker.tiles.contains { $0.state == .notInstalled("Docker isn't on this Mac") }, "a missing tool stays and says so (D36)")
+    }
+
+    /// D45: the chip shows exactly when the `diskFull` alert would: at its level (95% by default), and never while it is off.
+    private static func theChipFollowsTheDiskAlert() throws {
+        let total: UInt64 = 1_000_000_000_000
+        func chip(usedPercent: Double, on: Bool = true, level: Int? = nil) -> String? {
+            BoardChip.diskFull(capacity: BoardDiskReading(total: total, available: UInt64(Double(total) * (1 - usedPercent / 100))), alertOn: on, level: level)
+        }
+        try check(chip(usedPercent: 86) == nil, "86% used shows no chip by default")
+        try check(chip(usedPercent: 95.5) == AlertKind.diskFull.title, "95% and up shows the alert's words")
+        try check(chip(usedPercent: 99, on: false) == nil, "the alert turned off: no chip")
+        try check(chip(usedPercent: 87, level: 86) == AlertKind.diskFull.title, "the user's level counts")
+        try check(chip(usedPercent: 90, level: 120) == nil, "a level out of range is clamped to 99")
+        try check(BoardChip.diskFull(capacity: nil, alertOn: true, level: nil) == nil, "no reading, no chip")
+    }
+
+    /// D48: no Claude limit tile; other tools' limits are 2x; sessions rank by CPU and More takes the rest.
+    private static func agentsWaitForClaudesSwitch() throws {
+        let limits = [BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 50, share: 0.5),
+                      BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)]
+        let sessions = (0..<6).map { BoardAgents.Session(id: "\($0)", tool: .claudeCode, label: "p\($0)", cpu: Double($0) * 10) }
+        let agents = BoardAgents(limits: limits, sessions: sessions)
+        try check(!agents.tiles.contains { $0.id == "limit-claudeCode" }, "Claude's limit waits for its switch")
+        try check(agents.tiles.first?.id == "limit-codex" && agents.tiles.first?.width == .two && agents.tiles.first?.graphic == .bar(0.72),
+                  "Codex's limit is 2x with its bar")
+        try check(agents.tiles.first?.caption == "of 5-hour limit left", "in the window's words")
+        try check(agents.tiles.dropFirst().prefix(3).map(\.label) == ["p5", "p4", "p3"], "most CPU first")
+        try check(agents.tiles.last?.figure == "+3" && agents.tiles.last?.caption == "sessions", "More takes the rest")
+        let four = BoardAgents(limits: [], sessions: Array(sessions.prefix(4)))
+        try check(four.tiles.count == 4 && !four.tiles.contains { $0.id == "sessions-more" }, "four sessions need no More")
+        try check(BoardAgents(limits: [], sessions: []).tiles.first?.caption == LookAgentsStatus.noAgents, "no agents says so")
+    }
+
+    /// D49: the default size is the widest row and 40 pt a side by four rows; the minimum width wraps APPS (D42).
+    private static func theWindowHugsTheBoard() throws {
+        let every: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .docker, .browsers]
+        try check(BoardLayout.widestRow(listed: every) == 1030, "TOOLS and APPS side by side: \(BoardLayout.widestRow(listed: every))")
+        try check(BoardLayout.defaultWindow(listed: every).width == 1110, "plus 40 pt a side")
+        try check(BoardLayout.widestRow(listed: [.largeFiles, .browsers]) == 890, "a build listing fewer tools is as wide as CLEAN")
+        let height = BoardLayout.defaultWindow(listed: every).height
+        try check(height > 680 && height < 760, "four rows are about 720 pt: \(height)")
+        try check(BoardLayout.widestRow(listed: every) > WindowLayout.previous.minimumWidth - 2 * BoardLayout.stripGap,
+                  "the minimum width wraps TOOLS and APPS")
+    }
+
+    private static var pills: [String: String] {
+        Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.card.pill) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private static func cards(_ list: [(String, UInt64)]) -> [SmartCleanCard] {
+        let families = Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.family) }, uniquingKeysWith: { first, _ in first })
+        return list.compactMap { id, bytes in
+            families[id].map {
+                SmartCleanCard(id: id, name: id, family: $0, categoryIDs: [], available: CleanFigure(bytes: bytes), availableBytes: bytes,
+                               selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
+            }
+        }
+    }
+
+    private static func scan(_ list: [(String, UInt64)], daysAgo: Double) -> CleanLastScan {
+        CleanLastScan(bytes: list.reduce(0) { $0 + $1.1 }, isLowerBound: false, finishedAt: now.addingTimeInterval(-daysAgo * 24 * 3600),
+                      cards: list.map { CleanLastScan.Card(id: $0.0, found: $0.1, ticked: 0) })
+    }
+}

@@ -98,6 +98,7 @@ import TinyEngine
             try await LoginItemsTests.run()
             try await DockerPageTests.run()
             try BoardTests.run()
+            try BoardStripsTests.run()
             try await DuplicatesTests.run()
             try await LookLargeFilesHubTests.run()
             try await ScanHeroTests.run()

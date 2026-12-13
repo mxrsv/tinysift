@@ -999,6 +999,10 @@ extension Theme.Look {
         static let action = Color(nsColor: .systemBlue)
         /// A tile's `Scan failed` triangle (D38).
         static let warning = Color(nsColor: .systemOrange)
+        /// A hovered tile's brighter rim (DESIGN.md "Board › Tiles").
+        static let tileRimHover = Color.white.opacity(0.24)
+        /// A limit bar's track under its white fill: the ring's 10% white.
+        static let barTrack = ringTrack
         /// The words: a value in `ink`, a tile's label in `ink2`, a caption and a strip's label in `ink3` (Stitch's `#959595`; `ink3`
         /// is the app's own quiet ink, a step lighter, and Increase Contrast raises it).
         static let value = Theme.Look.ink

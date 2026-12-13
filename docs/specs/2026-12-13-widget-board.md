@@ -110,6 +110,13 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | The 10 pt strip padding and tile gap stand as a board geometry exception to Visual axes rule 3, because the approved widths depend on them; the tile radius 20 and strip radius 30 become board `rounded` tokens. | Agent, from D9 |
 | The board's colours become `Theme.Look.Board` tokens in `Palette.swift`; the window reuses `Theme.Look.page` (same value). | Agent, against `check-token-values.py` |
 | The switch is named `WidgetBoardSwitch`, in the pattern of `DockerPageSwitch` (on under `TINY_SNAPSHOTS`, `override` for checks). | Agent |
+| Step 2: a tile opens the page that holds the same thing by setting the window's screen; the board is the Overview screen, so the page's sidebar Overview row comes back to it. SYSTEM's tiles open CPU, Memory (Pressure too) and Storage until step 3's popovers and D31's sheet; the disk chip opens what the Startup disk tile opens. | Agent, step 2 (the spec allows a sheet or switching back; switching back keeps each page's confirmations, toasts and compact width working) |
+| Step 2: TOOLS tiles show each page's found size, the figure the sidebar keeps across launches (`foundTotals`), not the counts the renders show (`23`, `3 browsers`): a count is not kept after a relaunch. Docker's caption is its runtime's name. Applications counts `UninstallState`'s list, its updates Homebrew's outdated casks; Login Items counts the items turned on. | Agent, step 2, against D17 |
+| Step 2: a size's unit draws at the figure's unit step (`TypeScale.Step.figure.unit`, `caption`), as the renders draw `12.1 GB`, so a 1x tile holds it. | Agent, step 2 (the renders, D41) |
+| Step 2: a caption that does not fit its tile falls back in order: its short form (TOOLS: the words without the age, D47), then the words without the green dot. `Downloads again` and `Large downloads` (about 82 pt at 10 pt) never fit beside the dot in a 1x tile's 84 pt, so those two groups show no dot: open question Q23. | Agent, step 2 |
+| Step 2: the disk chip draws on the app's warning wash (`Theme.Look.warningWash`, as `PopoverWarningPill`) with no rim. | Agent, step 2 |
+| Step 2: AGENTS shows three sessions, most CPU first, and a More for the rest when there are five or more; with no session and no limit it shows one 2x Agents tile, `0` over `No agents running` (`LookAgentsStatus.noAgents`). | Agent, step 2 |
+| Step 2: the board window's minimum height is its four rows (D49), so the board never clips when wide; at the minimum width APPS wraps below TOOLS and the board needs five rows (about 860 pt): Q24. | Agent, step 2 |
 | Board scenes are named by screen: `board`, `board-first-scan`, `board-scanning`, `board-edit`, `board-menu`, `board-cpu`, `board-memory`, `board-empty-trash`, `board-review`. | Agent, scene naming rule in AGENTS.md |
 
 ## Tiles and their data
@@ -288,6 +295,17 @@ reviews of 2026-12-13.
 - **Q20. The welcome page's look picker.** D33 removes the welcome step; `WelcomeLookPage` also holds "Choose a look"
   (Default or Liquid Glass). Recommended: it goes with the step; the look stays in Settings. The board's Liquid Glass
   look is undesigned.
+- **Q23. CLEAN children at 1x.** D15 makes each group 1x (84 pt inside), D8 puts a green dot before its caption and D46
+  makes that caption the catalogue pill. `Downloads again` and `Large downloads` do not fit beside the dot, so those groups
+  show the pill without it; and group names longer than about 64 pt (`Xcode & Simulators`, `Logs & Crash Reports`,
+  `Font & Quick Look`, `Offline Site Data`, `Updates & Installers`) cut with "…" (marked `.mayCutOff()`), against "a label
+  fits on one line at the longest catalogue name". Recommended: short board names for those groups in `CleanCatalog`
+  (`Xcode`, `Logs`, `Fonts`, `Site Data`, `Installers`, as the renders' `Xcode` does), and the dot dropped only for the two
+  long pills.
+- **Q24. A short narrow window.** At 1024 pt APPS wraps below TOOLS (D42) and the board is five rows, about 860 pt tall,
+  more than the four-row minimum height. Recommended: the board scrolls vertically only when the window is shorter than
+  its rows (a line in `scripts/scroll-view-sites.txt`, which needs the owner's yes); else the minimum height becomes five
+  rows, taller than the default.
 - **Q21. Smart Clean bar segments.** Green at falling opacity (0.3 to 0.6) falls under 3:1 and names a segment only in a
   hover tooltip. Recommended: one full green with 2 pt gaps in the children's order.
 - **Q22. The board against the window size policy.** `WindowPolicySwitch` (spec 2026-12-08-overview-dashboard) gives the
@@ -334,4 +352,12 @@ reviews of 2026-12-13.
 - Step 1's tile caption is Stitch's 10 px fine print, read by D41's rule as `micro`, on one line: `4.3 of 12 cores` and
   `14.8 of 24 GB` fit a 1x tile; `Docker isn't on this Mac` wraps to two lines in its value-less tile. The Startup disk writes
   its free figure and its whole with one rounding rule (`69.5 GB free`, `of 494.4 GB`).
-- Next: step 2 (the other strips) behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).
+- 2026-12-13, step 2 built on branch `feat/board-shell` (stacked on `feat/board-blocks`, PR #119): every strip with real data
+  (`BoardStrips.swift`: `BoardClean`, `BoardTools`, `BoardApps`, `BoardAgents`), the disk chip (`BoardChip`, D45), tiles as
+  buttons opening the existing pages, D46 to D48, the window's default size from `BoardLayout.defaultWindow` (D49, 1110 pt
+  wide with every tool page listed), and TOOLS and APPS wrapping at narrow widths (D42). Scenes `board`, `board-first-scan`,
+  `board-scanning`, `board-worst`; logic checks `BoardStripsTests` (AC5's sum, CLEAN states, TOOLS ages, the chip, no
+  Claude limit, the window size). Not in step 2: Smart Clean's progress bar (step 4, Q21), Pressure's swap line, the
+  welcome step's removal (D33), the HIDDEN tray and Edit Board (step 5), AC3's real-window screenshot. Open from building:
+  Q23, Q24.
+- Next: step 3 (CPU and Memory popovers) behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).
