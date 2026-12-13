@@ -547,6 +547,10 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BrowsersState.swift"
   # Look v2 region projects: the page's switch, model and state
   "$ROOT/macos/Sources/Tiny/DockerPageSwitch.swift"
+  # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
+  "$ROOT/macos/Sources/Tiny/WidgetBoardSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
+  "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
   "$ROOT/macos/Sources/Tiny/DockerModel.swift"
   "$ROOT/macos/Sources/Tiny/DockerState.swift"
   "$ROOT/macos/Sources/Tiny/DockerFixture.swift"
@@ -658,6 +662,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersTableHeroTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DockerPageTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \

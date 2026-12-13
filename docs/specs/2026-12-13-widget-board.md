@@ -13,7 +13,7 @@ turns it on for release.
 Why: the owner chose a widget board over the sidebar-and-pages dashboard on 2026-12-13, taking CoolDock's structure (a dock
 of tiles), not only its tokens, after rounds of Stitch renders.
 
-Visual rules live in [DESIGN.md › Board](../../DESIGN.md#board-in-design-development-builds-only-not-built). The Stitch
+Visual rules live in [DESIGN.md › Board](../../DESIGN.md#board-in-design-development-builds-only). The Stitch
 renders and their input file are evidence (see [Sources](#sources)); this spec is the record of decisions.
 
 ## Scope
@@ -310,7 +310,7 @@ reviews of 2026-12-13.
 ## Status
 
 - 2026-12-13: spec written from the owner's design file and the brief of the design thread (D1 to D39); the Board section
-  added to [DESIGN.md](../../DESIGN.md#board-in-design-development-builds-only-not-built). Nothing built.
+  added to [DESIGN.md](../../DESIGN.md#board-in-design-development-builds-only). Nothing built.
 - Reviews of the renders, 2026-12-13 (HTML from Stitch in `~/scratch/2026-12-13-widget-board-renders/`, read as source, not
   rendered): `mock-review` and `kyant-ui-rules`, each by a fresh read-only agent. Doc-level findings are in DESIGN.md's
   Board section and Q6 to Q21. Render fixes for the owner in Stitch before step 4: the Review sheet's ticks (22.9 GB) do not
@@ -322,4 +322,16 @@ reviews of 2026-12-13.
 - Not run: the mock gates (`layout-check.mjs` needs Playwright, absent on this Mac; `check-mock-shell.sh`, stamp and
   `mock-gate.mjs` apply to mock-shell mocks, not Stitch renders).
 - 2026-12-13: the owner chose option A (D40 to D42), settling Q7, Q8 and Q16; nothing blocks step 1.
-- Next: step 1 behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).
+- 2026-12-13, step 1 built on branch `feat/board-blocks` (stacked on `docs/widget-board-spec`), no PR yet: `WidgetBoardSwitch`
+  (on under `TINY_SNAPSHOTS`; a development build keeps the sidebar window with the `TinyDevSidebarWindow` default),
+  `Theme.Look.Board` tokens, `BoardLayout`, `BoardTile` (four width classes; value, warming, unavailable, never scanned,
+  scanning, rescanning, failed, not installed), `BoardStrip`, `BoardRingGlyph`, and the minimum of step 2 to reach them:
+  `BoardView` with the top bar (wordmark, `Board · Agents` with Agents off, the `…` menu with Search ⌘K and Settings…) and a
+  live SYSTEM strip. Scenes `board`, `board-worst`, `blocks-board-tiles`; logic checks `BoardTests` (AC1 for a non-snapshot
+  build, AC4's widths and strip width). Not done in step 1: the warning chip, Edit Board, the other strips, the Pressure swap
+  line, tiles as buttons, a scrolling board (needs the owner's yes in `scripts/scroll-view-sites.txt`), AC1's distribution-build
+  half and AC3's real-window screenshot.
+- Step 1's tile caption is Stitch's 10 px fine print, read by D41's rule as `micro`, on one line: `4.3 of 12 cores` and
+  `14.8 of 24 GB` fit a 1x tile; `Docker isn't on this Mac` wraps to two lines in its value-less tile. The Startup disk writes
+  its free figure and its whole with one rounding rule (`69.5 GB free`, `of 494.4 GB`).
+- Next: step 2 (the other strips) behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).

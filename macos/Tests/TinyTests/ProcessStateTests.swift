@@ -97,6 +97,7 @@ import TinyEngine
             // End of look v2 region browsers
             try await LoginItemsTests.run()
             try await DockerPageTests.run()
+            try BoardTests.run()
             try await DuplicatesTests.run()
             try await LookLargeFilesHubTests.run()
             try await ScanHeroTests.run()

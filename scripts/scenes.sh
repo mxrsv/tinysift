@@ -115,8 +115,10 @@ BLOCKS_SCENES=(blocks-logos blocks-sidebar blocks-logos-light blocks-sidebar-lig
   blocks-toast blocks-toolbar blocks-notice blocks-surfaces blocks-sidebar-hidden blocks-toolbar-glass
   blocks-notice-glass blocks-surfaces-glass blocks-sidebar-hidden-glass blocks-broom blocks-process-count blocks-process-count-glass
   blocks-sidebar-smart-clean blocks-lanes blocks-lanes-worst blocks-bar blocks-bar-worst blocks-hub blocks-hub-worst blocks-large-files
-  blocks-large-files-worst blocks-avatar blocks-quit-line)
-SCENE_GROUPS=(overview cpu memory agents storage large-files smart-clean browsers login-items duplicates projects docker folder search process-detail scan-auto-card settings popover blocks)
+  blocks-large-files-worst blocks-avatar blocks-quit-line blocks-board-tiles)
+# The widget board (development builds only, WidgetBoardSwitch).
+BOARD_SCENES=(board board-worst)
+SCENE_GROUPS=(overview cpu memory agents storage large-files smart-clean browsers login-items duplicates projects docker folder search process-detail scan-auto-card settings popover blocks board)
 ALL_SCENES=("${OVERVIEW_SCENES[@]}" "${CPU_SCENES[@]}" "${MEMORY_SCENES[@]}" "${AGENTS_SCENES[@]}" "${STORAGE_SCENES[@]}"
   "${LARGE_FILES_SCENES[@]}" "${SMART_CLEAN_SCENES[@]}" "${BROWSERS_SCENES[@]}" "${LOGIN_ITEMS_SCENES[@]}" "${DUPLICATES_SCENES[@]}" "${PROJECTS_SCENES[@]}" "${DOCKER_SCENES[@]}" "${FOLDER_SCENES[@]}" "${SEARCH_SCENES[@]}"
-  "${PROCESS_DETAIL_SCENES[@]}" "${SCAN_AUTO_CARD_SCENES[@]}" "${SETTINGS_SCENES[@]}" "${POPOVER_SCENES[@]}" "${BLOCKS_SCENES[@]}")
+  "${PROCESS_DETAIL_SCENES[@]}" "${SCAN_AUTO_CARD_SCENES[@]}" "${SETTINGS_SCENES[@]}" "${POPOVER_SCENES[@]}" "${BLOCKS_SCENES[@]}" "${BOARD_SCENES[@]}")
