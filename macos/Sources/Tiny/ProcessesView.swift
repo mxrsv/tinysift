@@ -6,9 +6,7 @@ struct ProcessesView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        frame
-        // Look v2: the Hide Sidebar button beside the window buttons, and ⌘F on the window (LV-B2; spec section 5).
-        .lookWindowChrome(state: state)
+        window
         .frame(minWidth: Self.minimumWidth, minHeight: Self.minimumHeight)
         .background { WindowShell().ignoresSafeArea() }
         .environment(\.lookActive, lookPage)
@@ -49,6 +47,16 @@ struct ProcessesView: View {
         .background { if startsPolling, state.batteryWindowWanted { BatteryWindowDriver(state: state) } }
         .onAppear { if startsPolling { state.syncBatteryWindow() } }
         .onDisappear { state.stopBatteryWindow() }
+    }
+
+    /// The widget board in place of the sidebar window while its switch is on (development builds only; spec 2026-12-13-widget-board).
+    @ViewBuilder private var window: some View {
+        if WidgetBoardSwitch.isOn {
+            BoardWindow(state: state).ignoresSafeArea(.container, edges: .top)
+        } else {
+            // Look v2: the Hide Sidebar button beside the window buttons, and ⌘F on the window (LV-B2; spec section 5).
+            frame.lookWindowChrome(state: state)
+        }
     }
 
     /// The window's frame (mock diff S1, `LookWindowChrome.swift`): the page fills the window up to its top edge, under the window
@@ -130,7 +138,7 @@ struct ProcessesView: View {
         }
     }
 
-    private var watchesCapacity: Bool { startsPolling && state.windowReads && (state.screen == .overview || state.screen == .storage || state.screen == .largeFiles) }
+    private var watchesCapacity: Bool { startsPolling && state.windowReads && (WidgetBoardSwitch.isOn || state.screen == .overview || state.screen == .storage || state.screen == .largeFiles) }
 
     private var watchesLimits: Bool { startsPolling && state.limitsOnScreen }
 

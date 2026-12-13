@@ -162,6 +162,9 @@ enum SceneSurface: Equatable {
         (.specimen(["GlyphImage"]), ["blocks-broom"]),
         (.specimen(["LookTable"]), ["blocks-process-count"]),
         (.specimen(["SidebarRowFace"]), ["blocks-sidebar-smart-clean"]),
+        // The widget board, behind `WidgetBoardSwitch` (development builds only).
+        (.view("BoardView"), ["board", "board-worst"]),
+        (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),
     ])
 
     private static func table(_ rows: [(SceneSurface, [String])]) -> [String: SceneSurface] {

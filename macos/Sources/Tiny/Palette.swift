@@ -968,3 +968,50 @@ extension Theme.Look {
     }
 }
 // End Overview's card dashboard.
+
+// The widget board (spec 2026-12-13-widget-board, D5, D40; DESIGN.md "Board"): Stitch's colours as tokens, dark only, drawn only while
+// `WidgetBoardSwitch` is on (development builds). Depth is an order of lightness: strip, then window, then tile.
+extension Theme.Look {
+    enum Board {
+        /// The window behind the strips: `page`, the value Stitch draws (`#1C1C1E`).
+        static let window = Theme.Look.page
+        /// A strip: near black under its tiles, floating on the window with a deep shadow (Stitch `0 24 60`, 55% black).
+        static let strip = Color(hex: 0x050505)
+        static let stripShadow = Color(white: 0, opacity: 0.55)
+        static let stripShadowY: CGFloat = 24
+        /// SwiftUI's shadow radius is about half a CSS blur: Stitch's 60.
+        static let stripShadowRadius: CGFloat = 30
+        /// A tile: the lightest layer, a 1 pt rim at 12% white (`border`, which Increase Contrast raises) and a 1 pt top highlight.
+        static let tile = Color(hex: 0x2A2A2C)
+        static let tileRim = Theme.Look.border
+        static let tileHighlight = Color.white.opacity(0.06)
+        /// A sheet's and a popover's fill (later steps).
+        static let sheet = Color(hex: 0x161618)
+        /// The startup disk's dots: used white, free 14% white (Stitch's `#2A2A2A` vanished on the tile).
+        static let usedDot = Color.white
+        static let freeDot = Color.white.opacity(0.14)
+        /// The 14 pt ring glyph's track, and its arc for CPU and Memory (Stitch's cyan and purple).
+        static let ringTrack = Color.white.opacity(0.10)
+        static let cpu = Color(hex: 0x3CD3FE)
+        static let memory = Color(hex: 0xAF52DE)
+        /// Green marks only the Smart Clean total and a cleanable dot (D8); blue is the board's buttons and selection (D40).
+        static let cleanable = Color(nsColor: .systemGreen)
+        static let action = Color(nsColor: .systemBlue)
+        /// A tile's `Scan failed` triangle (D38).
+        static let warning = Color(nsColor: .systemOrange)
+        /// The words: a value in `ink`, a tile's label in `ink2`, a caption and a strip's label in `ink3` (Stitch's `#959595`; `ink3`
+        /// is the app's own quiet ink, a step lighter, and Increase Contrast raises it).
+        static let value = Theme.Look.ink
+        static let label = Theme.Look.ink2
+        static let caption = Theme.Look.ink3
+        /// A never-scanned tile's `Scan` pill.
+        static let pill = Theme.Look.quiet
+        /// A last figure kept while a rescan runs or after a scan failed (D35, D38): drawn at this opacity.
+        static let dimmed = 0.45
+        /// Radii (`rounded` tokens of the board): a tile 20, a strip 30 (the tile's plus the strip's 10 pt padding), a row 10.
+        static let tileRadius: CGFloat = 20
+        static let stripRadius: CGFloat = 30
+        static let rowRadius: CGFloat = 10
+    }
+}
+// End of the widget board.

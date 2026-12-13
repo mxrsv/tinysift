@@ -859,11 +859,14 @@ keeps its own blue.
   under a centred Apple-logo eyebrow, a floating black navigation pill, rolling-hills
   wallpaper behind every screenshot, or their exact blues.
 
-## Board (in design; development builds only, not built)
+## Board (in design; development builds only)
 
-The main window is being redesigned as a **board of live tiles** grouped in dark strips, with no sidebar. Nothing in
-this section is built yet; until the owner turns it on for release it ships behind a development-only switch, and
-every rule above keeps governing the released app. Decisions, data sources, states and build order are in the
+The main window is being redesigned as a **board of live tiles** grouped in dark strips, with no sidebar. Until the owner
+turns it on for release it ships behind a development-only switch ([`WidgetBoardSwitch`](macos/Sources/Tiny/WidgetBoardSwitch.swift)),
+and every rule above keeps governing the released app. Built so far (step 1, 2026-12-13): the tokens below, the blocks
+`BoardTile`, `BoardStrip` and `BoardRingGlyph` ([`BoardTile.swift`](macos/Sources/Tiny/BoardTile.swift)), the geometry in
+[`BoardLayout`](macos/Sources/Tiny/BoardLayout.swift), and a board window with the top bar and a live SYSTEM strip
+([`BoardView.swift`](macos/Sources/Tiny/BoardView.swift)); scenes `board`, `board-worst` and `blocks-board-tiles`. Decisions, data sources, states and build order are in the
 [widget board spec](docs/specs/2026-12-13-widget-board.md); this section holds only the visual rules. Lines without
 "inferred" are the owner's decisions of 2026-12-13, made on Stitch renders (project "Sift macOS Design System").
 
@@ -891,13 +894,13 @@ they become app-wide at cut-over is an open question in the spec.
 Depth is an order of lightness, darkest to lightest: **strip → window → tile**. A tile is always the lightest layer, or
 it reads as a hole (the CoolDock reference order, darker tiles, looked sunken without a wallpaper behind the window).
 
-| Layer | Stitch value | App token (proposed, `Theme.Look.Board` in `Palette.swift`) | Rule |
+| Layer | Stitch value | App token (`Theme.Look.Board` in `Palette.swift`) | Rule |
 | --- | --- | --- | --- |
-| Window | `#1C1C1E` | `Theme.Look.page` (same value) | Plain fill, no gradient. |
-| Strip | `#050505`, shadow `0 24 60` at 55% black | new `Board.strip`, `Board.stripShadow` | Floats on the window; radius = tile radius + strip padding. |
-| Tile | `#2A2A2C`, 1 pt inner rim at 12% white, 1 pt top highlight at 6% white | new `Board.tile`; rim `Theme.Look.border` (12% white) | No drop shadow. |
-| Sheet, popover | `#161618` at 96% with blur, board dimmed behind a sheet | new `Board.sheet` | A popover does not dim the board. |
-| Text | `#FFFFFF` value, `#959595` caption, `#5B5B5B` fine print | `Theme.Look.ink`, `ink3`; fine print open (see spec) | `#5B5B5B` on `#2A2A2C` is under 4.5:1. |
+| Window | `#1C1C1E` | `Board.window` = `Theme.Look.page` (same value) | Plain fill, no gradient. |
+| Strip | `#050505`, shadow `0 24 60` at 55% black | `Board.strip`, `Board.stripShadow`, `stripShadowY` 24, `stripShadowRadius` 30 (SwiftUI's radius is about half a CSS blur) | Floats on the window; radius = tile radius + strip padding. |
+| Tile | `#2A2A2C`, 1 pt inner rim at 12% white, 1 pt top highlight at 6% white | `Board.tile`, `Board.tileRim` = `Theme.Look.border` (12% white), `Board.tileHighlight` | No drop shadow. |
+| Sheet, popover | `#161618` at 96% with blur, board dimmed behind a sheet | `Board.sheet` (not drawn yet) | A popover does not dim the board. |
+| Text | `#FFFFFF` value, `#959595` caption, `#5B5B5B` fine print | `Board.value` = `ink`, `Board.label` = `ink2`, `Board.caption` = `ink3` (`#A9AEB8`, a step lighter than Stitch's caption, kept because it is the app's quiet ink and Increase Contrast raises it; inferred, agent); fine print open (see spec) | `#5B5B5B` on `#2A2A2C` is under 4.5:1. |
 
 New values go into `Palette.swift` as tokens, never as literals in a view; [`check-token-values.py`](scripts/check-token-values.py)
 holds its ceilings.
@@ -914,7 +917,8 @@ holds its ceilings.
 | Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
 
 The Stitch hexes are macOS 26's dark system values; the build takes the system colours so they follow Increase
-Contrast. Cyan and purple against the app's own `Theme.Look.memory` (`#9B63FA`) and `parts` cyan are an open question.
+Contrast. Tokens: `Board.action` (System Blue), `Board.cleanable` (System Green), `Board.warning` (System Orange), and
+`Board.cpu` and `Board.memory` with Stitch's cyan and purple, over the ring's `Board.ringTrack` (10% white). Cyan and purple against the app's own `Theme.Look.memory` (`#9B63FA`) and `parts` cyan are an open question.
 
 The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured on the renders, 2026-12-13):
 
@@ -950,11 +954,13 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 
 | Stitch value | App mapping | Status |
 | --- | --- | --- |
-| Tile radius 20, strip and sheet radius 30, row radius 10 | New `rounded` tokens for the board; 30 = 20 + the strip's 10 padding (Visual axes rule 7) | Inferred |
-| Strip padding and tile gap 10, unit 5 | A board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10) depend on it | Inferred |
-| Top bar 52 | `WindowLayout` constant | Inferred |
+| Tile radius 20, strip and sheet radius 30, row radius 10 | `Board.tileRadius`, `Board.stripRadius`, `Board.rowRadius`; 30 = 20 + the strip's 10 padding (Visual axes rule 7) | Inferred; built |
+| Strip padding and tile gap 10, unit 5 | `BoardLayout.stripPadding`, `gap`, `Width.points`; a board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10) depend on it | Inferred; built |
+| Top bar 52 | `BoardLayout.topBar` | Inferred; built |
+| Tile inside (no Stitch value) | 10 pt top and bottom, 8 pt at the sides (`tileInset`, `tileSideInset`), the context row's glyph box 14 pt; then one value and one caption line (`micro`), so `4.3 of 12 cores` fits a 1x tile; only a missing tool's words (`Docker isn't on this Mac`) take a second line, in a tile with no value | Agent, step 1 |
+| Startup disk sizes | One rounding rule per unit (Visual axes rule 6): whole MB under 1 GB, one decimal in GB and TB, for the free figure and the whole alike (`69.5 GB free`, `of 494.4 GB`; `BoardSystem.size`) | Agent, step 1 |
 | Inter, px sizes | SF Pro for words, SF Pro Rounded for numbers (`Theme.number`), `TypeScale` steps drawn at 90%; no Inter | Owner, D41 |
-| Label 11, caption 12, row title 13 | Read as drawn sizes: `caption` (10.8), `body` (11.7), `label` (12.6) | Owner, D41 |
+| Tile caption (fine print) 10, label 11, caption 12, row title 13 | Read as drawn sizes: 10 → `micro` (tile caption; drawn at the 10 pt floor), `caption` (10.8), `body` (11.7), `label` (12.6) | Owner, D41 |
 | Ring value 20, tile value 28 | `title` (19.8), `figure` (25.2) | Owner, D41 |
 | Strip label 11, tracked 0.04 em, upper case | `caption` | Owner, D41 |
 | Narrow window | A row wraps strip by strip (APPS below TOOLS); a strip never splits, a tile never shrinks | Owner, D42 |

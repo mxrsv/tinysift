@@ -338,6 +338,8 @@ struct LookMenuItem {
     /// The heading of the part of the menu this item opens (Large Files' "Size filter"): the menu draws a line and the heading above
     /// the first item of each new section. Nil, the default, keeps the item in the part above it, with no line.
     var section: String?
+    /// The ⌘ key the menu shows beside the title (`k` for Search); empty for none. The menu shows it; the window binds the key itself.
+    var key = ""
     let action: () -> Void
 }
 
@@ -362,7 +364,7 @@ struct LookMenuItem {
                 menu.addItem(.separator())
             }
             section = item.section
-            let entry = NSMenuItem(title: item.title, action: #selector(choose(_:)), keyEquivalent: "")
+            let entry = NSMenuItem(title: item.title, action: #selector(choose(_:)), keyEquivalent: item.key)
             entry.target = self
             entry.tag = index
             entry.isEnabled = item.enabled

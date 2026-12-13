@@ -207,7 +207,10 @@ extension Main {
              lookV2BlocksBarWorst = "blocks-bar-worst", lookV2BlocksHub = "blocks-hub", lookV2BlocksHubWorst = "blocks-hub-worst",
              lookV2BlocksLargeFiles = "blocks-large-files", lookV2BlocksLargeFilesWorst = "blocks-large-files-worst",
              lookV2BlocksAvatar = "blocks-avatar", lookV2BlocksQuitLine = "blocks-quit-line", lookV2Broom = "blocks-broom",
-             lookProcessCount = "blocks-process-count", lookSmartCleanSidebar = "blocks-sidebar-smart-clean"
+             lookProcessCount = "blocks-process-count", lookSmartCleanSidebar = "blocks-sidebar-smart-clean",
+             boardTiles = "blocks-board-tiles"
+        // The widget board (development builds only, WidgetBoardSwitch)
+        case board, boardWorst = "board-worst"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -261,6 +264,12 @@ extension Main {
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
+        // The board stays behind its switch: every other scene draws the window the released app draws.
+        WidgetBoardSwitch.override = boardScenes.contains(scene)
+        if boardScenes.contains(scene) {
+            try await renderBoard(scene, to: url)
+            return
+        }
         if scene == .welcome {
             try await renderWelcome(to: url)
             return
