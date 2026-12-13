@@ -859,6 +859,132 @@ keeps its own blue.
   under a centred Apple-logo eyebrow, a floating black navigation pill, rolling-hills
   wallpaper behind every screenshot, or their exact blues.
 
+## Board (in design; development builds only, not built)
+
+The main window is being redesigned as a **board of live tiles** grouped in dark strips, with no sidebar. Nothing in
+this section is built yet; until the owner turns it on for release it ships behind a development-only switch, and
+every rule above keeps governing the released app. Decisions, data sources, states and build order are in the
+[widget board spec](docs/specs/2026-12-13-widget-board.md); this section holds only the visual rules. Lines without
+"inferred" are the owner's decisions of 2026-12-13, made on Stitch renders (project "Sift macOS Design System").
+
+- **Source of truth (owner, 2026-12-13).** This file and the spec are authoritative. The scratch design file Stitch reads
+  is only its input: changes flow one way, from the repository to it, before a Stitch session.
+- **How this file changes (owner, 2026-12-13).** While the board is behind the switch, this section grows beside the
+  current rules, which stay because the released app still has the sidebar. The shared rules (`TypeScale`, no focus ring,
+  `.mayCutOff()`, radii, contrast) apply to the board too, except where this section names an exception. At cut-over, the
+  same commit removes the sidebar, page and old Overview rules and drops the development-only label from this heading.
+
+**Scope of the exceptions.** The board decides three things differently from [App colour](#app-colour-since-2026-10-20)
+and [Cards](#layout-spacing-radius-and-type): its action colour is system Blue (the forward button stays neutral
+elsewhere), its cleanable colour is green (Cards rule 5 makes blue "ready to clean"), and its geometry steps by 10 pt
+(Visual axes rule 3 lists `Theme.Space` steps). These hold on the board, its popovers and its sheets only. Whether
+they become app-wide at cut-over is an open question in the spec.
+
+### Direction
+
+- A board of tiles in five strips, one rule per strip: **SYSTEM** (live readings, no scan), **CLEAN** (Smart Clean
+  and its biggest groups), **TOOLS** (features with their own scan), **APPS**, **AGENTS**. TOOLS and APPS share one
+  row, so the board reads as four rows. Every former sidebar page has a tile.
+- No sidebar. The top bar holds the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a segmented
+  control `Board · Agents`, a warning chip for machine alerts, and a circular "…" button whose menu holds Edit Board,
+  Search (⌘K) and Settings… (⌘,).
+- Monochrome white on near-black; colour appears only on live data.
+- Details open in a popover or a sheet from a tile, never inside the tile. Sheets are designed anew in the board's
+  style; they do not port the old pages' layouts.
+- Dark appearance first. The light appearance is designed later, and the board stays behind the switch until then.
+
+### Layers
+
+Depth is an order of lightness, darkest to lightest: **strip → window → tile**. A tile is always the lightest layer, or
+it reads as a hole (the CoolDock reference order, darker tiles, looked sunken without a wallpaper behind the window).
+
+| Layer | Stitch value | App token (proposed, `Theme.Look.Board` in `Palette.swift`) | Rule |
+| --- | --- | --- | --- |
+| Window | `#1C1C1E` | `Theme.Look.page` (same value) | Plain fill, no gradient. |
+| Strip | `#050505`, shadow `0 24 60` at 55% black | new `Board.strip`, `Board.stripShadow` | Floats on the window; radius = tile radius + strip padding. |
+| Tile | `#2A2A2C`, 1 pt inner rim at 12% white, 1 pt top highlight at 6% white | new `Board.tile`; rim `Theme.Look.border` (12% white) | No drop shadow. |
+| Sheet, popover | `#161618` at 96% with blur, board dimmed behind a sheet | new `Board.sheet` | A popover does not dim the board. |
+| Text | `#FFFFFF` value, `#959595` caption, `#5B5B5B` fine print | `Theme.Look.ink`, `ink3`; fine print open (see spec) | `#5B5B5B` on `#2A2A2C` is under 4.5:1. |
+
+New values go into `Palette.swift` as tokens, never as literals in a view; [`check-token-values.py`](scripts/check-token-values.py)
+holds its ceilings.
+
+### Colour roles
+
+| Role | Stitch value | Use | Never |
+| --- | --- | --- | --- |
+| System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment | Data |
+| Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, and a 6 pt dot before a CLEAN child's caption | Any other size (rejected: too much green lost its meaning) |
+| Cyan | `#3CD3FE` | CPU: the tile's ring glyph and the popover's usage line | |
+| Purple | `#AF52DE` | Memory: the ring glyph and the Pressure line | |
+| Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip; a tile's "Scan failed" triangle | Errors in the top-bar chip |
+| Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
+
+The Stitch hexes are macOS 26's dark system values; the build takes the system colours so they follow Increase
+Contrast. Cyan and purple against the app's own `Theme.Look.memory` (`#9B63FA`) and `parts` cyan are an open question.
+
+The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured on the renders, 2026-12-13):
+
+- **Exception (owner, 2026-12-13, spec D40):** a System Blue button keeps a white label at 4.0:1, as macOS's own push
+  buttons do. The red destructive button does not take `#FF383C` (3.6:1 with white): it takes `Theme.destructiveFill`. "Can't undo" in red text on a row is 4.45:1: it takes the critical tone's text colour.
+- Captions `#959595` pass (4.8:1 on a tile, 6.0:1 on a sheet); `#5B5B5B` does not (2.1:1) and is for disabled text only.
+- Every bar part and mark reaches 3:1: the startup disk's free dots are 14% white (Stitch's `#2A2A2A` is invisible on the
+  tile), an unticked checkbox's edge is at least 45% white, and Smart Clean's bar and Memory's parts are told apart by
+  gaps and words, never by faded opacity alone.
+- Sizes follow Visual axes rule 6: MB under 1 GB, one rounding rule per unit in a list.
+
+### Tiles
+
+- Every tile is 100 pt tall. More content makes a tile wider, never taller: 1x 100, 2x 210, 3x 320, 4x 430 pt (the
+  widths include the 10 pt gaps they span).
+- Tiles keep their width class and never stretch. A strip hugs its tiles, is centred in the window, and carries its
+  label above its own left edge.
+- Anatomy: a context row (a 14 pt glyph or the real app icon, then the label), then **one value and one caption** as a
+  tight group, plus at most one graphic. Values sit on one baseline across a strip. A label stays on one line: widen
+  the tile instead of wrapping.
+- Icons: a monochrome white SF Symbol from `SmartCleanGroupSymbol` for a group; the real app icon only where the tile
+  is one app (Xcode, Docker, and agents through `ToolLogo`). Every icon sits in the same 14 pt box. No icon mosaics.
+- CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 14 pt ring showing the same
+  level (round caps, 10% white track). No ring with a value inside it, no ring in the corner.
+- No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure
+  says how old it is; no figure yet is a state ("Scan"), never an invented number.
+- A hovered tile brightens its rim and shows a pointer; a selected tile shows the 2 pt blue ring; arrow keys move
+  between tiles and Esc clears the selection. The app's no-focus-ring rule against this ring is an open question.
+- A tile is one button for VoiceOver, named by its label, value and caption ("Startup disk, 69.5 GB free of 494.4 GB");
+  its graphic is named by what it shows, not by its form.
+
+### Geometry and type (mapping to the app's tokens)
+
+| Stitch value | App mapping | Status |
+| --- | --- | --- |
+| Tile radius 20, strip and sheet radius 30, row radius 10 | New `rounded` tokens for the board; 30 = 20 + the strip's 10 padding (Visual axes rule 7) | Inferred |
+| Strip padding and tile gap 10, unit 5 | A board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10) depend on it | Inferred |
+| Top bar 52 | `WindowLayout` constant | Inferred |
+| Inter, px sizes | SF Pro for words, SF Pro Rounded for numbers (`Theme.number`), `TypeScale` steps drawn at 90%; no Inter | Owner, D41 |
+| Label 11, caption 12, row title 13 | Read as drawn sizes: `caption` (10.8), `body` (11.7), `label` (12.6) | Owner, D41 |
+| Ring value 20, tile value 28 | `title` (19.8), `figure` (25.2) | Owner, D41 |
+| Strip label 11, tracked 0.04 em, upper case | `caption` | Owner, D41 |
+| Narrow window | A row wraps strip by strip (APPS below TOOLS); a strip never splits, a tile never shrinks | Owner, D42 |
+
+The board names a `TypeScale` step for every text; it adds no font size. The owner chose option A on 2026-12-13: the
+board looks like the Stitch renders to the eye, in the app's own fonts and steps.
+
+### Interaction recipes
+
+- **Popover** (quick look, six or fewer items): opens from its tile with an arrow, does not dim the board, Esc or a
+  click outside closes it. CPU and Memory open below their tile; Pressure opens Memory's.
+- **Sheet** (long lists, file previews): 85% of the window's height, 30 pt top radius, a grab handle, the board dimmed.
+- **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
+  be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.
+- Never delete in one click on a tile. A destructive button names the size ("Clean 12.1 GB").
+- **Edit Board** edits in place from the "…" menu: the top bar shows Edit Board, Reset Board and Done; a tile gets "−"
+  and drags within its own strip; rows reorder with their label's arrows; hidden tiles wait in a HIDDEN tray with "+";
+  a right click offers Move Left, Move Right and Hide. Tiles the app generates (CLEAN's groups and More, agent sessions)
+  are locked, with one gray note per strip saying why. The "−", "+" and arrow controls keep their small glyphs on a hit
+  area of at least 20 pt.
+- A control that appears on hover (a popover row's Quit) also appears on keyboard focus and is offered as an
+  accessibility action.
+
 ## UI flexibility
 
 - Layout, navigation placement, information hierarchy, grouping, density and component
