@@ -1,0 +1,333 @@
+# The main window is a board of live tiles
+
+Started: 2026-12-13 · Owner: maintainer · Repos: tinysift-core (`macos/`; no Rust or FFI change planned for steps 1 to 3)
+
+## Goal
+
+The main window becomes one **board**: live tiles in five dark strips (SYSTEM, CLEAN, TOOLS, APPS, AGENTS) under a thin
+top bar, with no sidebar. Each tile shows one real figure the code already produces and opens its details in a popover or
+a sheet. A person sees the state of the Mac and what can be cleaned at a glance, and every former page is one click away.
+The board is built region by region behind a development-only switch and replaces the sidebar window only when the owner
+turns it on for release.
+
+Why: the owner chose a widget board over the sidebar-and-pages dashboard on 2026-12-13, taking CoolDock's structure (a dock
+of tiles), not only its tokens, after rounds of Stitch renders.
+
+Visual rules live in [DESIGN.md › Board](../../DESIGN.md#board-in-design-development-builds-only-not-built). The owner's
+working design file and the Stitch renders are evidence (see [Sources](#sources)); this spec is the record of decisions.
+
+## Scope
+
+- The board window: top bar, five strips, every tile and its states, in the dark appearance.
+- The "…" menu and Edit Board.
+- The CPU and Memory popovers, the Empty Trash confirmation, the Smart Clean Review sheet (which is also CLEAN's More).
+- The Startup disk sheet (content approved, D31; render seen and reviewed on 2026-12-13).
+- The development-only switch and the cut-over that deletes the sidebar window.
+
+## Out of scope
+
+- The light appearance: designed later (D7); the board stays behind the switch until then.
+- A product rename to "Sift" (D3).
+- The Agents tab's screen, the remaining sheets (Large Files, Duplicates, Projects, Docker, Browsers, Applications, Login
+  Items, the full process list, group popovers other than the recipe), motion timing, and narrow-window wrapping: each is
+  designed before its build step.
+- Changes to cleanup, consent or the FFI. The board calls the operations the app already has.
+- Moving a tile to another strip (D4).
+
+## Decisions
+
+All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated otherwise.
+
+| ID | Owner's decision (confirmed, in English) | Requirement | Acceptance check |
+| --- | --- | --- | --- |
+| D1 | A widget board instead of a sidebar and pages; take CoolDock's structure, not only its tokens. | The main window draws the board; no sidebar. | AC3, AC12 |
+| D2 | The top bar holds the wordmark, a segmented control `Board · Agents`, a warning chip and a circular "…" button. No Clean tab; no `+` (customizing lives in "…" › Edit Board). | Top bar with exactly these four parts. | AC3 |
+| D3 | The top-bar wordmark stays "TinySift", not "Sift"; a product rename is a separate decision. | Wordmark text is "TinySift". | AC3 |
+| D4 | Edit Board: drag to reorder tiles within their own strip, hide or show any tile, reorder strips. A tile never moves to another strip; free drag across strips is deferred. | Reorder is per strip; no cross-strip drop. | AC7 |
+| D5 | Monochrome white on black; colour appears only on live data. | Only the roles in DESIGN.md › Board › Colour roles take colour. | AC3 |
+| D6 | Details open in a popover or a sheet from a tile, never inside the tile. | No tile expands in place. | AC3 |
+| D7 | Build the dark appearance only first; the light appearance is designed later, and the board stays behind a development-only switch until then. | `WidgetBoardSwitch` on only in development builds; the released app keeps the sidebar window. | AC1 |
+| D8 | Green marks only the Smart Clean total and a small dot before a cleanable caption; coloring every size green was rejected (round 2). | Green on those two marks only. | AC3 |
+| D9 | Every tile is 100 pt tall; more content means a wider tile (1x 100, 2x 210, 3x 320, 4x 430), never a taller one. | Tile height is fixed; width is one of four classes. | AC4 |
+| D10 | Tiles keep their width class; strips hug their tiles and are centred in the window; tiles never stretch; each strip's label sits above its own strip. | Layout as stated. | AC4 |
+| D11 | Tile anatomy: a context row (14 pt glyph or real app icon, then the label), then one value and one caption as a tight group, plus at most one graphic. | Every tile follows it. | AC3 |
+| D12 | Icons: a monochrome white SF Symbol from `SmartCleanGroupSymbol`, no coloured page tiles; the real app icon only where the tile is one app (Xcode, Docker, agents through `ToolLogo`); one 14 pt box; no icon mosaics. | As stated. | AC3 |
+| D13 | Five strips, one rule per strip (SYSTEM live, no scan; CLEAN only Smart Clean cards adding up to its total; TOOLS own scan, own sheet, not in the total; APPS; AGENTS). Every old sidebar page has a tile. | Strip contents per [Tiles and their data](#tiles-and-their-data). | AC5 |
+| D14 | The second 5-strip render ("Sift — Main Board", four rows, real figures, per-account limits) is the reference board. Fix at build, not in the mock: one baseline per strip (Smart Clean's value sits about 25 pt high), row 3 is wider than the rest (Applications may drop to 1x), 2x labels sit about 5 pt low, App caches' icon mosaic and Codex's generic glyph. | The build matches the reference with those fixes. | AC3, AC12 |
+| D15 | CLEAN shows Smart Clean 3x, the four biggest groups by size (1x each), then a 1x More ("+18", "groups") summing the rest, so the strip adds up to the total. | As stated. | AC5 |
+| D16 | TOOLS and APPS share one row, TOOLS left, each with its own label; the board reads as four rows. | As stated. | AC4 |
+| D17 | Only real figures: a tile shows a figure the code already produces, in the code's unit; no figure yet is a state ("Scan", "Scanned 2 days ago"); figures from a scan say how old they are. | No invented or placeholder numbers. | AC5 |
+| D18 | CPU and Memory tiles: the big value ("36%") with its caption ("4.3 of 12 cores") on the strip's baseline; the glyph is a 14 pt ring at the same level (cyan, purple; round caps; 10% white track). No value inside a ring, no corner ring. | As stated. | AC3 |
+| D19 | Undo appears only where the code has it (Large Files, Duplicates, Browsers). Smart Clean and its groups have no Undo; their result says "drag it out of the Trash to keep it", as today. | No new Undo. | AC9 |
+| D20 | Sheets are designed anew in the board's style, one by one; they do not port the old pages' layout. | Each sheet has its own approved render before its build. | AC12 |
+| D21 | Order of the missing screens: "…" menu and Edit Board, CPU and Memory popovers, Empty Trash confirmation, CLEAN's More; then the other sheets and the Agents tab. | Design order. | n/a (process) |
+| D22 | The Pressure tile opens the Memory popover; there is no separate Pressure popover. | As stated. | AC8 |
+| D23 | The "…" menu holds Edit Board, Search (⌘K) and Settings… (⌘,). Check for Updates, Help and Quit stay in the macOS menu bar. Search keeps ⌘K and its modal; no search button in the top bar. | As stated. | AC6 |
+| D24 | Edit Board edits in place: the top bar shows Edit Board, Reset Board and Done instead of the segmented control and chip; each tile gets "−" and drags within its strip; strips reorder with their label's arrows; hidden tiles wait in a HIDDEN tray with "+"; a right click offers Move Left, Move Right and Hide. | As stated. | AC7 |
+| D25 | Tiles the app generates are locked in Edit Board (CLEAN's children and More, agent sessions): no "−", no drag, no lock glyph; a gray note beside the strip label says why once per strip (CLEAN "Groups sort by size after each scan", AGENTS "Sessions come and go"). Fixed tiles stay editable. | As stated. | AC7 |
+| D26 | Reorder works per row; TOOLS and APPS move together with one pair of arrows; the first row cannot move up nor the last down; an edge tile's Move Left or Move Right is disabled. (Accepted recommendation.) | As stated. | AC7 |
+| D27 | CPU and Memory popovers open below their tile, arrow up, board not dimmed; Esc or a click outside closes them. Content: the main figure and caption, one graphic (CPU: usage over the last hour, cyan line from the machine record; Memory: "Where it went" as one bar of apps, wired, compressed and macOS adding up to the used figure, legend 2 × 2 with swatches), the top five apps, and "Show all processes" opening a sheet (designed later). A row's Quit appears on hover and goes through the existing confirmation; Force Quit lives only in the sheet. They replace "Open CPU" and "Open RAM". | As stated. | AC8 |
+| D28 | Empty Trash: a centred `ConfirmDialog` over the dimmed board, never a popover; the app's copy (title "Empty the Trash?", message from `CleanCopy.confirmation`); no list of the Trash's contents; Cancel is the default for Return and Escape; "Empty Trash" is the red button. | As stated. | AC10 |
+| D29 | CLEAN's More opens the Smart Clean Review sheet scrolled to the groups after the top four; one list, one place to tick; no separate More sheet. | As stated. | AC9 |
+| D30 | Review sheet: one flat list of groups, largest first, a quiet divider after the top four ("Not on the board · 18 groups"); each group keeps its `CleanCatalog` safety pill in small gray text, "Can't undo" in red text; ticks start as the code sets them (`tickedAhead`); report-only groups show a size and no checkbox; the footer splits the selection ("X to the Trash · Y removed for good") before "Clean <selected>", which opens the confirmation. | As stated; consent contract unchanged. | AC9 |
+| D31 | Startup disk sheet: opened by the Startup disk tile and the disk chip; a summary (free of total, 24 h change, "Full in about N days" when known, Smart Clean's found figure with a way into Review), then Measure Disk's seven groups largest first and "Not measured", in the code's words; never measured shows an intro and "Measure Disk", and opening never starts a measurement; drill-down in place with a breadcrumb and Back, no stacked sheets; gray shades, "Not measured" hatched; read-only, Reveal in Finder on hover. | As stated. | AC11 |
+| D32 | Never scanned: CLEAN shows the Smart Clean tile alone at 3x (no ranking before a scan). At rest there is no popover; the Full Disk Access popover opens only after the arrow is pressed and only while the question stands. | As stated. | AC6 |
+| D33 | No welcome step: the board opens directly on first launch; the first-launch "Set up permissions" step (`PermissionCopy.introTitle`, shown after `WelcomeLookPage`'s look picker) goes, with the board, behind the switch. Full Disk Access is asked only by the first-scan popover and from Settings › Permissions. | As stated. | AC6 |
+| D34 | While scanning, Smart Clean's progress bar is white; green stays for results only. | As stated. | AC6 |
+| D35 | On a rescan, CLEAN's children and More keep their last figures dimmed and swap when the scan ends; no dashes. | As stated. | AC6 |
+| D36 | A tile whose tool is not on this Mac (Docker, Homebrew, Claude Code, Codex) stays and says so in the app's words ("Docker isn't on this Mac"); it is not hidden automatically. | As stated. | AC6 |
+| D37 | A Smart Clean scan that finds nothing leaves the Smart Clean tile alone in CLEAN: "Nothing to clean", "scanned just now". The strip stays. | As stated. | AC6 |
+| D38 | Errors show on their own tile, never in the top-bar chip (the chip is for machine alerts such as the disk): last figure dimmed, a small orange triangle with "Scan failed", a click opens a popover with the reason and "Scan Again"; unreadable live readings say "Unavailable". | As stated. | AC6 |
+| D39 | Clean partly failed: the result sheet adds a "Stayed" section, one line per cause in the app's words (`CleanRunFailures.swift`) with its one action; freed, moved to the Trash and stayed are separate figures. | As stated. | AC9 |
+
+## Inferred, not decided
+
+| Line | Source |
+| --- | --- |
+| Layer order strip `#050505` → window `#1C1C1E` → tile `#2A2A2C`, the tile rim and highlight, the strip shadow, sheets `#161618` at 96% with blur. | Owner's design file, section 2 (pixel-verified on a render, no status mark) |
+| System Blue for buttons, the selected tile ring, links and the selected segment; cyan CPU, purple Memory, orange warning chip, red only for irreversible actions. | Owner's design file, section 2 |
+| Values sit on one baseline across a strip; labels never wrap; no duplicate labels on the board. | "Seen" in the design file |
+| A selected tile shows a 2 pt blue ring; Esc or a click outside clears it; arrow keys move between tiles; a hovered tile gets a pointer and a brighter rim. | Design file, section 5 (no status) |
+| Recently used items show a gray "Used recently" chip and start unticked. | Design file, section 5 (no status) |
+| Popover recipe from the Xcode render: header with icon, title, count chip and close; 10 pt rows at 5% white; footer naming the route and a blue "Clean <size>" pill. | "Seen" on "Sift — Xcode Popover" |
+| A child tile's popover footer follows its route: "Moves to Trash", a tool command ("Runs brew cleanup, can't undo"), or "Review first" items unticked. | Design file, notes from the code |
+| Startup disk sheet build notes: hovering a row lights its segment of the bar and the reverse (adjacent gray shades are hard to tell apart); at the top level the breadcrumb is hidden, since it only repeats the title, and appears once a group is opened. | "Seen" on "Sift — Startup Disk Sheet", 2026-12-13 (render reviewed, passes; it still draws "Sift", D3 wins) |
+| The sheet geometry: 85% height, 30 pt top radius, grab handle, board dimmed. | "Proposed" in the design file |
+| Smart Clean's arrow becomes Stop while scanning ("Read-only. Stopping changes nothing."); caption "Scanning · <place> · 21 of 37 places"; TOOLS tiles show a turning arc; Large Files' caption "41,203 checked"; a second press queues ("Waiting"); stopped and failed copy. | Draft section 6 and the `DRAFT — Board — Scanning` render |
+| Full Disk Access: read at launch and on activation, never polled; no board-wide banner; the first-scan popover's copy and buttons "Scan Without It" and "Allow Full Disk Access", no default key, asked once; lower bounds carry "+"; "Some folders couldn't be read"; "Safari needs access". | Draft section 6, `PermissionCopy.swift` |
+| A Smart Clean result older than 7 days counts as never scanned; never-scanned copy "Scan this Mac", "37 places · read-only"; TOOLS tiles never scanned show a gray "Scan" pill; Applications and Login Items load on their own. | Draft section 6, `CleanLastScan.freshFor` |
+| On the Agents tab, the Board segment shows a small spinner while any scan runs. | Draft section 6 |
+| Stitch's px sizes are read as drawn sizes and mapped to the nearest `TypeScale` step (11 → `caption`, 12 → `body`, 13 → `label`, 20 → `title`); words in SF Pro, numbers in SF Pro Rounded. | Agent, against AGENTS.md type rules |
+| The 10 pt strip padding and tile gap stand as a board geometry exception to Visual axes rule 3, because the approved widths depend on them; the tile radius 20 and strip radius 30 become board `rounded` tokens. | Agent, from D9 |
+| The board's colours become `Theme.Look.Board` tokens in `Palette.swift`; the window reuses `Theme.Look.page` (same value). | Agent, against `check-token-values.py` |
+| The switch is named `WidgetBoardSwitch`, in the pattern of `DockerPageSwitch` (on under `TINY_SNAPSHOTS`, `override` for checks). | Agent |
+| Board scenes are named by screen: `board`, `board-first-scan`, `board-scanning`, `board-edit`, `board-menu`, `board-cpu`, `board-memory`, `board-empty-trash`, `board-review`. | Agent, scene naming rule in AGENTS.md |
+
+## Tiles and their data
+
+Every figure must come from a source the code already has (D17). Sources found on 2026-12-13; line numbers drift, the
+names do not.
+
+| Strip · tile | Figure on the tile | Source today | Gap or note |
+| --- | --- | --- | --- |
+| SYSTEM · CPU 1x | `36%`, "4.3 of 12 cores" | Core sampler [`machine.rs`](../../crates/tiny-core/src/processes/machine.rs) (`MachineSampler`), FFI `machine_usage` ([`processes.rs`](../../crates/tiny-ffi/src/processes.rs)), Swift `LookOverviewModel.cpu` and `coresLine` ([`LookOverviewModel.swift`](../../macos/Sources/Tiny/LookOverviewModel.swift)) | Warming up until two samples (`cpu_measured`): the tile shows a state, not 0%. |
+| SYSTEM · Memory 1x | `62%`, "14.8 of 24 GB" | `LookMemoryModel.reading` ([`LookMemoryModel.swift`](../../macos/Sources/Tiny/LookMemoryModel.swift)); bytes from core `memory_parts` ([`sys.rs`](../../crates/tiny-core/src/sys.rs)) | The app's copy today is "11.2 GB" over "47% of 24 GB"; the board leads with the percent. |
+| SYSTEM · Pressure 2x | "Normal", swap line over 6 h, "0 B swap" | Level: core `read_memory_pressure` ([`pressure.rs`](../../crates/tiny-core/src/processes/pressure.rs)), word `LookMemoryModel.word`; swap history: `MachineRecord` ([`MachineRecord.swift`](../../macos/Sources/Tiny/MachineRecord.swift), 6 h window, 10 s samples) | The record lives in memory and starts empty at launch, and holds swap only while the RAM region is sampled; no pressure history exists (the line is swap, not pressure). |
+| SYSTEM · Startup disk 4x | dot grid, "69.5 GB free", "of 494.4 GB" | `OverviewReadings` disk reading ([`OverviewReadings.swift`](../../macos/Sources/Tiny/OverviewReadings.swift)); green dots from the last Smart Clean scan | One measurement for every number (AGENTS.md); green only after a scan. |
+| Top bar · chip | "Startup disk almost full" | `AlertKind.diskFull` title ([`Alerts.swift`](../../macos/Sources/Tiny/Alerts.swift)); cut-offs `Severity.diskWarning` 85% and the user's critical level, 95% by default ([`Severity.swift`](../../macos/Sources/Tiny/Severity.swift)) | The menu bar popover says "Startup disk getting full" at warning: which level shows the chip is Q9. |
+| CLEAN · Smart Clean 3x | found total, age, segmented bar | `SmartCleanScanFigures` found bytes ([`SmartCleanRefreshModel.swift`](../../macos/Sources/Tiny/SmartCleanRefreshModel.swift)); age `CleanLastScan` ([`CleanLastScan.swift`](../../macos/Sources/Tiny/CleanLastScan.swift), `freshFor` 7 days); places `SmartCleanPlaces` ([`SmartCleanModel.swift`](../../macos/Sources/Tiny/SmartCleanModel.swift)) | The places count follows `ProjectsPageSwitch`; a second count (`cleanPlaces` from core) is not exported yet. |
+| CLEAN · four children 1x, More 1x | group size, green dot, short caption; "+18", "groups" | `CleanCatalog.cards` ([`CleanCatalog.swift`](../../macos/Sources/Tiny/CleanCatalog.swift), 23 cards), symbol `SmartCleanGroupSymbol` ([`SmartCleanGroupSymbol.swift`](../../macos/Sources/Tiny/SmartCleanGroupSymbol.swift)), a card's own figure `CleanHeadroomBasis.ownClean` ([`CleanHeadroom.swift`](../../macos/Sources/Tiny/CleanHeadroom.swift)) | The children's short captions ("simulators", "old versions") are not catalogue copy yet: Q10. |
+| TOOLS · Large files 1x | count, "over 100 MB" | Core floor `SCAN_FLOOR_BYTES` ([`discovery.rs`](../../crates/tiny-core/src/clean/large_files/discovery.rs)); Swift filter `LargeFilesFilter.minBytes` | Undo exists (`LargeFilesState.canUndo`). |
+| TOOLS · Duplicates 1x | count or size, or "Scan" | `DuplicatesState` ([`DuplicatesState.swift`](../../macos/Sources/Tiny/DuplicatesState.swift)) | Undo exists. |
+| TOOLS · Projects 2x | size, "N sleeping projects" | Core [`projects.rs`](../../crates/tiny-core/src/clean/projects.rs); owns `ProjectsPageSwitch.categoryIDs` | Not in Smart Clean's total. |
+| TOOLS · Docker 1x | size | `DockerPageSwitch` ([`DockerPageSwitch.swift`](../../macos/Sources/Tiny/DockerPageSwitch.swift)) | Development builds only; `neverOffered` in `CleanCatalog`. |
+| TOOLS · Browsers 1x | count | `BrowsersState` ([`BrowsersState.swift`](../../macos/Sources/Tiny/BrowsersState.swift)) | The app's blocked copy is "Full Disk Access needed" (`BrowsersCopy`); "Safari needs access" is not in the code. Undo exists. |
+| APPS · Applications 2x | installed count, updates | Core `list_apps_in` ([`user_apps.rs`](../../crates/tiny-core/src/cask/user_apps.rs)), `list_outdated` ([`outdated.rs`](../../crates/tiny-core/src/cask/outdated.rs)); `AppUpdatesJob` | Updates come from Homebrew casks only. |
+| APPS · Login Items 1x | count, "open at login" | Core `discover` ([`login_items/discover.rs`](../../crates/tiny-core/src/login_items/discover.rs)); copy `LoginItemsCopy` ([`LoginItemsCopy.swift`](../../macos/Sources/Tiny/LoginItemsCopy.swift)) | The app's words are "Turned on", "items on", "Open at login". |
+| AGENTS · limit 2x per account | `50%`, "of 5-hour limit left", bar | Claude: `ClaudeUsage` ([`ClaudeUsage.swift`](../../macos/Sources/Tiny/ClaudeUsage.swift)) and the status-line tap; Codex: `CodexLimits` ([`AgentLimits.swift`](../../macos/Sources/Tiny/AgentLimits.swift)); copy `OverviewAgentsModel` ([`OverviewAgentsModel.swift`](../../macos/Sources/Tiny/OverviewAgentsModel.swift), "N% left") | No limit source for Antigravity or OpenCode. See Q13 on the Claude request. |
+| AGENTS · session 1x | logo, project folder, "1.3 cores" | `AgentSessions` ([`AgentSessions.swift`](../../macos/Sources/Tiny/AgentSessions.swift)), `OverviewAgentsModel.coresText`, `ToolLogo` ([`StatsGlyphs.swift`](../../macos/Sources/Tiny/StatsGlyphs.swift)) | An unknown folder reads "Unknown folder". |
+
+Popovers and sheets:
+
+- CPU popover's last hour: `LookDayRecord` ([`LookDayRecord.swift`](../../macos/Sources/Tiny/LookDayRecord.swift), `recentSpan` 3600 s
+  of 10 s samples; 24 h of minute samples kept in `machine-day.json`). Top five apps: `LookTableRows.byCPU`
+  ([`LookTableRows.swift`](../../macos/Sources/Tiny/LookTableRows.swift)); the menu bar popover lists three today. Quit:
+  `AppQuitControl` ([`AppQuitControl.swift`](../../macos/Sources/Tiny/AppQuitControl.swift)) through `ActionState`.
+- Memory's "Where it went": `RAMComposition` ([`RAMCardsModel.swift`](../../macos/Sources/Tiny/RAMCardsModel.swift)) splits into
+  `StatsCategory` parts (apps, agents, macOS, tools, compressed, other), not the decided four (apps, wired, compressed, macOS):
+  the mapping is Q11. "Where it went" is not shipped copy yet.
+- Empty Trash: `CleanCardsConfirmation.copy` ([`CleanCardsConfirmation.swift`](../../macos/Sources/Tiny/CleanCardsConfirmation.swift)),
+  `CleanCopy.confirmation` and its Trash reach sentence ([`CleanCopy.swift`](../../macos/Sources/Tiny/CleanCopy.swift)),
+  `ConfirmDialog` ([`ConfirmDialog.swift`](../../macos/Sources/Tiny/ConfirmDialog.swift)).
+- Review sheet: pills, `tickedAhead`, report-only and never-offered lists in `CleanCatalog`; selected sum
+  `SmartCleanButton.sum` ([`SmartCleanModel.swift`](../../macos/Sources/Tiny/SmartCleanModel.swift)); failures `CleanFailureGroup`
+  ([`CleanRunFailures.swift`](../../macos/Sources/Tiny/CleanRunFailures.swift)).
+- Startup disk sheet: 24 h change and days to full `DiskRecord` ([`DiskRecord.swift`](../../macos/Sources/Tiny/DiskRecord.swift),
+  samples every 600 s, a 30-day horizon); groups `LookDiskGroups` ([`LookDiskBreakdown.swift`](../../macos/Sources/Tiny/LookDiskBreakdown.swift));
+  phases `DiskBreakdownState` ([`DiskBreakdownState.swift`](../../macos/Sources/Tiny/DiskBreakdownState.swift)).
+- Full Disk Access on the first scan: `PermissionsState.asksBeforeScan` ([`PermissionState.swift`](../../macos/Sources/Tiny/PermissionState.swift)),
+  copy in [`PermissionCopy.swift`](../../macos/Sources/Tiny/PermissionCopy.swift) ("Scan without Full Disk Access", "Allow Full Disk Access").
+- Search: [`SearchModal.swift`](../../macos/Sources/Tiny/SearchModal.swift) (⌘K). Settings: the `Settings` scene in
+  [`TinyApp.swift`](../../macos/Sources/Tiny/TinyApp.swift). Wordmark today: `SidebarBrand` in [`Dock.swift`](../../macos/Sources/Tiny/Dock.swift) draws "Sift".
+
+## Behavior and error cases
+
+- **Smart Clean's two figures.** The tile shows the **found** total ("39.92 GB found"). The Review sheet shows
+  "<selected> of <found>": the selected figure is the sum of the ticked cards, as [`SmartCleanButton.sum`](../../macos/Sources/Tiny/SmartCleanModel.swift)
+  computes it today. The tile never shows a selected figure, because nothing is ticked on the board.
+- **CLEAN adds up.** The four children plus More equal the Smart Clean total for the same scan. Children are the four
+  largest groups by size; ties keep the catalogue's order. Docker is never a child or part of the total (`neverOffered`),
+  and Projects' build outputs (`ProjectsPageSwitch.categoryIDs`) are not in it either, so the Xcode child has no DerivedData.
+- **The Smart Clean arrow** opens the Review sheet (or starts the first scan); it never cleans. Its accessible name is
+  "Review Smart Clean" ("Scan this Mac" before a scan). A clean runs only from the Review sheet's confirmation.
+- **Empty Trash.** The "Empty the Trash?" dialog appears when the Trash is the only group in the clean
+  (`CleanCardsConfirmation`); with other groups ticked, the combined confirmation names the Trash part. The Trash has no
+  tile on the board; it is reached from the Review sheet and its group popover.
+- **Running and busy.** While a clean runs, the Smart Clean tile shows its progress and the other CLEAN controls are held by
+  the shared busy gate (`ActionState`); the result opens the Smart Clean Result sheet (D39). Its held-app line stays.
+- **Per-account limits.** A limit tile belongs to a tool account: two Claude Code sessions share one 5-hour figure. A tool
+  with no limit source (Antigravity, OpenCode) has no limit tile; its sessions still show.
+- **Docker** has a tile only while `DockerPageSwitch` is on (development builds today).
+- **Large Files'** caption follows the code's floor, 100 MB by default.
+- **States** are the decided ones (D32 to D39) plus the draft lines above; every scan-backed tile has never scanned,
+  scanning, result (with age), stopped, failed, not installed (where a tool is needed) and, for CLEAN, empty.
+- **Worst-case data:** a long agent project name or group name cuts with "…" and is marked `.mayCutOff()`; a figure never
+  cuts. A width class is chosen so the label fits on one line at the longest catalogue name.
+- **Cleanup safety** is the contract of [clean.md](../internals/clean.md): only listed IDs move, a path covering an unselected
+  Review item is excluded, the FFI preview stays single-use. The board adds entry points, not routes.
+
+## Build order
+
+Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes for what it draws and the `full-ci` label.
+
+1. **Blocks.** Board tokens in `Palette.swift` and `TypeScale` mapping; the `BoardTile` (four width classes, anatomy,
+   states) and `BoardStrip` (hug, centre, label, shadow) blocks; scenes for every tile state with fixture data.
+2. **Shell.** The board window behind the switch: top bar (wordmark, `Board · Agents`, chip, "…" menu with Edit Board
+   disabled until step 5, Search, Settings…), all five strips with real data, a live SYSTEM strip. Tiles other than SYSTEM
+   open the existing pages for now (in a sheet or by switching back), so nothing is lost while sheets are designed.
+3. **CPU and Memory popovers** (D27), Pressure opening Memory's (D22).
+4. **CLEAN**: Smart Clean and children live, the Review sheet (D29, D30), the Empty Trash dialog (D28), the result's
+   Stayed section (D39). This step touches cleanup consent: run the `build-review` skill before its pull request.
+5. **Later**: Edit Board (D24 to D26), the Startup disk sheet (D31), the remaining sheets one by one (D20), the Agents
+   tab, the light appearance (D7), then the cut-over.
+
+## The switch and the cut-over
+
+- `WidgetBoardSwitch.isOn` is true under `TINY_SNAPSHOTS` (development builds) and false in a distribution build;
+  checks set `override`. With it off, the app is unchanged.
+- The cut-over is one pull request, after the owner says yes to release: it deletes the switch, the sidebar window, the
+  pages the board replaced, their routing branches and their scenes (AGENTS.md: the commit that cuts a feature over
+  deletes the old view). PRODUCT.md's brand line ("the sidebar … wordmark is 'Sift'") and the
+  [desktop guide](../user/desktop.md) change in that pull request.
+
+## Acceptance criteria
+
+1. Logic test: with `WidgetBoardSwitch.override = nil`, a non-snapshot build reports the switch off; a distribution build
+   (`scripts/build-native-app.sh --distribution`) opens the sidebar window.
+2. `python3 scripts/check-token-values.py` passes with no raised ceiling; the board's colours are named tokens in `Palette.swift`.
+3. Scene renders of the board and of each surface, beside the matching Stitch render, show D1 to D3, D5, D6, D8, D11,
+   D12, D14 and D18 with the D14 build fixes applied; and a screenshot of the real app window (`screencapture -l`) after
+   quitting old instances.
+4. Layout logic test: every tile is 100 pt tall and one of 100, 210, 320, 430 pt wide; strips are centred; TOOLS and APPS
+   share a row.
+5. Logic test with fixture data (`FakeCleanEngine`): CLEAN's four children are the largest groups, More sums the rest, and
+   children + More = the Smart Clean found total; no tile shows a figure its source does not produce.
+6. Scenes for never scanned, first-scan Full Disk Access popover, scanning, rescan, empty, error, not installed, and the
+   "…" menu.
+7. Logic tests for Edit Board: reorder within a strip, no cross-strip move, locked tiles, row reorder with TOOLS and APPS
+   together, edge moves disabled, hide and restore, Reset Board, and the layout saved across launches.
+8. Logic test: a popover's Quit goes through the existing Quit confirmation (`AppQuit.swift`); Pressure opens Memory's.
+9. Logic tests: the Review sheet ticks per `tickedAhead`, report-only groups have no checkbox, Clean sends only the ticked
+   IDs, and the footer's split adds up to the selection; `build-review` run on step 4 with no open blocker.
+10. Logic test: the Empty Trash dialog's copy equals `CleanCopy.confirmation` and Cancel is the default.
+11. Logic test: opening the Startup disk sheet starts no measurement.
+12. Before the cut-over: every former sidebar page is reachable from a tile, every capability in Q15's inventory has a
+    "kept → where" line or the owner's OK to drop it, and the owner accepts the board in the real window.
+13. `python3 scripts/check-deletion-calls.py`, `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`,
+    `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh` and
+    `node scripts/export-site-metadata.mjs --check` pass.
+
+## Constraints
+
+- Swift owns presentation only; operations, consent and the session gate stay in the Rust workspace.
+- Fonts name `TypeScale` steps; colours, radii and opacities name tokens; text that may be cut says so (`.mayCutOff()`).
+- The app draws no focus ring today (keyboard focus is a tint); the selected tile's blue ring is open question Q6.
+
+## Open questions
+
+Each has a recommended answer. Q1 to Q5 are the ones the owner named; the rest come from the code mapping and the two
+reviews of 2026-12-13.
+
+- **Q1. Remaining sheets** (Large Files, Duplicates, Projects, Docker, Browsers, Applications, Login Items, the full
+  process list, group popovers beyond the Xcode recipe). Recommended: design each before its build in step 5, in D21's order;
+  until then a tile opens the old page.
+- **Q2. The Agents tab.** Undesigned. It must give a home to what the Agents page does today: moving a worktree to the Trash
+  (`AgentWorktreesCard`), the Claude limits offer (`ClaudeLimitsOffer`) and the weekly limit. Recommended: design it before
+  the cut-over; the AGENTS strip ships first.
+- **Q3. Group popovers** (Xcode, Homebrew, AI models, App caches, Trash, Updates, each agent). Open: one selection shared
+  with the Review sheet, or each its own? The Xcode render's "Clean 12.1 GB" uses the group's whole figure
+  (`CleanHeadroomBasis.ownClean`), while Review starts from `tickedAhead` ("7.3 of 12.1 GB"). Recommended: one shared
+  selection per scan, and the popover's button names the ticked part.
+- **Q4. Light appearance.** Designed later (D7). Recommended: design it once steps 1 to 4 are built, before the cut-over.
+- **Q5. CoolDock identity risk.** DESIGN.md forbids copying what identifies a reference app, and the frontend rules forbid
+  importing another product's identity without approval. D1 approves CoolDock's structure; the near-black strips with a
+  deep shadow, the 30 pt strip radius and the tile proportions come from it too. Recommended: keep the structure, and before
+  the cut-over compare the real window with CoolDock's landing side by side and change any detail that reads as CoolDock.
+- **Q6. Focus and selection.** The app draws no focus ring (keyboard focus is a tint, `statsActivatable`); the board wants
+  a 2 pt blue ring on the selected tile. Recommended: the selection ring stays (it marks a state, not focus); keyboard
+  focus stays a tint; `ConfirmDialog` keeps its own default-button face.
+- **Q7. Board colours against app rules.** System Blue buttons (white on `#007AFF` is 4.0:1, under 4.5:1 for 13 pt text),
+  a green cleanable colour (Cards rule 5 makes blue "ready to clean"), red `#FF383C` with white text (3.6:1). Recommended:
+  keep the roles on the board only; take the app's `Theme.Look.action` blue if it reaches 4.5:1 and `Theme.destructiveFill`
+  for the red button; decide at cut-over whether the roles go app-wide.
+- **Q8. Type mapping.** Stitch draws Inter at 11, 12, 13, 20 and 28 px; the app has `TypeScale` steps drawn at 90%.
+  Recommended: read Stitch sizes as drawn sizes and take the nearest step (11 → `caption`, 12 → `body`, 13 → `label`,
+  20 → `title`, 28 → `figure`); confirm on the step 1 scenes.
+- **Q9. When the disk chip shows.** The chip's words are the `diskFull` alert's ("Startup disk almost full", 95% used by
+  default, settable from 86% to 99%, can be turned off). The menu bar says "getting full" from 85%. Recommended: the chip
+  follows the `diskFull` alert, its level and its switch; the sample renders (86% used) would show no chip.
+- **Q10. CLEAN children's captions.** "simulators", "models", "caches", "old versions" are not catalogue copy and some repeat
+  the label. Recommended: the catalogue's safety pill as the caption ("Rebuilds itself", "Downloads again"), so the board
+  shows the risk class.
+- **Q11. Memory's "Where it went".** D27 names four parts (apps, wired, compressed, macOS); core gives three that add up to
+  the used figure, and the app shows wired as "macOS" (`RAMComposition`). Recommended: three parts (apps, compressed,
+  macOS = wired), so every part has a source.
+- **Q12. Review footer split.** D30's "X to the Trash · Y removed for good" has two parts; the code's confirmation has four,
+  with "at most" for what a tool prunes (`CleanCopy` split parts). Recommended: the footer reuses the code's parts and
+  words; a tool-run group's tile says "up to".
+- **Q13. Claude limits.** `ClaudeUsage` reads Claude Code's sign-in token (Keychain item `Claude Code-credentials`) and asks
+  `api.anthropic.com/api/oauth/usage` every 180 s; no separate switch for this request was found in `ClaudeUsage.swift`
+  (whether the Claude Code tool switch or the limits offer gates it is unverified). PRODUCT.md: "Anything that leaves it is a
+  switch the user can see and turn off." The board also needs the not-set-up state (the limits offer) and an account name
+  when two accounts share a tool. Recommended: settle the switch before the AGENTS strip is built; label a limit tile with the
+  account when there are two.
+- **Q14. Scheduled scans and Full Disk Access.** `ScheduledScan.startScheduledCleanScan` calls `clean.scan` directly
+  ([`ScheduledScan.swift`](../../macos/Sources/Tiny/ScheduledScan.swift)), while a scan the user starts checks
+  `asksBeforeScan` first (`AppState.swift`). A scheduled first scan therefore runs without the question D32 relies on.
+  Recommended: decide whether D32's question is skipped, or asked at the next launch; read-only finding, not fixed here.
+- **Q15. Capabilities with no home on the board** (inventory against the sidebar window). Rescan after results (⌘R,
+  `LookRescanButton`; Smart Clean's arrow opens Review once results exist), folder scope for Smart Clean, Large Files,
+  Duplicates and Storage (`FolderScope`), the held-app line ("Quit Safari and Arc to scan Browser Caches",
+  `SmartCleanHeldQuit`), CPU and Memory history ranges and drag-to-quit (`DropToQuitZone`), and Q2's Agents items.
+  Recommended: each gets a "kept → where" line in this spec before the cut-over, or the owner's OK to drop it (AC12).
+- **Q16. Window width.** The active window is 1024 × 640 minimum, 1440 × 850 default (`WindowLayout.previous`; the portrait
+  policy is off). The TOOLS + APPS row is about 1034 pt plus margins and tiles never stretch, so it does not fit the
+  minimum. Recommended: the owner picks a rule (strips wrap by row, or the board scrolls horizontally inside a strip)
+  before step 2.
+- **Q17. Scan age on TOOLS tiles.** "Figures from a scan say how old they are" (D17) and "one value, one caption" (D11)
+  collide on Large Files, Projects, Docker and Browsers. Recommended: the age joins the caption ("23 · 2 days ago") and
+  falls into the popover when it does not fit.
+- **Q18. Reset Board** has no confirmation or Undo. Recommended: Undo in place for the session (the layout is cheap to keep).
+- **Q19. Hiding Smart Clean.** Edit Board can hide it, which leaves CLEAN with no way to scan before a first scan.
+  Recommended: Smart Clean has no "−".
+- **Q20. The welcome page's look picker.** D33 removes the welcome step; `WelcomeLookPage` also holds "Choose a look"
+  (Default or Liquid Glass). Recommended: it goes with the step; the look stays in Settings. The board's Liquid Glass
+  look is undesigned.
+- **Q21. Smart Clean bar segments.** Green at falling opacity (0.3 to 0.6) falls under 3:1 and names a segment only in a
+  hover tooltip. Recommended: one full green with 2 pt gaps in the children's order.
+
+## Sources
+
+- Owner's design file: `~/.t3/scratch/2026-12-13-stitch-extract-design-md-https-1fad13de/.stitch/DESIGN.md` (private scratch;
+  lines marked Approved are the decisions above). The CoolDock extraction beside it is evidence only.
+- Stitch project "Sift macOS Design System" (ID `14019794208131369945`). Renders approved or seen: "Sift — Main Board",
+  "Sift — Menu", "Sift — Edit Board", "Sift — CPU Popover", "Sift — Memory Popover", "Sift — Empty Trash",
+  "Sift — Review Sheet", "Sift — Startup Disk Sheet" (seen, reviewed 2026-12-13). Drafts: "DRAFT — Board — First scan",
+  "DRAFT — Board — Scanning". "Sift — Review Smart Clean" is outdated. Renders still draw the old CPU and Memory ring and
+  the "Sift" wordmark in places; this spec wins.
+
+## Status
+
+- 2026-12-13: spec written from the owner's design file and the brief of the design thread (D1 to D39); the Board section
+  added to [DESIGN.md](../../DESIGN.md#board-in-design-development-builds-only-not-built). Nothing built.
+- Reviews of the renders, 2026-12-13 (HTML from Stitch in `~/scratch/2026-12-13-widget-board-renders/`, read as source, not
+  rendered): `mock-review` and `kyant-ui-rules`, each by a fresh read-only agent. Doc-level findings are in DESIGN.md's
+  Board section and Q6 to Q21. Render fixes for the owner in Stitch before step 4: the Review sheet's ticks (22.9 GB) do not
+  match its "23.4 GB selected" and its footer split; Old Downloads shows a caption where its pill "Your files" belongs; a
+  collapsed "13 more groups" row cannot be ticked; the Smart Clean arrow's name "Run Smart Clean" should be "Review Smart
+  Clean"; the caption "ready to clean" should be "found"; the scanning draft shows "—" and a green bar against D34 and D35;
+  every render still draws "Sift" (D3).
+- Not run: the mock gates (`layout-check.mjs` needs Playwright, absent on this Mac; `check-mock-shell.sh`, stamp and
+  `mock-gate.mjs` apply to mock-shell mocks, not Stitch renders).
+- Next: the owner answers Q1 to Q21 that block step 1 (Q7, Q8, Q16), then step 1 behind `WidgetBoardSwitch`, and the
+  release-switch question before the first `macos/` pull request.
