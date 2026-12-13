@@ -911,15 +911,15 @@ holds its ceilings.
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph and the popover's usage line | |
 | Purple | `#AF52DE` | Memory: the ring glyph and the Pressure line | |
 | Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip; a tile's "Scan failed" triangle | Errors in the top-bar chip |
-| Red (`NSColor.systemRed`) | `#FF383C` | Irreversible actions only (Empty Trash's button, "Can't undo") | |
+| Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
 
 The Stitch hexes are macOS 26's dark system values; the build takes the system colours so they follow Increase
 Contrast. Cyan and purple against the app's own `Theme.Look.memory` (`#9B63FA`) and `parts` cyan are an open question.
 
 The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured on the renders, 2026-12-13):
 
-- White text on `#007AFF` is 4.0:1 and on `#FF383C` 3.6:1, both under 4.5:1: a blue or red button takes a token that passes
-  (spec Q7). "Can't undo" in red text on a row is 4.45:1: it takes the critical tone's text colour.
+- **Exception (owner, 2026-12-13, spec D40):** a System Blue button keeps a white label at 4.0:1, as macOS's own push
+  buttons do. The red destructive button does not take `#FF383C` (3.6:1 with white): it takes `Theme.destructiveFill`. "Can't undo" in red text on a row is 4.45:1: it takes the critical tone's text colour.
 - Captions `#959595` pass (4.8:1 on a tile, 6.0:1 on a sheet); `#5B5B5B` does not (2.1:1) and is for disabled text only.
 - Every bar part and mark reaches 3:1: the startup disk's free dots are 14% white (Stitch's `#2A2A2A` is invisible on the
   tile), an unticked checkbox's edge is at least 45% white, and Smart Clean's bar and Memory's parts are told apart by
@@ -953,13 +953,14 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | Tile radius 20, strip and sheet radius 30, row radius 10 | New `rounded` tokens for the board; 30 = 20 + the strip's 10 padding (Visual axes rule 7) | Inferred |
 | Strip padding and tile gap 10, unit 5 | A board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10) depend on it | Inferred |
 | Top bar 52 | `WindowLayout` constant | Inferred |
-| Inter, px sizes | SF Pro for words, SF Pro Rounded for numbers (`Theme.number`), `TypeScale` steps drawn at 90% | Inferred |
-| Label 11, caption 12, row title 13 | Read as drawn sizes: `caption` (10.8), `body` (11.7), `label` (12.6) | Inferred; open question |
-| Ring value 20, tile value 28 | `title` (19.8) and `figure` (25.2) or `total` (30.6) | Open question |
-| Strip label 11, tracked 0.04 em, upper case | `caption` | Inferred |
+| Inter, px sizes | SF Pro for words, SF Pro Rounded for numbers (`Theme.number`), `TypeScale` steps drawn at 90%; no Inter | Owner, D41 |
+| Label 11, caption 12, row title 13 | Read as drawn sizes: `caption` (10.8), `body` (11.7), `label` (12.6) | Owner, D41 |
+| Ring value 20, tile value 28 | `title` (19.8), `figure` (25.2) | Owner, D41 |
+| Strip label 11, tracked 0.04 em, upper case | `caption` | Owner, D41 |
+| Narrow window | A row wraps strip by strip (APPS below TOOLS); a strip never splits, a tile never shrinks | Owner, D42 |
 
-The board names a `TypeScale` step for every text; it adds no font size. Which step each Stitch size takes is settled
-once, in the spec, before step 1 of the build.
+The board names a `TypeScale` step for every text; it adds no font size. The owner chose option A on 2026-12-13: the
+board looks like the Stitch renders to the eye, in the app's own fonts and steps.
 
 ### Interaction recipes
 

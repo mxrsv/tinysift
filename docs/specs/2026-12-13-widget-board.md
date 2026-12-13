@@ -79,6 +79,9 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D37 | A Smart Clean scan that finds nothing leaves the Smart Clean tile alone in CLEAN: "Nothing to clean", "scanned just now". The strip stays. | As stated. | AC6 |
 | D38 | Errors show on their own tile, never in the top-bar chip (the chip is for machine alerts such as the disk): last figure dimmed, a small orange triangle with "Scan failed", a click opens a popover with the reason and "Scan Again"; unreadable live readings say "Unavailable". | As stated. | AC6 |
 | D39 | Clean partly failed: the result sheet adds a "Stayed" section, one line per cause in the app's words (`CleanRunFailures.swift`) with its one action; freed, moved to the Trash and stayed are separate figures. | As stated. | AC9 |
+| D40 | Option A of 2026-12-13: the board looks like Stitch to the eye. Its colours stay Stitch's; the white label on a System Blue button is accepted as macOS's own push-button convention (4.0:1), recorded as a board exception; the red destructive button takes the app's `Theme.destructiveFill` instead of `#FF383C`. | Board tokens carry Stitch's colours; blue buttons use `NSColor.systemBlue` with a white label; the Empty Trash button uses `Theme.destructiveFill`. | AC2, AC3 |
+| D41 | Option A: no Inter. Words draw in SF Pro and numbers in SF Pro Rounded; Stitch's px sizes are read as drawn sizes and take the nearest `TypeScale` step: 11 → `caption`, 12 → `body`, 13 → `label`, 20 → `title`, 28 → `figure`. | Every board text names one of these steps; no new font or size. | AC3, AC13 |
+| D42 | Option A: when a row of strips does not fit the window, it wraps strip by strip (APPS drops below TOOLS); a strip never splits and a tile never shrinks. | Rows wrap by strip at narrow widths, down to the 1024 pt minimum. | AC4 |
 
 ## Inferred, not decided
 
@@ -97,7 +100,6 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | Full Disk Access: read at launch and on activation, never polled; no board-wide banner; the first-scan popover's copy and buttons "Scan Without It" and "Allow Full Disk Access", no default key, asked once; lower bounds carry "+"; "Some folders couldn't be read"; "Safari needs access". | Draft section 6, `PermissionCopy.swift` |
 | A Smart Clean result older than 7 days counts as never scanned; never-scanned copy "Scan this Mac", "37 places · read-only"; TOOLS tiles never scanned show a gray "Scan" pill; Applications and Login Items load on their own. | Draft section 6, `CleanLastScan.freshFor` |
 | On the Agents tab, the Board segment shows a small spinner while any scan runs. | Draft section 6 |
-| Stitch's px sizes are read as drawn sizes and mapped to the nearest `TypeScale` step (11 → `caption`, 12 → `body`, 13 → `label`, 20 → `title`); words in SF Pro, numbers in SF Pro Rounded. | Agent, against AGENTS.md type rules |
 | The 10 pt strip padding and tile gap stand as a board geometry exception to Visual axes rule 3, because the approved widths depend on them; the tile radius 20 and strip radius 30 become board `rounded` tokens. | Agent, from D9 |
 | The board's colours become `Theme.Look.Board` tokens in `Palette.swift`; the window reuses `Theme.Look.page` (same value). | Agent, against `check-token-values.py` |
 | The switch is named `WidgetBoardSwitch`, in the pattern of `DockerPageSwitch` (on under `TINY_SNAPSHOTS`, `override` for checks). | Agent |
@@ -232,10 +234,11 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
 - Swift owns presentation only; operations, consent and the session gate stay in the Rust workspace.
 - Fonts name `TypeScale` steps; colours, radii and opacities name tokens; text that may be cut says so (`.mayCutOff()`).
 - The app draws no focus ring today (keyboard focus is a tint); the selected tile's blue ring is open question Q6.
+- On the board only, a System Blue button keeps a white label at 4.0:1 (D40); every other text meets 4.5:1.
 
 ## Open questions
 
-Each has a recommended answer. Q1 to Q5 are the ones the owner named; the rest come from the code mapping and the two
+Each has a recommended answer. Q7, Q8 and Q16 were settled on 2026-12-13 (D40 to D42). Q1 to Q5 are the ones the owner named; the rest come from the code mapping and the two
 reviews of 2026-12-13.
 
 - **Q1. Remaining sheets** (Large Files, Duplicates, Projects, Docker, Browsers, Applications, Login Items, the full
@@ -256,13 +259,6 @@ reviews of 2026-12-13.
 - **Q6. Focus and selection.** The app draws no focus ring (keyboard focus is a tint, `statsActivatable`); the board wants
   a 2 pt blue ring on the selected tile. Recommended: the selection ring stays (it marks a state, not focus); keyboard
   focus stays a tint; `ConfirmDialog` keeps its own default-button face.
-- **Q7. Board colours against app rules.** System Blue buttons (white on `#007AFF` is 4.0:1, under 4.5:1 for 13 pt text),
-  a green cleanable colour (Cards rule 5 makes blue "ready to clean"), red `#FF383C` with white text (3.6:1). Recommended:
-  keep the roles on the board only; take the app's `Theme.Look.action` blue if it reaches 4.5:1 and `Theme.destructiveFill`
-  for the red button; decide at cut-over whether the roles go app-wide.
-- **Q8. Type mapping.** Stitch draws Inter at 11, 12, 13, 20 and 28 px; the app has `TypeScale` steps drawn at 90%.
-  Recommended: read Stitch sizes as drawn sizes and take the nearest step (11 → `caption`, 12 → `body`, 13 → `label`,
-  20 → `title`, 28 → `figure`); confirm on the step 1 scenes.
 - **Q9. When the disk chip shows.** The chip's words are the `diskFull` alert's ("Startup disk almost full", 95% used by
   default, settable from 86% to 99%, can be turned off). The menu bar says "getting full" from 85%. Recommended: the chip
   follows the `diskFull` alert, its level and its switch; the sample renders (86% used) would show no chip.
@@ -290,10 +286,6 @@ reviews of 2026-12-13.
   Duplicates and Storage (`FolderScope`), the held-app line ("Quit Safari and Arc to scan Browser Caches",
   `SmartCleanHeldQuit`), CPU and Memory history ranges and drag-to-quit (`DropToQuitZone`), and Q2's Agents items.
   Recommended: each gets a "kept → where" line in this spec before the cut-over, or the owner's OK to drop it (AC12).
-- **Q16. Window width.** The active window is 1024 × 640 minimum, 1440 × 850 default (`WindowLayout.previous`; the portrait
-  policy is off). The TOOLS + APPS row is about 1034 pt plus margins and tiles never stretch, so it does not fit the
-  minimum. Recommended: the owner picks a rule (strips wrap by row, or the board scrolls horizontally inside a strip)
-  before step 2.
 - **Q17. Scan age on TOOLS tiles.** "Figures from a scan say how old they are" (D17) and "one value, one caption" (D11)
   collide on Large Files, Projects, Docker and Browsers. Recommended: the age joins the caption ("23 · 2 days ago") and
   falls into the popover when it does not fit.
@@ -329,5 +321,5 @@ reviews of 2026-12-13.
   every render still draws "Sift" (D3).
 - Not run: the mock gates (`layout-check.mjs` needs Playwright, absent on this Mac; `check-mock-shell.sh`, stamp and
   `mock-gate.mjs` apply to mock-shell mocks, not Stitch renders).
-- Next: the owner answers Q1 to Q21 that block step 1 (Q7, Q8, Q16), then step 1 behind `WidgetBoardSwitch`, and the
-  release-switch question before the first `macos/` pull request.
+- 2026-12-13: the owner chose option A (D40 to D42), settling Q7, Q8 and Q16; nothing blocks step 1.
+- Next: step 1 behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).
