@@ -167,11 +167,11 @@ struct BoardSystem: Equatable {
         memory = Self.memory(usage, missing: missing)
         pressure = Self.pressure(usage, missing: missing)
         disk = Self.disk(capacity, missing: awaitsDisk ? .warming : .unavailable)
-        // CPU and Memory open their popovers, Pressure Memory's (D22, D27); until the Startup disk sheet (D31), the disk opens Storage.
+        // CPU and Memory open their popovers, Pressure Memory's (D22, D27); the disk opens its sheet (D31).
         cpu.target = .popover(.cpu)
         memory.target = .popover(.memory)
         pressure.target = .popover(.memory)
-        disk.target = .screen(.storage)
+        disk.target = .diskSheet
     }
 
     /// `36%` and `4.3 of 12 cores` (`LookOverviewModel.cpu`, `coresLine`); warming until two samples (`cpuWarmingUp`).

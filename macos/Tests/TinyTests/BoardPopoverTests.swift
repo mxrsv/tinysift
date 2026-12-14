@@ -26,11 +26,11 @@ import TinyEngine
                               memoryPressure: .normal, network: nil, networkWarmingUp: true)
     }
 
-    /// D22, D27: CPU opens CPU's popover, Memory and Pressure Memory's; the startup disk still opens its page.
+    /// D22, D27, D31: CPU opens CPU's popover, Memory and Pressure Memory's; the startup disk opens its sheet.
     private static func systemTilesOpenTheirPopovers() throws {
         let system = BoardSystem(usage: usage(), capacity: nil, sampling: false, awaitsDisk: true)
-        try check(system.tiles.map(\.target) == [.popover(.cpu), .popover(.memory), .popover(.memory), .screen(.storage)],
-                  "CPU, Memory, Pressure (Memory's), the disk's page: \(system.tiles.map(\.target))")
+        try check(system.tiles.map(\.target) == [.popover(.cpu), .popover(.memory), .popover(.memory), .diskSheet],
+                  "CPU, Memory, Pressure (Memory's), the disk sheet: \(system.tiles.map(\.target))")
         try check(BoardPopoverKind.cpu.page == .cpu && BoardPopoverKind.memory.page == .memory, "Show all processes opens the page that lists them")
     }
 

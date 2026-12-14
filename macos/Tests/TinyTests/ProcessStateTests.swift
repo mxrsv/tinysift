@@ -100,6 +100,7 @@ import TinyEngine
             try BoardTests.run()
             try BoardStripsTests.run()
             try await BoardPopoverTests.run()
+            try await BoardDiskSheetTests.run()
             try await DuplicatesTests.run()
             try await LookLargeFilesHubTests.run()
             try await ScanHeroTests.run()

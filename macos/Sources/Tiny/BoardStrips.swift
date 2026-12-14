@@ -25,6 +25,8 @@ enum BoardTarget: Equatable, Sendable {
     case session(String)
     /// A SYSTEM tile's popover, under the tile (D27); Pressure opens Memory's (D22).
     case popover(BoardPopoverKind)
+    /// The Startup disk sheet (D31): the Startup disk tile and the disk chip.
+    case diskSheet
 }
 
 // MARK: CLEAN

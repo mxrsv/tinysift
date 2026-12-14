@@ -1027,13 +1027,40 @@ extension Theme.Look {
         static let popoverShadowRadius: CGFloat = 12
         /// A popover row under the pointer (5% white), its Quit pill (15% white, 25% under the pointer or with keyboard focus) and the
         /// round close button (the ring's 10% white).
-        static let rowHover = Color.white.opacity(0.05)
+        static let popoverRowHover = Color.white.opacity(0.05)
         static let quitFill = Color.white.opacity(0.15)
         static let quitFillHover = Color.white.opacity(0.25)
         static let closeFill = ringTrack
         /// Memory's "Where it went" (D53): apps in the Memory purple, compressed and macOS in two lighter tints of it, each over 3:1 on the
         /// popover (Stitch's fainter 70% and 45% shades read 2.8:1 and 1.8:1); 2 pt gaps and the legend's words tell them apart too.
         static let memoryParts: [Color] = [memory, Color(hex: 0xCB8FEA), Color(hex: 0xE3C2F3)]
+
+        /// A sheet row's 8 pt swatch and its summary bar's ends: 2 pt and half the 10 pt bar.
+        static let swatchRadius: CGFloat = 2
+        static let barRadius: CGFloat = 5
+
+        // A sheet (DESIGN.md "Board › Interaction recipes"; the Startup disk sheet, D31): `sheet` at 96% over the dimmed board, a 10%
+        // white inner rim, a shadow cast upward, and a grab handle.
+        static let sheetFill = sheet.opacity(0.96)
+        static let sheetRim = Color.white.opacity(0.10)
+        static let sheetShadow = Color(white: 0, opacity: 0.65)
+        static let sheetShadowY: CGFloat = -24
+        static let sheetShadowRadius: CGFloat = 32
+        /// The board behind a sheet: black at the board's `dimmed` share.
+        static let sheetScrim = Color(white: 0, opacity: dimmed)
+        static let grabHandle = Color.white.opacity(0.25)
+        /// A sheet's card and rows (5% white), a hovered row (8%), a round button (10%, 16% hovered).
+        static let row = Color.white.opacity(0.05)
+        static let rowHover = Color.white.opacity(0.08)
+        static let button = Color.white.opacity(0.10)
+        static let buttonHover = Color.white.opacity(0.16)
+        /// The startup disk's groups, largest first: white down to a gray that still reaches 3:1 on the sheet (`#6B6B6B`, 3.4:1), so every
+        /// bar part does (DESIGN.md "Board › Colour roles"); Stitch's last `#5B5B5B` (2.7:1) is lifted.
+        static let diskShades: [Color] = [0xFFFFFF, 0xE0E0E0, 0xC2C2C2, 0xA3A3A3, 0x8C8C8C, 0x7A7A7A, 0x6B6B6B].map { Color(hex: $0) }
+        /// `Not measured`'s stripes on the bar and its swatch.
+        static let hatch = Color.white.opacity(0.30)
+        /// What is free on the bar: the free dots' 14% white.
+        static let free = freeDot
     }
 }
 // End of the widget board.

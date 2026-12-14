@@ -196,7 +196,7 @@ private struct BoardPopoverRowView: View {
         }
         .padding(.horizontal, Theme.Space.s2)
         .frame(height: BoardLayout.Popover.row)
-        .background(lit ? Theme.Look.Board.rowHover : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius, style: .continuous))
+        .background(lit ? Theme.Look.Board.popoverRowHover : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius, style: .continuous))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
