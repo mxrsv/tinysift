@@ -69,6 +69,7 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 | `swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS` then `cp "$(swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS --show-bin-path)/Tiny" "macos/.build/TinySift Dev.app/Contents/MacOS/Tiny"` | Fast incremental debug rebuild (~30 s) replacing only the binary inside the dev app. Quit the app first; run `scripts/build-tiny-ffi.sh` first if FFI types changed |
 | `scripts/test-native.sh [--quick \| --packaged-only]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders; `--quick` and `--packaged-only` are the two halves CI runs side by side |
 | `node scripts/export-site-metadata.mjs [--check]` | Export or verify `docs/app-metadata.json` from `CleanCatalog.swift` and `AgentSessions.swift` |
+| `scripts/build-native-app.sh --canary` | The maintainer's own `macos/.build/TinySift Canary.app`: unreleased switches on, no scenes, no update feed ([canary](docs/operations/development.md#canary-build)) |
 | `scripts/build-native-app.sh --distribution` | Developer ID signed `TinySift.app` from a clean working tree |
 | `scripts/release-app.sh doctor\|prepare\|ship\|publish <version>` | Notarized app DMG release from a clean detached worktree ([guide](docs/operations/release.md)) |
 | `scripts/release-cli.sh <version> [--no-notarize]` | Signed CLI archive in `target/dist/`; publishes nothing ([guide](docs/operations/release.md#the-command-line-tool)) |
@@ -160,7 +161,7 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   catches a scene left behind; the dead view itself is caught only by review.
 - Before opening a pull request that adds or changes a feature under `macos/`, ask the maintainer whether the feature is on
   for release and state the answer in the PR body with the switch's name. Without a yes it ships behind a switch that is on in
-  development builds only; a yes is the cut-over, one PR that deletes the switch and the drawing it replaced. A fix to a
+  development and canary builds only (`#if TINY_SNAPSHOTS || TINY_UNRELEASED`); a yes is the cut-over, one PR that deletes the switch and the drawing it replaced. A fix to a
   released feature needs no question. Why: several features land at once, and nothing else tells the maintainer which of
   them a release shows. Doc only: nothing checks this.
 - When `CleanCatalog.swift` or `AgentSessions.swift` changes, run `node scripts/export-site-metadata.mjs` to update `docs/app-metadata.json`.

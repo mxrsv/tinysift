@@ -859,7 +859,7 @@ keeps its own blue.
   under a centred Apple-logo eyebrow, a floating black navigation pill, rolling-hills
   wallpaper behind every screenshot, or their exact blues.
 
-## Board (in design; development builds only)
+## Board (in design; development and canary builds only)
 
 The main window is being redesigned as a **board of live tiles** grouped in dark strips, with no sidebar. Until the owner
 turns it on for release it ships behind a development-only switch ([`WidgetBoardSwitch`](macos/Sources/Tiny/WidgetBoardSwitch.swift)),
