@@ -12,7 +12,8 @@ import TinyEngine
         try theChipFollowsTheDiskAlert()
         try agentsWaitForClaudesSwitch()
         try theWindowHugsTheBoard()
-        print("PASS: 7 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size)")
+        try everyCleanLabelFits()
+        print("PASS: 8 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size, CLEAN labels fit)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -118,7 +119,7 @@ import TinyEngine
         try check(BoardAgents(limits: [], sessions: []).tiles.first?.caption == LookAgentsStatus.noAgents, "no agents says so")
     }
 
-    /// D49, D50: the default size is the widest row and 40 pt a side by four rows, and the window never gets smaller.
+    /// D49, D52: the default size is the widest row and 40 pt a side by four rows; the minimum width wraps APPS and the strips scroll.
     private static func theWindowHugsTheBoard() throws {
         let every: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .docker, .browsers]
         try check(BoardLayout.widestRow(listed: every) == 1030, "TOOLS and APPS side by side: \(BoardLayout.widestRow(listed: every))")
@@ -126,10 +127,27 @@ import TinyEngine
         try check(BoardLayout.widestRow(listed: [.largeFiles, .browsers]) == 890, "a build listing fewer tools is as wide as CLEAN")
         let height = BoardLayout.defaultWindow(listed: every).height
         try check(height > 680 && height < 760, "four rows are about 720 pt: \(height)")
-        try check(BoardLayout.minimumWindow(listed: every) == BoardLayout.defaultWindow(listed: every),
-                  "the window never gets smaller than the whole board (D50)")
-        try check(BoardLayout.minimumWindow(listed: every).width >= BoardLayout.widestRow(listed: every) + 2 * BoardLayout.windowMargin,
-                  "so the widest row never wraps")
+        try check(BoardLayout.widestRow(listed: every) > WindowLayout.previous.minimumWidth - 2 * BoardLayout.stripGap,
+                  "the minimum width wraps TOOLS and APPS, and the strips scroll (D52)")
+    }
+
+    /// D51: every group's label on the board fits a 1x tile's label room, so no CLEAN label cuts; VoiceOver says the whole name.
+    private static func everyCleanLabelFits() throws {
+        let room = BoardLayout.labelRoom(.one)
+        let ids = Set(CleanCatalog.smartCards(projectsOn: false).map(\.card.id)).union(CleanCatalog.smartCards(projectsOn: true).map(\.card.id))
+        let wide = ids.sorted().compactMap { id -> String? in
+            let label = CleanCatalog.boardNames[id] ?? CleanCatalog.cardNames[id] ?? id
+            let width = BoardLayout.labelWidth(label)
+            return width > room ? "\(label) (\(Int(width.rounded(.up))) pt)" : nil
+        }
+        try check(room == 64, "a 1x label has 64 pt: \(room)")
+        try check(wide.isEmpty, "every CLEAN label fits \(Int(room)) pt; too wide: \(wide)")
+        let list: [(String, UInt64)] = [("xc", 12_100_000_000)]
+        let clean = BoardClean(phase: .results, cards: cards(list), lastScan: nil, pills: pills, now: now)
+        try check(clean.tiles[1].label == "Xcode" && clean.tiles[1].spoken.hasPrefix(CleanCatalog.cardNames["xc"] ?? "?"),
+                  "the board's short name, the whole name spoken: \(clean.tiles[1].spoken)")
+        let shorts = Array(CleanCatalog.boardNames.values)
+        try check(Set(shorts).count == shorts.count, "no two short names repeat")
     }
 
     private static var pills: [String: String] {

@@ -144,18 +144,22 @@ struct BoardView: View {
         VStack(spacing: 0) {
             BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.screen(.storage)) }, openSearch: openSearch,
                         openSettings: openSettings)
-            VStack(spacing: BoardLayout.stripGap) {
-                strip(BoardSystem.label, content.system.tiles)
-                strip(BoardClean.label, content.clean.tiles)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: BoardLayout.stripGap) { toolsAndApps }
-                    VStack(spacing: BoardLayout.stripGap) { toolsAndApps }
+            // The strips scroll only when the window is shorter than them: at the minimum width APPS wraps below TOOLS and the board
+            // takes five rows (D42, D52). The top bar stays.
+            ScrollView(.vertical) {
+                VStack(spacing: BoardLayout.stripGap) {
+                    strip(BoardSystem.label, content.system.tiles)
+                    strip(BoardClean.label, content.clean.tiles)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: BoardLayout.stripGap) { toolsAndApps }
+                        VStack(spacing: BoardLayout.stripGap) { toolsAndApps }
+                    }
+                    strip(BoardAgents.label, content.agents.tiles)
                 }
-                strip(BoardAgents.label, content.agents.tiles)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, BoardLayout.stripGap)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, BoardLayout.stripGap)
-            Spacer(minLength: 0)
+            .scrollBounceBehavior(.basedOnSize)
         }
         .background(Theme.Look.Board.window)
         // ⌘K opens Search from anywhere on the board (D23); the `…` menu shows the key.

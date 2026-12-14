@@ -60,6 +60,8 @@ struct BoardTileContent: Equatable, Identifiable {
     var valueTone: Tone = .plain
     /// A small green dot before the caption: a CLEAN group's cleanable mark (D8).
     var captionDot = false
+    /// What VoiceOver calls the tile when its label is a short form (a CLEAN group's board name, D51); nil says the label.
+    var spokenLabel: String?
     /// The caption's short form, when the whole one does not fit the tile (D47: `over 100 MB` without its age).
     var shortCaption: String?
 
@@ -94,7 +96,7 @@ struct BoardTileContent: Equatable, Identifiable {
 
     /// What VoiceOver says for the tile, one button (DESIGN.md "Board › Tiles"): `Startup disk, 69.5 GB free, of 494.4 GB`.
     var spoken: String {
-        var parts = [label]
+        var parts = [spokenLabel ?? label]
         if let figure { parts.append(dimmed ? "last \(figure)" : figure) }
         if state == .neverScanned { parts.append(BoardTileContent.scan) }
         if let captionText { parts.append(captionText) }

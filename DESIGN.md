@@ -947,6 +947,9 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Anatomy: a context row (a 14 pt glyph or the real app icon, then the label), then **one value and one caption** as a
   tight group, plus at most one graphic. Values sit on one baseline across a strip. A label stays on one line: widen
   the tile instead of wrapping.
+- A CLEAN group's label is its short board name where the catalogue name does not fit a 1x tile (`Xcode`, `Logs`, `Site Data`;
+  `CleanCatalog.boardNames`, owner 2026-12-14); VoiceOver says the whole name.
+- The strips scroll vertically only when the window is shorter than them; the top bar stays (owner 2026-12-14, D52).
 - Icons: a monochrome white SF Symbol from `SmartCleanGroupSymbol` for a group; the real app icon only where the tile
   is one app (Xcode, Docker, and agents through `ToolLogo`). Every icon sits in the same 14 pt box. No icon mosaics.
 - CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 14 pt ring showing the same
@@ -973,7 +976,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | Tile caption (fine print) 10, label 11, caption 12, row title 13 | Read as drawn sizes: 10 → `micro` (tile caption; drawn at the 10 pt floor), `caption` (10.8), `body` (11.7), `label` (12.6) | Owner, D41 |
 | Ring value 20, tile value 28 | `title` (19.8), `figure` (25.2) | Owner, D41 |
 | Strip label 11, tracked 0.04 em, upper case | `caption` | Owner, D41 |
-| Narrow window | The window's minimum size is the whole board (D50), so rows never wrap; on a screen narrower than that, a row wraps strip by strip (APPS below TOOLS); a strip never splits, a tile never shrinks | Owner, D42, D50 |
+| Narrow window | A row wraps strip by strip (APPS below TOOLS) down to the 1024 pt minimum; a strip never splits, a tile never shrinks; the strips scroll when the window is shorter than them (D52, which superseded D50's minimum size) | Owner, D42, D52 |
 
 The board names a `TypeScale` step for every text; it adds no font size. The owner chose option A on 2026-12-13: the
 board looks like the Stitch renders to the eye, in the app's own fonts and steps.

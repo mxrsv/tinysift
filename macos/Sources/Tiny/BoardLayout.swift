@@ -92,6 +92,14 @@ extension BoardLayout {
         return max(stripWidth(systemTiles), stripWidth(cleanTiles), shared)
     }
 
+    /// The room a tile's label has on one line: the tile's width inside its insets, after the glyph and its gap (64 pt in a 1x tile).
+    static func labelRoom(_ width: Width) -> CGFloat { width.points - 2 * tileSideInset - glyph - glyphGap }
+
+    /// How wide a label draws: `caption` in the value weight (medium), as `BoardTile`'s context row sets it.
+    static func labelWidth(_ text: String) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: .medium)]).width
+    }
+
     /// A strip's label line: the `caption` step's line height, rounded up.
     static var labelLine: CGFloat {
         let font = NSFont.systemFont(ofSize: TypeScale.size(.caption))
@@ -109,8 +117,4 @@ extension BoardLayout {
     static func defaultWindow(listed: [AppState.Screen]) -> CGSize {
         CGSize(width: widestRow(listed: listed) + 2 * windowMargin, height: height(rows: 4))
     }
-
-    /// The smallest window the board allows (owner, 2026-12-14, D50): the whole board in its four rows, so it never wraps, clips or
-    /// scrolls. It is the default size; the user can make the window larger, never smaller.
-    static func minimumWindow(listed: [AppState.Screen]) -> CGSize { defaultWindow(listed: listed) }
 }
