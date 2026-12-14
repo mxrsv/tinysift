@@ -346,6 +346,10 @@ the earlier ones became D40 to D52. None stays open:
   than a 1x label's 64 pt (measured at `caption`, medium, 10.8 pt), so `CleanCatalog.boardNames` gives each a short name.
 - 2026-12-14: a value too wide for its tile (`987.6 GB` in a 1x tile ran 2 pt past its inset in `board-worst`) steps down to
   `title`, then `subfigure`; `BoardStripsTests` measures every size the app writes against a 1x tile.
+- 2026-12-14: D33 and D65 built on `feat/board-no-welcome`: with `WidgetBoardSwitch` on, the first launch opens the board with no
+  welcome page and no permission step. A fresh install gets Default stored as an upgrade does (`FirstRunLook.launch`'s
+  `hasWelcomePage`); the step counts as skipped, so the first scan asks for Full Disk Access (`beginLaunch(offersWelcomeStep:)`);
+  Settings › General drops its `Welcome page` row. Logic checks in `FirstRunLookTests` and `PermissionTests`.
 - 2026-12-14: Settings split into [its own spec](2026-12-14-settings-redesign.md) (owner); it ships behind `WidgetBoardSwitch` and
   the cut-over waits for it.
 - 2026-12-14: step 3 built on `feat/board-popovers`: CPU's and Memory's popovers under their tiles, Pressure opening Memory's

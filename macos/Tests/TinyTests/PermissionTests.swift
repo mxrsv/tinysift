@@ -5,6 +5,7 @@ import Foundation
 @MainActor enum PermissionTests {
     static func run() async throws {
         try await welcomeStepIsShownOnceAndRemembered()
+        try theBoardSkipsTheStepAndAsksAtTheFirstScan()
         try await setUpOpensTheGuideWithoutRequesting()
         try await guideDismissalDoesNotHandleTheIntro()
         try fullDiskProbeReportsOnlyWhatItRead()
@@ -15,7 +16,7 @@ import Foundation
         try accessDenialIsRecognisedNarrowly()
         try copyDoesNotOverclaim()
         try settingsHostsTheSharedGuide()
-        print("PASS: 11 permission checks (Welcome step once, set up without requests, guide dismissal, Full Disk Access probe, Safari data probe, Finder statuses, explicit refresh, opening settings, denial matching, honest copy, Settings guide ownership)")
+        print("PASS: 12 permission checks (Welcome step once, the board's skipped step, set up without requests, guide dismissal, Full Disk Access probe, Safari data probe, Finder statuses, explicit refresh, opening settings, denial matching, honest copy, Settings guide ownership)")
     }
 
     private static func settingsHostsTheSharedGuide() throws {
@@ -85,6 +86,24 @@ import Foundation
         let upgraded = state(earlier)
         upgraded.beginLaunch()
         try check(!upgraded.welcomeStep, "an install that handled the old introduction is not asked at launch")
+    }
+
+    /// Widget board D33: the board has no welcome step. The launch counts it as skipped, so the first scan asks (R7); with access
+    /// observed nothing asks at all.
+    private static func theBoardSkipsTheStepAndAsksAtTheFirstScan() throws {
+        let defaults = suite()
+        let first = state(defaults)
+        first.beginLaunch(offersWelcomeStep: false)
+        try check(!first.welcomeStep && first.sheet == nil, "the board's first launch shows no step and no sheet")
+        try check(first.introHandled && first.asksBeforeScan, "the step counts as skipped, so the first scan asks")
+        let relaunch = state(defaults)
+        relaunch.beginLaunch(offersWelcomeStep: false)
+        try check(!relaunch.welcomeStep && relaunch.asksBeforeScan, "a relaunch still asks until the question is answered")
+        relaunch.scanWithoutAccess()
+        try check(!relaunch.asksBeforeScan, "Scan Without It ends the question")
+        let granted = PermissionsState(defaults: suite(), probes: probes(Log(), fullDisk: .observed("read")), open: { _ in true })
+        granted.beginLaunch(offersWelcomeStep: false)
+        try check(!granted.welcomeStep && !granted.asksBeforeScan, "access observed at launch asks nothing")
     }
 
     private static func setUpOpensTheGuideWithoutRequesting() async throws {

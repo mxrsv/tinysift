@@ -16,7 +16,8 @@ import Observation
         try aLookStoredInSettingsTakesThePageAwayAndIsKept()
         try showFromSettingsBringsThePageBackOverAStoredLook()
         try theDesktopPictureIsReadOnlyWhereNoPromptCanRise()
-        print("PASS: 8 first-run look checks (fresh install shows, an earlier key is an upgrade that stores Default, a stored look never shows, below macOS 26 nothing, Continue/Esc/close store once, a look stored in Settings takes the page away and is never overwritten, Show from Settings brings it back and Esc keeps the look, quiet desktop picture paths)")
+        try theBoardStoresDefaultInsteadOfShowingThePage()
+        print("PASS: 9 first-run look checks (fresh install shows, an earlier key is an upgrade that stores Default, a stored look never shows, below macOS 26 nothing, Continue/Esc/close store once, a look stored in Settings takes the page away and is never overwritten, Show from Settings brings it back and Esc keeps the look, quiet desktop picture paths, the board shows no page and stores Default)")
     }
 
     /// A suite of its own, its domain name, and a cleanup that removes it again.
@@ -32,6 +33,19 @@ import Observation
         try check(FirstRunLook.launch(storedKeys: [], systemHasGlass: true) == .welcome, "no key at all is a fresh install")
         try check(FirstRunLook.atLaunch(defaults: defaults, domain: name, systemHasGlass: true), "an empty suite shows the page")
         try check(defaults.object(forKey: AppSettings.Key.look) == nil, "showing the page stores nothing until a look is chosen")
+    }
+
+    /// Widget board D33, D65: the board has no welcome page, so a fresh install gets Default stored as an upgrade does.
+    private static func theBoardStoresDefaultInsteadOfShowingThePage() throws {
+        let (defaults, name, cleanup) = suite()
+        defer { cleanup() }
+        try check(FirstRunLook.launch(storedKeys: [], systemHasGlass: true, hasWelcomePage: false) == .storeDefault,
+                  "a fresh install on the board is not welcomed")
+        try check(!FirstRunLook.atLaunch(defaults: defaults, domain: name, systemHasGlass: true, hasWelcomePage: false),
+                  "the board's first launch shows no page")
+        try check(defaults.string(forKey: AppSettings.Key.look) == AppLook.standard.rawValue, "and gets Default stored")
+        try check(FirstRunLook.launch(storedKeys: [], systemHasGlass: false, hasWelcomePage: false) == .nothing,
+                  "below macOS 26 the board stores nothing either (I3)")
     }
 
     private static func anyEarlierKeyIsAnUpgradeThatGetsDefaultStored() throws {

@@ -189,11 +189,17 @@ final class PermissionsState {
     /// Called once per interactive launch, before the window draws: reads Full Disk Access at once (one directory read, no prompt) and
     /// decides the Welcome page's permission step. Access already observed answers both questions for this app identity: the step and
     /// the first scan's question never show (spec "Behavior and error cases"). Snapshot, smoke and other noninteractive runs never call it.
-    func beginLaunch() {
+    /// The widget board has no welcome step (spec 2026-12-13-widget-board, D33): with `offersWelcomeStep` false the step counts as
+    /// skipped, so Full Disk Access is asked by the first scan (R7) and from Settings › Permissions only.
+    func beginLaunch(offersWelcomeStep: Bool = true) {
         observe(.fullDiskAccess, probes.fullDiskAccess())
         if case .observed = observation(.fullDiskAccess) {
             markIntroHandled()
             markScanAskHandled()
+            return
+        }
+        guard offersWelcomeStep else {
+            if !introDone { markIntroHandled() }
             return
         }
         welcomeStep = !introDone

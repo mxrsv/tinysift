@@ -39,7 +39,7 @@ struct TinyNativeApp: App {
                          updater: delegate.updater, launchAtLogin: delegate.launchAtLogin)
                 .environment(\.appSettings, delegate.state.settings)
                 .environment(\.agentLimitsControl, delegate.state)
-                .environment(\.showWelcomePage, { [delegate] in delegate.showWelcomePage() })
+                .environment(\.showWelcomePage, delegate.welcomePageAction)
                 .environment(\.alertMonitor, delegate.alerts)
                 .environment(\.globalShortcut, delegate.globalShortcut)
                 .environment(\.menuBarLive, delegate.menuBarReadings.map { MenuBarLiveReadings(source: $0) } ?? .none)
