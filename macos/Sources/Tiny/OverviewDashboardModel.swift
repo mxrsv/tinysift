@@ -250,6 +250,17 @@ enum OverviewCleanLists {
          list(.files, phase: phase, catalogue: catalogue, cards: cards, refused: refused))
     }
 
+    /// What Overview and the widget board read from `CleanState`: this session's cards or, after a relaunch, the kept last scan while fresh.
+    @MainActor static func source(clean: CleanState, now: Date) -> (phase: Phase, catalogue: [Entry], cards: [SmartCleanCard], refused: Set<String>) {
+        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
+        let catalogue = clean.smartCards.map {
+            Entry(id: $0.card.id, name: CleanCatalog.cardNames[$0.card.id] ?? $0.card.title, family: $0.family)
+        }
+        let refused = Set(catalogue.filter { layout.refused.contains($0.name) }.map(\.id))
+        let resolved = source(mode: SmartCleanStatus.of(clean).mode, layout: layout, refused: refused, lastScan: clean.lastScan, catalogue: catalogue, now: now)
+        return (resolved.phase, catalogue, resolved.cards, resolved.refused)
+    }
+
     /// What the lists read (D17): this session's cards once it has scanned or while it scans; idle, the last scan's kept cards while they are
     /// fresh, drawn as results; else nothing found yet (never scanned, or older than `CleanLastScan.freshFor`). A kept card the catalogue no
     /// longer lists is dropped: it has no family.
@@ -296,8 +307,7 @@ enum OverviewCleanLists {
 
     /// A total is a floor when a card's figure is, a ceiling when one is.
     static func mark(of cards: [SmartCleanCard]) -> CleanSizeMark {
-        CleanSizeMark(unreadable: cards.contains { $0.available.mark == .atLeast || $0.available.mark == .both },
-                      upperBound: cards.contains { $0.available.mark == .upTo || $0.available.mark == .both })
+        CleanSizeMark.combined(cards.map(\.available.mark))
     }
 }
 

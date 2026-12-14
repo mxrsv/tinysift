@@ -63,13 +63,22 @@ struct BoardTile: View {
         .contentShape(shape)
     }
 
-    /// The 14 pt glyph, then the label on one line (D11): a label never wraps; a name the app does not choose may cut.
+    /// The 14 pt glyph, then the label on one line (D11): a label never wraps; only a name the app does not choose (`labelMayCut`) is
+    /// marked `mayCutOff()`, so `check-scene-text.py` still catches accidental cuts on app-chosen labels.
     private var contextRow: some View {
         HStack(spacing: BoardLayout.glyphGap) {
             BoardGlyph(glyph: content.glyph).frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
-            Text(content.label).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label).lineLimit(1)
-                .allowsTightening(true).mayCutOff()
+            if content.labelMayCut {
+                labelText.mayCutOff()
+            } else {
+                labelText
+            }
         }
+    }
+
+    private var labelText: some View {
+        Text(content.label).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label).lineLimit(1)
+            .allowsTightening(true)
     }
 
     /// The value, or the `Scan` pill; a hidden figure keeps the slot's height when there is neither.
@@ -110,17 +119,18 @@ struct BoardTile: View {
                 BoardBar(share: share)
             } else if let text = content.captionText {
                 // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else the words
-                // without the green dot, which the longest catalogue pills leave no room for in a 1x tile.
+                // without the green dot; else constrained to the tile's width so a long string never bleeds outside the tile.
                 ViewThatFits(in: .horizontal) {
                     captionRow(text, dot: content.captionDot)
                     if let short = content.shortCaption { captionRow(short, dot: content.captionDot) }
                     if content.captionDot { captionRow(content.shortCaption ?? text, dot: false) }
+                    captionRow(content.shortCaption ?? text, dot: false, naturalWidth: false)
                 }
             }
         }
     }
 
-    private func captionRow(_ text: String, dot: Bool) -> some View {
+    private func captionRow(_ text: String, dot: Bool, naturalWidth: Bool = true) -> some View {
         HStack(spacing: Theme.Space.s1) {
             if case .failed = content.state {
                 Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
@@ -130,7 +140,7 @@ struct BoardTile: View {
             }
             Text(text).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption)
                 .lineLimit(content.state.wraps ? 2 : 1)
-                .fixedSize(horizontal: !content.state.wraps, vertical: true)
+                .fixedSize(horizontal: naturalWidth && !content.state.wraps, vertical: true)
         }
     }
 
@@ -145,23 +155,6 @@ struct BoardTile: View {
                 + Text(split.unit).font(.scaled(TypeScale.Step.figure.unit, .value))
         }
         return Text(figure).font(figureFont).numerals()
-    }
-}
-
-extension BoardTileContent {
-    /// A limit's share left while it has a figure; its bar replaces the caption's line.
-    var barShare: Double? {
-        guard figure != nil, case .bar(let share) = graphic else { return nil }
-        return share
-    }
-}
-
-extension BoardTileContent.State {
-    /// A tool that is not on this Mac says so in the app's words, which may need two lines in a 1x tile; it has no value to
-    /// keep on the baseline.
-    var wraps: Bool {
-        if case .notInstalled = self { return true }
-        return false
     }
 }
 
@@ -224,6 +217,7 @@ private struct BoardTileGraphic: View {
                 .background(Theme.Look.Board.action, in: Circle())
                 .accessibilityHidden(true)
         case .bar:
+            // Drawn in `captionLine` via `content.barShare`, not trailing the value group.
             EmptyView()
         }
     }

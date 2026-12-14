@@ -140,17 +140,8 @@ struct LookOverviewCleanListHost: View {
     var now: Date
 
     var body: some View {
-        let clean = state.clean
-        let status = SmartCleanStatus.of(clean)
-        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
-        let catalogue = clean.smartCards.map {
-            OverviewCleanLists.Entry(id: $0.card.id, name: CleanCatalog.cardNames[$0.card.id] ?? $0.card.title, family: $0.family)
-        }
-        let refused = Set(catalogue.filter { layout.refused.contains($0.name) }.map(\.id))
-        // After a relaunch the last scan's kept cards stand in for results while they are fresh (D17).
-        let source = OverviewCleanLists.source(mode: status.mode, layout: layout, refused: refused, lastScan: clean.lastScan, catalogue: catalogue,
-                                               now: now)
-        let lists = OverviewCleanLists.make(phase: source.phase, catalogue: catalogue, cards: source.cards, refused: source.refused)
+        let source = OverviewCleanLists.source(clean: state.clean, now: now)
+        let lists = OverviewCleanLists.make(phase: source.phase, catalogue: source.catalogue, cards: source.cards, refused: source.refused)
         LookOverviewCleanListCard(list: kind == .tools ? lists.tools : lists.files, scale: OverviewCleanLists.scale(cards: source.cards),
                                   open: { state.openCleanReview() })
     }
