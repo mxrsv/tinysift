@@ -189,7 +189,7 @@ enum NewLookPageFixture {
         let seal = sealed ? Main.stageSeal(defaults: defaults, folder: markers) : nil
         let state = AppState(processEngine: engine, cleanEngine: CleanCardsLiveEngine(found: LookSmartCleanShot.all[.lookSmartCleanResults]?.scene(SmartCleanFixture.busy) ?? []),
                              storageEngine: measured.map { Main.stageStorage(disk: disk, report: $0) } ?? DisplayStorageEngine(capacity: disk),
-                             largeFilesEngine: seal?.largeFiles, duplicatesEngine: seal?.duplicates,
+                             largeFilesEngine: seal?.largeFiles, duplicatesEngine: seal?.duplicates, dockerEngine: seal?.docker,
                              uninstallEngine: DisplayUninstallEngine(listing: sealed ? .apps : .stalls),
                              caskEngine: seal?.cask, worktreeEngine: seal?.worktrees, browsersEngine: seal?.browsers,
                              browserTabSource: seal?.tabs, loginItemsEngine: seal?.loginItems,
