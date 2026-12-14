@@ -78,19 +78,21 @@ struct BoardTile: View {
             Text(verbatim: "0").font(figureFont).hidden()
             if let figure = content.figure, content.barShare != nil {
                 // A limit: the caption follows the value on its baseline, and the bar takes the caption's line.
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
-                    figureText(figure).foregroundStyle(Theme.Look.Board.value)
-                    if let caption = content.captionText {
-                        Text(caption).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                fitting { step in
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
+                        figureText(figure, step: step).foregroundStyle(Theme.Look.Board.value)
+                        if let caption = content.captionText {
+                            Text(caption).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                        }
                     }
                 }
-                .fixedSize()
             } else if let figure = content.figure {
-                figureText(figure)
-                    .foregroundStyle(content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
-                    .opacity(content.dimmed ? Theme.Look.Board.dimmed : 1)
-                    .lineLimit(1)
-                    .fixedSize()
+                fitting { step in
+                    figureText(figure, step: step)
+                        .foregroundStyle(content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
+                        .opacity(content.dimmed ? Theme.Look.Board.dimmed : 1)
+                        .lineLimit(1)
+                }
             } else if content.state == .neverScanned {
                 Text(BoardTileContent.scan).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.value)
                     .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
@@ -136,15 +138,25 @@ struct BoardTile: View {
 
     private var figureFont: Font { .scaled(.figure, .title) }
 
-    /// A number in SF Pro Rounded, a word (`Normal`) in SF Pro (D41). A size's unit (`12.1 GB`) takes the figure's unit step, as every
-    /// figure with a unit does (`TypeScale.Step.unit`), so a 1x tile holds it.
-    private func figureText(_ figure: String) -> Text {
-        guard figure.contains(where: \.isNumber) else { return Text(figure).font(figureFont) }
-        if let split = BoardFigure.split(figure) {
-            return Text(split.number).font(figureFont).numerals()
-                + Text(split.unit).font(.scaled(TypeScale.Step.figure.unit, .value))
+    /// The value at the board's figure step, or a smaller step when it would not fit the tile (`987.6 GB` in a 1x tile): a value never
+    /// runs past the tile's inset and never cuts. Each try keeps its natural width, so the first that fits is the largest.
+    private func fitting<Value: View>(@ViewBuilder _ value: @escaping (TypeScale.Step) -> Value) -> some View {
+        ViewThatFits(in: .horizontal) {
+            value(BoardFigure.steps[0]).fixedSize()
+            value(BoardFigure.steps[1]).fixedSize()
+            value(BoardFigure.steps[2]).fixedSize()
         }
-        return Text(figure).font(figureFont).numerals()
+    }
+
+    /// A number in SF Pro Rounded, a word (`Normal`) in SF Pro (D41). A size's unit (`12.1 GB`) takes the step's unit step, as every
+    /// figure with a unit does (`TypeScale.Step.unit`), so a 1x tile holds it.
+    private func figureText(_ figure: String, step: TypeScale.Step) -> Text {
+        let font: Font = .scaled(step, .title)
+        guard figure.contains(where: \.isNumber) else { return Text(figure).font(font) }
+        if let split = BoardFigure.split(figure) {
+            return Text(split.number).font(font).numerals() + Text(split.unit).font(.scaled(step.unit, .value))
+        }
+        return Text(figure).font(font).numerals()
     }
 }
 

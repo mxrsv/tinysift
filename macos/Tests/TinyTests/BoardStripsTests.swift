@@ -13,7 +13,8 @@ import TinyEngine
         try agentsWaitForClaudesSwitch()
         try theWindowHugsTheBoard()
         try everyCleanLabelFits()
-        print("PASS: 8 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size, CLEAN labels fit)")
+        try everySizeFitsAOneTile()
+        print("PASS: 9 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size, CLEAN labels fit, sizes fit a 1x tile)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -148,6 +149,27 @@ import TinyEngine
                   "the board's short name, the whole name spoken: \(clean.tiles[1].spoken)")
         let shorts = Array(CleanCatalog.boardNames.values)
         try check(Set(shorts).count == shorts.count, "no two short names repeat")
+    }
+
+    /// A size in a 1x tile never runs past its inset: `987.6 GB` is too wide at the figure step, so the tile steps the value down, and
+    /// every size the app writes, with a `+` floor, fits at the smallest step the tile tries.
+    private static func everySizeFitsAOneTile() throws {
+        let room = BoardLayout.valueRoom(.one)
+        try check(room == 84, "a 1x value has 84 pt: \(room)")
+        try check(BoardLayout.valueWidth("987.6 GB", step: BoardFigure.steps[0]) > room, "987.6 GB overflows a 1x tile at the figure step")
+        try check(BoardFigure.steps == [.figure, .title, .subfigure], "the steps a value tries, largest first: \(BoardFigure.steps)")
+        try check(BoardFigure.steps.allSatisfy { $0.unit == .caption }, "each step's unit is caption, as valueWidth measures it")
+        let smallest = BoardFigure.steps.last ?? .figure
+        var bytes: UInt64 = 1_000
+        var wide: [String] = []
+        while bytes < 10_000_000_000_000 {
+            for scale in [1.0, 4.4, 8.88, 9.99] {
+                let figure = CleanSizeMark.atLeast.write(CleanFigure.sizeText(UInt64(Double(bytes) * scale)))
+                if BoardLayout.valueWidth(figure, step: smallest) > room { wide.append(figure) }
+            }
+            bytes *= 10
+        }
+        try check(wide.isEmpty, "every size fits a 1x tile at the smallest step: \(wide)")
     }
 
     private static var pills: [String: String] {

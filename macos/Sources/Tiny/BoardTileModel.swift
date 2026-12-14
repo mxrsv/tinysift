@@ -111,6 +111,8 @@ struct BoardTileContent: Equatable, Identifiable {
 /// A figure's number and its size unit (`12.1` and ` GB`, `69.5` and ` GB free`): the unit draws at the figure's unit step.
 enum BoardFigure {
     static let units = ["KB", "MB", "GB", "TB"]
+    /// The steps a value tries, largest first, until one fits its tile: the board's figure (D41), then two smaller text steps.
+    static let steps: [TypeScale.Step] = [.figure, .title, .subfigure]
 
     /// Splits at the space before a size unit; nil for a figure with none (`36%`, `142`, `Normal`).
     static func split(_ figure: String) -> (number: String, unit: String)? {
