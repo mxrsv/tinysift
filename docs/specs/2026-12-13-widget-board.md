@@ -92,6 +92,20 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D50 | **Superseded on 2026-12-14 by D52.** The board window has a minimum size and cannot be shrunk all the way down (owner, 2026-12-14, Q24). The minimum is the whole board, the D49 default size, so the board never wraps, clips or scrolls. | While `WidgetBoardSwitch` is on, the window's minimum width and height are `BoardLayout.minimumWindow` (= `defaultWindow`); the sidebar window's minimums are unchanged. | AC4 |
 | D51 | A CLEAN group whose name does not fit a 1x tile's label takes a short board name (`Xcode`, `Logs`, `Fonts`, `Site Data`, `Installers`, as the renders' `Xcode` does); VoiceOver still says the whole name. The green dot is dropped only where the catalogue pill leaves it no room (`Downloads again`, `Large downloads`) (owner, 2026-12-14, Q23). | `CleanCatalog.boardNames` holds a short name for every group whose `cardNames` name is wider than the label's room; no CLEAN label cuts. | AC3 |
 | D52 | The board's strips scroll vertically, only when the window is shorter than them (the minimum width wraps APPS below TOOLS into a fifth row); the top bar stays (owner, 2026-12-14, Q24, chosen again over D50 when the two met). | One `ScrollView` in `BoardView`, listed in `scripts/scroll-view-sites.txt`; the minimum height stays four rows. | AC4 |
+| D53 | Memory's "Where it went" has three parts: apps, compressed and macOS, where macOS is the wired memory the app already calls macOS (`RAMComposition`), so every part has a source in core; this replaces D27's four parts (owner, 2026-12-14, Q11). | The bar and its legend show three parts that add up to the used figure. | AC8 |
+| D54 | A group popover (Xcode, Homebrew, AI models, App caches, Trash, Updates, each agent) and the Review sheet share one selection per scan; the popover's button names the ticked part of its group ("Clean 7.3 GB"), not the group's whole figure (owner, 2026-12-14, Q3). | Ticking in either place changes the other; a popover's button size is the sum of its group's ticked items. | AC9 |
+| D55 | The Review sheet's footer reuses the parts and words of the code's confirmation (`CleanCopy` split parts, "at most" for what a tool prunes) instead of D30's two parts; a group cleaned by a tool says "up to" on its tile (owner, 2026-12-14, Q12). | Footer parts and words come from `CleanCopy`; tool-run groups read "up to". | AC9 |
+| D56 | Smart Clean's bar is one full green, its segments split by 2 pt gaps in the children's order, never by falling opacity (owner, 2026-12-14, Q21). | Every segment reaches 3:1; segments follow the children's order. | AC3 |
+| D57 | Reset Board acts at once with no confirmation and offers Undo in place for the rest of the session (owner, 2026-12-14, Q18). | Reset Board then Undo restores the previous layout; no dialog. | AC7 |
+| D58 | Smart Clean cannot be hidden: its tile has no "−" in Edit Board, so CLEAN always keeps a way to scan (owner, 2026-12-14, Q19). | No hide control or menu item on the Smart Clean tile. | AC7 |
+| D59 | The selected tile keeps its 2 pt blue ring: it marks a state (selection), not keyboard focus, which stays a tint (`statsActivatable`); `ConfirmDialog` keeps its own default-button face (owner, 2026-12-14, Q6). | The app's no-focus-ring rule holds; the ring shows only on the selected tile. | AC3 |
+| D60 | The remaining sheets (Large Files, Duplicates, Projects, Docker, Browsers, Applications, Login Items, the full process list, group popovers beyond the Xcode recipe) are each designed before their build in step 5, in D21's order; until then their tile opens the old page (owner, 2026-12-14, Q1). | No sheet is built without its approved render. | AC12 |
+| D61 | The Agents tab is designed before the cut-over and the AGENTS strip ships first. The tab gives a home to what the Agents page does today: moving a worktree to the Trash (`AgentWorktreesCard`), the Claude limits offer (`ClaudeLimitsOffer`) and the weekly limit (owner, 2026-12-14, Q2). | The cut-over waits for the built Agents tab. | AC12 |
+| D62 | The light appearance is designed once steps 1 to 4 are built, before the cut-over (owner, 2026-12-14, Q4). | The cut-over waits for the light appearance. | AC12 |
+| D63 | The board keeps CoolDock's structure (D1); before the cut-over the real window is compared with CoolDock's landing side by side, and any detail that reads as CoolDock changes (owner, 2026-12-14, Q5). | A side-by-side comparison is recorded before the cut-over. | AC12 |
+| D64 | Every capability of the sidebar window gets a "kept → where" line in this spec before the cut-over, or the owner's OK to drop it. The inventory so far: rescan after results (⌘R, `LookRescanButton`; Smart Clean's arrow opens Review once results exist), folder scope for Smart Clean, Large Files, Duplicates and Storage (`FolderScope`), the held-app line ("Quit Safari and Arc to scan Browser Caches", `SmartCleanHeldQuit`), CPU and Memory history ranges, drag-to-quit (`DropToQuitZone`), and D61's Agents items (owner, 2026-12-14, Q15). | Each item has a line or an OK. | AC12 |
+| D65 | The welcome page's look picker ("Choose a look", `WelcomeLookPage`) goes with the welcome step (D33); the look stays in Settings. The board's Liquid Glass look is undesigned (owner, 2026-12-14, Q20). | With the switch on, first launch shows no look picker; Settings still offers it. | AC6 |
+| D66 | While `WidgetBoardSwitch` is on, the board's sizes (D49, D52) win over both sets of `WindowPolicySwitch` (`WindowLayout.policy`); the window policy is settled for the board before the cut-over (owner, 2026-12-14, Q22). | With both switches on, the window opens at `BoardLayout.defaultWindow`. | AC4 |
 
 ## Inferred, not decided
 
@@ -154,7 +168,7 @@ Popovers and sheets:
   `AppQuitControl` ([`AppQuitControl.swift`](../../macos/Sources/Tiny/AppQuitControl.swift)) through `ActionState`.
 - Memory's "Where it went": `RAMComposition` ([`RAMCardsModel.swift`](../../macos/Sources/Tiny/RAMCardsModel.swift)) splits into
   `StatsCategory` parts (apps, agents, macOS, tools, compressed, other), not the decided four (apps, wired, compressed, macOS):
-  the mapping is Q11. "Where it went" is not shipped copy yet.
+  D53 maps them to three parts (apps, compressed, macOS). "Where it went" is not shipped copy yet.
 - Empty Trash: `CleanCardsConfirmation.copy` ([`CleanCardsConfirmation.swift`](../../macos/Sources/Tiny/CleanCardsConfirmation.swift)),
   `CleanCopy.confirmation` and its Trash reach sentence ([`CleanCopy.swift`](../../macos/Sources/Tiny/CleanCopy.swift)),
   `ConfirmDialog` ([`ConfirmDialog.swift`](../../macos/Sources/Tiny/ConfirmDialog.swift)).
@@ -233,14 +247,16 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
    children + More = the Smart Clean found total; no tile shows a figure its source does not produce.
 6. Scenes for never scanned, first-scan Full Disk Access popover, scanning, rescan, empty, error, not installed, and the
    "…" menu.
-7. Logic tests for Edit Board: reorder within a strip, no cross-strip move, locked tiles, row reorder with TOOLS and APPS
+7. Logic tests for Edit Board: Smart Clean has no hide control (D58), Reset Board's Undo restores the layout (D57), reorder within a strip, no cross-strip move, locked tiles, row reorder with TOOLS and APPS
    together, edge moves disabled, hide and restore, Reset Board, and the layout saved across launches.
-8. Logic test: a popover's Quit goes through the existing Quit confirmation (`AppQuit.swift`); Pressure opens Memory's.
+8. Logic test: a popover's Quit goes through the existing Quit confirmation (`AppQuit.swift`); Pressure opens Memory's;
+   Memory's three parts (D53) add up to the used figure.
 9. Logic tests: the Review sheet ticks per `tickedAhead`, report-only groups have no checkbox, Clean sends only the ticked
-   IDs, and the footer's split adds up to the selection; `build-review` run on step 4 with no open blocker.
+   IDs, and the footer's split adds up to the selection in `CleanCopy`'s parts and words (D55); ticking in a group popover
+   changes the Review sheet and the reverse (D54); `build-review` run on step 4 with no open blocker.
 10. Logic test: the Empty Trash dialog's copy equals `CleanCopy.confirmation` and Cancel is the default.
 11. Logic test: opening the Startup disk sheet starts no measurement.
-12. Before the cut-over: every former sidebar page is reachable from a tile, every capability in Q15's inventory has a
+12. Before the cut-over: every former sidebar page is reachable from a tile, every capability in D64's inventory has a
     "kept → where" line or the owner's OK to drop it, and the owner accepts the board in the real window.
 13. `python3 scripts/check-deletion-calls.py`, `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`,
     `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh` and
@@ -250,62 +266,18 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
 
 - Swift owns presentation only; operations, consent and the session gate stay in the Rust workspace.
 - Fonts name `TypeScale` steps; colours, radii and opacities name tokens; text that may be cut says so (`.mayCutOff()`).
-- The app draws no focus ring today (keyboard focus is a tint); the selected tile's blue ring is open question Q6.
+- The app draws no focus ring (keyboard focus is a tint); the selected tile's blue ring marks selection, a state, not focus (D59).
 - On the board only, a System Blue button keeps a white label at 4.0:1 (D40); every other text meets 4.5:1.
 
 ## Open questions
 
-Each has a recommended answer. Q7, Q8 and Q16 were settled on 2026-12-13 (D40 to D42); Q9, Q10, Q13 and Q17 were
-settled the same day (D45 to D48), Q23 and Q24 on 2026-12-14 (D51, D52; D50 superseded). Q1 to Q5 are the ones the owner named; the rest come from the code mapping and the two
-reviews of 2026-12-13.
+Q1 to Q6, Q11, Q12, Q15 and Q18 to Q22 were settled on 2026-12-14 by taking their recommended answers (D53 to D66);
+the earlier ones became D40 to D52. One stays open:
 
-- **Q1. Remaining sheets** (Large Files, Duplicates, Projects, Docker, Browsers, Applications, Login Items, the full
-  process list, group popovers beyond the Xcode recipe). Recommended: design each before its build in step 5, in D21's order;
-  until then a tile opens the old page.
-- **Q2. The Agents tab.** Undesigned. It must give a home to what the Agents page does today: moving a worktree to the Trash
-  (`AgentWorktreesCard`), the Claude limits offer (`ClaudeLimitsOffer`) and the weekly limit. Recommended: design it before
-  the cut-over; the AGENTS strip ships first.
-- **Q3. Group popovers** (Xcode, Homebrew, AI models, App caches, Trash, Updates, each agent). Open: one selection shared
-  with the Review sheet, or each its own? The Xcode render's "Clean 12.1 GB" uses the group's whole figure
-  (`CleanHeadroomBasis.ownClean`), while Review starts from `tickedAhead` ("7.3 of 12.1 GB"). Recommended: one shared
-  selection per scan, and the popover's button names the ticked part.
-- **Q4. Light appearance.** Designed later (D7). Recommended: design it once steps 1 to 4 are built, before the cut-over.
-- **Q5. CoolDock identity risk.** DESIGN.md forbids copying what identifies a reference app, and the frontend rules forbid
-  importing another product's identity without approval. D1 approves CoolDock's structure; the near-black strips with a
-  deep shadow, the 30 pt strip radius and the tile proportions come from it too. Recommended: keep the structure, and before
-  the cut-over compare the real window with CoolDock's landing side by side and change any detail that reads as CoolDock.
-- **Q6. Focus and selection.** The app draws no focus ring (keyboard focus is a tint, `statsActivatable`); the board wants
-  a 2 pt blue ring on the selected tile. Recommended: the selection ring stays (it marks a state, not focus); keyboard
-  focus stays a tint; `ConfirmDialog` keeps its own default-button face.
-- **Q11. Memory's "Where it went".** D27 names four parts (apps, wired, compressed, macOS); core gives three that add up to
-  the used figure, and the app shows wired as "macOS" (`RAMComposition`). Recommended: three parts (apps, compressed,
-  macOS = wired), so every part has a source.
-- **Q12. Review footer split.** D30's "X to the Trash · Y removed for good" has two parts; the code's confirmation has four,
-  with "at most" for what a tool prunes (`CleanCopy` split parts). Recommended: the footer reuses the code's parts and
-  words; a tool-run group's tile says "up to".
 - **Q14. Scheduled scans and Full Disk Access.** `ScheduledScan.startScheduledCleanScan` calls `clean.scan` directly
   ([`ScheduledScan.swift`](../../macos/Sources/Tiny/ScheduledScan.swift)), while a scan the user starts checks
   `asksBeforeScan` first (`AppState.swift`). A scheduled first scan therefore runs without the question D32 relies on.
-  Recommended: decide whether D32's question is skipped, or asked at the next launch; read-only finding, not fixed here.
-- **Q15. Capabilities with no home on the board** (inventory against the sidebar window). Rescan after results (⌘R,
-  `LookRescanButton`; Smart Clean's arrow opens Review once results exist), folder scope for Smart Clean, Large Files,
-  Duplicates and Storage (`FolderScope`), the held-app line ("Quit Safari and Arc to scan Browser Caches",
-  `SmartCleanHeldQuit`), CPU and Memory history ranges and drag-to-quit (`DropToQuitZone`), and Q2's Agents items.
-  Recommended: each gets a "kept → where" line in this spec before the cut-over, or the owner's OK to drop it (AC12).
-- **Q18. Reset Board** has no confirmation or Undo. Recommended: Undo in place for the session (the layout is cheap to keep).
-- **Q19. Hiding Smart Clean.** Edit Board can hide it, which leaves CLEAN with no way to scan before a first scan.
-  Recommended: Smart Clean has no "−".
-- **Q20. The welcome page's look picker.** D33 removes the welcome step; `WelcomeLookPage` also holds "Choose a look"
-  (Default or Liquid Glass). Recommended: it goes with the step; the look stays in Settings. The board's Liquid Glass
-  look is undesigned.
-
-- **Q21. Smart Clean bar segments.** Green at falling opacity (0.3 to 0.6) falls under 3:1 and names a segment only in a
-  hover tooltip. Recommended: one full green with 2 pt gaps in the children's order.
-- **Q22. The board against the window size policy.** `WindowPolicySwitch` (spec 2026-12-08-overview-dashboard) gives the
-  window a portrait set: 880 pt default, 740 minimum, 1120 maximum ([`Theme.swift`](../../macos/Sources/Tiny/Theme.swift),
-  `WindowLayout.policy`). At 880 pt the TOOLS and APPS row wraps by default, and D49's 1110 pt sits just under its cap.
-  Recommended: while `WidgetBoardSwitch` is on, the board's sizes (D49) win over both sets; the policy is settled for the
-  board before the cut-over.
+  Open: is D32's question skipped for a scheduled scan, or asked at the next launch? Read-only finding, not fixed here.
 
 ## Sources
 
@@ -355,6 +327,9 @@ reviews of 2026-12-13.
   Q23; Q24 was settled on 2026-12-14 (D50).
 - 2026-12-14: D50 built on `fix/board-window-min-size` (#124): the board window's minimum size is the whole board
   (`BoardLayout.minimumWindow`).
+- 2026-12-14: the owner took every recommended answer to the open questions: Q1 to Q6, Q11, Q12, Q15 and Q18 to Q22
+  became D53 to D66, and DESIGN.md's Board section follows D56 to D59. Q14 had no recommendation and stays open. Step 3
+  is unblocked (D53); step 4 waits only on the Stitch render fixes above (D54 to D56 settle its open questions).
 - 2026-12-14: the owner chose again for Q24: the board scrolls (D52), superseding D50; #125 removes `minimumWindow`, so the
   minimum width is 1024 pt again and the minimum height four rows. Q23 settled as D51: 19 of the 24 group names were wider
   than a 1x label's 64 pt (measured at `caption`, medium, 10.8 pt), so `CleanCatalog.boardNames` gives each a short name.
