@@ -153,7 +153,7 @@ rule in [AGENTS.md](../../AGENTS.md#rules-that-protect-user-data-and-readings), 
 
 ## Build order
 
-Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes and the `full-ci` label.
+Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes and a full `scripts/test-native.sh` run.
 
 1. **Spec into Stitch.** Copy this spec's pages into Stitch's input file (master D43); render the Settings shell and each
    page; the owner approves (S13).

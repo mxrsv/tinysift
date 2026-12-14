@@ -88,7 +88,7 @@ if name=='git':
 elif name=='gh':
  if a[:2]==['run','list']:
   if '--json' in a and a[a.index('--json')+1]=='conclusion':print(state['ci'])
-  else:print(json.dumps([{'headSha':state.get('ci_commit','b'*40),'status':'completed','conclusion':state['ci'],'databaseId':1}]))
+  else:print(json.dumps([{'headSha':state.get('ci_commit','b'*40),'status':'completed','conclusion':state['ci'],'databaseId':1,'event':'workflow_dispatch'}]))
  elif a[:2]==['release','view']:
   if not state.get('released'):sys.exit(1)
   if '--json' in a:print('sha256:'+state.get('sha','a'*64))
@@ -366,7 +366,7 @@ cmd_{command} 0.1.4 {args}
         (policy_bin / 'gh').write_text(
             '#!/bin/bash\n'
             'if [ "$1" = "run" ]; then\n'
-            '  want="run list -R mxrsv/tinysift --workflow ci.yml --branch main --event push --status success -L 30 --json headSha,databaseId"\n'
+            '  want="run list -R mxrsv/tinysift --workflow ci.yml --branch main --status success -L 30 --json headSha,databaseId,event"\n'
             '  [ "$*" = "$want" ] || { echo "UNEXPECTED gh $*" >&2; exit 97; }\n'
             '  [ -z "$GH_FAIL" ] || exit 1\n'
             '  printf \'%s\' "$GH_RUNS"\n'
@@ -384,7 +384,7 @@ cmd_{command} 0.1.4 {args}
         (policy_bin / 'gh').chmod(0o755)
 
         def app_ci(runs, target, fail=''):
-            payload = [r if isinstance(r, dict) else {'headSha': r, 'databaseId': 1} for r in runs]
+            payload = [{'event': 'workflow_dispatch', **r} if isinstance(r, dict) else {'headSha': r, 'databaseId': 1, 'event': 'workflow_dispatch'} for r in runs]
             env = {**os.environ, 'PATH': str(policy_bin), 'GH_RUNS': json.dumps(payload), 'GH_FAIL': fail}
             return subprocess.run(
                 [shutil.which('python3'), str(ROOT / 'scripts/release-policy.py'), 'app-ci', str(repo), target],
@@ -404,7 +404,38 @@ cmd_{command} 0.1.4 {args}
                 self.assertNotEqual(app_ci([checked], target).returncode, 0)
         self.assertEqual(app_ci(['f' * 40, flow], flow).stdout.strip(), flow)
         self.assertNotEqual(app_ci([], docs).returncode, 0)
+        # Push runs from before CI went manual still count; a pull_request run on the same commit never does.
+        self.assertEqual(app_ci([{'headSha': checked, 'databaseId': 1, 'event': 'push'}], docs).stdout.strip(), checked)
+        self.assertNotEqual(app_ci([{'headSha': checked, 'databaseId': 1, 'event': 'pull_request'}], docs).returncode, 0)
         self.assertNotEqual(app_ci([checked], docs, fail='1').returncode, 0)
+
+    def test_core_ci_accepts_only_green_runs_on_main_for_the_exact_commit(self):
+        commit = 'a' * 40
+        policy_bin = self.dir / 'core-ci-bin'
+        policy_bin.mkdir()
+        (policy_bin / 'gh').write_text(
+            '#!/bin/bash\n'
+            f'want="run list -R mxrsv/tinysift --workflow ci.yml --branch main --commit {commit} -L 10 '
+            '--json headSha,status,conclusion,databaseId,event"\n'
+            '[ "$*" = "$want" ] || { echo "UNEXPECTED gh $*" >&2; exit 97; }\n'
+            'printf \'%s\' "$GH_RUNS"\n'
+        )
+        (policy_bin / 'gh').chmod(0o755)
+
+        def core_ci(*runs):
+            payload = [{'headSha': commit, 'status': 'completed', 'conclusion': 'success', 'databaseId': 1, **r} for r in runs]
+            env = {**os.environ, 'PATH': f'{policy_bin}:/usr/bin:/bin', 'GH_RUNS': json.dumps(payload)}
+            env.pop('TINY_RELEASE_WORK_ROOT', None)
+            return subprocess.run([shutil.which('python3'), str(ROOT / 'scripts/release-policy.py'), 'core-ci', commit],
+                                  env=env, text=True, capture_output=True).returncode
+
+        self.assertEqual(core_ci({'event': 'workflow_dispatch'}), 0)
+        self.assertEqual(core_ci({'event': 'push'}), 0)
+        self.assertNotEqual(core_ci({'event': 'pull_request'}), 0)
+        self.assertNotEqual(core_ci({'event': 'workflow_dispatch', 'conclusion': 'failure'}), 0)
+        self.assertNotEqual(core_ci({'event': 'workflow_dispatch', 'headSha': 'b' * 40}), 0)
+        self.assertEqual(core_ci({'event': 'workflow_dispatch', 'conclusion': 'failure'}, {'event': 'workflow_dispatch'}), 0)
+        self.assertNotEqual(core_ci(), 0)
 
     def test_ship_stops_on_notes_placeholders_and_otherwise_only_previews(self):
         (self.work / 'notes.md').write_text('<One sentence naming the release>')

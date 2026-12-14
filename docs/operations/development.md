@@ -47,12 +47,13 @@ scripts/test-native.sh
 Use `scripts/test-native.sh --quick` during iteration to skip the packaged app smoke check and
 off-screen snapshot renders (~2 min instead of ~6 min). Run the full suite before opening a PR.
 
-[CI](../../.github/workflows/ci.yml) runs on macOS only, the one platform TinySift ships on, on
-pushes to `main`, pull requests and manual dispatch (never `pull_request_target`, with zero
-signing secrets). Rust checks run with Rust 1.99.0; the `macos` (`test-native.sh --quick`) and
-`macos-app` (`test-native.sh --packaged-only`: release build and scene renders) jobs run side by side
-(`macos-app` on pull requests only with the `full-ci` label)
-whenever Rust, Swift, scripts or the workflow change, and `ci-gate` aggregates the required status.
+[CI](../../.github/workflows/ci.yml) runs on macOS only, the one platform TinySift ships on, and only
+by hand: `gh workflow run ci.yml --ref <branch>` (never `pull_request_target`, with zero signing
+secrets). Nothing runs on a push or a pull request, and `main` requires no status check: the local
+checks under [Verification](#verification) are the gate. Rust checks run with Rust 1.99.0; the `macos`
+(`test-native.sh --quick`) and `macos-app` (`test-native.sh --packaged-only`: release build and scene
+renders) jobs run side by side whenever Rust, Swift, scripts or the workflow differ from where the
+branch left `main` (always on `main`), `-f quick=true` skips `macos-app`, and `ci-gate` sums the run up.
 
 The [CLI smoke tests](../../crates/tiny/tests/) use dry runs and owned disposable processes;
 native tests use [`FakeCleanEngine`](../../macos/Tests/TinyTests/FakeCleanEngine.swift). Tests

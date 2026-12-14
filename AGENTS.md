@@ -134,7 +134,7 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
 - [App groups](macos/Sources/Tiny/AppGroups.swift) use conservative bundle/owner ancestry;
   nested helper metadata must not replace an outer app's identity.
 - [Packaging](scripts/build-native-app.sh) excludes debug/smoke hooks by default.
-  `--smoke-hooks` is development-only; `--snapshot` scenes are development builds only. Distribution signs Sparkle helpers, enables hardened
+  `--smoke-hooks` is development-only; `--snapshot` scenes and the `--stage <tour>` marketing recording ([StageTour.swift](macos/Sources/Tiny/StageTour.swift), driven by tiny-cli's `marketing/tools/stage-*.sh`) are development builds only. Distribution signs Sparkle helpers, enables hardened
   runtime and includes the [Finder Automation entitlement](macos/Resources/Tiny.entitlements).
 - `scripts/snapshot-native.sh` scenes render SwiftUI views in-process: good for iterating, but not the running app.
   A change handed over for eye review gets a screenshot of the real app window (`screencapture -l <window id>`),
@@ -181,27 +181,34 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
 
 - No secret in a commit: block. [`secret-check`](.githooks/repo-checks/secret-check) runs from the
   [pre-commit hook](.githooks/pre-commit) and needs `gitleaks`; GitHub push protection covers a clone without the hook.
-- Commit message form, length and language: block. [`commit-msg`](.githooks/commit-msg) locally,
-  [CI](.github/workflows/commit-messages.yml) on pushes to `main` and on pull requests.
-- Format, lint, tests and native checks: block. [`ci-gate`](.github/workflows/ci.yml) is required on `main`.
+- Commit message form, length and language: block. [`commit-msg`](.githooks/commit-msg) locally; the `messages` job of
+  [CI](.github/workflows/ci.yml), when run by hand on a branch, also reads its commits and its open pull request's title and body.
+- Format, lint, tests and native checks: doc only, through the checks listed under [Map](#map) before a task is done.
+  [CI](.github/workflows/ci.yml) runs them when started by hand; `main` requires no status check.
 - A `fix` to shipping Rust without a test that fails before it: block. [`check-fix-tests.py`](scripts/check-fix-tests.py) runs from
-  the [pre-push hook](.githooks/pre-push) and in the `fix-tests` job of `ci-gate`. Only a test the fix adds or changes counts;
+  the [pre-push hook](.githooks/pre-push), and in the `fix-tests` job when CI is run by hand on a branch. Only a test the fix adds or changes counts;
   `Test: none, <reason>` in the pull request body is the way out when no test can reach the bug. Tests that do not compile
   against the old code pass with a note, so whether they catch the bug is then the reviewer's to read.
 - Text cut off with "…" in a scene, beyond `mayCutOff()`, the app's copy and the recorded debt: block.
-  [`check-scene-text.py`](scripts/check-scene-text.py) runs after the scene renders in `test-native.sh`, so on a pull request only
-  with the `full-ci` label, and on every push to `main`.
+  [`check-scene-text.py`](scripts/check-scene-text.py) runs after the scene renders in the full `test-native.sh` (not `--quick`),
+  locally and in a CI run not started with `quick`.
 - Raw deletion calls in shipping Rust: block. [`check-deletion-calls.py`](scripts/check-deletion-calls.py) runs in the `rust` job
-  of `ci-gate`, and after each agent edit through the hook in [`.claude/settings.json`](.claude/settings.json).
+  of CI, and after each agent edit through the hook in [`.claude/settings.json`](.claude/settings.json).
 - The rest of deletion safety (which route a discovered path takes, the checks repeated before acting), the release-switch
   question and English file contents: doc only.
 
 ## CI
 
-- A pull request runs the quick half only (`rust` and `macos`, `test-native.sh --quick`, ~10 min); `ci-gate` must be green before the merge.
-- Add the `full-ci` label when the PR touches the release build, app packaging, Sparkle, or what a scene draws (views, theme, layout); it adds `macos-app` (`test-native.sh --packaged-only`, ~24 min). Why: many sessions open PRs at once, and the full run on every PR queued them for ~30 min.
-- Every push to `main` runs the full CI, and a release needs both macOS jobs green on its commit ([release-policy.py](scripts/release-policy.py)). A red `macos-app` on `main` is fixed before anything else lands.
+- CI runs only by hand: nothing starts on a push or a pull request, and `main` requires no status check (owner, 2026-12-14).
+  The local checks listed under [Map](#map) are the gate before a merge. Why: many sessions open PRs at once, and CI on every
+  PR queued them for ~30 min.
+- Start it with `gh workflow run ci.yml --ref <branch>` (full, ~24 min) or add `-f quick=true` to skip `macos-app`, the release
+  build and scene renders (~10 min). It checks the branch against where it left `main`, and its open pull request if any.
 - Before opening a PR, run `scripts/test-native.sh --quick` locally; run `--scenes REGEX` for the scenes the change touches.
+  When the PR touches the release build, app packaging, Sparkle, or what a scene draws (views, theme, layout), run the full
+  `scripts/test-native.sh` locally or a full CI run on the branch.
+- A release needs a green full CI run on `main` covering its commit, or `release-app.sh` runs the checks on the Mac
+  ([release-policy.py](scripts/release-policy.py)); start one with `gh workflow run ci.yml --ref main` before releasing.
 
 ## Documentation
 
