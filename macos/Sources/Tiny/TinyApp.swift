@@ -108,13 +108,15 @@ private struct CheckForUpdatesButton: View {
         // checks in, which AppKit does on first use; marking it an agent app here, before anything touches AppKit, means the
         // process is born without a tile instead of being born with one and dropping it 30 ms later (hundreds of renders made
         // the Dock jump for a whole gate run). The interactive fixture window wants its tile and menu bar, so it is left alone.
-        if arguments.count >= 2, arguments[1] == "--snapshot",
+        if arguments.count >= 2, arguments[1] == "--snapshot" || arguments[1] == "--stage",
            ProcessInfo.processInfo.environment["TINY_SNAPSHOT_INTERACTIVE"] != "1" {
             startAsAgentApp()
         }
         do {
             if arguments.count == 2 && arguments[1] == "--smoke-test" {
                 try await smokeTest()
+            } else if try await runStage(arguments) {
+                return
             } else if try await runSnapshot(arguments) {
                 return
             } else if try await runSmokeHook(arguments) {
