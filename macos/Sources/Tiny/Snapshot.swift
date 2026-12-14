@@ -215,6 +215,8 @@ extension Main {
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
         case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
              boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
+        case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
+             boardEmptyTrash = "board-empty-trash"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -269,13 +271,17 @@ extension Main {
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
         // The board stays behind its switch: every other scene draws the window the released app draws.
-        WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene)
+        WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene) || boardReviewScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
         }
         if boardDiskScenes.contains(scene) {
             try await renderBoardDisk(scene, to: url)
+            return
+        }
+        if boardReviewScenes.contains(scene) {
+            try await renderBoardReview(scene, markers: markers, to: url)
             return
         }
         if scene == .welcome {

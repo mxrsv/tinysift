@@ -152,6 +152,10 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | Smart Clean's scan runs on the board: `Scan this Mac` scans in place (`AppState.boardScanSmartClean`) and the window stays on the board. A press while Clean scans or cleans waits for it, as the page's press does (SN6), and the tile says `Waiting to scan`. Only a case the board cannot draw opens the Smart Clean page as before: a folder on that page, a folder scan still settling, a review open there, or a write elsewhere. Stop is the page's Stop (`CleanState.cancel`), so it also drops a press waiting behind the scan. | Agent, 2026-12-14 (owner: "clicking Scan opens the old page while we redesigned the UI") |
 | While Smart Clean scans, its whole tile is Stop (`stop.fill` on a 40 pt circle at 15% white, the Quit pill's fill), as the whole tile was the arrow before; stopping is read-only. The caption is `Scanning · <place> · N of M places`, then `Scanning · N of M places` where the place does not fit, `Scanning…` before core's first count. The white bar (D34) sits in the tile's 10 pt bottom inset and ends before the Stop, so the value stays on the strip's baseline (D14); the draft put it under the caption, which lifted the value. | Agent, 2026-12-14, from the scanning draft |
 | The first-scan popover hangs below Smart Clean's tile (D27), not above it as the draft drew; 360 pt wide like CPU's and Memory's, the draft's copy, and its two buttons at their own widths at the trailing edge: two equal halves cut `Allow Full Disk Access` at larger text sizes. `Allow Full Disk Access` keeps the scan as `PendingScan.boardSmartClean`, so the relaunch macOS offers scans on the board, while one asked on the Smart Clean page still reopens that page. | Agent, 2026-12-14, from the first-scan draft |
+| Step 4: the Review sheet lists the groups of `SmartCleanRefreshResults` (the Smart Clean page's), in CLEAN's order (`BoardClean.ordered`), so its first four are the board's children; its ticks start as the page's do after a scan, `CleanCatalog.startsSelected` (`tickedAhead` plus the build-output groups) through `scopedStart`, which D30's "`tickedAhead`" names in short. Report-only groups are the page's "TinySift can't remove these for you" lines (a size and Get Xcode… or Copy command, no tick), and the groups with nothing to clean follow under "Nothing to clean". | Agent, step 4 (D30, Kept → where) |
+| Step 4: after a relaunch, with only the last scan kept, the sheet lists its groups' figures with no tick and no `›`, "These figures are from the last scan. Scan again to choose what to clean.", and Scan Again in the footer (⌘R): nothing can be ticked before a scan (D17). A first scan that must ask for Full Disk Access goes to Smart Clean's page, which asks. | Agent, step 4 |
+| Step 4: Clean is the round button's (the selected groups, `SmartCleanRefreshConfirmation`'s hooks) through `CleanCardsOperations.requestClean`; the Trash alone is named "the Trash", so its "Empty the Trash?" message reads `1 item · 15.9 GB from the Trash.` as Done's Empty Trash does. A confirmed run closes the sheet and shows on Smart Clean's page (its Cleaning and Done) until the Result sheet is built in step 4's second pull request. | Agent, step 4 (D28, D30, D39) |
+| Step 4: a group's `›` closes the sheet and opens its Review panel on Smart Clean's page (or its own page, Browsers) until its items open inside the row (D67); the Startup disk sheet's Review opens this sheet in its place. | Agent, step 4 |
 
 ## Tiles and their data
 
@@ -454,5 +458,19 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   tile (`BoardScanAsk.swift`); the running scan's tile shows the place and the count, a white bar and Stop, which stops it.
   Scene `board-first-scan-ask`, `board-scanning` and `blocks-board-tiles` updated; logic checks `BoardScanTests`. Smart Clean's
   Review still opens the page until step 4's sheet.
-- Next: step 4 (CLEAN: Smart Clean and its children live, the Review sheet, the Empty Trash dialog) behind `WidgetBoardSwitch`
-  (released: no; on in development and canary builds only, D7); it waits on the Stitch render fixes above.
+- 2026-12-14: the owner chose to build step 4 from this spec without waiting for the Stitch render fixes (the renders are a
+  comparison; where one departs from the spec, the spec wins), in two pull requests. Step 4's first, on `feat/board-review-sheet`:
+  the Review sheet (D29, D30, D54, D55; `BoardReviewModel.swift`, `BoardReviewSheet.swift`) and its Empty Trash dialog (D28),
+  `AppState.openReviewSheet`; CLEAN's arrow opens it at the top, a child at its row, More at the groups after the board's four
+  (`BoardTarget.cleanMore`). Scenes `board-review`, `board-review-kept`, `board-review-worst`, `board-empty-trash`; logic checks
+  `BoardReviewTests` (AC9 less the group popovers, which are designed in step 5 (D60), so D54 is checked on the one selection a
+  popover will tick; AC10). Not in it: the Result sheet and its Stayed section (D39) and the green bar's segments (D56), both in
+  the second pull request (the scanning bar, D34, came with the scan in place); a group's items inside its row (D67); AC3's real-window screenshot. `build-review`
+  (read-only agent, xhigh) found no path where Clean sends other IDs than the sheet shows ticked; its two confirmed findings are
+  fixed (a failed preview or Clean now says why on the sheet and holds Clean with the reason; a failed first scan offers
+  Scan this Mac), and the sheet's Scan Again is the board's scan in place (`boardScanSmartClean`, which leaves a folder's Smart Clean first). Open
+  from it: a tick while the preview loads cancels that Clean silently (shared with Smart Clean's page); the footer splits the
+  selection while the dialog splits the preview, so they differ when the preview leaves an item out; runtime checks of the
+  scroll to a row, Esc and ⌘R, a disabled Clean's tooltip, and Finder Automation refused on an Empty Trash.
+- Next: step 4's second pull request (the Result sheet with Stayed, the green bar's segments) behind `WidgetBoardSwitch`
+  (released: no; on in development and canary builds only, D7).

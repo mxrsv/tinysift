@@ -999,6 +999,8 @@ extension Theme.Look {
         static let action = Color(nsColor: .systemBlue)
         /// A tile's `Scan failed` triangle (D38).
         static let warning = Color(nsColor: .systemOrange)
+        /// The Review sheet's "Can't undo" pill, red text (D30): the app's critical red.
+        static let danger = Theme.Look.critical
         /// A hovered tile's brighter rim (DESIGN.md "Board › Tiles").
         static let tileRimHover = Color.white.opacity(0.24)
         /// A limit bar's track under its white fill: the ring's 10% white.

@@ -14,7 +14,7 @@ import Foundation
 /// What a tile opens. Until each sheet is designed, a tile opens the page that holds the same thing (step 2).
 enum BoardTarget: Equatable, Sendable {
     case screen(AppState.Screen)
-    /// Smart Clean's Review.
+    /// Smart Clean's Review sheet, at its top (D30).
     case smartClean
     /// Smart Clean's scan, from a tile that says `Scan this Mac` (never scanned, or a result older than 7 days): what it says is what
     /// it does. It scans in place on the board; while the first scan's Full Disk Access question stands, the tile's popover asks it first
@@ -22,8 +22,10 @@ enum BoardTarget: Equatable, Sendable {
     case smartCleanScan
     /// Stops Smart Clean's running scan, from its tile's Stop (D34, the scanning draft). Read-only: stopping changes nothing.
     case smartCleanStop
-    /// A Smart Clean group's Review.
+    /// The Review sheet at one group's row (a CLEAN child).
     case cleanGroup(String)
+    /// The Review sheet at the groups after the board's four (CLEAN's More, D29).
+    case cleanMore
     /// The Agents page on one session.
     case session(String)
     /// A SYSTEM tile's popover, under the tile (D27); Pressure opens Memory's (D22).
@@ -165,7 +167,7 @@ struct BoardClean: Equatable {
         let bytes = rest.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         let figure = CleanFigure.amount(bytes, mark: Self.mark(Array(rest)))
         var more = BoardTileContent(id: "clean-more", label: "More", glyph: .symbol("ellipsis"), width: .one,
-                                    state: dimmed ? .rescanning(figure) : .value(figure), target: .smartClean)
+                                    state: dimmed ? .rescanning(figure) : .value(figure), target: .cleanMore)
         more.caption = "+\(rest.count) \(rest.count == 1 ? "group" : "groups")"
         more.captionDot = !dimmed
         return Array(shown) + [more]

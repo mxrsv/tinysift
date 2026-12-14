@@ -8,12 +8,15 @@ import Foundation
 //   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
 //   AppState.openDiskSheet()         the Startup disk tile's and the disk chip's click: the sheet, and no measurement (D31, AC11)
+//   AppState.openReviewSheet(_:)     CLEAN's arrow, children and More: the Smart Clean Review sheet at its top, a group or the rest (D29, D30)
 //   AppState.boardDiskInputs(now:)   what the Startup disk sheet reads
 
 /// A sheet over the board. One at a time.
 enum BoardSheet: Equatable, Sendable {
     /// The Startup disk sheet (D31).
     case disk
+    /// The Smart Clean Review sheet (D29, D30), opened at `focus`.
+    case review(BoardReviewFocus)
 }
 
 extension AppState {
@@ -50,6 +53,11 @@ extension AppState {
     /// Opens the Startup disk sheet over the board. It reads the last measurement and starts none: only its Measure button does (AC11).
     func openDiskSheet() {
         boardSheet = .disk
+    }
+
+    /// Opens the Smart Clean Review sheet over the board. It scans nothing and ticks nothing: it lists what the selection already holds.
+    func openReviewSheet(_ focus: BoardReviewFocus = .top) {
+        boardSheet = .review(focus)
     }
 
     /// The sheet's inputs from what the window already holds: the last measurement (or the one saved, A16), the live disk reading the

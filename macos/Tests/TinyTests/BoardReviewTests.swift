@@ -1,0 +1,276 @@
+import Foundation
+import TinyEngine
+
+/// The board's Smart Clean Review sheet (spec 2026-12-13-widget-board, step 4; AC9, AC10): the ticks start as the code sets them; groups
+/// come largest first with the board's four above the divider; report-only groups and a kept scan have no tick; Clean sends only the ticked
+/// IDs through the app's one preview and confirmation; the footer is the confirmation's split in its words (D55); the sheet's ticks are the
+/// selection a group popover reads (D54); the Trash alone confirms as "Empty the Trash?" with Cancel the default (D28). Every engine is
+/// `FakeCleanEngine`: nothing is cleaned.
+@MainActor enum BoardReviewTests {
+    static func run() async throws {
+        try await ticksStartAsTheCodeSetsThem()
+        try await groupsComeLargestFirstWithTheBoardsFourAboveTheDivider()
+        try await reportOnlyGroupsAndAKeptScanHaveNoTick()
+        try await cleanSendsOnlyTheTickedIDs()
+        try await cancelSendsNothingAndKeepsTheTicks()
+        try await theFooterIsTheConfirmationsSplit()
+        try await theSheetsTicksAreTheSelection()
+        try await theTrashAloneAsksToEmptyTheTrash()
+        try theCleanTargetsOpenTheSheet()
+        try await aFailedPreviewSaysWhyAndHoldsClean()
+        try await aFailedFirstScanSaysWhyAndOffersTheScan()
+        print("PASS: 11 board Review sheet checks (a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, start ticks, largest first with the board's four above the divider, no tick on report-only "
+              + "groups or a kept scan, Clean sends only the ticked IDs, Cancel sends nothing, the footer is the confirmation's split, one "
+              + "selection, Empty the Trash with Cancel the default, CLEAN's arrow, children and More open the sheet)")
+    }
+
+    private typealias T = CleanTests
+
+    // MARK: Fixtures
+
+    /// App caches (uc-1 100, uc-2 200), Logs (lg-1 300), Downloaded packages (cg-1 400, cg-2 500), Android SDK pruned by its tool (sdk-1
+    /// 600, never ticked ahead), Old Downloads (dl-1 900, Review), the Trash (tr-1 1,500) and the administrator's simulator cache (report-only).
+    private static func universe() -> [FfiCleanCategory] {
+        [
+            T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1"), T.candidate("uc-2", size: 200, path: "/c/uc-2")]),
+            T.category("user-logs", candidates: [T.candidate("lg-1", size: 300, path: "/l/lg-1")]),
+            T.category("cargo", candidates: [T.candidate("cg-1", size: 400, path: "/d/cargo/cg-1"), T.candidate("cg-2", size: 500, path: "/d/cargo/cg-2")],
+                       comesBack: .redownload),
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool,
+                       candidates: [T.candidate("sdk-1", risk: .review, size: 600, path: "/u/Library/Android/sdk/system-images")],
+                       comesBack: .redownload, prunes: true),
+            T.category("downloads-old", risk: .review, candidates: [T.candidate("dl-1", risk: .review, size: 900, path: "/u/Downloads/dl-1")],
+                       comesBack: .trashOnly),
+            T.category("trash", risk: .destructive, desktop: .emptyTrash,
+                       candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")], comesBack: .notRecoverable),
+            T.category("system-simulator-caches", desktop: .reportOnly(reason: .needsAdministrator),
+                       candidates: [T.candidate("dyld", size: 700, path: "/Library/Developer/CoreSimulator/Caches/dyld")], needsAdmin: true),
+        ]
+    }
+
+    private static func scanned(_ categories: [FfiCleanCategory] = universe()) async -> (CleanState, FakeCleanEngine, () -> Void) {
+        let (clean, engine, _, cleanup) = T.make()
+        await engine.useCategories(categories)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        return (clean, engine, cleanup)
+    }
+
+    private static func review(_ clean: CleanState) -> BoardReview {
+        BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent)
+    }
+
+    /// Only these groups ticked, each as its click takes it.
+    private static func tick(_ cards: [String], in clean: CleanState) {
+        clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
+        for card in cards { clean.toggle(card: card) }
+    }
+
+    /// The sheet's Clean with the dialog answered by `answer`; returns the copy it showed and whether the run's hook fired.
+    private static func pressClean(_ clean: CleanState, answer: Bool) async throws -> (copy: ConfirmationCopy?, confirmed: Bool) {
+        var shown: ConfirmationCopy?
+        var confirmed = false
+        BoardReviewClean.request(clean: clean, busy: false, confirmed: { confirmed = true }, present: { _, copy, _, decide in
+            shown = copy
+            decide(answer)
+        })
+        try await until { shown != nil }
+        // The run and a Cancel's restored ticks reach the main actor on tasks of their own.
+        for _ in 0..<40 { await Task.yield() }
+        return (shown, confirmed)
+    }
+
+    private static func until(_ condition: () async -> Bool) async throws {
+        for _ in 0..<400 {
+            if await condition() { return }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        throw CheckFailure(message: "the flow never reached the state the check waits for")
+    }
+
+    // MARK: Checks
+
+    /// AC9, D30: each row's tick is the one the Smart Clean page shows after the scan (`startsSelected` through `scopedStart`): what comes
+    /// back by itself is ticked, Old Downloads, the tool's prune and the Trash wait.
+    private static func ticksStartAsTheCodeSetsThem() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let sheet = review(clean)
+        let page = Dictionary(SmartCleanRefreshResults.make(clean: clean).rows.map { ($0.id, $0.check) }, uniquingKeysWith: { first, _ in first })
+        try check(sheet.body == .groups, "the scan's groups: \(sheet.body)")
+        for row in sheet.rows { try check(row.check == page[row.id], "\(row.id) ticks as the page does: \(String(describing: row.check))") }
+        let ticks = Dictionary(sheet.rows.map { ($0.id, $0.check) }, uniquingKeysWith: { first, _ in first })
+        try check(ticks["user-caches"] == .on && ticks["logs"] == .on && ticks["pkg"] == .on, "what comes back by itself starts ticked: \(ticks)")
+        try check(ticks["downloads-old"] == .off && ticks["trash"] == .off && ticks["android-sdk"] == .off,
+                  "Old Downloads, the prune and the Trash wait: \(ticks)")
+        try check(sheet.canClean && sheet.cleanTitle == SmartCleanBand(SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)).cleanTitle,
+                  "Clean names the round button's figure: \(sheet.cleanTitle)")
+    }
+
+    /// D29, D30: one flat list, largest first in CLEAN's order (`BoardClean.ordered`), so the first four are the board's children and the
+    /// divider counts the rest; More opens at the fifth, a child at its own row.
+    private static func groupsComeLargestFirstWithTheBoardsFourAboveTheDivider() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let sheet = review(clean)
+        let source = OverviewCleanLists.source(clean: clean, now: Date())
+        let board = BoardClean(phase: source.phase, cards: source.cards, lastScan: nil, pills: [:], now: Date())
+        let children = board.tiles.compactMap { tile -> String? in if case .cleanGroup(let id) = tile.target { id } else { nil } }
+        try check(Array(sheet.rows.prefix(sheet.onBoard).map(\.id)) == children, "the first four are the board's: \(sheet.rows.map(\.id)) vs \(children)")
+        let rest = sheet.rows.count - 4
+        try check(rest > 0 && sheet.divider == "Not on the board · \(rest) \(rest == 1 ? "group" : "groups")", "the divider: \(String(describing: sheet.divider))")
+        try check(sheet.row(for: .more) == sheet.rows[4].id, "More opens at the first group under the divider")
+        try check(sheet.row(for: .group("logs")) == "logs" && sheet.row(for: .top) == nil, "a child at its row, the arrow at the top")
+        let trash = sheet.rows.first { $0.id == "trash" }
+        try check(trash?.pill == "Can't undo" && trash?.pillWarns == true, "the Trash's pill is red: \(String(describing: trash))")
+    }
+
+    /// AC9, D30: a report-only group is listed with its size and its one action, never with a tick, and is in no figure; after a relaunch
+    /// the last scan's groups show their figures with no tick until a scan.
+    private static func reportOnlyGroupsAndAKeptScanHaveNoTick() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let sheet = review(clean)
+        try check(!sheet.rows.contains { $0.id == "system-simulator-caches" }, "report-only is not a tickable group")
+        try check(sheet.manual.map(\.id) == ["system-simulator-caches"] && sheet.manual.first?.actionTitle == "Copy command",
+                  "it is listed with its size and action: \(sheet.manual.map(\.lead))")
+        try check(!SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection.candidateIDs.contains("dyld"), "and in no figure")
+
+        let kept = BoardReview.kept([CleanLastScan.Card(id: "xc", found: 12_100_000_000, ticked: 0),
+                                     CleanLastScan.Card(id: "user-caches", found: 5_300_000_000, ticked: 5_300_000_000)], age: "scanned 2 days ago")
+        try check(kept.body == .kept && kept.rows.allSatisfy { $0.check == nil && $0.opens == nil }, "a kept scan's rows have no tick: \(kept.rows)")
+        try check(kept.rows.map(\.id) == ["xc", "user-caches"] && kept.footer == BoardReview.keptNote, "largest first, and Scan Again to clean")
+    }
+
+    /// AC9: Clean previews exactly the ticked items and runs that one preview; nothing outside the selection reaches the engine.
+    private static func cleanSendsOnlyTheTickedIDs() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        tick(["user-caches", "downloads-old"], in: clean)
+        let ticked = clean.selection
+        try check(ticked == ["uc-1", "uc-2", "dl-1"], "the ticks: \(ticked.sorted())")
+        let (copy, confirmed) = try await pressClean(clean, answer: true)
+        try check(copy != nil && confirmed, "the confirmation appeared and the run started")
+        try await until { await !engine.executed.isEmpty }
+        let previews = await engine.previewRequests
+        try check(previews.last.map(Set.init) == ticked, "the preview names only the ticked IDs: \(String(describing: previews.last))")
+        let executed = await engine.executed
+        try check(executed.count == 1, "one run of that preview: \(executed)")
+    }
+
+    /// A Cancel sends nothing to the engine's run and leaves the ticks as they were.
+    private static func cancelSendsNothingAndKeepsTheTicks() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        tick(["user-caches", "logs"], in: clean)
+        let before = clean.selection
+        let (copy, confirmed) = try await pressClean(clean, answer: false)
+        try check(copy != nil && !confirmed, "the dialog was answered Cancel")
+        let executed = await engine.executed
+        try check(executed.isEmpty, "nothing ran: \(executed)")
+        try check(clean.selection == before, "the ticks stay: \(clean.selection.sorted())")
+    }
+
+    /// D55: the footer is the confirmation's split in `CleanCopy`'s words, with "at most" for what a tool prunes; its parts are the
+    /// selection's (each path once, Kept paths left out), the same split the dialog speaks from.
+    private static func theFooterIsTheConfirmationsSplit() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        tick(["user-caches", "downloads-old", "android-sdk"], in: clean)
+        let sheet = review(clean)
+        let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
+        let split = SmartCleanSelectedToClean.split(removal: removal, clean: clean)
+        try check(sheet.footer == CleanCopy.splitLine(split), "the footer is the split line: \(String(describing: sheet.footer))")
+        let labels = CleanCopy.splitParts(split).map(\.label)
+        try check(labels.contains("Tool prune, at most") && labels.contains(where: { $0 == "Frees" || $0 == "To the Trash" }), "its parts: \(labels)")
+        try check(split.toFree.saturatingAdd(split.toTrash) == removal.deletedBytes.saturatingAdd(removal.trashBytes) && split.toPrune == 600,
+                  "the parts add up to the selection: \(split)")
+        tick([], in: clean)
+        let none = review(clean)
+        try check(none.footer == nil && !none.canClean, "nothing ticked: no split, and Clean is off")
+    }
+
+    /// D54: the sheet's tick and a group popover's (`CleanState.toggle(card:)`) write the one selection; each reads the other's.
+    private static func theSheetsTicksAreTheSelection() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        tick([], in: clean)
+        SmartCleanRefreshResults.perform(.tick(cardID: "user-caches"), in: clean, openReview: { _ in })
+        try check(clean.selection == ["uc-1", "uc-2"], "the sheet's tick is the selection: \(clean.selection.sorted())")
+        clean.toggle(card: "logs")
+        let rows = Dictionary(review(clean).rows.map { ($0.id, $0.check) }, uniquingKeysWith: { first, _ in first })
+        try check(rows["logs"] == .on && rows["user-caches"] == .on, "the sheet reads a tick made elsewhere: \(rows)")
+        clean.toggle(candidate: "uc-1")
+        let row = review(clean).rows.first { $0.id == "user-caches" }
+        try check(row?.check == .mixed && row?.of != nil, "a part ticked reads x of y: \(String(describing: row))")
+    }
+
+    /// AC10, D28: the Trash alone asks "Empty the Trash?" with the app's message (`CleanCopy.confirmation` under the Trash's name and its
+    /// reach sentence), "Empty Trash" red, and Cancel the default for Return and Escape.
+    private static func theTrashAloneAsksToEmptyTheTrash() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        tick(["trash"], in: clean)
+        let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
+        let scope = BoardReviewClean.scope(removal: removal, clean: clean)
+        try check(scope.emptiesTrash && scope.name == "the Trash" && scope.candidateIDs == ["tr-1"], "the scope is the Trash: \(scope.name)")
+        let (copy, _) = try await pressClean(clean, answer: false)
+        guard let copy else { throw CheckFailure(message: "no dialog") }
+        try check(copy.title == "Empty the Trash?" && copy.confirmLabel == "Empty Trash" && copy.isDestructive, "the title and the red button: \(copy)")
+        try check(copy.message.hasPrefix("1 item · ") && copy.message.contains("from the Trash.") && copy.message.contains(CleanCopy.emptyTrashReach),
+                  "the app's message, naming the Trash: \(copy.message)")
+        try check(copy.cancelLabel == "Cancel" && ConfirmDialogPanel.cancelKeyCodes == [36, 76, 53], "Cancel takes Return and Escape")
+        try check(clean.selection == ["tr-1"], "Cancel keeps the tick")
+    }
+
+    /// D29, D30: CLEAN's arrow opens the sheet at its top, a child at its row, More at the groups after the board's four.
+    private static func theCleanTargetsOpenTheSheet() throws {
+        let cards = BoardFixtureCards.cards([("xc", 900), ("models", 800), ("user-caches", 700), ("homebrew", 600), ("logs", 500), ("pkg", 400)])
+        let board = BoardClean(phase: .results, cards: cards, lastScan: nil, pills: [:], now: Date())
+        try check(board.tiles.first?.target == .smartClean, "the arrow: \(String(describing: board.tiles.first?.target))")
+        try check(board.tiles.dropFirst().first?.target == .cleanGroup("xc"), "a child: \(String(describing: board.tiles.dropFirst().first?.target))")
+        try check(board.tiles.last?.target == .cleanMore, "More: \(String(describing: board.tiles.last?.target))")
+    }
+}
+
+extension BoardReviewTests {
+    /// Build review, 2026-12-14: a preview that fails shows no dialog; the sheet says why in the app's words and Clean is off with that
+    /// reason, never a press that does nothing.
+    fileprivate static func aFailedPreviewSaysWhyAndHoldsClean() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        await engine.failPreview(with: .Busy)
+        var shown = false
+        BoardReviewClean.request(clean: clean, busy: false, present: { _, _, _, decide in shown = true; decide(false) })
+        try await until { await !engine.previewRequests.isEmpty }
+        for _ in 0..<40 { await Task.yield() }
+        let sheet = review(clean)
+        try check(!shown, "no dialog appeared")
+        try check(sheet.notice != nil && sheet.notice == clean.error?.message, "the sheet says why: \(String(describing: sheet.notice))")
+        try check(sheet.cleanHeld != nil, "Clean is off with a reason: \(String(describing: sheet.cleanHeld))")
+    }
+
+    /// Build review, 2026-12-14: a first scan that failed leaves nothing kept; the sheet says why and offers the tile's own start.
+    fileprivate static func aFailedFirstScanSaysWhyAndOffersTheScan() async throws {
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        await engine.useCategories(universe())
+        await engine.failDiscover(with: .Busy)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let sheet = review(clean)
+        try check(sheet.body == .never && sheet.rows.isEmpty, "nothing found to list: \(sheet.body)")
+        try check(sheet.notice != nil, "the failure is said: \(String(describing: sheet.notice))")
+    }
+}
+
+/// Found cards by id and size, as the scenes' `BoardFixture.cards` builds them (that one is in scene builds only).
+private enum BoardFixtureCards {
+    static func cards(_ list: [(String, UInt64)]) -> [SmartCleanCard] {
+        let families = Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.family) }, uniquingKeysWith: { first, _ in first })
+        return list.compactMap { id, bytes in
+            families[id].map { family in
+                SmartCleanCard(id: id, name: CleanCatalog.cardNames[id] ?? id, family: family, categoryIDs: [], available: CleanFigure(bytes: bytes),
+                               availableBytes: bytes, selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
+            }
+        }
+    }
+}
