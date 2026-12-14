@@ -558,6 +558,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
   "$ROOT/macos/Sources/Tiny/BoardPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardDiskSheetModel.swift"
+  "$ROOT/macos/Sources/Tiny/BoardReviewModel.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBoard.swift"
   "$ROOT/macos/Sources/Tiny/DockerModel.swift"
   "$ROOT/macos/Sources/Tiny/DockerState.swift"
@@ -674,6 +675,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardPopoverTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \

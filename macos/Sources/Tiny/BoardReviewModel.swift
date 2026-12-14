@@ -1,0 +1,247 @@
+import Foundation
+import TinyEngine
+
+// The board's Smart Clean Review sheet (spec 2026-12-13-widget-board, build step 4; D28 to D30, D54, D55). Logic only: what the sheet
+// lists and says, from the same results the Smart Clean page reads (`SmartCleanRefreshResults`), and the one Clean it runs, through
+// `CleanCardsOperations.requestClean` (fresh preview, `ConfirmDialog`, run). The sheet adds an entry point, never a route: the ticks are
+// `CleanState.selection`, the figures `CleanHeadroomBasis`, the dialog `CleanCardsConfirmation`.
+//
+// Public API
+//   BoardReviewFocus                    where the sheet opens: its top, the groups after the board's four (More, D29), or one group
+//   BoardReview.make(clean:busy:now:)   the sheet on a live `CleanState`
+//   BoardReview.Row                     one group: tick (nil when there is nothing to tick), symbol, name, pill, figure, `of`
+//   BoardReviewClean                    the scope Clean confirms and the operations that ask for it (D28: Trash alone reads "the Trash")
+
+/// Where the Review sheet opens (D29): the Smart Clean tile's arrow at the top, More at the groups after the board's four, a child at its
+/// own row.
+enum BoardReviewFocus: Equatable, Sendable {
+    case top
+    case more
+    case group(String)
+}
+
+struct BoardReview: Equatable {
+    /// One group, largest first as CLEAN orders them (`BoardClean.ordered`), so the first four are the board's children.
+    struct Row: Equatable, Identifiable {
+        let id: String
+        let name: String
+        let symbol: String
+        /// The catalogue's safety pill (`CleanCatalog.Card.pill`), in small gray text; red when it cannot be undone (D30).
+        let pill: String
+        let pillWarns: Bool
+        /// What the tick takes, with its mark: the ticked part when partly ticked, the whole otherwise (`SmartCleanResultRow.figure`).
+        let figure: String
+        let figureSpoken: String
+        /// "of 12.1 GB" when partly ticked.
+        let of: String?
+        /// Nil on a kept scan's row: the figures are from before this launch, and nothing can be ticked until a scan.
+        let check: ListCheck?
+        /// The `›`: the group's own page or its Review (`SmartCleanResultRow.click`); nil on a kept scan's row.
+        let opens: SmartCleanRowIntent?
+        /// Partly held back by an open app: `14 MB in use by Slack`.
+        let inUse: String?
+
+        /// Nothing of it is ticked: its figure is gray.
+        var quiet: Bool { check == .off || check == nil }
+    }
+
+    enum Body: Equatable {
+        /// The groups, ticks live.
+        case groups
+        /// The last scan's groups, kept across a relaunch for 7 days: figures only, no ticks, Scan Again to clean (D17).
+        case kept
+        /// The first scan runs; nothing found yet.
+        case scanning
+        /// A scan found nothing to clean (D37).
+        case nothing
+        /// Never scanned (or the last scan is older than 7 days): the tile scans instead of opening this sheet; it says so if reached.
+        case never
+    }
+
+    static let title = "Smart Clean"
+    static let keptNote = "These figures are from the last scan. Scan again to choose what to clean."
+    static let nothingSelected = "Nothing selected"
+    /// The groups a scan read and found nothing to clean in.
+    static let nothingToClean = BoardClean.nothing
+    static let scanAgain = "Scan Again"
+    static let stop = "Stop"
+
+    let body: Body
+    /// "23.4 GB selected of 39.92 GB found · scanned 2 days ago".
+    let subtitle: String
+    let rows: [Row]
+    /// The scanned groups with nothing to clean: dimmed, why in place of a figure.
+    var empty: [SmartCleanEmptyRow] = []
+    /// What TinySift found and cannot remove (report-only): a size, no tick, one action (D30; Kept → where: "beside the report-only
+    /// groups").
+    var manual: [SmartCleanManualLine] = []
+    /// `Quit Slack to scan Chat & Streaming.`; nil when no open app held a group back.
+    var heldLine: String?
+    var heldApps: [String] = []
+    var heldProcesses: [String] = []
+    /// The selection's parts in the confirmation's words (`CleanCopy.splitLine`, D55); nil when nothing is ticked.
+    var footer: String?
+    /// "Clean 23.4 GB", the round button's figure (`SmartCleanBand.cleanTitle`).
+    var cleanTitle: String = "Clean"
+    var canClean = false
+    /// Why Clean is off now (`CleanCardsOperations.blocker`); nil when it can act or nothing is ticked.
+    var cleanHeld: String?
+    /// Why the last scan, preview or Clean failed (`CleanState.error`), as Smart Clean's page shows it in its notices; nil when none.
+    var notice: String?
+    /// Why a tick does nothing now (a scan or a clean runs, `CleanReviewPanelModel.lockReason`).
+    var locked: String?
+    /// A scan runs: the header's Scan Again reads Stop.
+    var scanning = false
+
+    /// The four groups the board shows as CLEAN's children; the rest sit under the divider (D29, D30).
+    var onBoard: Int { min(BoardClean.childCount, rows.count) }
+    /// "Not on the board · 18 groups" under the board's four; nil when every group is on the board.
+    var divider: String? {
+        let rest = rows.count - onBoard
+        return rest > 0 ? "Not on the board · \(rest) \(rest == 1 ? "group" : "groups")" : nil
+    }
+
+    /// The row the sheet scrolls to as it opens: none at the top, the first under the divider for More, a group's own row.
+    func row(for focus: BoardReviewFocus) -> String? {
+        switch focus {
+        case .top: nil
+        case .more: rows.count > onBoard ? rows[onBoard].id : nil
+        case .group(let id): rows.contains { $0.id == id } ? id : nil
+        }
+    }
+
+    // MARK: From the window's state
+
+    /// The sheet on `clean`, the whole home's state (never a folder's). `busy`: another action holds the app's guard (`ActionState`).
+    @MainActor static func make(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName = .system,
+                                xcode: XcodePresence = .system) -> BoardReview {
+        var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode)
+        review.notice = clean.error?.message
+        return review
+    }
+
+    @MainActor private static func sheet(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName, xcode: XcodePresence) -> BoardReview {
+        let status = SmartCleanStatus.of(clean)
+        let age = clean.lastScan.map { "scanned \($0.age(at: now))" }
+        switch status.mode {
+        case .idle:
+            guard let saved = clean.lastScan?.freshCards(at: now), !saved.isEmpty else {
+                return BoardReview(body: .never, subtitle: CleanStageCopy.idleTitle, rows: [])
+            }
+            return kept(saved, age: age)
+        case .scanning, .results:
+            let results = SmartCleanRefreshResults.make(clean: clean, appName: appName)
+            let scanning = status.mode == .scanning
+            if results.rows.isEmpty {
+                var review = BoardReview(body: scanning ? .scanning : .nothing, subtitle: scanning ? BoardTileContent.scanning : [BoardClean.nothing, age]
+                    .compactMap { $0 }.joined(separator: " · "), rows: [])
+                review.scanning = scanning
+                review.empty = scanning ? [] : results.empty
+                review.manual = scanning ? [] : SmartCleanManual.lines(clean: clean, xcode: xcode)
+                return review
+            }
+            let split = SmartCleanSelectedToClean.split(removal: results.layout.selection, clean: clean)
+            let scope = BoardReviewClean.scope(removal: results.layout.selection, clean: clean)
+            let held = results.band.canClean ? BoardReviewClean.held(scope, clean: clean, busy: busy) : nil
+            var review = live(results, split: split, age: age)
+            review.manual = SmartCleanManual.lines(clean: clean, xcode: xcode)
+            review.cleanHeld = held
+            review.locked = CleanReviewPanelModel.lockReason(clean)
+            review.scanning = scanning
+            return review
+        }
+    }
+
+    /// The groups of this session's scan, ticks live.
+    static func live(_ results: SmartCleanRefreshResults, split: HeroFigures.CleanSplit, age: String?) -> BoardReview {
+        let byID = Dictionary(results.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let order = BoardClean.ordered(results.layout.cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) }).map(\.id)
+        let ordered = order.compactMap { byID[$0] } + results.rows.filter { !order.contains($0.id) }
+        let rows = ordered.map { row in
+            let inUse: String? = if case .inUse(let text) = row.line { text } else { nil }
+            return Row(id: row.id, name: row.name, symbol: SmartCleanGroupSymbol.of(row.id), pill: row.outcome, pillWarns: row.outcomeWarns,
+                       figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, opens: row.click, inUse: inUse)
+        }
+        let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.availableBytes) }
+        let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.available.mark))
+        let foundText = "\(CleanFigure.amount(found, mark: foundMark)) found"
+        let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText) selected of \(foundText)" : foundText
+        var review = BoardReview(body: .groups, subtitle: [lead, age].compactMap { $0 }.joined(separator: " · "), rows: rows)
+        review.empty = results.empty
+        review.heldLine = results.heldLine
+        review.heldApps = results.heldApps
+        review.heldProcesses = results.layout.skipped.map(\.app)
+        let parts = split.total > 0 || split.toPrune > 0
+        review.footer = results.band.canClean ? (parts ? CleanCopy.splitLine(split) : nil) : nil
+        review.cleanTitle = results.band.cleanTitle
+        review.canClean = results.band.canClean
+        return review
+    }
+
+    /// The last scan's groups after a relaunch: what each held, no ticks; Scan Again to clean.
+    static func kept(_ cards: [CleanLastScan.Card], age: String?) -> BoardReview {
+        let catalogue = CleanCatalog.smartCards(projectsOn: ProjectsPageSwitch.isOn)
+        let entries = Dictionary(catalogue.map { ($0.card.id, $0.card) }, uniquingKeysWith: { first, _ in first })
+        let groups = BoardClean.ordered(cards.filter { entries[$0.id] != nil }.map { (id: $0.id, bytes: $0.found, mark: $0.foundMark ?? .exact) })
+        let rows = groups.compactMap { group -> Row? in
+            guard let entry = entries[group.id] else { return nil }
+            let figure = CleanFigure.amount(group.bytes, mark: group.mark)
+            let spoken = [group.mark.spokenLead, CleanCopy.bytes(group.bytes)].filter { !$0.isEmpty }.joined(separator: " ")
+            return Row(id: group.id, name: CleanCatalog.cardNames[group.id] ?? entry.title, symbol: SmartCleanGroupSymbol.of(group.id),
+                       pill: entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil, opens: nil,
+                       inUse: nil)
+        }
+        let found = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+        let foundText = "\(CleanFigure.amount(found, mark: BoardClean.mark(groups))) found"
+        var review = BoardReview(body: .kept, subtitle: [foundText, age].compactMap { $0 }.joined(separator: " · "), rows: rows)
+        review.footer = keptNote
+        return review
+    }
+}
+
+// MARK: Clean
+
+/// The sheet's Clean: the round button's scope (the selected groups, `SmartCleanRefreshConfirmation.scope`) through the app's one
+/// preview, confirmation and run (`CleanCardsOperations.requestClean`). The Trash alone confirms as "Empty the Trash?" naming the Trash
+/// (D28, `CleanCardsConfirmation`), as Done's Empty Trash does.
+@MainActor enum BoardReviewClean {
+    static let trashName = "the Trash"
+
+    /// What Clean confirms and runs: exactly the selection's items, under the selected groups' name, or the Trash's when it is all.
+    static func scope(removal: CleanRemoval, clean: CleanState) -> CleanControlScope {
+        let named = removal.categoryIDs == [CleanCardsOperations.trashID] ? trashName : SmartCleanRefreshConfirmation.scopeName
+        return SmartCleanCards.confirmationScope(name: named, removal: removal, clean: clean)
+    }
+
+    /// Why Clean would not reach its dialog now, so the button is off with the reason rather than a press that does nothing:
+    /// `CleanCardsOperations.blocker`, then what `CleanState` refuses before a preview (an error that needs a rescan, the saved rules
+    /// not read, a preview that already failed for these ticks).
+    static func held(_ scope: CleanControlScope, clean: CleanState, busy: Bool) -> String? {
+        if let held = operations(clean: clean).blocker(scope, busy: busy) { return held }
+        if clean.error?.needsRescan == true { return [clean.error?.message, CleanCopy.scanFirst].compactMap { $0 }.joined(separator: " ") }
+        if !clean.protection.permitsCleanup { return clean.protection.blockedReason ?? CleanCopy.protectionNotLoaded }
+        if let failed = clean.previewFailedFor, Set(failed) == scope.candidateIDs { return clean.error?.message ?? CleanCopy.scanFirst }
+        return nil
+    }
+
+    /// Smart Clean's operations with its hooks: the run is Smart Clean's own (its page shows Cleaning and Done for it), a confirmed
+    /// Clean that never ran puts the ticks back, and `confirmed` runs on every confirm no other scan held up, whether or not the run
+    /// then started (`CleanState` refused an expired preview or a busy guard: Smart Clean's page shows why).
+    static func operations(clean: CleanState, navigation: CleanCardsNavigation = CleanCardsNavigation(), permissions: PermissionsState? = nil,
+                           confirmed: @escaping @MainActor () -> Void = {}) -> CleanCardsOperations {
+        var operations = CleanCardsOperations(clean: clean, navigation: navigation, screen: .cachesLogs, permissions: permissions,
+                                              hooks: SmartCleanRefreshConfirmation.hooks(clean: clean, close: confirmed))
+        operations.screenScoped = false
+        return operations
+    }
+
+    /// Clean pressed: the selection as the board shows it, nothing more. `present` replaces the dialog in checks.
+    static func request(clean: CleanState, busy: Bool, navigation: CleanCardsNavigation = CleanCardsNavigation(),
+                        permissions: PermissionsState? = nil, confirmed: @escaping @MainActor () -> Void = {},
+                        present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil) {
+        let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
+        var operations = operations(clean: clean, navigation: navigation, permissions: permissions, confirmed: confirmed)
+        if let present { operations.showConfirmation = present }
+        operations.requestClean(scope(removal: removal, clean: clean), rowID: nil, busy: busy)
+    }
+}

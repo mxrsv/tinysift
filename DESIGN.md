@@ -867,7 +867,7 @@ and every rule above keeps governing the released app. Built so far (step 1, 202
 `BoardTile`, `BoardStrip` and `BoardRingGlyph` ([`BoardTile.swift`](macos/Sources/Tiny/BoardTile.swift)), the geometry in
 [`BoardLayout`](macos/Sources/Tiny/BoardLayout.swift), and a board window with the top bar and a live SYSTEM strip
 ([`BoardView.swift`](macos/Sources/Tiny/BoardView.swift)); scenes `board`, `board-worst` and `blocks-board-tiles`. Step 2 (2026-12-13) adds every strip with real data, the disk chip and tiles that open the existing pages
-(`BoardStrips.swift`). Step 3 (2026-12-14) adds CPU's and Memory's popovers ([`BoardPopover.swift`](macos/Sources/Tiny/BoardPopover.swift)). The Startup disk sheet (2026-12-14, D31) is the first sheet ([`BoardDiskSheet.swift`](macos/Sources/Tiny/BoardDiskSheet.swift)). Decisions, data sources, states and build order are in the
+(`BoardStrips.swift`). Step 3 (2026-12-14) adds CPU's and Memory's popovers ([`BoardPopover.swift`](macos/Sources/Tiny/BoardPopover.swift)). The Startup disk sheet (2026-12-14, D31) is the first sheet ([`BoardDiskSheet.swift`](macos/Sources/Tiny/BoardDiskSheet.swift)). Step 4 (2026-12-14) adds the Smart Clean Review sheet and its Empty Trash dialog ([`BoardReviewSheet.swift`](macos/Sources/Tiny/BoardReviewSheet.swift)). Decisions, data sources, states and build order are in the
 [widget board spec](docs/specs/2026-12-13-widget-board.md); this section holds only the visual rules. Lines without
 "inferred" are the owner's decisions of 2026-12-13, made on Stitch renders (project "Sift macOS Design System").
 
@@ -921,7 +921,7 @@ holds its ceilings.
 | Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps in the children's order; owner 2026-12-14, spec D56), and a 6 pt dot before a CLEAN child's caption | Any other size (rejected: too much green lost its meaning) |
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph and the popover's usage line | |
 | Purple | `#AF52DE` | Memory: the ring glyph, the Pressure line, and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
-| Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); a tile's "Scan failed" triangle | Errors in the top-bar chip |
+| Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); a tile's "Scan failed" triangle; the Review sheet's held-app triangle and a group's "in use by" line | Errors in the top-bar chip |
 | Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
 
 The Stitch hexes are macOS 26's dark system values; the build takes the system colours so they follow Increase
@@ -996,6 +996,14 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Sheet** (long lists, file previews): 85% of the window's height, 760 pt wide, 30 pt top radius, a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse.
+  The Review sheet (step 4, D29, D30; inferred from the render "Sift — Review Sheet" where the spec is silent): `Smart Clean`
+  over `<selected> selected of <found> found · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; the held-app
+  line under the header; one flat list of 52 pt rows (the tick box, the group's symbol, its name, its catalogue pill in
+  caption gray or `Can't undo` in red, the figure white when ticked and gray when not, `of <whole>` when partly ticked, a
+  round `›`); a quiet caption `Not on the board · N groups` after the board's four; `TinySift can't remove these for you`
+  (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with the
+  confirmation's split in its words (D55) and the blue `Clean <figure>`. After a relaunch the last scan's rows have no tick
+  and the footer's button is Scan Again.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.
 - Never delete in one click on a tile. A destructive button names the size ("Clean 12.1 GB").

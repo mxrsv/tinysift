@@ -445,6 +445,7 @@ struct LookTableScroll: ViewModifier {
     /// How many rows the list holds; a scene render reports the longest (`LookTableCensus`).
     let rows: Int
     let target: String?
+    var anchor: UnitPoint? = nil
     /// The list's heights, for scene renders (`LookTableCensus`).
     @State private var probe = LookTableCensus.Probe()
 
@@ -456,7 +457,7 @@ struct LookTableScroll: ViewModifier {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) { content.modifier(Censused(probe: probe, part: \.content)) }
                     .scrollIndicators(.automatic).layoutPriority(1)
-                    .onChange(of: target) { _, id in if let id { proxy.scrollTo(id) } }
+                    .onChange(of: target) { _, id in if let id { proxy.scrollTo(id, anchor: anchor) } }
                     .modifier(Censused(probe: probe, part: \.viewport))
             }
         } else {
@@ -580,7 +581,10 @@ private struct LookMoreLine: View {
 extension View {
     /// Scrolls a list of rows the way `LookTable(scrolls: true)` does, for a list that draws its own rows; `rows` is how many it holds
     /// (the scene check reads it), `target` the row id to bring into view (Up and Down).
-    func lookTableScroll(rows: Int, target: String? = nil) -> some View { modifier(LookTableScroll(on: true, rows: rows, target: target)) }
+    /// `anchor`: where the target lands (`.top` puts it at the viewport's top edge); nil scrolls the least that shows it.
+    func lookTableScroll(rows: Int, target: String? = nil, anchor: UnitPoint? = nil) -> some View {
+        modifier(LookTableScroll(on: true, rows: rows, target: target, anchor: anchor))
+    }
 }
 
 /// What a scene drew on the shared scroll, printed after the render: the longest list's rows, and whether a list was taller than its

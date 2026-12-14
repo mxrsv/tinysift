@@ -405,7 +405,7 @@ private struct BoardDiskRowView: View {
 }
 
 /// A sheet's quiet round button: a 10% white capsule with its title, or a circle with a symbol (Close).
-private struct BoardSheetButton: View {
+struct BoardSheetButton: View {
     var title: String?
     var symbol: String?
     var label: String?
@@ -449,7 +449,7 @@ private struct BoardSheetButton: View {
 }
 
 /// The board's blue push button (D40): System Blue with a white label.
-private struct BoardActionButton: View {
+struct BoardActionButton: View {
     let title: String
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
@@ -497,10 +497,8 @@ struct BoardDiskSheetHost: View {
                 close()
                 state.openLargeFiles()
             },
-            review: {
-                close()
-                state.openCleanReview()
-            },
+            // The summary's Review opens the board's Review sheet in this one's place (D31, D30).
+            review: { state.openReviewSheet(.top) },
             open: { level = $0 },
             grantAccess: { state.permissions.showGuide(.fullDiskAccess) },
             dismissNotice: { breakdown.dismissToast() }

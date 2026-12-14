@@ -53,7 +53,13 @@ struct BoardWindow: View {
             agents: { BoardAgentsHost(state: state, open: open) }
         )
         // A sheet covers the board, dimmed behind it (D31).
-        .overlay { if state.boardSheet == .disk { BoardDiskSheetHost(state: state) } }
+        .overlay {
+            switch state.boardSheet {
+            case .disk?: BoardDiskSheetHost(state: state)
+            case .review(let focus)?: BoardReviewSheetHost(state: state, focus: focus)
+            case nil: EmptyView()
+            }
+        }
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
     }
@@ -62,9 +68,10 @@ struct BoardWindow: View {
         switch target {
         case .screen(.largeFiles): state.openLargeFiles()
         case .screen(let screen): state.screen = screen
-        case .smartClean: state.openCleanReview()
+        case .smartClean: state.openReviewSheet(.top)
         case .smartCleanScan: state.findSpaceToClean()
-        case .cleanGroup(let id): state.openCleanReview(card: id)
+        case .cleanGroup(let id): state.openReviewSheet(.group(id))
+        case .cleanMore: state.openReviewSheet(.more)
         case .session(let id):
             state.open(.item(.agents, .session(id, directory: state.agentSessions.first { $0.id == id }?.directory)))
         case .diskSheet: state.openDiskSheet()

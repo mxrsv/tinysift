@@ -149,6 +149,10 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | Startup disk sheet: the groups' gray shades run from white to `#6B6B6B` (`Board.diskShades`), lifting the render's last `#5B5B5B` (2.7:1 on the sheet) to 3.4:1, so every bar part reaches 3:1. | Agent, 2026-12-14, against DESIGN.md "Board › Colour roles" |
 | Startup disk sheet: drill-down goes one level (a group's ten largest items and `N smaller items`, or `Not measured`'s causes and its action); a folder item reveals in Finder on hover and does not open its own level, which the Storage page keeps until the folder level is designed. A group row has no Reveal: a group is not one folder. | Agent, 2026-12-14 (the render shows Reveal on a group row; a group spans many folders) |
 | Startup disk sheet: Esc and a click on the dimmed board close it, and so does leaving the board (any change of `AppState.screen`), so it never reopens alone; ⌘K waits while it is open; a running measurement keeps running and its result shows when the sheet opens again. Find Large Files and Review close the sheet and open their page. The list scrolls with the summary on the shared row scroll (`lookTableScroll`), whose scene is `board-disk-group`. | Agent, 2026-12-14 |
+| Step 4: the Review sheet lists the groups of `SmartCleanRefreshResults` (the Smart Clean page's), in CLEAN's order (`BoardClean.ordered`), so its first four are the board's children; its ticks start as the page's do after a scan, `CleanCatalog.startsSelected` (`tickedAhead` plus the build-output groups) through `scopedStart`, which D30's "`tickedAhead`" names in short. Report-only groups are the page's "TinySift can't remove these for you" lines (a size and Get Xcode… or Copy command, no tick), and the groups with nothing to clean follow under "Nothing to clean". | Agent, step 4 (D30, Kept → where) |
+| Step 4: after a relaunch, with only the last scan kept, the sheet lists its groups' figures with no tick and no `›`, "These figures are from the last scan. Scan again to choose what to clean.", and Scan Again in the footer (⌘R): nothing can be ticked before a scan (D17). A first scan that must ask for Full Disk Access goes to Smart Clean's page, which asks. | Agent, step 4 |
+| Step 4: Clean is the round button's (the selected groups, `SmartCleanRefreshConfirmation`'s hooks) through `CleanCardsOperations.requestClean`; the Trash alone is named "the Trash", so its "Empty the Trash?" message reads `1 item · 15.9 GB from the Trash.` as Done's Empty Trash does. A confirmed run closes the sheet and shows on Smart Clean's page (its Cleaning and Done) until the Result sheet is built in step 4's second pull request. | Agent, step 4 (D28, D30, D39) |
+| Step 4: a group's `›` closes the sheet and opens its Review panel on Smart Clean's page (or its own page, Browsers) until its items open inside the row (D67); the Startup disk sheet's Review opens this sheet in its place. | Agent, step 4 |
 
 ## Tiles and their data
 
@@ -446,5 +450,19 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   (drawn in place: an in-process render draws no popover window), logic checks `BoardPopoverTests` (AC8: the tiles' targets,
   the three parts add up, the CPU caption, the top five, Quit through the window's question). Not in step 3: the process
   list's sheet and its Force Quit (D60), arrow keys between tiles, AC3's real-window screenshot.
-- Next: step 4 (CLEAN: Smart Clean and its children live, the Review sheet, the Empty Trash dialog) behind `WidgetBoardSwitch`
-  (released: no; on in development and canary builds only, D7); it waits on the Stitch render fixes above.
+- 2026-12-14: the owner chose to build step 4 from this spec without waiting for the Stitch render fixes (the renders are a
+  comparison; where one departs from the spec, the spec wins), in two pull requests. Step 4's first, on `feat/board-review-sheet`:
+  the Review sheet (D29, D30, D54, D55; `BoardReviewModel.swift`, `BoardReviewSheet.swift`) and its Empty Trash dialog (D28),
+  `AppState.openReviewSheet`; CLEAN's arrow opens it at the top, a child at its row, More at the groups after the board's four
+  (`BoardTarget.cleanMore`). Scenes `board-review`, `board-review-kept`, `board-review-worst`, `board-empty-trash`; logic checks
+  `BoardReviewTests` (AC9 less the group popovers, which are designed in step 5 (D60), so D54 is checked on the one selection a
+  popover will tick; AC10). Not in it: the Result sheet and its Stayed section (D39) and Smart Clean's progress bar (D34, D56),
+  both in the second pull request; a group's items inside its row (D67); AC3's real-window screenshot. `build-review`
+  (read-only agent, xhigh) found no path where Clean sends other IDs than the sheet shows ticked; its two confirmed findings are
+  fixed (a failed preview or Clean now says why on the sheet and holds Clean with the reason; a failed first scan offers
+  Scan this Mac), and Scan Again goes through the window's own start while a folder's Smart Clean is open or stopping. Open
+  from it: a tick while the preview loads cancels that Clean silently (shared with Smart Clean's page); the footer splits the
+  selection while the dialog splits the preview, so they differ when the preview leaves an item out; runtime checks of the
+  scroll to a row, Esc and ⌘R, a disabled Clean's tooltip, and Finder Automation refused on an Empty Trash.
+- Next: step 4's second pull request (the Result sheet with Stayed, Smart Clean's progress bar) behind `WidgetBoardSwitch`
+  (released: no; on in development and canary builds only, D7).

@@ -554,9 +554,7 @@ struct SmartCleanSelectedToClean: Equatable {
     /// itself. The dialog then names its scope around this (`SmartCleanRefreshConfirmation.copy`).
     @MainActor static func confirmationBase(removal: CleanRemoval, clean: CleanState) -> ConfirmationCopy {
         let categories = clean.categories
-        let left = clean.protection.heldIDs.union(clean.goneIDs)
-        let picked = categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) && !left.contains($0.id) }
-        let unique = CleanState.withoutOverlaps(picked)
+        let unique = items(of: removal, clean: clean)
         let split = HeroFigures.CleanSplit(selecting: unique, categories: categories, mode: clean.deleteMode)
         let groupOf = Dictionary(categories.flatMap { category in category.candidates.map { ($0.id, CleanState.group(of: category)) } },
                                  uniquingKeysWith: { first, _ in first })
@@ -571,6 +569,18 @@ struct SmartCleanSelectedToClean: Equatable {
         let emptiesTrash = !removal.candidateIDs.isDisjoint(with: CleanCopy.trashRows(categories))
         let preview = FfiPreview(previewId: "", items: [], excluded: [], bytesSelected: split.total, expiresInSeconds: 0)
         return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll, models: models)
+    }
+
+    /// What the confirmation splits for `removal`: its items less Kept paths and what a run removed, each path once. The board's Review
+    /// sheet writes its footer from the same split (`BoardReview`, D55), so the footer and the dialog name the same parts.
+    @MainActor static func split(removal: CleanRemoval, clean: CleanState) -> HeroFigures.CleanSplit {
+        HeroFigures.CleanSplit(selecting: items(of: removal, clean: clean), categories: clean.categories, mode: clean.deleteMode)
+    }
+
+    @MainActor private static func items(of removal: CleanRemoval, clean: CleanState) -> [FfiCleanCandidate] {
+        let left = clean.protection.heldIDs.union(clean.goneIDs)
+        let picked = clean.categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) && !left.contains($0.id) }
+        return CleanState.withoutOverlaps(picked)
     }
 
     /// The dialog's message one sentence per line: `CleanCopy.confirmation` joins its lines with a space, each ending in a full stop, and
