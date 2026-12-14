@@ -1,7 +1,8 @@
 import AppKit
 
-/// Development builds only: the worktree or branch name `scripts/build-native-app.sh` writes into `TinyDevLabel`, shown as the
-/// Dock badge and under the sidebar logo so several dev copies open at once can be told apart. Distribution builds carry no such key and show nothing.
+/// Development and canary builds only: the label `scripts/build-native-app.sh` writes into `TinyDevLabel` (the worktree or branch
+/// name, or `canary`), shown as the Dock badge and under the sidebar logo so several copies open at once can be told apart.
+/// Distribution builds carry no such key and show nothing.
 enum DevBuildLabel {
     static let maxBadgeLength = 14
 

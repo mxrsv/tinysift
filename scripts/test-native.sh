@@ -223,7 +223,11 @@ with tempfile.TemporaryDirectory(prefix="tinysift-build-check-") as directory:
     result = subprocess.run([str(script), "--distribution"], env=valid, capture_output=True, text=True)
     assert result.returncode == 99 and (checkout / "scripts/build-started").exists(), result.stderr
     assert not (checkout / "macos/.build").exists(), "Tripwire failed to stop before bundle creation"
-print(f"PASS: {len(cases)} build configuration rejections and distribution-mode handoff before compilation")
+    # A canary drops any feed it is handed, so the released app can never replace it: even a bad feed reaches the build.
+    canary = dict(base, TINY_UPDATE_FEED_URL="http://example.com/feed")
+    result = subprocess.run([str(script), "--canary"], env=canary, capture_output=True, text=True)
+    assert result.returncode == 98, result.stderr
+print(f"PASS: {len(cases)} build configuration rejections, distribution-mode handoff before compilation, canary without a feed")
 PY
 # CLT-only installations do not ship XCTest/Swift Testing. Compile executable
 # checks against the very same AppState source and built bridge, using stdlib.

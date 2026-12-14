@@ -50,7 +50,7 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
     /// TinySift's own item.
     var isTinySift: Bool
 
-    private static let tinySiftBundleIDs: Set<String> = ["com.mxrsv.tinysift", "com.mxrsv.tiny.dev"]
+    private static let tinySiftBundleIDs: Set<String> = ["com.mxrsv.tinysift", "com.mxrsv.tinysift.canary", "com.mxrsv.tiny.dev"]
 
     /// Folds the slow signature check's verdict into this row, including a developer-team owner when found.
     mutating func apply(_ check: FfiLoginItemCheck) {
