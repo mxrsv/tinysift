@@ -11,3 +11,4 @@ LookLoginItemsPage.swift login-items-worst  # 80 login items
 LookDuplicatesPage.swift duplicates  # 312 duplicate groups (development builds only)
 LookProjectsPage.swift projects-worst-1024  # 1,208 projects (development builds only)
 LookDockerPage.swift docker-many  # 75 rows of images, containers, volumes and cache (development builds only)
+BoardDiskSheet.swift board-disk-group 9  # Developer's items on the Startup disk sheet; a level lists at most ten items and `N smaller items` (LookDiskItems.shown), so 60 cannot happen

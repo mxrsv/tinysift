@@ -28,15 +28,18 @@ struct BoardWindow: View {
 
     var body: some View {
         BoardView(
-            searchable: state.shows(.search),
+            // ⌘K waits while a sheet covers the board: Search would open over it.
+            searchable: state.shows(.search) && state.boardSheet == nil,
             openSearch: { state.statsSearchOpen = true },
-            topBar: { BoardTopBarHost(state: state, openChip: { open(.screen(.storage)) }, openSearch: { state.statsSearchOpen = true },
+            topBar: { BoardTopBarHost(state: state, openChip: { open(.diskSheet) }, openSearch: { state.statsSearchOpen = true },
                                       openSettings: { openSettings() }) },
             system: { BoardSystemHost(state: state, open: open) },
             clean: { BoardCleanHost(state: state, open: open) },
             toolsAndApps: { BoardToolsAndAppsHost(state: state, open: open) },
             agents: { BoardAgentsHost(state: state, open: open) }
         )
+        // A sheet covers the board, dimmed behind it (D31).
+        .overlay { if state.boardSheet == .disk { BoardDiskSheetHost(state: state) } }
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
     }
@@ -50,6 +53,7 @@ struct BoardWindow: View {
         case .cleanGroup(let id): state.openCleanReview(card: id)
         case .session(let id):
             state.open(.item(.agents, .session(id, directory: state.agentSessions.first { $0.id == id }?.directory)))
+        case .diskSheet: state.openDiskSheet()
         }
     }
 }
@@ -87,13 +91,7 @@ private struct BoardCleanHost: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            let clean = state.clean
-            let source = OverviewCleanLists.source(clean: clean, now: context.date)
-            let pills = Dictionary(clean.smartCards.map { ($0.card.id, $0.card.pill) }, uniquingKeysWith: { first, _ in first })
-            let kept = clean.lastScan?.standing(at: context.date) == .stale ? nil : clean.lastScan
-            let model = BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed,
-                                   now: context.date)
-            BoardTilesStrip(label: BoardClean.label, tiles: model.tiles, open: open)
+            BoardTilesStrip(label: BoardClean.label, tiles: state.boardClean(now: context.date).tiles, open: open)
         }
     }
 }
@@ -221,7 +219,7 @@ extension BoardView where TopBar == AnyView, System == AnyView, Clean == AnyView
          openSearch: @escaping () -> Void, openSettings: @escaping () -> Void) {
         self.searchable = searchable
         self.openSearch = openSearch
-        topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.screen(.storage)) },
+        topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.diskSheet) },
                                        openSearch: openSearch, openSettings: openSettings)) }
         system = { AnyView(BoardTilesStrip(label: BoardSystem.label, tiles: content.system.tiles, open: open)) }
         clean = { AnyView(BoardTilesStrip(label: BoardClean.label, tiles: content.clean.tiles, open: open)) }

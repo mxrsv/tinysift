@@ -140,6 +140,10 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | Step 2: AGENTS shows three sessions, most CPU first, and a More for the rest when there are five or more; with no session and no limit it shows one 2x Agents tile, `0` over `No agents running` (`LookAgentsStatus.noAgents`). | Agent, step 2 |
 | Step 2: the board window's minimum height is its four rows (D49), so the board never clips when wide; at the minimum width APPS wraps below TOOLS and the board needs five rows (about 860 pt), which scroll (D52). | Agent, step 2 |
 | Board scenes are named by screen: `board`, `board-first-scan`, `board-scanning`, `board-edit`, `board-menu`, `board-cpu`, `board-memory`, `board-empty-trash`, `board-review`. | Agent, scene naming rule in AGENTS.md |
+| Startup disk sheet, step 5 (D31): its summary takes free and whole from the measurement shown, beside its groups, and the live reading only before any measurement (AGENTS.md: one measurement for every number of Storage's summary), so after a few days the sheet's free figure can differ from the tile's; "Measured 2 days ago" says which. The last day's change and "Full in about N days" are today's disk, so beside a measurement they show only while it is under an hour old (`DiskRecord.minimumSpan`), never against an older figure. | Agent, 2026-12-14 (code review) |
+| Startup disk sheet: the groups' gray shades run from white to `#6B6B6B` (`Board.diskShades`), lifting the render's last `#5B5B5B` (2.7:1 on the sheet) to 3.4:1, so every bar part reaches 3:1. | Agent, 2026-12-14, against DESIGN.md "Board › Colour roles" |
+| Startup disk sheet: drill-down goes one level (a group's ten largest items and `N smaller items`, or `Not measured`'s causes and its action); a folder item reveals in Finder on hover and does not open its own level, which the Storage page keeps until the folder level is designed. A group row has no Reveal: a group is not one folder. | Agent, 2026-12-14 (the render shows Reveal on a group row; a group spans many folders) |
+| Startup disk sheet: Esc and a click on the dimmed board close it, and so does leaving the board (any change of `AppState.screen`), so it never reopens alone; ⌘K waits while it is open; a running measurement keeps running and its result shows when the sheet opens again. Find Large Files and Review close the sheet and open their page. The list scrolls with the summary on the shared row scroll (`lookTableScroll`), whose scene is `board-disk-group`. | Agent, 2026-12-14 |
 
 ## Tiles and their data
 
@@ -426,4 +430,10 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   its owner acceptance of the real window is not.
 - 2026-12-14: Settings split into [its own spec](2026-12-14-settings-redesign.md) (owner); it ships behind `WidgetBoardSwitch` and
   the cut-over waits for it.
+- 2026-12-14, the Startup disk sheet (D31, AC11) built on branch `feat/board-disk-sheet` beside step 3: `BoardDiskSheet`
+  (logic, `BoardDiskSheetModel.swift`), `BoardSheetFrame` and `BoardDiskSheetView` (`BoardDiskSheet.swift`), `AppState.openDiskSheet`
+  and `boardDiskInputs` (`AppStateBoard.swift`); the Startup disk tile and the disk chip open it in place of the Storage page.
+  Scenes `board-disk`, `board-disk-never`, `board-disk-group`, `board-disk-not-measured`, `board-disk-worst`; logic checks
+  `BoardDiskSheetTests` (AC11: opening it reaches no engine). Not in it: a folder's own level (the Storage page keeps it), AC3's
+  real-window screenshot.
 - Next: step 3 (CPU and Memory popovers) behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).

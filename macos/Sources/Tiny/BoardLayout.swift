@@ -135,4 +135,25 @@ enum BoardLayout {
     static func defaultWindow(listed: [AppState.Screen]) -> CGSize {
         CGSize(width: widestRow(listed: listed) + 2 * windowMargin, height: height(rows: 4))
     }
+
+    // A sheet (DESIGN.md "Board › Interaction recipes"; the Startup disk sheet's render, D31): 760 pt wide, 85% of the window's height,
+    // rising from the bottom edge with its top corners at the strip's radius.
+    static let sheetWidth: CGFloat = 760
+    static let sheetHeightShare: CGFloat = 0.85
+    /// Its inside: 24 pt at the sides and the header's top, a grab handle 40 by 4 pt, 10 pt from the top edge.
+    static let sheetInset: CGFloat = 24
+    static let handleWidth: CGFloat = 40
+    static let handleHeight: CGFloat = 4
+    static let handleTop: CGFloat = 10
+    /// The header's round buttons and the close button: 32 pt tall.
+    static let sheetButton: CGFloat = 32
+    /// A list row: 52 pt tall, 6 pt apart, 14 pt inside; its swatch 8 pt; a hover button 24 pt.
+    static let sheetRow: CGFloat = 52
+    static let sheetRowGap: CGFloat = 6
+    static let sheetRowInset: CGFloat = 14
+    static let swatch: CGFloat = 8
+    static let rowButton: CGFloat = 24
+    /// The summary's bar: 10 pt tall, its parts 1 pt apart.
+    static let sheetBar: CGFloat = 10
+    static let sheetBarGap: CGFloat = 1
 }
