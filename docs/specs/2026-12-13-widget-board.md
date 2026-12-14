@@ -339,6 +339,8 @@ the earlier ones became D40 to D52. None stays open:
 - 2026-12-14: the owner chose again for Q24: the board scrolls (D52), superseding D50; #125 removes `minimumWindow`, so the
   minimum width is 1024 pt again and the minimum height four rows. Q23 settled as D51: 19 of the 24 group names were wider
   than a 1x label's 64 pt (measured at `caption`, medium, 10.8 pt), so `CleanCatalog.boardNames` gives each a short name.
+- 2026-12-14: a value too wide for its tile (`987.6 GB` in a 1x tile ran 2 pt past its inset in `board-worst`) steps down to
+  `title`, then `subfigure`; `BoardStripsTests` measures every size the app writes against a 1x tile.
 - 2026-12-14: Settings split into [its own spec](2026-12-14-settings-redesign.md) (owner); it ships behind `WidgetBoardSwitch` and
   the cut-over waits for it.
 - Next: step 3 (CPU and Memory popovers) behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).
