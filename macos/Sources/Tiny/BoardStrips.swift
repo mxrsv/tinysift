@@ -23,6 +23,8 @@ enum BoardTarget: Equatable, Sendable {
     case cleanGroup(String)
     /// The Agents page on one session.
     case session(String)
+    /// A SYSTEM tile's popover, under the tile (D27); Pressure opens Memory's (D22).
+    case popover(BoardPopoverKind)
 }
 
 // MARK: CLEAN

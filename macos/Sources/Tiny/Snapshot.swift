@@ -211,6 +211,7 @@ extension Main {
              boardTiles = "blocks-board-tiles"
         // The widget board (development builds only, WidgetBoardSwitch)
         case board, boardFirstScan = "board-first-scan", boardScanning = "board-scanning", boardWorst = "board-worst"
+        case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.

@@ -15,6 +15,8 @@ import SwiftUI
 struct BoardTile: View {
     let content: BoardTileContent
     var open: (() -> Void)? = nil
+    /// The tile's popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
+    var selected = false
     @State private var hovering = false
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
@@ -27,7 +29,7 @@ struct BoardTile: View {
                 .onHover { hovering = $0 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(content.spoken)
-                .accessibilityAddTraits(.isButton)
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         } else {
             face
                 .accessibilityElement(children: .ignore)
@@ -60,6 +62,7 @@ struct BoardTile: View {
             Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius)
         }
         .overlay { shape.strokeBorder(hovering ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
+        .overlay { if selected { shape.strokeBorder(Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
         .contentShape(shape)
     }
 

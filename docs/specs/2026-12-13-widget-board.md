@@ -137,6 +137,11 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | Step 2: AGENTS shows three sessions, most CPU first, and a More for the rest when there are five or more; with no session and no limit it shows one 2x Agents tile, `0` over `No agents running` (`LookAgentsStatus.noAgents`). | Agent, step 2 |
 | Step 2: the board window's minimum height is its four rows (D49), so the board never clips when wide; at the minimum width APPS wraps below TOOLS and the board needs five rows (about 860 pt), which scroll (D52). | Agent, step 2 |
 | Board scenes are named by screen: `board`, `board-first-scan`, `board-scanning`, `board-edit`, `board-menu`, `board-cpu`, `board-memory`, `board-empty-trash`, `board-review`. | Agent, scene naming rule in AGENTS.md |
+| Step 3: a popover's top five are the CPU or Memory page's rows of the Apps and Agents kinds (`BoardPopoverRow.top`); macOS's own processes and background tools stay in the full list. An agent session's row has no Quit: its processes are quit one by one in the list. | Agent, step 3 (D27 says "the top five apps") |
+| Step 3: a row's Quit shows on hover or keyboard focus and is the row's VoiceOver action; a press closes the popover and asks the window's own Quit question (`ActionCopy.request(app:)`, `AppQuitControl`). "Show all processes" closes it and opens the CPU or Memory page until the process list's sheet is designed (D60). | Agent, step 3 |
+| Step 3: CPU's caption adds the hour's peak from the line it draws (`4.3 of 12 cores · peak 82% in the last hour`, or `in the last 12 min` while the record is younger) and its title the chip's name (`cpuBrand`); Memory's caption adds the swap (`1.2 GB swap`, `no swap`) and its title the pressure word (`Pressure: Normal`). The load reads `Load 3.2 / 2.8 / 2.5`. | Agent, step 3, from the renders |
+| Step 3: Memory's three parts draw in the Memory purple and two lighter tints of it (`#CB8FEA`, `#E3C2F3`), each over 3:1 on the popover; the render's 70% and 45% shades read 2.8:1 and 1.8:1, under DESIGN.md's 3:1 for a bar part. | Agent, step 3 (DESIGN.md › Board › Contrast) |
+| Step 3: a popover hangs from the tile pressed (Pressure's from Pressure, D22), centred under it as macOS centres a popover; the render drew it flush with the tile's left edge. The tile shows the selected ring while its popover is open, and the popover keeps the render's round close button beside Esc and a click outside. | Agent, step 3 |
 
 ## Tiles and their data
 
@@ -343,4 +348,10 @@ the earlier ones became D40 to D52. None stays open:
   `title`, then `subfigure`; `BoardStripsTests` measures every size the app writes against a 1x tile.
 - 2026-12-14: Settings split into [its own spec](2026-12-14-settings-redesign.md) (owner); it ships behind `WidgetBoardSwitch` and
   the cut-over waits for it.
-- Next: step 3 (CPU and Memory popovers) behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).
+- 2026-12-14: step 3 built on `feat/board-popovers`: CPU's and Memory's popovers under their tiles, Pressure opening Memory's
+  (D22, D27, D53; `BoardPopoverModel.swift`, `BoardPopover.swift`), scenes `board-cpu`, `board-memory` and `board-memory-worst`
+  (drawn in place: an in-process render draws no popover window), logic checks `BoardPopoverTests` (AC8: the tiles' targets,
+  the three parts add up, the CPU caption, the top five, Quit through the window's question). Not in step 3: the process
+  list's sheet and its Force Quit (D60), arrow keys between tiles, AC3's real-window screenshot.
+- Next: step 4 (CLEAN: Smart Clean and its children live, the Review sheet, the Empty Trash dialog) behind `WidgetBoardSwitch`
+  (released: no; on in development and canary builds only, D7); it waits on the Stitch render fixes above.
