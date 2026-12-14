@@ -267,6 +267,7 @@ extension Main {
         let browsers: any BrowsersEngine
         let tabs: any BrowserTabSource
         let loginItems: any LoginItemsEngine
+        let docker: any DockerEngine
         let permissions: PermissionsState
         let home: URL
         let terminate: ActionState.Terminate
@@ -285,6 +286,7 @@ extension Main {
             worktrees: StageWorktreeEngine(), browsers: DisplayBrowsersEngine(state: .normal),
             tabs: DisplayBrowserTabSource(access: .granted, list: BrowsersFixture.tabs(23)),
             loginItems: DisplayLoginItemsEngine(items: LoginItemsFixture.typical),
+            docker: DockerFixture(),
             permissions: PermissionsState(
                 defaults: defaults,
                 probes: PermissionProbes(
