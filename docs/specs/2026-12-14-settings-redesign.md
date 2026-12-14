@@ -30,7 +30,7 @@ keeps the board, the switch and the cut-over; this spec owns Settings. Where the
 
 ## Decisions
 
-All decisions are the owner's, 2026-12-14, in chat, unless dated otherwise.
+All decisions are the owner's, 2026-12-14, in chat, unless dated otherwise. S14 to S18 are Q1 to Q5, settled the same day by "follow the recommendations".
 
 | ID | Owner's decision (confirmed, in English) | Requirement | Acceptance check |
 | --- | --- | --- | --- |
@@ -47,13 +47,18 @@ All decisions are the owner's, 2026-12-14, in chat, unless dated otherwise.
 | S11 | Add a switch in Settings › Agents that turns off the request `ClaudeUsage` sends to `api.anthropic.com` (master D48). | On by default; off, no request is sent and Claude's limit comes from the status line only. Unblocks the Claude limit tile. | AC10 |
 | S12 | Deeper Agents (beyond S11), Board and Popover, and Privacy options are not in this spec. | Out of scope. | n/a |
 | S13 | Design in Stitch before building: each Settings page gets a render the owner approves, as the board's sheets do (master D20, D60), with this spec copied into Stitch's input first (master D43). | No page is built without its approved render. | AC3 |
+| S14 | Q1, recommended answer taken: export includes Kept paths. | The export file carries the rules in `clean-protection/rules.json` ([`protection_store.rs`](../../crates/tiny-core/src/clean/protection_store.rs)). | AC5 |
+| S15 | Q2, recommended answer taken: import adds Kept paths and never removes one; removing stays in Manage Rules. | Import merges rules; a rule already kept is left as it is. | AC5 |
+| S16 | Q3, recommended answer taken: Monitor › Sidebar pages is dropped with the board; Edit Board's hide replaces it (master D64). | While `WidgetBoardSwitch` is on, Settings › Monitor has no Sidebar pages row. | AC1 |
+| S17 | Q4 (master Q14), recommended answer taken: a scheduled scan does not run until the first-scan Full Disk Access question has been answered; Settings › Clean says so under the schedule. | `ScheduledScanRule` returns a waiting verdict while `asksBeforeScan` holds. | AC4 |
+| S18 | Q5, recommended answer taken: an alert during quiet hours is dropped and its episode counts as fired, so nothing arrives in a burst when quiet hours end. | No notification is posted for an episode that fired in quiet hours. | AC7 |
 
 ## Inferred, not decided
 
 | Line | Source |
 | --- | --- |
 | The new options ride `WidgetBoardSwitch` too, not only the new look: their rows are drawn in the new Settings. | Agent, from S2 |
-| Settings' section order stays (General, Menu Bar, Monitor, Alerts, Agents, Clean, Permissions, Updates, About & Support); Monitor › Sidebar pages is dropped while the switch is on, because the board has no sidebar and Edit Board hides tiles. | Agent, from master D1 and D24 (see Q3) |
+| Settings' section order stays (General, Menu Bar, Monitor, Alerts, Agents, Clean, Permissions, Updates, About & Support). | Agent |
 | The Look row (Default or Liquid Glass) stays in Settings › General. | Master D65 |
 | Settings › Permissions stays; it is one of the two places that asks for Full Disk Access. | Master D33 |
 | A Settings page is a scrolling column of board tiles used as cards (`#2A2A2C` on `#1C1C1E`), rows 6 pt apart as today. | Agent, from DESIGN.md's Settings rules (2026-11-20) and the Board section |
@@ -75,7 +80,7 @@ what changes.
 | Sizes | GB (decimal, as Finder) · GiB (binary) | GB | Storage uses `.file` (decimal), memory `.memory` (binary) ([`ResourceFormat.swift`](../../macos/Sources/Tiny/ResourceFormat.swift)); one choice makes them agree |
 | Process list opens on | CPU · Memory · Name; Apps · Background | CPU; Apps | `AppState.sort = .cpu`, `ListTab` ([`AppState.swift`](../../macos/Sources/Tiny/AppState.swift)) |
 | Keep history | 6 h · 24 h; switch "Keep after Quit" | 6 h; off | `MachineRecord.window` 6 h, memory only ([`MachineRecord.swift`](../../macos/Sources/Tiny/MachineRecord.swift)); `LookDayRecord` already keeps 24 h of minute samples on disk |
-| Sidebar pages | removed while the switch is on | n/a | see Q3 |
+| Sidebar pages | removed while the switch is on | n/a | S16 |
 
 ### Alerts
 
@@ -135,7 +140,7 @@ rule in [AGENTS.md](../../AGENTS.md#rules-that-protect-user-data-and-readings), 
   Code status-line step, and any token or sign-in.
 - Import first shows what would change, row by row, then applies on confirm. A value outside its choices is skipped and
   named. A file of a newer format version is refused with its reason.
-- Kept paths: see Q1 and Q2.
+- Kept paths are exported (S14); importing adds rules and never removes one (S15).
 
 ## Behavior and error cases
 
@@ -189,22 +194,13 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes a
 
 ## Open questions
 
-- **Q1. Does export include Kept paths?** Recommended: yes. They live in `~/Library/Application Support/Tiny/clean-protection/rules.json`
-  ([`protection_store.rs`](../../crates/tiny-core/src/clean/protection_store.rs)); losing them on a new Mac removes protection.
-- **Q2. Does import replace Kept paths or add to them?** Recommended: add only. Import never removes a rule, so protection
-  can only grow; removing stays in Manage Rules.
-- **Q3. Drop Monitor › Sidebar pages with the board?** Recommended: yes; master D64 records it as dropped, with Edit Board's
-  hide as the replacement.
-- **Q4. Scheduled scans and Full Disk Access** (master Q14, now in this scope because S3 moves the schedule here).
-  Recommended: a scheduled scan does not run until the first-scan question has been answered; Settings › Clean says so
-  under the schedule.
-- **Q5. Quiet hours: dropped or held?** Recommended: dropped (the episode counts as fired), so nothing arrives in a burst
-  at the end of quiet hours.
+None. Q1 to Q5 became S14 to S18 on 2026-12-14.
 
 ## Status
 
 - Done: 2026-12-14, spec written from the owner's answers in chat; master spec linked (Scope, D64, Status).
-- Remaining: Q1 to Q5; step 1 (Stitch renders) onward.
-- Checkout / branch / PR: `.claude/worktrees/settings-redesign`, branch `docs/settings-redesign`, PR not opened yet.
+- 2026-12-14: Q1 to Q5 settled as S14 to S18.
+- Remaining: step 1 (Stitch renders) onward.
+- Checkout / branch / PR: `.claude/worktrees/settings-redesign`, branch `docs/settings-redesign`, #132 merged; S14 to S18 in a follow-up pull request.
 - Checks run: see the pull request.
 - Blockers: none for step 1.
