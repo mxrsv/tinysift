@@ -72,7 +72,7 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 | `BoardStrip` gains a variant with no label and several rows. | Review, `BoardTile.swift` |
 | Before a scan the Smart Clean tile reads "No cleanup scan yet" and its click opens Review without scanning; the board's `BoardClean` targets a scan there, so the popover overrides it. | Review, `BoardStrips.swift`, the rule that the popover starts nothing |
 | On a light menu bar the warning tones darken to reach 4.5:1 for the value and 3:1 for the ring (`StatusTone`); raw system orange is 1.9:1 on a light bar. | Review, DESIGN.md › Contrast; M12 allows it |
-| Ring meanings on the item: CPU fills with use, RAM with memory used and tones by pressure, Free disk with used space, Agent limit with what is left, Battery with charge (and a bolt while charging); Network keeps both its rates on one line, each after its own arrow (`arrow.down`, `arrow.up`), the form M11's up-and-down arrow takes when both rates show. | Agent, from `MenuBarReadingsSource.swift`; settled on the next specimen |
+| A ring on the item shows its own value's share, so ring and number never disagree: CPU fills with use, RAM with memory used (toned by pressure), Free disk with the free share, Agent limit with what is left, Battery with charge (a bolt while charging). The ring specimen drew Free disk's ring as used space beside a free figure; the build follows this line. | Agent, 2026-12-14, on the "TinySift — Menu Bar Item — Ring style" render |
 | Session names and app names in the list cut with "…" and are marked `.mayCutOff()`. | Review, AGENTS.md |
 
 ## Data sources
@@ -123,7 +123,9 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 
 ## Open questions
 
-None. Q1 to Q3 were settled on 2026-12-14 as M13, M11 and M12, each by its recommended answer.
+Q1 to Q3 were settled on 2026-12-14 as M13, M11 and M12, each by its recommended answer.
+
+- **Q4. Network's width.** On one line both rates take about 125 pt at 1x (`↓ 2.4 MB/s ↑ 120 KB/s` on the ring specimen), about twice today's stacked form, and a Mac with a notch hides status items that do not fit. Recommended: keep today's Network as it is, the two arrows each before its rate in two stacked lines; the arrows are its glyphs, so it still follows M11.
 
 ## Status
 
@@ -141,7 +143,8 @@ None. Q1 to Q3 were settled on 2026-12-14 as M13, M11 and M12, each by its recom
 - 2026-12-14: `mock-review` and `kyant-ui-rules` ran on B and the specimen, each by a fresh read-only agent (HTML saved at `~/scratch/2026-12-14-menubar-redesign/popover-b.html`). Six blocking findings: warnings on tiles and the used/free switch dropped without a decision, the search state not drawn, the Smart Clean bar's falling opacity, the item's warning by colour alone and its warning tones on a light menu bar. The owner settled four as M14 to M17; the rest are in Inferred and the renders still needed. Gates not run: `layout-check.mjs`, `check-mock-shell.sh`, the stamp and `mock-gate.mjs` apply to mock-shell mocks.
 - Found outside this spec: sizes round differently in one strip on the board too (`39.92 GB` beside `69.5 GB`, Visual axes 6); the item's warning colours on a light menu bar fail today as well (`MenuBarItemImage.swift`, raw `.systemOrange`).
 - Fixes for B seen by the agent on the owner's screenshot: the Codex limit and the `api-server` session draw a generic glyph where the build uses `ToolLogo`; TinySift's row draws a generic icon where the build uses the app's own. (The Smart Clean bar's falling opacity is moot: M17 drops the bar.)
-- Remaining: the renders listed under Behavior, their review; then the build.
+- 2026-12-14, round 2: the owner ran prompts 5 to 9. The edits 5 to 8 were applied to screen B in place, so B now shows only the first open (5 and 8: no bar, aligned edges, `No cleanup scan yet`, `Collecting…`, `No agents running`); the calm reference, the warning and the search are not in the project. The new screen "TinySift — Menu Bar Item — Ring style" draws M8, M11, M12 and M16 as decided, with the light-bar warning tones (the agent's read). Round 3 asks for the calm, warning and search states as new screens (`~/scratch/2026-12-14-menubar-redesign/stitch-prompts.md`, prompts 10 to 12).
+- Remaining: round 3's renders, Q4, a fresh `mock-review` and `kyant-ui-rules` on the full set; then the build.
 - Checkout / branch / PR: `tinysift-core`, `docs/menubar-layout-b`; first version merged as #137.
 - Checks run: none yet.
 - Blockers: none; the agent's tools cannot generate in this Stitch project, so new renders go through the owner.
