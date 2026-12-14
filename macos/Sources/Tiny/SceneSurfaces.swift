@@ -163,8 +163,9 @@ enum SceneSurface: Equatable {
         (.specimen(["LookTable"]), ["blocks-process-count"]),
         (.specimen(["SidebarRowFace"]), ["blocks-sidebar-smart-clean"]),
         // The widget board, behind `WidgetBoardSwitch` (development builds only).
-        (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-worst"]),
+        (.view("BoardView"), ["board", "board-first-scan", "board-first-scan-ask", "board-scanning", "board-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
+        (.view("BoardScanAskView"), ["board-first-scan-ask"]),
         (.view("BoardMemoryPopoverView"), ["board-memory", "board-memory-worst"]),
         (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),
         (.view("BoardDiskSheetView"), ["board-disk", "board-disk-never", "board-disk-group", "board-disk-not-measured", "board-disk-worst"]),

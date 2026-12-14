@@ -27,6 +27,8 @@ struct BoardShownPopover: Equatable {
     enum Content: Equatable {
         case cpu(BoardCPUPopover)
         case memory(BoardMemoryPopover)
+        /// Smart Clean's first-scan Full Disk Access question (D32).
+        case scanAsk
     }
 
     let tile: String
@@ -63,7 +65,9 @@ struct BoardWindow: View {
         case .screen(.largeFiles): state.openLargeFiles()
         case .screen(let screen): state.screen = screen
         case .smartClean: state.openCleanReview()
-        case .smartCleanScan: state.findSpaceToClean()
+        // The scan runs on the board (D32, D34); CLEAN's strip asks the first-scan question itself, before this.
+        case .smartCleanScan: state.boardScanSmartClean()
+        case .smartCleanStop: state.boardStopSmartClean()
         case .cleanGroup(let id): state.openCleanReview(card: id)
         case .session(let id):
             state.open(.item(.agents, .session(id, directory: state.agentSessions.first { $0.id == id }?.directory)))
@@ -154,7 +158,10 @@ private struct BoardCleanHost: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            BoardTilesStrip(label: BoardClean.label, tiles: state.boardClean(now: context.date).tiles, open: open)
+            BoardCleanStrip(tiles: state.boardClean(now: context.date).tiles, asks: state.boardScanAsks, open: open) { close in
+                BoardScanAskView(ask: ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { state.boardScanSmartClean() },
+                                 close: close)
+            }
         }
     }
 }
@@ -297,14 +304,21 @@ extension BoardView where TopBar == AnyView, System == AnyView, Clean == AnyView
         self.openSearch = openSearch
         topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.diskSheet) },
                                        openSearch: openSearch, openSettings: openSettings)) }
-        system = { AnyView(BoardSystemStrip(tiles: content.system.tiles, open: open, inline: content.shown?.tile) { _, _ in EmptyView() }) }
+        system = {
+            AnyView(BoardSystemStrip(tiles: content.system.tiles, open: open,
+                                     inline: content.shown.flatMap { $0.content == .scanAsk ? nil : $0.tile }) { _, _ in EmptyView() })
+        }
         inlinePopover = content.shown.map { shown in
             switch shown.content {
             case .cpu(let model): AnyView(BoardCPUPopoverView(model: model, pointedRow: shown.pointedRow))
             case .memory(let model): AnyView(BoardMemoryPopoverView(model: model, pointedRow: shown.pointedRow))
+            case .scanAsk: AnyView(BoardScanAskView())
             }
         }
-        clean = { AnyView(BoardTilesStrip(label: BoardClean.label, tiles: content.clean.tiles, open: open)) }
+        clean = {
+            AnyView(BoardCleanStrip(tiles: content.clean.tiles, asks: content.shown?.content == .scanAsk, open: open,
+                                    inline: content.shown.flatMap { $0.content == .scanAsk ? $0.tile : nil }) { _ in EmptyView() })
+        }
         toolsAndApps = {
             AnyView(BoardToolsAndAppsRow {
                 if !content.tools.tiles.isEmpty { BoardTilesStrip(label: BoardTools.label, tiles: content.tools.tiles, open: open) }
@@ -335,6 +349,35 @@ private struct BoardTilesStrip: View {
         BoardStrip(label: label) {
             ForEach(tiles) { tile in
                 BoardTile(content: tile, open: tile.target.map { target in { open(target) } })
+            }
+        }
+    }
+}
+
+/// CLEAN (D13, D32): while the first-scan question stands, Smart Clean's `Scan this Mac` opens the Full Disk Access popover under its
+/// tile, the board not dimmed (D27), and the tile shows the selected ring; otherwise each tile opens through `open`, and Smart Clean
+/// scans in place.
+private struct BoardCleanStrip<Popover: View>: View {
+    let tiles: [BoardTileContent]
+    /// The first-scan question stands (`AppState.boardScanAsks`).
+    let asks: Bool
+    let open: (BoardTarget) -> Void
+    /// A scene's open popover: the tile it hangs from.
+    var inline: String? = nil
+    @ViewBuilder let popover: (_ close: @escaping () -> Void) -> Popover
+    @State private var asking = false
+
+    var body: some View {
+        BoardStrip(label: BoardClean.label) {
+            ForEach(tiles) { tile in
+                if tile.target == .smartCleanScan {
+                    BoardTile(content: tile, open: { if asks { asking.toggle() } else { open(.smartCleanScan) } },
+                              selected: asking || inline == tile.id)
+                        .popover(isPresented: $asking, arrowEdge: .bottom) { popover { asking = false } }
+                        .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
+                } else {
+                    BoardTile(content: tile, open: tile.target.map { target in { open(target) } })
+                }
             }
         }
     }
