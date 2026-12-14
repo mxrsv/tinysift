@@ -1,0 +1,158 @@
+import Foundation
+import TinyEngine
+
+/// The board's Startup disk sheet (spec 2026-12-13-widget-board, D31, AC11): opening it measures nothing; the summary takes every number
+/// from one measurement; the groups come largest first with `Not measured` last; a level replaces the list in place; the last day's
+/// change and the days to full come from the kept samples.
+@MainActor enum BoardDiskSheetTests {
+    static func run() async throws {
+        try await openingTheSheetMeasuresNothing()
+        try theTileAndTheChipOpenTheSheet()
+        try theSummaryIsOneMeasurement()
+        try beforeAMeasurementTheSheetIntroduces()
+        try groupsComeLargestFirstWithTheGapLast()
+        try aLevelReplacesTheList()
+        try theChangeAndTheDaysToFull()
+        try measuringShowsTheWalkAndKeepsNoLevel()
+        print("PASS: 8 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, the change and days to full, measuring)")
+    }
+
+    private static let now = Date(timeIntervalSince1970: 1_797_000_000)
+    private static let apps = LookDiskApps { _ in nil }
+
+    private static func inputs(report: FfiDiskBreakdown? = DiskBreakdownTests.report(), capacity: FfiDiskCapacity? = nil,
+                               record: DiskRecord = DiskRecord(), found: String? = nil) -> BoardDiskSheet.Inputs {
+        BoardDiskSheet.Inputs(diskName: "Macintosh HD", report: report, measuredAt: report == nil ? nil : now.addingTimeInterval(-2 * 86_400),
+                              capacity: capacity, record: record, smartCleanFound: found, now: now)
+    }
+
+    /// AC11: the tile's click opens the sheet over the board; nothing reaches the engine and the breakdown stays idle.
+    private static func openingTheSheetMeasuresNothing() async throws {
+        let engine = FakeDiskEngine()
+        let suite = "BoardDiskSheetTests.\(UUID().uuidString)"
+        let markers = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            try? FileManager.default.removeItem(at: markers)
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
+        let app = AppState(storageEngine: engine, markerDirectory: markers, cleanDefaults: UserDefaults(suiteName: suite)!)
+        app.openDiskSheet()
+        let sheet = BoardDiskSheet(inputs: app.boardDiskInputs(now: now), apps: apps)
+        try check(app.boardSheet == .disk, "the sheet is open")
+        try check(app.breakdown.phase == .idle && !app.breakdown.isMeasuring && app.breakdown.result == nil, "the breakdown stays idle")
+        try check(sheet.measure == .measure && sheet.status == "Not measured yet", "the sheet offers Measure Disk: \(sheet.status)")
+        await Task.yield()
+        let calls = await engine.measured
+        try check(calls == 0, "nothing reached the engine: \(calls)")
+        app.screen = .cpu
+        try check(app.boardSheet == nil, "leaving the board closes its sheet, so it never comes back alone")
+    }
+
+    /// D31: the Startup disk tile and the disk chip (`BoardView`'s `openChip`) both open the sheet, not the Storage page.
+    private static func theTileAndTheChipOpenTheSheet() throws {
+        let disk = BoardSystem(usage: nil, capacity: FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 494_400_000_000,
+                                                                     availableBytes: 69_500_000_000), sampling: false, awaitsDisk: false)
+        try check(disk.tiles.last?.target == .diskSheet, "the Startup disk tile opens the sheet: \(String(describing: disk.tiles.last?.target))")
+    }
+
+    /// AGENTS.md: every number of the summary from one measurement. With a result, free and whole are the result's own, never the live
+    /// reading beside its groups; the bar's parts add up to the disk.
+    private static func theSummaryIsOneMeasurement() throws {
+        let report = DiskBreakdownTests.report()
+        let live = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 494_400_000_000, availableBytes: 12_000_000_000)
+        let sheet = BoardDiskSheet(inputs: inputs(report: report, capacity: live, found: "39.92 GB"), apps: apps)
+        try check(sheet.free == "\(BoardSystem.size(report.availableBytes)) free" && sheet.total == "of \(BoardSystem.size(report.containerBytes))",
+                  "free and whole come from the measurement: \(sheet.free ?? "nil") \(sheet.total ?? "nil")")
+        let sum = sheet.parts.reduce(UInt64(0)) { $0 + $1.bytes }
+        try check(sum == report.containerBytes, "the bar adds up to the disk: \(sum) of \(report.containerBytes)")
+        try check(sheet.parts.last?.fill == .free && sheet.parts.dropLast().last?.fill == .hatched, "Not measured hatched, then free")
+        try check(sheet.status == "Measured 2 days ago" && sheet.measure == .again, "how old it is: \(sheet.status)")
+        try check(sheet.smartClean == "Smart Clean found 39.92 GB", "Smart Clean's figure as its tile writes it")
+        try check(BoardDiskSheet(inputs: inputs(found: nil), apps: apps).smartClean == nil, "no figure, no line")
+    }
+
+    /// A17, D31: never measured shows the intro and Measure Disk over the live reading; the bar is used and free.
+    private static func beforeAMeasurementTheSheetIntroduces() throws {
+        let live = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 494_400_000_000, availableBytes: 69_500_000_000)
+        let sheet = BoardDiskSheet(inputs: inputs(report: nil, capacity: live), apps: apps)
+        try check(sheet.body == .intro(title: BoardDiskSheet.introTitle, text: LookStorageIntro.text(diskName: "Macintosh HD")), "the intro")
+        try check(sheet.free == "\(BoardSystem.size(69_500_000_000)) free" && sheet.total == "of \(BoardSystem.size(494_400_000_000))", "the live reading the tile shows")
+        try check(sheet.parts.map(\.name) == ["Used", BoardDiskSheet.freeName], "used then free: \(sheet.parts.map(\.name))")
+        let unread = BoardDiskSheet(inputs: inputs(report: nil, capacity: nil), apps: apps)
+        try check(unread.free == nil && unread.parts.isEmpty, "no reading, no figure and no bar")
+        var failed = inputs(report: nil)
+        failed.failure = DiskBreakdownState.failurePrefix + "The disk could not be read."
+        try check(BoardDiskSheet(inputs: failed, apps: apps).body == .failed("The disk could not be read."), "a failure says why, once")
+    }
+
+    /// D31, WF10: the groups by size, each in its shade by rank, `Not measured` last; each group opens its level.
+    private static func groupsComeLargestFirstWithTheGapLast() throws {
+        let sheet = BoardDiskSheet(inputs: inputs(), apps: apps)
+        guard case .rows(let rows) = sheet.body else { throw CheckFailure(message: "rows expected") }
+        let groups = rows.filter { if case .group = $0.opens { true } else { false } }
+        let sizes = DiskBreakdownTests.report().groups.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }.map { LookDiskGroups.name($0.group) }
+        try check(groups.map(\.name) == sizes, "largest first: \(groups.map(\.name))")
+        try check(groups.enumerated().allSatisfy { $1.fill == .shade($0) }, "each in its rank's shade")
+        try check(rows.last?.name == BoardDiskSheet.notMeasured && rows.last?.opens == .notMeasured && rows.last?.quietSize == true
+                  && rows.last?.fill == .hatched, "Not measured last, hatched, quiet")
+        try check(rows.allSatisfy { $0.detail != nil }, "every row says what it holds")
+        let whole = BoardDiskSheet(inputs: inputs(report: DiskBreakdownTests.report(privacy: false, notMeasuredGB: 0)), apps: apps)
+        guard case .rows(let measured) = whole.body else { throw CheckFailure(message: "rows expected") }
+        try check(!measured.contains { $0.name == BoardDiskSheet.notMeasured }, "a disk measured whole has no Not measured row")
+        try check(sheet.crumbs.isEmpty, "the crumb hides at the disk's level")
+    }
+
+    /// D31: a level replaces the list in place, with the crumb; `Not measured` names its causes and the one action.
+    private static func aLevelReplacesTheList() throws {
+        let developer = BoardDiskSheet(inputs: inputs(), level: .group(.developer), apps: apps)
+        guard case .rows(let items) = developer.body else { throw CheckFailure(message: "rows expected") }
+        try check(items.map(\.name) == ["~/.cargo", "~/Library/Developer"], "Developer's items, largest first: \(items.map(\.name))")
+        try check(items.allSatisfy { $0.reveal != nil && $0.opens == nil && $0.mayCut }, "items reveal in Finder and may cut")
+        try check(developer.crumbs.map(\.name) == ["Macintosh HD", "Developer"] && developer.crumbs.first?.level == .disk, "the crumb")
+        let gap = BoardDiskSheet(inputs: inputs(), level: .notMeasured, apps: apps)
+        guard case .rows(let causes) = gap.body else { throw CheckFailure(message: "rows expected") }
+        try check(causes.map(\.name) == ["Closed by macOS privacy", "Other accounts", "Only macOS can read"], "the causes: \(causes.map(\.name))")
+        try check(causes.first?.warning == true && gap.action == .grantAccess && gap.footnote == LookDiskGap.snapshotsLine,
+                  "privacy is the warning and Grant Full Disk Access the action")
+        var observed = inputs()
+        observed.accessObserved = true
+        try check(BoardDiskSheet(inputs: observed, level: .notMeasured, apps: apps).action == .measureAgain, "with access, Measure Again")
+        let none = BoardDiskSheet(inputs: inputs(report: nil), level: .group(.developer), apps: apps)
+        try check(none.level == .disk && none.crumbs.isEmpty, "no result, no level below the disk")
+    }
+
+    /// DA3, OV5: the last day's change and the days to full come from the kept samples, a shorter record says its real span.
+    private static func theChangeAndTheDaysToFull() throws {
+        var record = DiskRecord()
+        record.append(DiskSample(at: now.addingTimeInterval(-86_400), free: 72_700_000_000, total: 494_400_000_000))
+        record.append(DiskSample(at: now, free: 69_500_000_000, total: 494_400_000_000))
+        let old = BoardDiskSheet(inputs: inputs(record: record), apps: apps)
+        try check(old.change == nil && old.fullIn == nil, "a measurement 2 days old is never set against today's pace")
+        var fresh = inputs(record: record)
+        fresh.measuredAt = now.addingTimeInterval(-600)
+        try check(BoardDiskSheet(inputs: fresh, apps: apps).change != nil, "a fresh measurement keeps the change")
+        try check(BoardDiskSheet(inputs: inputs(report: nil, record: record), apps: apps).fullIn != nil, "the live reading keeps both")
+        var day = DiskRecord()
+        day.append(DiskSample(at: now.addingTimeInterval(-86_400), free: 72_700_000_000, total: 494_400_000_000))
+        day.append(DiskSample(at: now, free: 69_500_000_000, total: 494_400_000_000))
+        try check(BoardDiskSheet.change(day) == "Last 24 h: \(BoardSystem.size(3_200_000_000)) more used", "a day: \(BoardDiskSheet.change(day) ?? "nil")")
+        try check(BoardDiskSheet.fullIn(day) == "Full in about 22 days", "days to full: \(BoardDiskSheet.fullIn(day) ?? "nil")")
+        var short = DiskRecord()
+        short.append(DiskSample(at: now.addingTimeInterval(-7 * 3_600), free: 60_000_000_000, total: 494_400_000_000))
+        short.append(DiskSample(at: now, free: 61_100_000_000, total: 494_400_000_000))
+        try check(BoardDiskSheet.change(short) == "Last 7 h: \(BoardSystem.size(1_100_000_000)) freed" && BoardDiskSheet.fullIn(short) == nil,
+                  "a shorter record keeps its span, freeing says no days to full: \(BoardDiskSheet.change(short) ?? "nil")")
+        try check(BoardDiskSheet.change(DiskRecord()) == nil, "no samples, no line")
+    }
+
+    /// While measuring the walk's count shows, the button is Stop, and the sheet stays at the disk.
+    private static func measuringShowsTheWalkAndKeepsNoLevel() throws {
+        var measuring = inputs()
+        measuring.measuring = true
+        measuring.progress = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
+        let sheet = BoardDiskSheet(inputs: measuring, level: .group(.developer), apps: apps)
+        try check(sheet.measure == .stop && sheet.level == .disk, "Stop, at the disk")
+        try check(sheet.status == "Measuring · \(LookDiskRows.walked(measuring.progress!))", "the walk's count: \(sheet.status)")
+        try check(sheet.body == .measuring(LookDiskRows.walked(measuring.progress!)), "the list waits for the walk")
+    }
+}

@@ -23,6 +23,8 @@ enum BoardTarget: Equatable, Sendable {
     case cleanGroup(String)
     /// The Agents page on one session.
     case session(String)
+    /// The Startup disk sheet (D31): the Startup disk tile and the disk chip.
+    case diskSheet
 }
 
 // MARK: CLEAN

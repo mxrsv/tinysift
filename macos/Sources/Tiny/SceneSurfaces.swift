@@ -165,6 +165,7 @@ enum SceneSurface: Equatable {
         // The widget board, behind `WidgetBoardSwitch` (development builds only).
         (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-worst"]),
         (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),
+        (.view("BoardDiskSheetView"), ["board-disk", "board-disk-never", "board-disk-group", "board-disk-not-measured", "board-disk-worst"]),
     ])
 
     private static func table(_ rows: [(SceneSurface, [String])]) -> [String: SceneSurface] {

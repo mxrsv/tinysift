@@ -146,6 +146,8 @@ final class AppState {
                 openApplicationsLevel()
             }
             guard screen != oldValue else { return }
+            // A board sheet belongs to the board: leaving it (Search, a tile that opens a page) closes it, so it never comes back alone.
+            boardSheet = nil
             // CPU and RAM read the list at once on opening, not at the next 25 s read (SP96).
             if [.cpu, .memory].contains(screen) { requestRefresh() }
             // A CLEAN row's finished job stays on the row until its page is open (status-display SD17, SD19).
@@ -171,6 +173,8 @@ final class AppState {
     let lookStorage: LookStorageSplitState
     /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
     var statsSearchOpen = false
+    /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open.
+    var boardSheet: BoardSheet?
     /// Search asked a page to open one item's popover (`StatsOpenRequest`); the page takes it and clears it. Nothing sets it while search is off.
     var statsOpenRequest: StatsOpenRequest?
     /// Where each card screen is open (its cards, a group or a category); one for the app, so a screen reopens where it was left.

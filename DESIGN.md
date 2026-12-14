@@ -867,7 +867,7 @@ and every rule above keeps governing the released app. Built so far (step 1, 202
 `BoardTile`, `BoardStrip` and `BoardRingGlyph` ([`BoardTile.swift`](macos/Sources/Tiny/BoardTile.swift)), the geometry in
 [`BoardLayout`](macos/Sources/Tiny/BoardLayout.swift), and a board window with the top bar and a live SYSTEM strip
 ([`BoardView.swift`](macos/Sources/Tiny/BoardView.swift)); scenes `board`, `board-worst` and `blocks-board-tiles`. Step 2 (2026-12-13) adds every strip with real data, the disk chip and tiles that open the existing pages
-(`BoardStrips.swift`). Decisions, data sources, states and build order are in the
+(`BoardStrips.swift`). The Startup disk sheet (2026-12-14, D31) is the first sheet ([`BoardDiskSheet.swift`](macos/Sources/Tiny/BoardDiskSheet.swift)). Decisions, data sources, states and build order are in the
 [widget board spec](docs/specs/2026-12-13-widget-board.md); this section holds only the visual rules. Lines without
 "inferred" are the owner's decisions of 2026-12-13, made on Stitch renders (project "Sift macOS Design System").
 
@@ -907,7 +907,7 @@ it reads as a hole (the CoolDock reference order, darker tiles, looked sunken wi
 | Window | `#1C1C1E` | `Board.window` = `Theme.Look.page` (same value) | Plain fill, no gradient. |
 | Strip | `#050505`, shadow `0 24 60` at 55% black | `Board.strip`, `Board.stripShadow`, `stripShadowY` 24, `stripShadowRadius` 30 (SwiftUI's radius is about half a CSS blur) | Floats on the window; radius = tile radius + strip padding. |
 | Tile | `#2A2A2C`, 1 pt inner rim at 12% white, 1 pt top highlight at 6% white | `Board.tile`, `Board.tileRim` = `Theme.Look.border` (12% white), `Board.tileHighlight` | No drop shadow. |
-| Sheet, popover | `#161618` at 96% with blur, board dimmed behind a sheet | `Board.sheet` (not drawn yet) | A popover does not dim the board. |
+| Sheet, popover | `#161618` at 96% with blur, board dimmed behind a sheet | `Board.sheet`, `Board.sheetFill` (96%), `Board.sheetRim` (10% white), `Board.sheetScrim` (black at `dimmed`); rows and the summary card `Board.row` (5% white), hovered `Board.rowHover` (8%), round buttons `Board.button` (10%, 16% hovered) | A popover does not dim the board. Drawn first by the Startup disk sheet (`BoardSheetFrame`, 2026-12-14). |
 | Text | `#FFFFFF` value, `#959595` caption, `#5B5B5B` fine print | `Board.value` = `ink`, `Board.label` = `ink2`, `Board.caption` = `ink3` (`#A9AEB8`, a step lighter than Stitch's caption, kept because it is the app's quiet ink and Increase Contrast raises it; inferred, agent); fine print open (see spec) | `#5B5B5B` on `#2A2A2C` is under 4.5:1. |
 
 New values go into `Palette.swift` as tokens, never as literals in a view; [`check-token-values.py`](scripts/check-token-values.py)
@@ -935,7 +935,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Captions `#959595` pass (4.8:1 on a tile, 6.0:1 on a sheet); `#5B5B5B` does not (2.1:1) and is for disabled text only.
 - Every bar part and mark reaches 3:1: the startup disk's free dots are 14% white (Stitch's `#2A2A2A` is invisible on the
   tile), an unticked checkbox's edge is at least 45% white, and Smart Clean's bar and Memory's parts are told apart by
-  gaps and words, never by faded opacity alone.
+  gaps and words, never by faded opacity alone. The Startup disk sheet's group shades run white to `#6B6B6B` (`Board.diskShades`,
+  3.4:1 on the sheet; inferred, agent, 2026-12-14), not the render's `#5B5B5B` (2.7:1); `Not measured` is hatched.
 - Sizes follow Visual axes rule 6: MB under 1 GB, one rounding rule per unit in a list.
 
 ### Tiles
@@ -987,7 +988,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 
 - **Popover** (quick look, six or fewer items): opens from its tile with an arrow, does not dim the board, Esc or a
   click outside closes it. CPU and Memory open below their tile; Pressure opens Memory's.
-- **Sheet** (long lists, file previews): 85% of the window's height, 30 pt top radius, a grab handle, the board dimmed.
+- **Sheet** (long lists, file previews): 85% of the window's height, 760 pt wide, 30 pt top radius, a grab handle, the board
+  dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A level opens in place with a
+  crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.
 - Never delete in one click on a tile. A destructive button names the size ("Clean 12.1 GB").

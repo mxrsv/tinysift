@@ -1,0 +1,59 @@
+#if TINY_SNAPSHOTS
+import AppKit
+import SwiftUI
+import TinyEngine
+
+/// The Startup disk sheet's scenes (spec 2026-12-13-widget-board, D31) over the `board` scene's board, on fixture readings; nothing is
+/// measured. Each is a render, not the running app. `board-disk`: a measurement from 10 minutes ago without Full Disk Access, the
+/// last day's change and the days to full, Smart Clean's found figure (the other scenes' 2-day-old one shows neither). `board-disk-never`: nothing measured yet, the intro and Measure Disk
+/// over the live reading. `board-disk-group`: Developer's largest items, the crumb and Back. `board-disk-not-measured`: what the walk
+/// could not read, its causes and Grant Full Disk Access. `board-disk-worst`: a 4,000 GB disk almost full with names that run past every
+/// column, opened on Documents, a failed Measure Again's notice, at the window's minimum width.
+extension Main {
+    static let boardDiskScenes: Set<SnapshotScene> = [.boardDisk, .boardDiskNever, .boardDiskGroup, .boardDiskNotMeasured, .boardDiskWorst]
+
+    @MainActor static func renderBoardDisk(_ scene: SnapshotScene, to url: URL) async throws {
+        let worst = scene == .boardDiskWorst
+        let report: FfiDiskBreakdown? = switch scene {
+        case .boardDiskNever: nil
+        case .boardDiskWorst: DisplayDiskEngine.worst
+        default: DisplayDiskEngine.report(access: false)
+        }
+        let level: BoardDiskSheet.Level = switch scene {
+        case .boardDiskGroup: .group(.developer)
+        case .boardDiskNotMeasured: .notMeasured
+        case .boardDiskWorst: .group(.documents)
+        default: .disk
+        }
+        let board = BoardFixture.busy()
+        let found: String? = if case .value(let figure) = board.clean.tiles.first?.state { figure } else { nil }
+        let inputs = BoardDiskSheet.Inputs(
+            diskName: worst ? "A Startup Disk Someone Named At Great Length For No Reason" : "Macintosh HD", report: report,
+            measuredAt: report == nil ? nil : (scene == .boardDisk ? BoardFixture.now.addingTimeInterval(-600) : BoardFixture.twoDaysAgo), capacity: BoardFixture.disk(freeGB: 69.5),
+            record: BoardDiskFixture.record(freeGB: 69.5, usedInDayGB: 3.2), smartCleanFound: found, now: BoardFixture.now)
+        let sheet = BoardDiskSheet(inputs: inputs, level: level)
+        let listed = NavigationSections.listed
+        let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
+            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
+        let notice = worst ? DiskBreakdownState.busyMessage : nil
+        try await renderInTitledWindow(
+            BoardView(content: board, openSearch: {}, openSettings: {})
+                .overlay { BoardSheetFrame(close: {}) { BoardDiskSheetView(sheet: sheet, notice: notice) } }
+                .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
+            size: size, to: url)
+        print("Rendered \(scene.rawValue) on fixture readings to \(url.path)")
+    }
+}
+
+enum BoardDiskFixture {
+    /// Two samples a day apart: `usedInDayGB` more used since, so `Last 24 h` and `Full in about N days` show.
+    static func record(freeGB: Double, usedInDayGB: Double) -> DiskRecord {
+        var record = DiskRecord()
+        let total: UInt64 = 494_400_000_000
+        record.append(DiskSample(at: BoardFixture.now.addingTimeInterval(-DiskRecord.changeWindow),
+                                 free: UInt64((freeGB + usedInDayGB) * 1e9), total: total))
+        record.append(DiskSample(at: BoardFixture.now, free: UInt64(freeGB * 1e9), total: total))
+        return record
+    }
+}
+#endif
