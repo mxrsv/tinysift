@@ -56,6 +56,16 @@ struct BoardTile: View {
         .padding(.vertical, BoardLayout.tileInset)
         .padding(.horizontal, BoardLayout.tileSideInset)
         .frame(width: content.width.points, height: BoardLayout.tileHeight, alignment: .leading)
+        .overlay(alignment: .bottomLeading) {
+            // A running scan's white bar (D34), in the tile's bottom inset so the value stays on the strip's baseline (D14), ending
+            // before the Stop.
+            if let progress = content.progress {
+                BoardBar(share: progress)
+                    .padding(.leading, BoardLayout.tileSideInset)
+                    .padding(.trailing, BoardLayout.tileSideInset + BoardLayout.goButton + BoardLayout.gap)
+                    .padding(.bottom, BoardLayout.scanBarDrop)
+            }
+        }
         .background(Theme.Look.Board.tile, in: shape)
         .overlay(alignment: .top) {
             // The 1 pt highlight along the top edge, between the corners.
@@ -230,6 +240,12 @@ private struct BoardTileGraphic: View {
             Image(systemName: "arrow.right").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.goButton, height: BoardLayout.goButton)
                 .background(Theme.Look.Board.action, in: Circle())
+                .accessibilityHidden(true)
+        case .stop:
+            // Decoration too: while the scan runs the whole tile is Stop, as it was the arrow before (the scanning draft's gray button).
+            Image(systemName: "stop.fill").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+                .frame(width: BoardLayout.goButton, height: BoardLayout.goButton)
+                .background(Theme.Look.Board.stopFill, in: Circle())
                 .accessibilityHidden(true)
         case .bar:
             // Drawn in `captionLine` via `content.barShare`, not trailing the value group.

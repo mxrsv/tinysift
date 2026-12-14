@@ -675,6 +675,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardPopoverTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \

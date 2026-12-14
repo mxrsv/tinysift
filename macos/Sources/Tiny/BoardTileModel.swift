@@ -40,6 +40,8 @@ struct BoardTileContent: Equatable, Identifiable {
         case dots(used: Int)
         /// Smart Clean's round blue arrow: the tile opens its Review, or its first scan (the spec's "Smart Clean arrow").
         case go
+        /// Smart Clean's round gray Stop while its scan runs (D34, the scanning draft): the tile stops the scan.
+        case stop
         /// A limit's bar under the value: the share left, 0 to 1.
         case bar(Double)
     }
@@ -64,6 +66,9 @@ struct BoardTileContent: Equatable, Identifiable {
     var spokenLabel: String?
     /// The caption's short form, when the whole one does not fit the tile (D47: `over 100 MB` without its age).
     var shortCaption: String?
+    /// A running scan's share done, drawn as a white bar along the tile's foot (D34: white while scanning, green is for results): 0,
+    /// an empty bar, before core's first count; nil when no scan runs.
+    var progress: Double?
     /// True only when the label comes from user data whose length the app does not choose (an agent session's folder name).
     /// App-chosen labels leave this false so `check-scene-text.py` catches accidental truncation.
     var labelMayCut = false
@@ -97,7 +102,7 @@ struct BoardTileContent: Equatable, Identifiable {
         case .value, .rescanning, .neverScanned: caption
         case .warming: LookRegionStatus.collecting
         case .unavailable: LookRegionStatus.unavailable
-        case .scanning: BoardTileContent.scanning
+        case .scanning: caption ?? BoardTileContent.scanning
         case .failed: BoardTileContent.scanFailed
         case .notInstalled(let words): words
         }
@@ -108,12 +113,14 @@ struct BoardTileContent: Equatable, Identifiable {
         var parts = [spokenLabel ?? label]
         if let figure { parts.append(dimmed ? "last \(figure)" : figure) }
         if state == .neverScanned { parts.append(BoardTileContent.scan) }
+        if graphic == .stop { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
         return parts.joined(separator: ", ")
     }
 
     static let scan = "Scan"
     static let scanning = "Scanning…"
+    static let stop = "Stop"
     static let scanFailed = "Scan failed"
 }
 

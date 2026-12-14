@@ -5,6 +5,8 @@ import Foundation
 //
 // Public API
 //   AppState.boardClean(now:)        the CLEAN strip: Smart Clean, its four largest groups and More
+//   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
+//   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
 //   AppState.openDiskSheet()         the Startup disk tile's and the disk chip's click: the sheet, and no measurement (D31, AC11)
 //   AppState.openReviewSheet(_:)     CLEAN's arrow, children and More: the Smart Clean Review sheet at its top, a group or the rest (D29, D30)
 //   AppState.boardDiskInputs(now:)   what the Startup disk sheet reads
@@ -23,8 +25,30 @@ extension AppState {
         let source = OverviewCleanLists.source(clean: clean, now: now)
         let pills = Dictionary(clean.smartCards.map { ($0.card.id, $0.card.pill) }, uniquingKeysWith: { first, _ in first })
         let kept = clean.lastScan?.standing(at: now) == .stale ? nil : clean.lastScan
-        return BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed, now: now)
+        // `scanTracker` is not observed; reading `progress` redraws the strip on each of core's updates.
+        let scan: SmartCleanScanLine? = source.phase == .scanning && clean.progress != nil ? clean.scanTracker.line : nil
+        return BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed, scan: scan,
+                          waiting: SmartCleanStatus.of(clean).isWaiting, now: now)
     }
+
+    /// Smart Clean's `Scan this Mac` asks the first-scan Full Disk Access question before it scans (D32, R7): the question stands and no
+    /// scan has run this session, as `findSpaceToClean()` decides for the sidebar window.
+    var boardScanAsks: Bool { permissions.asksBeforeScan && clean.discovery == nil }
+
+    /// Smart Clean's `Scan this Mac` on the board, once the first-scan question is answered: it scans in place (D32, D34), and a press
+    /// while Clean scans or cleans waits for it as the page's own press does (SN6), the tile saying so. What the board cannot draw (a folder
+    /// on the Smart Clean page, a folder scan settling, an open review, a write elsewhere) opens the page as Overview's Scan does.
+    @discardableResult
+    func boardScanSmartClean() -> Task<Void, Never>? {
+        let runs = clean.phase == .scanning || clean.phase == .executing
+        if runs, !boardScanAsks, smartCleanFolder == nil, smartCleanFolderLeaving?.phase != .scanning, !clean.reviewing {
+            return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+        }
+        return scanSmartCleanFromOverview()
+    }
+
+    /// The scanning tile's Stop: the Smart Clean page's own Stop, which also forgets a press waiting behind the scan (SN6). Read-only.
+    func boardStopSmartClean() { clean.cancel() }
 
     /// Opens the Startup disk sheet over the board. It reads the last measurement and starts none: only its Measure button does (AC11).
     func openDiskSheet() {

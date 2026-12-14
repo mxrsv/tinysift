@@ -311,14 +311,13 @@ struct BoardReviewSheetHost: View {
         return BoardReviewSheetView.Actions(
             close: close,
             scanAgain: {
-                // The window's own start, on Smart Clean's page, where it must do more than scan: after a relaunch nothing is read yet
-                // and the first scan asks for Full Disk Access; a folder's Smart Clean is left first, and one still stopping is waited for.
-                let firstAsks = state.permissions.asksBeforeScan && clean.discovery == nil
-                if firstAsks || state.smartCleanFolder != nil || state.smartCleanFolderLeaving?.phase == .scanning {
+                // The board's own scan in place (`boardScanSmartClean`: it leaves a folder's Smart Clean first and waits for one still
+                // stopping). While the first scan's Full Disk Access question stands, Smart Clean's page asks it.
+                if state.boardScanAsks {
                     close()
                     state.findSpaceToClean()
                 } else {
-                    SmartCleanRefreshPageRules.scan(clean)
+                    state.boardScanSmartClean()
                 }
             },
             stop: { SmartCleanRefreshPageRules.stop(clean) },

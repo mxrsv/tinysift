@@ -687,12 +687,30 @@ final class AppState {
         return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
     }
 
+    /// Overview's Scan: Smart Clean's own scan, started where the person is (this reverses NL-F14, which had no Scan on Overview).
+    /// A folder's Smart Clean page, a scan that must first ask for access, a folder scan still settling, or a scan that is blocked (an operation
+    /// runs, or the review is open) goes through Smart Clean's own
+    /// entry point, which opens its page for the ask.
+    @discardableResult
+    func scanSmartCleanFromOverview() -> Task<Void, Never>? {
+        if smartCleanFolder != nil || smartCleanFolderLeaving?.phase == .scanning || (permissions.asksBeforeScan && clean.discovery == nil)
+            || clean.scanBlocked || clean.reviewing {
+            return findSpaceToClean()
+        }
+        return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+    }
+
     /// The scan `Allow Full Disk Access` asked for, after macOS quit and reopened TinySift with access granted (R7, FX4): its page, then
     /// the scan, as the person's own button would start it.
     @discardableResult
     func resumeScan(_ scan: PendingScan) -> Task<Void, Never>? {
         switch scan {
         case .smartClean: return findSpaceToClean()
+        case .boardSmartClean:
+            // Asked on the board's Smart Clean tile, so the scan runs there (widget-board D32, D34); without the board, its page.
+            guard WidgetBoardSwitch.isOn else { return findSpaceToClean() }
+            screen = .overview
+            return boardScanSmartClean()
         case .storageHome:
             screen = .storage
             return storage.scan(NSHomeDirectory())

@@ -17,8 +17,11 @@ enum BoardTarget: Equatable, Sendable {
     /// Smart Clean's Review sheet, at its top (D30).
     case smartClean
     /// Smart Clean's scan, from a tile that says `Scan this Mac` (never scanned, or a result older than 7 days): what it says is what
-    /// it does. The app's own start asks for Full Disk Access first where it must.
+    /// it does. It scans in place on the board; while the first scan's Full Disk Access question stands, the tile's popover asks it first
+    /// (D32).
     case smartCleanScan
+    /// Stops Smart Clean's running scan, from its tile's Stop (D34, the scanning draft). Read-only: stopping changes nothing.
+    case smartCleanStop
     /// The Review sheet at one group's row (a CLEAN child).
     case cleanGroup(String)
     /// The Review sheet at the groups after the board's four (CLEAN's More, D29).
@@ -45,20 +48,27 @@ struct BoardClean: Equatable {
 
     /// `phase`, `cards` (found groups, largest first) and the kept `lastScan` come from `OverviewCleanLists.source`, which already reads
     /// this session's scan or, after a relaunch, the last one kept for 7 days. `pills` maps each active catalogue group's id to its
-    /// safety pill (D46). `failed` is `CleanState.scanFailed` (a scan error that was not a user stop, D38).
+    /// safety pill (D46). `failed` is `CleanState.scanFailed` (a scan error that was not a user stop, D38). `scan` is the running scan's
+    /// place and count (`SmartCleanScanTracker.line`): the tile's caption and its white bar while it scans (D34). `waiting` is
+    /// `SmartCleanStatus.isWaiting`: Scan was pressed while another scan or a clean ran, and starts when it ends (SN6).
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
-         failed: Bool = false, now: Date) {
+         failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, now: Date) {
         let age = lastScan.map { "scanned \($0.age(at: now))" }
         var smart = BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .symbol(AppState.Screen.smartClean.icon), width: .three,
                                      state: .neverScanned, target: .smartClean)
         smart.graphic = .go
         if phase == .scanning {
+            // The scanning draft: the arrow becomes Stop, the caption names the place and the count, a white bar fills (D34).
+            smart.graphic = .stop
+            smart.target = .smartCleanStop
+            smart.caption = Self.scanningCaption(scan)
+            smart.shortCaption = Self.scanningCaption(scan, place: false)
+            smart.progress = scan.flatMap { $0.total > 0 ? min(1, Double($0.completed) / Double($0.total)) : nil } ?? 0
             // D35: a rescan keeps the last figures dimmed (filtered to the active catalogue); a first scan has none.
             let kept = Self.keptGroups(from: lastScan, activeIDs: pills)
             if !kept.isEmpty {
                 let total = kept.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
                 smart.state = .rescanning(CleanFigure.amount(total, mark: Self.mark(kept)))
-                smart.caption = BoardTileContent.scanning
                 tiles = [smart] + Self.children(kept, pills: pills, dimmed: true)
                 foundBytes = total
             } else {
@@ -88,7 +98,7 @@ struct BoardClean: Equatable {
             // D32 and the draft's never-scanned copy: "Scan this Mac" over the place count the scan names, read-only.
             smart.state = .value(Self.scanThisMac)
             smart.target = .smartCleanScan
-            smart.caption = "\(SmartCleanPlaces.placeCount) places · read-only"
+            smart.caption = waiting ? Self.waitingToScan : "\(SmartCleanPlaces.placeCount) places · read-only"
             tiles = [smart]
             foundBytes = nil
             return
@@ -163,7 +173,16 @@ struct BoardClean: Equatable {
         return Array(shown) + [more]
     }
 
+    /// `Scanning · Xcode · 21 of 54 places` (the scanning draft), `Scanning · 21 of 37 places` without the place, `Scanning…` before core's
+    /// first count.
+    static func scanningCaption(_ scan: SmartCleanScanLine?, place: Bool = true) -> String {
+        guard let scan, scan.completed > 0 || scan.place != nil else { return BoardTileContent.scanning }
+        return (["Scanning", place ? scan.place : nil, scan.count].compactMap { $0 }).joined(separator: " · ")
+    }
+
     static let nothing = "Nothing to clean"
+    /// A press that waits behind another scan or a clean (SN6; the scanning draft's "Waiting").
+    static let waitingToScan = "Waiting to scan"
     static let scanThisMac = CleanStageCopy.idleTitle
 }
 
