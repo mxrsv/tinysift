@@ -53,7 +53,10 @@ struct ProcessesView: View {
     /// The board is the Overview screen: a tile opens another page in the sidebar window, and its Overview row comes back.
     @ViewBuilder private var window: some View {
         if WidgetBoardSwitch.isOn, state.screen == .overview {
-            BoardWindow(state: state).ignoresSafeArea(.container, edges: .top)
+            BoardWindow(state: state)
+                .overlay(alignment: .bottom) { actionToast }
+                .animation(reduceMotion ? nil : Theme.Motion.base, value: state.actions.banner)
+                .ignoresSafeArea(.container, edges: .top)
         } else {
             // Look v2: the Hide Sidebar button beside the window buttons, and ⌘F on the window (LV-B2; spec section 5).
             frame.lookWindowChrome(state: state)
@@ -110,18 +113,20 @@ struct ProcessesView: View {
                 .padding(lookPage ? 0 : Theme.Space.gap)
             }
             // An action's outcome floats over the page as a toast, so it never pushes the page's layout up.
-            .overlay(alignment: .bottom) {
-                if state.drawsActionToast, let banner = state.actions.banner {
-                    ActionToast(banner: banner) { state.actions.dismissNotice() }
-                        // Its × and its text are about the action just done: a press on it leaves an open detail panel open.
-                        .keepsEveryDetailPanelOpen()
-                        .padding(Theme.Space.s5)
-                        .transition(.footRise(reduceMotion: reduceMotion))
-                }
-            }
+            .overlay(alignment: .bottom) { actionToast }
             .animation(reduceMotion ? nil : Theme.Motion.base, value: state.actions.banner)
             .environment(\.windowCompact, geometry.size.width - 2 * Theme.Space.gap < WindowLayout.compactWidth)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder private var actionToast: some View {
+        if state.drawsActionToast, let banner = state.actions.banner {
+            ActionToast(banner: banner) { state.actions.dismissNotice() }
+                // Its × and its text are about the action just done: a press on it leaves an open detail panel open.
+                .keepsEveryDetailPanelOpen()
+                .padding(Theme.Space.s5)
+                .transition(.footRise(reduceMotion: reduceMotion))
         }
     }
 

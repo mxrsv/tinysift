@@ -64,14 +64,10 @@ enum BoardLayout {
         let count = Int((share * Double(dots)).rounded())
         return used > 0 ? max(1, count) : count
     }
-}
 
-extension BoardLayout {
     /// A strip's label is tracked 0.04 em (Stitch), upper case.
     static let labelTracking: CGFloat = 0.04
-}
 
-extension BoardLayout {
     /// The empty room on each side of the widest row in the window's default size (D49).
     static let windowMargin: CGFloat = 40
 
@@ -79,9 +75,13 @@ extension BoardLayout {
     static let systemTiles: [Width] = [.one, .one, .two, .four]
     static let cleanTiles: [Width] = [.three, .one, .one, .one, .one, .one]
 
-    /// TOOLS's tiles for the pages a build lists (Projects 2x, the others 1x), APPS's two.
+    /// The TOOLS strip's screens in display order, and each tool's width class (Projects 2x, the others 1x).
+    static let toolScreens: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .docker, .browsers]
+    static func toolWidth(for screen: AppState.Screen) -> Width { screen == .projects ? .two : .one }
+
+    /// TOOLS's tiles for the pages a build lists, APPS's two.
     static func toolTiles(listed: [AppState.Screen]) -> [Width] {
-        [AppState.Screen.largeFiles, .duplicates, .projects, .docker, .browsers].filter(listed.contains).map { $0 == .projects ? .two : .one }
+        toolScreens.filter(listed.contains).map(toolWidth(for:))
     }
     static let appTiles: [Width] = [.two, .one]
 
@@ -100,9 +100,9 @@ extension BoardLayout {
         (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: .medium)]).width
     }
 
-    /// A strip's label line: the `caption` step's line height, rounded up.
+    /// A strip's label line: the `caption` step's line height in the label's weight, rounded up.
     static var labelLine: CGFloat {
-        let font = NSFont.systemFont(ofSize: TypeScale.size(.caption))
+        let font = NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: .medium)
         return ceil(font.ascender - font.descender + font.leading)
     }
 
