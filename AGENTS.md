@@ -40,7 +40,7 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 ## Map
 
 - Before choosing where code goes, read this: the public monorepo holds the Rust engine, the `sift` CLI, the FFI, the native macOS SwiftUI app, app/CLI release scripts, and public Releases; the marketing website (`site/`) lives in a separate private site repository.
-- Before editing code, find its home: [`tiny-core`](crates/tiny-core/src/) runs every operation; [`tiny`](crates/tiny/src/) (`sift`) parses, prints and draws the [TUI](crates/tiny/src/tui/); [`tiny-ffi`](crates/tiny-ffi/src/) owns records, consent and the session gate; [`macos/`](macos/Package.swift) holds the native SwiftUI app; [`scripts/`](scripts/) builds bindings, dev/distribution apps, and CLI archives.
+- Before editing code, find its home: [`tiny-core`](crates/tiny-core/src/) runs every operation; [`tiny`](crates/tiny/src/) (`sift`) parses, prints and draws the [TUI](crates/tiny/src/tui/); [`tiny-ffi`](crates/tiny-ffi/src/) owns records, consent and the session gate; [`macos/`](macos/Package.swift) holds the native SwiftUI app; [`scripts/`](scripts/) builds bindings, dev/distribution apps, and CLI archives. `sift` calls core directly; the app reaches core only through the [`Engine` actor](macos/Sources/TinyEngine/Engine.swift), which holds one [`TinySession`](crates/tiny-ffi/src/session.rs) and calls it through the generated bindings.
 - Before adding a command or FFI method, read [adding a command](docs/internals/overview.md#adding-a-command), then [native macOS app](docs/operations/development.md#native-macos-app) for bindings.
 - Before touching clean or uninstall (paths, categories, Trash/delete routes, consent), read the [clean contract](docs/internals/clean.md) and [deletion traps](docs/internals/traps.md#deletion).
 - Before touching `scan`, Storage, disk or process readings, read [traps](docs/internals/traps.md#storage-scan) and [platform](docs/internals/overview.md#platform) (thread pools, macOS tools).
@@ -55,19 +55,22 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 
 ## Common commands
 
+Needs macOS 14+ on Apple silicon, Rust 1.91+ and Swift 6.2+ ([build from source](README.md#build-from-source)).
+
 | Command | Purpose |
 | --- | --- |
 | `cargo fmt --all --check` | Rust formatting check |
 | `python3 scripts/check-deletion-calls.py` | Shipping Rust deletes files only at the sites in `scripts/deletion-call-sites.txt` |
 | `python3 scripts/check-fix-tests.py` | A committed `fix` to shipping Rust has a test that fails on the code before it and passes after (about a minute) |
 | `cargo test --workspace --all-targets --locked` | Rust and CLI tests |
+| `cargo test -p tiny-core <name>` | Only one package's tests whose path contains `<name>`; the packages are `tiny-core`, `tinysift` (`sift`) and `tiny-ffi` |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Rust lint |
 | `cargo run -p tinysift -- clean --dry-run` | Read-only cleanup discovery |
 | `scripts/build-tiny-ffi.sh` | Build static `libtiny_ffi.a` and regenerate `macos/Sources/TinyEngine/tiny_ffi.swift` |
 | `scripts/build-native-app.sh` | Build and locally sign `macos/.build/TinySift Dev.app` |
 | `open "macos/.build/TinySift Dev.app"` | Launch the dev app locally |
 | `swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS` then `cp "$(swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS --show-bin-path)/Tiny" "macos/.build/TinySift Dev.app/Contents/MacOS/Tiny"` | Fast incremental debug rebuild (~30 s) replacing only the binary inside the dev app. Quit the app first; run `scripts/build-tiny-ffi.sh` first if FFI types changed |
-| `scripts/test-native.sh [--quick \| --packaged-only]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders; `--quick` and `--packaged-only` are the two halves CI runs side by side |
+| `scripts/test-native.sh [--quick \| --packaged-only]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders; `--quick` and `--packaged-only` are the two halves CI runs side by side; `--scenes REGEX` renders only the matching scenes |
 | `node scripts/export-site-metadata.mjs [--check]` | Export or verify `docs/app-metadata.json` from `CleanCatalog.swift` and `AgentSessions.swift` |
 | `scripts/build-native-app.sh --canary` | The maintainer's own `macos/.build/TinySift Canary.app`: unreleased switches on, no scenes, no update feed ([canary](docs/operations/development.md#canary-build)) |
 | `scripts/build-native-app.sh --distribution` | Developer ID signed `TinySift.app` from a clean working tree |
@@ -138,8 +141,10 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   taken after quitting old instances so the new build is the one shown. Label a scene render as a render.
 - The app draws no focus ring: keyboard focus is a tint, and controls take focus through `statsActivatable`
   ([DESIGN.md](DESIGN.md)).
-- Swift files use PascalCase. Native checks compile an explicit source list in
-  [test-native.sh](scripts/test-native.sh); add new tested files there.
+- Swift files use PascalCase. Native checks are one executable, not `swift test`, and take no test filter:
+  [test-native.sh](scripts/test-native.sh) compiles an explicit source list and the `@main` in
+  [`ProcessStateTests.swift`](macos/Tests/TinyTests/ProcessStateTests.swift) calls each suite's `run()`. A new test file
+  goes in that list and its `run()` in that `main`, or it never runs.
 - Every font names a type token, never a number: `.scaled(.micro | .caption | .body | .label | .lead | .heading | .subfigure | .title | .figure | .total | .hero | .display)`
   for text, `.icon(.micro | .small | .medium | .large)` for SF Symbols, `Theme.number(...)`
   for rounded numerals, and `TypeScale.size(...)` to measure text outside SwiftUI. A size that follows a frame
