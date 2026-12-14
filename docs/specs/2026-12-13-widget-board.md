@@ -303,7 +303,7 @@ hidden by `AppsTab.shown`.
 
 ## Build order
 
-Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes for what it draws and the `full-ci` label.
+Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes for what it draws and a full `scripts/test-native.sh` run.
 
 1. **Blocks.** Board tokens in `Palette.swift` and `TypeScale` mapping; the `BoardTile` (four width classes, anatomy,
    states) and `BoardStrip` (hug, centre, label, shadow) blocks; scenes for every tile state with fixture data.
