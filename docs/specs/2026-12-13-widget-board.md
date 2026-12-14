@@ -89,6 +89,8 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D47 | A TOOLS tile's scan age joins its caption ("23 · 2 days ago"); when it does not fit the tile's width, the age moves to the tile's popover (owner, 2026-12-13, Q17). | Every scan-backed TOOLS figure shows its age on the tile or in its popover. | AC6 |
 | D48 | The Claude limit tile is not built until the request `ClaudeUsage` sends to `api.anthropic.com` sits behind a switch the user can see and turn off (PRODUCT.md); AGENTS ships with sessions first. When two accounts share a tool, each limit tile names its account (owner, 2026-12-13, Q13). | No Claude limit tile before that switch exists; account name shown when accounts share a tool. | AC5 |
 | D49 | The board window opens at a size that hugs the board, not at the sidebar window's 1440 × 850: the Stitch frame left about 200 pt empty on each side, and tiles never stretch, so a wider window only adds empty space (owner, 2026-12-13). | Default width = the widest row (TOOLS and APPS, 1030 pt with Docker) + 40 pt on each side, 1110 pt; default height = the top bar, four rows and their gaps, about 720 pt; both computed from `BoardLayout`, not typed. The user can still resize; the minimum stays 1024 pt wide (D42 wraps APPS below TOOLS there). The sidebar window keeps its sizes. | AC4 |
+| D50 | A CLEAN group whose name does not fit a 1x tile's label takes a short board name (`Xcode`, `Logs`, `Fonts`, `Site Data`, `Installers`, as the renders' `Xcode` does); VoiceOver still says the whole name. The green dot is dropped only where the catalogue pill leaves it no room (`Downloads again`, `Large downloads`) (owner, 2026-12-14, Q23). | `CleanCatalog.boardNames` holds a short name for every group whose `cardNames` name is wider than the label's room; no CLEAN label cuts. | AC3 |
+| D51 | The board's strips scroll vertically, only when the window is shorter than them (the minimum width wraps APPS below TOOLS into a fifth row); the top bar stays (owner, 2026-12-14, Q24). | One `ScrollView` in `BoardView`, listed in `scripts/scroll-view-sites.txt`; the minimum height stays four rows. | AC4 |
 
 ## Inferred, not decided
 
@@ -113,10 +115,10 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | Step 2: a tile opens the page that holds the same thing by setting the window's screen; the board is the Overview screen, so the page's sidebar Overview row comes back to it. SYSTEM's tiles open CPU, Memory (Pressure too) and Storage until step 3's popovers and D31's sheet; the disk chip opens what the Startup disk tile opens. | Agent, step 2 (the spec allows a sheet or switching back; switching back keeps each page's confirmations, toasts and compact width working) |
 | Step 2: TOOLS tiles show each page's found size, the figure the sidebar keeps across launches (`foundTotals`), not the counts the renders show (`23`, `3 browsers`): a count is not kept after a relaunch. Docker's caption is its runtime's name. Applications counts `UninstallState`'s list, its updates Homebrew's outdated casks; Login Items counts the items turned on. | Agent, step 2, against D17 |
 | Step 2: a size's unit draws at the figure's unit step (`TypeScale.Step.figure.unit`, `caption`), as the renders draw `12.1 GB`, so a 1x tile holds it. | Agent, step 2 (the renders, D41) |
-| Step 2: a caption that does not fit its tile falls back in order: its short form (TOOLS: the words without the age, D47), then the words without the green dot. `Downloads again` and `Large downloads` (about 82 pt at 10 pt) never fit beside the dot in a 1x tile's 84 pt, so those two groups show no dot: open question Q23. | Agent, step 2 |
+| Step 2: a caption that does not fit its tile falls back in order: its short form (TOOLS: the words without the age, D47), then the words without the green dot. `Downloads again` and `Large downloads` (about 82 pt at 10 pt) never fit beside the dot in a 1x tile's 84 pt, so those two groups show no dot (D50). | Agent, step 2 |
 | Step 2: the disk chip draws on the app's warning wash (`Theme.Look.warningWash`, as `PopoverWarningPill`) with no rim. | Agent, step 2 |
 | Step 2: AGENTS shows three sessions, most CPU first, and a More for the rest when there are five or more; with no session and no limit it shows one 2x Agents tile, `0` over `No agents running` (`LookAgentsStatus.noAgents`). | Agent, step 2 |
-| Step 2: the board window's minimum height is its four rows (D49), so the board never clips when wide; at the minimum width APPS wraps below TOOLS and the board needs five rows (about 860 pt): Q24. | Agent, step 2 |
+| Step 2: the board window's minimum height is its four rows (D49), so the board never clips when wide; at the minimum width APPS wraps below TOOLS and the board needs five rows (about 860 pt), which scroll (D51). | Agent, step 2 |
 | Board scenes are named by screen: `board`, `board-first-scan`, `board-scanning`, `board-edit`, `board-menu`, `board-cpu`, `board-memory`, `board-empty-trash`, `board-review`. | Agent, scene naming rule in AGENTS.md |
 
 ## Tiles and their data
@@ -253,7 +255,7 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
 ## Open questions
 
 Each has a recommended answer. Q7, Q8 and Q16 were settled on 2026-12-13 (D40 to D42); Q9, Q10, Q13 and Q17 were
-settled the same day (D45 to D48). Q1 to Q5 are the ones the owner named; the rest come from the code mapping and the two
+settled the same day (D45 to D48), Q23 and Q24 on 2026-12-14 (D50, D51). Q1 to Q5 are the ones the owner named; the rest come from the code mapping and the two
 reviews of 2026-12-13.
 
 - **Q1. Remaining sheets** (Large Files, Duplicates, Projects, Docker, Browsers, Applications, Login Items, the full
@@ -295,17 +297,7 @@ reviews of 2026-12-13.
 - **Q20. The welcome page's look picker.** D33 removes the welcome step; `WelcomeLookPage` also holds "Choose a look"
   (Default or Liquid Glass). Recommended: it goes with the step; the look stays in Settings. The board's Liquid Glass
   look is undesigned.
-- **Q23. CLEAN children at 1x.** D15 makes each group 1x (84 pt inside), D8 puts a green dot before its caption and D46
-  makes that caption the catalogue pill. `Downloads again` and `Large downloads` do not fit beside the dot, so those groups
-  show the pill without it; and group names longer than about 64 pt (`Xcode & Simulators`, `Logs & Crash Reports`,
-  `Font & Quick Look`, `Offline Site Data`, `Updates & Installers`) cut with "…" (marked `.mayCutOff()`), against "a label
-  fits on one line at the longest catalogue name". Recommended: short board names for those groups in `CleanCatalog`
-  (`Xcode`, `Logs`, `Fonts`, `Site Data`, `Installers`, as the renders' `Xcode` does), and the dot dropped only for the two
-  long pills.
-- **Q24. A short narrow window.** At 1024 pt APPS wraps below TOOLS (D42) and the board is five rows, about 860 pt tall,
-  more than the four-row minimum height. Recommended: the board scrolls vertically only when the window is shorter than
-  its rows (a line in `scripts/scroll-view-sites.txt`, which needs the owner's yes); else the minimum height becomes five
-  rows, taller than the default.
+
 - **Q21. Smart Clean bar segments.** Green at falling opacity (0.3 to 0.6) falls under 3:1 and names a segment only in a
   hover tooltip. Recommended: one full green with 2 pt gaps in the children's order.
 - **Q22. The board against the window size policy.** `WindowPolicySwitch` (spec 2026-12-08-overview-dashboard) gives the
@@ -360,4 +352,7 @@ reviews of 2026-12-13.
   Claude limit, the window size). Not in step 2: Smart Clean's progress bar (step 4, Q21), Pressure's swap line, the
   welcome step's removal (D33), the HIDDEN tray and Edit Board (step 5), AC3's real-window screenshot. Open from building:
   Q23, Q24.
+- 2026-12-14: Q23 and Q24 settled (D50, D51) and built: 19 of the 24 group names were wider than a 1x label's 64 pt (measured
+  at `caption`, medium, 10.8 pt), so `CleanCatalog.boardNames` gives each a short name; the board's strips scroll when the
+  window is shorter than them.
 - Next: step 3 (CPU and Memory popovers) behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).

@@ -947,6 +947,9 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Anatomy: a context row (a 14 pt glyph or the real app icon, then the label), then **one value and one caption** as a
   tight group, plus at most one graphic. Values sit on one baseline across a strip. A label stays on one line: widen
   the tile instead of wrapping.
+- A CLEAN group's label is its short board name where the catalogue name does not fit a 1x tile (`Xcode`, `Logs`, `Site Data`;
+  `CleanCatalog.boardNames`, owner 2026-12-14); VoiceOver says the whole name.
+- The strips scroll vertically only when the window is shorter than them; the top bar stays (owner 2026-12-14).
 - Icons: a monochrome white SF Symbol from `SmartCleanGroupSymbol` for a group; the real app icon only where the tile
   is one app (Xcode, Docker, and agents through `ToolLogo`). Every icon sits in the same 14 pt box. No icon mosaics.
 - CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 14 pt ring showing the same

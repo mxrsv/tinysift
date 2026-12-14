@@ -92,6 +92,14 @@ extension BoardLayout {
         return max(stripWidth(systemTiles), stripWidth(cleanTiles), shared)
     }
 
+    /// The room a tile's label has on one line: the tile's width inside its insets, after the glyph and its gap (64 pt in a 1x tile).
+    static func labelRoom(_ width: Width) -> CGFloat { width.points - 2 * tileSideInset - glyph - glyphGap }
+
+    /// How wide a label draws: `caption` in the value weight (medium), as `BoardTile`'s context row sets it.
+    static func labelWidth(_ text: String) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: .medium)]).width
+    }
+
     /// A strip's label line: the `caption` step's line height, rounded up.
     static var labelLine: CGFloat {
         let font = NSFont.systemFont(ofSize: TypeScale.size(.caption))

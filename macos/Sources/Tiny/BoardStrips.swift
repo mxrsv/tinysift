@@ -107,13 +107,16 @@ struct BoardClean: Equatable {
     private static func children(_ groups: [Group], pills: [String: String], rescanning: Bool) -> [BoardTileContent] {
         let shown = groups.prefix(childCount).map { group -> BoardTileContent in
             let figure = CleanFigure.amount(group.bytes, mark: group.mark == .upTo ? .exact : group.mark)
-            var tile = BoardTileContent(id: "clean-\(group.id)", label: CleanCatalog.cardNames[group.id] ?? group.id,
+            let name = CleanCatalog.cardNames[group.id] ?? group.id
+            var tile = BoardTileContent(id: "clean-\(group.id)", label: CleanCatalog.boardNames[group.id] ?? name,
                                         glyph: .symbol(SmartCleanGroupSymbol.of(group.id)), width: .one,
                                         state: rescanning ? .rescanning(figure) : .value(figure), target: .cleanGroup(group.id))
             // D46: the catalogue's safety pill; a tool-run group's figure is a ceiling and says so (Q12).
             let pill = pills[group.id]
             tile.caption = group.mark == .upTo ? ["up to", pill].compactMap { $0 }.joined(separator: " · ") : pill
             tile.captionDot = !rescanning
+            // VoiceOver says the group's whole name, not the board's short one (D50).
+            tile.spokenLabel = name
             return tile
         }
         let rest = groups.dropFirst(childCount)

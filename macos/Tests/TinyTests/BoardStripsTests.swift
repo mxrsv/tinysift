@@ -12,7 +12,8 @@ import TinyEngine
         try theChipFollowsTheDiskAlert()
         try agentsWaitForClaudesSwitch()
         try theWindowHugsTheBoard()
-        print("PASS: 7 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size)")
+        try everyCleanLabelFits()
+        print("PASS: 8 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size, CLEAN labels fit)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -128,6 +129,25 @@ import TinyEngine
         try check(height > 680 && height < 760, "four rows are about 720 pt: \(height)")
         try check(BoardLayout.widestRow(listed: every) > WindowLayout.previous.minimumWidth - 2 * BoardLayout.stripGap,
                   "the minimum width wraps TOOLS and APPS")
+    }
+
+    /// D50: every group's label on the board fits a 1x tile's label room, so no CLEAN label cuts; VoiceOver says the whole name.
+    private static func everyCleanLabelFits() throws {
+        let room = BoardLayout.labelRoom(.one)
+        let ids = Set(CleanCatalog.smartCards(projectsOn: false).map(\.card.id)).union(CleanCatalog.smartCards(projectsOn: true).map(\.card.id))
+        let wide = ids.sorted().compactMap { id -> String? in
+            let label = CleanCatalog.boardNames[id] ?? CleanCatalog.cardNames[id] ?? id
+            let width = BoardLayout.labelWidth(label)
+            return width > room ? "\(label) (\(Int(width.rounded(.up))) pt)" : nil
+        }
+        try check(room == 64, "a 1x label has 64 pt: \(room)")
+        try check(wide.isEmpty, "every CLEAN label fits \(Int(room)) pt; too wide: \(wide)")
+        let list: [(String, UInt64)] = [("xc", 12_100_000_000)]
+        let clean = BoardClean(phase: .results, cards: cards(list), lastScan: nil, pills: pills, now: now)
+        try check(clean.tiles[1].label == "Xcode" && clean.tiles[1].spoken.hasPrefix(CleanCatalog.cardNames["xc"] ?? "?"),
+                  "the board's short name, the whole name spoken: \(clean.tiles[1].spoken)")
+        let shorts = Array(CleanCatalog.boardNames.values)
+        try check(Set(shorts).count == shorts.count, "no two short names repeat")
     }
 
     private static var pills: [String: String] {
