@@ -232,25 +232,8 @@ private struct BoardAgentsHost: View {
 
     var body: some View {
         let now = state.sampledAt.map { _ in Date() } ?? Date()
-        let limits: [BoardAgents.Limit] = if state.readsAgents {
-            state.agentLimits.tiles(at: now, offerCollapsed: state.claudeOfferCollapsed, note: state.claudeLimitsError).compactMap { tile in
-                switch tile.content {
-                case .windows(let windows):
-                    guard let first = windows.first else { return nil }
-                    let limit = OverviewLimit(tool: tile.tool, window: first, now: now)
-                    return BoardAgents.Limit(tool: tile.tool, window: limit.window, percentLeft: limit.percentLeft, share: limit.share)
-                case .unavailable:
-                    return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0)
-                case .waiting:
-                    return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0, waiting: true)
-                case .offer:
-                    return nil
-                }
-            }
-        } else { [] }
-        let sessions = (state.readsAgents ? state.agentSessions : []).map {
-            BoardAgents.Session(id: $0.id, tool: $0.tool, label: $0.label, cpu: $0.usage.cpuPercent)
-        }
+        let limits = state.readsAgents ? state.boardLimits(now: now) : []
+        let sessions = state.readsAgents ? state.boardSessions : []
         BoardTilesStrip(label: BoardAgents.label, tiles: BoardAgents(limits: limits, sessions: sessions).tiles, open: open)
     }
 }

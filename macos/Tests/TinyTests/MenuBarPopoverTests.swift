@@ -132,8 +132,6 @@ import TinyEngine
                                   limits: [AgentLimitTile(tool: .claudeCode, windows: [window("5-hour", 6), window("Weekly", 41)])])
         try check(low.lowLimit?.window == "5-hour" && low.severity(.agents) == .warning && low.diskSeverity == .normal,
                   "a window at 10% or less warns on Agents")
-        try check(PopoverFrameModel(low).stripFirst && !PopoverFrameModel(calm).stripFirst,
-                  "a warning outside the disk moves the strip above the Disk card; a calm Mac keeps the Disk card first")
         try check(readings().tightestLimit == nil, "no limits, an empty Agents bar")
     }
 

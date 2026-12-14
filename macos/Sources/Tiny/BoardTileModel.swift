@@ -38,6 +38,8 @@ struct BoardTileContent: Equatable, Identifiable {
     enum Graphic: Equatable {
         /// The startup disk's dots: `used` of `BoardLayout.dotColumns × dotRows` white, the rest free.
         case dots(used: Int)
+        /// The startup disk's dots in a 2x tile (the menu bar popover): `used` of `BoardLayout.halfDotColumns × dotRows`, one per 2%.
+        case halfDots(used: Int)
         /// Smart Clean's round blue arrow: the tile opens its Review, or its first scan (the spec's "Smart Clean arrow").
         case go
         /// Smart Clean's round gray Stop while its scan runs (D34, the scanning draft): the tile stops the scan.
@@ -72,6 +74,9 @@ struct BoardTileContent: Equatable, Identifiable {
     /// True only when the label comes from user data whose length the app does not choose (an agent session's folder name).
     /// App-chosen labels leave this false so `check-scene-text.py` catches accidental truncation.
     var labelMayCut = false
+    /// A reading in warning says so on its tile (menu bar spec M14): the value in the warning or critical tone and a small triangle after
+    /// the label. Only the menu bar popover sets it; the board's tiles stay normal.
+    var severity = Severity.normal
 
     /// A limit's share left while it has a figure; its bar replaces the caption's line.
     var barShare: Double? {
@@ -115,6 +120,7 @@ struct BoardTileContent: Equatable, Identifiable {
         if state == .neverScanned { parts.append(BoardTileContent.scan) }
         if graphic == .stop { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
+        if severity != .normal { parts.append(severity == .critical ? BoardTileContent.critical : BoardTileContent.warning) }
         return parts.joined(separator: ", ")
     }
 
@@ -122,6 +128,8 @@ struct BoardTileContent: Equatable, Identifiable {
     static let scanning = "Scanning…"
     static let stop = "Stop"
     static let scanFailed = "Scan failed"
+    static let warning = "warning"
+    static let critical = "critical"
 }
 
 extension BoardTileContent.State {

@@ -1,0 +1,192 @@
+import SwiftUI
+
+// The menu bar popover as a small board (spec 2026-12-14-menubar-board, layout B, M10): the header with the wordmark, the search field
+// and Settings; one strip with no label holding three rows of the board's tiles; a plain Top apps list; the footer with the state words
+// and `Open TinySift`. While text is typed the search's results take the strip's and the list's place, and the popover keeps its
+// height (`MenuBarPopover`).
+//
+// Public API
+//   MenuBarBoardFrame(board:search:searchFocus:pending:visit:actions:height:results:)
+
+struct MenuBarBoardFrame<Results: View>: View {
+    let board: MenuBarBoard
+    /// The search field's text (QS-U02).
+    @Binding var search: String
+    /// Counts the clicks in the results that took the keyboard focus off the field: each gives it back.
+    var searchFocus = 0
+    /// The search waits for the popover's own sample.
+    var pending = false
+    /// Counts the popover's opens: each open gives the field the keyboard focus.
+    var visit = 0
+    let actions: PopoverActions
+    var height = MenuBarBoardSize.height(visible: nil, rows: nil)
+    @ViewBuilder let results: () -> Results
+
+    var body: some View {
+        let searching = !PopoverSearch.text(search).isEmpty
+        let rows = max(0, min(MenuBarBoard.appCount,
+                              Int(((height - MenuBarBoardSize.fixed) / (MenuBarBoardSize.row + MenuBarBoardSize.rowGap)).rounded(.down))))
+        VStack(spacing: MenuBarBoardSize.gap) {
+            header.padding(.horizontal, MenuBarBoardSize.edge)
+            Group {
+                if searching {
+                    results().padding(.horizontal, MenuBarBoardSize.edge)
+                } else {
+                    VStack(spacing: MenuBarBoardSize.gap) {
+                        strip
+                        MenuBarBoardApps(apps: board.apps, rows: rows, open: actions.openApp)
+                            .padding(.horizontal, MenuBarBoardSize.edge)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            MenuBarBoardFooter(pill: board.pill, open: actions.openWindow).padding(.horizontal, MenuBarBoardSize.edge)
+        }
+        .padding(MenuBarBoardSize.inset)
+        .frame(width: MenuBarBoardSize.width, height: height, alignment: .top)
+        .background(Theme.Look.Board.popover)
+        .lookAppearance()
+        .accessibilityElement(children: .contain)
+    }
+
+    private var header: some View {
+        HStack(spacing: Theme.Space.s2) {
+            Text(verbatim: "TinySift").font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: Theme.Space.s2)
+            PopoverSearchBar(text: $search, focusToken: visit &+ searchFocus, pending: pending)
+                .frame(width: MenuBarBoardSize.search)
+            LookIconButton(symbol: "gearshape", label: "Settings…", boxed: true, height: MenuBarBoardSize.header, action: actions.openSettings)
+                .help("Settings…")
+        }
+        .frame(height: MenuBarBoardSize.header)
+    }
+
+    /// One strip, no label, three rows (M10): each tile opens what its board tile opens, in the window.
+    private var strip: some View {
+        BoardStrip(label: nil) {
+            VStack(alignment: .leading, spacing: BoardLayout.gap) {
+                ForEach(Array(board.rows.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: BoardLayout.gap) {
+                        ForEach(row) { tile in
+                            BoardTile(content: tile, open: tile.target.map { target in { actions.openTarget(target) } })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The Top apps list (M7): a plain list under the strip, name, CPU and memory, busiest first; a row opens the app in the window. Until
+/// the popover's own sample, the list's measuring mark holds its rows' room.
+private struct MenuBarBoardApps: View {
+    let apps: [PopoverProcessRow]?
+    let rows: Int
+    let open: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MenuBarBoardSize.rowGap) {
+            columns {
+                Text("Top apps").font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value).accessibilityAddTraits(.isHeader)
+            } cpu: {
+                Text("CPU").accessibilityHidden(true)
+            } memory: {
+                Text("Memory").accessibilityHidden(true)
+            }
+            .font(.scaled(.body))
+            .foregroundStyle(Theme.Look.Board.caption)
+            .frame(height: MenuBarBoardSize.listTitle)
+            if let apps {
+                ForEach(apps.prefix(rows)) { row in MenuBarBoardAppRow(row: row) { open(row.id) } }
+            } else {
+                SidebarRunningMark()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: max(0, MenuBarBoardSize.list(rows: rows) - MenuBarBoardSize.listTitle - MenuBarBoardSize.rowGap))
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Measuring apps")
+            }
+        }
+        .frame(height: MenuBarBoardSize.list(rows: rows), alignment: .top)
+        .accessibilityElement(children: .contain).accessibilityLabel("Top apps")
+    }
+}
+
+/// The list's one grid: the name's column (with its icon in a row), CPU and Memory right-aligned, so the column names share the values'
+/// right edges.
+private func columns<Name: View, CPU: View, Memory: View>(@ViewBuilder name: () -> Name, @ViewBuilder cpu: () -> CPU,
+                                                         @ViewBuilder memory: () -> Memory) -> some View {
+    HStack(spacing: Theme.Space.s2) {
+        name().frame(maxWidth: .infinity, alignment: .leading)
+        cpu().lineLimit(1).frame(width: MenuBarBoardSize.cpuColumn, alignment: .trailing)
+        memory().lineLimit(1).frame(width: MenuBarBoardSize.memoryColumn, alignment: .trailing)
+    }
+}
+
+private struct MenuBarBoardAppRow: View {
+    let row: PopoverProcessRow
+    let open: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        columns {
+            HStack(spacing: Theme.Space.s2) {
+                StatsRowIconView(icon: PopoverSearchLayout.icon(row.icon), size: MenuBarBoardSize.icon)
+                // An app's name is the Mac's, not the app's to choose (menu bar spec, inferred).
+                Text(row.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+            }
+        } cpu: {
+            Text(row.cpu).font(Theme.number(.label, .value)).foregroundStyle(Theme.Look.Board.value)
+        } memory: {
+            Text(row.memory).font(Theme.number(.label, .value)).foregroundStyle(Theme.Look.Board.value)
+        }
+        .frame(height: MenuBarBoardSize.row)
+        .background(hovering ? Theme.Look.Board.popoverRowHover : .clear,
+                    in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius, style: .continuous))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .help(row.name)
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(row.name), CPU \(row.cpu), memory \(row.memory)")
+        .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { open() }
+        .handCursor()
+    }
+}
+
+/// The footer: `Normal` with its green check (M22), or the worst active warning as the board's chip in its tone (M13, M21), never a
+/// button; then `Open TinySift`. Quit stays in the status item's right-click menu (FU65).
+private struct MenuBarBoardFooter: View {
+    let pill: PopoverStatePill
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s2) {
+            state.help(pill.detail)
+            Spacer(minLength: 0)
+            // No side padding: the words end on the tiles' right edge, as the gear above them does.
+            Text("Open TinySift").font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.action).lineLimit(1).fixedSize()
+                .frame(height: MenuBarBoardSize.footer)
+                .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { open() }
+                .handCursor()
+                .accessibilityElement(children: .ignore).accessibilityLabel("Open TinySift").accessibilityAddTraits(.isButton)
+        }
+        .frame(height: MenuBarBoardSize.footer)
+    }
+
+    @ViewBuilder private var state: some View {
+        if pill.severity == .normal {
+            HStack(spacing: Theme.Space.s2) {
+                Image(systemName: "checkmark.circle.fill").font(.icon(.small)).foregroundStyle(Theme.Look.ok)
+                Text(pill.text).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+            }
+            .accessibilityElement(children: .ignore).accessibilityLabel(pill.text)
+        } else {
+            // The board's chip (`BoardChipView`): a 6 pt dot and the words in the tone, on its wash, no rim.
+            HStack(spacing: Theme.Space.s2) {
+                Circle().fill(pill.severity.lookInk).frame(width: BoardLayout.captionDot, height: BoardLayout.captionDot)
+                Text(pill.text).font(.scaled(.body, .value)).foregroundStyle(pill.severity.lookInk).lineLimit(1)
+            }
+            .padding(.horizontal, Theme.Space.s3)
+            .frame(height: LookToolbarLayout.control)
+            .background(pill.severity == .critical ? Theme.critical.fill : Theme.Look.warningWash, in: Capsule())
+            .accessibilityElement(children: .ignore).accessibilityLabel(pill.detail)
+        }
+    }
+}

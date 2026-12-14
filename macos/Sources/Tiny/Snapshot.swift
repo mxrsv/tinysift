@@ -190,8 +190,8 @@ extension Main {
              settingsPermissionsNotifications = "settings-permissions-notifications", settingsPanes = "settings-panes",
              settingsGeneralApproval = "settings-general-approval"
         // Menu bar popover
-        case menuBarCloseNotice = "menu-bar-close-notice", popoverDiskFull = "popover-disk-full", popoverCalm = "popover-calm",
-             popoverLimit = "popover-limit", popoverWorst = "popover-worst", popoverShort = "popover-short",
+        case menuBarCloseNotice = "menu-bar-close-notice", popoverCalm = "popover-calm", popoverWarning = "popover-warning",
+             popoverShort = "popover-short",
              popoverFirstOpen = "popover-first-open", popoverSearchTyping = "popover-search-typing", popoverSearchOne = "popover-search-one",
              popoverSearchNone = "popover-search-none", popoverSearchWorst = "popover-search-worst",
              popoverSearchWaiting = "popover-search-waiting", popoverSearchRefused = "popover-search-refused",
@@ -313,8 +313,8 @@ extension Main {
             try await renderMenuBarItem(scene, to: url)
             return
         }
-        if popoverFrameScenes.contains(scene) {
-            try await renderPopoverFrame(scene, to: url)
+        if menuBarBoardScenes.contains(scene) {
+            try await renderMenuBarBoard(scene, to: url)
             return
         }
         if popoverSearchScenes.contains(scene) {

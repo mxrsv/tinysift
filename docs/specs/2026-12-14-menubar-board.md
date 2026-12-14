@@ -60,12 +60,13 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 | M21 | A critical warning's footer chip is the board's chip in the critical tone (red); a warning's is orange, following the app's severity (owner, 2026-12-14). | The chip's tone follows the worst active warning's severity. | AC3 |
 | M22 | The footer's "Normal" keeps its green check (`Theme.Look.ok`), as today's popover: a recorded exception to the board's rule that green marks only Smart Clean's total and the cleanable dot (master D8), for the popover's footer only (owner, 2026-12-14). | The exception is written into DESIGN.md with the build. | AC3 |
 | M23 | Two readings keep the item's spacing rule of 2026-11-24: each reading's slot fits its own widest value (CPU `100%`, RAM `127.9 GB`), the first is set against the middle and the second starts right after it, so the gap between them is always 8 pt and spare width falls on the item's outer edges; neighbours in the menu bar never shift (owner, 2026-12-14, after the corner-dot render showed 25 to 30 pt gaps where one slot width of 66 pt served every reading). | One gap between readings in every state; a slot's width depends on its reading, not its value. | AC5 |
+| M24 | The built popover is on for release (owner, 2026-12-14, asked before the pull request as AGENTS.md requires): it ships ahead of the board window, so the build is the popover's cut-over: the old popover, its cards and scenes go in the same change, and the popover reads no switch. The menu bar item is not part of this answer. | A release build draws the board popover; with the board switch off, a tile opens the sidebar window's page (Smart Clean's Review, Storage, CPU, Memory, Agents). | AC3 |
 
 ## Inferred, not decided
 
 | Line | Source |
 | --- | --- |
-| The popover ships behind `WidgetBoardSwitch` and cuts over with the board; with the switch off, the popover and the item are unchanged. | Agent, from master D7 and the Settings spec's pattern |
+| **Superseded 2026-12-14 by M24 for the popover.** The popover ships behind `WidgetBoardSwitch` and cuts over with the board; with the switch off, the popover and the item are unchanged. It still holds for the item. | Agent, from master D7 and the Settings spec's pattern |
 | Width about 470 pt: one 4x strip (430) plus the strip's 10 pt padding each side, plus a 10 pt inset; the height cap stays 660 pt or the screen's visible height less 34 pt (`PopoverFrameSize`). | Agent, from master D9 and `MenuBarPopoverFrameModel.swift` |
 | Nothing cleans or scans from the popover, as today: a tile opens the board window on the surface its board tile opens (its popover or sheet once built, the old page until then); Smart Clean's arrow opens Review and starts nothing. | Agent, from docs/user/desktop.md › Menu bar and master D6 |
 | `Open TinySift` and Settings stay in the popover; Quit stays in the right-click menu only (FU65). | Agent, from today's footer |
@@ -119,7 +120,8 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
    instances.
 3. Logic tests: every popover figure equals its board tile's for the same reading; the top apps list holds at most five rows,
    busiest first; the existing search and Quit tests pass unchanged.
-4. Logic test: with `WidgetBoardSwitch.override = false`, the popover and the item draw today's views.
+4. Logic test: with `WidgetBoardSwitch.override = false`, the item draws today's view; the popover (M24) opens the sidebar
+   window's pages from its tiles.
 5. `menu-bar-item-*` scenes show the redrawn item in light and dark menu bars; the mark is `LogoMark`; no app icon asset changes.
 6. `python3 scripts/check-deletion-calls.py`, `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`,
    `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh` and
@@ -158,9 +160,12 @@ None. Q1 to Q4 were settled on 2026-12-14 as M13, M11, M12 and M18, each by its 
 - 2026-12-14: fresh `mock-review` and `kyant-ui-rules` ran on the five renders (B — Calm, Warning, Search, First open; Item — Ring style). Nothing dropped without a decision. Settled by the owner: M19 to M22; the rest became build fixes (Inferred).
 - Found outside this spec: the board's free disk dots (`Board.freeDot`, 14% white, `Palette.swift`) are about 1.6:1 on a tile, while DESIGN.md › Board says the dots reach 3:1.
 - 2026-12-14, round 4: the owner ran prompt 13; "TinySift — Menu Bar Item — Corner dot" draws M18 to M20 on both menu bars: the dot sits on the glyph's corner with a 2 px cut-out ring of the bar's colour (at 2x), the item's width does not change between calm and warning, the tool logos draw in ink, Network is stacked. The agent's read only, no fresh review: its colours are the ones round 3's `kyant-ui-rules` measured (light-bar tones 4.59:1 and 4.88:1). Build note: the render gives the second reading one 66 pt slot for every reading, which left 25 to 30 pt gaps; M23 settles the spacing. The 5 pt dot's size is judged on a real-window screenshot at 1x.
-- Remaining: the build, behind `WidgetBoardSwitch`, from "B — Calm", "B — Warning", "B — Search", "B — First open" and "Item — Corner dot" with the build fixes in Inferred.
-- Checkout / branch / PR: `tinysift-core`, `docs/menubar-layout-b`; first version merged as #137.
-- Checks run: none yet.
+- 2026-12-14, build 1 (the popover): `MenuBarBoard` ([model](../../macos/Sources/Tiny/MenuBarBoardModel.swift)) derives the rows from `BoardSystem`, `BoardClean` and `BoardAgents` on the popover's own readings; `MenuBarBoardFrame` ([view](../../macos/Sources/Tiny/MenuBarBoardFrame.swift)) draws layout B; `BoardTileContent.severity` draws M14; `BoardStrip(label: nil)` is the strip with no label; `Graphic.halfDots` is the 2x grid; a tile's click goes through `AppState.openFromPopoverBoard`. The owner put it on for release (M24), so the same change deletes `PopoverFrame`, its cards (`MenuBarPopoverCards.swift`, the Disk card, the strip, Top Processes), `PopoverFrameModel` and the old scenes (`popover-disk-full`, `popover-limit`, `popover-worst`); `popover-calm`, `popover-warning`, `popover-short` and `popover-first-open` now draw the new popover, and the `popover-search-*` scenes draw it with text typed. Logic checks `MenuBarBoardTests`, `MenuBarPopoverFrameTests`.
+- With the board on, master D68 (#145) keeps the window on the board: a popover tile whose board tile has no sheet (CPU, Memory, Agents, a session) brings the board forward with D68's toast `<Page> isn't on the board yet.`; Smart Clean, its groups and the disk open their sheets. With the board off (a release), each opens its page.
+- Not in build 1: the search's results keep today's cards (the picked app's card and `N matches` table) inside the new frame, not B — Search's restyle; a `%` figure draws its sign at the figure's size, as the board's tiles do (`BoardFigure.split` splits size units only), where the renders draw it at the unit step: changing it changes the board too. `PopoverReadings` keeps fields only the old cards drew (`diskFreeLine`, `memoryShare`, `diskFullWords`, `tightestLimit`) and their checks.
+- Remaining: the menu bar item (M8, M11, M12, M18 to M20, M23) from "Item — Corner dot", behind the switch unless the owner says otherwise; the real-popover screenshot (AC2).
+- Checkout / branch / PR: `tinysift-core`, `feat/menubar-board`; the spec's first version merged as #137.
+- Checks run (build 1): see the pull request.
 - Blockers: none; the agent's tools cannot generate in this Stitch project, so new renders go through the owner.
 
 /goal The popover and the menu bar item match the owner's picked Stitch renders behind WidgetBoardSwitch, AC1 to AC6 pass.

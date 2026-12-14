@@ -103,6 +103,7 @@ import TinyEngine
             try await BoardDiskSheetTests.run()
             try await BoardScanTests.run()
             try await BoardReviewTests.run()
+            try MenuBarBoardTests.run()
             try await DuplicatesTests.run()
             try await LookLargeFilesHubTests.run()
             try await ScanHeroTests.run()

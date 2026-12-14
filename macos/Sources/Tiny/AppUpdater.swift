@@ -338,30 +338,22 @@ import TinyEngine
 
     private func startMenuBar() {
         let actions = PopoverActions(
-            open: { [weak self] page in
-                if page == .agents {
-                    self?.state.openAgents(.limits)
-                    self?.menuBar?.openMainWindow()
-                } else {
-                    self?.showWindow(on: page.screen)
-                }
-            },
             openApp: { [weak self] id in
                 self?.state.openFromPopover(id)
                 self?.menuBar?.openMainWindow()
             },
             openWindow: { [weak self] in self?.menuBar?.openMainWindow() },
-            reviewCleanup: { [weak self] in
-                self?.state.openCleanReview()
-                self?.menuBar?.openMainWindow()
-            },
             quitApp: { [weak self] group in self?.quitFromPopover(group) },
-            openSettings: { [weak self] in self?.openSettings() })
+            openSettings: { [weak self] in self?.openSettings() },
+            openTarget: { [weak self] target in
+                self?.state.openFromPopoverBoard(target)
+                self?.menuBar?.openMainWindow()
+            })
         let placement = PopoverPlacement()
         let popoverContent = NSHostingController(rootView: MenuBarPopover(state: state, recorder: machine, actions: actions, placement: placement)
             .environment(\.appSettings, state.settings))
         // The popover's size is set before each show (`willShowOn`), never by the content: the content's size counts the safe area AppKit
-        // adds again, and it reached the popover only once it was on screen (`PopoverFrameSize.popoverContentSize`). Without a size
+        // adds again, and it reached the popover only once it was on screen (`MenuBarBoardSize.popoverContentSize`). Without a size
         // AppKit places a popover of its own default size (320 × 320, or 10 × 10 with `hasFullSizeContent`) under the item.
         popoverContent.sizingOptions = []
         let controller = MenuBarController(recorder: machine, settings: state.settings, content: popoverContent)
@@ -371,7 +363,7 @@ import TinyEngine
             // table's room.
             let groups = self.map { ResourceTable.withoutSessions($0.state.groups, sessions: $0.state.agentSessions) } ?? []
             placement.rows = groups.isEmpty ? nil : groups.count
-            return PopoverFrameSize.popoverContentSize(visible: placement.visibleHeight, rows: placement.rows)
+            return placement.contentSize
         }
         // Closing the window hides it like covering it: no sampling, and the next show starts the chart again.
         controller.onMainWindowClose = { [weak self] in self?.state.visible = false }
@@ -470,12 +462,6 @@ import TinyEngine
         }
         state.popoverQuit = PopoverAppQuit.quit(AppQuit.resolve(group), visit: state.popoverVisit, actions: actions,
                                                 dialogFree: ConfirmDialog.isFree, confirm: confirm)
-    }
-
-    /// `Open` from the popover: the window on that screen. Choosing a screen never scans or acts.
-    private func showWindow(on screen: AppState.Screen) {
-        state.screen = screen
-        menuBar?.openMainWindow()
     }
 
     /// The right-click menu (menu bar v2 RC2): each item reaches an action the app already has.

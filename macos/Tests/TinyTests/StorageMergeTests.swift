@@ -50,8 +50,7 @@ import TinyEngine
             try check(state.screen == .storage && state.storageLevels.stack == [.applications] && state.showsApplications,
                       "from \(start.rawValue), opening Applications shows Storage at its Applications level")
         }
-        // The popover's Applications page (`MenuBarPopoverFrameModel`), an update notice (`AppUpdater.showWindow`) and Search all set
-        // the same property.
+        // An update notice and Search set the same property.
         state.screen = .overview
         state.screen = .apps
         try check(state.screen == .storage && state.storageLevels.current == .applications, "a second opener lands on the same level")

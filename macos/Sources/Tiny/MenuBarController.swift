@@ -26,7 +26,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     /// item, an outside click, or `Open`. The popover's sampling follows it.
     var onPopoverOpenChange: (Bool) -> Void = { _ in }
     /// Called with the status item's screen just before the popover shows, so its content can fit that screen. It answers the popover's
-    /// `contentSize` there, set before the show (`PopoverFrameSize.popoverContentSize`); nil leaves the size as it is.
+    /// `contentSize` there, set before the show (`MenuBarBoardSize.popoverContentSize`); nil leaves the size as it is.
     var willShowOn: (NSScreen?) -> CGSize? = { _ in nil }
     /// What the right-click menu reaches (menu bar v2 RC1–RC5); set once by the app delegate.
     var menuActions = MenuBarMenuActions()

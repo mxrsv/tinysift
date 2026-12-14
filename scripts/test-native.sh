@@ -560,6 +560,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardDiskSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewModel.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBoard.swift"
+  # The menu bar popover as a small board (spec 2026-12-14-menubar-board)
+  "$ROOT/macos/Sources/Tiny/MenuBarBoardModel.swift"
   "$ROOT/macos/Sources/Tiny/DockerModel.swift"
   "$ROOT/macos/Sources/Tiny/DockerState.swift"
   "$ROOT/macos/Sources/Tiny/DockerFixture.swift"
@@ -677,6 +679,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/MenuBarBoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \

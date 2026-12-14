@@ -90,7 +90,6 @@ popover-search-short 1
 popover-search-typing 1
 popover-search-unmeasured 1
 popover-search-worst 10
-popover-worst 3
 process-detail-chrome-open 1
 process-detail-code-cpu 1
 process-detail-cpu-worst 2

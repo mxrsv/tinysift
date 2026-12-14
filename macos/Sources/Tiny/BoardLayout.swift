@@ -41,6 +41,11 @@ enum BoardLayout {
     static let dotRows = 5
     static let dot: CGFloat = 6
     static let dotGap: CGFloat = 4
+    /// The 2x grid of the menu bar popover's Startup disk (menu bar spec, inferred): ten columns of the five rows, one dot per 2% of the
+    /// disk, smaller than the board's so the grid fits beside the figure.
+    static let halfDotColumns = 10
+    static let halfDot: CGFloat = 4
+    static let halfDotGap: CGFloat = 2
     /// A tile whose popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
     static let selectedRing: CGFloat = 2
 
