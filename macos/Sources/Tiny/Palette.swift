@@ -1016,6 +1016,25 @@ extension Theme.Look {
         static let tileRadius: CGFloat = 20
         static let stripRadius: CGFloat = 30
         static let rowRadius: CGFloat = 10
+        /// A popover (step 3, D27): the sheet's fill at 96% (Stitch's `#161618` at 96% with blur), radius 20 as a tile's. A scene,
+        /// where macOS's popover window is not drawn, adds a 12% white rim and a soft shadow like that window's; Stitch's `0 24 64` at
+        /// 65% black reached 28 pt up into the tile the popover hangs from and dimmed its figure.
+        static let popover = sheet.opacity(0.96)
+        static let popoverRadius: CGFloat = 20
+        static let popoverRim = Theme.Look.border
+        static let popoverShadow = Color(white: 0, opacity: 0.5)
+        static let popoverShadowY: CGFloat = 8
+        static let popoverShadowRadius: CGFloat = 12
+        /// A popover row under the pointer (5% white), its Quit pill (15% white, 25% under the pointer or with keyboard focus) and the
+        /// round close button (the ring's 10% white).
+        static let popoverRowHover = Color.white.opacity(0.05)
+        static let quitFill = Color.white.opacity(0.15)
+        static let quitFillHover = Color.white.opacity(0.25)
+        static let closeFill = ringTrack
+        /// Memory's "Where it went" (D53): apps in the Memory purple, compressed and macOS in two lighter tints of it, each over 3:1 on the
+        /// popover (Stitch's fainter 70% and 45% shades read 2.8:1 and 1.8:1); 2 pt gaps and the legend's words tell them apart too.
+        static let memoryParts: [Color] = [memory, Color(hex: 0xCB8FEA), Color(hex: 0xE3C2F3)]
+
         /// A sheet row's 8 pt swatch and its summary bar's ends: 2 pt and half the 10 pt bar.
         static let swatchRadius: CGFloat = 2
         static let barRadius: CGFloat = 5

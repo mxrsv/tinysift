@@ -867,7 +867,7 @@ and every rule above keeps governing the released app. Built so far (step 1, 202
 `BoardTile`, `BoardStrip` and `BoardRingGlyph` ([`BoardTile.swift`](macos/Sources/Tiny/BoardTile.swift)), the geometry in
 [`BoardLayout`](macos/Sources/Tiny/BoardLayout.swift), and a board window with the top bar and a live SYSTEM strip
 ([`BoardView.swift`](macos/Sources/Tiny/BoardView.swift)); scenes `board`, `board-worst` and `blocks-board-tiles`. Step 2 (2026-12-13) adds every strip with real data, the disk chip and tiles that open the existing pages
-(`BoardStrips.swift`). The Startup disk sheet (2026-12-14, D31) is the first sheet ([`BoardDiskSheet.swift`](macos/Sources/Tiny/BoardDiskSheet.swift)). Decisions, data sources, states and build order are in the
+(`BoardStrips.swift`). Step 3 (2026-12-14) adds CPU's and Memory's popovers ([`BoardPopover.swift`](macos/Sources/Tiny/BoardPopover.swift)). The Startup disk sheet (2026-12-14, D31) is the first sheet ([`BoardDiskSheet.swift`](macos/Sources/Tiny/BoardDiskSheet.swift)). Decisions, data sources, states and build order are in the
 [widget board spec](docs/specs/2026-12-13-widget-board.md); this section holds only the visual rules. Lines without
 "inferred" are the owner's decisions of 2026-12-13, made on Stitch renders (project "Sift macOS Design System").
 
@@ -920,7 +920,7 @@ holds its ceilings.
 | System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment | Data |
 | Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps in the children's order; owner 2026-12-14, spec D56), and a 6 pt dot before a CLEAN child's caption | Any other size (rejected: too much green lost its meaning) |
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph and the popover's usage line | |
-| Purple | `#AF52DE` | Memory: the ring glyph and the Pressure line | |
+| Purple | `#AF52DE` | Memory: the ring glyph, the Pressure line, and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
 | Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); a tile's "Scan failed" triangle | Errors in the top-bar chip |
 | Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
 
@@ -988,6 +988,11 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 
 - **Popover** (quick look, six or fewer items): opens from its tile with an arrow, does not dim the board, Esc or a
   click outside closes it. CPU and Memory open below their tile; Pressure opens Memory's.
+  Built (step 3, inferred from the renders): 360 pt wide on the sheet's fill at 96%, 16 pt inset and 12 pt between parts; a
+  header with the reading's glyph, its name, a quiet word (the chip, the pressure) and a round close button; the figure and
+  its caption; one graphic (CPU's last hour as the cyan line with its two ends, then the load; Memory's three-part bar and its
+  legend two to a line); `Top apps` in 32 pt rows (icon, name, Quit on hover, figure); "Show all processes" in System Blue.
+  It hangs centred under the tile pressed, which shows the selected ring meanwhile.
 - **Sheet** (long lists, file previews): 85% of the window's height, 760 pt wide, 30 pt top radius, a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse.

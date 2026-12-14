@@ -39,6 +39,26 @@ enum BoardLayout {
     static let dotRows = 5
     static let dot: CGFloat = 6
     static let dotGap: CGFloat = 4
+    /// A tile whose popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
+    static let selectedRing: CGFloat = 2
+
+    /// The CPU and Memory popovers (D27, the Stitch renders): 360 pt wide, a 16 pt inset and 12 pt between parts (`Theme.Space`), the
+    /// header's 16 pt glyph and 28 pt close button, a 56 pt line chart, Memory's 8 pt bar with 8 pt legend swatches, 32 pt rows with
+    /// 16 pt icons. In a scene the popover sits 12 pt under its tile, its arrow 14 pt square.
+    enum Popover {
+        static let width: CGFloat = 360
+        static let inset = Theme.Space.s4
+        static let gap = Theme.Space.s3
+        static let close: CGFloat = 28
+        static let chart: CGFloat = 56
+        static let partsBar: CGFloat = 8
+        static let partsGap: CGFloat = 2
+        static let swatch: CGFloat = 8
+        static let row: CGFloat = 32
+        static let rowIcon: CGFloat = 16
+        static let below = Theme.Space.s3
+        static let arrow: CGFloat = 14
+    }
 
     /// A tile's width class (D9).
     enum Width: Int, CaseIterable, Sendable {

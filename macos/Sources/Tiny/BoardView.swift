@@ -18,6 +18,20 @@ struct BoardContent: Equatable {
     var agents: BoardAgents
     /// The top bar's warning chip (D45); nil when no alert stands.
     var chip: String?
+    /// A scene's open popover, drawn in place under its tile (an in-process render draws no popover window); nil in the window.
+    var shown: BoardShownPopover? = nil
+}
+
+/// A popover a scene shows open: the tile it hangs from, what it shows, and a row drawn as under the pointer.
+struct BoardShownPopover: Equatable {
+    enum Content: Equatable {
+        case cpu(BoardCPUPopover)
+        case memory(BoardMemoryPopover)
+    }
+
+    let tile: String
+    let content: Content
+    var pointedRow: String?
 }
 
 /// The board on the window's state. Each strip lives in its own host view so 1–2 s `systemUsage` ticks redraw only SYSTEM and AGENTS,
@@ -54,6 +68,8 @@ struct BoardWindow: View {
         case .session(let id):
             state.open(.item(.agents, .session(id, directory: state.agentSessions.first { $0.id == id }?.directory)))
         case .diskSheet: state.openDiskSheet()
+        // SYSTEM's strip opens its popovers itself, under their tiles.
+        case .popover: break
         }
     }
 }
@@ -81,7 +97,54 @@ private struct BoardSystemHost: View {
         let capacity = state.storage.diskCapacity ?? state.machine?.disk
         let system = BoardSystem(usage: state.systemUsage, capacity: capacity, sampling: state.sampledAt == nil && state.listError == nil,
                                  awaitsDisk: state.awaitsDiskReading)
-        BoardTilesStrip(label: BoardSystem.label, tiles: system.tiles, open: open)
+        BoardSystemStrip(tiles: system.tiles, open: open) { kind, close in
+            let actions = BoardPopoverActions(
+                close: close,
+                showAll: {
+                    close()
+                    open(.screen(kind.page))
+                },
+                quit: { row in
+                    close()
+                    Task { _ = await BoardPopoverQuit.quit(row.id, groups: state.groups, actions: state.actions) }
+                })
+            switch kind {
+            case .cpu: BoardCPUPopoverHost(state: state, actions: actions)
+            case .memory: BoardMemoryPopoverHost(state: state, actions: actions)
+            }
+        }
+    }
+}
+
+/// The CPU popover on the window's live readings: it redraws with each sample while it is open, and builds nothing while it is shut.
+private struct BoardCPUPopoverHost: View {
+    let state: AppState
+    let actions: BoardPopoverActions
+
+    var body: some View {
+        let sessions = state.readsAgents ? state.agentSessions : []
+        let rows = state.rankedCache.overviewRows(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion,
+                                                  groups: state.groups, sessions: sessions, cores: state.logicalCores)
+        let lane = state.machine?.cpuLane(range: .hour) ?? (line: LookLine.empty, span: 0)
+        let model = BoardCPUPopover(usage: state.systemUsage, sampling: state.sampledAt == nil && state.listError == nil, line: lane.line,
+                                    span: lane.span, rows: BoardPopoverRow.top(rows, sessions: Set(sessions.map(\.usage.id))),
+                                    waiting: state.unsampledWords)
+        BoardCPUPopoverView(model: model, actions: actions)
+    }
+}
+
+/// The Memory popover on the window's live readings (D22: Pressure opens it too).
+private struct BoardMemoryPopoverHost: View {
+    let state: AppState
+    let actions: BoardPopoverActions
+
+    var body: some View {
+        let sessions = state.readsAgents ? state.agentSessions : []
+        let rows = state.rankedCache.memoryRows(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion,
+                                                groups: state.groups, sessions: sessions, totalBytes: state.memoryTotalBytes)
+        let model = BoardMemoryPopover(usage: state.systemUsage, sampling: state.sampledAt == nil && state.listError == nil,
+                                       rows: BoardPopoverRow.top(rows, sessions: Set(sessions.map(\.usage.id))), waiting: state.unsampledWords)
+        BoardMemoryPopoverView(model: model, actions: actions)
     }
 }
 
@@ -189,6 +252,9 @@ struct BoardView<TopBar: View, System: View, Clean: View, ToolsAndApps: View, Ag
     @ViewBuilder let clean: () -> Clean
     @ViewBuilder let toolsAndApps: () -> ToolsAndApps
     @ViewBuilder let agents: () -> Agents
+    /// A scene's open popover, drawn over the strips under the tile it hangs from (`BoardPopoverAnchor`); nil in the window, where macOS
+    /// draws the popover in its own window.
+    var inlinePopover: AnyView? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -203,6 +269,16 @@ struct BoardView<TopBar: View, System: View, Clean: View, ToolsAndApps: View, Ag
                     agents()
                 }
                 .frame(maxWidth: .infinity)
+                .overlayPreferenceValue(BoardPopoverAnchor.self, alignment: .topLeading) { anchor in
+                    if let anchor, let inlinePopover {
+                        GeometryReader { geometry in
+                            let tile = geometry[anchor]
+                            let shift = BoardInlinePopover<EmptyView>.shift(tileMidX: geometry.frame(in: .global).minX + tile.midX)
+                            BoardInlinePopover(arrowShift: -shift) { inlinePopover }
+                                .offset(x: tile.midX - BoardLayout.Popover.width / 2 + shift, y: tile.maxY + BoardLayout.Popover.below)
+                        }
+                    }
+                }
                 .padding(BoardLayout.stripGap)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -221,7 +297,13 @@ extension BoardView where TopBar == AnyView, System == AnyView, Clean == AnyView
         self.openSearch = openSearch
         topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.diskSheet) },
                                        openSearch: openSearch, openSettings: openSettings)) }
-        system = { AnyView(BoardTilesStrip(label: BoardSystem.label, tiles: content.system.tiles, open: open)) }
+        system = { AnyView(BoardSystemStrip(tiles: content.system.tiles, open: open, inline: content.shown?.tile) { _, _ in EmptyView() }) }
+        inlinePopover = content.shown.map { shown in
+            switch shown.content {
+            case .cpu(let model): AnyView(BoardCPUPopoverView(model: model, pointedRow: shown.pointedRow))
+            case .memory(let model): AnyView(BoardMemoryPopoverView(model: model, pointedRow: shown.pointedRow))
+            }
+        }
         clean = { AnyView(BoardTilesStrip(label: BoardClean.label, tiles: content.clean.tiles, open: open)) }
         toolsAndApps = {
             AnyView(BoardToolsAndAppsRow {
@@ -255,6 +337,74 @@ private struct BoardTilesStrip: View {
                 BoardTile(content: tile, open: tile.target.map { target in { open(target) } })
             }
         }
+    }
+}
+
+/// SYSTEM (D13): CPU, Memory and Pressure open their popover under the tile they hang from, with an arrow, the board not dimmed; Esc, a
+/// click outside or the close button shuts it, and a second click on its tile too (D22, D27). The tile shows the selected ring while its
+/// popover is open. The startup disk opens its page.
+private struct BoardSystemStrip<Popover: View>: View {
+    let tiles: [BoardTileContent]
+    let open: (BoardTarget) -> Void
+    /// A scene's open popover: the tile it hangs from, which shows the selected ring and hands its bounds to `BoardView`.
+    var inline: String? = nil
+    @ViewBuilder let popover: (BoardPopoverKind, _ close: @escaping () -> Void) -> Popover
+    @State private var shown: String?
+
+    var body: some View {
+        BoardStrip(label: BoardSystem.label) {
+            ForEach(tiles) { tile in
+                if case .popover(let kind)? = tile.target {
+                    BoardTile(content: tile, open: { shown = shown == tile.id ? nil : tile.id }, selected: shown == tile.id || inline == tile.id)
+                        .popover(isPresented: presented(tile.id), arrowEdge: .bottom) { popover(kind) { shown = nil } }
+                        .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
+                } else {
+                    BoardTile(content: tile, open: tile.target.map { target in { open(target) } })
+                }
+            }
+        }
+    }
+
+    private func presented(_ id: String) -> Binding<Bool> {
+        Binding(get: { shown == id }, set: { if !$0, shown == id { shown = nil } })
+    }
+}
+
+/// Where a scene's popover hangs: the bounds of the tile it opened from.
+private struct BoardPopoverAnchor: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+/// A scene's popover: what macOS's popover window draws around the panel, the rim, the shadow and the arrow, centred under its tile as
+/// macOS centres it and moved right where it would cross the window's left edge (macOS keeps a popover on screen); the arrow stays on
+/// the tile's middle. The panel's top sits `Popover.below` under the tile; the arrow rises into that gap.
+private struct BoardInlinePopover<Content: View>: View {
+    var arrowShift: CGFloat = 0
+    @ViewBuilder let content: () -> Content
+
+    /// How far right a popover centred on `tileMidX` moves to keep the board's inset from the window's left edge.
+    static func shift(tileMidX: CGFloat) -> CGFloat {
+        max(0, BoardLayout.Popover.inset - (tileMidX - BoardLayout.Popover.width / 2))
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.popoverRadius, style: .continuous)
+        // On the sheet's own fill, as macOS's popover material is under the panel's 96%: the board does not show through.
+        content()
+            .background(Theme.Look.Board.sheet)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Theme.Look.Board.popoverRim, lineWidth: 1) }
+            .background(alignment: .top) {
+                Rectangle().fill(Theme.Look.Board.popover)
+                    .overlay { Rectangle().strokeBorder(Theme.Look.Board.popoverRim, lineWidth: 1) }
+                    .frame(width: BoardLayout.Popover.arrow, height: BoardLayout.Popover.arrow)
+                    .rotationEffect(.degrees(45))
+                    .offset(x: arrowShift, y: -BoardLayout.Popover.arrow / 2)
+            }
+            .shadow(color: Theme.Look.Board.popoverShadow, radius: Theme.Look.Board.popoverShadowRadius, y: Theme.Look.Board.popoverShadowY)
+            .fixedSize()
     }
 }
 

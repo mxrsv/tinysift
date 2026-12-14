@@ -9,9 +9,13 @@ import TinyEngine
 /// CLEAN is Smart Clean alone and TOOLS shows Scan pills (D32). `board-scanning`: a rescan keeps the last figures dimmed (D35).
 /// `board-worst`: CPU warming up, Memory unreadable, critical pressure with swap, the disk nearly full with the chip (D45), failed and
 /// missing tools (D36, D38), long names, at the minimum width, where APPS wraps below TOOLS (D42). `blocks-board-tiles`: `BoardTile` in
-/// each width class and each state, in strips.
+/// each width class and each state, in strips. `board-cpu` and `board-memory` (step 3, D27): the busy board with CPU's or Memory's popover
+/// open under its tile, one row under the pointer with its Quit; drawn in place, since an in-process render draws no popover window.
+/// `board-memory-worst`: Memory's popover opened from Pressure (D22) on a Mac in critical pressure with swap in use, no split of the
+/// used figure, and long app names.
 extension Main {
-    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardWorst, .boardTiles]
+    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
+                                                  .boardMemoryWorst]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
         switch scene {
@@ -24,6 +28,9 @@ extension Main {
             case .boardWorst: BoardFixture.worst()
             case .boardFirstScan: BoardFixture.firstScan()
             case .boardScanning: BoardFixture.scanning()
+            case .boardCPU: BoardFixture.cpuPopover()
+            case .boardMemory: BoardFixture.memoryPopover()
+            case .boardMemoryWorst: BoardFixture.memoryPopoverWorst()
             default: BoardFixture.busy()
             }
             let listed = NavigationSections.listed
@@ -198,6 +205,80 @@ private struct BoardTilesSpecimen: View {
     private func tile(_ id: String, _ label: String, glyph: BoardTileContent.Glyph = .symbol("square.grid.2x2"), width: BoardLayout.Width = .one,
                       _ state: BoardTileContent.State, caption: String? = nil, labelMayCut: Bool = false) -> BoardTileContent {
         BoardTileContent(id: id, label: label, glyph: glyph, width: width, state: state, caption: caption, labelMayCut: labelMayCut)
+    }
+}
+
+/// The popovers' readings (step 3): the busy Mac's last hour, its load and its memory split, and the apps using the most.
+extension BoardFixture {
+    /// A row's figure as the pages write it, in this Mac's locale.
+    static func percent(_ value: Double) -> String { ResourceFormat.percent(value, digits: 1) }
+    static func bytes(_ value: Double) -> String { ResourceFormat.bytes(value) }
+
+    static func app(_ id: String, _ name: String, _ path: String, _ figure: String) -> BoardPopoverRow {
+        BoardPopoverRow(id: id, name: name, icon: .item(.app(bundlePath: path)), figure: figure, quits: true)
+    }
+
+    /// The busy Mac with load averages and its used memory split as core splits it: apps 10.3, compressed 1.9, wired 2.6 GiB.
+    static func popoverUsage(pressure: FfiMemoryPressure = .normal, swapGiB: Double = 0, split: Bool = true) -> FfiSystemUsage {
+        var usage = usage(cpu: 36, memoryGiB: 14.8, pressure: pressure, swapGiB: swapGiB)
+        if split {
+            usage.memoryAppsBytes = UInt64(10.3 * gibibyte)
+            usage.memoryCompressedBytes = UInt64(1.9 * gibibyte)
+            usage.memoryWiredBytes = usage.memoryUsedBytes.map { $0 - UInt64(10.3 * gibibyte) - UInt64(1.9 * gibibyte) }
+        }
+        usage.loadAverage = FfiLoadAverage(one: 3.2, five: 2.8, fifteen: 2.5)
+        return usage
+    }
+
+    /// An hour of 10 s samples: a quiet Mac with a build that peaks at about 75% twenty minutes ago.
+    static var hour: LookLine {
+        let samples = (0...360).map { step -> (at: Date, value: Double) in
+            let minutes = Double(step) / 6
+            let build = 52 * exp(-pow((minutes - 40) / 3.5, 2))
+            let wave = 6 * sin(minutes / 2.3) + 3 * sin(minutes * 1.7)
+            return (now.addingTimeInterval(Double(step - 360) * 10), min(max(24 + wave + build + (step % 7 == 0 ? 6 : 0), 0), 100))
+        }
+        return LookLine(runs: [samples], span: 3600, newest: now, ceiling: 100)
+    }
+
+    static func cpuPopover() -> BoardContent {
+        var content = busy()
+        content.system = BoardSystem(usage: popoverUsage(), capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false)
+        let rows = [app("xcode", "Xcode", "/Applications/Xcode.app", percent(12.4)), app("safari", "Safari", "/Applications/Safari.app", percent(8.1)),
+                    BoardPopoverRow(id: "s1", name: "Claude Code · tinysift", icon: .tool(.claudeCode), figure: percent(5.2), quits: false),
+                    app("music", "Music", "/System/Applications/Music.app", percent(2.6)), app("mail", "Mail", "/System/Applications/Mail.app", percent(1.9))]
+        content.shown = BoardShownPopover(tile: "cpu", content: .cpu(BoardCPUPopover(usage: popoverUsage(), sampling: false, line: hour, span: 3600,
+                                                                                      rows: rows, waiting: nil)),
+                                          pointedRow: "safari")
+        return content
+    }
+
+    static func memoryPopover() -> BoardContent {
+        var content = busy()
+        content.system = BoardSystem(usage: popoverUsage(), capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false)
+        let rows = [app("safari", "Safari", "/Applications/Safari.app", bytes(3.1e9)), app("xcode", "Xcode", "/Applications/Xcode.app", bytes(2.4e9)),
+                    app("mail", "Mail", "/System/Applications/Mail.app", bytes(1.2e9)),
+                    BoardPopoverRow(id: "s1", name: "Claude Code · tinysift", icon: .tool(.claudeCode), figure: bytes(942e6), quits: false),
+                    app("music", "Music", "/System/Applications/Music.app", bytes(512e6))]
+        content.shown = BoardShownPopover(tile: "memory", content: .memory(BoardMemoryPopover(usage: popoverUsage(), sampling: false, rows: rows,
+                                                                                              waiting: nil)),
+                                          pointedRow: "xcode")
+        return content
+    }
+
+    /// Opened from Pressure (D22): critical pressure, 6.4 GB of swap, no split, names longer than a row.
+    static func memoryPopoverWorst() -> BoardContent {
+        var content = busy()
+        let usage = popoverUsage(pressure: .critical, swapGiB: 6.4, split: false)
+        content.system = BoardSystem(usage: usage, capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false)
+        let rows = [app("safari", "Safari Technology Preview with a very long window title", "/Applications/Safari.app", bytes(12.8e9) + "+"),
+                    BoardPopoverRow(id: "s1", name: "Claude Code · an-agent-session-folder-with-a-long-name", icon: .tool(.claudeCode),
+                                    figure: bytes(4.1e9), quits: false),
+                    app("xcode", "Xcode", "/Applications/Xcode.app", BoardPopoverRow.unread)]
+        content.shown = BoardShownPopover(tile: "pressure", content: .memory(BoardMemoryPopover(usage: usage, sampling: false, rows: rows,
+                                                                                                waiting: nil)),
+                                          pointedRow: "safari")
+        return content
     }
 }
 #endif
