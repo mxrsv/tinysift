@@ -50,6 +50,10 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 | M11 | A reading with no level takes a 14 pt SF Symbol in the ring's place: Network `arrow.up.arrow.down`, Thermal `thermometer.medium`; every reading is one glyph and one value on one line (owner, 2026-12-14, Q2). | No reading draws label over value. | AC5 |
 | M12 | Rings stay in the menu bar's ink; readings are told apart by the order the user sets in Settings › Menu Bar, and the item's tooltip and VoiceOver name each one; no per-reading tint (owner, 2026-12-14, Q3). | The item draws the same on light and dark menu bars, apart from the ink and the warning colours. | AC5 |
 | M13 | The popover keeps all its warnings: the footer shows "Normal" or the worst warning in `PopoverStatePill`'s words ("Startup disk getting full", "CPU busy", "Mac running hot", "Memory pressure high", "<tool> limit low", "<tool> limit used up", "<tool> limit running out"), drawn as the board's chip; it does not narrow to the board chip's `diskFull` (owner, 2026-12-14, Q1). | The footer's words come from `PopoverStatePill`; master D45 still governs the board's chip. | AC3 |
+| M14 | A popover tile in warning says so itself: its value in the warning or critical tone and a small triangle beside its label, as master D38 marks "Scan failed"; tiles keep their place, so today's warning-first order goes; the footer keeps the words (M13) (owner, 2026-12-14, after review). | The popover's tiles take a warning and a critical tone from the app's severity (`Severity.swift`); no new cut-off. | AC2, AC3 |
+| M15 | The Startup disk tile shows free space only, as the board's; today's used/free switch (`DiskFigureToggle`, `DiskFigureMode`) goes with the old popover (owner, 2026-12-14, after review). | No switch on the tile; a Mac set to "used" shows free. | AC3 |
+| M16 | A reading in warning on the menu bar item adds the filled orange triangle (`MenuBarGlyph.triangle`) before the readings, besides the ring's and value's tone, so a warning never rests on colour alone (owner, 2026-12-14, after review). | The triangle shows while any reading warns. | AC5 |
+| M17 | The popover's Smart Clean tile has no bar; it keeps the arrow, and the whole tile opens Review, as the board's Smart Clean tile does (owner, 2026-12-14, after review; the bar's segments stand for CLEAN groups the popover does not show). | One graphic on the tile (master D11). | AC2 |
 
 ## Inferred, not decided
 
@@ -61,6 +65,15 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 | `Open TinySift` and Settings stay in the popover; Quit stays in the right-click menu only (FU65). | Agent, from today's footer |
 | The Logo style stays a template image without a warning, so the menu bar tints it; the warning stays the filled orange triangle (DESIGN.md › Severity). | Agent, from `MenuBarGlyph` |
 | Popover scenes are named by screen and replace today's `popover-*` scenes at cut-over (AGENTS.md: the cut-over deletes the old view and its scenes). | Agent, scene naming rule |
+| A calm sample keeps the disk under 85% used: the renders' `69.5 GB free of 494.4 GB` is 85.9% used, over `Severity.diskWarning` (0.85), so their "Normal" footer cannot happen with those figures. | Review, 2026-12-14 |
+| The header, the strip, the Top apps list and the footer share the tiles' left and right edges (20 and 450 pt in a 470 pt popover); B's render has four edges each side. | Review, Visual axes 1 and 2 |
+| Every unit draws at the figure's unit step (`caption`), as `BoardTile` does; B's render draws `%`, `GB` and `GB free` at three sizes. | Review, master D41 |
+| The Startup disk tile is 2x, so it needs a 2x dot grid: 50 dots, one per 2% used, filled in the board's order; the board's grid (100 dots) is wider than the tile. | Review, `BoardLayout.swift` |
+| `BoardStrip` gains a variant with no label and several rows. | Review, `BoardTile.swift` |
+| Before a scan the Smart Clean tile reads "No cleanup scan yet" and its click opens Review without scanning; the board's `BoardClean` targets a scan there, so the popover overrides it. | Review, `BoardStrips.swift`, the rule that the popover starts nothing |
+| On a light menu bar the warning tones darken to reach 4.5:1 for the value and 3:1 for the ring (`StatusTone`); raw system orange is 1.9:1 on a light bar. | Review, DESIGN.md › Contrast; M12 allows it |
+| Ring meanings on the item: CPU fills with use, RAM with memory used and tones by pressure, Free disk with used space, Agent limit with what is left, Battery with charge (and a bolt while charging); Network keeps both its rates on one line, each after its own arrow (`arrow.down`, `arrow.up`), the form M11's up-and-down arrow takes when both rates show. | Agent, from `MenuBarReadingsSource.swift`; settled on the next specimen |
+| Session names and app names in the list cut with "…" and are marked `.mayCutOff()`. | Review, AGENTS.md |
 
 ## Data sources
 
@@ -79,6 +92,7 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 
 ## Behavior and error cases
 
+- **Renders still needed before the build:** search typing (picked app's card, matches with the match bold, `Details`, `Quit <app>`, "No results for …"), a warning state (disk over 95%, CPU busy), never scanned and scanning, agents with no session and with more than two, a short screen, and an item specimen with every reading in the ring style (M11, M16).
 - **States to draw:** calm; startup disk almost full; CPU warming up; never scanned; scanning; no agents running; limit low;
   a short screen (fewer top apps rows); search typing, one result, none, waiting, refused; the item's normal, warning,
   unmeasured ("—") and widest readings.
@@ -124,10 +138,10 @@ None. Q1 to Q3 were settled on 2026-12-14 as M13, M11 and M12, each by its recom
   Bar Popover — A (Stacked strips)", "— B (One strip, clean first)", "— C (Glance row, apps first)", "TinySift — Menu Bar
   Item — Specimen") and picked layout B (M10). Generation from the agent's tools still fails on this project; a guess, not
   checked: the tools cannot generate in a project made in the web app.
-- Fixes for B seen by the agent on the owner's screenshot, before the reviews: Smart Clean's bar fades segment by segment,
-  against master D56 (one full green, 2 pt gaps); the Codex limit and the `api-server` session draw a generic glyph where the
-  build uses `ToolLogo`; TinySift's row draws a generic icon where the build uses the app's own.
-- Remaining: `mock-review` and `kyant-ui-rules` on B and the specimen; then the build.
+- 2026-12-14: `mock-review` and `kyant-ui-rules` ran on B and the specimen, each by a fresh read-only agent (HTML saved at `~/scratch/2026-12-14-menubar-redesign/popover-b.html`). Six blocking findings: warnings on tiles and the used/free switch dropped without a decision, the search state not drawn, the Smart Clean bar's falling opacity, the item's warning by colour alone and its warning tones on a light menu bar. The owner settled four as M14 to M17; the rest are in Inferred and the renders still needed. Gates not run: `layout-check.mjs`, `check-mock-shell.sh`, the stamp and `mock-gate.mjs` apply to mock-shell mocks.
+- Found outside this spec: sizes round differently in one strip on the board too (`39.92 GB` beside `69.5 GB`, Visual axes 6); the item's warning colours on a light menu bar fail today as well (`MenuBarItemImage.swift`, raw `.systemOrange`).
+- Fixes for B seen by the agent on the owner's screenshot: the Codex limit and the `api-server` session draw a generic glyph where the build uses `ToolLogo`; TinySift's row draws a generic icon where the build uses the app's own. (The Smart Clean bar's falling opacity is moot: M17 drops the bar.)
+- Remaining: the renders listed under Behavior, their review; then the build.
 - Checkout / branch / PR: `tinysift-core`, `docs/menubar-layout-b`; first version merged as #137.
 - Checks run: none yet.
 - Blockers: none; the agent's tools cannot generate in this Stitch project, so new renders go through the owner.
