@@ -1031,6 +1031,8 @@ extension Theme.Look {
         static let quitFill = Color.white.opacity(0.15)
         static let quitFillHover = Color.white.opacity(0.25)
         static let closeFill = ringTrack
+        /// Smart Clean's round Stop while its scan runs: the scanning draft's 15% white, the Quit pill's fill.
+        static let stopFill = quitFill
         /// Memory's "Where it went" (D53): apps in the Memory purple, compressed and macOS in two lighter tints of it, each over 3:1 on the
         /// popover (Stitch's fainter 70% and 45% shades read 2.8:1 and 1.8:1); 2 pt gaps and the legend's words tell them apart too.
         static let memoryParts: [Color] = [memory, Color(hex: 0xCB8FEA), Color(hex: 0xE3C2F3)]

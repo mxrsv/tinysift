@@ -185,18 +185,3 @@ private struct LookOverviewAgentsHost: View {
         }
     }
 }
-
-extension AppState {
-    /// Overview's Scan: Smart Clean's own scan, started where the person is (this reverses NL-F14, which had no Scan on Overview).
-    /// A folder's Smart Clean page, a scan that must first ask for access, a folder scan still settling, or a scan that is blocked (an operation
-    /// runs, or the review is open) goes through Smart Clean's own
-    /// entry point, which opens its page for the ask.
-    func scanSmartCleanFromOverview() {
-        if smartCleanFolder != nil || smartCleanFolderLeaving?.phase == .scanning || (permissions.asksBeforeScan && clean.discovery == nil)
-            || clean.scanBlocked || clean.reviewing {
-            findSpaceToClean()
-            return
-        }
-        clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
-    }
-}

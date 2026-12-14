@@ -110,7 +110,7 @@ enum PermissionCopy {
         case .fullDiskAccess: [
             "In System Settings → Privacy & Security → Full Disk Access, turn on \(appName). If it is not listed, drag the icon below into the list, or click + and add \(appName) from \(bundleLocation).",
             "If macOS offers to quit and reopen \(appName), do it when nothing is running. Reopening discards old previews.",
-            resumes.map { "Come back and choose Check Again. If macOS reopens \(appName), it returns to \($0.screen.title) and runs the scan you asked for." }
+            resumes.map { "Come back and choose Check Again. If macOS reopens \(appName), it returns to \($0.placeName) and runs the scan you asked for." }
                 ?? "Come back and choose Check Again. Granting access never starts a scan by itself."]
         case .finderAutomation: [
             "Choose Open System Settings, or open System Settings → Privacy & Security → Automation yourself.",
@@ -189,6 +189,8 @@ enum PermissionCopy {
     /// What VoiceOver reads for `Scan Without It`, which comes before the button it refers to.
     static let scanWithoutItSpoken = "Scan without Full Disk Access"
     static let allowFullDisk = "Allow Full Disk Access"
+    /// The board's first-scan popover under Smart Clean's tile (widget-board D32, the first-scan draft).
+    static let boardScanAsk = "Without it, some folders may be left out and scan totals can be incomplete. Scanning only reads."
 
     // MARK: Empty Trash after a Large Files move (R4)
 

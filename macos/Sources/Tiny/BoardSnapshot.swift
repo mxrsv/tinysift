@@ -6,7 +6,9 @@ import TinyEngine
 /// The widget board's scenes (spec 2026-12-13-widget-board, build steps 1 and 2), over fixture readings; nothing is sampled. Each is a
 /// render, not the running app. `board`: the board at its default window size (D49) with the busy Mac of the other scenes (36% CPU on
 /// 12 cores, 14.8 of 24 GB, 69.5 GB free of 494.4 GB) and a Smart Clean scan from 2 days ago. `board-first-scan`: never scanned, so
-/// CLEAN is Smart Clean alone and TOOLS shows Scan pills (D32). `board-scanning`: a rescan keeps the last figures dimmed (D35).
+/// CLEAN is Smart Clean alone and TOOLS shows Scan pills (D32). `board-first-scan-ask`: the same board after `Scan this Mac` was pressed
+/// while the first-scan question stands, its Full Disk Access popover under the tile (D32). `board-scanning`: a rescan keeps the last
+/// figures dimmed (D35), Smart Clean's caption names the place and the count over its white bar, and its arrow is Stop (D34).
 /// `board-worst`: CPU warming up, Memory unreadable, critical pressure with swap, the disk nearly full with the chip (D45), failed and
 /// missing tools (D36, D38), long names, at the minimum width, where APPS wraps below TOOLS (D42). `blocks-board-tiles`: `BoardTile` in
 /// each width class and each state, in strips. `board-cpu` and `board-memory` (step 3, D27): the busy board with CPU's or Memory's popover
@@ -14,19 +16,20 @@ import TinyEngine
 /// `board-memory-worst`: Memory's popover opened from Pressure (D22) on a Mac in critical pressure with swap in use, no split of the
 /// used figure, and long app names.
 extension Main {
-    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
+    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
         switch scene {
         case .boardTiles:
             try await render(BoardTilesSpecimen().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),
-                             size: NSSize(width: 1200, height: 620), to: url)
+                             size: NSSize(width: 1200, height: 780), to: url)
         default:
             let worst = scene == .boardWorst
             let content: BoardContent = switch scene {
             case .boardWorst: BoardFixture.worst()
             case .boardFirstScan: BoardFixture.firstScan()
+            case .boardFirstScanAsk: BoardFixture.firstScanAsk()
             case .boardScanning: BoardFixture.scanning()
             case .boardCPU: BoardFixture.cpuPopover()
             case .boardMemory: BoardFixture.memoryPopover()
@@ -139,11 +142,22 @@ extension BoardFixture {
             chip: nil)
     }
 
+    /// `board-first-scan-ask`: `Scan this Mac` pressed before the first-scan question was answered (D32).
+    static func firstScanAsk() -> BoardContent {
+        var content = firstScan()
+        content.shown = BoardShownPopover(tile: "smart-clean", content: .scanAsk)
+        return content
+    }
+
+    /// Smart Clean's scan 21 places in, checking Xcode's (the scanning draft), of the places the never-scanned tile names.
+    static let scanLine = SmartCleanScanLine(screen: nil, place: "Xcode", completed: 21, total: SmartCleanPlaces.placeCount)
+
     /// `board-scanning`: Smart Clean and Large Files rescan over their last figures; Duplicates scans for the first time.
     static func scanning() -> BoardContent {
         BoardContent(
             system: system(),
-            clean: BoardClean(phase: .scanning, cards: [], lastScan: lastScan(cleanBytes, at: twoDaysAgo), pills: pills, now: now),
+            clean: BoardClean(phase: .scanning, cards: [], lastScan: lastScan(cleanBytes, at: twoDaysAgo), pills: pills, scan: scanLine,
+                              now: now),
             tools: BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .scanning, kept: kept(48_300_000_000)),
                                                      .duplicates: BoardTools.Found(page: .scanning, kept: nil),
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
@@ -198,8 +212,19 @@ private struct BoardTilesSpecimen: View {
                 BoardTile(content: tile("long", "Application Support caches of every app", glyph: .symbol("folder"), width: .two,
                                         .value("1,234.5 GB"), caption: "of 2,000.4 GB", labelMayCut: true))
             }
+            // Smart Clean's first scan before core's first count, partway with its place, and a place too long for the caption.
+            BoardStrip(label: "Smart Clean scanning") {
+                BoardTile(content: smartClean(nil))
+                BoardTile(content: smartClean(BoardFixture.scanLine))
+                BoardTile(content: smartClean(SmartCleanScanLine(screen: nil, place: "Application Support caches of every app",
+                                                                 completed: 53, total: SmartCleanPlaces.placeCount)))
+            }
         }
         .padding(BoardLayout.stripGap)
+    }
+
+    private func smartClean(_ scan: SmartCleanScanLine?) -> BoardTileContent {
+        BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], scan: scan, now: BoardFixture.now).tiles[0]
     }
 
     private func tile(_ id: String, _ label: String, glyph: BoardTileContent.Glyph = .symbol("square.grid.2x2"), width: BoardLayout.Width = .one,

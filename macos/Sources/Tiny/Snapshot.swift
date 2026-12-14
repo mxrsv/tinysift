@@ -210,7 +210,8 @@ extension Main {
              lookProcessCount = "blocks-process-count", lookSmartCleanSidebar = "blocks-sidebar-smart-clean",
              boardTiles = "blocks-board-tiles"
         // The widget board (development builds only, WidgetBoardSwitch)
-        case board, boardFirstScan = "board-first-scan", boardScanning = "board-scanning", boardWorst = "board-worst"
+        case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask", boardScanning = "board-scanning"
+        case boardWorst = "board-worst"
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
         case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
              boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"

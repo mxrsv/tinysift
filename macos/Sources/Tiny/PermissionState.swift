@@ -119,6 +119,8 @@ enum UnreadAccess: Equatable {
 enum PendingScan: String, CaseIterable, Sendable {
     /// Smart Clean's one scan of every category.
     case smartClean
+    /// The same scan asked for from the board's Smart Clean tile (widget-board D32): the relaunch runs it on the board.
+    case boardSmartClean
     /// Storage Explorer's `Scan Home Folder`.
     case storageHome
     /// Large Files' `Start Scan` over the home folder.
@@ -128,10 +130,14 @@ enum PendingScan: String, CaseIterable, Sendable {
     var screen: AppState.Screen {
         switch self {
         case .smartClean: .smartClean
+        case .boardSmartClean: .overview
         case .storageHome: .storage
         case .largeFilesHome: .largeFiles
         }
     }
+
+    /// Where the guide's last step says the relaunch returns.
+    var placeName: String { self == .boardSmartClean ? "the board" : screen.title }
 }
 
 /// Only one window presents the shared guide. Settings remains usable when the main window is closed.
@@ -360,4 +366,23 @@ final class PermissionsState {
 
     /// An operation reported Finder Automation denied: look again instead of trusting an older reading.
     func noteAutomationDenied() { refresh([.finderAutomation]) }
+}
+
+// MARK: The first scan after a skipped step (R7)
+
+/// What a scan control offers in its own place while `PermissionsState.asksBeforeScan` holds: scan now, remembered, or the guide with
+/// the scan kept for the relaunch macOS offers (FX4).
+struct ScanAccessAsk {
+    let scanWithout: () -> Void
+    let allow: () -> Void
+
+    /// The pair for `permissions`, around the page's own scan: `Scan Without It` answers the question and scans; `Allow Full Disk Access`
+    /// opens the guide and keeps `pending` for the relaunch. Nil when the question does not stand.
+    @MainActor static func of(_ permissions: PermissionsState?, pending: PendingScan, scan: @escaping () -> Void) -> ScanAccessAsk? {
+        guard let permissions, permissions.asksBeforeScan else { return nil }
+        return ScanAccessAsk(scanWithout: {
+            permissions.scanWithoutAccess()
+            scan()
+        }, allow: { permissions.allowAccess(thenScan: pending) })
+    }
 }

@@ -292,23 +292,6 @@ struct ReviewPermissionsButton: View {
 
 // MARK: The first scan after a skipped step (R7)
 
-/// What a scan control offers in its own place while `PermissionsState.asksBeforeScan` holds: scan now, remembered, or the guide with
-/// the scan kept for the relaunch macOS offers (FX4).
-struct ScanAccessAsk {
-    let scanWithout: () -> Void
-    let allow: () -> Void
-
-    /// The pair for `permissions`, around the page's own scan: `Scan Without It` answers the question and scans; `Allow Full Disk Access`
-    /// opens the guide and keeps `pending` for the relaunch. Nil when the question does not stand.
-    @MainActor static func of(_ permissions: PermissionsState?, pending: PendingScan, scan: @escaping () -> Void) -> ScanAccessAsk? {
-        guard let permissions, permissions.asksBeforeScan else { return nil }
-        return ScanAccessAsk(scanWithout: {
-            permissions.scanWithoutAccess()
-            scan()
-        }, allow: { permissions.allowAccess(thenScan: pending) })
-    }
-}
-
 /// R7's pair in a page's body, where Start Scan was: `Scan Without It` quiet, `Allow Full Disk Access` filled, both at the forward
 /// action's height (mock screen `first`, state `worst`). No default key: the person picks one.
 struct ScanAccessAskButtons: View {

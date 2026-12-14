@@ -34,6 +34,8 @@ enum BoardLayout {
     static let goButton: CGFloat = 40
     /// A limit's bar under its value: 4 pt tall, across the tile.
     static let bar: CGFloat = 4
+    /// A running scan's bar sits this far above the tile's foot, centred in the 10 pt bottom inset under the caption (D34).
+    static let scanBarDrop = (tileInset - bar) / 2
     /// The startup disk's dot grid (4x): one dot per hundredth of the disk.
     static let dotColumns = 20
     static let dotRows = 5

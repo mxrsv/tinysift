@@ -960,6 +960,9 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - A hovered tile brightens its rim and shows a pointer; a selected tile shows the 2 pt blue ring; arrow keys move
   between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which stays a tint, so
   the app's no-focus-ring rule holds (owner 2026-12-14, spec D59).
+- Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white) and the whole tile stops the scan;
+  the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in the tile's
+  bottom inset, ending before the Stop, so the value keeps the strip's baseline (spec D34, inferred placement).
 - A tile is one button for VoiceOver, named by its label, value and caption ("Startup disk, 69.5 GB free of 494.4 GB");
   its graphic is named by what it shows, not by its form.
 
@@ -993,6 +996,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   its caption; one graphic (CPU's last hour as the cyan line with its two ends, then the load; Memory's three-part bar and its
   legend two to a line); `Top apps` in 32 pt rows (icon, name, Quit on hover, figure); "Show all processes" in System Blue.
   It hangs centred under the tile pressed, which shows the selected ring meanwhile.
+  The first-scan Full Disk Access popover (D32) hangs under Smart Clean's tile the same way: its title, the draft's one
+  sentence, then `Scan Without It` (10% white) and `Allow Full Disk Access` (System Blue) at their own widths at the trailing
+  edge, neither the default key (`BoardScanAskView`).
 - **Sheet** (long lists, file previews): 85% of the window's height, 760 pt wide, 30 pt top radius, a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse.
