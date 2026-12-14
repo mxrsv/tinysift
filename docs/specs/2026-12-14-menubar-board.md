@@ -54,6 +54,7 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 | M15 | The Startup disk tile shows free space only, as the board's; today's used/free switch (`DiskFigureToggle`, `DiskFigureMode`) goes with the old popover (owner, 2026-12-14, after review). | No switch on the tile; a Mac set to "used" shows free. | AC3 |
 | M16 | A reading in warning on the menu bar item adds the filled orange triangle (`MenuBarGlyph.triangle`) before the readings, besides the ring's and value's tone, so a warning never rests on colour alone (owner, 2026-12-14, after review). | The triangle shows while any reading warns. | AC5 |
 | M17 | The popover's Smart Clean tile has no bar; it keeps the arrow, and the whole tile opens Review, as the board's Smart Clean tile does (owner, 2026-12-14, after review; the bar's segments stand for CLEAN groups the popover does not show). | One graphic on the tile (master D11). | AC2 |
+| M18 | Network keeps today's form on the item: an arrow before each rate, the two rates in two stacked lines; the arrows are its glyphs, so it follows M11, at about half the width of one line (owner, 2026-12-14, Q4, left unanswered and so taken as recommended). | Network's width stays today's. | AC5 |
 
 ## Inferred, not decided
 
@@ -123,9 +124,8 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 
 ## Open questions
 
-Q1 to Q3 were settled on 2026-12-14 as M13, M11 and M12, each by its recommended answer.
+None. Q1 to Q4 were settled on 2026-12-14 as M13, M11, M12 and M18, each by its recommended answer.
 
-- **Q4. Network's width.** On one line both rates take about 125 pt at 1x (`↓ 2.4 MB/s ↑ 120 KB/s` on the ring specimen), about twice today's stacked form, and a Mac with a notch hides status items that do not fit. Recommended: keep today's Network as it is, the two arrows each before its rate in two stacked lines; the arrows are its glyphs, so it still follows M11.
 
 ## Status
 
@@ -144,7 +144,8 @@ Q1 to Q3 were settled on 2026-12-14 as M13, M11 and M12, each by its recommended
 - Found outside this spec: sizes round differently in one strip on the board too (`39.92 GB` beside `69.5 GB`, Visual axes 6); the item's warning colours on a light menu bar fail today as well (`MenuBarItemImage.swift`, raw `.systemOrange`).
 - Fixes for B seen by the agent on the owner's screenshot: the Codex limit and the `api-server` session draw a generic glyph where the build uses `ToolLogo`; TinySift's row draws a generic icon where the build uses the app's own. (The Smart Clean bar's falling opacity is moot: M17 drops the bar.)
 - 2026-12-14, round 2: the owner ran prompts 5 to 9. The edits 5 to 8 were applied to screen B in place, so B now shows only the first open (5 and 8: no bar, aligned edges, `No cleanup scan yet`, `Collecting…`, `No agents running`); the calm reference, the warning and the search are not in the project. The new screen "TinySift — Menu Bar Item — Ring style" draws M8, M11, M12 and M16 as decided, with the light-bar warning tones (the agent's read). Round 3 asks for the calm, warning and search states as new screens (`~/scratch/2026-12-14-menubar-redesign/stitch-prompts.md`, prompts 10 to 12).
-- Remaining: round 3's renders, Q4, a fresh `mock-review` and `kyant-ui-rules` on the full set; then the build.
+- 2026-12-14, round 3: the owner ran prompts 10 to 12 as new screens: "TinySift — Menu Bar Popover — B — Calm", "— B — Warning", "— B — Search"; screen B was renamed "— B — First open". Rendered from their HTML with headless Chrome into `~/scratch/2026-12-14-menubar-redesign/` (`b-calm`, `b-warning`, `b-search`, `b-now`, `item-ring`).
+- Remaining: a fresh `mock-review` and `kyant-ui-rules` on the full set; then the build.
 - Checkout / branch / PR: `tinysift-core`, `docs/menubar-layout-b`; first version merged as #137.
 - Checks run: none yet.
 - Blockers: none; the agent's tools cannot generate in this Stitch project, so new renders go through the owner.
