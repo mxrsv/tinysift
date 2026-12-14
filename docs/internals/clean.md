@@ -998,7 +998,7 @@ and Safari cookies are not scanned in this build. Edits stay on this Mac: a brow
 build cache of the engine on this Mac and removes the picked ones. It is separate from the `docker`
 and `docker-volumes` categories, which prune whole kinds. The app reaches it through
 [`docker_scan` and `docker_remove`](../../crates/tiny-ffi/src/docker.rs), which the app's [Docker page](../user/desktop.md#docker)
-calls, in development builds only.
+calls, in development and canary builds only.
 A removal takes the scan's generation, once, within `PREVIEW_TTL`, under the write gate.
 
 - Only a `unix://` engine is read. A scan keeps the daemon's id, and a removal refuses the whole

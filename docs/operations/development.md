@@ -87,6 +87,26 @@ apart: the Dock and Cmd-Tab show `TinySift Dev · <name>`, the Dock icon carries
 Run `scripts/create-dev-signing-identity.sh` once if you want macOS Full Disk Access and Automation
 grants for `TinySift Dev.app` to persist across rebuilds instead of re-signing ad-hoc.
 
+## Canary build
+
+The canary is the maintainer's everyday copy of the current checkout, installed beside the released app:
+
+```bash
+git switch main && git pull --ff-only
+scripts/build-native-app.sh --canary
+ditto "macos/.build/TinySift Canary.app" "/Applications/TinySift Canary.app"
+```
+
+- It is `TinySift Canary` (`com.mxrsv.tinysift.canary`): its own settings, clean-run records and in-flight markers (keyed by
+  bundle id), its own Full Disk Access and Automation grants, and the Dock badge `canary` with the commit under the sidebar
+  logo. The Claude limits tap's folder (`~/Library/Application Support/TinySift`) is shared with every build.
+- It compiles `TINY_UNRELEASED`, which turns on the switches of features not yet on for release (the Docker page, the widget
+  board), and leaves out the snapshot scenes, fixtures and smoke hooks.
+- It has no update feed, so the released app never replaces it: rebuild it to move it forward. Its version is the last
+  `app-v*` tag and its build number the commit count; set `TINY_VERSION` or `TINY_BUILD_NUMBER` to override them.
+- It is signed with the local development identity like a dev build, not notarized, and never published.
+- Quit it before copying a new build over it.
+
 ## FFI bridge
 
 Run [build-tiny-ffi.sh](../../scripts/build-tiny-ffi.sh) (which wraps

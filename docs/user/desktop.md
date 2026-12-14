@@ -386,7 +386,7 @@ or DerivedData.
 
 ## Docker
 
-The Docker page is in development builds only
+The Docker page is in development and canary builds only
 ([`DockerPageSwitch`](../../macos/Sources/Tiny/DockerPageSwitch.swift)). Start Scan lists every
 image, container, volume and the build cache of the Docker engine on this Mac, with the size of the
 runtime's disk. Nothing is removed until you ask.
