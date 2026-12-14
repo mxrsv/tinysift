@@ -216,7 +216,8 @@ import TinyEngine
 
     override init() {
         // First, before anything this launch writes a key: whether this is a fresh install (I2).
-        let welcomes = FirstRunLook.atLaunch(defaults: .standard, domain: Bundle.main.bundleIdentifier, systemHasGlass: LookMaterial.systemHasGlass)
+        let welcomes = FirstRunLook.atLaunch(defaults: .standard, domain: Bundle.main.bundleIdentifier, systemHasGlass: LookMaterial.systemHasGlass,
+                                             hasWelcomePage: !WidgetBoardSwitch.isOn)
         let engine = Engine()
         state = AppState(engine: engine, claudeServer: .live, settings: AppSettings())
         firstRunLook = FirstRunLookState(settings: state.settings, showing: welcomes)
@@ -255,7 +256,7 @@ import TinyEngine
     /// Before any window draws: Full Disk Access is read once and the Welcome page's permission step decided (R6). Here rather than in
     /// `init`, which checks build without launching.
     func applicationWillFinishLaunching(_ notification: Notification) {
-        state.permissions.beginLaunch()
+        state.permissions.beginLaunch(offersWelcomeStep: !WidgetBoardSwitch.isOn)
     }
 
     /// The app is active again, also on the way back from System Settings: both permissions are read again (R9).
@@ -317,6 +318,16 @@ import TinyEngine
 
     /// Any way of opening the window ends the hiding.
     func mainWindowWillShow() { hidesMainWindowAtLaunch = false }
+
+    /// Settings › General's `Welcome page` row; nil while the board is on, which has no welcome page (widget board D65), so the row
+    /// is not there.
+    var welcomePageAction: (@MainActor () -> Void)? {
+        if WidgetBoardSwitch.isOn { return nil }
+        return { [weak self] in
+            guard let self else { return }
+            showWelcomePage()
+        }
+    }
 
     /// Settings › General's `Show`: the welcome page again, in the main window brought forward (opened if it was closed).
     func showWelcomePage() {
