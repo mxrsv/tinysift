@@ -50,9 +50,9 @@ struct ProcessesView: View {
     }
 
     /// The widget board in place of the sidebar window while its switch is on (development builds only; spec 2026-12-13-widget-board).
-    /// The board is the Overview screen: a tile opens another page in the sidebar window, and its Overview row comes back.
+    /// It is the whole window: a page it has no sheet for yet stays shut with a toast (D68), so the sidebar window never shows.
     @ViewBuilder private var window: some View {
-        if WidgetBoardSwitch.isOn, state.screen == .overview {
+        if WidgetBoardSwitch.isOn {
             BoardWindow(state: state)
                 .overlay(alignment: .bottom) { actionToast }
                 .animation(reduceMotion ? nil : Theme.Motion.base, value: state.actions.banner)

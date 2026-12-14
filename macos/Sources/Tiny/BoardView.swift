@@ -165,7 +165,7 @@ private struct BoardCleanHost: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            BoardCleanStrip(tiles: state.boardClean(now: context.date).tiles, asks: state.boardScanAsks, open: open) { close in
+            BoardCleanStrip(tiles: state.boardClean(now: context.date).tiles, asking: Bindable(state).boardScanAsking, open: open) { close in
                 BoardScanAskView(ask: ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { state.boardScanSmartClean() },
                                  close: close)
             }
@@ -323,7 +323,7 @@ extension BoardView where TopBar == AnyView, System == AnyView, Clean == AnyView
             }
         }
         clean = {
-            AnyView(BoardCleanStrip(tiles: content.clean.tiles, asks: content.shown?.content == .scanAsk, open: open,
+            AnyView(BoardCleanStrip(tiles: content.clean.tiles, asking: .constant(false), open: open,
                                     inline: content.shown.flatMap { $0.content == .scanAsk ? $0.tile : nil }) { _ in EmptyView() })
         }
         toolsAndApps = {
@@ -361,25 +361,23 @@ private struct BoardTilesStrip: View {
     }
 }
 
-/// CLEAN (D13, D32): while the first-scan question stands, Smart Clean's `Scan this Mac` opens the Full Disk Access popover under its
-/// tile, the board not dimmed (D27), and the tile shows the selected ring; otherwise each tile opens through `open`, and Smart Clean
-/// scans in place.
+/// CLEAN (D13, D32): Smart Clean's tile carries the first-scan Full Disk Access popover, under it with the board not dimmed (D27), the
+/// tile showing the selected ring. `AppState.boardScanSmartClean` opens it, from the tile's `Scan this Mac` or another way in (the Review
+/// sheet's Scan Again); every tile opens through `open`.
 private struct BoardCleanStrip<Popover: View>: View {
     let tiles: [BoardTileContent]
-    /// The first-scan question stands (`AppState.boardScanAsks`).
-    let asks: Bool
+    /// The popover is open (`AppState.boardScanAsking`).
+    @Binding var asking: Bool
     let open: (BoardTarget) -> Void
     /// A scene's open popover: the tile it hangs from.
     var inline: String? = nil
     @ViewBuilder let popover: (_ close: @escaping () -> Void) -> Popover
-    @State private var asking = false
 
     var body: some View {
         BoardStrip(label: BoardClean.label) {
             ForEach(tiles) { tile in
-                if tile.target == .smartCleanScan {
-                    BoardTile(content: tile, open: { if asks { asking.toggle() } else { open(.smartCleanScan) } },
-                              selected: asking || inline == tile.id)
+                if tile.id == "smart-clean" {
+                    BoardTile(content: tile, open: tile.target.map { target in { open(target) } }, selected: asking || inline == tile.id)
                         .popover(isPresented: $asking, arrowEdge: .bottom) { popover { asking = false } }
                         .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
                 } else {

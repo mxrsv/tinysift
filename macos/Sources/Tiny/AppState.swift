@@ -137,8 +137,25 @@ final class AppState {
         }
     }
     var listTab: ListTab = .apps
+    /// Smart Clean's first-scan Full Disk Access popover is open under its tile (widget-board D32), from the tile or another way in.
+    var boardScanAsking = false
+    /// True while `screen`'s observer puts the board back (widget-board D68).
+    @ObservationIgnored private var bouncingToBoard = false
     var screen: Screen = .overview {
         didSet {
+            // Widget board D68 (owner, 2026-12-14): the board is the whole window and never hands it to a sidebar page. A page with no
+            // board sheet yet (a tile, a sheet's link, the menu bar, Search, a notification) stays shut, and a toast names it.
+            // Setting `screen` here runs this observer again (Observation); the flag keeps that pass from acting as a page change, which
+            // would close the board's open sheet.
+            if bouncingToBoard { return }
+            if WidgetBoardSwitch.isOn, screen != .overview {
+                let page = screen
+                bouncingToBoard = true
+                screen = .overview
+                bouncingToBoard = false
+                actions.post(BoardNotYet.notice(page))
+                return
+            }
             // Overview, the menu bar and Search use the same Applications destination.
             let wasShowingApplications = oldValue == .storage && storageLevels.current == .applications
             if screen == .apps {
@@ -672,6 +689,8 @@ final class AppState {
     /// would run unseen behind it and hold its controls.
     @discardableResult
     func findSpaceToClean() -> Task<Void, Never>? {
+        // With the board on, the scan runs on the board and no page opens (widget-board D68).
+        if WidgetBoardSwitch.isOn { return boardScanSmartClean() }
         leaveSmartCleanFolder()
         screen = .smartClean
         guard smartCleanFolder == nil else { return nil }
@@ -693,6 +712,7 @@ final class AppState {
     /// entry point, which opens its page for the ask.
     @discardableResult
     func scanSmartCleanFromOverview() -> Task<Void, Never>? {
+        if WidgetBoardSwitch.isOn { return boardScanSmartClean() }
         if smartCleanFolder != nil || smartCleanFolderLeaving?.phase == .scanning || (permissions.asksBeforeScan && clean.discovery == nil)
             || clean.scanBlocked || clean.reviewing {
             return findSpaceToClean()
@@ -705,16 +725,16 @@ final class AppState {
     @discardableResult
     func resumeScan(_ scan: PendingScan) -> Task<Void, Never>? {
         switch scan {
-        case .smartClean: return findSpaceToClean()
-        case .boardSmartClean:
-            // Asked on the board's Smart Clean tile, so the scan runs there (widget-board D32, D34); without the board, its page.
-            guard WidgetBoardSwitch.isOn else { return findSpaceToClean() }
-            screen = .overview
-            return boardScanSmartClean()
+        case .smartClean, .boardSmartClean:
+            // With the board on, `findSpaceToClean` scans on the board (widget-board D32, D34, D68); without it, on its page.
+            return findSpaceToClean()
         case .storageHome:
+            // The board has no Storage or Large Files sheet yet (D68): a scan nobody could see would hold core's scan slot. None starts.
+            guard !WidgetBoardSwitch.isOn else { return nil }
             screen = .storage
             return storage.scan(NSHomeDirectory())
         case .largeFilesHome:
+            guard !WidgetBoardSwitch.isOn else { return nil }
             openLargeFiles()
             guard largeFilesFolder == nil else { return nil }
             return largeFiles.scan(in: nil)

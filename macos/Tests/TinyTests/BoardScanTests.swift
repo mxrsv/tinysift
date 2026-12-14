@@ -12,7 +12,9 @@ import TinyEngine
         try await stopEndsTheScan()
         try await aPressWhileBusyWaitsOnTheBoard()
         try await theKeptScanResumesWhereItWasAsked()
-        print("PASS: 6 board scan checks (the scanning tile's place, count, bar and Stop; Scan stays on the board; the first scan asks; Stop; a busy press waits; the kept scan resumes where it was asked)")
+        try noPageOpensOnTheBoard()
+        try await everyScanWayStaysOnTheBoard()
+        print("PASS: 8 board scan checks (the scanning tile's place, count, bar and Stop; Scan stays on the board; the first scan asks; Stop; a busy press waits; the kept scan resumes on the board; no page opens on the board; every way to Smart Clean's scan stays on the board)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -98,23 +100,71 @@ import TinyEngine
     private static func theKeptScanResumesWhereItWasAsked() async throws {
         let previous = WidgetBoardSwitch.override
         defer { WidgetBoardSwitch.override = previous }
-        WidgetBoardSwitch.override = true
-        do {
+        for pending in [PendingScan.boardSmartClean, .smartClean] {
+            WidgetBoardSwitch.override = true
             let (state, _, cleanup) = make(fullDisk: .observed("read"))
             defer { cleanup() }
-            let scan = state.resumeScan(.boardSmartClean)
-            try check(state.screen == .overview && state.clean.phase == .scanning, "asked on the board, the relaunch scans on the board")
+            let scan = state.resumeScan(pending)
+            try check(state.screen == .overview && state.clean.phase == .scanning && state.actions.notice == nil,
+                      "with the board on, the relaunch scans on the board, with no toast (\(pending))")
             await scan?.value
         }
-        do {
-            let (state, _, cleanup) = make(fullDisk: .observed("read"))
-            defer { cleanup() }
-            let scan = state.resumeScan(.smartClean)
-            try check(state.screen == .smartClean, "asked on Smart Clean's page, the relaunch reopens that page")
-            await scan?.value
-        }
+        WidgetBoardSwitch.override = false
+        let (state, _, cleanup) = make(fullDisk: .observed("read"))
+        defer { cleanup() }
+        let scan = state.resumeScan(.smartClean)
+        try check(state.screen == .smartClean, "without the board, the relaunch reopens Smart Clean's page")
+        await scan?.value
         try check(PermissionCopy.steps(.fullDiskAccess, resumes: .boardSmartClean).last?.contains("returns to the board") == true,
                   "the guide says where it returns")
+    }
+
+    /// D68: with the board on, no page opens; the window stays on the board, an open sheet stays open, and a toast names the page.
+    private static func noPageOpensOnTheBoard() throws {
+        let previous = WidgetBoardSwitch.override
+        defer { WidgetBoardSwitch.override = previous }
+        WidgetBoardSwitch.override = true
+        let (state, _, cleanup) = make(fullDisk: .observed("read"))
+        defer { cleanup() }
+        state.openDiskSheet()
+        state.openLargeFiles()
+        try check(state.screen == .overview && state.boardSheet == .disk, "Find Large Files leaves the board and its sheet as they were: \(state.screen) \(String(describing: state.boardSheet))")
+        try check(state.actions.notice == BoardNotYet.notice(.largeFiles) && state.actions.notice?.text == "Large Files isn't on the board yet.",
+                  "and the toast names the page: \(String(describing: state.actions.notice))")
+        state.screen = .apps
+        try check(state.screen == .overview && state.actions.notice?.text == "Applications isn't on the board yet.",
+                  "Applications, which the sidebar window draws inside Storage, is named as itself")
+        state.openCleanReview()
+        try check(state.screen == .overview && state.actions.notice == BoardNotYet.notice(.smartClean), "Smart Clean's page stays shut too")
+        WidgetBoardSwitch.override = false
+        state.screen = .largeFiles
+        try check(state.screen == .largeFiles, "without the board the page opens as before")
+    }
+
+    /// D68: with the board on, every way to Smart Clean's scan (Find space, the menu bar, the Review sheet) scans on the board, or opens
+    /// the first-scan popover while the question stands; a relaunch's Storage or Large Files scan starts nothing it could not show.
+    private static func everyScanWayStaysOnTheBoard() async throws {
+        let previous = WidgetBoardSwitch.override
+        defer { WidgetBoardSwitch.override = previous }
+        WidgetBoardSwitch.override = true
+        do {
+            let (state, engine, cleanup) = make(fullDisk: .blocked("blocked"))
+            defer { cleanup() }
+            try check(state.findSpaceToClean() == nil && state.boardScanAsking && state.screen == .overview && state.actions.notice == nil,
+                      "while the question stands, Find space opens the popover on the board")
+            let log = await engine.callLog
+            try check(log.isEmpty, "and scans nothing")
+        }
+        do {
+            let (state, _, cleanup) = make(fullDisk: .observed("read"))
+            defer { cleanup() }
+            let scan = state.findSpaceToClean()
+            try check(state.screen == .overview && state.clean.phase == .scanning && state.actions.notice == nil && !state.boardScanAsking,
+                      "Find space scans on the board, with no toast")
+            await scan?.value
+            try check(state.resumeScan(.storageHome) == nil && state.resumeScan(.largeFilesHome) == nil && state.screen == .overview
+                      && state.storage.phase == .idle, "a relaunch's Storage or Large Files scan starts nothing the board cannot show")
+        }
     }
 
     private static func make(fullDisk: PermissionObservation, engine: FakeCleanEngine = FakeCleanEngine())

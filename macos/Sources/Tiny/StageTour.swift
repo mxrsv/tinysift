@@ -87,6 +87,8 @@ extension Main {
 
     @MainActor static func runStage(_ arguments: [String]) async throws -> Bool {
         guard arguments.count == 3, arguments[1] == "--stage" else { return false }
+        // The tour films the released app's pages; with the board on, no page would open (widget-board D68).
+        WidgetBoardSwitch.override = false
         let steps = try parseStage(try String(contentsOfFile: arguments[2], encoding: .utf8))
         let env = ProcessInfo.processInfo.environment
         let parts = env["STAGE_SIZE"]?.split(separator: "x").compactMap { Double($0) }
