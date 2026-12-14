@@ -20,102 +20,25 @@ struct BoardContent: Equatable {
     var chip: String?
 }
 
-/// The board on the window's state. Reads only what the samples and the pages already hold; `ProcessesView` keeps sampling and the
-/// disk's capacity watch going, and Overview's screen keeps the agent limits read.
+/// The board on the window's state. Each strip lives in its own host view so 1–2 s `systemUsage` ticks redraw only SYSTEM and AGENTS,
+/// never recomputing Smart Clean, Tools, Apps or the top bar; `TimelineView` clocks stay scoped to the strips that show scan ages.
 struct BoardWindow: View {
-    @Bindable var state: AppState
+    let state: AppState
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        // Scan ages ("2 days ago") move on with the clock, once a minute.
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            BoardView(content: content(now: context.date), searchable: state.shows(.search),
-                      open: open, openSearch: { state.statsSearchOpen = true }, openSettings: { openSettings() })
-        }
+        BoardView(
+            searchable: state.shows(.search),
+            openSearch: { state.statsSearchOpen = true },
+            topBar: { BoardTopBarHost(state: state, openChip: { open(.screen(.storage)) }, openSearch: { state.statsSearchOpen = true },
+                                      openSettings: { openSettings() }) },
+            system: { BoardSystemHost(state: state, open: open) },
+            clean: { BoardCleanHost(state: state, open: open) },
+            toolsAndApps: { BoardToolsAndAppsHost(state: state, open: open) },
+            agents: { BoardAgentsHost(state: state, open: open) }
+        )
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
-    }
-
-    private func content(now: Date) -> BoardContent {
-        let capacity = state.storage.diskCapacity ?? state.machine?.disk
-        return BoardContent(
-            system: BoardSystem(usage: state.systemUsage, capacity: capacity, sampling: state.sampledAt == nil && state.listError == nil,
-                                awaitsDisk: state.awaitsDiskReading),
-            clean: clean(now: now), tools: tools(now: now), apps: apps, agents: agents(now: now),
-            chip: BoardChip.diskFull(capacity: capacity.map { BoardDiskReading(total: $0.totalBytes, available: $0.availableBytes) },
-                                     alertOn: state.alertsOn && state.settings.alertsNotifying.contains(.diskFull),
-                                     level: state.settings.alertLevels[.diskFull]))
-    }
-
-    /// Smart Clean's cards as Overview reads them: this session's scan, or the last one kept for 7 days after a relaunch.
-    private func clean(now: Date) -> BoardClean {
-        let clean = state.clean
-        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
-        let entries = clean.smartCards
-        let catalogue = entries.map {
-            OverviewCleanLists.Entry(id: $0.card.id, name: CleanCatalog.cardNames[$0.card.id] ?? $0.card.title, family: $0.family)
-        }
-        let refused = Set(catalogue.filter { layout.refused.contains($0.name) }.map(\.id))
-        let source = OverviewCleanLists.source(mode: SmartCleanStatus.of(clean).mode, layout: layout, refused: refused, lastScan: clean.lastScan,
-                                               catalogue: catalogue, now: now)
-        let pills = Dictionary(entries.map { ($0.card.id, $0.card.pill) }, uniquingKeysWith: { first, _ in first })
-        return BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan?.standing(at: now) == .stale ? nil : clean.lastScan,
-                          pills: pills, now: now)
-    }
-
-    private func tools(now: Date) -> BoardTools {
-        let found = Dictionary(uniqueKeysWithValues: AppState.foundScreens.map {
-            ($0, BoardTools.Found(page: state.pageFound($0), kept: state.foundTotals[$0.rawValue]))
-        })
-        return BoardTools(listed: NavigationSections.listed, found: found, docker: docker, largeFilesFloor: state.largeFiles.filter.floorShort,
-                          now: now)
-    }
-
-    private var docker: BoardTools.Docker? {
-        guard DockerPageSwitch.isOn else { return nil }
-        switch state.docker.phase {
-        case .idle: return .idle
-        case .scanning: return .scanning
-        case .failed: return .failed
-        case .ready(let report): return .found(DockerModel.total(report), runtime: DockerModel.runtimeName(report.runtime))
-        case .unavailable(let scan): return .unavailable(LookDockerPage.title(scan))
-        }
-    }
-
-    private var apps: BoardApps {
-        let installed: BoardApps.Count = switch state.uninstall.listing {
-        case .loaded(let apps): .count(apps.count)
-        case .failed: .failed
-        case .idle, .loading, .waiting: .reading
-        }
-        let updates: Int? = if case .loaded(let items) = state.cask.outdated { items.count } else { nil }
-        let login = state.loginItems
-        let on: BoardApps.Count = switch login.phase {
-        case .loaded: .count(login.rows.filter(\.on).count)
-        case .reading: login.readAt == nil ? .reading : .count(login.rows.filter(\.on).count)
-        case .idle: .reading
-        case .failed: .failed
-        }
-        return BoardApps(installed: installed, updates: updates, loginItemsOn: on)
-    }
-
-    private func agents(now: Date) -> BoardAgents {
-        let limits = state.agentLimits.tiles(at: now, offerCollapsed: state.claudeOfferCollapsed, note: state.claudeLimitsError).compactMap { tile -> BoardAgents.Limit? in
-            switch tile.content {
-            case .windows(let windows):
-                guard let first = windows.first else { return nil }
-                let limit = OverviewLimit(tool: tile.tool, window: first, now: now)
-                return BoardAgents.Limit(tool: tile.tool, window: limit.window, percentLeft: limit.percentLeft, share: limit.share)
-            case .unavailable:
-                return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0)
-            case .offer, .waiting:
-                return nil
-            }
-        }
-        let sessions = (state.readsAgents ? state.agentSessions : []).map {
-            BoardAgents.Session(id: $0.id, tool: $0.tool, label: $0.label, cpu: $0.usage.cpuPercent)
-        }
-        return BoardAgents(limits: state.readsAgents ? limits : [], sessions: sessions)
     }
 
     private func open(_ target: BoardTarget) {
@@ -131,33 +54,158 @@ struct BoardWindow: View {
     }
 }
 
-/// The board: the top bar over the strips, centred in the window. TOOLS and APPS share a row (D16) and wrap strip by strip when the
-/// window is too narrow for both (D42).
-struct BoardView: View {
-    let content: BoardContent
-    var searchable = true
-    var open: (BoardTarget) -> Void = { _ in }
+private struct BoardTopBarHost: View {
+    let state: AppState
+    let openChip: () -> Void
     let openSearch: () -> Void
     let openSettings: () -> Void
 
     var body: some View {
+        let capacity = state.storage.diskCapacity ?? state.machine?.disk
+        let chip = BoardChip.diskFull(used: capacity.flatMap(StorageState.usedBytes), total: capacity?.totalBytes,
+                                      alertOn: state.alertsOn && state.settings.alertsNotifying.contains(.diskFull),
+                                      level: state.settings.alertLevels[.diskFull])
+        BoardTopBar(chip: chip, searchable: state.shows(.search), openChip: openChip, openSearch: openSearch, openSettings: openSettings)
+    }
+}
+
+private struct BoardSystemHost: View {
+    let state: AppState
+    let open: (BoardTarget) -> Void
+
+    var body: some View {
+        let capacity = state.storage.diskCapacity ?? state.machine?.disk
+        let system = BoardSystem(usage: state.systemUsage, capacity: capacity, sampling: state.sampledAt == nil && state.listError == nil,
+                                 awaitsDisk: state.awaitsDiskReading)
+        BoardTilesStrip(label: BoardSystem.label, tiles: system.tiles, open: open)
+    }
+}
+
+private struct BoardCleanHost: View {
+    let state: AppState
+    let open: (BoardTarget) -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            let clean = state.clean
+            let source = OverviewCleanLists.source(clean: clean, now: context.date)
+            let pills = Dictionary(clean.smartCards.map { ($0.card.id, $0.card.pill) }, uniquingKeysWith: { first, _ in first })
+            let kept = clean.lastScan?.standing(at: context.date) == .stale ? nil : clean.lastScan
+            let model = BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed,
+                                   now: context.date)
+            BoardTilesStrip(label: BoardClean.label, tiles: model.tiles, open: open)
+        }
+    }
+}
+
+private struct BoardToolsAndAppsHost: View {
+    let state: AppState
+    let open: (BoardTarget) -> Void
+
+    var body: some View {
+        let listed = NavigationSections.listed
+        let hasTools = BoardLayout.toolScreens.contains { screen in
+            listed.contains(screen) && (screen != .docker || DockerPageSwitch.isOn)
+        }
+        BoardToolsAndAppsRow {
+            if hasTools {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    let found = Dictionary(uniqueKeysWithValues: AppState.foundScreens.map {
+                        ($0, BoardTools.Found(page: state.pageFound($0), kept: state.foundTotals[$0.rawValue]))
+                    })
+                    let model = BoardTools(listed: listed, found: found, docker: docker,
+                                           largeFilesFloor: state.largeFiles.filter.floorShort, now: context.date)
+                    BoardTilesStrip(label: BoardTools.label, tiles: model.tiles, open: open)
+                }
+            }
+            BoardTilesStrip(label: BoardApps.label, tiles: appsModel.tiles, open: open)
+        }
+    }
+
+    private var docker: BoardTools.Docker? {
+        guard DockerPageSwitch.isOn else { return nil }
+        switch state.docker.phase {
+        case .idle: return .idle
+        case .scanning: return .scanning
+        case .failed: return .failed
+        case .ready(let report): return .found(DockerModel.total(report), runtime: DockerModel.runtimeName(report.runtime))
+        case .unavailable(let scan): return .unavailable(LookDockerPage.title(scan))
+        }
+    }
+
+    private var appsModel: BoardApps {
+        let installed: BoardApps.Count = switch state.uninstall.listing {
+        case .loaded(let apps): .count(apps.count)
+        case .failed: .failed
+        case .idle, .loading, .waiting: .reading
+        }
+        let updates: Int? = if case .loaded(let items) = state.cask.outdated { items.count } else { nil }
+        let login = state.loginItems
+        let on: BoardApps.Count = switch login.phase {
+        case .loaded: .count(login.rows.filter(\.on).count)
+        case .reading: login.readAt == nil ? .reading : .count(login.rows.filter(\.on).count)
+        case .idle: .reading
+        case .failed: .failed
+        }
+        return BoardApps(installed: installed, updates: updates, loginItemsOn: on)
+    }
+}
+
+private struct BoardAgentsHost: View {
+    let state: AppState
+    let open: (BoardTarget) -> Void
+
+    var body: some View {
+        let now = state.sampledAt.map { _ in Date() } ?? Date()
+        let limits: [BoardAgents.Limit] = if state.readsAgents {
+            state.agentLimits.tiles(at: now, offerCollapsed: state.claudeOfferCollapsed, note: state.claudeLimitsError).compactMap { tile in
+                switch tile.content {
+                case .windows(let windows):
+                    guard let first = windows.first else { return nil }
+                    let limit = OverviewLimit(tool: tile.tool, window: first, now: now)
+                    return BoardAgents.Limit(tool: tile.tool, window: limit.window, percentLeft: limit.percentLeft, share: limit.share)
+                case .unavailable:
+                    return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0)
+                case .waiting:
+                    return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0, waiting: true)
+                case .offer:
+                    return nil
+                }
+            }
+        } else { [] }
+        let sessions = (state.readsAgents ? state.agentSessions : []).map {
+            BoardAgents.Session(id: $0.id, tool: $0.tool, label: $0.label, cpu: $0.usage.cpuPercent)
+        }
+        BoardTilesStrip(label: BoardAgents.label, tiles: BoardAgents(limits: limits, sessions: sessions).tiles, open: open)
+    }
+}
+
+/// The board: the top bar over the strips, centred in the window. TOOLS and APPS share a row (D16) and wrap strip by strip when the
+/// window is too narrow for both (D42). Both the live window (`BoardWindow`, with isolated per-strip hosts) and snapshot scenes
+/// (`init(content:)`) draw through this one layout.
+struct BoardView<TopBar: View, System: View, Clean: View, ToolsAndApps: View, Agents: View>: View {
+    let searchable: Bool
+    let openSearch: () -> Void
+    @ViewBuilder let topBar: () -> TopBar
+    @ViewBuilder let system: () -> System
+    @ViewBuilder let clean: () -> Clean
+    @ViewBuilder let toolsAndApps: () -> ToolsAndApps
+    @ViewBuilder let agents: () -> Agents
+
+    var body: some View {
         VStack(spacing: 0) {
-            BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.screen(.storage)) }, openSearch: openSearch,
-                        openSettings: openSettings)
+            topBar()
             // The strips scroll only when the window is shorter than them: at the minimum width APPS wraps below TOOLS and the board
             // takes five rows (D42, D52). The top bar stays.
             ScrollView(.vertical) {
                 VStack(spacing: BoardLayout.stripGap) {
-                    strip(BoardSystem.label, content.system.tiles)
-                    strip(BoardClean.label, content.clean.tiles)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: BoardLayout.stripGap) { toolsAndApps }
-                        VStack(spacing: BoardLayout.stripGap) { toolsAndApps }
-                    }
-                    strip(BoardAgents.label, content.agents.tiles)
+                    system()
+                    clean()
+                    toolsAndApps()
+                    agents()
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, BoardLayout.stripGap)
+                .padding(BoardLayout.stripGap)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
@@ -165,13 +213,45 @@ struct BoardView: View {
         // ⌘K opens Search from anywhere on the board (D23); the `…` menu shows the key.
         .background(MenuShortcut(key: "k", disabled: !searchable, action: openSearch))
     }
+}
 
-    @ViewBuilder private var toolsAndApps: some View {
-        if !content.tools.tiles.isEmpty { strip(BoardTools.label, content.tools.tiles) }
-        strip(BoardApps.label, content.apps.tiles)
+extension BoardView where TopBar == AnyView, System == AnyView, Clean == AnyView, ToolsAndApps == AnyView, Agents == AnyView {
+    /// Snapshot and plain-value entry point: draws all five strips from one `BoardContent` value.
+    init(content: BoardContent, searchable: Bool = true, open: @escaping (BoardTarget) -> Void = { _ in },
+         openSearch: @escaping () -> Void, openSettings: @escaping () -> Void) {
+        self.searchable = searchable
+        self.openSearch = openSearch
+        topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.screen(.storage)) },
+                                       openSearch: openSearch, openSettings: openSettings)) }
+        system = { AnyView(BoardTilesStrip(label: BoardSystem.label, tiles: content.system.tiles, open: open)) }
+        clean = { AnyView(BoardTilesStrip(label: BoardClean.label, tiles: content.clean.tiles, open: open)) }
+        toolsAndApps = {
+            AnyView(BoardToolsAndAppsRow {
+                if !content.tools.tiles.isEmpty { BoardTilesStrip(label: BoardTools.label, tiles: content.tools.tiles, open: open) }
+                BoardTilesStrip(label: BoardApps.label, tiles: content.apps.tiles, open: open)
+            })
+        }
+        agents = { AnyView(BoardTilesStrip(label: BoardAgents.label, tiles: content.agents.tiles, open: open)) }
     }
+}
 
-    private func strip(_ label: String, _ tiles: [BoardTileContent]) -> some View {
+private struct BoardToolsAndAppsRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: BoardLayout.stripGap) { content() }
+            VStack(spacing: BoardLayout.stripGap) { content() }
+        }
+    }
+}
+
+private struct BoardTilesStrip: View {
+    let label: String
+    let tiles: [BoardTileContent]
+    let open: (BoardTarget) -> Void
+
+    var body: some View {
         BoardStrip(label: label) {
             ForEach(tiles) { tile in
                 BoardTile(content: tile, open: tile.target.map { target in { open(target) } })

@@ -64,6 +64,15 @@ struct BoardTileContent: Equatable, Identifiable {
     var spokenLabel: String?
     /// The caption's short form, when the whole one does not fit the tile (D47: `over 100 MB` without its age).
     var shortCaption: String?
+    /// True only when the label comes from user data whose length the app does not choose (an agent session's folder name).
+    /// App-chosen labels leave this false so `check-scene-text.py` catches accidental truncation.
+    var labelMayCut = false
+
+    /// A limit's share left while it has a figure; its bar replaces the caption's line.
+    var barShare: Double? {
+        guard figure != nil, case .bar(let share) = graphic else { return nil }
+        return share
+    }
 
     /// The value slot's text, nil when the slot holds a state with no figure.
     var figure: String? {
@@ -106,6 +115,15 @@ struct BoardTileContent: Equatable, Identifiable {
     static let scan = "Scan"
     static let scanning = "Scanning…"
     static let scanFailed = "Scan failed"
+}
+
+extension BoardTileContent.State {
+    /// A tool that is not on this Mac says so in the app's words, which may need two lines in a 1x tile; it has no value to
+    /// keep on the baseline.
+    var wraps: Bool {
+        if case .notInstalled = self { return true }
+        return false
+    }
 }
 
 /// A figure's number and its size unit (`12.1` and ` GB`, `69.5` and ` GB free`): the unit draws at the figure's unit step.

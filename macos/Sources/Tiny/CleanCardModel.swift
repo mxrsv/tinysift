@@ -19,6 +19,17 @@ enum CleanSizeMark: String, Codable, Equatable, Sendable {
         self.init(unreadable: uncertainty.unreadable, upperBound: uncertainty.upperBound)
     }
 
+    /// A sum is a floor when any part is, a ceiling when any part is.
+    static func combined<S: Sequence>(_ marks: S) -> CleanSizeMark where S.Element == CleanSizeMark {
+        var unreadable = false
+        var upperBound = false
+        for mark in marks {
+            if mark == .atLeast || mark == .both { unreadable = true }
+            if mark == .upTo || mark == .both { upperBound = true }
+        }
+        return CleanSizeMark(unreadable: unreadable, upperBound: upperBound)
+    }
+
     /// A floor when `partial`, else exact: Monitor's totals some processes could not add to (`34%+`, `1,2 GB+`).
     static func floor(_ partial: Bool) -> CleanSizeMark { partial ? .atLeast : .exact }
 

@@ -162,7 +162,7 @@ extension BoardFixture {
             apps: BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed),
             agents: BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)],
                                 sessions: [BoardAgents.Session(id: "long", tool: .claudeCode, label: "an-agent-project-with-a-very-long-folder-name", cpu: 1234)]),
-            chip: BoardChip.diskFull(capacity: BoardDiskReading(total: worstDisk.totalBytes, available: worstDisk.availableBytes), alertOn: true, level: nil))
+            chip: BoardChip.diskFull(used: StorageState.usedBytes(worstDisk), total: worstDisk.totalBytes, alertOn: true, level: nil))
     }
 }
 
@@ -189,15 +189,15 @@ private struct BoardTilesSpecimen: View {
                 BoardTile(content: tile("fail", "Browsers", glyph: .symbol("globe"), .failed("4")))
                 BoardTile(content: tile("none", "Docker", glyph: .symbol("shippingbox"), .notInstalled("Docker isn't on this Mac")))
                 BoardTile(content: tile("long", "Application Support caches of every app", glyph: .symbol("folder"), width: .two,
-                                        .value("1,234.5 GB"), caption: "of 2,000.4 GB"))
+                                        .value("1,234.5 GB"), caption: "of 2,000.4 GB", labelMayCut: true))
             }
         }
         .padding(BoardLayout.stripGap)
     }
 
     private func tile(_ id: String, _ label: String, glyph: BoardTileContent.Glyph = .symbol("square.grid.2x2"), width: BoardLayout.Width = .one,
-                      _ state: BoardTileContent.State, caption: String? = nil) -> BoardTileContent {
-        BoardTileContent(id: id, label: label, glyph: glyph, width: width, state: state, caption: caption)
+                      _ state: BoardTileContent.State, caption: String? = nil, labelMayCut: Bool = false) -> BoardTileContent {
+        BoardTileContent(id: id, label: label, glyph: glyph, width: width, state: state, caption: caption, labelMayCut: labelMayCut)
     }
 }
 #endif

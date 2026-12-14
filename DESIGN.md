@@ -918,7 +918,7 @@ holds its ceilings.
 | Role | Stitch value | Use | Never |
 | --- | --- | --- | --- |
 | System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment | Data |
-| Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, and a 6 pt dot before a CLEAN child's caption | Any other size (rejected: too much green lost its meaning) |
+| Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps in the children's order; owner 2026-12-14, spec D56), and a 6 pt dot before a CLEAN child's caption | Any other size (rejected: too much green lost its meaning) |
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph and the popover's usage line | |
 | Purple | `#AF52DE` | Memory: the ring glyph and the Pressure line | |
 | Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); a tile's "Scan failed" triangle | Errors in the top-bar chip |
@@ -957,7 +957,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure
   says how old it is; no figure yet is a state ("Scan"), never an invented number.
 - A hovered tile brightens its rim and shows a pointer; a selected tile shows the 2 pt blue ring; arrow keys move
-  between tiles and Esc clears the selection. The app's no-focus-ring rule against this ring is an open question.
+  between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which stays a tint, so
+  the app's no-focus-ring rule holds (owner 2026-12-14, spec D59).
 - A tile is one button for VoiceOver, named by its label, value and caption ("Startup disk, 69.5 GB free of 494.4 GB");
   its graphic is named by what it shows, not by its form.
 
@@ -993,8 +994,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Edit Board** edits in place from the "…" menu: the top bar shows Edit Board, Reset Board and Done; a tile gets "−"
   and drags within its own strip; rows reorder with their label's arrows; hidden tiles wait in a HIDDEN tray with "+";
   a right click offers Move Left, Move Right and Hide. Tiles the app generates (CLEAN's groups and More, agent sessions)
-  are locked, with one gray note per strip saying why. The "−", "+" and arrow controls keep their small glyphs on a hit
-  area of at least 20 pt.
+  are locked, with one gray note per strip saying why. Smart Clean has no "−", so CLEAN always keeps a way to scan (D58).
+  Reset Board acts at once and offers Undo in place for the session, with no confirmation (D57). The "−", "+" and arrow
+  controls keep their small glyphs on a hit area of at least 20 pt.
 - A control that appears on hover (a popover row's Quit) also appears on keyboard focus and is offered as an
   accessibility action.
 
