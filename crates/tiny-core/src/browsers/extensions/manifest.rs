@@ -1,6 +1,6 @@
 //! An extension's folder on disk: which version folder to read, its
-//! `manifest.json` name and version (with `_locales` messages), and its
-//! size. Paths are tested with `symlink_metadata`, so symlinks are never
+//! `manifest.json` name, version (with `_locales` messages) and icon,
+//! and its size. Paths are tested with `symlink_metadata`, so symlinks are never
 //! followed, and a name read from a file becomes a path only when it has
 //! no `..`, root or prefix component.
 
@@ -19,6 +19,9 @@ const FALLBACK_LOCALE: &str = "en";
 const MESSAGE_PREFIX: &str = "__MSG_";
 const MESSAGE_SUFFIX: &str = "__";
 const UTF8_BOM: char = '\u{feff}';
+/// The largest icon size the app reads; a manifest's larger icons are
+/// skipped.
+const ICON_MAX_PX: u32 = 128;
 
 /// What the manifest says about the extension.
 #[derive(Debug, Default)]
@@ -26,6 +29,9 @@ pub(super) struct ManifestInfo {
     /// The name with `__MSG_*__` resolved; `None` when it did not resolve.
     pub name: Option<String>,
     pub version: Option<String>,
+    /// The largest `icons` entry of at most [`ICON_MAX_PX`] that is a
+    /// readable regular file inside the folder, as an absolute path.
+    pub icon: Option<PathBuf>,
 }
 
 pub(super) fn is_file(path: &Path) -> bool {
@@ -140,6 +146,27 @@ pub(super) fn read(dir: &Path) -> Option<ManifestInfo> {
     Some(ManifestInfo {
         name,
         version: text("version").map(String::from),
+        icon: icon(dir, &manifest),
+    })
+}
+
+/// The manifest's `icons` entry of the largest size up to
+/// [`ICON_MAX_PX`] that only goes down from `dir` (a leading `/` is the
+/// extension's root, as Chromium reads it) and is a readable regular
+/// file; a smaller size is tried when a larger one is missing.
+fn icon(dir: &Path, manifest: &Value) -> Option<PathBuf> {
+    let mut sizes: Vec<(u32, &str)> = manifest
+        .get("icons")?
+        .as_object()?
+        .iter()
+        .filter_map(|(size, path)| Some((size.parse().ok()?, path.as_str()?)))
+        .filter(|(size, _)| (1..=ICON_MAX_PX).contains(size))
+        .collect();
+    sizes.sort_by_key(|&(size, _)| std::cmp::Reverse(size));
+    let dir = std::path::absolute(dir).ok()?;
+    sizes.into_iter().find_map(|(_, relative)| {
+        let path = dir.join(downward(relative.trim_start_matches('/'))?);
+        (is_file(&path) && fs::File::open(&path).is_ok()).then_some(path)
     })
 }
 

@@ -8,6 +8,7 @@ import TinyEngine
 
     static func run() async throws {
         try await theStartSelectionFollowsTheRules()
+        try await buildOutputCardsInTheOldSmartClean()
         try await aClickTogglesTheCardAndEveryFigureFollows()
         try await reviewTicksMakeACardPartial()
         try await cardsKeepTheirOrderAndEmptyOnesCollapse()
@@ -18,7 +19,8 @@ import TinyEngine
         try await cleanedCardsStaySkippedOnesAreNamedAndReviewAgrees()
         try await skippedGroupsShareOneLine()
         try await groupsMacOSRefusedAreNamed()
-        print("PASS: 11 SmartCleanCards checks (a group whose read macOS refused is named with its card, never one that found something or is held by an open app, at most five columns of 180 pt, bar marks on one row or dropped, SL6 start selection, click toggles figure/reading/bar/ring, Review ticks give x of y, stable order and no Nothing found line, three-family ring without Other, Pick a card, report only never counted, cleaned cards stay with their word, open apps' groups in one Quit line by Dock name)")
+        try await emptyGroupsAreListedWithWhy()
+        print("PASS: 13 SmartCleanCards checks (every scanned group with nothing to clean listed under the groups found with why and never one the scan did not look at, the old Project Output and Recent Projects cards with the Projects switch off, a group whose read macOS refused is named with its card, never one that found something or is held by an open app, at most five columns of 180 pt, bar marks on one row or dropped, SL6 start selection, click toggles figure/reading/bar/ring, Review ticks give x of y, stable order and no Nothing found line, three-family ring without Other, Pick a card, report only never counted, cleaned cards stay with their word, open apps' groups in one Quit line by Dock name)")
     }
 
     // MARK: Fixtures
@@ -28,7 +30,7 @@ import TinyEngine
     }
 
     /// App Caches and Package Caches rebuild themselves; Project Output has an idle and an active project; AI & Automation holds an old Codex version
-    /// (unselected) and Puppeteer (selected); Old Downloads, the Trash and Docker (its prune, an "up to") start unselected; the dyld
+    /// (unselected) and Puppeteer (selected); Old Downloads, the Trash and Android SDK (here a prune, an "up to") start unselected; the dyld
     /// cache is report only.
     private static func universe() -> [FfiCleanCategory] {
         [
@@ -38,7 +40,7 @@ import TinyEngine
                                                                   item("nm-active", 700, "/p/active/node_modules", risk: .review)]),
             T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
             T.category("puppeteer", candidates: [item("pp-1", 50, "/h/puppeteer")], comesBack: .redownload),
-            T.category("docker", risk: .review, desktop: .removeWithTool, candidates: [item("docker-1", 5000, "<docker:images>", risk: .review)],
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
                        comesBack: .redownload, prunes: true),
             T.category("system-simulator-caches", desktop: .reportOnly(reason: .needsAdministrator),
                        candidates: [item("dyld", 9000, "/Library/Developer/CoreSimulator/Caches/dyld")]),
@@ -76,42 +78,65 @@ import TinyEngine
         let shown = results(clean)
         let marks = Dictionary(uniqueKeysWithValues: shown.cards.map { ($0.id, $0.mark) })
         try check(marks["user-caches"] == .on && marks["pkg"] == .on, "SL6: kinds that rebuild themselves start selected: \(marks)")
-        try check(marks["out"] == .on && marks["recent"] == .on,
-                  "Project Output and Recent Projects both start whole (owner, 2026-12-02, superseding HC29's unselected start): \(marks)")
+        try check(marks["out"] == nil && marks["recent"] == nil && !clean.selection.contains("nm-idle"),
+                  "with the Projects page on, Smart Clean has no Project Output or Recent Projects card and ticks no project folder: \(marks)")
         try check(marks["ai"] == .mixed && clean.selection.contains("pp-1") && !clean.selection.contains("cx-1"),
                   "SL6/HC13: Puppeteer rebuilds itself, an old Codex version does not start ticked, so AI & Automation starts partial")
         try check(marks["downloads-old"] == .off && marks["trash"] == .off, "SL6: your files and the Trash start unselected")
-        let output = try required(shown, "out")
-        try check(output.figure == CleanFigure(bytes: 500).text && output.of == nil && card(shown, "recent")?.figure == CleanFigure(bytes: 700).text,
-                  "FG4: each card's figure is what its click takes, never the other card's projects: \(output.figure) \(output.of ?? "")")
         let ai = try required(shown, "ai")
         try check(ai.figure == CleanFigure(bytes: 50).text && ai.of == "of \(CleanFigure(bytes: 4_050).text)", "SL5: the partial card reads x of y")
         try check(ai.accessibilityValue == "partly ticked" && card(shown, "pkg")?.accessibilityValue == "ticked"
                   && card(shown, "trash")?.accessibilityValue == "not ticked", "VoiceOver reads a checkbox with its mixed state")
-        try check(output.accessibilityLabel.hasPrefix("Project Output, "), "the card's name is the spec's group name")
+        let caches = try required(shown, "user-caches")
+        try check(caches.accessibilityLabel.hasPrefix("App Caches, "), "the card's name is the spec's group name")
     }
 
     private static func aClickTogglesTheCardAndEveryFigureFollows() async throws {
         let (clean, cleanup) = await scanned()
         defer { cleanup() }
         let before = results(clean)
-        try check(before.button == .clean(CleanFigure(bytes: 300 + 300 + 500 + 700 + 50)), "the button is the selection: \(before.button)")
-        try check(before.reading?.freeAfterClean == 10_000 + 1_850, "Free after Clean follows the selection")
+        try check(before.button == .clean(CleanFigure(bytes: 300 + 300 + 50)), "the button is the selection: \(before.button)")
+        try check(before.reading?.freeAfterClean == 10_000 + 650, "Free after Clean follows the selection")
         let downloads = try required(before, "downloads-old")
         clean.toggle(card: downloads.id)
         let after = results(clean)
         try check(card(after, "downloads-old")?.mark == .on, "a click selects the card")
         // HC32: Old Downloads goes to the Trash; the button is the selected cards added up, so it counts, but Free after Clean does not.
-        try check(after.selection.totals.bytes == 1_850 + 2_000 && after.button == .clean(CleanFigure(bytes: 3_850)),
+        try check(after.selection.totals.bytes == 650 + 2_000 && after.button == .clean(CleanFigure(bytes: 2_650)),
                   "the button is the sum of the selected cards, Trash-bound included: \(after.button)")
-        try check(after.reading?.freeAfterClean == 10_000 + 1_850 && after.reading?.trashBytes == 2_000,
+        try check(after.reading?.freeAfterClean == 10_000 + 650 && after.reading?.trashBytes == 2_000,
                   "Free after Clean ignores the Trash-bound card; the bar names it apart")
         try check(after.arcs.map(\.ids) == [["cachesLogs"], ["developer"], ["filesTrash"]], "its family gains an arc: \(after.arcs.map(\.ids))")
         clean.toggle(card: downloads.id)
         try check(card(results(clean), "downloads-old")?.mark == .off && results(clean).button == before.button, "a second click clears it")
+        let caches = try required(before, "user-caches")
+        clean.toggle(card: caches.id)
+        try check(card(results(clean), "user-caches")?.mark == .off && clean.selection.isDisjoint(with: ["uc-1", "uc-2"]) && clean.selection.contains("cargo-1"),
+                  "a click on a selected card clears all its items and no other card's")
+        clean.toggle(card: caches.id)
+        try check(clean.selection.isSuperset(of: ["uc-1", "uc-2", "cargo-1"]) && results(clean).button == before.button, "a second click selects them again")
+    }
+
+    /// The build-output cards a folder's Smart Clean still shows (switch off reaches them). With the Projects switch off, Project Output (idle projects) and Recent
+    /// Projects (projects in use) are cards of their own over the same categories.
+    private static func buildOutputCardsInTheOldSmartClean() async throws {
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
+        let (clean, cleanup) = await scanned()
+        defer { cleanup() }
+        let before = results(clean)
+        let marks = Dictionary(uniqueKeysWithValues: before.cards.map { ($0.id, $0.mark) })
+        try check(marks["out"] == .on && marks["recent"] == .on,
+                  "Project Output and Recent Projects both start whole (owner, 2026-12-02, superseding HC29's unselected start): \(marks)")
+        let output = try required(before, "out")
+        try check(output.figure == CleanFigure(bytes: 500).text && output.of == nil && card(before, "recent")?.figure == CleanFigure(bytes: 700).text,
+                  "FG4: each card's figure is what its click takes, never the other card's projects: \(output.figure) \(output.of ?? "")")
+        try check(output.accessibilityLabel.hasPrefix("Project Output, "), "the card's name is the spec's group name")
+        try check(before.cards.map(\.id) == ["android-sdk", "ai", "trash", "downloads-old", "recent", "out", "user-caches", "pkg"], "SL4: largest found first")
+        try check(before.button == .clean(CleanFigure(bytes: 300 + 300 + 500 + 700 + 50)), "the button is the selection: \(before.button)")
+        try check(before.arcs.map(\.bytes) == [300, 1_550], "each arc is its family's selected bytes")
         clean.toggle(card: "recent")
         try check(!clean.selection.contains("nm-active") && clean.selection.contains("nm-idle"), "clearing Recent Projects keeps Project Output")
-        let output = try required(before, "out")
         clean.toggle(card: output.id)
         try check(card(results(clean), "out")?.mark == .off && !clean.selection.contains("nm-idle"), "a click on a selected card clears all its items")
         clean.toggle(card: output.id)
@@ -121,6 +146,8 @@ import TinyEngine
                   "one click on Recent Projects takes the active project and leaves Project Output as it was")
         clean.toggle(card: "recent")
         try check(!clean.selection.contains("nm-active") && clean.selection.contains("nm-idle"), "clearing Recent Projects keeps Project Output")
+        clean.setTicks(in: ["node-modules"], to: ["nm-idle", "nm-active"])
+        try check(card(results(clean), "recent")?.mark == .on, "ticking the active project in Review selects Recent Projects")
     }
 
     private static func reviewTicksMakeACardPartial() async throws {
@@ -130,18 +157,16 @@ import TinyEngine
         let user = try required(results(clean), "user-caches")
         try check(user.mark == .mixed && user.figure == CleanFigure(bytes: 200).text && user.of == "of \(CleanFigure(bytes: 300).text)",
                   "a Review untick makes the card partial: \(user.figure) \(user.of ?? "")")
-        clean.setTicks(in: ["node-modules"], to: ["nm-idle", "nm-active"])
-        try check(card(results(clean), "recent")?.mark == .on, "ticking the active project in Review selects Recent Projects")
     }
 
     private static func cardsKeepTheirOrderAndEmptyOnesCollapse() async throws {
         let (clean, cleanup) = await scanned()
         defer { cleanup() }
         let order = results(clean).cards.map(\.id)
-        try check(order == ["docker", "ai", "trash", "downloads-old", "recent", "out", "user-caches", "pkg"], "SL4: largest found first: \(order)")
+        try check(order == ["android-sdk", "ai", "trash", "downloads-old", "user-caches", "pkg"], "SL4: largest found first: \(order)")
         for card in results(clean).cards { clean.toggle(card: card.id) }
         try check(results(clean).cards.map(\.id) == order, "no card moves when the selection changes")
-        try check(results(clean).skippedLine == nil, "HC34: groups with nothing found get no card and no line")
+        try check(results(clean).skippedLine == nil, "groups with nothing found get no card and no line under the table")
     }
 
     private static func theRingHasOneArcPerSelectedFamily() async throws {
@@ -150,7 +175,7 @@ import TinyEngine
         let shown = results(clean)
         try check(shown.arcs.map(\.ids) == [["cachesLogs"], ["developer"]] && shown.arcs.allSatisfy { !$0.isOther && $0.hue != nil },
                   "SL7: one arc per family with a selection, in its tone, no Other: \(shown.arcs.map(\.ids))")
-        try check(shown.arcs.map(\.bytes) == [300, 1_550] && shown.arcs.reduce(0) { $0 + $1.bytes } == shown.selection.totals.bytes,
+        try check(shown.arcs.map(\.bytes) == [300, 350] && shown.arcs.reduce(0) { $0 + $1.bytes } == shown.selection.totals.bytes,
                   "each arc is its family's selected bytes and they add up to the button")
     }
 
@@ -175,11 +200,11 @@ import TinyEngine
         try check(!clean.selection.contains("dyld"), "nor is it selected")
         clean.setTicks(in: ["system-simulator-caches"], to: ["dyld"])
         try check(results(clean).selection == shown.selection, "a tick cannot put it in the button")
-        // PH6, HC32: Docker's card starts unselected; selecting it adds its ceiling, so the button reads "up to".
-        try check(card(shown, "docker")?.mark == .off && !clean.selection.contains("docker-1"), "Docker starts unselected (HC13)")
-        clean.toggle(card: "docker")
-        try check(clean.selection.contains("docker-1") && results(clean).button == .clean(CleanFigure(bytes: 1_850 + 5_000, mark: .upTo)),
-                  "Docker selected: the button adds its up to: \(results(clean).button)")
+        // HC32: a prune's card (Android SDK here) starts unselected; selecting it adds its ceiling, so the button reads "up to".
+        try check(card(shown, "android-sdk")?.mark == .off && !clean.selection.contains("sdk-1"), "the prune starts unselected (HC13)")
+        clean.toggle(card: "android-sdk")
+        try check(clean.selection.contains("sdk-1") && results(clean).button == .clean(CleanFigure(bytes: 650 + 5_000, mark: .upTo)),
+                  "the prune selected: the button adds its up to: \(results(clean).button)")
     }
 
     /// SL8, CS5: a cleaned card stays, dimmed, with its result word; a group skipped because its app is open is never "Nothing found";
@@ -205,6 +230,8 @@ import TinyEngine
         let after = Self.results(clean)
         let caches = card(after, "user-caches")
         try check(caches == nil, "a card whose items a run all took is not drawn: \(String(describing: caches))")
+        let empty = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).empty
+        try check(empty.first { $0.id == "user-caches" }?.reason == .cleaned, "it is listed as cleaned: \(empty)")
     }
 
     /// SL4a, HC35–HC37: every open app's groups share one line, apps by their Dock name, lists joined "A, B and C".
@@ -253,6 +280,36 @@ import TinyEngine
         await calmEngine.useCategories(universe())
         await calm.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         try check(SmartCleanCards.make(clean: calm, basis: calm.cachedHeadroomBasis).refused.isEmpty, "with nothing refused the layout is as before")
+    }
+
+    /// Owner, 2026-12-11 (replaces HC34): every scanned group with nothing a tick takes is listed under the groups found, in the catalogue's
+    /// order, with why; a group the scan has no result for is not, and nothing the table counts or ticks changes.
+    private static func emptyGroupsAreListedWithWhy() async throws {
+        var refused = T.category("font-quicklook-caches")
+        refused.unreadable = [FfiUnreadablePath(path: "/Users/alice/Library/Caches/com.apple.FontRegistry", entries: 3, detail: "Operation not permitted")]
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        await engine.useCategories(universe() + [T.category("chat-caches", status: .appRunning(app: "Slack")), refused,
+                                                T.category("homebrew", status: .failed(detail: "brew exited 1"))])
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
+        try check(layout.empty.map(\.id) == ["browser-caches", "chat", "font-quicklook-caches", "xc", "homebrew"],
+                  "the scanned groups with nothing to clean, in the catalogue's order, and no group without a result: \(layout.empty.map(\.id))")
+        try check(layout.empty.map(\.reason) == [.nothingFound, .held(app: "Slack"), .unread, .needsAdministrator, .failed],
+                  "each with why: \(layout.empty.map(\.reason))")
+        try check(Set(layout.cards.map(\.id)).isDisjoint(with: layout.empty.map(\.id)), "a group is found or empty, never both")
+        let names = OpenAppName { $0 == "Slack" ? "Slack" : nil }
+        let shown = SmartCleanRefreshResults.make(clean: clean, appName: names)
+        try check(shown.empty.map(\.reason) == ["Nothing found", "Quit Slack to scan", "Could not be read", "Needs an administrator", "Scan failed"]
+                  && shown.empty.map(\.name) == ["Browser Caches", "Chat & Streaming", "Font & Quick Look", "Xcode & Simulators", "Homebrew"],
+                  "the rows' words: \(shown.empty)")
+        try check(shown.rows.map(\.id) == layout.cards.map(\.id) && shown.footer.hasPrefix("\(shown.selectedCount) of \(layout.cards.count) selected"),
+                  "the table's rows, its tick-all and its count stay the groups found: \(shown.footer)")
+        let found = T.category("trash", candidates: [item("t-1", 0, "/u/.Trash")])
+        try check(SmartCleanCards.emptyReason([], heldBy: nil, gone: []) == nil, "no result for the group: nothing is said")
+        try check(SmartCleanCards.emptyReason([found], heldBy: nil, gone: []) == .nothingToClean, "something there that no tick takes")
+        try check(SmartCleanCards.emptyReason([found], heldBy: nil, gone: ["t-1"]) == .cleaned, "all of it already removed")
+        try check(SmartCleanCards.emptyReason([found], heldBy: "Finder", gone: []) == .held(app: "Finder"), "an open app wins over what is there")
     }
 
     /// Owner, 2026-11-06: at most five columns of at least about 180 pt; the bar's marks share one row and are dropped, never stacked.

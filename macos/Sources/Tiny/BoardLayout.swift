@@ -1,0 +1,179 @@
+import AppKit
+
+/// The widget board's geometry (spec 2026-12-13-widget-board, D9, D10; DESIGN.md "Board › Geometry"). A tile is always 100 pt tall
+/// and one of four widths; the widths include the 10 pt gaps they span, so tiles of any class line up in a strip. The 10 pt strip
+/// padding and gap are the board's exception to Visual axes rule 3: the approved widths depend on them. A logic type: no view.
+enum BoardLayout {
+    /// Every tile's height: more content makes a tile wider, never taller (D9).
+    static let tileHeight: CGFloat = 100
+    /// The narrowest tile, and the step a wider class adds with its gap.
+    static let unit: CGFloat = 100
+    /// Between two tiles of a strip, and around them inside the strip.
+    static let gap: CGFloat = 10
+    static let stripPadding: CGFloat = 10
+    /// Between two strips of a row, and between rows.
+    static let stripGap: CGFloat = 20
+    /// A strip's label above its own left edge, and the room it takes.
+    static let labelGap: CGFloat = 8
+    /// The top bar: the wordmark, `Board · Agents` and the `…` button (D2).
+    static let topBar: CGFloat = 52
+    /// The top bar's leading room for the window's close, minimise and zoom buttons.
+    static let windowButtons: CGFloat = 84
+    /// A tile's inset: the board's 10 pt unit at the top and bottom, 8 pt at the sides (84 pt of room in a 1x tile).
+    static let tileInset: CGFloat = 10
+    static let tileSideInset: CGFloat = 8
+    /// The context row's glyph box: an SF Symbol, a ring or an app icon, one size for all (D12).
+    static let glyph: CGFloat = 14
+    /// The context row: the glyph, then the label this far after it.
+    static let glyphGap: CGFloat = 6
+    /// The ring glyph's stroke (D18).
+    static let ringLine: CGFloat = 2
+    /// A CLEAN group's cleanable dot before its caption (D8; DESIGN.md "Colour roles": 6 pt).
+    static let captionDot: CGFloat = 6
+    /// Smart Clean's round arrow.
+    static let goButton: CGFloat = 40
+    /// A limit's bar under its value: 4 pt tall, across the tile.
+    static let bar: CGFloat = 4
+    /// The startup disk's dot grid (4x): one dot per hundredth of the disk.
+    static let dotColumns = 20
+    static let dotRows = 5
+    static let dot: CGFloat = 6
+    static let dotGap: CGFloat = 4
+    /// A tile whose popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
+    static let selectedRing: CGFloat = 2
+
+    /// The CPU and Memory popovers (D27, the Stitch renders): 360 pt wide, a 16 pt inset and 12 pt between parts (`Theme.Space`), the
+    /// header's 16 pt glyph and 28 pt close button, a 56 pt line chart, Memory's 8 pt bar with 8 pt legend swatches, 32 pt rows with
+    /// 16 pt icons. In a scene the popover sits 12 pt under its tile, its arrow 14 pt square.
+    enum Popover {
+        static let width: CGFloat = 360
+        static let inset = Theme.Space.s4
+        static let gap = Theme.Space.s3
+        static let close: CGFloat = 28
+        static let chart: CGFloat = 56
+        static let partsBar: CGFloat = 8
+        static let partsGap: CGFloat = 2
+        static let swatch: CGFloat = 8
+        static let row: CGFloat = 32
+        static let rowIcon: CGFloat = 16
+        static let below = Theme.Space.s3
+        static let arrow: CGFloat = 14
+    }
+
+    /// A tile's width class (D9).
+    enum Width: Int, CaseIterable, Sendable {
+        case one = 1, two, three, four
+
+        /// 100, 210, 320, 430: `n` units and the `n − 1` gaps between them.
+        var points: CGFloat { CGFloat(rawValue) * BoardLayout.unit + CGFloat(rawValue - 1) * BoardLayout.gap }
+    }
+
+    /// A strip hugs its tiles (D10): their widths, the gaps between them and its padding on both sides.
+    static func stripWidth(_ tiles: [Width]) -> CGFloat {
+        guard !tiles.isEmpty else { return 2 * stripPadding }
+        return tiles.reduce(0) { $0 + $1.points } + CGFloat(tiles.count - 1) * gap + 2 * stripPadding
+    }
+
+    /// A strip's height: one tile and its padding.
+    static var stripHeight: CGFloat { tileHeight + 2 * stripPadding }
+
+    /// How many of `total` dots are used, rounded to the nearest dot; a disk with any space used shows at least one.
+    static func usedDots(used: UInt64, total: UInt64, dots: Int = dotColumns * dotRows) -> Int {
+        guard total > 0 else { return 0 }
+        let share = Double(min(used, total)) / Double(total)
+        let count = Int((share * Double(dots)).rounded())
+        return used > 0 ? max(1, count) : count
+    }
+
+    /// A strip's label is tracked 0.04 em (Stitch), upper case.
+    static let labelTracking: CGFloat = 0.04
+
+    /// The empty room on each side of the widest row in the window's default size (D49).
+    static let windowMargin: CGFloat = 40
+
+    /// SYSTEM's tiles and CLEAN's at their widest (Smart Clean 3x, four groups and More): 890 pt each.
+    static let systemTiles: [Width] = [.one, .one, .two, .four]
+    static let cleanTiles: [Width] = [.three, .one, .one, .one, .one, .one]
+
+    /// The TOOLS strip's screens in display order, and each tool's width class (Projects 2x, the others 1x).
+    static let toolScreens: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .docker, .browsers]
+    static func toolWidth(for screen: AppState.Screen) -> Width { screen == .projects ? .two : .one }
+
+    /// TOOLS's tiles for the pages a build lists, APPS's two.
+    static func toolTiles(listed: [AppState.Screen]) -> [Width] {
+        toolScreens.filter(listed.contains).map(toolWidth(for:))
+    }
+    static let appTiles: [Width] = [.two, .one]
+
+    /// The widest row: TOOLS and APPS side by side (1030 pt with every page listed), or SYSTEM and CLEAN when that is wider.
+    static func widestRow(listed: [AppState.Screen]) -> CGFloat {
+        let tools = toolTiles(listed: listed)
+        let shared = (tools.isEmpty ? 0 : stripWidth(tools) + stripGap) + stripWidth(appTiles)
+        return max(stripWidth(systemTiles), stripWidth(cleanTiles), shared)
+    }
+
+    /// The room a tile's label has on one line: the tile's width inside its insets, after the glyph and its gap (64 pt in a 1x tile).
+    static func labelRoom(_ width: Width) -> CGFloat { width.points - 2 * tileSideInset - glyph - glyphGap }
+
+    /// How wide a label draws: `caption` in the value weight (medium), as `BoardTile`'s context row sets it.
+    static func labelWidth(_ text: String) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: .medium)]).width
+    }
+
+    /// How wide a value draws at `step`, as `BoardTile` draws it: the number in SF Pro Rounded with tabular digits at the title weight,
+    /// a size's unit (` GB`) at the step's unit step in the value weight.
+    static func valueWidth(_ figure: String, step: TypeScale.Step) -> CGFloat {
+        let base = NSFont.systemFont(ofSize: TypeScale.size(.figure), weight: TypeScale.Weight.title.appKit).withSize(TypeScale.size(step))
+        let rounded = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: base.pointSize) } ?? base
+        let digits = NSFont(descriptor: rounded.fontDescriptor.addingAttributes([.featureSettings: [[
+            NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType, NSFontDescriptor.FeatureKey.selectorIdentifier: kMonospacedNumbersSelector,
+        ]]]), size: rounded.pointSize) ?? rounded
+        func width(_ text: String, _ font: NSFont) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
+        guard let split = BoardFigure.split(figure) else { return width(figure, digits) }
+        // Every step a value tries takes `caption` for its unit (`TypeScale.Step.unit`; a check holds it).
+        let unit = NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: TypeScale.Weight.value.appKit)
+        return width(split.number, digits) + width(split.unit, unit)
+    }
+
+    /// The room a tile's value has: the tile's width inside its insets (84 pt in a 1x tile).
+    static func valueRoom(_ width: Width) -> CGFloat { width.points - 2 * tileSideInset }
+
+    /// A strip's label line: the `caption` step's line height in the label's weight, rounded up.
+    static var labelLine: CGFloat {
+        let font = NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: .medium)
+        return ceil(font.ascender - font.descender + font.leading)
+    }
+
+    /// The height of `rows` rows of strips under the top bar, with the board's padding above and below.
+    static func height(rows: Int) -> CGFloat {
+        let row = labelLine + labelGap + stripHeight
+        return topBar + 2 * stripGap + CGFloat(rows) * row + CGFloat(max(rows - 1, 0)) * stripGap
+    }
+
+    /// The window's default size while the board is on (D49): the widest row and 40 pt each side, by the four rows' height. Computed from
+    /// the geometry, never typed; the user can still resize.
+    static func defaultWindow(listed: [AppState.Screen]) -> CGSize {
+        CGSize(width: widestRow(listed: listed) + 2 * windowMargin, height: height(rows: 4))
+    }
+
+    // A sheet (DESIGN.md "Board › Interaction recipes"; the Startup disk sheet's render, D31): 760 pt wide, 85% of the window's height,
+    // rising from the bottom edge with its top corners at the strip's radius.
+    static let sheetWidth: CGFloat = 760
+    static let sheetHeightShare: CGFloat = 0.85
+    /// Its inside: 24 pt at the sides and the header's top, a grab handle 40 by 4 pt, 10 pt from the top edge.
+    static let sheetInset: CGFloat = 24
+    static let handleWidth: CGFloat = 40
+    static let handleHeight: CGFloat = 4
+    static let handleTop: CGFloat = 10
+    /// The header's round buttons and the close button: 32 pt tall.
+    static let sheetButton: CGFloat = 32
+    /// A list row: 52 pt tall, 6 pt apart, 14 pt inside; its swatch 8 pt; a hover button 24 pt.
+    static let sheetRow: CGFloat = 52
+    static let sheetRowGap: CGFloat = 6
+    static let sheetRowInset: CGFloat = 14
+    static let swatch: CGFloat = 8
+    static let rowButton: CGFloat = 24
+    /// The summary's bar: 10 pt tall, its parts 1 pt apart.
+    static let sheetBar: CGFloat = 10
+    static let sheetBarGap: CGFloat = 1
+}

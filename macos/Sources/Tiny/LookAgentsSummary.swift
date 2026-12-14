@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The Agents page's top row (mock 2026-12-06 agents-page-axis, decision 1): the Live sessions card and one card per limit window, equal
+// The Agents page's top row (mock 2026-12-06 agents-page-axis, decision 1): the Live sessions card and one card per tool's limits, equal
 // cards in one row of three (one column while the repo panel is open). Every card has the same frame (`LookAgentsTopCard`): a 24 pt
 // tile, the name and a quiet line under it, the key figure at the right, a shape, and a 12 pt footer. The Live sessions card's shape is
 // one square per session, working, idle then ended, and its footer the legend; the count and the parts come from the Sessions model's
@@ -47,11 +47,12 @@ struct LookAgentsTopRow: View {
     var act: ((AgentLimitTile.Action) -> Void)?
 
     private enum Item: Identifiable {
-        case live, source(AgentsLimitSource), noLimits
+        /// One tool's windows, or one tile.
+        case live, tool([AgentsLimitSource]), noLimits
         var id: String {
             switch self {
             case .live: "live"
-            case .source(let source): source.id
+            case .tool(let sources): sources.first?.id ?? ""
             case .noLimits: "none"
             }
         }
@@ -75,7 +76,7 @@ struct LookAgentsTopRow: View {
         }
     }
 
-    private var items: [Item] { [.live] + (sources.isEmpty ? [.noLimits] : sources.map(Item.source)) }
+    private var items: [Item] { [.live] + (sources.isEmpty ? [.noLimits] : AgentsLimitSource.byTool(sources).map(Item.tool)) }
 
     /// `items` cut into rows of `columns` places, an item taking its span.
     private static func rows(_ items: [Item], columns: Int) -> [[Item]] {
@@ -95,8 +96,12 @@ struct LookAgentsTopRow: View {
     @ViewBuilder private func card(_ item: Item) -> some View {
         switch item {
         case .live: LookAgentsLiveCard(counts: counts, total: total, waiting: waiting)
-        case .source(.card(let card)): LookAgentsLimitCard(card: card)
-        case .source(.tile(let tile)): LookAgentsLimitTile(limit: tile, act: act)
+        case .tool(let sources):
+            if case .tile(let tile) = sources.first {
+                LookAgentsLimitTile(limit: tile, act: act)
+            } else {
+                LookAgentsLimitCard(windows: sources.compactMap(\.card))
+            }
         case .noLimits: LookAgentsNoLimits()
         }
     }

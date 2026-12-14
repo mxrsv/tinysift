@@ -41,7 +41,7 @@ fn visible_dir(path: &Path) -> bool {
 pub(crate) const HUGGING_FACE_ID: &str = "huggingface";
 const HUGGING_FACE_LABEL: &str = "Hugging Face models";
 /// The download cache. Tokens sit beside it and are never offered.
-const HUGGING_FACE_HUB: &str = ".cache/huggingface/hub";
+pub(crate) const HUGGING_FACE_HUB: &str = ".cache/huggingface/hub";
 /// One repository folder per downloaded model, dataset or space. Each holds
 /// its own `blobs`, which its `snapshots` link to, so removing the folder
 /// frees what it holds.
@@ -203,7 +203,7 @@ pub(crate) const LM_STUDIO_ID: &str = "lmstudio-models";
 const LM_STUDIO_LABEL: &str = "LM Studio models";
 /// LM Studio's default models folder: `<publisher>/<model>/`, one folder per
 /// model. A folder the user chose in LM Studio instead is not found.
-const LM_STUDIO_MODELS: &str = ".lmstudio/models";
+pub(crate) const LM_STUDIO_MODELS: &str = ".lmstudio/models";
 
 fn lm_studio_dir(home: &Path) -> PathBuf {
     home.join(LM_STUDIO_MODELS)

@@ -66,7 +66,6 @@ struct LookProjectsHero: View {
         .padding(.horizontal, LookFrame.side)
         .lookSurface(.panel(.sticky), in: Rectangle())
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.Look.border).frame(height: 1) }
-        .padding(.horizontal, -LookFrame.side)
     }
 
     /// `Clean <size>…` with its trash glyph in the page's tile (DESIGN.md); `Cleaning…` and off while the run goes; nothing before there is

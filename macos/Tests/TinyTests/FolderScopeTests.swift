@@ -222,6 +222,10 @@ import TinyEngine
         let roots = await rig.clean.roots
         try check(refused && roots == [folderPath], "a Trash scan on a folder's state is refused before core: it would clear the folder's results")
         try check(folder.clean.discovery?.categories.map(\.id) == ["node-modules"], "and the folder's results stay")
+        let folderCards = folder.clean.smartCards.map(\.card.id), homeCards = rig.state.clean.smartCards.map(\.card.id)
+        try check(folderCards.contains("out") && folderCards.contains("recent") && folder.clean.smartScanSet.contains("node-modules"),
+                  "a folder's Smart Clean keeps its build-output cards, whatever the Projects page does: \(folderCards)")
+        try check(ProjectsPageSwitch.isOn == !homeCards.contains("out"), "the whole home's drops them only while the Projects page is on")
     }
 
     private static func unreadFoldersWarn() throws {
@@ -229,9 +233,11 @@ import TinyEngine
         // the status warns in place of `Nothing to clean`.
         var category = T.category("node-modules", candidates: [])
         let order = ["out", "recent"]
-        try check(SmartCleanUnread.names(categories: [category], rowOrder: order).isEmpty, "a folder scan that read everything warns of nothing")
+        // A folder's state keeps the build-output cards while the Projects page takes them from the whole home's.
+        let cards = CleanCatalog.smartCards(projectsOn: false)
+        try check(SmartCleanUnread.names(categories: [category], rowOrder: order, cards: cards).isEmpty, "a folder scan that read everything warns of nothing")
         category.unreadable = [FfiUnreadablePath(path: "\(home)/dev/locked", entries: 1, detail: "Operation not permitted")]
-        let names = SmartCleanUnread.names(categories: [category], rowOrder: order)
+        let names = SmartCleanUnread.names(categories: [category], rowOrder: order, cards: cards)
         try check(!names.isEmpty, "an unread folder inside the scanned one names its group: \(names)")
         let status = LookSmartCleanStatus.make(state: .results, waiting: false, rows: 0, byHand: 0, stopped: false, failed: false, unread: names)
         try check(status.mark == .warning && status.text == LookSmartCleanStatus.unreadTitle, "and the page warns instead of Nothing to clean (FS13)")

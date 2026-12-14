@@ -352,7 +352,8 @@ private struct LookTableRowView: View {
     /// The name, and `Running` beside it: the name has the room first and the chip falls back to its dot, the name in full in the row's
     /// help, when the column is too narrow for both (1024 pt window).
     @ViewBuilder private var nameLine: some View {
-        let name = Text(row.name).font(.scaled(.base, .text)).lineLimit(1).truncationMode(.tail)
+        // A row's name is a process's, an app's or a file's: its length is not the app's to choose (`CutText.swift`).
+        let name = Text(row.name).font(.scaled(.base, .text)).lineLimit(1).truncationMode(.tail).mayCutOff()
         if !stacked {
             // Look v2 (mock `.tr .nm`, index.html:309-310): one line, the count quiet beside the name.
             HStack(spacing: Theme.Space.s2) {

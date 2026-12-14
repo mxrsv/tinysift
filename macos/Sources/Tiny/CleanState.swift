@@ -21,13 +21,13 @@ protocol CleanEngine: Sendable {
     /// How many places a scan checks: the core's list of desktop-visible categories. Nil while the core does not export
     /// that list, so no screen invents a number (waiting-states spec, data truth).
     func visibleCleanPlaceCount() async -> Int?
-    /// The last scan's build output grouped by project (Projects page). Empty while the engine has none.
-    func cleanProjects(inFolder: Bool, token: CancellationToken) async throws -> [FfiProject]
+    /// The Projects page's last scan's build output grouped by project. Empty while the engine has none.
+    func cleanProjects(token: CancellationToken) async throws -> [FfiProject]
 }
 
 extension CleanEngine {
     func visibleCleanPlaceCount() async -> Int? { nil }
-    func cleanProjects(inFolder: Bool, token: CancellationToken) async throws -> [FfiProject] { [] }
+    func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { [] }
 }
 
 extension Engine: CleanEngine {
@@ -80,6 +80,8 @@ final class CleanState {
     private(set) var error: CleanError?
     /// The last scan ended because the user cancelled it, not because it failed.
     private(set) var scanCancelled = false
+    /// The last scan ended on an error that is not the user's stop. `error` is shared by scan, preview, move and run; this is the scan's alone.
+    private(set) var scanFailed = false
     /// The line `error` holds is the stopped scan's own (`Scan stopped. Nothing was changed.`): said plainly, never as a warning. It
     /// reads the line itself: `scanCancelled` stays set until the next operation, and a later failure (a preview, kept
     /// paths) must still warn.
@@ -114,21 +116,26 @@ final class CleanState {
     /// the user comes back to it mid-scan; it starts from this, not from "0 of N places" until core's next update. Not observed: the
     /// screen keeps its own copy in step through `progress`.
     @ObservationIgnored private(set) var scanTracker = SmartCleanScanTracker()
+    /// Candidates whose path another state's run removed (a page's own Clean, IS1): gone from disk, so out of every selection and
+    /// figure here, as this state's own run's are (`cleanedIDs`).
+    private(set) var removedElsewhereIDs: Set<String> = []
+    /// Told the paths each run of this state removed, so the other states drop them (`removedElsewhere`). Set by `AppState`.
+    @ObservationIgnored var removedPaths: @MainActor ([String]) -> Void = { _ in }
+    /// Told once a rule write of this state ended, saved or not, so the other states read the shared rules again. Set by `AppState`.
+    @ObservationIgnored var rulesChanged: @MainActor () -> Void = {}
     /// The run behind `report` removed something for good, so its result leads with freed bytes, not moved ones.
     private(set) var reportFrees = false
     /// Candidate IDs of the running (then reported) preview deleted as administrator; Rust runs them first, behind the
     /// dialog, and refuses them all while Xcode or a simulator runs.
     private(set) var adminItems: Set<String> = []
     private(set) var trashesRebuilt: Bool
-    /// The last completed scan's total, kept across launches; the sidebar reads only this (CleanLastScan).
+    /// The last completed scan's figure and per-card figures, kept across launches; the sidebar and Overview read it before this session scans (CleanLastScan).
     private(set) var lastScan: CleanLastScan?
     /// Preview ID shown in the open confirmation; it can be confirmed once.
     private(set) var pendingConfirmation: String?
     var reviewing = false
     /// What each category's card says: covered by the current discovery, being scanned, or left from an earlier one.
     var scopeLedger = CleanScopeLedger()
-    /// Told when what is queued has run (true) or was dropped or stopped (false); `queuedScanEnd()` adds one.
-    @ObservationIgnored var queuedScanWaiters: [(Bool) -> Void] = []
     /// The category IDs the clean button speaks for (a screen, a group or one category); nil is the whole discovery, as the
     /// old Clean screen uses it. A selection outside it is never previewed, counted or run.
     private(set) var cleanScope: Set<String>?
@@ -199,6 +206,16 @@ final class CleanState {
     /// False for Smart Clean's folder state (FS11): Last scan, and so the menu bar, the sidebar,
     /// Overview and `Scan automatically`, stays the whole home's. Such a state neither reads, writes nor forgets the saved figure.
     @ObservationIgnored let recordsLastScan: Bool
+
+    /// Smart Clean's cards for this state. The Projects page lists the whole home's build output (`ProjectsPageSwitch`), so only the
+    /// whole home's state drops those cards; a folder's state keeps them, since build output is what a folder scan looks for.
+    var smartCards: [CleanCatalog.SmartEntry] { CleanCatalog.smartCards(projectsOn: projectsOwnBuildOutput) }
+    /// The categories this state's cards sum and its Smart Clean scan names: `smartCards`' scope.
+    var smartScanIDs: [String] { CleanCatalog.smartCleanIDs(projectsOn: projectsOwnBuildOutput) }
+    var smartScanSet: Set<String> { Set(smartScanIDs) }
+    private var projectsOwnBuildOutput: Bool { ProjectsPageSwitch.isOn && recordsLastScan }
+    /// The categories the Projects page owns here: none on a folder's state. Smart Clean's figures leave their ticks out.
+    var projectsCategories: Set<String> { projectsOwnBuildOutput ? Set(ProjectsPageSwitch.categoryIDs) : [] }
 
     /// Checks and fixtures pass their own defaults; the app reads and writes the standard ones.
     init(engine: any CleanEngine, actions: ActionState, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
@@ -367,6 +384,7 @@ final class CleanState {
         let request = Self.withOverlapPartners(withStaleIdleDays(asked), covered: scopeLedger.covered, partners: overlapPartners)
         let scoped = !request.isEmpty
         let id = start(.scanning, keepingFeedback: keepingFeedback)
+        scanFailed = false
         scanStartedAt = now()
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
@@ -414,7 +432,7 @@ final class CleanState {
                     .union(found.categories.map(\.id)), fromIDList: !options.categories.isEmpty)
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
-                let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode).subtracting(CleanCatalog.startsUnselected(found))
+                let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
                     : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced)
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
@@ -425,9 +443,7 @@ final class CleanState {
                 // After the rules apply and the start selection is set: what that selection surely frees (FG1); nothing found replaces a
                 // larger total. A scan of some categories is not the machine's total, so only one that refreshed every offered category writes it.
                 if Self.isFullScan(options.categories) {
-                    let figure = roundButtonFigure(by: started)
-                    remember(CleanLastScan(bytes: figure.bytes, isLowerBound: figure.mark == .atLeast, finishedAt: now(),
-                                           isUpperBound: figure.mark == .upTo ? true : nil))
+                    remember(lastScanRecord(by: started, finishedAt: now()))
                 } else if selecting {
                     // A scoped scan set the selection without `selectionChanged()`: the button moved, so Last scan follows (HC27).
                     followSelectionInLastScan()
@@ -435,13 +451,14 @@ final class CleanState {
                 // The new reading answers an error that only a rescan could (CS5): it must not outlive the scan that fixed it.
                 if error?.needsRescan == true { error = nil }
                 scanCancelled = false
+                scanFailed = false
                 lastScanRead = id
                 finish(.ready)
             } catch {
                 guard operation == id else { return }
                 scopeLedger.fail()
                 self.error = CleanCopy.error(error, during: .scan)
-                if case .Cancelled? = error as? FfiError { scanCancelled = true }
+                if case .Cancelled? = error as? FfiError { scanCancelled = true } else { scanFailed = true }
                 finish(discovery == nil ? .idle : .ready)
             }
         }
@@ -782,6 +799,7 @@ final class CleanState {
     private func keepList(after report: FfiRemovalReport, of preview: FfiPreview, scope: Set<String>?, run: UUID) {
         let outcomes = CleanRunOutcomes(previous: runOutcomes, report: report, preview: preview, categories: categories, adminItems: adminItems)
         runOutcomes = outcomes
+        removedPaths(preview.items.filter { outcomes.latestIDs.contains($0.candidateId) }.map(\.path))
         runMeter = runMeter?.settled(by: report)
         // The hero starts again from nothing (CL11): what failed stays tickable, but is never ticked for the user.
         // Only the ticks of the scope that ran: another group's stay as the user left them. After the person's Stop of a run the new
@@ -807,6 +825,24 @@ final class CleanState {
             processed.formUnion(covers[result.candidateId] ?? [])
         }
         return processed
+    }
+
+    /// Another state's run removed `paths`: this state's candidates at or inside them are gone too. They leave the ticks and every
+    /// figure, as a run of this state's own would take them; nothing is scanned.
+    func removedElsewhere(paths: [String]) {
+        guard !paths.isEmpty else { return }
+        let gone = Set(categories.flatMap(\.candidates).filter { candidate in
+            paths.contains { candidate.path == $0 || candidate.path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+        }.map(\.id)).subtracting(removedElsewhereIDs)
+        guard !gone.isEmpty else { return }
+        removedElsewhereIDs.formUnion(gone)
+        safeSelection.subtract(gone)
+        if !selection.isDisjoint(with: gone), phase != .executing {
+            selection.subtract(gone)
+            selectionChanged()
+        } else {
+            followSelectionInLastScan()
+        }
     }
 
     // MARK: Kept paths
@@ -880,6 +916,7 @@ final class CleanState {
             let result: Result<FfiProtection, any Error>
             do { result = .success(try await call(engine, revision)) } catch { result = .failure(error) }
             actions.endTracked(marker)
+            rulesChanged()
             guard protection.isCurrent(request) else { return }
             switch result {
             case .success:
@@ -972,10 +1009,8 @@ final class CleanState {
     /// has written one, and only while the discovery covers every offered category: a session that scanned some categories only is
     /// not the Mac's figure, so a saved result stays. The finish time stays the scan's.
     private func followSelectionInLastScan() {
-        guard let lastScan, discovery != nil, Set(CleanCatalog.offeredIDs).isSubset(of: scopeLedger.covered) else { return }
-        let figure = roundButtonFigure(by: selection, basis: cachedHeadroomBasis)
-        let next = CleanLastScan(bytes: figure.bytes, isLowerBound: figure.mark == .atLeast, finishedAt: lastScan.finishedAt,
-                                 isUpperBound: figure.mark == .upTo ? true : nil)
+        guard let lastScan, discovery != nil, Set(CleanCatalog.offeredIDs).subtracting(projectsCategories).isSubset(of: scopeLedger.covered) else { return }
+        let next = lastScanRecord(by: selection, basis: cachedHeadroomBasis, finishedAt: lastScan.finishedAt)
         if next != lastScan { remember(next) }
     }
 

@@ -14,7 +14,7 @@ import TinyEngine
         try await itemsAreFiledUnderTheirProfileByEvidence()
         try await theFigureIsTheSumOfTheTickedParts()
         try await onlySpaceIsTickedAhead()
-        try await aRunningBrowserShowsItsFiguresButCannotBeTicked()
+        try await aRunningBrowserShowsItsFiguresWithNoItemToTake()
         try await privacyAsksAndCleansThroughTheEngine()
         try await cachesAndPrivacyShareOneConfirmation()
         try await aRefusalForARunningBrowserShowsTheQuitLineAndKeepsTheConsent()
@@ -30,7 +30,8 @@ import TinyEngine
         try await gpuCachesJoinTheirProfilesSpace()
         try await anItemAProcessHoldsIsInNoPartAndNoFigure()
         try await smartCleansScanKeepsTheRowsFigure()
-        print("PASS: 18 Browsers page checks (grouping by evidence, figure = ticked parts, Space alone ticked ahead, running browser, "
+        try await aRunningCleanShowsItsCountAndStopEndsIt()
+        print("PASS: 19 Browsers page checks (a running Clean shows its count and Stop ends it before the privacy writes, grouping by evidence, figure = ticked parts, Space alone ticked ahead, running browser, "
               + "privacy confirmation and Undo, one confirmation, running refusal, empty history and Full Disk Access, "
               + "the app's guard and marker, history counts, no silent no-op, Safari's probe, caches go to the Trash, "
               + "a failed Undo can be tried again, a quit browser is scanned again, a profile's own Clean, "
@@ -164,28 +165,27 @@ import TinyEngine
         try check(page.plan.bytes == ticked.reduce(0, +) && page.plan.bytes == (150 + 70 + 20 + 5) * mb,
                   "B28: the button is the ticked parts added up: \(page.plan.bytes)")
         try check(!page.plan.itemIDs.contains("b-cache") && page.plan.itemIDs.contains("a-sw"), "only the ticked parts' items go to the preview")
-        try check(state.sidebarFigure == BrowsersCopy.bytes(page.plan.bytes), "the sidebar row says what the button takes")
     }
 
     /// Code review of #120: Smart Clean's scan reads the page's two categories, so the page holds its Clean, but the sidebar row
-    /// keeps the figure the last scan left until that scan replaces it; only the page's own scan hides it.
+    /// keeps the found total the last scan left until that scan replaces it; only the page's own scan hides the row's figure.
     private static func smartCleansScanKeepsTheRowsFigure() async throws {
         let (state, engine, _, cleanup) = await make()
         defer { cleanup() }
-        let figure = try unwrap(state.sidebarFigure)
+        let figure = try unwrap(state.foundTotal)
         await engine.holdDiscovery()
         SmartCleanRefreshPageRules.scan(state.clean)
         try check(state.isScanning && !state.ownScanRunning, "Smart Clean's scan of the same categories holds the page, and is not its own")
-        try check(state.sidebarFigure == figure, "the row keeps its figure through Smart Clean's scan: \(String(describing: state.sidebarFigure))")
+        try check(state.foundTotal == figure, "the row keeps its found total through Smart Clean's scan: \(String(describing: state.foundTotal))")
         await engine.releaseDiscovery()
         for _ in 0..<2_000 where state.clean.phase == .scanning { try await Task.sleep(for: .milliseconds(1)) }
         try check(state.clean.phase != .scanning, "Smart Clean's scan ends")
         await engine.holdDiscovery()
         let own = state.scan()
-        try check(own != nil && state.sidebarFigure == nil, "the page's own scan hides the figure")
+        try check(own != nil && state.ownScanRunning, "the page's own scan hides the figure")
         await engine.releaseDiscovery()
         await own?.value
-        try check(state.sidebarFigure != nil, "the figure is back when the page's own scan ends")
+        try check(state.foundTotal != nil && !state.ownScanRunning, "the figure is back when the page's own scan ends")
     }
 
     private static func onlySpaceIsTickedAhead() async throws {
@@ -199,7 +199,7 @@ import TinyEngine
         try check(state.page.plan.privacy.isEmpty && state.page.plan.cookies == 0, "no cookie is taken unless Privacy is ticked")
     }
 
-    private static func aRunningBrowserShowsItsFiguresButCannotBeTicked() async throws {
+    private static func aRunningBrowserShowsItsFiguresWithNoItemToTake() async throws {
         let (state, engine, _, cleanup) = await make(report(chromeRunning: true))
         defer { cleanup() }
         // As core does: a running browser's folders are not offered by the Clean scan.
@@ -208,10 +208,9 @@ import TinyEngine
         await state.scan()?.value
         let work = try unwrap(state.page.profile(chromeA))
         try check(work.browser.isRunning && work.space.bytes?.bytes == 150 * mb && work.space.bytes?.ids.isEmpty == true,
-                  "B12: the running browser shows core's measure, with no item to take")
-        try check(BrowserPart.allCases.allSatisfy { !work.canTick($0) }, "nothing of a running browser can be ticked")
-        state.toggle(.privacy, of: chromeA)
-        try check(state.page.plan.privacy.isEmpty && state.page.plan.itemIDs == ["s-cache"], "the button takes only Safari's cache")
+                  "the running browser shows core's measure, with no item to take")
+        try check(work.canTick(.space) && work.canTick(.privacy) && !work.canTick(.offline), "D2: Space and Privacy can be ticked, offline data cannot")
+        try check(state.page.plan.itemIDs == ["s-cache"], "with no item of the running browser, the button takes only Safari's cache")
     }
 
     private static func privacyAsksAndCleansThroughTheEngine() async throws {
@@ -243,6 +242,32 @@ import TinyEngine
         try check(state.page.profile(chromeA)?.canTick(.privacy) == false, "the consent stays spent after Undo: a new scan gives a new one")
         await state.scan()?.value
         try check(state.page.profile(chromeA)?.canTick(.privacy) == true, "after a scan Privacy can be cleaned again")
+    }
+
+    /// Status audit 2026-12-11: a running Clean said only `Cleaning…` on its button, with no count and no Stop. The page now floats the
+    /// run's count with Stop; Stop ends the cache run where it is and the privacy writes confirmed with it do not start.
+    private static func aRunningCleanShowsItsCountAndStopEndsIt() async throws {
+        let (state, engine, browsers, cleanup) = await make()
+        defer { cleanup() }
+        await engine.streamRemoval(pausingAfter: 1)
+        state.toggle(.privacy, of: chromeB)
+        try check(state.runNotice == nil, "no notice before a Clean")
+        state.requestClean { _, decide in decide(true) }
+        for _ in 0..<400 where !(await engine.streamPaused) { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<400 where state.runNotice?.title.hasPrefix("\(CleanCopy.cleaning) 0 of ") != true { try await Task.sleep(for: .milliseconds(5)) }
+        let running = try unwrap(state.runNotice)
+        try check(running.title.hasPrefix("\(CleanCopy.cleaning) 0 of ") && running.canStop && running.stopTitle == PageCleanRunNotice.stop,
+                  "the run's count with Stop: \(running)")
+        state.stopClean()
+        let stopping = try unwrap(state.runNotice)
+        try check(!stopping.canStop && stopping.stopTitle == PageCleanRunNotice.stopping, "Stop reads Stopping… once pressed: \(stopping)")
+        await engine.resumeStream()
+        try await settle(state)
+        let cleaned = await browsers.cleaned
+        try check(state.clean.report?.stopped == .cancelled, "the cache run ended where Stop found it")
+        try check(cleaned.isEmpty && state.notice?.detail == BrowsersCopy.privacyStayed,
+                  "the privacy write confirmed with it did not start, and the notice says so: \(cleaned) \(state.notice?.detail ?? "nil")")
+        try check(state.runNotice == nil && !state.stopping, "the run's notice gives way to the Clean's own")
     }
 
     private static func cachesAndPrivacyShareOneConfirmation() async throws {

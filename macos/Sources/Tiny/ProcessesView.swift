@@ -6,9 +6,7 @@ struct ProcessesView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        frame
-        // Look v2: the Hide Sidebar button beside the window buttons, and ⌘F on the window (LV-B2; spec section 5).
-        .lookWindowChrome(state: state)
+        window
         .frame(minWidth: Self.minimumWidth, minHeight: Self.minimumHeight)
         .background { WindowShell().ignoresSafeArea() }
         .environment(\.lookActive, lookPage)
@@ -51,6 +49,20 @@ struct ProcessesView: View {
         .onDisappear { state.stopBatteryWindow() }
     }
 
+    /// The widget board in place of the sidebar window while its switch is on (development builds only; spec 2026-12-13-widget-board).
+    /// The board is the Overview screen: a tile opens another page in the sidebar window, and its Overview row comes back.
+    @ViewBuilder private var window: some View {
+        if WidgetBoardSwitch.isOn, state.screen == .overview {
+            BoardWindow(state: state)
+                .overlay(alignment: .bottom) { actionToast }
+                .animation(reduceMotion ? nil : Theme.Motion.base, value: state.actions.banner)
+                .ignoresSafeArea(.container, edges: .top)
+        } else {
+            // Look v2: the Hide Sidebar button beside the window buttons, and ⌘F on the window (LV-B2; spec section 5).
+            frame.lookWindowChrome(state: state)
+        }
+    }
+
     /// The window's frame (mock diff S1, `LookWindowChrome.swift`): the page fills the window up to its top edge, under the window
     /// buttons' band, and the sidebar is a floating card over it.
     private var frame: some View {
@@ -82,6 +94,8 @@ struct ProcessesView: View {
                         NewLookPageView(state: state, page: page)
                     } else if state.screen == .projects {
                         LookProjectsPage(state: state)
+                    } else if state.screen == .docker {
+                        LookDockerPage(state: state)
                     } else if state.screen == .smartClean {
                         CleanFlowScreen(state: state, kind: .smartClean)
                     } else if state.newStatsPage == .agents {
@@ -99,18 +113,20 @@ struct ProcessesView: View {
                 .padding(lookPage ? 0 : Theme.Space.gap)
             }
             // An action's outcome floats over the page as a toast, so it never pushes the page's layout up.
-            .overlay(alignment: .bottom) {
-                if hasActionBanner, let banner = state.actions.banner {
-                    ActionToast(banner: banner) { state.actions.dismissNotice() }
-                        // Its × and its text are about the action just done: a press on it leaves an open detail panel open.
-                        .keepsEveryDetailPanelOpen()
-                        .padding(Theme.Space.s5)
-                        .transition(.footRise(reduceMotion: reduceMotion))
-                }
-            }
+            .overlay(alignment: .bottom) { actionToast }
             .animation(reduceMotion ? nil : Theme.Motion.base, value: state.actions.banner)
             .environment(\.windowCompact, geometry.size.width - 2 * Theme.Space.gap < WindowLayout.compactWidth)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder private var actionToast: some View {
+        if state.drawsActionToast, let banner = state.actions.banner {
+            ActionToast(banner: banner) { state.actions.dismissNotice() }
+                // Its × and its text are about the action just done: a press on it leaves an open detail panel open.
+                .keepsEveryDetailPanelOpen()
+                .padding(Theme.Space.s5)
+                .transition(.footRise(reduceMotion: reduceMotion))
         }
     }
 
@@ -128,25 +144,18 @@ struct ProcessesView: View {
         }
     }
 
-    private var watchesCapacity: Bool { startsPolling && state.windowReads && (state.screen == .overview || state.screen == .storage || state.screen == .largeFiles) }
+    private var watchesCapacity: Bool { startsPolling && state.windowReads && (WidgetBoardSwitch.isOn || state.screen == .overview || state.screen == .storage || state.screen == .largeFiles) }
 
     private var watchesLimits: Bool { startsPolling && state.limitsOnScreen }
 
-    /// An outcome to read, or a quit still waiting for one, shown as `ActionToast`. A CLEAN feature's write is on its sidebar row instead
-    /// (SR2, SD26): no page draws a line for another page's work.
-    private var hasActionBanner: Bool {
-        switch state.actions.banner {
-        case .notice: true
-        case .running: !state.cleanFeatureWrites
-        case nil: false
-        }
-    }
-
-    /// Resizing the labelled sidebar reflows content without growing the window.
-    static let minimumWidth = WindowLayout.minimumWidth
-    static let defaultWidth: CGFloat = 1440
-    static let minimumHeight = WindowLayout.minimumHeight
-    static let defaultHeight: CGFloat = 850
+    /// Resizing the labelled sidebar reflows content without growing the window. The board keeps this minimum too: at it APPS wraps
+    /// below TOOLS and the strips scroll (spec 2026-12-13-widget-board, D42, D52).
+    static var minimumWidth: CGFloat { WindowLayout.minimumWidth }
+    /// The board opens at its own size (spec 2026-12-13-widget-board, D49); the sidebar window keeps the landscape default.
+    static var defaultWidth: CGFloat { WidgetBoardSwitch.isOn ? BoardLayout.defaultWindow(listed: NavigationSections.listed).width : WindowLayout.defaultWidth }
+    /// The board's four rows never scroll in a wide window at its minimum height (D49, D52).
+    static var minimumHeight: CGFloat { WidgetBoardSwitch.isOn ? max(WindowLayout.minimumHeight, BoardLayout.height(rows: 4)) : WindowLayout.minimumHeight }
+    static var defaultHeight: CGFloat { WidgetBoardSwitch.isOn ? BoardLayout.defaultWindow(listed: NavigationSections.listed).height : WindowLayout.defaultHeight }
 }
 
 /// The window around the panel, the sidebar included. Dark: solid Charcoal, one step darker than the panel (2026-11-10).

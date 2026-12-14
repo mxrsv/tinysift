@@ -16,11 +16,17 @@ import TinyEngine
         try await keptOutputCanNeverBeTicked()
         try await theSleepingFilterNamesTicksItHides()
         try await smartCleanDropsTheBuildOutputCardsWhileTheSwitchIsOn()
-        try await aScanDuringSmartCleansScanWaitsThenGroups()
+        try await aScanDuringSmartCleansScanRunsAtOnce()
+        try await stopLeavesSmartCleansScan()
+        try await aScanKeepsSmartCleansTicksAndTicksNoActiveProject()
+        try await whatAnotherStateRemovedLeavesTheRows()
+        try await aRunThatLeftSomethingSaysWhat()
+        try await aCleanDropsWhatWentWithoutScanningAgain()
+        try await aRunningCleanShowsItsCountAndStopEndsIt()
         try wordsAreTheMocks()
-        print("PASS: 8 Projects page checks (only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
+        print("PASS: 12 Projects page checks (a run that left something says what, a Clean drops what went without scanning again, a running Clean shows its count and Stop ends it, only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
-              + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's waits then groups, the mock's words)")
+              + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's runs at once, Stop is the page's own, rows drop what another state removed, the mock's words)")
     }
 
     // MARK: Fixtures
@@ -76,26 +82,91 @@ import TinyEngine
 
     // MARK: Checks
 
-    /// A Projects scan pressed while Smart Clean's scan runs shares Clean's one scan at a time: it waits, says so, then runs and groups
-    /// (before, Clean queued it and the page dropped it, so the page never scanned).
-    private static func aScanDuringSmartCleansScanWaitsThenGroups() async throws {
+    /// Independent page scans (IS1): a Projects scan pressed while Smart Clean's scan runs starts at once on the page's own state, never
+    /// waits for or queues behind Smart Clean's, and groups and ticks when its own scan ends.
+    private static func aScanDuringSmartCleansScanRunsAtOnce() async throws {
         let (clean, engine, _, cleanup) = T.make(now: { now })
-        defer { cleanup() }
+        defer {
+            cleanup()
+            UserDefaults.standard.removePersistentDomain(forName: "tinysift-projects-smart")
+        }
         let (projects, categories) = fixture()
         await engine.useCategories(categories)
         await engine.useProjects(projects)
+        let smartClean = CleanState(engine: engine, actions: clean.actions, defaults: UserDefaults(suiteName: "tinysift-projects-smart")!,
+                                    now: { now }, recordsLastScan: false)
         let state = ProjectsState(engine: engine, clean: clean, actions: clean.actions, now: { now })
         await engine.holdDiscovery()
-        let smart = clean.scan(categoryIDs: ["user-caches"])
-        try check(smart != nil && clean.phase == .scanning, "Smart Clean's scan runs")
-        let waiting = state.scan()
-        try check(waiting != nil, "the press is not dropped")
-        try check(state.isScanning && state.waitingForClean, "the page shows it waits for Smart Clean: \(state.phase)")
+        let smart = smartClean.scan(categoryIDs: ["user-caches"])
+        try check(smart != nil && smartClean.phase == .scanning, "Smart Clean's scan runs")
+        let own = state.scan()
+        try check(own != nil && state.isScanning && clean.phase == .scanning, "the page's own scan starts at once: \(state.phase)")
+        try check(clean.queuedScanIDs.isEmpty && smartClean.queuedScanIDs.isEmpty, "nothing is queued")
         await engine.releaseDiscovery()
         await smart?.value
-        await waiting?.value
-        try check(!state.waitingForClean && state.phase == .ready, "then it scans and is ready: \(state.phase)")
+        await own?.value
+        try check(state.phase == .ready, "then it is ready: \(state.phase)")
         try check(state.ticked == ["s-node", "s-next"], "and groups and ticks as a scan of its own: \(state.ticked.sorted())")
+        try check(smartClean.selection.isDisjoint(with: state.ticked), "Smart Clean's ticks are not the page's")
+    }
+
+    /// Stop on the page stops only its own scan: Smart Clean's scan runs on and ends with its results.
+    private static func stopLeavesSmartCleansScan() async throws {
+        let (clean, engine, _, cleanup) = T.make(now: { now })
+        defer {
+            cleanup()
+            UserDefaults.standard.removePersistentDomain(forName: "tinysift-projects-smart")
+        }
+        let (projects, categories) = fixture()
+        await engine.useCategories(categories)
+        await engine.useProjects(projects)
+        await engine.stopHeldDiscoveryWhenCancelled()
+        let smartClean = CleanState(engine: engine, actions: clean.actions, defaults: UserDefaults(suiteName: "tinysift-projects-smart")!,
+                                    now: { now }, recordsLastScan: false)
+        let state = ProjectsState(engine: engine, clean: clean, actions: clean.actions, now: { now })
+        await engine.holdDiscovery()
+        let smart = smartClean.scan(categoryIDs: ["user-caches"])
+        let own = state.scan()
+        state.cancel()
+        try check(smartClean.phase == .scanning, "Stop leaves Smart Clean's scan running")
+        await engine.releaseDiscovery()
+        await smart?.value
+        await own?.value
+        try check(smartClean.error == nil && smartClean.discovery != nil, "Smart Clean's scan ends with its results")
+        try check(!state.isScanning && state.ticked.isEmpty, "the stopped page neither scans nor ticks: \(state.phase)")
+    }
+
+    /// What another state's run removed (Smart Clean's folder state on a project) leaves the rows and totals at once (IS1): a project
+    /// left with no folder goes, another keeps only what is still there.
+    private static func whatAnotherStateRemovedLeavesTheRows() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        let before = state.totals
+        state.clean.removedElsewhere(paths: ["/Users/alice/Code/sleeper/node_modules", "/Users/alice/Code/busy/target"])
+        try check(!state.projects.contains { $0.name == "busy" }, "a project with nothing left goes")
+        let sleeper = state.projects.first { $0.name == "sleeper" }
+        try check(sleeper?.outputs.map(\.kind) == [".next"] && sleeper?.totalBytes == 100 * mb, "the other keeps what is still there")
+        try check(state.totals.pickedOutputBytes == before.pickedOutputBytes - 900 * mb, "the button's figure drops the gone folder")
+    }
+
+    /// A Projects scan is a scoped hand scan: Smart Clean's ticks stay, and with no sleeping project nothing of the page is ticked, now
+    /// or once a Clean surface opens (before, it cleared Smart Clean's ticks and left Clean's start to tick every project's output later).
+    private static func aScanKeepsSmartCleansTicksAndTicksNoActiveProject() async throws {
+        let (clean, engine, _, cleanup) = T.make(now: { now })
+        defer { cleanup() }
+        let (projects, categories) = fixture()
+        let awake = projects.filter { !$0.sleeping }
+        let cache = T.category("user-caches", candidates: [T.candidate("cache", size: 40 * mb, path: "/Users/alice/Library/Caches/app")])
+        await engine.useCategories(categories + [cache])
+        await engine.useProjects(awake)
+        let state = ProjectsState(engine: engine, clean: clean, actions: clean.actions, now: { now })
+        await clean.scan(categoryIDs: ["user-caches"])?.value
+        clean.setTicks(of: ["cache"], to: ["cache"])
+        try check(clean.selection.contains("cache"), "Smart Clean has a tick")
+        await state.scan()?.value
+        clean.applyDeferredStart()
+        try check(clean.selection.contains("cache"), "a Projects scan keeps Smart Clean's tick: \(clean.selection.sorted())")
+        try check(state.ticked.isEmpty && clean.selection == ["cache"], "and ticks no active project's output: \(clean.selection.sorted())")
     }
 
     /// AC2, D5: a scan ticks proven sleeping output and nothing else, whatever Clean's own start would have ticked.
@@ -120,7 +191,6 @@ import TinyEngine
         try check(totals.staysBytes == 800 * mb, "strip: what stays is the other cleanable output: \(totals.staysBytes)")
         try check(state.scope.bytes == totals.pickedBytes, "the button's scope is the same sum: \(state.scope.bytes)")
         try check(state.scope.candidateIDs == ["s-node", "s-next"], "and the same folders: \(state.scope.candidateIDs.sorted())")
-        try check(state.sidebarFigure == SmartCleanBand.sidebarFigure(bytes: totals.pickedBytes, mark: .exact), "the sidebar mark says it too: \(state.sidebarFigure ?? "nil")")
         state.toggle(row: row(state, "busy"))
         try check(state.totals.pickedBytes == 1500 * mb && state.scope.bytes == 1500 * mb, "a tick moves every figure together")
         try check(state.totals.cleanableProjects == 3, "the kept project has nothing to clean: \(state.totals.cleanableProjects)")
@@ -143,6 +213,75 @@ import TinyEngine
         try check(asked.map(Set.init) == ["b-target", "s-next"], "the preview lists exactly the ticked folders: \(asked ?? [])")
         for _ in 0..<400 where state.clean.pendingConfirmation != nil || state.clean.previewLoading { try await Task.sleep(for: .milliseconds(5)) }
         try check(state.ticked == ["b-target", "s-next"], "a cancelled Clean puts the ticks back as they were: \(state.ticked.sorted())")
+    }
+
+    /// Status audit 2026-12-11: the hero said `Cleaned` and nothing else, even when the run left folders behind. What the run could not
+    /// remove now stands under the hero, one sentence per cause in Smart Clean's words.
+    private static func aRunThatLeftSomethingSaysWhat() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        let held = FfiRemovalResult(candidateId: "s-node", categoryId: "node-modules", path: "/Users/alice/Code/sleeper/node_modules",
+                                    sizeBytes: 900 * mb, outcome: .failed(reason: .deleteFailed, detail: "Resource busy", sourceStillPresent: true),
+                                    extent: .notRemoved, bytesFreed: 0, bytesLeft: 900 * mb, cause: .inUse)
+        let gone = FfiRemovalResult(candidateId: "s-next", categoryId: "build-folders", path: "/Users/alice/Code/sleeper/.next",
+                                    sizeBytes: 100 * mb, outcome: .movedToTrash, extent: .movedToTrash, bytesFreed: 0, bytesLeft: 0, cause: nil)
+        await engine.answerRemoval(with: FfiRemovalReport(results: [held, gone], bytesSelected: 1_000 * mb, bytesFreed: 0, bytesFreedIsUpperBound: false,
+                                                          bytesMovedToTrash: 100 * mb, deletedCount: 0, movedCount: 1, failedCount: 1, skippedCount: 0,
+                                                          notAttemptedCount: 0, stopped: nil, bytesRequested: 0, authenticationCancelled: false))
+        try check(state.ticked == ["s-node", "s-next"], "the sleeping project's folders are ticked: \(state.ticked.sorted())")
+        state.requestClean { _, decide in decide(true) }
+        for _ in 0..<400 where !state.cleaning { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<400 where state.cleaning { try await Task.sleep(for: .milliseconds(5)) }
+        let left = CleanFailureGroup(kind: .inUse, count: 1, bytes: 900 * mb, paths: ["/Users/alice/Code/sleeper/node_modules"]).sentence
+        try check(state.cleanedBytes == 100 * mb, "the hero counts what moved: \(state.cleanedBytes ?? 0)")
+        try check(state.problem == left, "what stayed is said, as Smart Clean says it: \(state.problem ?? "nil")")
+    }
+
+    /// Owner 2026-12-11: every Clean scanned the five categories again and the page fell back to `Scanning…`. The run's report already
+    /// names what went, so the rows drop exactly that, keep what failed, and no scan starts.
+    private static func aCleanDropsWhatWentWithoutScanningAgain() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        let held = FfiRemovalResult(candidateId: "s-node", categoryId: "node-modules", path: "/Users/alice/Code/sleeper/node_modules",
+                                    sizeBytes: 900 * mb, outcome: .failed(reason: .deleteFailed, detail: "Resource busy", sourceStillPresent: true),
+                                    extent: .notRemoved, bytesFreed: 0, bytesLeft: 900 * mb, cause: .inUse)
+        let gone = FfiRemovalResult(candidateId: "s-next", categoryId: "build-folders", path: "/Users/alice/Code/sleeper/.next",
+                                    sizeBytes: 100 * mb, outcome: .movedToTrash, extent: .movedToTrash, bytesFreed: 0, bytesLeft: 0, cause: nil)
+        await engine.answerRemoval(with: FfiRemovalReport(results: [held, gone], bytesSelected: 1_000 * mb, bytesFreed: 0, bytesFreedIsUpperBound: false,
+                                                          bytesMovedToTrash: 100 * mb, deletedCount: 0, movedCount: 1, failedCount: 1, skippedCount: 0,
+                                                          notAttemptedCount: 0, stopped: nil, bytesRequested: 0, authenticationCancelled: false))
+        let scans = await engine.discoveryCount
+        state.requestClean { _, decide in decide(true) }
+        for _ in 0..<400 where !state.cleaning { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<400 where state.cleaning { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(50))
+        let after = await engine.discoveryCount
+        try check(after == scans, "no scan after the Clean: \(after - scans) ran")
+        try check(state.phase == .ready && !state.isScanning, "the page stays on its list: \(state.phase)")
+        let sleeper = state.projects.first { $0.root == "/Users/alice/Code/sleeper" }
+        try check(sleeper?.outputs.map(\.kind) == ["node_modules"], "the moved folder left the row, the held one stayed: \(sleeper?.outputs.map(\.kind) ?? [])")
+        try check(sleeper?.totalBytes == 900 * mb, "the row adds up what is left: \(sleeper?.totalBytes ?? 0)")
+        try check(state.rows.contains { $0.name == "busy" }, "projects the Clean did not touch stay as they were")
+    }
+
+    /// Status audit 2026-12-11: a running Clean said only `Cleaning…` on its button, with no count and no Stop. The page now floats the
+    /// run's count with Stop, which ends the build output's run where it is.
+    private static func aRunningCleanShowsItsCountAndStopEndsIt() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.streamRemoval(pausingAfter: 1)
+        try check(state.runNotice == nil, "no notice before a Clean")
+        state.requestClean { _, decide in decide(true) }
+        for _ in 0..<400 where !(await engine.streamPaused) { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<400 where state.runNotice?.title != "\(CleanCopy.cleaning) 0 of 2" { try await Task.sleep(for: .milliseconds(5)) }
+        let running = state.runNotice
+        try check(running?.title == "\(CleanCopy.cleaning) 0 of 2" && running?.canStop == true, "the run's count with Stop: \(String(describing: running))")
+        state.stopClean()
+        try check(state.runNotice?.stopTitle == PageCleanRunNotice.stopping && state.runNotice?.canStop == false, "Stop reads Stopping… once pressed")
+        await engine.resumeStream()
+        for _ in 0..<400 where state.cleaning { try await Task.sleep(for: .milliseconds(5)) }
+        try check(state.clean.report?.stopped == .cancelled && state.runNotice == nil && !state.stopping,
+                  "the run ended where Stop found it, and the notice is gone")
     }
 
     /// AC2: output git tracks has no candidate, so no click reaches it.

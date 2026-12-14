@@ -38,9 +38,6 @@ enum CleanRowsFixture {
         ]
     }
 
-    static let docker = CleanReportLine(name: "Docker", caption: "Images and build cache", bytes: 22_400_000_000, mark: .exact,
-                                        revealPath: "/Users/alice/Library/Containers/com.docker.docker")
-
     /// The Developer screen's slice of the disk bar: what its own Clean removes (56.91 GB) over what the round button removes (25.02 GB).
     static func developerReading() -> HeadroomReading {
         .build(capacity: Int64(disk.totalBytes), freeNow: Int64(disk.availableBytes), screens: [.developer],

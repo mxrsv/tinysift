@@ -55,7 +55,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
     /// (installer file, app, version in the name, MB, reason) — the apps are real, so their icons are the Mac's own.
     private static let rows: [(file: String, app: String, megabytes: UInt64, newer: Bool)] = [
         ("Cap-1.4.2-darwin-arm64.dmg", "Cap", 612, true), ("Discord.dmg", "Discord", 398, false),
-        ("Obsidian-1.8.9-universal.dmg", "Obsidian", 301, false), ("Cursor-0.50.4-arm64.dmg", "Cursor", 244, true),
+        ("Ghostty-1.2.3.dmg", "Ghostty", 301, false), ("Telegram-12.1.dmg", "Telegram", 244, true),
         ("OBS-Studio-31.0.2-macOS-Apple.dmg", "OBS", 187, false), ("Raycast.dmg", "Raycast", 132, false)
     ]
 
@@ -75,7 +75,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         ("Downloads/ubuntu-26.04-desktop-arm64.iso", "ubuntu-26.04-desktop-arm64", "Disk image", 2_400, 131, "installer"),
         ("Documents/Old/VirtualBox-disk.vmdk", "VirtualBox-disk", "Virtual disk", 1_150, 402, "virtual_machine")
     ]
-    /// Under the default size filter (LV-L5): listed from core's 100 MB floor, shown once the filter is 100 MB.
+    /// Under 500 MB (LV-L5): shown at the default 100 MB filter, hidden once the filter is raised.
     private static let small: [(file: String, name: String, megabytes: UInt64, days: Int)] = [
         ("Music/Podcast/episode-12-raw.wav", "episode-12-raw", 310, 44)
     ]

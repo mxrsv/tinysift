@@ -157,7 +157,8 @@ struct LookTopCard: View {
                 ForEach(rows) { row in
                     HStack(spacing: Theme.Space.s2) {
                         StatsRowIconView(icon: row.icon, size: Theme.LookSize.rowMark)
-                        Text(names[row.id] ?? row.name).font(.scaled(.base)).lineLimit(1).truncationMode(.tail)
+                        // A process's or an app's name: its length is not the app's to choose (`CutText.swift`).
+                        Text(names[row.id] ?? row.name).font(.scaled(.base)).lineLimit(1).truncationMode(.tail).mayCutOff()
                             .frame(minWidth: LookTopRow.nameMinimum, idealWidth: LookTopRow.nameWidth, maxWidth: .infinity,
                                    alignment: .leading)
                             .layoutPriority(1)

@@ -22,3 +22,4 @@ AgentWorktreesCard.swift 1
 LookStorageMerged.swift 1
 LookStorageGroupLevel.swift 2
 LookStorageFolderLevel.swift 1
+BoardView.swift 1  # the board's strips, only when the window is shorter than them (owner's yes 2026-12-14, widget board spec D52)

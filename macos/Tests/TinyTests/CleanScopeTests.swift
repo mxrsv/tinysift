@@ -60,7 +60,7 @@ import TinyEngine
          cat("trash", risk: .destructive, desktop: .emptyTrash, comesBack: .notRecoverable),
          cat("cargo", gen: gen), cat("npm", gen: gen), cat("vscode", gen: gen),
          cat("node-modules", risk: .review, itemRisk: .safe, comesBack: .rebuild(command: "npm install")),
-         cat("docker", desktop: .reportOnly(reason: .notPerPathTrash)),
+         cat("ollama-models", desktop: .reportOnly(reason: .notPerPathTrash)),
          cat("system-simulator-caches", desktop: .reportOnly(reason: .notPerPathTrash))]
     }
 
@@ -427,23 +427,22 @@ import TinyEngine
 
     /// AC6, SC3: a report-only category has a size and Reveal, and no way to be ticked, previewed or run.
     private static func reportOnlyCategoriesAreNeverSelectable() async throws {
-        // Docker is no longer in the catalogue's report-only set: it prunes from the app when core says so (PH6).
         let disguised = ["system-simulator-caches", "app-orphans"].map { cat($0) }
         for (name, categories) in [("engine report-only", Array(universe().suffix(2))), ("a mistaken Move to Trash", disguised)] {
             let (clean, _, cleanup) = await make(categories + [cat("cargo")])
             defer { cleanup() }
-            await clean.scan(screen: .developer, requesting: ["docker", "system-simulator-caches", "cargo"])?.value
-            await clean.scan(categoryIDs: ["app-orphans", "docker", "system-simulator-caches", "cargo"])?.value
-            let reportOnly = ["docker", "system-simulator-caches", "app-orphans"]
+            await clean.scan(screen: .developer, requesting: ["ollama-models", "system-simulator-caches", "cargo"])?.value
+            await clean.scan(categoryIDs: ["app-orphans", "ollama-models", "system-simulator-caches", "cargo"])?.value
+            let reportOnly = ["ollama-models", "system-simulator-caches", "app-orphans"]
             try check(clean.selection == ["cargo-0"], "\(name): none is ticked ahead: \(clean.selection)")
-            clean.toggle(category: "docker")
-            clean.toggle(candidate: "docker-0")
+            clean.toggle(category: "ollama-models")
+            clean.toggle(candidate: "ollama-models-0")
             clean.toggle(candidate: "system-simulator-caches-0")
             clean.toggle(candidate: "app-orphans-0")
             try check(clean.selection == ["cargo-0"], "\(name): after a scan of IDs and with no scope set, no click takes them: \(clean.selection)")
             clean.setScope(ids(.developer).union(["app-orphans"]))
-            clean.toggle(category: "docker")
-            clean.toggle(candidate: "docker-0")
+            clean.toggle(category: "ollama-models")
+            clean.toggle(candidate: "ollama-models-0")
             clean.setScope(Set(reportOnly))
             try check(clean.selection == ["cargo-0"] && clean.previewSelection.isEmpty && !clean.canReview && clean.requestPreview() == nil,
                       "\(name): no click, scope or preview takes them")

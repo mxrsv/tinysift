@@ -89,7 +89,7 @@ import TinyEngine
         try check(LookScanHeroLayout.titleStep == .title, "the hub's title is one step above a heading (SH10)")
         for hasReport in [false, true] {
             let none = LookBrowsersChrome.of(hasReport: hasReport, hasBrowsers: false)
-            try check(none.hub && !none.primary && !none.scanAgain, "Browsers with no list is its hub, with no button in the toolbar: \(none)")
+            try check(none.hub && !none.scanAgain, "Browsers with no list is its hub, with no button in the toolbar: \(none)")
         }
     }
 
@@ -220,10 +220,10 @@ import TinyEngine
         // The toolbar beside the page's body: no button in any hub state, today's buttons beside the list.
         for hasReport in [false, true] {
             let chrome = LookBrowsersChrome.of(hasReport: hasReport, hasBrowsers: false)
-            try check(chrome.hub && !chrome.primary && !chrome.scanAgain, "the hub leaves the toolbar with no button: \(chrome)")
+            try check(chrome.hub && !chrome.scanAgain, "the hub leaves the toolbar with no button: \(chrome)")
         }
         let listed = LookBrowsersChrome.of(hasReport: true, hasBrowsers: true)
-        try check(!listed.hub && listed.primary && listed.scanAgain, "beside the list the toolbar carries Clean All and Scan Again")
+        try check(!listed.hub && listed.scanAgain, "above the table the toolbar carries Scan Again")
     }
 
     /// SH4, SH9: the page asks core's discovery through the engine, without a scan; a scan's last named browser stays after core's

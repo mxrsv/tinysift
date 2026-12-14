@@ -12,10 +12,12 @@ import TinyEngine
 
     static func run() async throws {
         try await theHeaderIsTheCardsFigureAndCount()
+        try await theOldBuildOutputHeaderCounts()
         try await tickAllIsACardClick()
         try await aPanelTickMovesTheCardAndTheButton()
         try await heldAndReportOnlyAreNeverTicked()
         try await rowsSayFactsFirstAndTodayIsToday()
+        try await oldProjectRowsSayFactsFirst()
         try await theTrashListsItsLargestItems()
         try await ticksWaitForARunningScan()
         try boxLinesNeverPromisePutBack()
@@ -25,7 +27,24 @@ import TinyEngine
         try await rowsShowWhatTheItemIs()
         try await aRefusedPathIsToldUnderItsSection()
         try await theModalDrawsAndWalksOneFlatOrder()
-        print("PASS: 13 CleanReviewPanel checks (a refused path is told under its section with core's reason, a cache no app claims gets the Trash line, a row offers Always keep only where Rust gives a scope and it is not kept, off with the app's reason while the rules are held, the box says first when Clean deletes for good, once, and never when the items go to the Trash, row icons: a video's frame, a dataless file's Finder icon, a photo's thumbnail, a Finder icon, a runtime's symbol; figure and count equal the card's click, Tick all is a card click, a tick by hand counts in the total, a panel tick moves the card, the button and Free after Clean, held reads a trailing + and report only is never counted, sections and rows largest first, facts first and age 0 reads today, the Trash's five largest with dates and the rest, ticks lock while a scan runs, no Put Back, folders keep their last component)")
+        try aCacheRowSaysItsOwnerAgeAndRoute()
+        print("PASS: 16 CleanReviewPanel checks (a cache row names its owner or that none claims it, when it last changed and where Clean sends it, the old Project Output and Recent Projects rows say their facts first, the old Project Output, Xcode and Recent Projects panels with the Projects switch off, a refused path is told under its section with core's reason, a cache no app claims gets the Trash line, a row offers Always keep only where Rust gives a scope and it is not kept, off with the app's reason while the rules are held, the box says first when Clean deletes for good, once, and never when the items go to the Trash, row icons: a video's frame, a dataless file's Finder icon, a photo's thumbnail, a Finder icon, a runtime's symbol; figure and count equal the card's click, Tick all is a card click, a tick by hand counts in the total, a panel tick moves the card, the button and Free after Clean, held reads a trailing + and report only is never counted, sections and rows largest first, facts first and age 0 reads today, the Trash's five largest with dates and the rest, ticks lock while a scan runs, no Put Back, folders keep their last component)")
+    }
+
+    /// A cache row says who made it, how long it sat unchanged and where it goes, so a card mixing deleted and trashed items tells which is
+    /// which (owner, 2026-12-11: "Review first" on every row told nothing).
+    private static func aCacheRowSaysItsOwnerAgeAndRoute() throws {
+        let claimed = T.candidate("bun", risk: .review, evidence: [.owningApp(name: "Bun"), .modified(at: ago(94))])
+        let unclaimed = T.candidate("electron", risk: .review, evidence: [.owningAppUnknown, .modified(at: ago(0))])
+        let undated = T.candidate("x", risk: .review, evidence: [.owningAppUnknown])
+        let caches = T.category("user-caches", risk: .review, candidates: [claimed, unclaimed, undated])
+        func fact(_ candidate: FfiCleanCandidate, _ mode: FfiDeleteMode?) -> String {
+            CleanReviewPanesModel.fact(of: candidate, in: caches, now: now, idleDays: 7, mode: mode)
+        }
+        try check(fact(claimed, .permanent) == "Bun · Deleted for good · Modified 94 days ago", "a claimed cache is deleted for good: \(fact(claimed, .permanent))")
+        try check(fact(claimed, .trash) == "Bun · To Trash · Modified 94 days ago", "the Trash setting moves it: \(fact(claimed, .trash))")
+        try check(fact(unclaimed, .permanent) == "No app claims it · To Trash · Modified today", "an unclaimed cache goes to the Trash in either mode: \(fact(unclaimed, .permanent))")
+        try check(fact(undated, nil) == "No app claims it", "no date and no mode: the owner alone, never Review first: \(fact(undated, nil))")
     }
 
     // MARK: Fixtures
@@ -108,6 +127,19 @@ import TinyEngine
             let model = try panel(clean, card.id)
             try check(model.figure == card.available.text, "\(card.id): the header reads the card's figure: \(model.figure) vs \(card.available.text)")
         }
+        let downloads = try panel(clean, "downloads-old")
+        try check(downloads.count == "2 items", "the count is what a click takes: no private-looking file")
+        try check(CleanReviewPanelModel(clean: clean, cardID: "out", home: home) == nil && CleanReviewPanelModel(clean: clean, cardID: "recent", home: home) == nil,
+                  "with the Projects page on, Smart Clean has no Project Output or Recent Projects panel")
+    }
+
+    /// The build-output cards a folder's Smart Clean still shows (switch off reaches them). The counts of Project Output, Xcode and Recent Projects leave out a
+    /// Kept project, a held simulator and a report-only cache.
+    private static func theOldBuildOutputHeaderCounts() async throws {
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
         let counts = try ["downloads-old", "out", "xc", "recent"].map { try panel(clean, $0).count }
         try check(counts == ["2 items", "1 folder", "2 items", "1 folder"],
                   "the count is what a click takes: no private-looking file, Kept project, held simulator or report-only cache: \(counts)")
@@ -116,6 +148,9 @@ import TinyEngine
     /// RM5: the modal draws one flat list (what Clean can take first, then held, then report only) and the arrow keys walk that same
     /// list; the foot's tick-all takes what the card's click takes and reads `N of M`.
     private static func theModalDrawsAndWalksOneFlatOrder() async throws {
+        // The build-output cards a folder's Smart Clean still shows (switch off reaches them).
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let model = try panel(clean, "xc")
@@ -184,6 +219,9 @@ import TinyEngine
 
     /// AC-R3, RP8: a held category reads a trailing + and has no checkbox; report only is listed, never ticked or counted.
     private static func heldAndReportOnlyAreNeverTicked() async throws {
+        // The build-output cards a folder's Smart Clean still shows (switch off reaches them).
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let model = try panel(clean, "xc")
@@ -221,6 +259,16 @@ import TinyEngine
         let rows = Dictionary(uniqueKeysWithValues: (downloads.sections.first?.rows ?? []).map { ($0.id, $0) })
         try check(rows["dl-new"]?.fact == "Modified today" && rows["dl-old"]?.fact == "Not opened for 41 days", "facts: \(rows.mapValues(\.fact))")
         try check(rows.values.allSatisfy { $0.folder == nil && $0.line == $0.fact }, "every row sits in ~/Downloads, so no folder is shown")
+        let every = CleanCatalog.smartCards.compactMap { CleanReviewPanelModel(clean: clean, cardID: $0.card.id, home: home) }
+        try check(!every.flatMap(\.sections).flatMap(\.rows).contains { $0.fact.contains("0 days") }, "no row says 0 days")
+    }
+
+    /// The build-output cards a folder's Smart Clean still shows (switch off reaches them): Project Output and Recent Projects rows say their facts first.
+    private static func oldProjectRowsSayFactsFirst() async throws {
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
         let output = try panel(clean, "out")
         let kept = output.sections.flatMap(\.rows).first { $0.id == "nm-kept" }
         try check(kept?.fact == "Kept" && kept?.showsCheckbox == false, "a Kept project: no checkbox, its fact reads Kept: \(String(describing: kept))")
@@ -272,7 +320,7 @@ import TinyEngine
     private static func boxLinesNeverPromisePutBack() throws {
         for mode in [FfiDeleteMode.permanent, .trash] {
             for entry in CleanCatalog.smartCards {
-                let categories = entry.card.categoryIDs.map { T.category($0, prunes: $0 == "docker") }
+                let categories = entry.card.categoryIDs.map { T.category($0, prunes: $0 == "android-sdk") }
                 let lines = CleanCopy.reviewFacts(cardID: entry.card.id, categories: categories, mode: mode, idleDays: 7)
                 try check((2...3).contains(lines.count), "\(entry.card.id): two or three lines: \(lines.map(\.text))")
                 try check(!lines.contains { $0.text.lowercased().contains("put back") }, "\(entry.card.id): no Put Back")
@@ -300,7 +348,7 @@ import TinyEngine
         let rebuilt = [T.category("user-caches", candidates: item)]
         let yourFiles = [T.category("downloads-old", candidates: item, comesBack: .trashOnly)]
         let build = [T.category("node-modules", candidates: item, comesBack: .rebuild(command: "npm install"))]
-        let tool = [T.category("docker", desktop: .removeWithTool, candidates: item, comesBack: .appRecreates)]
+        let tool = [T.category("homebrew", desktop: .removeWithTool, candidates: item, comesBack: .appRecreates)]
         let gone = [T.category("old-archives", desktop: .removeWithTool, candidates: item, comesBack: .notRecoverable)]
         let empty = [T.category("user-caches", candidates: [])]
         let words = CleanCopy.reviewDeletesForGood
@@ -316,7 +364,7 @@ import TinyEngine
                   "a card that always moves to the Trash keeps its Trash line and says nothing about good")
         try check(count(facts("recent", build, .permanent)) == 1 && facts("recent", build, .permanent).first == CleanReviewFact.warning(words), "project output, Trash setting off")
         try check(count(facts("recent", build, .trash)) == 0, "project output, Trash setting on")
-        try check(count(facts("docker", tool, .trash)) == 1, "a tool's own removal deletes for good in either mode")
+        try check(count(facts("homebrew", tool, .trash)) == 1, "a tool's own removal deletes for good in either mode")
         try check(count(facts("trash", [T.category("trash", desktop: .emptyTrash, candidates: item)], .permanent)) == 0
                   && facts("trash", [], .trash).first?.text == CleanCopy.reviewTrashForGood, "the Trash card keeps its one for-good line, no second")
         let lost = facts("old", gone, .trash)
@@ -345,6 +393,9 @@ import TinyEngine
     /// mxrsv/tinysift#32, CE-A2: build output whose `deploy/` holds a program keypair is never offered; its section says so, with core's
     /// reason, and the rest of `target` is offered.
     private static func aRefusedPathIsToldUnderItsSection() async throws {
+        // The build-output cards a folder's Smart Clean still shows (switch off reaches them).
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
         let (clean, engine, _, cleanup) = T.make(now: { now })
         defer { cleanup() }
         let idle = [FfiEvidence.manifestModified(file: "Cargo.toml", at: ago(41)), .lastCommit(at: ago(45))]
@@ -398,7 +449,7 @@ import TinyEngine
                   "a photo: a square thumbnail")
         try check(CleanReviewIcon.of(path: "/u/a.zip").source == .file("/u/a.zip") && CleanReviewIcon.of(path: "/u/raw.mkv").source == .file("/u/raw.mkv"),
                   "a zip and an MKV (no Quick Look frame): the Finder icon")
-        try check(CleanReviewIcon.of(path: "<simulator-runtime:1>").source == .symbol("iphone") && CleanReviewIcon.of(path: "<docker:images>").videoPath == nil,
+        try check(CleanReviewIcon.of(path: "<simulator-runtime:1>").source == .symbol("iphone") && CleanReviewIcon.of(path: "<homebrew:cleanup>").videoPath == nil,
                   "no file: a symbol, and no length to read")
         try check(CleanReviewIcon.of(path: "/u/Desktop/old.mov", isDataless: { _ in true }) == .finder("/u/Desktop/old.mov"),
                   "a video kept only in iCloud: its Finder icon, so no frame or length downloads it")

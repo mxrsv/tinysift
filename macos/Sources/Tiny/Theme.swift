@@ -3,8 +3,27 @@ import SwiftUI
 
 /// Content widths, excluding the sidebar and screen padding. Compact layouts keep navigation labelled and reflow content.
 enum WindowLayout {
-    static let minimumWidth: CGFloat = 1024
-    static let minimumHeight: CGFloat = 640
+    /// The main window's measures: the size policy's set (owner decision 2026-12-08, spec 2026-12-08-overview-dashboard D10) or the
+    /// landscape one every build keeps until the policy is turned on (`WindowPolicySwitch`, off until every page passes portrait).
+    struct Sizes: Equatable {
+        let minimumWidth: CGFloat, minimumHeight: CGFloat, defaultWidth: CGFloat, defaultHeight: CGFloat
+        /// A dragged window stops here, and zoom stops here too; only full screen is exempt.
+        let maximumWidth: CGFloat
+    }
+
+    /// Mildly portrait; long pages scroll.
+    static let policy = Sizes(minimumWidth: 740, minimumHeight: 600, defaultWidth: 880, defaultHeight: 920, maximumWidth: 1120)
+    /// Landscape, no width cap: what every build uses while the policy is off.
+    static let previous = Sizes(minimumWidth: 1024, minimumHeight: 640, defaultWidth: 1440, defaultHeight: 850, maximumWidth: .greatestFiniteMagnitude)
+
+    static func sizes(policyOn: Bool) -> Sizes { policyOn ? policy : previous }
+    static var sizes: Sizes { sizes(policyOn: WindowPolicySwitch.isOn) }
+
+    static var minimumWidth: CGFloat { sizes.minimumWidth }
+    static var minimumHeight: CGFloat { sizes.minimumHeight }
+    static var defaultWidth: CGFloat { sizes.defaultWidth }
+    static var defaultHeight: CGFloat { sizes.defaultHeight }
+    static var maximumWidth: CGFloat { sizes.maximumWidth }
     /// The content panel sits on the window's shell, inset from its top, right and bottom edges, with rounded corners.
     static let panelInset: CGFloat = 10
     static let panelRadius: CGFloat = 14
@@ -65,13 +84,15 @@ enum Theme {
         static let rowBar: CGFloat = 5.5, storageBar: CGFloat = 12.3, capacityBar: CGFloat = 22, tableBarWidth: CGFloat = 96
         /// A logo in every list (DS42), a reading card's symbol.
         static let logo: CGFloat = 18, readingIcon: CGFloat = 17
+        /// The Browsers table: a profile's avatar (smaller than the browser's logo above it) and that logo.
+        static let tableAvatar: CGFloat = 20, browserLogo: CGFloat = 30
         /// A mark's square in a table's row (`StatsRowIconView`): an app icon whose artwork, like a tool's logo and a symbol's ink
         /// beside it, is 16 pt (`IconArtwork.share`; the owner's call on 2026-11-22, 14.4 pt in an 18 pt square before).
         static let rowMark: CGFloat = 20
         /// A search result's row and the mark that leads it (the ⌘K list): larger than a table row, so the page tile and the logo read at a glance.
         static let searchRow: CGFloat = 46, searchMark: CGFloat = 28
         /// A sidebar row's tile and the row that holds it (DESIGN.md: a 24 pt tile, rows 8 pt apart).
-        static let sidebarTile: CGFloat = 24, sidebarRow: CGFloat = 32
+        static let sidebarTile: CGFloat = 24, sidebarRow: CGFloat = 34
         /// A page header's height, and on Applications and Storage (NL-U03).
         static let header: CGFloat = 92, detailHeader: CGFloat = 84
         /// Applications (mock `dd-*`): a header tab's least width; the detail card's logo, its quiet and filled buttons, a fact's label
@@ -135,8 +156,8 @@ extension Theme.LookSize {
     /// card's body, 30 with 24 (`.g.sch .nseg`, :463). A step is at least 38 wide with 10 each side of its label.
     static let segmentTrack: CGFloat = 34, segmentTrackCompact: CGFloat = 30, segmentInset: CGFloat = 3
     static let segmentStep: CGFloat = 38, segmentPadding: CGFloat = 10
-    /// The pick circle (mock `.pk`, :382): 16 pt, a 1.5 pt edge while off.
-    static let pickCircle: CGFloat = 16, pickCircleEdge: CGFloat = 1.5
+    /// A row's tick box: 16 pt.
+    static let tickBox: CGFloat = 16
     /// The neutral switch (mock `.sw`, :440-442): a 32 × 18 track, a 14 pt knob 2 in from its edge.
     static let switchTrack = CGSize(width: 32, height: 18), switchKnob: CGFloat = 14
 }

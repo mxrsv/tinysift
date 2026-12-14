@@ -17,7 +17,12 @@ extension Main {
              overviewCritical = "overview-critical", sidebarDrag = "sidebar-drag", windowOverview = "overview-live",
              newLookOverview = "overview", newLookOverviewHot = "overview-hot", newLookOverviewReal = "overview-busy",
              windowStatusSidebar = "overview-sidebar-busy", welcome, lookOverviewEmpty = "overview-empty",
-             lookOverviewWorst = "overview-worst", lookOverviewPartial = "overview-partial"
+             lookOverviewWorst = "overview-worst", lookOverviewPartial = "overview-partial",
+             overviewDashboard = "overview-dashboard", overviewDashboardNever = "overview-dashboard-never",
+             overviewDashboardScanning = "overview-dashboard-scanning", overviewDashboardWorst = "overview-dashboard-worst",
+             overviewDashboardOneColumn = "overview-dashboard-one-column", overviewDashboardBare = "overview-dashboard-bare",
+             overviewDashboardLastScan = "overview-dashboard-last-scan",
+             overviewDashboardRelaunch = "overview-dashboard-relaunch"
         // CPU
         case cpuFixture = "cpu-landing", windowCPU = "cpu-live", newLookCPU = "cpu", newLookCPUReal = "cpu-busy",
              lookRegionCPUEmpty = "cpu-empty", lookRegionCPUHot = "cpu-hot", lookRegionCPUWorst = "cpu-worst",
@@ -30,7 +35,7 @@ extension Main {
              lookProcessMemoryNoMatch = "memory-no-match", lookProcessMemoryCrowded = "memory-crowded"
         // Agents
         case windowAgents = "agents-live", agentsBoardDefault = "agents", agentsBoardOne = "agents-one", agentsBoardCalm = "agents-calm",
-             agentsBoardPanelSession = "agents-panel-session", agentsBoardPanelRepo = "agents-panel-repo", agentsBoardNone = "agents-none",
+             agentsBoardPanelRepo = "agents-panel-repo", agentsBoardNone = "agents-none",
              agentsBoardLimitsOff = "agents-limits-off", agentsBoardWaiting = "agents-waiting", agentsBoardToolsOff = "agents-tools-off",
              agentWorktrees = "agents-worktrees", agentWorktreesMeasuring = "agents-worktrees-measuring",
              agentWorktreesNone = "agents-worktrees-none", agentWorktreesNoGit = "agents-worktrees-no-git",
@@ -68,7 +73,7 @@ extension Main {
              newLookLargeFilesPanel = "large-files-panel", newLookLargeFilesMoved = "large-files-moved",
              newLookLargeFilesNone = "large-files-none", newLookLargeFilesUnreadable = "large-files-unreadable",
              newLookLargeFilesFiltered = "large-files-filtered", newLookLargeFilesFilterEmpty = "large-files-filter-empty",
-             newLookLargeFilesSmall = "large-files-small", newLookLargeFilesElsewhere = "large-files-elsewhere",
+             newLookLargeFilesElsewhere = "large-files-elsewhere",
              newLookLargeFilesWorst = "large-files-worst", newLookLargeFilesPanelNarrow = "large-files-panel-narrow",
              newLookLargeFilesFailed = "large-files-failed", newLookLargeFilesStopped = "large-files-stopped",
              newLookLargeFilesBusy = "large-files-busy", newLookLargeFilesNoneFolder = "large-files-none-folder",
@@ -87,7 +92,8 @@ extension Main {
              lookSmartCleanWorst = "smart-clean-worst", lookSmartCleanResultsFinder = "smart-clean-results-finder",
              lookSmartCleanResultsHeld = "smart-clean-results-held", lookSmartCleanResultsHeldTool = "smart-clean-results-held-tool",
              lookSmartCleanResultsRefused = "smart-clean-results-refused", lookSmartCleanResultsHuge = "smart-clean-results-huge",
-             lookSmartCleanResultsFloor = "smart-clean-results-floor", lookSmartCleanResultsStill = "smart-clean-results-reduce-motion",
+             lookSmartCleanResultsFloor = "smart-clean-results-floor", lookSmartCleanResultsFew = "smart-clean-results-few",
+             lookSmartCleanResultsStill = "smart-clean-results-reduce-motion",
              lookSmartCleanReview = "smart-clean-review", lookSmartCleanReviewSelected = "smart-clean-review-selected",
              lookSmartCleanReviewNarrow = "smart-clean-review-narrow", lookSmartCleanReviewInUse = "smart-clean-review-in-use",
              lookSmartCleanReviewModels = "smart-clean-review-models", lookSmartCleanReviewTrash = "smart-clean-review-trash",
@@ -110,7 +116,8 @@ extension Main {
              browsersIdleOne = "browsers-idle-one", browsersIdleZero = "browsers-idle-zero", browsersTabs = "browsers-tabs",
              browsersTabsAsk = "browsers-tabs-ask", browsersTabsDenied = "browsers-tabs-denied",
              browsersTabsFirefox = "browsers-tabs-firefox", browsersTabsTimeout = "browsers-tabs-timeout",
-             browsersTabsWorst = "browsers-tabs-worst"
+             browsersTabsWorst = "browsers-tabs-worst",
+             browsersPanel = "browsers-panel", browsersPanelRunning = "browsers-panel-running", browsersPanelWorst = "browsers-panel-worst"
         // Login Items
         case loginItems = "login-items", loginItemsPending = "login-items-pending", loginItemsUndo = "login-items-undo",
              loginItemsEmpty = "login-items-empty", loginItemsWorst = "login-items-worst", loginItemsReading = "login-items-reading"
@@ -125,6 +132,9 @@ extension Main {
              projectsConfirm = "projects-confirm", projectsModal = "projects-modal", projectsWorktreeModal = "projects-worktree-modal",
              projectsSleeping = "projects-sleeping", projectsIdle = "projects-idle", projectsScanning = "projects-scanning",
              projectsEmpty = "projects-empty", projectsWorst = "projects-worst"
+        // Docker
+        case docker = "docker", dockerMany = "docker-many", dockerIdle = "docker-idle", dockerDown = "docker-down", dockerCleaning = "docker-cleaning",
+             dockerDone = "docker-done"
         // Folder scope
         case folderStorage = "folder-storage", folderStorageOutside = "folder-storage-outside",
              folderStorageOpaque = "folder-storage-opaque", folderStorageGuarded = "folder-storage-guarded",
@@ -190,14 +200,20 @@ extension Main {
              menuBarItemNumbers = "menu-bar-item-numbers"
         // Shared blocks and specimens
         case dialog = "blocks-confirm-dialogs", newLookBlocks = "blocks-gallery", newLookBlocksWaiting = "blocks-gallery-waiting",
-             newLookTable = "blocks-table", newLookToast = "blocks-toast", newLookCleanup = "blocks-cleanup-card",
+             newLookTable = "blocks-table", newLookToast = "blocks-toast",
              statsPagesLogos = "blocks-logos", statsPagesSidebar = "blocks-sidebar", lookBlocksToolbar = "blocks-toolbar",
              lookBlocksNotice = "blocks-notice", lookBlocksSurfaces = "blocks-surfaces", lookBlocksSidebarHidden = "blocks-sidebar-hidden",
              lookV2BlocksLanes = "blocks-lanes", lookV2BlocksLanesWorst = "blocks-lanes-worst", lookV2BlocksBar = "blocks-bar",
              lookV2BlocksBarWorst = "blocks-bar-worst", lookV2BlocksHub = "blocks-hub", lookV2BlocksHubWorst = "blocks-hub-worst",
              lookV2BlocksLargeFiles = "blocks-large-files", lookV2BlocksLargeFilesWorst = "blocks-large-files-worst",
              lookV2BlocksAvatar = "blocks-avatar", lookV2BlocksQuitLine = "blocks-quit-line", lookV2Broom = "blocks-broom",
-             lookProcessCount = "blocks-process-count", lookSmartCleanSidebar = "blocks-sidebar-smart-clean"
+             lookProcessCount = "blocks-process-count", lookSmartCleanSidebar = "blocks-sidebar-smart-clean",
+             boardTiles = "blocks-board-tiles"
+        // The widget board (development builds only, WidgetBoardSwitch)
+        case board, boardFirstScan = "board-first-scan", boardScanning = "board-scanning", boardWorst = "board-worst"
+        case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
+        case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
+             boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -209,7 +225,7 @@ extension Main {
     /// A `-light` suffix renders in the light appearance; the default is dark. A `-glass` suffix renders the surfaces in Liquid
     /// Glass (`lookMaterial`). Offscreen there is nothing to sample, so each glass draws its tint flat (`drawsSystemGlass`): the render
     /// shows shapes, selection tints and the absent edges, never the glass itself, which only the real window shows.
-    /// A `-1024` suffix draws the scene with the window at its 1024 × 640 minimum (`snapshotWindow`), unless the scene is itself named `…-1024`.
+    /// A `-1024` suffix draws the scene with the window at its 740 × 600 minimum (`snapshotWindow`; the suffix keeps the name of the old 1024 pt minimum), unless the scene is itself named `…-1024`.
     static func parseScene(_ name: String)
         -> (scene: SnapshotScene, minimum: Bool, long: Bool, light: Bool, glass: Bool, narrow: Bool)? {
         var rest = name, minimum = false, long = false, light = false, glass = false, narrow = false
@@ -251,6 +267,16 @@ extension Main {
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
+        // The board stays behind its switch: every other scene draws the window the released app draws.
+        WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene)
+        if boardScenes.contains(scene) {
+            try await renderBoard(scene, to: url)
+            return
+        }
+        if boardDiskScenes.contains(scene) {
+            try await renderBoardDisk(scene, to: url)
+            return
+        }
         if scene == .welcome {
             try await renderWelcome(to: url)
             return
@@ -488,6 +514,7 @@ extension Main {
             reportHorizontalOverflow(in: host)
             guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw CocoaError(.fileWriteUnknown) }
             host.cacheDisplay(in: host.bounds, to: bitmap)
+            CutTextCensus.report(size: host.bounds.size)
             guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
             try png.write(to: url, options: .atomic)
         }
@@ -522,10 +549,15 @@ extension Main {
 }
 
 extension Main {
-    /// `--snapshot /absolute/path.png [scene]`; false when the arguments ask for something else.
+    /// `--snapshot /absolute/path.png [scene]`, `--check-scenes` or `--read-scene-text <folder>`; false when the arguments ask for
+    /// something else.
     @MainActor static func runSnapshot(_ arguments: [String]) async throws -> Bool {
         if arguments.count == 2 && arguments[1] == "--check-scenes" {
             try checkScenes()
+            return true
+        }
+        if arguments.count == 3 && arguments[1] == "--read-scene-text" {
+            try CutTextCensus.read(folder: URL(fileURLWithPath: arguments[2]))
             return true
         }
         guard (3...4).contains(arguments.count) && arguments[1] == "--snapshot" else { return false }

@@ -2,6 +2,7 @@ pub mod browsers;
 pub mod cask;
 pub mod clean;
 pub mod disk_breakdown;
+pub mod docker;
 pub mod error;
 pub mod focus;
 pub mod health;

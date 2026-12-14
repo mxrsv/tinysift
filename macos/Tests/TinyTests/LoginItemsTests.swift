@@ -151,7 +151,7 @@ private final class OwnLoginItem: LoginItem {
         try check(AppState.Screen.listed.contains(.loginItems), "and its search lists the page")
         let development = NavigationSections.sections(developmentPages: true)
         try check(development.last?.title == NavigationSections.cleanTitle
-                  && development.last?.screens == [.smartClean, .largeFiles, .duplicates, .browsers, .storage, .loginItems],
+                  && development.last?.screens == [.smartClean, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems],
                   "Login Items sits last in CLEAN, after Storage (D7)")
         try check(AppState.Screen.loginItems.title == "Login Items", "the row and the page read Login Items (D1)")
         try check(SceneSurface.window(.loginItems).unreachable == nil, "its scenes draw a page the app reaches")
@@ -202,7 +202,7 @@ private final class OwnLoginItem: LoginItem {
         try check(!actions.isRunning && state.changing.isEmpty, "the guard and the marker go when the change ends")
         try check(row(state, "gui:alt")?.on == false && row(state, "gui:alt")?.running == false, "the row reads back off and stopped")
         try check(state.notice?.text == "AltTab is off and stopped." && state.notice?.undoID == "gui:alt", "done says so and offers Undo")
-        try check(state.sidebarFigure == "2", "the sidebar counts what runs now")
+        try check(state.sidebarFigure == String(state.rows.count), "the sidebar counts the items the page lists")
         await state.undo()?.value
         try check(row(state, "gui:alt")?.on == true && state.notice?.text == "AltTab is on again." && state.notice?.undoID == nil,
                   "Undo turns it on through the same path")

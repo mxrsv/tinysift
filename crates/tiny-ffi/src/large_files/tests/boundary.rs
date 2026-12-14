@@ -106,7 +106,7 @@ fn the_size_filters_come_from_core() {
         filters.choices_bytes,
         [100_000_000, 500_000_000, 1_000_000_000]
     );
-    assert_eq!(filters.default_bytes, 500_000_000);
+    assert_eq!(filters.default_bytes, 100_000_000);
 }
 
 #[test]

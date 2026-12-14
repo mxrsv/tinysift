@@ -249,7 +249,7 @@ struct LookAttention: Equatable {
 }
 
 /// A row of Active Agents (NL-F15): mark, name over its sessions and window, bar, `N% left`. The name column keeps its width before the
-/// bar gives up room down to `barMinimum`, so neither line is cut at 1024 × 640; both lines fit the mock's row height. The view lays the
+/// bar gives up room down to `barMinimum`, so neither line is cut at the narrowest width the row gets; both lines fit the mock's row height. The view lays the
 /// row out with these values; the checks measure the lines against them.
 enum LookAgentRow {
     static let spacing = Theme.Space.s3
@@ -257,7 +257,7 @@ enum LookAgentRow {
     static let nameWidth: CGFloat = 112
     static let barMinimum: CGFloat = 36
     /// Look v2 (mock `.nag` grid `20px minmax(0,1fr) 34px 66px`, index.html:325): the bar's width. The figure keeps its own width, not
-    /// the mock's 66: at 1024 × 640 the name column needs the room for `2 sessions · 2 working`.
+    /// the mock's 66: at the narrowest width the name column needs the room for `2 sessions · 2 working`.
     static let barWidth: CGFloat = 34
 
     /// The name column's width in a row `width` wide (the card's inner width) with a figure `figure` wide.

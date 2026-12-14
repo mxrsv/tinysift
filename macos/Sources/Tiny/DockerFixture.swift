@@ -1,0 +1,73 @@
+import Foundation
+import TinyEngine
+
+/// Made-up Docker objects for the scenes and checks.
+final class DockerFixture: DockerEngine {
+    private let down: Bool
+    /// A removal stops answering after this many objects, so a render can catch it mid-run.
+    private let stallsAfter: Int?
+    /// Objects a removal leaves, as Docker refusing them.
+    private let refuses: [FfiDockerObject]
+
+    /// Extra unused images, so the list outgrows its card.
+    private let many: Int
+
+    init(many: Int = 0, down: Bool = false, stallsAfter: Int? = nil, refuses: [FfiDockerObject] = [.volume(name: "es-data")]) {
+        self.many = many
+        self.down = down
+        self.stallsAfter = stallsAfter
+        self.refuses = refuses
+    }
+
+    func dockerScan() async throws -> FfiDockerScan {
+        down ? .notRunning(runtime: .orbStack, diskBytes: 21_000_000_000) : .ready(report: Self.report(many: many))
+    }
+
+    func dockerRemove(generation: UInt64, objects: [FfiDockerObject], token: CancellationToken,
+                      listener: any DockerRemovalListener) async throws -> FfiDockerRemoval {
+        var results: [FfiDockerResult] = []
+        for (index, object) in objects.enumerated() {
+            listener.onStarted(object: object)
+            if index == stallsAfter { try await Task.sleep(for: .seconds(60)) }
+            let outcome: FfiDockerOutcome = refuses.contains(object) ? .failed(reason: "volume is in use") : .removed
+            listener.onFinished(object: object, outcome: outcome)
+            results.append(FfiDockerResult(object: object, outcome: outcome))
+        }
+        return FfiDockerRemoval(results: results, freedBytes: 8_100_000_000, diskBeforeBytes: 64_000_000_000,
+                                diskAfterBytes: 56_000_000_000)
+    }
+
+    static func image(_ id: String, _ tags: [String], _ bytes: UInt64, repository: String? = nil,
+                      containers: [String] = []) -> FfiDockerImage {
+        FfiDockerImage(id: "sha256:" + id, tags: tags, repository: repository, uniqueBytes: bytes, sharedBytes: 0,
+                       created: "2 months ago", containers: containers)
+    }
+
+    static func container(_ id: String, running: Bool, volumes: [String] = []) -> FfiDockerContainer {
+        FfiDockerContainer(id: id, name: id, image: "image", status: running ? "Up 2 days" : "Exited (0) 2 weeks ago",
+                           stopped: !running, bytes: 180_000_000, project: "shop", volumes: volumes)
+    }
+
+    static func report(many: Int = 0) -> FfiDockerReport {
+        let extra = (0..<many).map { image("m\($0)", ["ghcr.io/acme/service-\($0):dev"], 40_000_000) }
+        let images = [
+            image("web", ["ghcr.io/acme/storefront-web:dev"], 2_310_000_000, containers: ["storefront-web-1"]),
+            image("api", ["ghcr.io/acme/storefront-api:dev"], 1_620_000_000, containers: ["storefront-api-1"]),
+            image("dev", ["mcr.microsoft.com/devcontainers/typescript-node:20"], 2_900_000_000),
+            image("python", ["python:3.12"], 1_020_000_000),
+            image("old1", [], 3_400_000_000),
+            image("old2", [], 2_100_000_000)
+        ] + extra
+        return FfiDockerReport(
+            generation: 1, runtime: .orbStack, images: images,
+            containers: [container("storefront-web-1", running: true), container("storefront-api-1", running: false, volumes: ["node_modules"])],
+            volumes: [
+                FfiDockerVolume(name: "shop_pgdata", bytes: 3_400_000_000, anonymous: false, containers: ["storefront-web-1"]),
+                FfiDockerVolume(name: "es-data", bytes: 2_200_000_000, anonymous: false, containers: []),
+                FfiDockerVolume(name: "node_modules", bytes: 1_100_000_000, anonymous: false, containers: ["storefront-api-1"])
+            ],
+            cache: FfiDockerBuildCache(staleRecords: 412, staleBytes: 9_600_000_000, recentRecords: 38, recentBytes: 2_100_000_000),
+            imagesBytes: 17_150_000_000 + UInt64(many) * 40_000_000, containersBytes: 360_000_000, volumesBytes: 6_700_000_000, buildCacheBytes: 11_700_000_000,
+            diskBytes: 64_000_000_000)
+    }
+}

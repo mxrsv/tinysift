@@ -259,6 +259,16 @@ fn user_tool_dirs(home: &Path, bin: &str) -> (Vec<PathBuf>, Vec<PathBuf>) {
                 home.join(".volta/bin"),
             ],
         ),
+        // Docker Desktop's, OrbStack's and Rancher Desktop's own links, for a
+        // user who declined the ones in `/usr/local/bin`.
+        "docker" => (
+            Vec::new(),
+            vec![
+                home.join(".docker/bin"),
+                home.join(".orbstack/bin"),
+                home.join(".rd/bin"),
+            ],
+        ),
         _ => Default::default(),
     }
 }

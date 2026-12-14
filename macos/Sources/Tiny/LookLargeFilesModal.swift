@@ -5,7 +5,7 @@ import TinyEngine
 // Files axes): a row's `›` or Return opens it over the page, in the Review modal's shell (`LookReviewModalCard`, 360 pt). The header is the
 // file's own icon, its name (the one semibold text) and kind; the body the size figure with its Modified age, the facts, what the file
 // is and what removing it does, and for group 5 the app that is running; the foot two icon buttons (Quick Look, Reveal in Finder) and
-// `Move to Trash…` for that one file, or `Open in <app>` for group 5. There is no preview box and no `Pick`: a row click picks.
+// `Move to Trash…` for that one file, or `Open in <app>` for group 5. There is no preview box and no `Pick`: only a row's tick box picks.
 // Every sentence, action and rule is `LargeFilesDetails`'s; the text sits one step below the page, every weight regular but the title.
 //
 // Public API

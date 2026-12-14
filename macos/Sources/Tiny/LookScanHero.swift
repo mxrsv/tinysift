@@ -42,7 +42,7 @@ enum LookScanHeroLayout {
     /// from the top so the ring and the title keep their place in every state.
     static let blockHeight: CGFloat = 324
 
-    /// The hub's title: one step above a heading (SH10), on one line at 1024 × 640.
+    /// The hub's title: one step above a heading (SH10), on one line at the 740 × 600 minimum.
     static let titleStep = TypeScale.Step.title
 }
 

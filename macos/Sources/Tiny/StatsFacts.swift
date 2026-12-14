@@ -18,8 +18,6 @@ final class StatsFacts {
     private(set) var ended = EndedSessions()
     /// How long each live session has been idle, as the window saw it (AG5).
     private(set) var idle = AgentIdleTracker()
-    /// The session the Agents page's warning card is for, held a minute after its streak breaks (AG4).
-    private(set) var warningCard = AgentWarningCardHold()
     @ObservationIgnored var limitsTask: Task<Void, Never>?
 
     func setBatteryHealth(_ health: BatteryHealth?) { if health != batteryHealth { batteryHealth = health } }
@@ -29,8 +27,6 @@ final class StatsFacts {
     func windowHidden() { overCore.restart() }
 
     func observeIdle(_ sessions: [AgentSession], at date: Date) { idle.observe(sessions, at: date) }
-
-    func observeWarningCard(at date: Date) { warningCard.observe(overCore.streaks, at: date) }
 
     func observeEnded(_ sessions: [AgentSession], at date: Date, tools: Set<AgentTool> = AgentTool.all) {
         ended.observe(sessions, at: date, tools: tools, cost: \.cpuSeconds)

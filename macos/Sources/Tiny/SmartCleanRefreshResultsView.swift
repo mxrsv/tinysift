@@ -469,8 +469,7 @@ struct SmartCleanRefreshTick: View {
     let action: () -> Void
 
     var body: some View {
-        // Mock match, 2026-11-22; mock diff S11: the page draws the mock's pick circle.
-        SmartCleanRefreshTickFace(mark: check.tickMark)
+        LookTickBox(mark: check.tickMark)
             .opacity(locked ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
             .padding(SmartCleanRefreshTableLayout.tickReach)
             .contentShape(Rectangle())
@@ -499,23 +498,5 @@ extension ListCheck {
         case .off: "not ticked"
         case .mixed: "partly ticked"
         }
-    }
-}
-
-/// The pick circle with the neutral fill (near-white on dark, near-black on light), not the data blue: a tick is a choice, not a reading.
-struct SmartCleanRefreshTickFace: View {
-    let mark: SmartCleanCard.Mark
-
-    var body: some View {
-        ZStack {
-            if mark == .off {
-                Circle().strokeBorder(Theme.Look.pickCircleEdge, lineWidth: LookTickBox.edge)
-            } else {
-                Circle().fill(Theme.accentFill)
-                Image(systemName: mark == .on ? "checkmark" : "minus").font(.icon(.micro, .title)).foregroundStyle(Theme.accentInk)
-            }
-        }
-        .frame(width: Theme.LookSize.pickCircle, height: Theme.LookSize.pickCircle)
-        .accessibilityHidden(true)
     }
 }

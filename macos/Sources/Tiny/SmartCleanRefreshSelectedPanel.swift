@@ -59,6 +59,7 @@ struct SmartCleanRefreshSelectedPanel: View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(Array(sections.enumerated()), id: \.element.row.id) { index, section in
                 SmartCleanSelectedGroupHead(row: section.row, first: index == 0, lock: lock) {
+                    clicks += 1
                     SmartCleanRefreshResults.perform(section.row.tickBox, in: clean) { _ in }
                 }
                 items(of: section.review, ticked: ticked, lock: lock)
@@ -98,10 +99,13 @@ struct SmartCleanRefreshSelectedPanel: View {
                 ForEach(part.rows) { row in
                     CleanReviewRowView(row: row, ticked: ticked.contains(row.id), lock: lock, focused: focusedID == row.id,
                                        keep: CleanReviewKeep.make(candidate: row.id, in: clean, open: openKeep),
-                                       showsTool: review.showsSectionHeaders) {
+                                       showsTool: review.showsSectionHeaders, tick: {
+                                           focusedID = row.id
+                                           clicks += 1
+                                           review.toggle(row, in: clean)
+                                       }) {
                         focusedID = row.id
                         clicks += 1
-                        if lock == nil { review.toggle(row, in: clean) }
                     }
                     .id(row.id)
                 }
@@ -150,14 +154,13 @@ struct SmartCleanRefreshSelectedPanel: View {
 }
 
 /// A group's head in `Selected to clean` (the mock's `.psec.g`): its three-state tick, its name, its amount (`248 MB of 1.86 GB` when part
-/// is ticked, `up to` for a prune), a hairline above every group but the first. A click on it is the table's tick box (SL6), so the band moves
+/// is ticked, `up to` for a prune), a hairline above every group but the first. Its tick box is the table's (SL6), so the band moves
 /// with it; locked while a scan or a clean runs.
 private struct SmartCleanSelectedGroupHead: View {
     let row: SmartCleanResultRow
     let first: Bool
     let lock: String?
     let toggle: () -> Void
-    @State private var hovering = false
 
     private var amount: String { row.of.map { "\(row.figure) \($0)" } ?? row.figure }
     private var amountSpoken: String { row.of.map { "\(row.figureSpoken) \($0)" } ?? row.figureSpoken }
@@ -165,6 +168,7 @@ private struct SmartCleanSelectedGroupHead: View {
     var body: some View {
         HStack(spacing: Theme.Space.s2) {
             LookTickBox(mark: row.check.lookMark, compact: true).opacity(lock == nil ? 1 : CleanReviewLookLayout.lockedOpacity)
+                .tickPress(enabled: lock == nil, keyboard: false, action: toggle)
             // The modal draws every text regular except its title (RM7).
             Text(verbatim: row.name).font(.scaled(.body)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: Theme.Space.s2)
@@ -172,28 +176,14 @@ private struct SmartCleanSelectedGroupHead: View {
         }
         .padding(.horizontal, Theme.Space.s2)
         .frame(height: Theme.LookSize.modalSection)
-        .background(hovering && lock == nil ? Theme.Look.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
         .padding(.top, first ? 0 : Theme.Space.s2)
         .overlay(alignment: .top) { if !first { Rectangle().fill(Theme.Look.hairline).frame(height: 1) } }
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture { if lock == nil { toggle() } }
-        .modifier(SmartCleanSelectedHand(on: lock == nil))
         .help(lock ?? "")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.name), \(amountSpoken)")
         .accessibilityValue(CleanReviewTick.spoken(row.check))
         .accessibilityAddTraits([.isHeader, .isToggle])
         .accessibilityAction(.default) { if lock == nil { toggle() } }
-    }
-}
-
-/// The hand only over a head a click changes.
-private struct SmartCleanSelectedHand: ViewModifier {
-    let on: Bool
-
-    func body(content: Content) -> some View {
-        if on { content.handCursor() } else { content }
     }
 }
 

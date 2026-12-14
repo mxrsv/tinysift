@@ -3,7 +3,7 @@ import Foundation
 import TinyEngine
 import os
 
-/// Open tabs and whole-browser usage on the Browsers page (B3, B14, B22, B26; R9, R10;
+/// Open tabs on the Browsers page (B3, B14, B22, B26; R9, R10;
 /// task 09), on `FakeBrowserTabSource`: no browser is scripted, no prompt is shown, nothing opens.
 /// Checks of what happens past the deadline run on a timed one and wait on the state's `onPastDeadline`; every other check gets a
 /// `HandDeadline` that passes only when the check says so, so no answer the fake gives at once races the clock.
@@ -28,11 +28,10 @@ import os
         try await closeAndUndoHoldTheAppsGuard()
         try aBrowserWithoutAScriptHasNoList()
         try theScriptsAreSafeAndTheirAnswersRead()
-        try theWholeBrowserUsageIsItsAppGroup()
         print("PASS: 13 Browsers tab checks (no prompt on open, Allow asks once, granted and denied, deadline, close and Undo, "
               + "one Undo for several, Safari places read again, a late close keeps Undo, a late reopen holds Undo, the app's guard and "
               + "marker, Firefox and Opera, "
-              + "scripts and answers, whole-browser usage)")
+              + "scripts and answers)")
     }
 
     /// A tab state on a fake source with its own guard, marker folder and deadline; `cleanup` removes the folder. `deadline` gives it a
@@ -347,24 +346,6 @@ import os
                   "macOS's answers map to the gate's states")
         try check(SystemBrowserTabSource.error([NSAppleScript.errorNumber: -1712]) == .timedOut
                     && SystemBrowserTabSource.error([NSAppleScript.errorNumber: -1743]) == .denied, "AppleScript's errors map")
-    }
-
-    private static func theWholeBrowserUsageIsItsAppGroup() throws {
-        let app = "/Applications/Google Chrome.app"
-        let helper = "\(app)/Contents/Frameworks/Google Chrome Framework.framework/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Helper"
-        let rows = [process(1, path: "\(app)/Contents/MacOS/Google Chrome", cpu: 40, memory: 1_000_000_000),
-                    process(2, parent: 1, path: helper, cpu: 8, memory: 800_000_000),
-                    process(3, path: "/Applications/Safari.app/Contents/MacOS/Safari", cpu: 90, memory: 5_000_000_000)]
-        let groups = AppGroups.make(rows)
-        let usage = try unwrapped(BrowserUsage.of(paths: [app], groups: groups, totalMemory: 16_000_000_000, cores: 8, locale: Locale(identifier: "en_US")))
-        try check(usage.memory == ResourceFormat.bytes(1_800_000_000) && usage.memoryShare == 1_800_000_000 / 16_000_000_000,
-                  "memory is the app's group, helpers in, Safari out: \(usage)")
-        try check(usage.cpu == "6%", "CPU is the group's share of the whole Mac, as the CPU table reads it: \(usage.cpu ?? "")")
-        try check(BrowserUsage.of(paths: ["/Applications/Brave Browser.app"], groups: groups, totalMemory: 1, cores: 8) == nil,
-                  "a browser with no group in the sample shows nothing")
-        let partial = AppGroups.make([rows[0], process(4, parent: 1, path: helper, cpu: nil, memory: nil)])
-        try check(BrowserUsage.of(paths: [app], groups: partial, totalMemory: nil, cores: 8)?.memory?.hasSuffix("+") == true,
-                  "an unmeasured helper makes the figure a floor")
     }
 
     // MARK: Helpers

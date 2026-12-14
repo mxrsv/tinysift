@@ -74,7 +74,7 @@ import TinyEngine
             return Set(model.sessions.repos.flatMap(\.tools) + model.sessions.ended.map(\.tool) + model.limits.flatMap { $0.card.map { [$0.tool] } ?? [] }
                        + model.limits.compactMap { if case .tile(let tile) = $0 { tile.tool } else { nil } })
         }
-        let board = { state.agentsBoardInputs(held: nil, pinned: nil, locked: false, now: Date()) }
+        let board = { state.agentsBoardInputs(held: nil, locked: false, now: Date()) }
         let overview = { OverviewBoardModel(state.overviewBoardInputs(ranking: OverviewRanking(), locked: false, now: Date())) }
         let marks = { AttentionRules.lines(state.overviewAttentionInputs(now: Date())).map(\.mark) }
         try check(tools(of: board()) == [.claudeCode, .codex] && overview().sessions?.count == 2 && marks().contains(.tool(.codex)),
@@ -235,7 +235,7 @@ import TinyEngine
             state.requestRefresh()
             await state.waitForRefresh()
         }
-        let endedRows = { AgentsBoardModel(state.agentsBoardInputs(held: nil, pinned: nil, locked: false, now: Date())).sessions.ended.map(\.tool) }
+        let endedRows = { AgentsBoardModel(state.agentsBoardInputs(held: nil, locked: false, now: Date())).sessions.ended.map(\.tool) }
         await sample(10, claude + codex)
         try check(Set(state.agentSessions.map(\.tool)) == [.claudeCode, .codex] && state.statsFacts.ended.entries.isEmpty, "both running, nothing ended")
         state.settings.agentToolsOn = [.claudeCode]

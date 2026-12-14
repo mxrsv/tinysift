@@ -21,8 +21,6 @@ enum SmartCleanRefreshScene {
     /// The item of the reviewed group a process holds in the in-use scene, and that process: a background helper, not an app to quit.
     static let heldItem = "uc-1"
     static let heldBy = "figma_agent"
-    /// Ticked too in the size scenes: a prune, so its `up to` lengthens the band and its Clean.
-    static let longestCard = "docker"
     /// A held run names this many items, then waits for Stop (`CleanCardsLiveEngine`).
     static let namedItems = 6
     /// Free space before and after the run: up 100 MB for gigabytes freed, so macOS still holds part of it.

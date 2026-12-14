@@ -33,17 +33,30 @@ struct LookProjectsPage: View {
                         }
                 }
             })
+            .padding(.horizontal, LookFrame.side)
             if showsHub {
                 hub
+                    .padding(.horizontal, LookFrame.side)
             } else {
                 results(totals)
             }
         }
-        .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
+        .padding(.bottom, LookFrame.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
         .lookReviewModal(isOpen: projects.selectedProject != nil || projects.openedWorktree != nil, onClose: closeModal) { modal }
+        .lookFloatingNotice { runNotice }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: projects.phase)
+        .animation(reduceMotion ? nil : Theme.Motion.base, value: projects.cleaning)
+    }
+
+    /// The Clean while it runs: its count and Stop, as Large Files and Duplicates draw their moves (`PageCleanRunNotice`).
+    @ViewBuilder private var runNotice: some View {
+        if let notice = projects.runNotice {
+            LookFloatingNotice(mark: .running, title: notice.title,
+                               actions: [LookNoticeAction(title: notice.stopTitle, enabled: notice.canStop, help: notice.stopHelp) { projects.stopClean() }],
+                               announces: false)
+        }
     }
 
     // MARK: Toolbar (the status and Scan Again; Clean lives in the hero)
@@ -51,13 +64,13 @@ struct LookProjectsPage: View {
     private var scanHeld: String? {
         if projects.isScanning { return "Scanning…" }
         if projects.cleaning { return "Wait for the Clean to finish." }
-        return state.runningWrite(besides: .clean).map(RunningScan.waitFor)
+        return state.runningWrite(besides: .projects).map(RunningScan.waitFor)
     }
 
     private func status(_ totals: ProjectsModel.Totals) -> String {
         switch projects.phase {
         case .idle: return "Not scanned yet"
-        case .scanning: return projects.waitingForClean ? "Waiting for Smart Clean" : "Scanning…"
+        case .scanning: return "Scanning…"
         case .failed: return "Scan failed"
         case .ready:
             if projects.cleaning { return "Cleaning…" }
@@ -89,7 +102,7 @@ struct LookProjectsPage: View {
             LookRingHub(phase: scanning ? .counting : failure != nil ? .flagged(.critical) : empty ? .done(freed: false) : .idle,
                         spoken: "Projects", symbol: AppState.Screen.projects.icon)
                 .padding(.bottom, Theme.Space.s1)
-            Text(failure != nil ? "Could not read your projects" : scanning ? (projects.waitingForClean ? "Waiting for Smart Clean's scan…" : "Scanning your projects…") : empty ? "No projects found"
+            Text(failure != nil ? "Could not read your projects" : scanning ? "Scanning your projects…" : empty ? "No projects found"
                  : "Find your projects' build output and agent worktrees")
                 .font(.scaled(LookScanHeroLayout.titleStep, .title)).lineLimit(1).accessibilityAddTraits(.isHeader)
             Text(failure ?? (empty ? "Nothing in node_modules, target, .next, Pods, build folders, virtualenvs or agent worktrees was found."
@@ -129,6 +142,9 @@ struct LookProjectsPage: View {
                 LookProjectsList(projects: projects, openWorktree: { projects.openWorktree($0) })
             }
             .padding(.top, Theme.Space.s1)
+            .padding(.bottom, projects.cleaning ? LookFloatingNotice.clearance : 0)
+            // The side margin is inside the scroll, so its scroller sits at the window's edge and not on the rows.
+            .padding(.horizontal, LookFrame.side)
             .lookTableScroll(rows: projects.rows.count + projects.rows.reduce(0) { $0 + $1.worktrees.count })
             if folded {
                 LookProjectsHero(projects: projects, totals: totals, folded: true, clean: requestClean)

@@ -2,10 +2,10 @@ import Foundation
 import Observation
 import TinyEngine
 
-// The Projects page's state (spec 2026-12-04-projects-page, D1-D16). One Scan runs Clean's own scan of the five project-output categories
-// (the shared `CleanState`, so the queue, the scan slots, Kept paths and the ticks are Clean's), then asks core to group what it found
-// by project (`cleanProjects`), and reads the agent worktree list through `AgentWorktreesState` (the Agents card's own reader; nothing
-// here calls core's worktree methods). Build-output ticks are Clean's: a project row ticks exactly its cleanable folders' candidate IDs,
+// The Projects page's state (spec 2026-12-04-projects-page, D1-D16). One Scan runs a Clean scan of the five project-output categories
+// on the page's own `CleanState` (spec 2026-12-10-independent-page-scans: its scan slot, results and ticks are never Smart Clean's),
+// then asks core to group what it found by project (`cleanProjects`), and reads the agent worktree list through `AgentWorktreesState`
+// (the Agents card's own reader; nothing here calls core's worktree methods). Build-output ticks are the page's `CleanState`'s: a project row ticks exactly its cleanable folders' candidate IDs,
 // so the preview, the confirmation and the run name the same IDs the page shows, and a kept folder (no candidate) can never be ticked.
 // Worktree ticks are this page's own (the Agents card's ticks are never touched); a locked worktree is never in them. After each scan the
 // page sets the start ticks itself: proven sleeping projects' folders only, no worktree (D5, D15). A linked worktree core lists as its own
@@ -20,7 +20,6 @@ import TinyEngine
 //   ProjectsState(engine:clean:actions:worktrees:now:)  `scan()`, `open()`, `toggle(row:)`, `toggle(folder:)`, `toggle(worktree:)`,
 //                                          `clearHidden()`, `setFilter(_:)`, `requestClean(present:)`, `cleanHeld`, `problem`
 //   ProjectsState.rows / totals            what the page draws, from `ProjectsModel` over the last grouping, the worktree list and the ticks
-//   ProjectsState.sidebarFigure            the ticked bytes beside the sidebar row, nil while a scan runs or nothing is ticked
 
 @MainActor @Observable
 final class ProjectsState {
@@ -30,7 +29,11 @@ final class ProjectsState {
     enum Phase: Equatable { case idle, scanning, ready, failed(String) }
 
     private(set) var phase: Phase = .idle
-    private(set) var projects: [FfiProject] = []
+    /// The last grouping, as core returned it.
+    private var grouped: [FfiProject] = []
+    /// The last grouping without the folders gone since: this page's own Clean took them (its report says so) or another state's run
+    /// removed them (IS1). Rows and totals never count what is gone, and no scan is needed to drop it.
+    var projects: [FfiProject] { ProjectsModel.without(clean.goneIDs, in: grouped) }
     private(set) var filter: ProjectsModel.Filter = .all
     /// The project whose detail is open, by root.
     private(set) var selected: String?
@@ -39,8 +42,10 @@ final class ProjectsState {
     private(set) var scannedAt: Date?
     /// A Clean is under way, from the confirmation until both of its parts have ended.
     private(set) var cleaning = false
-    /// The scan waits behind Smart Clean's: Clean runs one scan at a time and queued this one.
-    private(set) var waitingForClean = false
+    /// Stop was pressed during the Clean: its build-output run ends where it is and the worktree part does not start.
+    private(set) var stopping = false
+    /// The worktree part of the Clean is moving its folders.
+    private(set) var movingWorktrees = false
     /// What the last Clean took, until the next scan.
     private(set) var cleanedBytes: UInt64?
     /// The ticked worktrees' folders with the commit each was ticked on: a path git reuses for another worktree is not ticked.
@@ -62,6 +67,8 @@ final class ProjectsState {
     @ObservationIgnored private let navigation = CleanCardsNavigation()
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var generation = 0
+    /// The running grouping's token, so Stop reaches its git reads.
+    @ObservationIgnored private var groupToken: CancellationToken?
 
     init(engine: any CleanEngine, clean: CleanState, actions: ActionState, worktrees: AgentWorktreesState? = nil,
          now: @escaping () -> Date = Date.init) {
@@ -127,46 +134,30 @@ final class ProjectsState {
     var isScanning: Bool { phase == .scanning }
     var selectedProject: FfiProject? { projects.first { $0.root == selected } }
 
-    /// The ticked bytes beside the sidebar row (build output plus worktrees); nothing while a scan runs or when nothing is ticked.
-    var sidebarFigure: String? {
-        guard phase != .scanning else { return nil }
-        let bytes = totals.pickedBytes
-        return bytes > 0 ? SmartCleanBand.sidebarFigure(bytes: bytes, mark: .exact) : nil
-    }
-
     // MARK: Scan
 
-    /// Clean's scan of the five categories, then the grouping, then the start ticks (D5); the worktree list is read beside it. Pressed
-    /// while Smart Clean scans or a Clean runs, Clean queues it (one Clean scan at a time): the page waits for that queued scan, says
-    /// so, then groups. A scan Clean refuses leaves the page as it was.
+    /// The page's Clean scan of the five categories, then the grouping, then the start ticks (D5); the worktree list is read beside it.
+    /// It runs beside Smart Clean's scan (IS1). A scan Clean refuses (a write elsewhere) leaves the page as it was.
     @discardableResult
     func scan() -> Task<Void, Never>? {
         guard phase != .scanning, !cleaning else { return nil }
-        let task = clean.scan(categoryIDs: Self.categoryIDs, selecting: false)
-        let queued = task == nil ? clean.queuedScanEnd() : nil
-        guard task != nil || queued != nil else { return nil }
+        // A scoped hand scan: `group` sets the start ticks (a `selecting: false` scan would leave Clean's start for later, which once
+        // ticked every project's output).
+        guard let task = clean.scan(categoryIDs: Self.categoryIDs) else { return nil }
         generation += 1
         let mine = generation
         phase = .scanning
-        waitingForClean = queued != nil
         cleanedBytes = nil
         problem = nil
         let listing = open()
         return Task {
-            if let task {
-                await task.value
-            } else if let queued {
-                let ran = await queued.value
-                guard generation == mine else { return }
-                waitingForClean = false
-                guard ran else {
-                    phase = projects.isEmpty ? .idle : .ready
-                    return
-                }
-            }
+            await task.value
             guard generation == mine else { return }
             if clean.phase == .ready, clean.error == nil || clean.discovery != nil {
                 await group(generation: mine)
+            } else if clean.scanCancelled {
+                // The person's Stop is not a failure: the page goes back to what it showed before.
+                phase = projects.isEmpty ? .idle : .ready
             } else {
                 phase = projects.isEmpty ? .failed(clean.error?.message ?? CleanCopy.scanStoppedMessage) : .ready
             }
@@ -174,7 +165,24 @@ final class ProjectsState {
         }
     }
 
-    func cancel() { clean.cancel() }
+    /// Stop: the page's own scan or its grouping (git reads), never Smart Clean's scan.
+    func cancel() {
+        clean.cancel()
+        groupToken?.cancel()
+    }
+
+    /// Stop during the Clean: Clean's run of the build output ends where it is, and the worktrees confirmed with it stay. The worktree
+    /// move itself is short and ends on its own, so the notice's Stop is off while it goes.
+    func stopClean() {
+        guard cleaning, !stopping else { return }
+        stopping = true
+        if clean.phase == .executing { clean.cancel() }
+    }
+
+    /// The floating notice while the Clean runs: its count and Stop (`PageCleanRunNotice`); nil while none runs.
+    var runNotice: PageCleanRunNotice? {
+        PageCleanRunNotice.of(clean: clean, cleaning: cleaning, stopping: stopping, after: movingWorktrees ? ProjectsCleanCopy.movingWorktrees : nil)
+    }
 
     /// The page opened, or a scan started: one read of the worktree list and the sizes it lacks (the Agents card's reader). Nothing
     /// while worktrees are off or a move runs (the move reads the list itself when it ends).
@@ -185,20 +193,29 @@ final class ProjectsState {
     }
 
     private func group(generation mine: Int) async {
+        let token = CancellationToken()
+        groupToken = token
+        defer { if groupToken === token { groupToken = nil } }
         do {
-            let found = try await engine.cleanProjects(inFolder: false, token: CancellationToken())
+            let found = try await engine.cleanProjects(token: token)
             guard generation == mine else { return }
-            projects = found
+            grouped = found
             scannedAt = now()
             // D5: the start ticks are the proven sleeping projects' folders; the rest start unticked, whatever Clean's own start was.
-            clean.setTicks(of: candidateIDs, to: ProjectsModel.initialTicks(found))
+            // Over every item of the page's categories, not only the grouped ones: Clean's start must leave no ungrouped folder ticked.
+            let pageItems = Set(clean.categories.filter { Self.categoryIDs.contains($0.id) }.flatMap(\.candidates).map(\.id))
+            clean.setTicks(of: candidateIDs.union(pageItems), to: ProjectsModel.initialTicks(found))
             // D15: a scan ticks no worktree.
             setWorktreeTicks([:])
             if selected.map({ root in !found.contains { $0.root == root } }) == true { selected = nil }
             phase = .ready
         } catch {
             guard generation == mine else { return }
-            phase = .failed(CleanCopy.error(error, during: .scan).message)
+            if case .Cancelled? = error as? FfiError {
+                phase = projects.isEmpty ? .idle : .ready
+            } else {
+                phase = .failed(CleanCopy.error(error, during: .scan).message)
+            }
         }
     }
 
@@ -223,7 +240,7 @@ final class ProjectsState {
         setWorktreeTicks(worktreeTickHeads.filter { tickable[$0.key]?.row.head == $0.value })
     }
 
-    /// A click on a row (D15): its cleanable folders and every worktree its tick takes (unlocked, not unmeasurable) on, or all off when
+    /// A row's tick (D15): its cleanable folders and every worktree its tick takes (unlocked, not unmeasurable) on, or all off when
     /// they are all on already; a partly ticked row ticks the rest. Nothing happens to a row with nothing to take, or while a scan or a
     /// Clean runs.
     func toggle(row: ProjectsModel.Row) {
@@ -364,47 +381,68 @@ final class ProjectsState {
         operations.requestClean(scope, rowID: nil, busy: actions.isRunning)
     }
 
-    /// Both parts of a confirmed Clean, one after the other: `cleaning` holds from here until the regroup has started, and
-    /// `cleanedBytes` is set once both have ended, from what each part reported.
+    /// Both parts of a confirmed Clean, one after the other: `cleaning` holds from here until both have ended, and `cleanedBytes` is
+    /// set then, from what each part reported. Nothing is scanned again: the rows drop what the report says went (`projects`), and
+    /// the worktree move reads its list itself. Only a run whose outcome is unknown (it threw) scans again.
     private func run(build: Task<Void, Never>?, worktrees pressed: [AgentWorktreeRow]) {
         cleaning = true
+        stopping = false
         cleanedBytes = nil
         Task {
             var cleaned: UInt64 = 0
+            var lines: [String] = []
             if let build {
                 await build.value
-                if clean.reportRun != nil, let report = clean.report { cleaned = report.bytesFreed.saturatingAdd(report.bytesMovedToTrash) }
+                if clean.reportRun != nil, let report = clean.report {
+                    cleaned = report.bytesFreed.saturatingAdd(report.bytesMovedToTrash)
+                    // What the run left, by cause: the hero's `Cleaned` alone read as if everything ticked had gone.
+                    lines += ProjectsCleanCopy.left(report)
+                } else if let error = clean.error {
+                    // The run threw: nothing is known to have moved, and the page says why.
+                    lines.append(error.message)
+                }
             }
-            if !pressed.isEmpty { cleaned = cleaned.saturatingAdd(await moveWorktrees(pressed)) }
+            if !pressed.isEmpty {
+                if stopping {
+                    lines.append(ProjectsCleanCopy.worktreesStayed)
+                } else {
+                    let moved = await moveWorktrees(pressed)
+                    cleaned = cleaned.saturatingAdd(moved.bytes)
+                    if let line = moved.line { lines.append(line) }
+                }
+            }
+            problem = lines.isEmpty ? nil : lines.joined(separator: " ")
             cleanedBytes = cleaned
             cleaning = false
-            // What the run took is gone: group again from what is left, so rows and figures follow the disk, and read the worktrees again.
-            if let task = clean.scan(categoryIDs: Self.categoryIDs, selecting: false, keepingFeedback: true) {
+            stopping = false
+            // A run that threw left no report: what moved is unknown, so the page reads the disk again rather than guess.
+            if clean.error?.needsRescan == true, let task = clean.scan(categoryIDs: Self.categoryIDs, keepingFeedback: true) {
                 generation += 1
                 let mine = generation
                 phase = .scanning
                 await task.value
                 if generation == mine, clean.phase == .ready { await group(generation: mine) }
+                if generation == mine, phase == .scanning { phase = projects.isEmpty ? .idle : .ready }
             }
             await open()?.value
         }
     }
 
     /// The worktree part: exactly the confirmed rows, as the dialog showed them, through the Agents card's mover (no second dialog,
-    /// the card's ticks untouched). Returns the bytes of the worktrees core's report says moved; its one line lands in `problem`.
-    private func moveWorktrees(_ pressed: [AgentWorktreeRow]) async -> UInt64 {
-        guard let worktrees else { return 0 }
+    /// the card's ticks untouched). Returns the bytes of the worktrees core's report says moved, and its one line for `problem`.
+    private func moveWorktrees(_ pressed: [AgentWorktreeRow]) async -> (bytes: UInt64, line: String?) {
+        guard let worktrees else { return (0, nil) }
         var next = worktreeTickHeads
         for row in pressed { next[row.id] = nil }
         switch worktrees.moveConfirmed(pressed) {
         case .refused(let reason):
-            problem = reason
-            return 0
+            return (0, reason)
         case .started(let move):
+            movingWorktrees = true
             let result = await move.value
-            problem = result.line
+            movingWorktrees = false
             setWorktreeTicks(next)
-            return pressed.filter { result.moved.contains($0.id) }.reduce(UInt64(0)) { $0 + ($1.bytes ?? 0) }
+            return (pressed.filter { result.moved.contains($0.id) }.reduce(UInt64(0)) { $0 + ($1.bytes ?? 0) }, result.line)
         }
     }
 }

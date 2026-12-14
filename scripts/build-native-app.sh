@@ -2,18 +2,33 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # --smoke-hooks compiles development-only checks (SmokeHooks.swift); the default build excludes them.
-# Development builds also compile the --snapshot scenes and fixtures; --distribution leaves them out.
+# Development builds also compile the --snapshot scenes and fixtures; --distribution and --canary leave them out.
+# --canary is the maintainer's own everyday copy of the current checkout: `TinySift Canary.app` (com.mxrsv.tinysift.canary), beside the
+# released app, with the switches of unreleased features on (TINY_UNRELEASED), no scenes or hooks, and no update feed.
 SMOKE_FLAGS=()
 DISTRIBUTION=0
+CANARY=0
 if [ "$#" -gt 1 ]; then printf 'Pass only one build mode.\n' >&2; exit 2; fi
 case "${1:-}" in
   "") ;;
   --smoke-hooks) SMOKE_FLAGS=(-Xswiftc -DTINY_SMOKE_HOOKS) ;;
   --distribution) DISTRIBUTION=1 ;;
-  *) printf 'Usage: %s [--smoke-hooks|--distribution]\n' "$0" >&2; exit 2 ;;
+  --canary) CANARY=1 ;;
+  *) printf 'Usage: %s [--smoke-hooks|--distribution|--canary]\n' "$0" >&2; exit 2 ;;
 esac
-SNAPSHOT_FLAGS=(-Xswiftc -DTINY_SNAPSHOTS)
-if [ "$DISTRIBUTION" -eq 1 ]; then SNAPSHOT_FLAGS=(); fi
+BUILD_FLAGS=(-Xswiftc -DTINY_SNAPSHOTS)
+if [ "$DISTRIBUTION" -eq 1 ]; then BUILD_FLAGS=(); fi
+if [ "$CANARY" -eq 1 ]; then
+  BUILD_FLAGS=(-Xswiftc -DTINY_UNRELEASED)
+  # A canary that read a feed would be replaced by the released app at the first update.
+  unset TINY_UPDATE_FEED_URL TINY_UPDATE_PUBLIC_KEY
+  # The last app release's version and the commit count, so About tells which release the canary is ahead of.
+  LAST_TAG="$(git -C "$ROOT" describe --tags --match 'app-v*' --abbrev=0 2>/dev/null || true)"
+  export TINY_VERSION="${TINY_VERSION:-${LAST_TAG#app-v}}"
+  export TINY_BUILD_NUMBER="${TINY_BUILD_NUMBER:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || true)}"
+  [ -n "$TINY_VERSION" ] || unset TINY_VERSION
+  [ -n "$TINY_BUILD_NUMBER" ] || unset TINY_BUILD_NUMBER
+fi
 if [ "$DISTRIBUTION" -eq 1 ]; then
   UPDATE_CONFIG="$ROOT/macos/Resources/Updates.plist"
   export TINY_UPDATE_FEED_URL="${TINY_UPDATE_FEED_URL-$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$UPDATE_CONFIG")}"
@@ -57,10 +72,11 @@ if os.environ["TINY_DISTRIBUTION"] == "1":
         fail("TINY_SIGN_IDENTITY must name a Developer ID Application certificate")
 PY
 "$ROOT/scripts/build-tiny-ffi.sh"
-swift build --package-path "$ROOT/macos" -c release ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${SNAPSHOT_FLAGS[@]+"${SNAPSHOT_FLAGS[@]}"}
-BIN="$(swift build --package-path "$ROOT/macos" -c release ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${SNAPSHOT_FLAGS[@]+"${SNAPSHOT_FLAGS[@]}"} --show-bin-path)"
+swift build --package-path "$ROOT/macos" -c release ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"}
+BIN="$(swift build --package-path "$ROOT/macos" -c release ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} --show-bin-path)"
 APP="$ROOT/macos/.build/TinySift Dev.app"
 if [ "$DISTRIBUTION" -eq 1 ]; then APP="$ROOT/macos/.build/TinySift.app"; fi
+if [ "$CANARY" -eq 1 ]; then APP="$ROOT/macos/.build/TinySift Canary.app"; fi
 # Test hooks must never reach the app (T5d). Check the binary before any bundle is signed.
 if grep -qi 'debugpanic' "$ROOT/macos/Sources/TinyEngine/tiny_ffi.swift" || LC_ALL=C grep -aqi 'debug_panic' "$BIN/Tiny"; then
   printf 'Debug test hooks found in the bridge or binary: %s\n' "$BIN/Tiny" >&2
@@ -72,9 +88,11 @@ if [ ${#SMOKE_FLAGS[@]} -eq 0 ] && LC_ALL=C grep -aq 'only an instance launched 
   exit 1
 fi
 # A shipped app renders no snapshot scenes (a long scene-only message stands in for the flag).
-if [ "$DISTRIBUTION" -eq 1 ] && LC_ALL=C grep -aq 'Rendered Clean before scanning to' "$BIN/Tiny"; then
-  printf 'Distribution build must not contain snapshot scenes: %s\n' "$BIN/Tiny" >&2
-  exit 1
+if [ "$DISTRIBUTION" -eq 1 ] || [ "$CANARY" -eq 1 ]; then
+  if LC_ALL=C grep -aq 'Rendered Clean before scanning to' "$BIN/Tiny"; then
+    printf 'Distribution and canary builds must not contain snapshot scenes: %s\n' "$BIN/Tiny" >&2
+    exit 1
+  fi
 fi
 # Updates is in every build since its cut-over (2026-11-08); Get apps stays hidden, and with it the install-count request, which is
 # why the address is in the binary but never reached. scripts/test-native.sh checks that `AppsTab.shown` leaves Get apps out.
@@ -116,9 +134,10 @@ if [ "$DISTRIBUTION" -eq 0 ]; then
   esac
   [ "$DEV_NAME" = "HEAD" ] && DEV_NAME="detached"
   DEV_NAME="${TINY_DEV_LABEL:-$DEV_NAME}"
+  if [ "$CANARY" -eq 1 ]; then DEV_NAME="canary"; fi
   DEV_COMMIT="$(git -C "$ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)"
 fi
-export TINY_DEV_NAME="$DEV_NAME" TINY_DEV_COMMIT="$DEV_COMMIT"
+export TINY_DEV_NAME="$DEV_NAME" TINY_DEV_COMMIT="$DEV_COMMIT" TINY_CANARY="$CANARY"
 python3 - "$APP/Contents/Info.plist" <<'PY'
 import os, plistlib, sys
 path = sys.argv[1]
@@ -129,6 +148,10 @@ info.update(CFBundleShortVersionString=os.environ.get("TINY_VERSION", "0.1.0"),
 if os.environ["TINY_DISTRIBUTION"] == "1":
     info.update(CFBundleIdentifier="com.mxrsv.tinysift", CFBundleName="TinySift",
                 CFBundleDisplayName="TinySift")
+elif os.environ["TINY_CANARY"] == "1":
+    info.update(CFBundleIdentifier="com.mxrsv.tinysift.canary", CFBundleName="TinySift Canary",
+                CFBundleDisplayName="TinySift Canary", TinyDevLabel="canary",
+                TinyDevCommit=os.environ.get("TINY_DEV_COMMIT", ""))
 elif os.environ.get("TINY_DEV_NAME"):
     name = os.environ["TINY_DEV_NAME"]
     title = "TinySift Dev · " + name

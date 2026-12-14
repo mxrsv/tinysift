@@ -10,19 +10,20 @@ extension View {
     /// `focusTint` is for a control whose face is too light or dark for the usual tint to show. `focusShown` hears when the keyboard
     /// tint shows or goes, for a control that adds a second cue of its own (a heavier label), since a tint alone can be faint.
     /// `onDoubleClick`: the second click of a double click does this instead of `action` (the first click has done `action` already).
+    /// `onSpace`: Space does this instead of `action` (a row with a tick box: a click opens it, Space ticks it).
     func statsActivatable(cornerRadius: CGFloat, focusTint: Color = Theme.Look.focus(.solid), focusShown: ((Bool) -> Void)? = nil,
-                          onReturn: (() -> Void)? = nil, onDoubleClick: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+                          onSpace: (() -> Void)? = nil, onReturn: (() -> Void)? = nil, onDoubleClick: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
         modifier(StatsActivatable<Int>(cornerRadius: cornerRadius, focusTint: focusTint, focusShown: focusShown, action: action,
-                                       onReturn: onReturn, onDoubleClick: onDoubleClick))
+                                       onSpace: onSpace, onReturn: onReturn, onDoubleClick: onDoubleClick))
     }
 
     /// The same control, its focus bound to `focus` as `id`, so the arrow keys can move focus from one control of a group to the next
     /// (a list's rows, a segmented control's steps), as a list moves its focused row.
     func statsActivatable<ID: Hashable>(cornerRadius: CGFloat, focusTint: Color = Theme.Look.focus(.solid), focus: FocusState<ID?>.Binding, id: ID,
-                                        focusShown: ((Bool) -> Void)? = nil, onReturn: (() -> Void)? = nil,
+                                        focusShown: ((Bool) -> Void)? = nil, onSpace: (() -> Void)? = nil, onReturn: (() -> Void)? = nil,
                                         onDoubleClick: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
         modifier(StatsActivatable(cornerRadius: cornerRadius, focusTint: focusTint, focusShown: focusShown, action: action, keyed: (focus, id),
-                                  onReturn: onReturn, onDoubleClick: onDoubleClick))
+                                  onSpace: onSpace, onReturn: onReturn, onDoubleClick: onDoubleClick))
     }
 }
 
@@ -33,6 +34,7 @@ private struct StatsActivatable<ID: Hashable>: ViewModifier {
     let action: () -> Void
     /// A focus shared with the control's group; nil keeps the control's own.
     var keyed: (binding: FocusState<ID?>.Binding, id: ID)?
+    var onSpace: (() -> Void)?
     /// Return does this instead of `action` (Storage: a click picks a folder, Return opens it, NL-U51); nil: Return is `action`.
     var onReturn: (() -> Void)?
     /// The second click of a double click does this instead of `action`.
@@ -64,7 +66,9 @@ private struct StatsActivatable<ID: Hashable>: ViewModifier {
             .onChange(of: focused) { _, now in if !now { clicked = false } }
             .onKeyPress(keys: [.return, .space]) { press in
                 clicked = false
-                if press.key == .return, let onReturn { onReturn() } else { action() }
+                if press.key == .return, let onReturn { onReturn() }
+                else if press.key == .space, let onSpace { onSpace() }
+                else { action() }
                 return .handled
             }
             .overlay { if focused && !hovering && !clicked { shape.fill(focusTint).allowsHitTesting(false) } }

@@ -34,9 +34,9 @@ enum ProjectsModel {
         let bytes: UInt64
         /// Over the cleanable folders and the unlocked worktrees.
         let tick: Tick
-        /// The clean candidates a click on the row ticks or unticks: its cleanable folders.
+        /// The clean candidates the row's tick takes or leaves: its cleanable folders.
         let candidateIDs: [String]
-        /// The worktrees a click on the row ticks or unticks: every one under it that is not locked and not unmeasurable.
+        /// The worktrees the row's tick takes or leaves: every one under it that is not locked and not unmeasurable.
         let worktreeIDs: [String]
         /// Every worktree of the project, locked ones too, largest first (unmeasured last).
         let worktrees: [WorktreeRow]
@@ -190,6 +190,20 @@ enum ProjectsModel {
         return on == all ? .on : on == 0 ? .off : .mixed
     }
 
+    /// `projects` without the outputs whose candidates are `gone`; a project left with no output goes too.
+    static func without(_ gone: Set<String>, in projects: [FfiProject]) -> [FfiProject] {
+        guard !gone.isEmpty else { return projects }
+        return projects.compactMap { project in
+            let left = project.outputs.filter { $0.candidateId.map { !gone.contains($0) } ?? true }
+            guard left.count != project.outputs.count else { return project }
+            guard !left.isEmpty else { return nil }
+            var kept = project
+            kept.outputs = left
+            kept.totalBytes = left.filter { $0.candidateId != nil }.reduce(UInt64(0)) { $0 + $1.sizeBytes }
+            return kept
+        }
+    }
+
     /// What a project row's tick takes: its cleanable folders and its takeable, measured worktrees.
     static func takes(_ project: FfiProject, attached: [Attached]) -> UInt64 {
         cleanable(project).reduce(UInt64(0)) { $0 + $1.sizeBytes } + takeable(attached).reduce(UInt64(0)) { $0 + ($1.row.bytes ?? 0) }
@@ -280,12 +294,12 @@ enum ProjectsModel {
 
         var tone: Color {
             switch self {
-            case .js: Color(hex: 0x3F6FE0)
-            case .rust: Color(hex: 0xB8742A)
-            case .apple: Color(hex: 0x5B63D3)
-            case .python: Color(hex: 0x1F8F7A)
-            case .gradle: Color(hex: 0x2A9DB3)
-            case .other: Color(hex: 0x6E7687)
+            case .js: Theme.Look.CategoryTone.indigo
+            case .rust: Theme.Look.CategoryTone.amberBrown
+            case .apple: Theme.Look.CategoryTone.violet
+            case .python: Theme.Look.CategoryTone.teal
+            case .gradle: Theme.Look.CategoryTone.cyan
+            case .other: Theme.Look.CategoryTone.slate
             }
         }
     }

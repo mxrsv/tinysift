@@ -47,7 +47,7 @@ extension AppState {
 
     /// What one current sample adds, called after the sample's sessions are read: time at or above one core (DA8) for the regions
     /// that show it, and ended sessions (DA9) for Agents. Idle times and ended sessions also take the popover's own samples, since its
-    /// Agents page shows them (menu bar v2 PG3); time above one core and the warning card take the window's only.
+    /// Agents page shows them (menu bar v2 PG3); time above one core takes the window's only.
     func observeStatsFacts() {
         guard let at = sampledAt else { return }
         let window = windowReads && snapshotIsCurrent
@@ -64,6 +64,5 @@ extension AppState {
                 + (sessionStreaks ? sessions.map { OverCoreStreaks.Reading(subject: .session($0.id, $0.tool), name: $0.label, cpu: $0.usage.cpuPercent) } : [])
             statsFacts.observeOverCore(readings, at: at)
         }
-        if shows(.agents), readsAgents { statsFacts.observeWarningCard(at: at) }
     }
 }

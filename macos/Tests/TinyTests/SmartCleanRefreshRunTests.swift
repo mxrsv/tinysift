@@ -10,6 +10,7 @@ import TinyEngine
     static func run() async throws {
         try await theConfirmationIsTodaysUnderTheGroupsName()
         try await selectedToCleansBoxIsTheDialogsLines()
+        try await recentProjectsRebuildNoteInTheOldSmartClean()
         try await theRunReadsTheMeterPerGroup()
         try await stopEndsTheRunAsStoppedAndLeavesTheRestUnprocessed()
         try await aStopBeforeAnythingWasRemovedIsDoneWithNothingCleaned()
@@ -23,7 +24,9 @@ import TinyEngine
         try await doneEmptyTrashLeavesDoneWhenNothingRuns()
         try await aRescanQueuedBehindTheTrashScanDropsDone()
         try await aFailedScanOrPreviewShowsTodaysNotice()
-        print("PASS: 15 Smart Clean refresh run checks (Done's Empty Trash leaves Done on a Cancel and on an empty Trash, says the Trash is empty only when it was read and is, and a rescan queued behind its scan still drops Done; the confirmation is today's under the selected groups with Recent Projects, a prune and the Trash; Selected to clean's box is the dialog's lines after its count, the line that can't be undone bold; N of M, the bytes level, each group's status and the footer from recorded events, paced; Stop reads Cleanup Stopped, leaves the rest unprocessed and keeps its ticks (SR-2), so the next preview lists only them and Clean asks again; a Stop before anything was removed is Done with 0 KB cleaned and every tick kept; a run stopped by anything but the person clears its ticks as before; Done drops emptied groups (they leave the run's table), says in use by the app, cleans only what is ticked; Done's lines are today's facts but in-use; a move to the Trash is named with Empty Trash; Smart Clean's own run is Cleaning then Done, a run that throws shows its error over Results and never the earlier Done; Large Files' Empty Trash is Results with ticks locked, never Cleaning or Done; a run from elsewhere that throws after Done is Results with its error, never that Done; a failed scan or preview shows today's notice)")
+        try await aRunThatLeftSomethingIsATriangleOnTheRow()
+        try theCleaningLineSaysTheRunWaitsForThePassword()
+        print("PASS: 18 Smart Clean refresh run checks (a run that left something warns in the status and is a triangle on the row while another page is open; the cleaning line says the run waits for the password; the old Recent Projects card names its rebuild in the confirmation and the box, with the Projects switch off; Done's Empty Trash leaves Done on a Cancel and on an empty Trash, says the Trash is empty only when it was read and is, and a rescan queued behind its scan still drops Done; the confirmation is today's under the selected groups with Recent Projects, a prune and the Trash; Selected to clean's box is the dialog's lines after its count, the line that can't be undone bold; N of M, the bytes level, each group's status and the footer from recorded events, paced; Stop reads Cleanup Stopped, leaves the rest unprocessed and keeps its ticks (SR-2), so the next preview lists only them and Clean asks again; a Stop before anything was removed is Done with 0 KB cleaned and every tick kept; a run stopped by anything but the person clears its ticks as before; Done drops emptied groups (they leave the run's table), says in use by the app, cleans only what is ticked; Done's lines are today's facts but in-use; a move to the Trash is named with Empty Trash; Smart Clean's own run is Cleaning then Done, a run that throws shows its error over Results and never the earlier Done; Large Files' Empty Trash is Results with ticks locked, never Cleaning or Done; a run from elsewhere that throws after Done is Results with its error, never that Done; a failed scan or preview shows today's notice)")
     }
 
     // MARK: Fixtures
@@ -41,14 +44,14 @@ import TinyEngine
         ]
     }
 
-    /// The confirmation's cases (AC-SC5): App Caches; Project Output (idle) and Recent Projects (in use); Docker, a prune; the Trash.
+    /// The confirmation's cases (AC-SC5): App Caches; Project Output (idle) and Recent Projects (in use); Android SDK, here a prune; the Trash.
     private static func confirmationUniverse() -> [FfiCleanCategory] {
         [
             T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1")]),
             T.category("node-modules", risk: .review, candidates: [T.candidate("nm-idle", size: 700, path: "/p/old/node_modules"),
                                                                   T.candidate("nm-active", risk: .review, size: 800, path: "/p/kit/node_modules")],
                        comesBack: .rebuild(command: "npm install")),
-            T.category("docker", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("dk-1", risk: .review, size: 5_000, path: "<docker:images>")],
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("sdk-1", risk: .review, size: 5_000, path: "/u/Library/Android/sdk/system-images")],
                        comesBack: .redownload, prunes: true),
             T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")],
                        comesBack: .notRecoverable),
@@ -119,15 +122,20 @@ import TinyEngine
     private static func theConfirmationIsTodaysUnderTheGroupsName() async throws {
         let (clean, _, cleanup) = await scanned(confirmationUniverse())
         defer { cleanup() }
-        let today = "the selected cards", name = SmartCleanRefreshConfirmation.scopeName
+        let name = SmartCleanRefreshConfirmation.scopeName
         try check(name == "the selected groups", "the refreshed page's scope name")
         let cases: [(cards: [String], check: (ConfirmationCopy) -> Bool, what: String)] = [
             (["user-caches"], { $0.title == "Clean \(name)?" && $0.isDestructive && $0.confirmLabel == "Clean" }, "a plain selection"),
-            (["out", "recent"], { $0.message.hasSuffix("kit rebuilds on its next install or build.") }, "with Recent Projects"),
-            (["docker"], { $0.title == "Prune \(name)?" }, "a prune"),
+            (["android-sdk"], { $0.title == "Prune \(name)?" }, "a prune"),
             (["trash"], { $0.title == "Empty the Trash?" && $0.confirmLabel == "Empty Trash" && $0.isDestructive }, "the Trash"),
         ]
-        for (cards, expected, what) in cases {
+        for (cards, expected, what) in cases { try await confirmationCopyIsTodays(clean, cards: cards, expected: expected, what: what) }
+    }
+
+    /// One case of `theConfirmationIsTodaysUnderTheGroupsName`: the page's confirmation for `cards` is today's copy under the new name.
+    private static func confirmationCopyIsTodays(_ clean: CleanState, cards: [String], expected: (ConfirmationCopy) -> Bool, what: String) async throws {
+        let today = "the selected cards", name = SmartCleanRefreshConfirmation.scopeName
+        do {
             tick(cards, in: clean)
             let ticks = clean.selection
             let removal = layout(clean).selection
@@ -154,42 +162,58 @@ import TinyEngine
         }
     }
 
+    /// The build-output cards a folder's Smart Clean still shows (switch off reaches them). With the Projects switch off, Recent Projects (in use) adds the rebuild
+    /// note to the confirmation and to the `Selected to clean` box.
+    private static func recentProjectsRebuildNoteInTheOldSmartClean() async throws {
+        ProjectsPageSwitch.override = false
+        defer { ProjectsPageSwitch.override = nil }
+        let (clean, _, cleanup) = await scanned(confirmationUniverse())
+        defer { cleanup() }
+        try await confirmationCopyIsTodays(clean, cards: ["out", "recent"], expected: { $0.message.hasSuffix("kit rebuilds on its next install or build.") },
+                                           what: "with Recent Projects")
+        try await boxIsTheDialogsLines(clean, cards: ["out", "recent"], what: "with Recent Projects")
+        try await boxIsTheDialogsLines(clean, cards: ["user-caches", "out", "recent", "android-sdk", "trash"], what: "all of them, old cards")
+        tick(["recent"], in: clean)
+        try check(SmartCleanSelectedToClean.facts(removal: layout(clean).selection, clean: clean).last?.text == "kit rebuilds on its next install or build.",
+                  "Recent Projects' note closes the box")
+    }
+
     /// SC-F40: `Selected to clean`'s box says what the band's Clean would confirm, before any preview: the dialog's message after its
     /// `N items · <figure> from the selected groups.`, one line per sentence and the rebuild note, the line that cannot be undone bold.
     private static func selectedToCleansBoxIsTheDialogsLines() async throws {
         let (clean, _, cleanup) = await scanned(confirmationUniverse())
         defer { cleanup() }
-        let name = SmartCleanRefreshConfirmation.scopeName
         let cases: [(cards: [String], what: String)] = [
-            (["user-caches"], "a plain selection"), (["out", "recent"], "with Recent Projects"), (["docker"], "a prune"), (["trash"], "the Trash"),
-            (["user-caches", "out", "recent", "docker", "trash"], "all of them"),
+            (["user-caches"], "a plain selection"), (["android-sdk"], "a prune"), (["trash"], "the Trash"),
+            (["user-caches", "android-sdk", "trash"], "all of them"),
         ]
-        for (cards, what) in cases {
-            tick(cards, in: clean)
-            let removal = layout(clean).selection
-            let facts = SmartCleanSelectedToClean.facts(removal: removal, clean: clean)
-            var shown: ConfirmationCopy?
-            _ = try await pressClean(clean, scope: SmartCleanRefreshConfirmation.scope(removal: removal, clean: clean)) {
-                shown = $0
-                return false
-            }
-            guard let shown else { throw CheckFailure(message: "\(what): no confirmation") }
-            let box = facts.map(\.text).joined(separator: " ")
-            let count = shown.message.replacingOccurrences(of: " " + box, with: "")
-            try check(!facts.isEmpty && shown.message.hasSuffix(" " + box) && count.hasSuffix("from \(name).")
-                      && SmartCleanSelectedToClean.lines(of: count).count == 1,
-                      "\(what): the box is the dialog's lines after its count:\n\(facts.map(\.text))\nvs\n\(shown.message)")
-            try check(facts.filter(\.cannotBeUndone).map(\.text) == facts.map(\.text).filter { $0.hasSuffix("can’t be put back.") },
-                      "\(what): only the line that can't be undone is bold: \(facts)")
-        }
-        tick(["recent"], in: clean)
-        try check(SmartCleanSelectedToClean.facts(removal: layout(clean).selection, clean: clean).last?.text == "kit rebuilds on its next install or build.",
-                  "Recent Projects' note closes the box")
+        for (cards, what) in cases { try await boxIsTheDialogsLines(clean, cards: cards, what: what) }
         tick([], in: clean)
         try check(SmartCleanSelectedToClean.facts(removal: layout(clean).selection, clean: clean).isEmpty, "nothing ticked: no box")
         let joined = "Apps and tools make these again. 2.1\u{00A0}GB can’t be put back. Emptying the Trash also empties it on your other disks, and anything added meanwhile."
         try check(SmartCleanSelectedToClean.lines(of: joined).joined(separator: " ") == joined && SmartCleanSelectedToClean.lines(of: joined).count == 3,
                   "a decimal point never splits a line")
+    }
+
+    /// One case of `selectedToCleansBoxIsTheDialogsLines`: the box equals the lines the dialog shows after its count.
+    private static func boxIsTheDialogsLines(_ clean: CleanState, cards: [String], what: String) async throws {
+        let name = SmartCleanRefreshConfirmation.scopeName
+        tick(cards, in: clean)
+        let removal = layout(clean).selection
+        let facts = SmartCleanSelectedToClean.facts(removal: removal, clean: clean)
+        var shown: ConfirmationCopy?
+        _ = try await pressClean(clean, scope: SmartCleanRefreshConfirmation.scope(removal: removal, clean: clean)) {
+            shown = $0
+            return false
+        }
+        guard let shown else { throw CheckFailure(message: "\(what): no confirmation") }
+        let box = facts.map(\.text).joined(separator: " ")
+        let count = shown.message.replacingOccurrences(of: " " + box, with: "")
+        try check(!facts.isEmpty && shown.message.hasSuffix(" " + box) && count.hasSuffix("from \(name).")
+                  && SmartCleanSelectedToClean.lines(of: count).count == 1,
+                  "\(what): the box is the dialog's lines after its count:\n\(facts.map(\.text))\nvs\n\(shown.message)")
+        try check(facts.filter(\.cannotBeUndone).map(\.text) == facts.map(\.text).filter { $0.hasSuffix("can’t be put back.") },
+                  "\(what): only the line that can't be undone is bold: \(facts)")
     }
 
     // MARK: Cleaning in place (SC-U60, SC-F60, AC-SC6)
@@ -389,6 +413,11 @@ import TinyEngine
         if case .inUse? = rows["downloads-old"] { throw CheckFailure(message: "a group the run did not touch has no held line") }
         try check(done.summary?.failures.map(\.kind) == [.inUse], "the same causes as today's done view: \(String(describing: done.summary?.failures))")
         try check(done.lines.isEmpty, "in use is said on the rows, not again as a line (HC4): \(done.lines)")
+        // Status audit 2026-12-11: the toolbar said `Cleanup complete` with the check over a run that left items in use.
+        let status = LookSmartCleanStatus.make(state: .done, waiting: false, rows: done.table.rows.count, byHand: 0, stopped: false, failed: false,
+                                               leftSome: done.leftSome)
+        try check(done.leftSome && status == LookPageStatus(.warning, LookSmartCleanStatus.leftSome),
+                  "a run that left something is no success in the status: \(status)")
         // The run cleared its own ticks: nothing is ticked, so the band's Clean is plain and off.
         try check(clean.selection.isEmpty && !done.table.band.canClean && done.table.band.cleanTitle == "Clean",
                   "nothing ticked after the run: \(done.table.band.cleanTitle)")
@@ -397,6 +426,59 @@ import TinyEngine
         try check(ticked.table.band.canClean && ticked.table.layout.selection.candidateIDs == ["dl-1"]
                   && ticked.table.band.cleanTitle == "Clean \(CleanFigure.amount(900, mark: .exact))",
                   "Clean takes only what is ticked now, by the same sum as before the run: \(ticked.table.band.cleanTitle)")
+    }
+
+    /// Status audit 2026-12-11: a Smart Clean run that left part of what it was asked to remove showed no mark on the sidebar row
+    /// while another page was open, as if it had all gone. It is the orange triangle until Smart Clean is opened; a run that left only
+    /// what was already gone is no failure.
+    private static func aRunThatLeftSomethingIsATriangleOnTheRow() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-run-left-\(UUID().uuidString)")
+        let suite = "tiny-run-left-\(UUID().uuidString)"
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
+        let engine = FakeCleanEngine()
+        await engine.useCategories(universe())
+        let state = AppState(cleanEngine: engine, markerDirectory: directory, cleanDefaults: UserDefaults(suiteName: suite)!)
+        let clean = state.clean
+        clean.runRecorder.store = CleanRunReportStore(directory: directory.appendingPathComponent("clean-runs"))
+        clean.runRecorder.readFreeSpace = { nil }
+        clean.runRecorder.settleDelay = .zero
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        func report(_ cause: FfiFailureCause) -> FfiRemovalReport {
+            let results = [
+                FfiRemovalResult(candidateId: "cg-2", categoryId: "cargo", path: "/cg-2", sizeBytes: 500,
+                                 outcome: .failed(reason: .deleteFailed, detail: "Resource busy", sourceStillPresent: true),
+                                 extent: .notRemoved, bytesFreed: 0, bytesLeft: 500, cause: cause),
+                FfiRemovalResult(candidateId: "lg-1", categoryId: "user-logs", path: "/lg-1", sizeBytes: 300, outcome: .deleted,
+                                 extent: .removed, bytesFreed: 300, bytesLeft: 0, cause: nil),
+            ]
+            return FfiRemovalReport(results: results, bytesSelected: 800, bytesFreed: 300, bytesFreedIsUpperBound: false, bytesMovedToTrash: 0,
+                                    deletedCount: 1, movedCount: 0, failedCount: 1, skippedCount: 0, notAttemptedCount: 0, stopped: nil,
+                                    bytesRequested: 0, authenticationCancelled: false)
+        }
+        try check(!CleanFailureGroup.leftSome(report(.alreadyGone)) && CleanFailureGroup.leftSome(report(.inUse)),
+                  "already gone is no failure; in use is")
+        await engine.answerRemoval(with: report(.inUse))
+        state.screen = .overview
+        let run = try await pressClean(clean, scope: SmartCleanRefreshConfirmation.scope(removal: layout(clean).selection, clean: clean)) { _ in true }
+        await run?.value
+        try check(clean.reportRun != nil && clean.reportRun == clean.smartCleanRun, "Smart Clean's own run reported")
+        try check(state.sidebarMark(of: state.cleanRow) == .failed && SmartCleanSidebar.mark(in: state) == .failed,
+                  "the row is the orange triangle while another page is open: \(String(describing: state.sidebarMark(of: state.cleanRow)))")
+        state.screen = .smartClean
+        state.screen = .overview
+        try check(state.sidebarMark(of: state.cleanRow) != .failed, "once Smart Clean has shown it, the triangle goes")
+    }
+
+    /// Status audit 2026-12-11: while a run waits behind macOS's password dialog, Smart Clean's own page hid the only line that said so
+    /// (the notice gives way to the Cleaning band) and the band showed a count that did not move. The band now says it, and Stop, which
+    /// cannot reach the run there, is off with the reason.
+    private static func theCleaningLineSaysTheRunWaitsForThePassword() throws {
+        try check(SmartCleanRefreshRun.caption(nil, waitingForAuthentication: true) == CleanCopy.waitingForAuthentication,
+                  "the wait wins over the count")
+        try check(SmartCleanRefreshRun.caption(nil, waitingForAuthentication: false).isEmpty, "no run read yet, no line")
     }
 
     /// SC-F70, SC-F71, HC4: Done's lines are today's done view's facts in its words and order: the Trash with Empty Trash, a removal a tool

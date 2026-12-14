@@ -46,7 +46,8 @@ import TinyEngine
         try check(clean.lastScan == nil, "never scanned on this Mac: no kept result")
         await engine.useCategories(categories())
         await clean.scan()?.value
-        let first = CleanLastScan(bytes: 9 * gigabyte, isLowerBound: false, finishedAt: start)
+        // `logs` is no Smart Clean card (the Logs card holds `user-logs` and the others), so no card is kept beside the figure (D17).
+        let first = CleanLastScan(bytes: 9 * gigabyte, isLowerBound: false, finishedAt: start, cards: [])
         try check(clean.movableBytes == 9 * gigabyte && clean.lastScan == first, "a scan keeps its movable total, each path once")
         try check(CleanLastScan.load(from: store) == first, "the kept result is on disk")
         let (relaunched, _, _, cleanupRelaunched) = T.make(defaults: store)
@@ -56,7 +57,7 @@ import TinyEngine
         clock = start.addingTimeInterval(3_600)
         await engine.useCategories([T.category("logs")])
         await clean.scan()?.value
-        let empty = CleanLastScan(bytes: 0, isLowerBound: false, finishedAt: clock)
+        let empty = CleanLastScan(bytes: 0, isLowerBound: false, finishedAt: clock, cards: [])
         try check(clean.lastScan == empty && CleanLastScan.load(from: store) == empty, "a scan that finds nothing replaces a larger result")
     }
 
@@ -103,7 +104,7 @@ import TinyEngine
         guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "preview and confirmation") }
         await clean.finishConfirmation(true, previewId: preview.previewId)?.value
         // HC27: a run leaves none of its ticks (CL11), so Last scan says what the round button now says: nothing.
-        let left = CleanLastScan(bytes: 0, isLowerBound: false, finishedAt: start)
+        let left = CleanLastScan(bytes: 0, isLowerBound: false, finishedAt: start, cards: [])
         try check(clean.phase == .ready && clean.report != nil && clean.lastScan == left,
                   "after a run Last scan follows the cleared ticks: \(String(describing: clean.lastScan))")
         try check(CleanLastScan.load(from: store) == left, "the reduced result is on disk")

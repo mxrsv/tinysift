@@ -3,7 +3,7 @@ import Foundation
 /// How sure a figure is (CL6), and the one place that writes it (SM4). A measured size has no mark. A floor (`atLeast`: part could
 /// not be read) is the figure with a `+` after it: `3,42 GB+`. A ceiling (`upTo`: a tool's own estimate) has the words before it:
 /// `up to 3,2 GB`. Both is `about 3,2 GB`. A string goes through `write`; a figure drawn in parts draws `lead`, the parts, then `trail`.
-enum CleanSizeMark: Equatable, Sendable {
+enum CleanSizeMark: String, Codable, Equatable, Sendable {
     case exact, atLeast, upTo, both
 
     init(unreadable: Bool, upperBound: Bool) {
@@ -17,6 +17,17 @@ enum CleanSizeMark: Equatable, Sendable {
 
     init(_ uncertainty: CleanSizeUncertainty) {
         self.init(unreadable: uncertainty.unreadable, upperBound: uncertainty.upperBound)
+    }
+
+    /// A sum is a floor when any part is, a ceiling when any part is.
+    static func combined<S: Sequence>(_ marks: S) -> CleanSizeMark where S.Element == CleanSizeMark {
+        var unreadable = false
+        var upperBound = false
+        for mark in marks {
+            if mark == .atLeast || mark == .both { unreadable = true }
+            if mark == .upTo || mark == .both { upperBound = true }
+        }
+        return CleanSizeMark(unreadable: unreadable, upperBound: upperBound)
     }
 
     /// A floor when `partial`, else exact: Monitor's totals some processes could not add to (`34%+`, `1,2 GB+`).

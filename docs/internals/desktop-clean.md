@@ -46,8 +46,13 @@ a pinned core from before it still discards the other categories on every scan, 
 
 **A scan pressed while something runs queues.** Inside Clean one operation at a time stays (`CleanState.isBusy`): the
 IDs wait in `CleanState.queuedScanIDs`, rows read Waiting, and everything queued runs as one scan when the operation ends. Stop
-empties the queue. The Projects page shares that `CleanState`: its scan pressed while Smart Clean scans is queued too, and the page
-waits for it through [`queuedScanEnd()`](../../macos/Sources/Tiny/CleanScanQueue.swift) ("Waiting for Smart Clean"), then groups. Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
+empties the queue. The Projects and Browsers pages each scan on a `CleanState` of their own
+([`CleanPageEngine`](../../macos/Sources/Tiny/CleanPageEngine.swift), `AppState.pageClean`; core's
+[page scan](clean.md#a-pages-own-scan)): their scans run beside Smart Clean's, never queue behind it, and keep their own results and
+ticks; each shows on its own sidebar row only. Writes still reach every state at once (`AppState.shareWrites`): a run's removed
+paths leave the others' ticks and figures (`CleanState.removedElsewhere`; Projects' rows drop them too), and a Kept rule written on one
+state makes every other state with results read the shared rules again. A scheduled scan waits for ticks, a preview or a confirmation
+on any of them (`CleanState.holdsUser`). Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
 [`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift); a scan of some categories does not.
 
 **Between features, scans run together and a write runs alone.** Core's
@@ -83,11 +88,11 @@ The round button is the selected cards' figures added up, Trash-bound bytes incl
 the current ticks ([`roundButtonFigure(by:)`](../../macos/Sources/Tiny/CleanLastScan.swift)). Free after Clean, the disk bar's
 Clean part and the Clean button's label
 ([`CleanHeroCopy.buttonLabel(count:split:)`](../../macos/Sources/Tiny/CleanHeroCopy.swift)) stay what is deleted for good now
-(`CleanRemoval.deletedBytes`): a move to the Trash frees nothing until the Trash is emptied. `removeWithTool` (Homebrew's cleanup, Docker's prunes, unavailable simulator devices) has no Trash route in either mode
+(`CleanRemoval.deletedBytes`): a move to the Trash frees nothing until the Trash is emptied. `removeWithTool` (Homebrew's cleanup, unavailable simulator devices) has no Trash route in either mode
 ([`isPermanentByNature`](../../macos/Sources/Tiny/CleanCategoryRules.swift)); its size counts as sure unless the category
-`prunes`, which core sets for every "up to" removal (uv, pnpm, Bun, pip, Docker). Core already leaves those out of the preview's
+`prunes`, which core sets for every "up to" removal (uv, pnpm, Bun, pip). Core already leaves those out of the preview's
 `bytesToFree`, so [`CleanSplit`](../../macos/Sources/Tiny/HeroFigures.swift) reads `toPrune` beside it and never subtracts it
-again. Tool placeholders (`<homebrew:cleanup>`, `<docker:images>`) show a name and their tool instead of a path
+again. The Homebrew placeholder (`<homebrew:cleanup>`) shows a name and their tool instead of a path
 ([`CleanCopy.toolPlaceholders`](../../macos/Sources/Tiny/CleanCopy.swift)). Overlapping paths counted once carry no mark
 (FG5): the unique-path total is exact.
 
@@ -132,15 +137,16 @@ not slowed in the engine.
 
 ## Projects page
 
-`ProjectsPageSwitch` lists the page in development builds. `ProjectsState` shares Clean's `CleanState` (scan queue, ticks, Kept paths, preview,
-confirmation, run): it scans the five project categories, asks core to group them (`cleanProjects`), then sets the ticks itself
+`ProjectsPageSwitch` lists the page in every build (on since 2026-12-06). `ProjectsState` runs on the page's own `CleanState` (its scan,
+ticks, preview, confirmation and run; Kept rules are shared through core): it scans the five project categories, asks core to group them (`cleanProjects`), then sets the ticks itself
 (`ProjectsModel.initialTicks`). A row tick is the set of its folders' candidate IDs; a kept folder has no candidate. Smart Clean drops the
 Project Output and Recent Projects cards, and `xcode-derived` from its Xcode card, while the switch is on (`CleanCatalog.smartCards`,
-`smartCleanIDs`).
+`smartCleanIDs`). Only the whole home's state drops them: a folder's state (`recordsLastScan` false) keeps every card, since the page
+lists the whole home only (`CleanState.smartCards`, `smartScanSet`).
 
 One `Clean` covers build output and agent worktrees ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). It reads the
 Agents card's worktree list, and [`ProjectsModel.attach`](../../macos/Sources/Tiny/ProjectsModel.swift) files each worktree under its
-project row; a locked one (`AgentWorktreesCopy.reason`) is never ticked, by a row click or alone, and a scan never ticks a worktree.
+project row; a locked one (`AgentWorktreesCopy.reason`) is never ticked, by its project's checkbox or alone, and a scan never ticks a worktree.
 Confirmed, the build output runs through Clean's own preview and run first, then the ticked worktrees move through the Agents card's
 move, so the two parts are not one transaction: the worktrees move once the build-output run has ended, even when it removed nothing, and a
 worktree part that cannot start or finds its rows changed says so in `problem`. The one dialog comes from [`ProjectsCleanCopy`](../../macos/Sources/Tiny/ProjectsCleanCopy.swift): `Move <size>

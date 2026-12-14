@@ -22,7 +22,7 @@ use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel
 
 pub(crate) const ID: &str = "ollama-models";
 const LABEL: &str = "Ollama models";
-const MODELS: &str = ".ollama/models";
+pub(crate) const MODELS: &str = ".ollama/models";
 const MANIFESTS: &str = "manifests";
 const BLOBS: &str = "blobs";
 /// `manifests/<registry>/<namespace>/<model>/<tag>`: three folders, then the

@@ -37,8 +37,9 @@ pub use lens::Lens;
 
 pub use copies::{CopyOf, KeepRule, COPY_MAX_LENGTH_GAP_MS, COPY_MIN_BYTES};
 pub use discovery::{
-    scan_home, HomeScan, HomeWalk, Limits, DEFAULT_SIZE_FILTER_BYTES, ONLY_COPY_MIN_BYTES,
-    OTHER_MIN_AGE_DAYS, OTHER_MIN_BYTES, SCAN_FLOOR_BYTES, SIZE_FILTER_BYTES, VIDEO_EXTENSIONS,
+    scan_home, HomeScan, HomeWalk, Limits, CLOUD_MIN_BYTES, DEFAULT_SIZE_FILTER_BYTES,
+    ONLY_COPY_MIN_BYTES, OTHER_MIN_AGE_DAYS, OTHER_MIN_BYTES, SCAN_FLOOR_BYTES, SIZE_FILTER_BYTES,
+    VIDEO_EXTENSIONS,
 };
 pub use elsewhere::{scan_elsewhere, AppLibrary, ElsewhereRoots, LIBRARIES};
 pub use installers::{

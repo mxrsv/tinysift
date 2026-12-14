@@ -101,6 +101,15 @@ pub(super) const KNOWN_TOOLS: &[KnownTool] = &[
     tool("claude-cli-nodejs", "Claude Code", &["claude"]),
     tool("composer", "Composer", &["composer"]),
     tool("bazelisk", "Bazel", &["bazel", "bazelisk"]),
+    // Electron releases `@electron/get` downloads, and the tools electron-builder fetches to package.
+    tool("electron", "Electron", &["electron", "Electron"]),
+    tool(
+        "electron-builder",
+        "electron-builder",
+        &["electron-builder"],
+    ),
+    // Node's compile cache (`NODE_COMPILE_CACHE`) for Cursor's own scripts.
+    tool("cursor-compile-cache", "Cursor", &["Cursor"]),
 ];
 
 /// The known tool whose cache folder is `name`.
@@ -412,17 +421,20 @@ impl UserCaches {
             candidates.push((path, evidence));
         }
         let path_refs: Vec<&Path> = candidates.iter().map(|(p, _)| p.as_path()).collect();
-        let sizes = crate::clean::fs_safe::size_all_checked(&path_refs, ctx);
+        let sizes = crate::clean::fs_safe::size_all_newest_checked(&path_refs, ctx);
         let out = candidates
             .into_iter()
             .zip(sizes)
-            .map(|((path, evidence), size)| CleanItem {
+            .map(|((path, owner), (size, newest))| CleanItem {
                 category_id: ID.to_string(),
                 category_label: LABEL.to_string(),
                 path,
                 size,
                 risk: RiskLevel::Review,
-                evidence: vec![evidence],
+                // The newest file inside, so the Review row can say how long the cache sat unchanged.
+                evidence: std::iter::once(owner)
+                    .chain(newest.map(|at| Evidence::Modified { at }))
+                    .collect(),
             })
             .collect();
         Ok(out)
@@ -759,6 +771,38 @@ mod tests {
                 name: "Code".into()
             }]
         );
+        cleanup(&root);
+    }
+
+    #[test]
+    fn a_cache_says_when_its_newest_file_changed() {
+        use std::os::unix::fs::MetadataExt;
+        let root = fixture("newest", &["com.example.Old", "com.example.Empty"]);
+        let deep = root.join("com.example.Old/a/b");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(deep.join("blob"), b"cache").unwrap();
+        let at = std::fs::symlink_metadata(deep.join("blob"))
+            .unwrap()
+            .mtime();
+        let m = MockChecker::none();
+        let ctx = ScanContext::new(None, &m);
+        let items = provider(MockRunner::new())
+            .list_caches(&ctx, &root)
+            .unwrap();
+        let old = items
+            .iter()
+            .find(|i| i.path.ends_with("com.example.Old"))
+            .unwrap();
+        assert_eq!(
+            old.evidence,
+            vec![Evidence::OwningAppUnknown, Evidence::Modified { at }]
+        );
+        // An empty folder has no file to date.
+        let empty = items
+            .iter()
+            .find(|i| i.path.ends_with("com.example.Empty"))
+            .unwrap();
+        assert_eq!(empty.evidence, vec![Evidence::OwningAppUnknown]);
         cleanup(&root);
     }
 

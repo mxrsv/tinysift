@@ -8,7 +8,8 @@ import TinyEngine
 // Public API
 //   CleanCatalog.cardNames / startsSelected     the cards' short names (the spec's table, as the mock shows them), SL6's start set
 //   SmartCleanCard                               one card: family, figure, the selected part, its mark (on, off, mixed)
-//   SmartCleanCards.make(clean:basis:)           the cards with something found, largest first, and the groups an open app held back
+//   SmartCleanCards.make(clean:basis:)           the cards with something found, largest first, the groups an open app held back and
+//                                                the scanned groups with nothing to clean, each with why (`SmartCleanEmptyCard`)
 //   CleanState.toggle(card:)                     a click on a card: select what its figure counts, or clear all of its items (FG4)
 
 extension CleanCatalog {
@@ -19,23 +20,23 @@ extension CleanCatalog {
         "font-quicklook-caches": "Font & Quick Look", "adv": "Gatekeeper History",
         "pkg": "Package Caches", "out": "Project Output", "recent": "Recent Projects", "ed": "Editors", "xc": "Xcode & Simulators", "models": "AI Models",
         "ai": "AI & Automation", "tools": "Old Toolchains",
-        "android-sdk": "Android SDK", "xcode-previews": "Xcode Previews", "homebrew": "Homebrew", "docker": "Docker",
+        "android-sdk": "Android SDK", "xcode-previews": "Xcode Previews", "homebrew": "Homebrew",
         "downloads-old": "Old Downloads", "screenshots-old": "Old Screenshots", "mail-attachments": "Mail Attachments",
         "browser-offline-data": "Offline Site Data", "agent-transcripts": "Agent Transcripts", "installers": "Updates & Installers", "trash": "Trash",
+    ]
+
+    /// The widget board's names for a group whose `cardNames` name does not fit a 1x tile's label (spec 2026-12-13-widget-board, D51):
+    /// one or two short words, none repeating another tile's label on the board. A group not listed keeps its `cardNames` name.
+    static let boardNames: [String: String] = [
+        "browser-caches": "Web Cache", "chat": "Chat Apps", "logs": "Logs", "font-quicklook-caches": "Fonts", "adv": "Gatekeeper",
+        "pkg": "Packages", "out": "Builds", "recent": "New Builds", "xc": "Xcode", "ai": "AI Tools", "tools": "Toolchains",
+        "android-sdk": "Android", "xcode-previews": "Previews", "downloads-old": "Downloads", "screenshots-old": "Old Shots",
+        "mail-attachments": "Mail", "browser-offline-data": "Site Data", "agent-transcripts": "Transcripts", "installers": "Installers",
     ]
 
     /// What a scan selects in a category it had no earlier result for (SL6, HC13): the kinds that rebuild themselves (CS1), and Project
     /// Output, whose idle projects only `CleanState.preselected` lets through, so that card starts partial.
     static let startsSelected: Set<String> = tickedAhead.union(["node-modules", "rust-targets", "build-folders", "python-caches"])
-
-    /// Rebuilt categories a full scan (the release screen's Scan this Mac) still never ticks (HC13): Docker's prunes are the user's
-    /// choice. A scan of IDs follows `startsSelected`, which leaves them out already.
-    static let neverStartSelected: Set<String> = ["docker"]
-
-    /// The candidate IDs of `neverStartSelected` in `found`.
-    static func startsUnselected(_ found: FfiDiscovery) -> Set<String> {
-        Set(found.categories.filter { neverStartSelected.contains($0.id) }.flatMap(\.candidates).map(\.id))
-    }
 
     /// HC29: the build output of projects in use leaves Project Output for its own card, over the same categories. Its caption names no
     /// number: the window is the days of the scan (CA1), and nothing draws this caption today.
@@ -46,10 +47,14 @@ extension CleanCatalog {
     /// Every Smart Clean card with its family and the build output it holds, in catalogue order: Recent Projects follows Project Output.
     /// While the Projects page is on (`ProjectsPageSwitch`, spec D9) Project Output and Recent Projects are gone, and Xcode & Simulators
     /// no longer holds the build files of one project (`xcode-derived`): the page owns them, so no cleanup is offered twice.
-    static var smartCards: [(card: Card, family: Screen, part: CleanBuildOutputPart)] {
-        let projectsOn = ProjectsPageSwitch.isOn
-        return Screen.allCases.flatMap { screen in
-            (cards[screen] ?? []).flatMap { card -> [(card: Card, family: Screen, part: CleanBuildOutputPart)] in
+    /// A folder's Smart Clean keeps them all (`CleanState.smartCards`): the page lists the whole home only.
+    static var smartCards: [SmartEntry] { smartCards(projectsOn: ProjectsPageSwitch.isOn) }
+
+    typealias SmartEntry = (card: Card, family: Screen, part: CleanBuildOutputPart)
+
+    static func smartCards(projectsOn: Bool) -> [SmartEntry] {
+        Screen.allCases.flatMap { screen in
+            (cards[screen] ?? []).flatMap { card -> [SmartEntry] in
                 if card.id == "out" { return projectsOn ? [] : [(card, screen, .idle), (recentProjects, screen, .recent)] }
                 if projectsOn, card.categoryIDs.contains("xcode-derived") {
                     let kept = Card(id: card.id, title: card.title, pill: card.pill, tone: card.tone, caption: card.caption,
@@ -62,8 +67,10 @@ extension CleanCatalog {
     }
 
     /// The categories Smart Clean scans and sums: every one the card screens offer, less the Projects page's while it is on.
-    static var smartCleanIDs: [String] {
-        ProjectsPageSwitch.isOn ? offeredIDs.filter { !ProjectsPageSwitch.categoryIDs.contains($0) } : offeredIDs
+    static var smartCleanIDs: [String] { smartCleanIDs(projectsOn: ProjectsPageSwitch.isOn) }
+
+    static func smartCleanIDs(projectsOn: Bool) -> [String] {
+        projectsOn ? offeredIDs.filter { !ProjectsPageSwitch.categoryIDs.contains($0) } : offeredIDs
     }
 }
 
@@ -104,6 +111,45 @@ struct SmartCleanCard: Equatable, Identifiable {
     }
 }
 
+/// A scanned group that holds nothing a tick takes (owner, 2026-12-11, which replaces HC34's "empty cards are not drawn"): the table
+/// lists it dimmed under the groups found, with why, so a short result still shows everything the scan looked at.
+struct SmartCleanEmptyCard: Equatable, Identifiable {
+    enum Reason: Equatable {
+        /// Its categories were read and hold nothing.
+        case nothingFound
+        /// A run already took everything it held (HC39).
+        case cleaned
+        /// Something is there, and no tick takes it: kept paths, items TinySift only reports, or nothing with a size.
+        case nothingToClean
+        /// What is there needs an administrator, which the app never asks for (`FfiCleanCategory.needsAdmin`, or report only for that reason).
+        case needsAdministrator
+        /// Its app is open, so the scan skipped it (SL4a): core's process name.
+        case held(app: String)
+        /// macOS refused the read (UR-M4).
+        case unread
+        /// The scan of one of its categories failed.
+        case failed
+
+        /// The row's words: `Nothing found`, `Quit Google Chrome to scan`.
+        @MainActor func text(_ appName: OpenAppName) -> String {
+            switch self {
+            case .nothingFound: "Nothing found"
+            case .cleaned: "Cleaned"
+            case .nothingToClean: "Nothing to clean"
+            case .needsAdministrator: "Needs an administrator"
+            case .held(let app): "Quit \(appName(app)) to scan"
+            case .unread: "Could not be read"
+            case .failed: "Scan failed"
+            }
+        }
+    }
+
+    /// The catalogue group's ID.
+    let id: String
+    let name: String
+    let reason: Reason
+}
+
 enum SmartCleanCards {
     struct Layout: Equatable {
         /// Cards with something found, largest first; the catalogue's order breaks a tie, so nothing moves when the selection changes.
@@ -120,6 +166,9 @@ enum SmartCleanCards {
         /// UR-M4: the cards a scan left out because macOS refused the read (nothing found and unreadable paths listed), by their names,
         /// largest first as the catalogue lists them. A scan that failed in another way is not here.
         var refused: [String] = []
+        /// The scanned groups with nothing a tick takes, in the catalogue's order, each with why. A group no category of which has a
+        /// result (a folder's scan reads build output only) was not looked at and is not here.
+        var empty: [SmartCleanEmptyCard] = []
 
         /// SL4a, HC35–HC37: "Quit Visual Studio Code and Codex to scan Editors and AI & Automation."; nil when nothing was skipped.
         @MainActor func skippedLine(_ appName: OpenAppName) -> String? {
@@ -133,19 +182,21 @@ enum SmartCleanCards {
         static func == (lhs: Layout, rhs: Layout) -> Bool {
             lhs.cards == rhs.cards && lhs.selection == rhs.selection && lhs.familyBytes == rhs.familyBytes
                 && lhs.skipped.elementsEqual(rhs.skipped) { $0.app == $1.app && $0.names == $1.names } && lhs.sum == rhs.sum && lhs.sumBytes == rhs.sumBytes
-                && lhs.refused == rhs.refused
+                && lhs.refused == rhs.refused && lhs.empty == rhs.empty
         }
     }
 
     @MainActor static func make(clean: CleanState, basis: CleanHeadroomBasis) -> Layout {
-        let entries = CleanCatalog.smartCards
-        let scope = SmartCleanPlaces.scanSet
-        let cardItems = groups(basis)
+        let entries = clean.smartCards
+        let scope = clean.smartScanSet
+        let cardItems = groups(basis, entries)
         let (selection, selectedByGroup) = basis.selection(clean.selection, in: scope, groups: cardItems)
         let ticked = clean.selection
         var ranked: [(index: Int, card: SmartCleanCard)] = []
         var skipped: [(app: String, names: [String])] = []
         var refused: [String] = []
+        var empty: [SmartCleanEmptyCard] = []
+        let gone = clean.goneIDs
         let outcomes = clean.runOutcomes == nil && clean.alreadyRemovedIDs.isEmpty ? [:] : clean.itemOutcomes()
         let byID = Dictionary(clean.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (index, entry) in entries.enumerated() {
@@ -157,12 +208,16 @@ enum SmartCleanCards {
             let (bytes, mark) = CleanCardsAdapter.amount(click.totals)
             guard !pool.isEmpty, bytes > 0 else {
                 let found = entry.card.categoryIDs.compactMap { byID[$0] }
-                // A run that took everything the card held leaves nothing to show: the card goes (HC39).
-                // A group skipped because its app is open is said under the cards (SL4a); one with nothing found is not drawn (HC34).
-                if let app = found.lazy.compactMap({ if case .appRunning(let app) = $0.status { app } else { nil } }).first {
+                // A group skipped because its app is open is also said under the cards (SL4a), where its Quit is. Every scanned group
+                // with nothing to clean is listed with why (`empty`), a run that took everything the card held included (HC39).
+                let held = found.lazy.compactMap { if case .appRunning(let app) = $0.status { app } else { nil } }.first
+                if let app = held {
                     if let at = skipped.firstIndex(where: { $0.app == app }) { skipped[at].names.append(name) } else { skipped.append((app, [name])) }
                 } else if isRefused(found) {
                     refused.append(name)
+                }
+                if let reason = emptyReason(found, heldBy: held, gone: gone) {
+                    empty.append(SmartCleanEmptyCard(id: entry.card.id, name: name, reason: reason))
                 }
                 continue
             }
@@ -181,7 +236,20 @@ enum SmartCleanCards {
         for entry in entries { families[entry.family, default: 0] += selectedByGroup[entry.card.id]?.bytes ?? 0 }
         let sum = SmartCleanButton.sum(whole: selection, byGroup: selectedByGroup)
         return Layout(cards: cards, selection: selection, familyBytes: families,
-                      sum: CleanFigure(bytes: sum.bytes, mark: sum.mark), sumBytes: sum.bytes, skipped: skipped, refused: refused)
+                      sum: CleanFigure(bytes: sum.bytes, mark: sum.mark), sumBytes: sum.bytes, skipped: skipped, refused: refused, empty: empty)
+    }
+
+    /// Why a group with nothing a tick takes is empty; nil when the scan has no result for any of its categories, so nothing can be
+    /// said about it. `found`: the group's categories in the discovery; `gone`: what a run already removed.
+    nonisolated static func emptyReason(_ found: [FfiCleanCategory], heldBy app: String?, gone: Set<String>) -> SmartCleanEmptyCard.Reason? {
+        guard !found.isEmpty else { return nil }
+        if let app { return .held(app: app) }
+        if isRefused(found) { return .unread }
+        if found.contains(where: { if case .failed = $0.status { true } else { false } }) { return .failed }
+        let left = found.filter { category in category.candidates.contains { !gone.contains($0.id) } }
+        if left.contains(where: { $0.needsAdmin || $0.desktopAction == .reportOnly(reason: .needsAdministrator) }) { return .needsAdministrator }
+        if !left.isEmpty { return .nothingToClean }
+        return found.contains { !$0.candidates.isEmpty } ? .cleaned : .nothingFound
     }
 
     /// UR-M4: a card whose categories found nothing, and one of them lists paths it could not read. Rust has no `denied` status: a refused
@@ -234,8 +302,8 @@ enum SmartCleanCards {
     static let rebuildNoteNames = 3
 
     /// Every Smart Clean card's items by card ID: how one whole-selection pass is split per card.
-    @MainActor static func groups(_ basis: CleanHeadroomBasis) -> [String: Set<String>] {
-        Dictionary(uniqueKeysWithValues: CleanCatalog.smartCards.map { ($0.card.id, basis.members(of: Set($0.card.categoryIDs), part: $0.part)) })
+    @MainActor static func groups(_ basis: CleanHeadroomBasis, _ entries: [CleanCatalog.SmartEntry]) -> [String: Set<String>] {
+        Dictionary(uniqueKeysWithValues: entries.map { ($0.card.id, basis.members(of: Set($0.card.categoryIDs), part: $0.part)) })
     }
 }
 
@@ -255,7 +323,7 @@ extension CleanState {
     /// figure counts: its `ownClean`, never private-looking items, Kept paths or report-only categories, and the build output of projects
     /// in use only on Recent Projects.
     func toggle(card id: String) {
-        guard let entry = CleanCatalog.smartCards.first(where: { $0.card.id == id }) else { return }
+        guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
         let ids = Set(entry.card.categoryIDs)
         let basis = cachedHeadroomBasis
         let members = basis.members(of: ids, part: entry.part)

@@ -194,7 +194,7 @@ struct DisplayProjectsEngine: CleanEngine, WorktreeEngine {
         return FfiDiscovery(discoveryId: "projects", categories: empty ? [] : ProjectsFixture.categories(data))
     }
 
-    func cleanProjects(inFolder: Bool, token: CancellationToken) async throws -> [FfiProject] {
+    func cleanProjects(token: CancellationToken) async throws -> [FfiProject] {
         empty ? [] : ProjectsFixture.projects(data).map { ProjectsFixture.record($0, now: Date()) }
     }
 

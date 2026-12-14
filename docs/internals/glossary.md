@@ -78,7 +78,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   their desktop action instead. Not: family, risk.
 - **Dev search roots** — `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`, `~/Workspace`,
   plus the agent roots `~/scratch`, `~/conductor/workspaces`, `~/orca/workspaces`,
-  `~/.codex/worktrees`, `~/.superset/worktrees`: the folders the project-cache providers walk.
+  `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`: the folders the project-cache providers walk.
   A root that is a symlink, or lies below a symlinked folder inside the home folder, is dropped
   (`dev_search_roots_in`).
 - **App gating** — Not acting while the owning app runs: per category (`quit_apps()`), per path
@@ -187,8 +187,8 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   listed and never movable). Not: Clean's `CategoryGroup` or section. Rules:
   [Large Files](clean.md#large-files).
 - **Scan floor** (`SCAN_FLOOR_BYTES`) — 100 MB: nothing smaller is listed by any group.
-- **Size filter** (`SIZE_FILTER_BYTES`, `groups_3_4_min_bytes`) — The minimum, 100 MB, 500 MB
-  (the default) or 1 GB, that groups 3 and 4 list from; no other group follows it.
+- **Size filter** (`SIZE_FILTER_BYTES`, `groups_3_4_min_bytes`) — The minimum, 100 MB (the
+  default), 500 MB or 1 GB, that groups 3 and 4 list from; no other group follows it.
 - **Lens** (`Lens`, `FfiLargeFile.lens`) — What a row is for the page's chips: `video`,
   `installer` (an installer or a disk image), `archive`, `virtual_machine`, `audio`, `other`.
   It comes from the file or its owner, never from the group. Not: kind (group 5's own words).
@@ -222,7 +222,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Busy** (`FfiError::Busy`) — The [session](../../crates/tiny-ffi/src/session.rs) gate
   refused the call, rather than queueing it. A write (a move, a delete, an install, a rule, a
   gated preview) holds the gate alone. A scan holds one **scan slot** (`ScanSlot`: Clean,
-  Storage, Large Files, Apps, Casks, Browsers, Login Items, Duplicates): scans in different slots run together, a second scan in
+  Clean Projects, Clean Browsers, Storage, Large Files, Apps, Casks, Browsers, Login Items, Duplicates): scans in different slots run together, a second scan in
   the same slot is `Busy`, and any scan refuses a write. A process signal
   ([`process_terminate`](../../crates/tiny-ffi/src/processes.rs)) does not take it. Not: locked.
 - **Network throughput** (`NetworkThroughput`, `FfiNetworkThroughput`) — Whole-machine bytes
@@ -316,10 +316,13 @@ Native UI terms. The engine terms above are canonical for categories, consent, p
   (Rust's per-item result the payoff copies).
 - **Last scan** (`CleanLastScan`) — What the last full Clean scan found, kept across launches in
   `UserDefaults` (`cleanLastScan`): Smart Clean's round-button figure for the start selection, its "at least" or "up to"
-  mark and its finish time, never a path, category or item ([`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift)).
+  mark, its finish time and each found Smart Clean card's id with its found and ticked bytes from the figure's own pass (`cards`; nil in
+  results kept before 2026-12-08, which decode as the figure alone), never a path or an item
+  ([`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift)).
   Only a scan of every offered category writes it; a scan of some categories, a cancelled or a failed scan leaves it. While the
   discovery covers every offered category it follows the round button for the current ticks and keeps the scan's finish time
-  ([`CleanState`](../../macos/Sources/Tiny/CleanState.swift)). The menu bar popover and the Dock read it. Not:
+  ([`CleanState`](../../macos/Sources/Tiny/CleanState.swift)). The menu bar popover and the Dock read it, and so does the sidebar's
+  Smart Clean row in its short form until this session has results, for 7 days (`CleanLastScan.sidebarWords`). Not:
   Clean's result (`CleanState.report`, this session only), Kept paths.
 
 ### Smart Clean and the Clean screens
@@ -352,7 +355,7 @@ never makes another screen's results stale.
 - **Review modal** (`CleanReviewPanel` in the `modal` style inside [`LookReviewModal`](../../macos/Sources/Tiny/LookReviewModal.swift),
   [model](../../macos/Sources/Tiny/CleanReviewPanelModel.swift)) — The card over Smart Clean's category table opened by a row's `›`
   (or Return): one category's items as a flat list, what removing them does, and checkboxes that are that category's selection; `Review
-  Selected…` opens it on every ticked category. It has no Clean of its own; the toolbar's Clean cleans. Not: the Review sheet. Large Files has its own **details modal** (`LookLargeFilesModal`, in the same shell, 360 pt): a file's icon, name, size, facts, what it is and what removing it does, and Quick Look, Reveal in Finder and `Move to Trash…` for that one file; its `›` or Return opens it, a click on the row picks the file.
+  Selected…` opens it on every ticked category. It has no Clean of its own; the toolbar's Clean cleans. Not: the Review sheet. Large Files has its own **details modal** (`LookLargeFilesModal`, in the same shell, 360 pt): a file's icon, name, size, facts, what it is and what removing it does, and Quick Look, Reveal in Finder and `Move to Trash…` for that one file; a click on the row, its `›` or Return opens it; only the checkbox picks the file.
 
 ### CPU and RAM screens
 

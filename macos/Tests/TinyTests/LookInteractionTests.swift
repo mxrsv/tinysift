@@ -304,8 +304,8 @@ import TinyEngine
                   "the panel is the session's, bound to its root")
         let owner = state.detailOwner
         try check(!selection.choose(session: target, in: state) && state.detailOwner == owner, "a click on the open row reopens nothing")
-        let board = AgentsBoardModel(state.agentsBoardInputs(held: nil, pinned: target, locked: false, now: Date()))
-        let panel = try unwrap(state.agentsSessionPanel(board, id: session.id, now: Date()), "the page draws the panel Agents draws")
+        let board = AgentsBoardModel(state.agentsBoardInputs(held: nil, locked: false, now: Date()))
+        let panel = try unwrap(state.agentsSessionPanel(board, opened: session, now: Date()), "the page draws the panel Agents draws")
         try check(panel.subject == .session(session.id) && panel.bound == session.root, "the panel names the session and its root")
         let app = try unwrap(ranked.first { $0.id != session.usage.id }, "an app row")
         try check(selection.choose(app, in: state) && selection.session == nil && selection.opened?.id == app.id, "an app's row switches to the app's panel")

@@ -1,0 +1,3 @@
+#!/bin/sh
+# repo-checks v1: pre-commit hook. Add this repo's own checks below the repo-checks line.
+"$(dirname "$0")/repo-checks/secret-check" || exit 1

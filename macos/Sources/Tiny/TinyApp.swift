@@ -13,7 +13,7 @@ struct TinyNativeApp: App {
                 .environment(\.reportProblem, reportProblem)
                 .environment(\.appUpdater, delegate.updater)
                 .background(MainWindowReader(onWindow: { [delegate] in delegate.mainWindowAppeared($0) },
-                                             early: { [delegate] in delegate.mainWindowArrived($0) }))
+                                             early: { [delegate] in delegate.mainWindowArrived($0); MainWindowSizing.attach(to: $0) }))
                 .registersOpenWindow(id: Self.mainWindowID) { [delegate] open in delegate.openWindowActionAppeared(open) }
                 .registersOpenSettings { [delegate] open in delegate.openSettingsActionAppeared(open) }
                 .environment(\.appSettings, delegate.state.settings)
@@ -39,7 +39,7 @@ struct TinyNativeApp: App {
                          updater: delegate.updater, launchAtLogin: delegate.launchAtLogin)
                 .environment(\.appSettings, delegate.state.settings)
                 .environment(\.agentLimitsControl, delegate.state)
-                .environment(\.showWelcomePage, { [delegate] in delegate.showWelcomePage() })
+                .environment(\.showWelcomePage, delegate.welcomePageAction)
                 .environment(\.alertMonitor, delegate.alerts)
                 .environment(\.globalShortcut, delegate.globalShortcut)
                 .environment(\.menuBarLive, delegate.menuBarReadings.map { MenuBarLiveReadings(source: $0) } ?? .none)

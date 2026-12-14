@@ -235,6 +235,20 @@ fn files_inside_bundles_libraries_work_trees_and_hidden_folders_are_never_member
 }
 
 #[test]
+fn a_model_in_a_hidden_folder_is_never_a_member() {
+    // Large Files enters hidden folders for AI models; Duplicates does not.
+    let home = Home::new();
+    let a = home.file("Documents/llama.gguf", 64 * KB, 1);
+    let b = home.file("Downloads/llama.gguf", 64 * KB, 1);
+    home.file(".cache/models/llama.gguf", 64 * KB, 1);
+    let scan = home.scan();
+    assert_eq!(scan.groups.len(), 1);
+    let mut expected = vec![a, b];
+    expected.sort();
+    assert_eq!(paths(&scan.groups[0]), expected);
+}
+
+#[test]
 fn an_icloud_placeholder_flag_is_read_as_dataless() {
     // `SF_DATALESS` cannot be set without the kernel; the walk skips what
     // this reads as dataless (Large Files' NL1 tests cover the walk side).

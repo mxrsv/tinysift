@@ -5,7 +5,7 @@ import Foundation
 /// `hooks(...)`. The panel never runs a Clean itself.
 enum SmartCleanReviewFlow {
     /// The card the panel shows now. Review on another card shows that card. None while a run goes (RP13), while the cards are not on
-    /// screen (a full scan's sphere), or once the card has left the grid (a run emptied it, HC34). A scan that keeps the cards keeps the
+    /// screen (a full scan's sphere), or once the card has left the groups found (a run emptied it: it is then listed as cleaned and opens nothing). A scan that keeps the cards keeps the
     /// panel, its ticks locked (RP12).
     static func shown(_ cardID: String?, drawn: SmartCleanMode, phase: CleanState.Phase, cards: [SmartCleanCard]) -> String? {
         guard let cardID, drawn == .results, phase != .executing, cards.contains(where: { $0.id == cardID }) else { return nil }

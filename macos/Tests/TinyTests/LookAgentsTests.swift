@@ -12,6 +12,7 @@ import TinyEngine
         try aFailedChangeIsNotedOnTheFirstCard()
         try theSquaresAreOnePerSessionInTwoRowsAtMost()
         try aSpentWindowSaysSo()
+        try oneCardHoldsEveryWindowOfATool()
         print("PASS: 6 look v2 Agents checks (summary counts from the rows, status by state, page menu, a failed change noted on the tool's first card, one square per session, a spent window)")
     }
 
@@ -53,6 +54,15 @@ import TinyEngine
         try check(plain.allSatisfy { $0.note == nil }, "no note: no change")
     }
 
+    private static func oneCardHoldsEveryWindowOfATool() throws {
+        let windows = [AgentLimitWindow(label: "5-hour", percentLeft: 96, resetsIn: "4h"), AgentLimitWindow(label: "Weekly", percentLeft: 90, resetsIn: "3d")]
+        let tiles = [AgentLimitTile(tool: .claudeCode, windows: windows), AgentLimitTile(tool: .codex, windows: windows),
+                     AgentLimitTile(tool: .openCode, content: .waiting)]
+        let groups = AgentsLimitSource.byTool(AgentsLimitSource.sources(tiles, history: LimitHistory(), now: now, locale: Locale(identifier: "en_GB")))
+        try check(groups.map(\.count) == [2, 2, 1], "one group per tool: \(groups.map(\.count))")
+        try check(groups[0].compactMap(\.card).map(\.label) == ["5-hour", "Weekly"] && groups[1].first?.card?.tool == .codex, "windows keep their order")
+    }
+
     /// The Live sessions card: working, idle, then ended squares; two rows at most, the last place `+N`; three outlines with nothing.
     private static func theSquaresAreOnePerSessionInTwoRowsAtMost() throws {
         let few = LookAgentsSquares.cells(LookAgentsCounts(working: 1, idle: 2, ended: 1), perRow: 10)
@@ -92,13 +102,11 @@ import TinyEngine
     }
 
     private static func theCountsAreTheRowsOwn() throws {
-        // Two working (one of them above one core for 6 minutes, so the card has it and its row's pill does not), three idle in two repos,
+        // Two working (one of them above one core for 6 minutes, so its row has the pill), three idle in two repos,
         // and eight ended: the panel lists six of them and counts two more.
         let all = sessions([(10, "a", 120), (20, "b", 30), (30, "c", 1), (40, "c", 0), (50, "d", 0)])
         let long = streak(all[0], minutes: 6)
-        var hold = AgentWarningCardHold()
-        hold.observe([long], at: now)
-        let page = board(all) { $0.ended = (0..<8).map(ended); $0.streaks = [long]; $0.card = hold }
+        let page = board(all) { $0.ended = (0..<8).map(ended); $0.streaks = [long] }
         let counts = LookAgentsCounts(page)
         try check(counts == LookAgentsCounts(working: 2, idle: 3, ended: 8), "working \(counts.working), idle \(counts.idle), ended \(counts.ended)")
         try check(counts.live == page.liveCount, "the bar's live sessions are the page's live count")
@@ -121,12 +129,10 @@ import TinyEngine
         let fine = board(busy) { $0.limits = tile(left: 62) }
         try check(LookAgentsStatus.make(fine, toolsOff: false) == LookPageStatus(.ok, "All within limits"), "a window with room left says so with the ok mark")
         let long = streak(busy[0], minutes: 6)
-        var hold = AgentWarningCardHold()
-        hold.observe([long], at: now)
-        let hot = board(busy) { $0.limits = tile(left: 62); $0.streaks = [long]; $0.card = hold }
+        let hot = board(busy) { $0.limits = tile(left: 62); $0.streaks = [long] }
         try check(LookAgentsStatus.make(hot, toolsOff: false) == LookPageStatus(.warning, "a above one core"),
                   "a session above one core for 5 minutes is named, as a warning")
-        let low = board(busy) { $0.limits = tile(left: 7); $0.streaks = [long]; $0.card = hold }
+        let low = board(busy) { $0.limits = tile(left: 7); $0.streaks = [long] }
         try check(LookAgentsStatus.make(low, toolsOff: false) == LookPageStatus(.critical, "Claude Code limit nearly used"),
                   "a window at 10% or less outranks a session above one core, and is critical (C7: red, as AttentionRules)")
         try check(LookAgentsStatus.make(board(busy) { $0.limits = tile(left: 10) }, toolsOff: false)?.mark == .critical

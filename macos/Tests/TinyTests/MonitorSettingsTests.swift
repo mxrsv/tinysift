@@ -93,12 +93,12 @@ import TinyEngine
         await recorder.sampleOnce()
         state.machine = recorder
         // Browsers is listed since 0.10.0, where every build draws look v2's region `browsers`.
-        let all: [AppState.Screen] = [.overview, .cpu, .memory, .agents, .smartClean, .largeFiles, .duplicates, .browsers, .storage, .loginItems]
+        let all: [AppState.Screen] = [.overview, .cpu, .memory, .agents, .smartClean, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems]
         let switchable = NavigationSections.switchable(hasBattery: true)
-        try check(state.listedScreens == all && switchable == [.cpu, .memory, .agents, .largeFiles, .duplicates, .browsers, .storage, .loginItems],
+        try check(state.listedScreens == all && switchable == [.cpu, .memory, .agents, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems],
                   "untouched, the sidebar lists every page and Monitor has a switch for each that can go")
         try check(NavigationSections.switchable(hasBattery: false) == switchable
-                  && switchable.map(\.title) == ["CPU", "RAM", "Agents", "Large Files", "Duplicates", "Browsers", "Storage", "Login Items"],
+                  && switchable.map(\.title) == ["CPU", "RAM", "Agents", "Large Files", "Duplicates", "Projects", "Browsers", "Storage", "Login Items"],
                   "HN1: no Network or Battery switch, even on a Mac with a battery; the sidebar's own titles")
         for page in switchable {
             settings.hiddenSidebarPages = NavigationSections.hidden([], setting: page, listed: false)

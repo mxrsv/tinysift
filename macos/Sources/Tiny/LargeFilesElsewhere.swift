@@ -90,10 +90,9 @@ enum LargeFilesElsewhereCopy {
         return "Remove it in \(app) so \(app)'s own list stays right.\(inside)"
     }
 
-    /// The main action: "Open in UTM", "Show in Cap". Nil when no app is known.
+    /// The main action: "Open in UTM". It only opens the app, so it never says it shows the item. Nil when no app is known.
     static func openTitle(_ file: FfiLargeFile) -> String? {
-        guard let app = file.appName else { return nil }
-        return app == "Cap" ? "Show in Cap" : "Open in \(app)"
+        file.appName.map { "Open in \($0)" }
     }
 }
 

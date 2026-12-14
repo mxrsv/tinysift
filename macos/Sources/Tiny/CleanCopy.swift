@@ -16,6 +16,11 @@ enum CleanCopy {
     static let waitForClean = "Wait for the Clean to finish."
     static let waitForScan = "Wait for the scan to finish."
     static let waitForIt = "Wait for it to finish."
+    /// A page's Clean while it runs (`PageCleanRunNotice`), before its count.
+    static let cleaning = "Cleaning…"
+    /// A run's administrator items wait behind macOS's password dialog, which has no timeout and which Stop cannot reach.
+    static let waitingForAuthentication = "Waiting for authentication…"
+    static let authenticationNote = "macOS asks once. Cancel there and nothing changes."
     static let scanFirst = "Scan again first."
 
     /// The amount as the screen writes it: `3 GB+`, `up to 3 GB`, `about 3 GB`, or the bare size when it is measured (SM4).
@@ -265,12 +270,10 @@ enum CleanCopy {
         return "\(shown) \(version)" + (build.isEmpty ? "" : " (\(build))")
     }
 
-    /// Core's tool placeholders that name no file (`homebrew.rs`, `docker.rs`): the name a row shows and the kind where a path
+    /// Core's tool placeholders that name no file (`homebrew.rs`): the name a row shows and the kind where a path
     /// would show its folder.
     static let toolPlaceholders: [String: (name: String, kind: String)] = [
         "<homebrew:cleanup>": ("Old versions and downloads", "Homebrew"),
-        "<docker:images>": ("Unused images", "Docker"),
-        "<docker:build-cache>": ("Build cache", "Docker"),
     ]
 
     /// Where a placeholder row shows its kind: its tool's name, else a simulator runtime's.
@@ -601,9 +604,9 @@ enum CleanCopy {
         }
     }
 
-    static let keepAncestors = "A folder that holds this path stays in place too, because moving it would carry this path along."
+    static let keepAncestors = "A folder that holds this path stays too."
 
-    static let keepOutcome = "Saving the rule takes this item, and any selected folder that holds it, out of the selection. Removing a rule later never selects anything."
+    static let keepOutcome = "Saving takes them out of the selection; removing the rule later never selects anything."
 
     static let keepNotListed = "This item is no longer in the scan, so it cannot be kept from here. Scan again."
     static let keepNotAllowed = "TinySift cannot keep this item."

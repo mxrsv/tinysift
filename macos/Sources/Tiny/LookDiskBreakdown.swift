@@ -354,3 +354,11 @@ extension LookDiskRows {
         return formatter
     }()
 }
+
+/// The intro's words (A17), on Storage and the board's Startup disk sheet.
+enum LookStorageIntro {
+    static func text(diskName: String) -> String {
+        "TinySift measures each group on \(diskName): apps, documents, developer files, System Data. It takes a few minutes and moves "
+            + "nothing. The result is kept until you measure again."
+    }
+}

@@ -69,7 +69,7 @@ enum LookLaneLayout {
     static let laneHeight = chartHeight + Theme.Space.s3 + Theme.Space.s5
 
     /// The table takes what the window leaves under the toolbar and the lane, never less than three rows with `N more` and never more
-    /// than eleven: at 1440 × 850 the space below stays empty.
+    /// than eleven: in a tall, wide window the space below stays empty.
     static func tableHeight(page: CGFloat) -> CGFloat {
         let above = LookToolbarLayout.drawn + laneHeight + LookFrame.gap + LookFrame.bottom
         let least = LookTableLayout.height(rows: LookTableLayout.minimumRows, more: true, footer: 0)

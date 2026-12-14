@@ -56,11 +56,11 @@ import TinyEngine
         else { throw PermissionWarningsFailure("the catalogue has single-category cards") }
         let categories = [category(first.categoryIDs[0], unread: true), category(second.categoryIDs[0], unread: true)]
         let name = { (card: CleanCatalog.Card) in CleanCatalog.cardNames[card.id] ?? card.title }
-        try check(SmartCleanUnread.names(categories: categories, rowOrder: [second.id, first.id]) == [name(second), name(first)],
+        try check(SmartCleanUnread.names(categories: categories, rowOrder: [second.id, first.id], cards: CleanCatalog.smartCards) == [name(second), name(first)],
                   "the table's order decides")
-        try check(SmartCleanUnread.names(categories: categories, rowOrder: [first.id]) == [name(second), name(first)],
+        try check(SmartCleanUnread.names(categories: categories, rowOrder: [first.id], cards: CleanCatalog.smartCards) == [name(second), name(first)],
                   "a group left out entirely, with no row to show it, is named first")
-        try check(SmartCleanUnread.names(categories: [category(first.categoryIDs[0], unread: false)], rowOrder: [first.id]).isEmpty,
+        try check(SmartCleanUnread.names(categories: [category(first.categoryIDs[0], unread: false)], rowOrder: [first.id], cards: CleanCatalog.smartCards).isEmpty,
                   "a group read in full is not named")
     }
 

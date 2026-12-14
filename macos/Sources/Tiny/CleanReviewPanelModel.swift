@@ -113,9 +113,11 @@ import TinyEngine
     let members: Set<String>
     private let clickCount: Int
     private let basis: CleanHeadroomBasis
+    /// The categories this state's Smart Clean scans (`CleanState.smartScanSet`).
+    private let scope: Set<String>
 
     init?(clean: CleanState, cardID: String, basis: CleanHeadroomBasis? = nil, home: String = NSHomeDirectory()) {
-        guard let entry = CleanCatalog.smartCards.first(where: { $0.card.id == cardID }) else { return nil }
+        guard let entry = clean.smartCards.first(where: { $0.card.id == cardID }) else { return nil }
         let basis = basis ?? clean.cachedHeadroomBasis
         let panes = CleanReviewPanesModel(clean: clean, screen: entry.family, basis: basis, home: home)
         let ids = entry.card.categoryIDs
@@ -124,6 +126,7 @@ import TinyEngine
         let (bytes, mark) = CleanCardsAdapter.amount(click.totals)
         self.cardID = cardID
         self.basis = basis
+        scope = clean.smartScanSet
         name = CleanCatalog.cardNames[cardID] ?? entry.card.title
         family = entry.family
         figure = CleanFigure(bytes: bytes, mark: mark).text
@@ -272,7 +275,7 @@ import TinyEngine
     func footer(ticked: Set<String>) -> Footer {
         let mark = Self.mark(members: members, pool: tickAll, ticked: ticked)
         guard mark != .off else { return Footer(mark: .off, text: "Tick all") }
-        let part = basis.selection(ticked, in: SmartCleanPlaces.scanSet, groups: [cardID: members]).byGroup[cardID] ?? CleanScopeTotals()
+        let part = basis.selection(ticked, in: scope, groups: [cardID: members]).byGroup[cardID] ?? CleanScopeTotals()
         let (bytes, sizeMark) = CleanCardsAdapter.amount(part)
         // A private-looking item ticked by hand is beyond what a click takes: count it in the total too, so the footer never reads "13 of 12".
         let byHand = ticked.intersection(members).subtracting(tickAll).count

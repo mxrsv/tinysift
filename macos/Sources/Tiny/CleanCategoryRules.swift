@@ -91,7 +91,8 @@ extension CleanState {
     /// already ancestors of the item that dropped it.
     static func preselected(_ discovery: FfiDiscovery, held: Set<String> = [], mode: FfiDeleteMode = .permanent,
                             includingAdministrator: Bool = false, includingYourFiles: Bool = false) -> Set<String> {
-        let eligible = discovery.categories.filter { isSelectable($0) && $0.desktopAction != .emptyTrash
+        // A category no card offers (Docker, SC1) never starts ticked, even when an all-categories scan returns it.
+        let eligible = discovery.categories.filter { isSelectable($0) && $0.desktopAction != .emptyTrash && !CleanCatalog.neverOffered.contains($0.id)
                 && (includingAdministrator || $0.desktopAction != .deleteAsAdministrator)
                 && !(mode == .trash && isPermanentByNature($0)) }
             .flatMap { category in

@@ -46,9 +46,11 @@ final class AppState {
         /// Browsers, in CLEAN after Large Files (R1, B21, B31): only where look v2's region
         /// `browsers` is on; it has no page in today's look (`NavigationSections.listed`).
         case browsers = "Browsers"
-        /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Dev builds
-        /// only (`ProjectsPageSwitch`); it takes Smart Clean's build-output cards when it is on.
+        /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
+        /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
         case projects = "Projects"
+        /// Docker, in CLEAN after Browsers (spec tiny-cli 2026-12-04-docker-page): development builds only (`DockerPageSwitch`).
+        case docker = "Docker"
         /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7).
         case loginItems = "Login Items"
 
@@ -73,17 +75,18 @@ final class AppState {
             case .memory: "memorychip"
             case .network: "network"
             case .battery: "battery.100"
-            case .clean: "sparkles"
+            case .clean: "paintbrush.pointed"
             case .storage: "internaldrive"
             case .apps: "plus.app"
             case .cachesLogs: "doc.text"
             case .developer: "chevron.left.forwardslash.chevron.right"
             case .filesTrash: "trash"
-            case .smartClean: "sparkles"
+            case .smartClean: "paintbrush.pointed"
             case .largeFiles: "doc.text.magnifyingglass"
             case .duplicates: "square.on.square"
             case .browsers: "globe"
             case .projects: "shippingbox"
+            case .docker: "square.3.layers.3d"
             case .loginItems: "power"
             }
         }
@@ -93,7 +96,7 @@ final class AppState {
         var showsPorts: Bool {
             switch self {
             case .overview, .agents, .cpu, .memory, .battery: true
-            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: false
+            case .network, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker, .loginItems: false
             }
         }
 
@@ -107,14 +110,14 @@ final class AppState {
             case .battery: ""
             case .clean: "Caches, build output and leftovers you can clean."
             case .apps: "Installed apps and the files they leave behind."
-            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: ""
+            case .storage, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker, .loginItems: ""
             }
         }
 
         /// Clean and Storage scan with Full Disk Access; Clean and Uninstall move items to the Trash through Finder.
         var usesPermissions: Bool {
             switch self {
-            case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects: true
+            case .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker: true
             case .overview, .agents, .cpu, .memory, .network, .battery, .loginItems: false
             }
         }
@@ -143,6 +146,8 @@ final class AppState {
                 openApplicationsLevel()
             }
             guard screen != oldValue else { return }
+            // A board sheet belongs to the board: leaving it (Search, a tile that opens a page) closes it, so it never comes back alone.
+            boardSheet = nil
             // CPU and RAM read the list at once on opening, not at the next 25 s read (SP96).
             if [.cpu, .memory].contains(screen) { requestRefresh() }
             // A CLEAN row's finished job stays on the row until its page is open (status-display SD17, SD19).
@@ -168,6 +173,8 @@ final class AppState {
     let lookStorage: LookStorageSplitState
     /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
     var statsSearchOpen = false
+    /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open.
+    var boardSheet: BoardSheet?
     /// Search asked a page to open one item's popover (`StatsOpenRequest`); the page takes it and clears it. Nothing sets it while search is off.
     var statsOpenRequest: StatsOpenRequest?
     /// Where each card screen is open (its cards, a group or a category); one for the app, so a screen reopens where it was left.
@@ -319,6 +326,12 @@ final class AppState {
     @ObservationIgnored private let limitsHome: URL
     /// The app's store, the one Clean keeps its choices in, so a check with its own store sees both.
     @ObservationIgnored let defaults: UserDefaults
+    /// Each Clean page's last found total, kept across launches for 7 days (`SidebarFoundStore`, spec 2026-12-08-sidebar-figures); the
+    /// sidebar reads it for a page not scanned this session.
+    var foundTotals: [String: CleanLastScan] = [:]
+    /// Pages whose results `recordFound` saw, and pages whose scan it saw start since their total was kept.
+    @ObservationIgnored var foundSeen: Set<String> = []
+    @ObservationIgnored var foundRescanned: Set<String> = []
     private static let claudeOfferKey = "claudeLimitsOfferCollapsed"
     /// Where the Agents screen should open when something outside it sends the user there; the screen consumes and clears it.
     var agentsOpening: AgentsOpening?
@@ -375,8 +388,10 @@ final class AppState {
     var duplicatesFolderLeaving: Task<Void, Never>?
     /// The Browsers page (look v2 only): a scan on a click, ticks per profile, one Clean.
     let browsers: BrowsersState
-    /// The Projects page's state (dev builds list the page; `ProjectsPageSwitch`). It shares Clean's scans, ticks and runs.
+    /// The Projects page's state (every build lists the page; `ProjectsPageSwitch`). It scans, ticks and cleans on a `CleanState` of its own (IS1).
     let projects: ProjectsState
+    /// The Docker page's scan, ticks and removal (`DockerPageSwitch`).
+    let docker: DockerState
     /// The Login Items page: one read on opening and on Refresh, one switch at a time.
     let loginItems: LoginItemsState
     /// Installed apps and the uninstall review; opening Apps lists, nothing previews or moves until asked.
@@ -455,7 +470,7 @@ final class AppState {
     /// never touches the standard defaults. The app passes only `settings`.
     init(engine: Engine = Engine(), processEngine: (any ProcessEngine)? = nil, cleanEngine: (any CleanEngine)? = nil,
          storageEngine: (any StorageEngine)? = nil, largeFilesEngine: (any LargeFilesEngine)? = nil,
-         duplicatesEngine: (any DuplicatesEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
+         duplicatesEngine: (any DuplicatesEngine)? = nil, dockerEngine: (any DockerEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
          caskEngine: (any CaskEngine)? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
          browserTabSource: (any BrowserTabSource)? = nil, loginItemsEngine: (any LoginItemsEngine)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
          cleanDefaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
@@ -469,6 +484,7 @@ final class AppState {
         self.claudeServer = claudeServer
         self.limitsHome = limitsHome
         defaults = cleanDefaults
+        foundTotals = SidebarFoundStore.load(from: cleanDefaults)
         lookStorage = LookStorageSplitState(defaults: cleanDefaults)
         claudeOfferCollapsed = defaults.bool(forKey: Self.claudeOfferKey)
         self.permissions = permissions ?? PermissionsState()
@@ -485,11 +501,18 @@ final class AppState {
         duplicatesFolderEngine = duplicatesEngine ?? engine
         folderClock = now
         let sharedActions = actions
-        browsers = BrowsersState(engine: browsersEngine ?? engine, clean: clean, actions: sharedActions,
+        // Projects and Browsers scan their Clean categories on their own state: never Smart Clean's scan, results or ticks (IS1, IS3).
+        let pageBase: any CleanEngine = cleanEngine ?? engine
+        browsers = BrowsersState(engine: browsersEngine ?? engine,
+                                 clean: Self.pageClean(.browsers, base: pageBase, actions: actions, defaults: cleanDefaults, now: now),
+                                 actions: sharedActions,
                                  tabs: browserTabSource.map { BrowserTabsState(source: $0, actions: sharedActions) }, now: now)
         worktrees = AgentWorktreesState(engine: worktreeEngine ?? engine, actions: actions)
         // Projects lists the agent worktrees under their projects and moves them with its one Clean, through the Agents card's state.
-        projects = ProjectsState(engine: cleanEngine ?? engine, clean: clean, actions: sharedActions, worktrees: worktrees, now: now)
+        projects = ProjectsState(engine: cleanEngine ?? engine,
+                                 clean: Self.pageClean(.projects, base: pageBase, actions: actions, defaults: cleanDefaults, now: now),
+                                 actions: sharedActions, worktrees: worktrees, now: now)
+        docker = DockerState(engine: dockerEngine ?? engine, actions: actions)
         uninstall = UninstallState(engine: uninstallEngine ?? engine, actions: actions)
         loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
@@ -532,6 +555,8 @@ final class AppState {
         }
         browsers.writeElsewhere = { [weak self] in self?.runningWrite(besides: .browsers) }
         browsers.safariData = self.permissions.safariData
+        docker.writeElsewhere = { [weak self] in self?.runningWrite(besides: .docker) }
+        docker.scanElsewhere = { [weak self] in self?.runningScan(besides: .docker)?.holdsUp }
         uninstall.scanElsewhere = { [weak self] in self?.runningScan(besides: .appList)?.holdsUp }
         cask.scanElsewhere = { [weak self] in self?.runningScan(besides: .caskList)?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
@@ -541,8 +566,14 @@ final class AppState {
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.
-        clean.busyElsewhere = { [weak self] in self?.smartCleanFolderBusy == true }
-        clean.trashesRebuiltChanged = { [weak self] on in for state in self?.smartCleanFolderStates ?? [] { state.setTrashesRebuilt(on) } }
+        // The pages' own states follow the same switches.
+        clean.busyElsewhere = { [weak self] in self?.smartCleanFolderBusy == true || self?.pageCleanStates.contains(where: \.isBusy) == true }
+        clean.trashesRebuiltChanged = { [weak self] on in
+            for state in (self?.smartCleanFolderStates ?? []) + (self?.pageCleanStates ?? []) { state.setTrashesRebuilt(on) }
+        }
+        followClean(projects.clean, as: .projects)
+        followClean(browsers.clean, as: .browsers)
+        for state in [clean] + pageCleanStates { shareWrites(of: state) }
         appliedInterval = self.settings.refreshInterval
         appliedMenuBarNeeds = menuBarNeeds
         appliedHiddenPages = NavigationSections.effectiveHidden(self.settings.hiddenSidebarPages)
@@ -551,6 +582,7 @@ final class AppState {
         observeSettings()
         // What the rows would say at launch was already there: only a job of this session is new.
         markEveryRowSeen()
+        trackFound()
     }
 
     isolated deinit {
@@ -575,7 +607,8 @@ final class AppState {
         appUpdates.onFinish = { [weak self] in self?.acknowledgeAppsIfShown() }
         appUpdates.otherWorkOpen = { [weak self] in
             guard let self else { return false }
-            return runningWrite(besides: .caskList) != nil || clean.pendingConfirmation != nil || uninstall.isOpen
+            return runningWrite(besides: .caskList) != nil || ([clean] + pageCleanStates).contains { $0.pendingConfirmation != nil }
+                || uninstall.isOpen
         }
         return appUpdates.start(tick: tick)
     }
@@ -598,13 +631,15 @@ final class AppState {
     var runningScans: [RunningScan] {
         var scans: [RunningScan] = []
         if clean.phase == .scanning || smartCleanFolderScanning { scans.append(.clean) }
+        if projects.clean.phase == .scanning { scans.append(.projects) }
         // The disk measurement holds Storage's scan slot too, so every write elsewhere waits for it (PR10).
         if storage.holdsSlot || breakdown.holdsSlot { scans.append(.storage) }
         if largeFiles.isScanning || largeFilesFolderScanning { scans.append(.largeFiles) }
-        if browsers.phase == .scanning { scans.append(.browsers) }
+        if browsers.phase == .scanning || browsers.clean.phase == .scanning { scans.append(.browsers) }
         if duplicates.isScanning || duplicatesFolderScanning { scans.append(.duplicates) }
         if uninstall.isListing { scans.append(.appList) }
         if cask.isLoadingLists { scans.append(.caskList) }
+        if docker.isScanning { scans.append(.docker) }
         return scans
     }
 
@@ -615,11 +650,13 @@ final class AppState {
     func runningWrite(besides own: RunningScan) -> String? {
         if own != .clean, clean.phase == .executing || clean.protection.isWriting || smartCleanFolder?.clean.writes == true { return "Clean" }
         if own != .largeFiles, largeFiles.isWorking || largeFilesFolder?.files.isWorking == true { return "Large Files" }
-        if own != .browsers, browsers.cleaning { return "Browsers" }
+        if own != .projects, projects.cleaning || projects.clean.writes { return "Projects" }
+        if own != .browsers, browsers.cleaning || browsers.clean.writes { return "Browsers" }
         if own != .duplicates, duplicates.isWorking || duplicatesFolder?.state.isWorking == true { return "Duplicates" }
         // A review's preview takes the gate as a write too, for as long as core builds it.
         if own != .appList, uninstall.phase == .executing || uninstall.previewLoading { return "the uninstall" }
         if own != .caskList, cask.isExecuting || cask.previewLoading { return "Homebrew" }
+        if own != .docker, docker.cleaning { return "Docker" }
         if worktrees.isMoving { return "the worktree move" }
         if loginItems.isChanging { return "Login Items" }
         return nil
@@ -675,6 +712,20 @@ final class AppState {
         screen = .smartClean
     }
 
+    /// The Smart Clean card whose Review the page opens when it next draws (the Disk map's click); `CleanFlowScreen` takes it and clears it.
+    var smartCleanReviewRequest: String?
+
+    /// The Disk map's click on a card: Smart Clean with that card's Review open, or the card's own page (`Browser Caches` opens Browsers),
+    /// as a click on its Smart Clean row does. Ticks nothing.
+    func openCleanReview(card id: String) {
+        if let page = SmartCleanRowPage.of(id) {
+            screen = page
+            return
+        }
+        openCleanReview()
+        smartCleanReviewRequest = id
+    }
+
     var selectedGroup: AppGroup? { groups.first { $0.id == groupSelection } }
     /// `groupSelection` outlives navigation, so Clean, Storage and Apps never show an inspector of the screen they came from.
     var inspectorOpen: Bool { inspectingGroup && groupSelection != nil && !screen.hasOwnDetail }
@@ -695,7 +746,7 @@ final class AppState {
         switch screen {
         case .cpu: .cpu
         case .memory: .memory
-        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems: sort
+        case .overview, .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker, .loginItems: sort
         }
     }
     /// The selected tab's groups. Search filters inside the tab; `tabCount` tells whether the other tab matches too.
@@ -949,7 +1000,7 @@ final class AppState {
         appliedIdleDays = idleDays
         // A folder's Smart Clean state sorts build output by the same number (folder-scope FS9): it answers the change as the whole
         // home's does, or its old ticks would survive and a Clean take what the new number calls active.
-        for state in [clean] + smartCleanFolderStates {
+        for state in [clean] + smartCleanFolderStates + pageCleanStates {
             if idleDaysMoved { state.idleDaysSettingChanged() } else { state.idleDaysChanged() }
         }
     }

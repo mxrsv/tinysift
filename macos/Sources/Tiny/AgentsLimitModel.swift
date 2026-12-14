@@ -76,7 +76,19 @@ enum AgentsLimitSource: Identifiable {
         if case .card(let card) = self { card } else { nil }
     }
 
-    /// A tool with figures becomes one card per window; any other tile stays a tile. A window's run-out comes from `history`.
+    /// The top row's cards: every window of one tool in one group, in the order given, and each tile alone. A card per window left a
+    /// tool with two windows pushing the row of three onto a second, mostly empty line.
+    static func byTool(_ sources: [AgentsLimitSource]) -> [[AgentsLimitSource]] {
+        sources.reduce(into: []) { groups, source in
+            if let card = source.card, groups.last?.first?.card?.tool == card.tool {
+                groups[groups.count - 1].append(source)
+            } else {
+                groups.append([source])
+            }
+        }
+    }
+
+    /// A tool with figures becomes one source per window; any other tile stays a tile. A window's run-out comes from `history`.
     static func sources(_ tiles: [AgentLimitTile], history: LimitHistory, now: Date, locale: Locale) -> [AgentsLimitSource] {
         tiles.flatMap { tile -> [AgentsLimitSource] in
             guard case .windows(let windows) = tile.content else { return [.tile(tile)] }

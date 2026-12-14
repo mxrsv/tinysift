@@ -5,8 +5,9 @@ import Observation
 // checks test it over throwaway defaults suites; `WelcomeLookPage.swift` draws it.
 //
 // Public API
-//   FirstRunLook.launch(storedKeys:systemHasGlass:)   what this launch does: show the welcome page, store Default silently, or nothing
-//   FirstRunLook.atLaunch(defaults:domain:systemHasGlass:)
+//   FirstRunLook.launch(storedKeys:systemHasGlass:hasWelcomePage:)
+//                                                     what this launch does: show the welcome page, store Default silently, or nothing
+//   FirstRunLook.atLaunch(defaults:domain:systemHasGlass:hasWelcomePage:)
 //                                                     reads the app's stored keys, stores Default for an upgrade, and says whether
 //                                                     the welcome page shows; call once, before the app writes any key
 //   FirstRunLook.quietlyReadable(_:home:)             a desktop picture the welcome page may read without a privacy prompt
@@ -28,17 +29,18 @@ enum FirstRunLook {
     /// I2's rule. An install is fresh only when its defaults domain holds no key at all: every earlier version wrote some before the
     /// person could quit it (`permissionIntroHandled`, `sidebarWidth`, `settings.*`, Sparkle's `SU…` keys, the window's frame), and
     /// nothing is written this launch before the rule runs. A domain left behind by a deleted copy counts as an upgrade, so a person
-    /// who has used TinySift before is never asked again.
-    static func launch(storedKeys: Set<String>, systemHasGlass: Bool) -> Launch {
+    /// who has used TinySift before is never asked again. The widget board has no welcome page (spec 2026-12-13-widget-board, D33,
+    /// D65): with `hasWelcomePage` false a fresh install gets Default stored as an upgrade does, and the look stays in Settings.
+    static func launch(storedKeys: Set<String>, systemHasGlass: Bool, hasWelcomePage: Bool = true) -> Launch {
         if storedKeys.contains(AppSettings.Key.look) || !systemHasGlass { return .nothing }
-        return storedKeys.isEmpty ? .welcome : .storeDefault
+        return storedKeys.isEmpty && hasWelcomePage ? .welcome : .storeDefault
     }
 
     /// Applies the rule to the app's own defaults; true when the welcome page shows. `domain` is the defaults domain the store reads
     /// (the bundle identifier for `.standard`, the suite name for a suite).
-    @MainActor static func atLaunch(defaults: UserDefaults, domain: String?, systemHasGlass: Bool) -> Bool {
+    @MainActor static func atLaunch(defaults: UserDefaults, domain: String?, systemHasGlass: Bool, hasWelcomePage: Bool = true) -> Bool {
         let keys = Set(domain.flatMap { defaults.persistentDomain(forName: $0) }.map { Array($0.keys) } ?? [])
-        switch launch(storedKeys: keys, systemHasGlass: systemHasGlass) {
+        switch launch(storedKeys: keys, systemHasGlass: systemHasGlass, hasWelcomePage: hasWelcomePage) {
         case .welcome: return true
         case .storeDefault: AppSettings(defaults: defaults).look = .standard
         case .nothing: break

@@ -5,7 +5,7 @@ import TinyEngine
 
 /// The Login Items page (spec 2026-12-04-login-items-page, AC6) in the real window, over `LoginItemsFixture` (nothing is read from this
 /// Mac and nothing is switched), at 1180 × 760, dark, so a render can sit beside the mock's shots. Each is a render, not the running app;
-/// each also renders at 1024 × 640 with `-1024`.
+/// each also renders at the 740 × 600 minimum with `-1024`.
 ///
 /// `login-items`: the mock's 24 items, read (`final-top.png`). `-pending`: Shottr's switch pressed, its change still running (`pending`).
 /// `-undo`: BetterDisplay turned off, the notice with Undo (`undo`). `-empty`: nothing starts on its own (`empty`). `-worst`: 80 items,

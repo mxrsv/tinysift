@@ -17,7 +17,8 @@ import TinyEngine
 //   SmartCleanScanFigures(tracker:startedAt:now:)  percent, Found, Places checked, places, Elapsed; never ahead of core, no time left
 //   SmartCleanFamilyRow.rows(_:)                   Currently checking: one row per family, waiting, part checked, checking a place or complete
 //   SmartCleanBand(_:)                             the band: the selection's figure with its mark, `Ready to clean`, `Clean <figure>`
-//   SmartCleanResultRow                            one group: name, one line (caption or `<size> in use by <app>`), items, figure, tick
+//   SmartCleanResultRow                            one group: name, outcome, one line (caption or `<size> in use by <app>`), what was found, items, figure, tick
+//   SmartCleanFound                                a row's second line: its two largest items by name and size, then `N more`
 //   SmartCleanRefreshResults.make(clean:...)       the band, the rows largest first, tick-all, the footer, the held-back line
 //   SmartCleanRowIntent / .perform(_:in:openPage:openReview:)  a row click opens Review (or its group's page) and ticks nothing; only the tick box ticks
 //   SmartCleanRowPage.of(_:)                       B7: the page a group's click opens in place of Review (`Browser Caches` opens Browsers)
@@ -26,7 +27,7 @@ import TinyEngine
 //   SmartCleanSelectedToClean                      `Review Selected…`: the groups selected when it opened, their folders, the footer
 //   SmartCleanSelectedToClean.facts(removal:clean:)  its box: the confirmation's lines for the whole selection, as the dialog says them
 //   SmartCleanReviewColumn / SmartCleanReviewing   what the right column's panel shows: one group, or `Selected to clean`, and the clicks
-//   SmartCleanSidebar.mark(today:mode:words:)      the Smart Clean sidebar item: today's mark, with the selection's figure on Results
+//   SmartCleanSidebar.mark(today:mode:words:kept:) the Smart Clean sidebar item: today's mark, the selection's figure on Results, else the last scan
 //   SmartCleanSidebar.mark(in:)                    the same, read from the app state
 
 // MARK: Scan hero
@@ -191,8 +192,8 @@ struct SmartCleanBand: Equatable {
 
 // MARK: Rows
 
-/// What a row does (RM2, RM3; replaces SC-F30). A click anywhere on a row is `tick`, as its tick box;
-/// `›` and Return are `review`, which names the group for the modal, or `open` for a group with a page of its own (B7).
+/// What a row does (RM2, RM3; replaces SC-F30). Only the tick box (and Space) is `tick`;
+/// a click anywhere else on a row, `›` and Return are `review`, which names the group for the modal, or `open` for a group with a page of its own (B7).
 enum SmartCleanRowIntent: Equatable {
     case review(cardID: String)
     case tick(cardID: String)
@@ -207,6 +208,59 @@ enum SmartCleanRowPage {
 
     /// The page `cardID`'s click opens; nil when it opens Review.
     static func of(_ cardID: String) -> AppState.Screen? { pages[cardID] }
+}
+
+/// A results row's second line (owner, 2026-12-11): the largest things a tick on the row takes, by name and size, then how many more.
+/// Only what the tick takes is named, so a report-only item (Ollama's models) or one an open app holds never shows a size here.
+struct SmartCleanFound: Equatable {
+    /// How many items the line names.
+    static let named = 2
+
+    /// `pnpm up to 6.2 GB · Cargo 4.1 GB`. One item alone is named without its size: that size is the row's own figure.
+    let names: String
+    /// `7 more`; nil when every item is named. The row draws it apart, so it stays when a long name is cut.
+    let more: String?
+
+    var text: String { [names, more].compactMap { $0 }.joined(separator: " · ") }
+
+    /// `largest`: the row's largest items, largest first; `count`: every item the tick takes.
+    init?(largest: [(name: String, size: String)], count: Int) {
+        guard let first = largest.first else { return nil }
+        let shown = largest.prefix(Self.named)
+        names = count <= 1 ? first.name : shown.map { "\($0.name) \($0.size)" }.joined(separator: " · ")
+        let rest = count - shown.count
+        more = rest > 0 ? "\(rest) more" : nil
+    }
+
+    /// The line for one group: the largest of `click`'s items in `categories`, named and sized as Review names and sizes them. A cache
+    /// its tool prunes in `mode` (pnpm, uv, Bun, pip) reads `up to` its size (owner, 2026-12-12): the row's figure leaves it out, since a
+    /// prune keeps what projects use, so the line never names a size the figure does not hold without saying it is a ceiling.
+    static func make(click: CleanRemoval, categories: [FfiCleanCategory], count: Int, mode: FfiDeleteMode = .permanent) -> SmartCleanFound? {
+        // The largest `named` in one pass, largest first, the path breaking a tie: the rows are rebuilt on every draw.
+        var top: [(category: Int, candidate: FfiCleanCandidate)] = []
+        for (index, category) in categories.enumerated() {
+            for candidate in category.candidates where click.candidateIDs.contains(candidate.id) {
+                let at = top.firstIndex { (candidate.sizeBytes, $0.candidate.path) > ($0.candidate.sizeBytes, candidate.path) } ?? top.count
+                guard at < named else { continue }
+                top.insert((index, candidate), at: at)
+                if top.count > named { top.removeLast() }
+            }
+        }
+        guard !top.isEmpty else { return nil }
+        // Review's own names and sizes, asked for these items only.
+        let asked = Set(top.map(\.category)).sorted().map { index -> FfiCleanCategory in
+            var category = categories[index]
+            category.candidates = top.filter { $0.category == index }.map(\.candidate)
+            return category
+        }
+        let rows = Dictionary(CleanReviewPresentation.sections(asked).flatMap(\.blocks).flatMap(\.rows).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let largest = top.compactMap { item -> (name: String, size: String)? in
+            guard let row = rows[item.candidate.id] else { return nil }
+            let pruned = CleanState.prunes(categories[item.category], mode: mode)
+            return (row.name, pruned ? CleanSizeMark.upTo.write(CleanCopy.bytes(item.candidate.sizeBytes)) : CleanCopy.reviewSize(row.size))
+        }
+        return SmartCleanFound(largest: largest, count: count)
+    }
 }
 
 /// SC-U31: one group of `Scan Results`, built from its `SmartCleanCard` (`CleanState` calls it a card; the page says group).
@@ -227,7 +281,13 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     let id: String
     let name: String
     let family: CleanCatalog.Screen
+    /// What cleaning the group costs, the catalogue's word for it: `Rebuilds itself`, `Downloads again`, `Your files`, `Can't undo`.
+    let outcome: String
+    /// The outcome is one that cannot be taken back (the catalogue's danger tone): it carries the warning triangle.
+    let outcomeWarns: Bool
     let line: Line
+    /// The largest things the tick takes; nil when the group names none (the Trash, whose figure counts its top-level items).
+    let found: SmartCleanFound?
     /// What the figure counts: the paths a tick takes, or the Trash's top-level items.
     let itemCount: Int
     /// "1.86 GB" without its mark; the selected part when the group is partly ticked.
@@ -252,11 +312,17 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     var itemsAction: String { SmartCleanRowPage.of(id).map { "Open \($0.rawValue)" } ?? "Show items" }
     var tickBox: SmartCleanRowIntent { .tick(cardID: id) }
 
-    init(card: SmartCleanCard, caption: String, inUse: String?, itemCount: Int) {
+    /// The line under the name: what was found, else the item count.
+    var foundLine: String { found?.text ?? items }
+
+    init(card: SmartCleanCard, entry: CleanCatalog.Card, inUse: String?, itemCount: Int, found: SmartCleanFound? = nil) {
         id = card.id
         name = card.name
         family = card.family
-        line = inUse.map(Line.inUse) ?? .caption(caption)
+        outcome = entry.pill
+        outcomeWarns = entry.tone == .danger
+        line = inUse.map(Line.inUse) ?? .caption(entry.caption)
+        self.found = found
         self.itemCount = itemCount
         // As the card: the part when partly ticked, or when more is ticked by hand than a tick takes; the whole otherwise.
         let part = card.mark == .mixed || card.selectedBytes > card.availableBytes
@@ -269,6 +335,15 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         case .mixed: .mixed
         }
     }
+}
+
+/// A scanned group with nothing to clean (`SmartCleanEmptyCard`), as the table lists it under the groups found: dimmed, with why in
+/// place of what was found. It has no tick and no figure and opens nothing.
+struct SmartCleanEmptyRow: Equatable, Identifiable {
+    let id: String
+    let name: String
+    /// `Nothing found`, `Quit Google Chrome to scan`, `Needs an administrator`.
+    let reason: String
 }
 
 // MARK: Results
@@ -286,6 +361,8 @@ struct SmartCleanRefreshResults: Equatable {
     let layout: SmartCleanCards.Layout
     /// The apps `heldLine` names, by their Dock names (UR-M3's Quit).
     var heldApps: [String] = []
+    /// The scanned groups with nothing to clean, in the catalogue's order: drawn under `rows`, and in no count, tick or figure.
+    var empty: [SmartCleanEmptyRow] = []
 
     var selectedCount: Int { rows.filter { $0.check != .off }.count }
     /// `N of M selected · <figure>`.
@@ -301,16 +378,22 @@ struct SmartCleanRefreshResults: Equatable {
     @MainActor static func make(clean: CleanState, basis: CleanHeadroomBasis? = nil, appName: OpenAppName = .system) -> SmartCleanRefreshResults {
         let basis = basis ?? clean.cachedHeadroomBasis
         let layout = SmartCleanCards.make(clean: clean, basis: basis)
-        let entries = Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let held = inUse(clean: clean, groups: SmartCleanCards.groups(basis), appName: appName)
+        let entries = Dictionary(clean.smartCards.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let held = inUse(clean: clean, groups: SmartCleanCards.groups(basis, clean.smartCards), appName: appName)
         let rows = layout.cards.compactMap { card -> SmartCleanResultRow? in
             guard let entry = entries[card.id] else { return nil }
             var count = basis.ownClean(in: Set(entry.card.categoryIDs), part: entry.part).totals.count
             if card.id == trashCardID, let trash = CleanReviewPanelModel(clean: clean, cardID: card.id, basis: basis)?.trash { count = trash.count }
-            return SmartCleanResultRow(card: card, caption: entry.card.caption, inUse: held[card.id], itemCount: count)
+            let ids = Set(entry.card.categoryIDs)
+            let found = card.id == trashCardID ? nil : SmartCleanFound.make(
+                click: basis.ownClean(in: ids, part: entry.part),
+                categories: clean.categories.filter { ids.contains($0.id) }.map { CleanState.withoutGone($0, gone: clean.goneIDs) }, count: count,
+                mode: clean.deleteMode)
+            return SmartCleanResultRow(card: card, entry: entry.card, inUse: held[card.id], itemCount: count, found: found)
         }
         return SmartCleanRefreshResults(band: SmartCleanBand(layout), rows: rows, heldLine: layout.skippedLine(appName), layout: layout,
-                                       heldApps: layout.skippedApps(appName))
+                                       heldApps: layout.skippedApps(appName),
+                                       empty: layout.empty.map { SmartCleanEmptyRow(id: $0.id, name: $0.name, reason: $0.reason.text(appName)) })
     }
 
     /// Per group, what the last run could not remove because it was in use (RM2's cause, HC4): the leftover as the failure groups count
@@ -439,10 +522,11 @@ struct SmartCleanSelectedToClean: Equatable {
     /// footer counts them: a private-looking item ticked by hand adds to both), then the band's figure, what Clean takes.
     @MainActor func footer(in results: SmartCleanRefreshResults, clean: CleanState, basis: CleanHeadroomBasis? = nil) -> String {
         let basis = basis ?? clean.cachedHeadroomBasis
-        let listed = cardIDs.compactMap { id in CleanCatalog.smartCards.first { $0.card.id == id } }
+        let cards = clean.smartCards
+        let listed = cardIDs.compactMap { id in cards.first { $0.card.id == id } }
         let members = Dictionary(listed.map { ($0.card.id, basis.members(of: Set($0.card.categoryIDs), part: $0.part)) },
                                  uniquingKeysWith: { first, _ in first })
-        let parts = basis.selection(clean.selection, in: SmartCleanPlaces.scanSet, groups: members).byGroup
+        let parts = basis.selection(clean.selection, in: clean.smartScanSet, groups: members).byGroup
         var ticked = 0, total = 0
         for entry in listed {
             let click = basis.ownClean(in: Set(entry.card.categoryIDs), part: entry.part)
@@ -567,21 +651,30 @@ struct SmartCleanReviewColumn: Equatable {
 
 /// The Smart Clean item in the sidebar (SC-U05, SR1, SD28). It extends the CLEAN rows' one rule (`SidebarMark.make`, read through
 /// `AppState.sidebarMark`) rather than replacing it: an unseen failure and the running spinner keep their place; on Results the item
-/// reads the selection's figure even while the page is open; elsewhere it is today's mark.
+/// reads the selection's figure even while the page is open; elsewhere it is today's mark, else the last scan kept across launches.
 enum SmartCleanSidebar {
-    /// `words`: the band's figure (`SmartCleanBand.sidebarWords`), nil when nothing is ticked.
-    static func mark(today: SidebarMark?, mode: SmartCleanMode, words: String?) -> SidebarMark? {
+    /// `words`: the band's figure (`SmartCleanBand.sidebarWords`), nil when nothing is ticked. `kept`: the last full scan's figure
+    /// (`CleanLastScan.sidebarWords`), shown while this session has no results, as the other Clean rows show their kept totals (spec
+    /// 2026-12-08-sidebar-figures, S2). Without it the row went blank at every launch: `markEveryRowSeen` marks the kept scan as seen.
+    static func mark(today: SidebarMark?, mode: SmartCleanMode, words: String?, kept: String?) -> SidebarMark? {
         switch today {
         case .failed?, .running?: today
-        case .result?, nil: mode == .results ? words.map(SidebarMark.result) : today
+        case .result?, nil:
+            switch mode {
+            case .results: words.map(SidebarMark.result)
+            case .idle: today ?? kept.map(SidebarMark.result)
+            case .scanning: today
+            }
         }
     }
 
     @MainActor static func mark(in state: AppState) -> SidebarMark? {
         let today = state.sidebarMark(of: state.cleanRow)
         let mode = SmartCleanStatus.of(state.clean).mode
-        guard mode == .results else { return mark(today: today, mode: mode, words: nil) }
+        guard mode == .results else {
+            return mark(today: today, mode: mode, words: nil, kept: state.clean.lastScan?.sidebarWords(at: state.clean.currentDate))
+        }
         let band = SmartCleanBand(SmartCleanCards.make(clean: state.clean, basis: state.clean.cachedHeadroomBasis))
-        return mark(today: today, mode: mode, words: band.sidebarWords)
+        return mark(today: today, mode: mode, words: band.sidebarWords, kept: nil)
     }
 }

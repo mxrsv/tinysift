@@ -39,7 +39,8 @@ stays unticked until you tick it.
 
 ## Moving and Undo
 
-- A click on a row ticks every copy of the group but the keeper; inside the group's window each copy has its own tick.
+- A group's checkbox ticks every copy but the keeper, and a click anywhere else on the row opens the group's window,
+  where only a copy's own checkbox ticks it.
   **Select all** ticks every group the kind chip shows. The hero, the strip and **Move … to Trash…** add up the same ticked copies.
 - The confirmation counts the copies and the size and lists the copies that stay (five, then `and N more`), and how many are the
   ones TinySift suggested.

@@ -104,11 +104,11 @@ TYPED_WEIGHT="$(grep -nE 'weight: |fontWeight\(' "$ROOT"/macos/Sources/Tiny/Look
   grep -E 'weight: [^,)]*\.(semibold|medium|regular|bold|heavy|black|light|thin|ultraLight)\b|fontWeight\(\.(semibold|medium|regular|bold|heavy|black|light|thin|ultraLight)\)' || true)"
 [ -z "$TYPED_WEIGHT" ] || { echo "$TYPED_WEIGHT" >&2; echo "FAIL: the new look types a text weight; name its role (TypeScale.Weight: .title, .value, .text)" >&2; exit 1; }
 echo "PASS: three weights only, and the new look names each text weight by role"
-# Smart Clean's symbol is the broom in look v2 (LV-I3, A4): the sites that draw a screen's or the Cleanup card's symbol take it from
-# `Screen.glyph` (SymbolGlyph.swift), never a `sparkles` string. `BroomGlyphTests` holds the values; this keeps a site from naming it.
-SPARKLES_SITES="$(grep -nE '"sparkles"' "$ROOT"/macos/Sources/Tiny/{SidebarSections,SearchResultRows,WelcomeLookPreview,LookOverviewCards,SymbolGlyph}.swift || true)"
-[ -z "$SPARKLES_SITES" ] || { echo "$SPARKLES_SITES" >&2; echo "FAIL: a sidebar, search or Overview Cleanup site names sparkles; take AppState.Screen.glyph (LV-I3)" >&2; exit 1; }
-echo "PASS: no sidebar, search or Overview Cleanup site names sparkles for Smart Clean"
+# Smart Clean's symbol is the broom in look v2 (LV-I3, A4), drawn from `Screen.glyph` (SymbolGlyph.swift). No source names the
+# `sparkles` symbol at all (owner rulebook: no AI-sparkle icon); `BroomGlyphTests` holds the glyph values.
+SPARKLES_SITES="$(grep -rnE '"sparkles"' "$ROOT"/macos/Sources/Tiny || true)"
+[ -z "$SPARKLES_SITES" ] || { echo "$SPARKLES_SITES" >&2; echo "FAIL: a source names the sparkles symbol; pick a symbol for the action, and take AppState.Screen.glyph for Smart Clean (LV-I3)" >&2; exit 1; }
+echo "PASS: no source names the sparkles symbol"
 # `Font.fitted` is the one door for a size that follows a frame (a glyph inside a ring or an icon tile, a key that shrinks to fit).
 # Each file that uses it is listed here and in DESIGN.md; a new one needs a frame to follow, not a number it prefers.
 FITTED_FONT_FILES='CaskIcon|ItemIcon|StorageStage'
@@ -137,6 +137,8 @@ python3 "$ROOT/scripts/check-scroll-views.py"
 # its pages, the popover and Settings sections are `SceneSurfaceTests` in native-checks.
 python3 "$ROOT/scripts/check-scene-views.py" --self-test
 python3 "$ROOT/scripts/check-scene-views.py"
+# The cut-text check's own rules; the pictures are read after the scene renders.
+python3 "$ROOT/scripts/check-scene-text.py" --self-test
 # A surface names its role: a page, card, control or floating fill painted
 # with a surface token instead of `lookSurface` (LookSurface.swift) is one the Liquid Glass look cannot switch. The count only goes down.
 # It counts a surface token right after the call, and a `Theme.Look`, `Soft`, `Selection` or `Track` surface token anywhere on a
@@ -221,7 +223,11 @@ with tempfile.TemporaryDirectory(prefix="tinysift-build-check-") as directory:
     result = subprocess.run([str(script), "--distribution"], env=valid, capture_output=True, text=True)
     assert result.returncode == 99 and (checkout / "scripts/build-started").exists(), result.stderr
     assert not (checkout / "macos/.build").exists(), "Tripwire failed to stop before bundle creation"
-print(f"PASS: {len(cases)} build configuration rejections and distribution-mode handoff before compilation")
+    # A canary drops any feed it is handed, so the released app can never replace it: even a bad feed reaches the build.
+    canary = dict(base, TINY_UPDATE_FEED_URL="http://example.com/feed")
+    result = subprocess.run([str(script), "--canary"], env=canary, capture_output=True, text=True)
+    assert result.returncode == 98, result.stderr
+print(f"PASS: {len(cases)} build configuration rejections, distribution-mode handoff before compilation, canary without a feed")
 PY
 # CLT-only installations do not ship XCTest/Swift Testing. Compile executable
 # checks against the very same AppState source and built bridge, using stdlib.
@@ -245,6 +251,7 @@ SWIFTC=(swiftc -swift-version 6 -parse-as-library -DTINY_LOGIC_CHECKS -wmo -num-
 SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppState.swift"
   "$ROOT/macos/Sources/Tiny/FolderScope.swift"
+  "$ROOT/macos/Sources/Tiny/CleanPageEngine.swift"
   "$ROOT/macos/Sources/Tiny/AppStateFolderScope.swift"
   "$ROOT/macos/Sources/Tiny/RunningScans.swift"
   "$ROOT/macos/Sources/Tiny/SidebarJobs.swift"
@@ -261,6 +268,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/DevBuildLabel.swift"
   "$ROOT/macos/Sources/Tiny/UpdateMark.swift"
   "$ROOT/macos/Sources/Tiny/CleanStatsReporter.swift"
+  "$ROOT/macos/Sources/Tiny/GitHubStar.swift"
   "$ROOT/macos/Sources/Tiny/AppGroups.swift"
   "$ROOT/macos/Sources/Tiny/IconArtwork.swift"
   "$ROOT/macos/Sources/Tiny/OverviewRanking.swift"
@@ -296,6 +304,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/MenuBarCloseNotice.swift"
   "$ROOT/macos/Sources/Tiny/AppStateResources.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSidebar.swift"
+  "$ROOT/macos/Sources/Tiny/SidebarFound.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBattery.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarReadingsModel.swift"
@@ -329,6 +338,9 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ConfirmDialogCard.swift"
   "$ROOT/macos/Sources/Tiny/HandCursor.swift"
   "$ROOT/macos/Sources/Tiny/Theme.swift"
+  "$ROOT/macos/Sources/Tiny/WindowPolicy.swift"
+  "$ROOT/macos/Sources/Tiny/OverviewDiskMapModel.swift"
+  "$ROOT/macos/Sources/Tiny/OverviewDashboardModel.swift"
   "$ROOT/macos/Sources/Tiny/LookSurface.swift"
   "$ROOT/macos/Sources/Tiny/LookMaterial.swift"
   "$ROOT/macos/Sources/Tiny/TypeScale.swift"
@@ -455,7 +467,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/RAMGroupActions.swift"
   "$ROOT/macos/Sources/Tiny/AppStateCPUSuspects.swift"
   "$ROOT/macos/Sources/Tiny/AgentIdleTracker.swift"
-  "$ROOT/macos/Sources/Tiny/AgentWarningCardHold.swift"
   "$ROOT/macos/Sources/Tiny/AgentsEnd.swift"
   "$ROOT/macos/Sources/Tiny/AgentsLimitModel.swift"
   "$ROOT/macos/Sources/Tiny/AgentsBoardModel.swift"
@@ -534,9 +545,23 @@ SOURCES=(
   # Look v2 region browsers: the page's model, ticks, words and Clean
   "$ROOT/macos/Sources/Tiny/BrowsersEngine.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersModel.swift"
+  "$ROOT/macos/Sources/Tiny/BrowsersTableModel.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersCopy.swift"
+  "$ROOT/macos/Sources/Tiny/PageCleanRun.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersState.swift"
   # Look v2 region projects: the page's switch, model and state
+  "$ROOT/macos/Sources/Tiny/DockerPageSwitch.swift"
+  # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
+  "$ROOT/macos/Sources/Tiny/WidgetBoardSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
+  "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
+  "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
+  "$ROOT/macos/Sources/Tiny/BoardPopoverModel.swift"
+  "$ROOT/macos/Sources/Tiny/BoardDiskSheetModel.swift"
+  "$ROOT/macos/Sources/Tiny/AppStateBoard.swift"
+  "$ROOT/macos/Sources/Tiny/DockerModel.swift"
+  "$ROOT/macos/Sources/Tiny/DockerState.swift"
+  "$ROOT/macos/Sources/Tiny/DockerFixture.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsPageSwitch.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsModel.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsState.swift"
@@ -546,7 +571,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BrowserTabSource.swift"
   "$ROOT/macos/Sources/Tiny/BrowserTabScripts.swift"
   "$ROOT/macos/Sources/Tiny/BrowserTabsState.swift"
-  "$ROOT/macos/Sources/Tiny/BrowserUsage.swift"
+  "$ROOT/macos/Sources/Tiny/BrowserInstallPaths.swift"
   # End of look v2 region browsers
   # Login Items: the switch, the rows and groups, the page's words and state
   "$ROOT/macos/Sources/Tiny/LoginItemsCopy.swift"
@@ -574,6 +599,9 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/AppGroupTests.swift" \
   "$ROOT/macos/Tests/TinyTests/IconArtworkTests.swift" \
   "$ROOT/macos/Tests/TinyTests/OverviewRankingTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/WindowPolicyTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/OverviewDiskMapModelTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/OverviewDashboardModelTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ResourceFormatTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ResourceHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SamplingReaderTests.swift" \
@@ -611,6 +639,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanHeadroomTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanCardsAdapterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanNavigationTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SidebarFoundTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanCardsTests.swift" \
@@ -639,6 +668,12 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LargeFilesPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FolderScopeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BrowsersTableHeroTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DockerPageTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardPopoverTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \
@@ -703,6 +738,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/PermissionWarningsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppSettingsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanStatsReporterTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/GitHubStarTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentToolSwitchTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SettingsSectionsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MonitorSettingsTests.swift" \
@@ -792,6 +828,8 @@ render_scene() {
   local rendered rows floor
   rendered="$("$PACKAGED_APP/Contents/MacOS/Tiny" --snapshot "$UPDATER_CHECK_DIR/$1.png" "$1")" || { echo "FAIL: $1 did not render" >&2; return 1; }
   [ -s "$UPDATER_CHECK_DIR/$1.png" ] || { echo "FAIL: $1 rendered nothing" >&2; return 1; }
+  # What the render printed, for the cut-text check below: where its texts marked `mayCutOff()` sit and the picture's size.
+  printf '%s\n' "$rendered" >"$UPDATER_CHECK_DIR/$1.scene.txt"
   grep -q 'with horizontal overflow: 0' <<<"$rendered" || { echo "FAIL: $1 overflows: $rendered" >&2; return 1; }
   [[ $TABLE_SCENES == *" $1:"* ]] || return 0
   floor="${TABLE_SCENES#* $1:}"; floor="${floor%% *}"
@@ -803,6 +841,12 @@ export -f render_scene
 export PACKAGED_APP UPDATER_CHECK_DIR TABLE_SCENES
 printf '%s\n' "${SCENES[@]}" | xargs -n 1 -P "$SCENE_JOBS" /bin/bash -c 'render_scene "$1"' _ ||
   { echo "FAIL: scene renders (see the FAIL lines above)" >&2; exit 1; }
+# No scene's picture shows a text cut off with "…", beyond the texts marked `mayCutOff()`, the app's own copy and the debt in
+# scripts/scene-cut-text.txt. One process reads every picture back: renders that each started text recognition at once hung
+# setting up its model cache (2026-12-12).
+"$PACKAGED_APP/Contents/MacOS/Tiny" --read-scene-text "$UPDATER_CHECK_DIR" >"$UPDATER_CHECK_DIR/scene-text.txt" ||
+  { echo "FAIL: the scene pictures could not be read back for cut-off text" >&2; exit 1; }
+python3 "$ROOT/scripts/check-scene-text.py" "$UPDATER_CHECK_DIR/scene-text.txt"
 # Each scene empties its own Clean defaults suite, but macOS keeps the empty file; drop them so runs do not pile them up.
 rm -f "$HOME"/Library/Preferences/tinysift-snapshot-clean-*.plist
 [ -z "$SCENE_FILTER" ] || { echo "PASS: ${#SCENES[@]} scenes matching '$SCENE_FILTER' render"; exit 0; }

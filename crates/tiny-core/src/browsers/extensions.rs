@@ -3,7 +3,7 @@
 //! [`list`] reads `extensions.settings` from the profile's
 //! `Secure Preferences` (falling back to `Preferences`), keeps the
 //! extensions the user added (from the web store or unpacked), and reads
-//! each one's name and version from its `manifest.json`. Nothing here
+//! each one's name, version and icon from its `manifest.json`. Nothing here
 //! writes: `extensions.settings` is HMAC-protected and deleting an
 //! extension's folder only makes the browser re-download it, so removal
 //! is the user's click in `chrome://extensions/?id=<id>`.
@@ -85,6 +85,9 @@ pub struct Extension {
     pub updated_at: Option<i64>,
     /// The version folder the manifest was read from.
     pub dir: Option<PathBuf>,
+    /// The manifest's icon of at most 128 px inside `dir`, absolute;
+    /// `None` when the manifest names none or it cannot be read.
+    pub icon_path: Option<PathBuf>,
     /// Bytes of the files under the extension's folder in the profile
     /// (every version kept), or under `dir` for an unpacked one.
     /// Symlinks are not followed.
@@ -230,6 +233,7 @@ fn extension(extensions_dir: &Path, id: &str, entry: &Value, now_unix: i64) -> O
             .as_ref()
             .and_then(|i| i.name.clone())
             .unwrap_or_else(|| id.to_string()),
+        icon_path: info.as_ref().and_then(|i| i.icon.clone()),
         version: info.and_then(|i| i.version),
         source,
         from_webstore: flag("from_webstore"),

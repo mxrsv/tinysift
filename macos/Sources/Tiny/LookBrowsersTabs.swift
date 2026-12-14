@@ -10,7 +10,6 @@ import TinyEngine
 //
 // Public API
 //   LookBrowserTabs(browser:tabs:)       the Open tabs card; nothing for a browser with no tab list
-//   LookBrowserUsage(usage:)             the head's memory with its bar of the Mac's RAM, then CPU (mock `.use`)
 
 struct LookBrowserTabs: View {
     let browser: BrowserIdentity
@@ -197,33 +196,4 @@ private struct LookBrowserTabsGate: View {
         .padding(.vertical, Theme.Space.s1)
         .frame(minHeight: Theme.LookSize.tableRow)
     }
-}
-
-/// The head's figures (mock `.use`): memory, its share of the Mac's RAM as a small bar in Memory's tone, then CPU. The exact words are in
-/// the tooltip and for VoiceOver.
-struct LookBrowserUsage: View {
-    let usage: BrowserUsage
-
-    var body: some View {
-        HStack(spacing: Theme.Space.s2) {
-            if let memory = usage.memory {
-                Image(systemName: "memorychip").font(.icon(.small)).foregroundStyle(Theme.Look.ink3).accessibilityHidden(true)
-                Text(memory).font(.scaled(.second)).foregroundStyle(Theme.Look.ink2).numerals()
-                if let share = usage.memoryShare {
-                    LookBar(share: share, color: Theme.Look.part(0, of: .memory)).frame(width: LookBrowsersMetrics.usageBar)
-                }
-            }
-            if let cpu = usage.cpu {
-                Image(systemName: "cpu").font(.icon(.small)).foregroundStyle(Theme.Look.ink3).accessibilityHidden(true)
-                Text(cpu).font(.scaled(.second)).foregroundStyle(Theme.Look.ink2).numerals()
-            }
-        }
-        .lineLimit(1)
-        .fixedSize()
-        .help(spoken)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
-    }
-
-    private var spoken: String { BrowsersCopy.usage(memory: usage.memory, cpu: usage.cpu) }
 }

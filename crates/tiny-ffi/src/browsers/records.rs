@@ -150,6 +150,10 @@ pub struct FfiBrowserExtension {
     /// Unix seconds.
     pub updated_at: Option<i64>,
     pub size_bytes: u64,
+    /// The extension's own icon (its manifest's largest of at most
+    /// 128 px), an absolute path; `None` when it has none or it cannot be
+    /// read.
+    pub icon_path: Option<String>,
 }
 
 /// Why something could not be read. `PermissionDenied` is the case the
@@ -254,6 +258,10 @@ impl From<&Extension> for FfiBrowserExtension {
             installed_at: extension.installed_at,
             updated_at: extension.updated_at,
             size_bytes: extension.size_bytes,
+            icon_path: extension
+                .icon_path
+                .as_ref()
+                .map(|path| path.to_string_lossy().into_owned()),
         }
     }
 }

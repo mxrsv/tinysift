@@ -126,10 +126,15 @@ struct CleanReviewPanel: View {
 
     private func modalRow(_ row: CleanReviewPanelModel.Row, model: CleanReviewPanelModel, ticked: Set<String>, lock: String?, withTool: Bool) -> some View {
         CleanReviewRowView(row: row, ticked: ticked.contains(row.id), lock: lock, focused: focusedID == row.id,
-                           keep: CleanReviewKeep.make(candidate: row.id, in: clean, open: openKeep), showsTool: withTool) {
+                           keep: CleanReviewKeep.make(candidate: row.id, in: clean, open: openKeep), showsTool: withTool,
+                           tick: {
+                               // The keys stay with the list, on the row just ticked.
+                               focusedID = row.id
+                               clicks += 1
+                               model.toggle(row, in: clean)
+                           }) {
             focusedID = row.id
             clicks += 1
-            if lock == nil { model.toggle(row, in: clean) }
         }
         .id(row.id)
     }

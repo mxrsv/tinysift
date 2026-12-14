@@ -1,14 +1,13 @@
 import AppKit
 import SwiftUI
 
-// The Browsers page: toolbar (`Browsers`, scan status, Scan Again, `Clean All`), the profile list beside the selected
-// profile's detail, and the notice after a Clean floating over the foot. A running browser's quit line asks the app's
-// own Quit confirmation; once macOS says a browser shown as running quit, the page scans again while the window shows.
-// States with no list show the hub (`LookBrowsersHub`), where ⌘R scans and core discovers installed browsers for the ring.
+// The Browsers page: toolbar (`Browsers`, scan status, Scan Again), one table of browser profiles under the hero that carries the Clean
+// button, a profile's detail panel over it, and the notice after a Clean floating over the foot. A running browser's quit line asks the
+// app's own Quit confirmation; once macOS says a browser shown as running quit, the page scans again while the window shows.
+// States with no table show the hub (`LookBrowsersHub`), where ⌘R scans and core discovers installed browsers for the ring.
 //
 // Public API
 //   LookBrowsersPage(state:)          the page
-//   LookBrowsersMetrics               the list column's width
 
 struct LookBrowsersPage: View {
     let state: AppState
@@ -23,29 +22,30 @@ struct LookBrowsersPage: View {
         let page = browsers.page
         let chrome = LookBrowsersChrome.of(hasReport: browsers.report != nil, hasBrowsers: !page.groups.isEmpty)
         VStack(alignment: .leading, spacing: 0) {
-            LookPageToolbar(title: AppState.Screen.browsers.title, status: LookPageStatus(.none, status),
-                            primary: chrome.primary ? clean(page, profile: nil) : nil) {
+            LookPageToolbar(title: AppState.Screen.browsers.title, status: LookPageStatus(.none, status)) {
                 if chrome.scanAgain {
-                    LookIconButton(symbol: "arrow.clockwise", label: "Scan Again", boxed: true, height: LookToolbarLayout.control) { browsers.scan() }
-                        .disabled(scanHeld != nil).help(scanHeld ?? (browsers.unfinishedUndo ? BrowsersCopy.scanEndsUndo : "Scan Again"))
-                        .background {
-                            LookShortcutButton(title: "Scan Again", key: KeyboardShortcut("r", modifiers: .command), enabled: scanHeld == nil) {
-                                browsers.scan()
-                            }
-                        }
+                    scanAgain
                 }
             }
             if chrome.hub {
                 LookBrowsersHub(model: .of(browsers, held: scanHeld), scan: { browsers.scan() != nil }, stop: { browsers.cancel() })
             } else {
-                body(page)
+                tableBody(page)
             }
         }
         .padding(.horizontal, LookFrame.side).padding(.bottom, LookFrame.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .lookSurface(.panel)
+        .lookBrowsersPanel(open: panelProfile(page) != nil, close: browsers.closeDetail) {
+            if let profile = panelProfile(page) {
+                LookBrowsersPanel(profile: profile, browsers: browsers, quit: quit(profile.browser),
+                                  clean: profileForward(page, profile.key)) { permissions?.showGuide(.fullDiskAccess) }
+            }
+        }
+        .onDisappear { browsers.closeDetail() }
         .lookFloatingNotice { toast }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.notice)
+        .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.runningClean)
         .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.tabs.notice)
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
             guard windowVisible,
@@ -80,8 +80,8 @@ struct LookBrowsersPage: View {
                             cleanedAt: browsers.cleanedAt, now: browsers.currentDate)
     }
 
-    /// Why Scan cannot start now: this page's scan or a Clean under way here, or a write elsewhere. Smart Clean's scan of the same
-    /// categories does not hold it: the page's scan then reads the browsers only (`BrowsersState.scan`).
+    /// Why Scan cannot start now: this page's scan or a Clean under way here, or a write elsewhere. Smart Clean's scan never holds it:
+    /// the page scans its categories on its own state (IS1).
     private var scanHeld: String? {
         if browsers.ownScanRunning || browsers.phase == .scanning { return "Scanning…" }
         if browsers.isWorking { return "Wait for the Clean to finish." }
@@ -89,10 +89,10 @@ struct LookBrowsersPage: View {
         return browsers.writeElsewhere().map(RunningScan.waitFor)
     }
 
-    // MARK: Toolbar's filled button (one Clean that adds up the ticks, B28)
+    // MARK: Clean (one press that adds up the ticks, B28)
 
-    /// Clean All in the toolbar (`profile` nil, filled) or one profile's own Clean in its head (quiet): the same press, on its own
-    /// plan (B28). `Cleaning…` shows on the control that started the Clean; the other is off meanwhile.
+    /// The hero's Clean (`profile` nil) or one profile's own Clean in its panel: the same press, on its own plan (B28). `Cleaning…`
+    /// shows on the control that started the Clean; the other is off meanwhile.
     private func clean(_ page: BrowsersPageModel, profile: BrowserProfileKey?) -> LookToolbarPrimary {
         let plan = page.plan(profile)
         let title = profile == nil ? "Clean All" : "Clean"
@@ -100,8 +100,9 @@ struct LookBrowsersPage: View {
             let mine = browsers.cleanStartedFrom == profile
             return LookToolbarPrimary(title: mine ? "Cleaning…" : title, enabled: false, help: "Cleaning") {}
         }
-        // Off whenever Clean's own path would refuse the press, so a press always asks or says why (`BrowsersState.cleanHeld`).
-        let held = browsers.isScanning || plan.isEmpty ? nil : browsers.cleanHeld(profile)
+        // Off whenever Clean's own path would refuse the press, so a press always asks or says why (`BrowsersState.cleanHeld`), or
+        // when a running browser in the plan cannot be quit from here (D2): the quit line's reason.
+        let held = browsers.isScanning || plan.isEmpty ? nil : browsers.cleanHeld(profile) ?? plan.quitFirst.lazy.compactMap(quitRefusal).first
         let help: String? = browsers.isScanning ? CleanCopy.waitForScan : plan.isEmpty ? "Tick what to clean first" : held
         let parts: (figure: CleanFigure?, more: [String]) = browsers.isScanning ? (nil, []) : BrowsersCopy.cleanParts(plan)
         return LookToolbarPrimary(title: title, figure: parts.figure, more: parts.more,
@@ -109,56 +110,87 @@ struct LookBrowsersPage: View {
     }
 
     private func requestClean(_ profile: BrowserProfileKey?) {
-        _ = browsers.requestClean(profile: profile) { copy, decide in
+        _ = browsers.requestClean(profile: profile, quit: quitForClean) { copy, decide in
             ConfirmDialog.confirmMove(copy, unavailable: { decide(false) }, finish: decide)
         }
     }
 
-    // MARK: The list beside the detail (mock `.nct.bA`)
-
-    private func body(_ page: BrowsersPageModel) -> some View {
-        let shown = page.profile(browsers.selected) ?? page.profiles.first
-        return HStack(alignment: .top, spacing: LookFrame.columns) {
-            LookBrowsersList(page: page, browsers: browsers, selected: shown?.key)
-                .frame(width: LookBrowsersMetrics.list)
-            if let shown {
-                LookBrowsersDetail(profile: shown, browsers: browsers, usage: usage(shown.browser), clean: clean(page, profile: shown.key),
-                                   quit: quit(shown.browser)) {
-                    permissions?.showGuide(.fullDiskAccess)
-                }
-                    .id(shown.key)
-            }
+    /// A running browser in a Clean's plan (D2): the quit line's own Quit, through `AppQuitControl` (the shared confirmation, guard and
+    /// notice). One that cannot be quit from here posts the quit line's reason and is refused.
+    private func quitForClean(_ browser: BrowserIdentity) async -> AppQuitResult {
+        if let why = quitRefusal(browser) {
+            state.actions.post(ActionNotice(tone: .warning, text: why))
+            return .refused(why)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        guard let group = group(of: browser) else { return .refused(BrowsersCopy.quitUnlisted(browser.shortName)) }
+        return await AppQuitControl.quit(group, actions: state.actions)
     }
 
-    /// The browser's whole memory and CPU from the app's last sample, by its app group (R9); nil while it does not run. Only the
-    /// selected browser's group is looked up, once per sample.
-    private func usage(_ browser: BrowserIdentity) -> BrowserUsage? {
-        BrowserUsage.of(paths: browsers.appPaths(browser.bundleID), groups: state.groups, totalMemory: state.systemUsage?.memoryTotalBytes,
-                        cores: state.systemUsage?.logicalCores.map(Int.init))
+    // MARK: The table (visual-axis fixes, mock `browsers(S)`)
+
+    /// Scan Again, in the header: the one rescan face every page shares.
+    private var scanAgain: some View {
+        LookRescanButton(held: scanHeld, help: browsers.unfinishedUndo ? BrowsersCopy.scanEndsUndo : "\(LookRescanButton.title) (⌘R)") { browsers.scan() }
+    }
+
+    private func tableBody(_ page: BrowsersPageModel) -> some View {
+        ScrollView {
+            LookBrowsersTable(page: page, browsers: browsers, forward: forward(page))
+                .padding(.bottom, browsers.notice == nil && !browsers.runningClean ? 0 : LookFloatingNotice.clearance)
+        }
+        .scrollIndicators(.never)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// The profile whose panel is open, while it is still in the scan.
+    private func panelProfile(_ page: BrowsersPageModel) -> BrowserProfileModel? { page.profile(browsers.detail) }
+
+    /// The hero's forward button: Clean All's press and plan, its title carrying the figure it takes. Off, it keeps its place and its tooltip.
+    private func forward(_ page: BrowsersPageModel) -> LookBrowsersForward {
+        let primary = clean(page, profile: nil)
+        if browsers.isWorking {
+            return LookBrowsersForward(title: browsers.cleanStartedFrom == nil ? "Cleaning…" : "Clean…", enabled: false, help: primary.help, action: {})
+        }
+        let taken = primary.enabled ? BrowsersCopy.cleanFigure(page.plan) : nil
+        return LookBrowsersForward(title: taken.map { "Clean \($0)…" } ?? "Clean…", enabled: primary.enabled, help: primary.help,
+                                   action: primary.action)
+    }
+
+    /// The panel's `Clean profile…`: this profile's ticked parts alone (B28).
+    private func profileForward(_ page: BrowsersPageModel, _ key: BrowserProfileKey) -> LookBrowsersForward {
+        let primary = clean(page, profile: key)
+        let title = browsers.isWorking && browsers.cleanStartedFrom == key ? "Cleaning…" : "Clean profile…"
+        return LookBrowsersForward(title: title, enabled: primary.enabled, help: primary.help, action: primary.action)
     }
 
     /// The quit line's button (B12): the app's own Quit of the browser's one running copy, matched by PID and launch time
     /// (`AppQuit.resolve`), asked through the shared `ActionState`, so its confirmation, guard, marker and outcome are every Quit's.
     private func quit(_ browser: BrowserIdentity) -> LookQuitLine.Quit? {
         guard browser.isRunning else { return nil }
-        let name = browser.shortName
-        if browsers.quitScanned.contains(browser.bundleID) { return LookQuitLine.Quit(reason: BrowsersCopy.quitLeftover(name)) {} }
-        let paths = browsers.appPaths(browser.bundleID)
-        guard let group = state.groups.first(where: { $0.bundlePath.map(paths.contains) ?? false }),
-              case .ready(let target) = AppQuit.resolve(group) else {
-            return LookQuitLine.Quit(reason: BrowsersCopy.quitUnlisted(name)) {}
-        }
-        // Core waits for every copy (another tool's, an edition): quitting one would not let Clean run.
-        let count = Self.copies(browser.bundleID).count
-        if count > 1 { return LookQuitLine.Quit(reason: BrowsersCopy.quitCopies(name, count: count)) {} }
+        if let why = quitRefusal(browser) { return LookQuitLine.Quit(reason: why) {} }
+        guard let group = group(of: browser), case .ready(let target) = AppQuit.resolve(group) else { return nil }
         let actions = state.actions
         let summary = ActionCopy.request(app: target).summary
         if actions.pending?.summary == summary || actions.running?.summary == summary { return LookQuitLine.Quit(quitting: true) {} }
         if browsers.isWorking { return LookQuitLine.Quit(reason: "Wait for the Clean to finish.") {} }
         if actions.isRunning || actions.pending != nil { return LookQuitLine.Quit(reason: ActionCopy.busy.text) {} }
         return LookQuitLine.Quit { actions.request(app: target) }
+    }
+
+    /// Why a running browser cannot be quit from here, nil when it can: core still counts a copy after a quit, the app cannot tell which
+    /// copy to quit, or several copies run (core waits for every one, so quitting one would not let Clean run).
+    private func quitRefusal(_ browser: BrowserIdentity) -> String? {
+        let name = browser.shortName
+        if browsers.quitScanned.contains(browser.bundleID) { return BrowsersCopy.quitLeftover(name) }
+        guard let group = group(of: browser), case .ready = AppQuit.resolve(group) else { return BrowsersCopy.quitUnlisted(name) }
+        let count = Self.copies(browser.bundleID).count
+        return count > 1 ? BrowsersCopy.quitCopies(name, count: count) : nil
+    }
+
+    /// The browser's app group, as `AppGroups` names its bundle.
+    private func group(of browser: BrowserIdentity) -> AppGroup? {
+        let paths = browsers.appPaths(browser.bundleID)
+        return state.groups.first { $0.bundlePath.map(paths.contains) ?? false }
     }
 
     // MARK: The notices: after a Clean (mock `.lgtoast`), and after closing tabs (B14)
@@ -171,7 +203,12 @@ struct LookBrowsersPage: View {
                                                               help: closed.undoHelp) { browsers.tabs.undo() }],
                                    dismiss: browsers.tabs.reopening ? nil : { browsers.tabs.dismissNotice() })
             }
-            if let notice = browsers.notice {
+            if let run = browsers.runNotice {
+                // The Clean while it runs: its count and Stop, in place of the last Clean's notice until this one's arrives.
+                LookFloatingNotice(mark: .running, title: run.title,
+                                   actions: [LookNoticeAction(title: run.stopTitle, enabled: run.canStop, help: run.stopHelp) { browsers.stopClean() }],
+                                   announces: false)
+            } else if let notice = browsers.notice {
                 LookFloatingNotice(mark: notice.mark == .ok ? .ok : .warning, title: notice.title, detail: notice.detail,
                                    actions: notice.undo.isEmpty ? [] : [LookNoticeAction(title: notice.retry ? "Try Undo again" : "Undo",
                                                                                         enabled: !browsers.cleaning && !state.actions.isRunning) {
@@ -181,16 +218,4 @@ struct LookBrowsersPage: View {
             }
         }
     }
-}
-
-/// The page's columns: the profile list at the mock's 252 pt (`.nct.bA`), the detail taking the rest.
-enum LookBrowsersMetrics {
-    static let list: CGFloat = 252
-    /// A profile row: the avatar's column and the row's least height (mock `.bp` 20 px, 40 px).
-    static let avatar: CGFloat = 20
-    static let row: CGFloat = 40
-    /// A profile under its browser's band starts at the band's title (mock `.bp` padding-left 24).
-    static let indent = Theme.Space.s6
-    /// The head's memory bar (mock `.nbar` 64 px).
-    static let usageBar: CGFloat = 64
 }

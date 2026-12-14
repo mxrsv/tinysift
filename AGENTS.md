@@ -40,32 +40,39 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 ## Map
 
 - Before choosing where code goes, read this: the public monorepo holds the Rust engine, the `sift` CLI, the FFI, the native macOS SwiftUI app, app/CLI release scripts, and public Releases; the marketing website (`site/`) lives in a separate private site repository.
-- Before editing code, find its home: [`tiny-core`](crates/tiny-core/src/) runs every operation; [`tiny`](crates/tiny/src/) (`sift`) parses, prints and draws the [TUI](crates/tiny/src/tui/); [`tiny-ffi`](crates/tiny-ffi/src/) owns records, consent and the session gate; [`macos/`](macos/Package.swift) holds the native SwiftUI app; [`scripts/`](scripts/) builds bindings, dev/distribution apps, and CLI archives.
+- Before editing code, find its home: [`tiny-core`](crates/tiny-core/src/) runs every operation; [`tiny`](crates/tiny/src/) (`sift`) parses, prints and draws the [TUI](crates/tiny/src/tui/); [`tiny-ffi`](crates/tiny-ffi/src/) owns records, consent and the session gate; [`macos/`](macos/Package.swift) holds the native SwiftUI app; [`scripts/`](scripts/) builds bindings, dev/distribution apps, and CLI archives. `sift` calls core directly; the app reaches core only through the [`Engine` actor](macos/Sources/TinyEngine/Engine.swift), which holds one [`TinySession`](crates/tiny-ffi/src/session.rs) and calls it through the generated bindings.
 - Before adding a command or FFI method, read [adding a command](docs/internals/overview.md#adding-a-command), then [native macOS app](docs/operations/development.md#native-macos-app) for bindings.
 - Before touching clean or uninstall (paths, categories, Trash/delete routes, consent), read the [clean contract](docs/internals/clean.md) and [deletion traps](docs/internals/traps.md#deletion).
 - Before touching `scan`, Storage, disk or process readings, read [traps](docs/internals/traps.md#storage-scan) and [platform](docs/internals/overview.md#platform) (thread pools, macOS tools).
 - Before changing CLI flags, output, TUI or `--json` keys, read the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), and update them in the same commit.
 - When you meet a term, read the one [glossary](docs/internals/glossary.md). Before a release (app DMG or CLI archive), read the [release guide](docs/operations/release.md). Before a commit or PR, read [CONTRIBUTING](CONTRIBUTING.md#commits).
-- Before saying a task is done, run: `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
+- Before saying a fix is done, commit it and run `python3 scripts/check-fix-tests.py`: its tests must fail on the code before it.
+- Before saying a task is done, run: `python3 scripts/check-deletion-calls.py`, `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
 - Before touching any area the traps file lists (deletion, cleanup sizes, desktop protection, running locally, scan, disk breakdown, process readings, login items, native integration), read [docs/internals/traps.md](docs/internals/traps.md).
 - Before editing the desktop app (`macos/`), read [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md) and [build traps](docs/internals/desktop-traps.md).
 - Before changing any UI or visual rule, read [DESIGN.md](DESIGN.md) and the [desktop guide](docs/user/desktop.md).
-- Before editing `../tiny-cli` (the private app/site repo), read `../tiny-cli/AGENTS.md`.
+- Before editing `../tiny-cli` (the private site and marketing repo), read `../tiny-cli/AGENTS.md`.
 
 ## Common commands
+
+Needs macOS 14+ on Apple silicon, Rust 1.91+ and Swift 6.2+ ([build from source](README.md#build-from-source)).
 
 | Command | Purpose |
 | --- | --- |
 | `cargo fmt --all --check` | Rust formatting check |
+| `python3 scripts/check-deletion-calls.py` | Shipping Rust deletes files only at the sites in `scripts/deletion-call-sites.txt` |
+| `python3 scripts/check-fix-tests.py` | A committed `fix` to shipping Rust has a test that fails on the code before it and passes after (about a minute) |
 | `cargo test --workspace --all-targets --locked` | Rust and CLI tests |
+| `cargo test -p tiny-core <name>` | Only one package's tests whose path contains `<name>`; the packages are `tiny-core`, `tinysift` (`sift`) and `tiny-ffi` |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Rust lint |
 | `cargo run -p tinysift -- clean --dry-run` | Read-only cleanup discovery |
 | `scripts/build-tiny-ffi.sh` | Build static `libtiny_ffi.a` and regenerate `macos/Sources/TinyEngine/tiny_ffi.swift` |
 | `scripts/build-native-app.sh` | Build and locally sign `macos/.build/TinySift Dev.app` |
 | `open "macos/.build/TinySift Dev.app"` | Launch the dev app locally |
 | `swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS` then `cp "$(swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS --show-bin-path)/Tiny" "macos/.build/TinySift Dev.app/Contents/MacOS/Tiny"` | Fast incremental debug rebuild (~30 s) replacing only the binary inside the dev app. Quit the app first; run `scripts/build-tiny-ffi.sh` first if FFI types changed |
-| `scripts/test-native.sh [--quick \| --packaged-only]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders; `--quick` and `--packaged-only` are the two halves CI runs side by side |
+| `scripts/test-native.sh [--quick \| --packaged-only]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders; `--quick` and `--packaged-only` are the two halves CI runs side by side; `--scenes REGEX` renders only the matching scenes |
 | `node scripts/export-site-metadata.mjs [--check]` | Export or verify `docs/app-metadata.json` from `CleanCatalog.swift` and `AgentSessions.swift` |
+| `scripts/build-native-app.sh --canary` | The maintainer's own `macos/.build/TinySift Canary.app`: unreleased switches on, no scenes, no update feed ([canary](docs/operations/development.md#canary-build)) |
 | `scripts/build-native-app.sh --distribution` | Developer ID signed `TinySift.app` from a clean working tree |
 | `scripts/release-app.sh doctor\|prepare\|ship\|publish <version>` | Notarized app DMG release from a clean detached worktree ([guide](docs/operations/release.md)) |
 | `scripts/release-cli.sh <version> [--no-notarize]` | Signed CLI archive in `target/dist/`; publishes nothing ([guide](docs/operations/release.md#the-command-line-tool)) |
@@ -79,6 +86,9 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   stay with their modules; CLI smoke tests live in [`crates/tiny/tests/`](crates/tiny/tests/).
 - All operations have one implementation in core. CLI parses/presents; FFI owns records,
   consent, preview lifetime and the session gate. See [overview](docs/internals/overview.md).
+- A category over a hidden home folder also adds that folder to `SMART_CLEAN_HIDDEN_FOLDERS` in
+  [`discovery.rs`](crates/tiny-core/src/clean/large_files/discovery.rs), or Large Files lists the models in it too
+  (LV-L5 (3)). Doc only: nothing checks it.
 - Register cleanup categories in `all_providers_with`, `known_category_ids`, `category_family`,
   `comes_back` and `category_section` in
   [`providers/mod.rs`](crates/tiny-core/src/clean/providers/mod.rs), and give each id a deliberate entry in the
@@ -91,7 +101,8 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   (the app's Clean moves through [`NativeTrash`](crates/tiny-core/src/clean/native_trash.rs)),
   a category's tool command ([`tool_command.rs`](crates/tiny-core/src/clean/providers/tool_command.rs))
   or [`elevated_delete.rs`](crates/tiny-core/src/clean/elevated_delete.rs). Never call
-  `fs::remove_*` or `is_dir()` on discovered paths, and never run a bundled binary or a shell
+  `fs::remove_*` or `is_dir()` on discovered paths ([`check-deletion-calls.py`](scripts/check-deletion-calls.py) fails a raw
+  deletion call outside [`deletion-call-sites.txt`](scripts/deletion-call-sites.txt), which lists only files the code made itself), and never run a bundled binary or a shell
   built from a path as root. Honor `quit_apps()` and
   `item_apps()` both during discovery and before execution; never bypass app guards to find more data.
 - Preserve menu-level `CleanAction` versus executor-level `ExecAction`, including the
@@ -130,8 +141,10 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   taken after quitting old instances so the new build is the one shown. Label a scene render as a render.
 - The app draws no focus ring: keyboard focus is a tint, and controls take focus through `statsActivatable`
   ([DESIGN.md](DESIGN.md)).
-- Swift files use PascalCase. Native checks compile an explicit source list in
-  [test-native.sh](scripts/test-native.sh); add new tested files there.
+- Swift files use PascalCase. Native checks are one executable, not `swift test`, and take no test filter:
+  [test-native.sh](scripts/test-native.sh) compiles an explicit source list and the `@main` in
+  [`ProcessStateTests.swift`](macos/Tests/TinyTests/ProcessStateTests.swift) calls each suite's `run()`. A new test file
+  goes in that list and its `run()` in that `main`, or it never runs.
 - Every font names a type token, never a number: `.scaled(.micro | .caption | .body | .label | .lead | .heading | .subfigure | .title | .figure | .total | .hero | .display)`
   for text, `.icon(.micro | .small | .medium | .large)` for SF Symbols, `Theme.number(...)`
   for rounded numerals, and `TypeScale.size(...)` to measure text outside SwiftUI. A size that follows a frame
@@ -142,12 +155,18 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   Scenes are named by the screen they show (`storage-scanning`, `popover-calm`, `blocks-hub`), never by a redesign or version, and each
   declares what it draws in [`SceneSurfaces.swift`](macos/Sources/Tiny/SceneSurfaces.swift); the scene check fails a scene of a page,
   Settings section or view the app does not reach.
+- A text that may end in "…" says so: `.mayCutOff()` ([`CutText.swift`](macos/Sources/Tiny/CutText.swift)) on a name, a path or a list
+  whose length the app does not choose; any other text fits its place. The scene renders read their pictures back, and
+  [`check-scene-text.py`](scripts/check-scene-text.py) fails a scene that shows an unmarked "…" outside the app's own copy. Cuts found
+  on 2026-12-12 are a debt in [`scene-cut-text.txt`](scripts/scene-cut-text.txt) that only shrinks: fix or mark a text, then lower
+  its scene's count once the maintainer's Mac and CI both show fewer (the same scene cuts different texts on different macOS versions);
+  never add a line for a new cut. The check reads pictures, so it misses text clipped with no "…".
 - The commit that cuts a feature over deletes the old view, its routing branch and its scenes, in that commit. Why: retired screens
   kept compiling with green scenes for weeks and were read as the app (spec 2026-12-05-snapshot-scenes-follow-app). The scene check
   catches a scene left behind; the dead view itself is caught only by review.
 - Before opening a pull request that adds or changes a feature under `macos/`, ask the maintainer whether the feature is on
   for release and state the answer in the PR body with the switch's name. Without a yes it ships behind a switch that is on in
-  development builds only; a yes is the cut-over, one PR that deletes the switch and the drawing it replaced. A fix to a
+  development and canary builds only (`#if TINY_SNAPSHOTS || TINY_UNRELEASED`); a yes is the cut-over, one PR that deletes the switch and the drawing it replaced. A fix to a
   released feature needs no question. Why: several features land at once, and nothing else tells the maintainer which of
   them a release shows. Doc only: nothing checks this.
 - When `CleanCatalog.swift` or `AgentSessions.swift` changes, run `node scripts/export-site-metadata.mjs` to update `docs/app-metadata.json`.
@@ -155,20 +174,46 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
 ## Commits and docs
 
 Commit and PR rules are in [CONTRIBUTING.md](CONTRIBUTING.md); run
-`git config core.hooksPath .githooks` once per clone so the commit-msg check enforces them.
+`git config core.hooksPath .githooks` once per clone so the hooks under [Checks](#checks) run.
 App DMG and CLI archive releases follow the [release guide](docs/operations/release.md).
+
+## Checks
+
+- No secret in a commit: block. [`secret-check`](.githooks/repo-checks/secret-check) runs from the
+  [pre-commit hook](.githooks/pre-commit) and needs `gitleaks`; GitHub push protection covers a clone without the hook.
+- Commit message form, length and language: block. [`commit-msg`](.githooks/commit-msg) locally; the `messages` job of
+  [CI](.github/workflows/ci.yml), when run by hand on a branch, also reads its commits and its open pull request's title and body.
+- Format, lint, tests and native checks: doc only, through the checks listed under [Map](#map) before a task is done.
+  [CI](.github/workflows/ci.yml) runs them when started by hand; `main` requires no status check.
+- A `fix` to shipping Rust without a test that fails before it: block. [`check-fix-tests.py`](scripts/check-fix-tests.py) runs from
+  the [pre-push hook](.githooks/pre-push), and in the `fix-tests` job when CI is run by hand on a branch. Only a test the fix adds or changes counts;
+  `Test: none, <reason>` in the pull request body is the way out when no test can reach the bug. Tests that do not compile
+  against the old code pass with a note, so whether they catch the bug is then the reviewer's to read.
+- Text cut off with "…" in a scene, beyond `mayCutOff()`, the app's copy and the recorded debt: block.
+  [`check-scene-text.py`](scripts/check-scene-text.py) runs after the scene renders in the full `test-native.sh` (not `--quick`),
+  locally and in a CI run not started with `quick`.
+- Raw deletion calls in shipping Rust: block. [`check-deletion-calls.py`](scripts/check-deletion-calls.py) runs in the `rust` job
+  of CI, and after each agent edit through the hook in [`.claude/settings.json`](.claude/settings.json).
+- The rest of deletion safety (which route a discovered path takes, the checks repeated before acting), the release-switch
+  question and English file contents: doc only.
 
 ## CI
 
-- A pull request runs the quick half only (`rust` and `macos`, `test-native.sh --quick`, ~10 min); `ci-gate` must be green before the merge.
-- Add the `full-ci` label when the PR touches the release build, app packaging, Sparkle, or what a scene draws (views, theme, layout); it adds `macos-app` (`test-native.sh --packaged-only`, ~24 min). Why: many sessions open PRs at once, and the full run on every PR queued them for ~30 min.
-- Every push to `main` runs the full CI, and a release needs both macOS jobs green on its commit ([release-policy.py](scripts/release-policy.py)). A red `macos-app` on `main` is fixed before anything else lands.
+- CI runs only by hand: nothing starts on a push or a pull request, and `main` requires no status check (owner, 2026-12-14).
+  The local checks listed under [Map](#map) are the gate before a merge. Why: many sessions open PRs at once, and CI on every
+  PR queued them for ~30 min.
+- Start it with `gh workflow run ci.yml --ref <branch>` (full, ~24 min) or add `-f quick=true` to skip `macos-app`, the release
+  build and scene renders (~10 min). It checks the branch against where it left `main`, and its open pull request if any.
 - Before opening a PR, run `scripts/test-native.sh --quick` locally; run `--scenes REGEX` for the scenes the change touches.
+  When the PR touches the release build, app packaging, Sparkle, or what a scene draws (views, theme, layout), run the full
+  `scripts/test-native.sh` locally or a full CI run on the branch.
+- A release needs a green full CI run on `main` covering its commit, or `release-app.sh` runs the checks on the Mac
+  ([release-policy.py](scripts/release-policy.py)); start one with `gh workflow run ci.yml --ref main` before releasing.
 
 ## Documentation
 
 User guides live in `docs/user/`; contracts/traps in `docs/internals/`; maintainer runbooks in
-`docs/operations/`; visual rules in [DESIGN.md](DESIGN.md). Keep a single [glossary](docs/internals/glossary.md).
+`docs/operations/`; visual rules in [DESIGN.md](DESIGN.md); audience, positioning and principles in [PRODUCT.md](PRODUCT.md). Keep a single [glossary](docs/internals/glossary.md).
 Every living behavior claim links to its implementation or canonical local guide.
 
 ## Language

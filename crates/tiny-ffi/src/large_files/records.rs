@@ -113,7 +113,7 @@ pub struct FfiLargeFilesScanOptions {
     /// Groups 3 and 4 list files that free at least this much (the size
     /// filter, LV-L5). At least `FfiLargeFilesSizeFilters::floor_bytes`,
     /// else `InvalidInput`. Other groups keep their own floors.
-    #[uniffi(default = 500000000)]
+    #[uniffi(default = 100000000)]
     pub groups_3_4_min_bytes: u64,
 }
 

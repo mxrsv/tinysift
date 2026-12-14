@@ -68,12 +68,13 @@ enum CleanCatalog {
             card("xcode-previews", "Xcode Previews", "Rebuilds itself", .ok, "SwiftUI preview builds and their simulators"),
             card("homebrew", "Homebrew Cleanup", "Downloads again", .ok, "Old versions and downloads older than 30 days"),
             card("models", "AI models", "Large downloads", .warn, "Hugging Face, LM Studio and Ollama models", ["huggingface", "lmstudio-models", "ollama-models"]),
+            // Playwright's browser builds and Cypress's app versions come back only when you run their install command, so they
+            // are listed and never ticked ahead.
             card("ai", "AI tools", "Large downloads", .warn, "Old coding agent versions, Codex leftovers, test browsers",
-                 ["codex-runtimes", "codex-releases", "agent-releases", "puppeteer"]),
+                 ["codex-runtimes", "codex-releases", "agent-releases", "puppeteer", "playwright", "cypress"]),
             // CE-A11, I3: Node versions and Rust toolchains no project names, never ticked ahead.
             card("tools", "Old toolchains", "Review first", .warn, "Node versions and Rust toolchains no project names", ["nvm-versions", "rustup-toolchains"]),
             card("android-sdk", "Android SDK Caches", "Downloads again", .ok, "Emulator images and SDK caches"),
-            card("docker", "Docker Cache", "Downloads again", .warn, "Images and build cache unused for a week"),
         ],
         .filesTrash: [
             card("downloads-old", "Old Downloads", "Your files", .warn, "Not opened for 30+ days · moves to the Trash"),
@@ -100,7 +101,7 @@ enum CleanCatalog {
         "xcode-derived": "Xcode build files", "xcode-archives": "Xcode app archives", "xcode-devicesupport": "Device debugging files",
         "ios-simulators": "Simulator caches", "simulator-devices": "Unavailable simulators", "system-simulator-caches": "System simulator caches",
         "simulator-runtimes": "Unused simulator systems", "simulator-runtime-images": "Simulator system images", "xcode-previews": "Xcode previews",
-        "homebrew": "Homebrew old versions", "docker": "Docker images and build cache", "xcode-caches": "Xcode documentation and test devices",
+        "homebrew": "Homebrew old versions", "xcode-caches": "Xcode documentation and test devices",
         "conda-cache": "conda packages", "dev-tool-caches": "Ruby, PHP, Dart and .NET packages", "nvm-versions": "Old Node versions",
         "rustup-toolchains": "Old Rust toolchains", "agent-releases": "Coding agent old versions", "agent-transcripts": "Agent transcripts",
         "agent-logs": "Coding agent logs", "electron-app-caches": "Electron app caches", "browser-profiles": "Browser GPU caches",
@@ -114,11 +115,11 @@ enum CleanCatalog {
     static let reportOnly: Set<String> = ["system-simulator-caches", "app-orphans", "ollama-models"]
 
     /// The engine refuses nothing for these when they are named, so only this list keeps them out (SC1).
-    static let neverOffered: Set<String> = ["docker-volumes", "time-machine-local"]
+    static let neverOffered: Set<String> = ["docker", "docker-volumes", "time-machine-local"]
 
     /// Ticked ahead of time after a scan: what rebuilds itself or downloads again (CS1, PH8; BP1/BP6).
     /// Everything in Files & Trash, Project Output, Xcode archives and device support,
-    /// AI models, Codex, old toolchains, Android and Docker starts unticked, and so does Gatekeeper History. Wave A
+    /// AI models, Codex, Playwright's and Cypress's test browsers, old toolchains and Android start unticked, and so does Gatekeeper History. Wave A
     /// (OC23): the Electron and browser GPU caches, agent logs, Xcode's documentation
     /// cache, conda and the other package caches and old coding agent releases come back on their own and are ticked; transcripts (I1),
     /// toolchains (I3), device updates and installers are not. Simulator runtimes no simulator used: only the Safe ones, those installed
@@ -145,7 +146,8 @@ enum CleanCatalog {
     /// Core says these download again (`ComesBack::Redownload`), but only when you install them yourself: nvm's Node versions, rustup's
     /// toolchains, macOS installers and simulator runtimes (Xcode's Get, in Settings or at a run destination). A confirmation that takes
     /// them never opens with "Apps and tools make these again", and Old Toolchains' Review says how they come back (build-review 2026-11-29).
-    static let comeBackOnlyByHand: Set<String> = ["nvm-versions", "rustup-toolchains", "macos-installers", "simulator-runtimes"]
+    /// Playwright's builds and Cypress's versions return the same way (`npx playwright install`, `npx cypress install`).
+    static let comeBackOnlyByHand: Set<String> = ["nvm-versions", "rustup-toolchains", "macos-installers", "simulator-runtimes", "playwright", "cypress"]
 
     /// Categories whose items sit inside another category's folders, by the outer one (user-caches lists every non-Apple folder of
     /// ~/Library/Caches, user-logs every entry of ~/Library/Logs). A scan of the outer category also scans these, unless they already have

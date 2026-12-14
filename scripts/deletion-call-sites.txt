@@ -1,0 +1,15 @@
+# Raw deletion calls in Rust code that ships, read by scripts/check-deletion-calls.py: `<file> <count>  # whose file it is`.
+# A file not listed holds none. A count only goes down; a new line needs the maintainer's yes, and never names a path the app
+# discovered: those go through fs_safe.rs, FinderTrash, NativeTrash, a tool command or elevated_delete.rs.
+crates/tiny-core/src/clean/fs_safe/remove_tree.rs 1  # the checked walker itself: unlinkat on a pinned descriptor
+crates/tiny-core/src/clean/protection_store.rs 4  # the protection store's own rules.json temporary file and its staging folder, names checked first
+crates/tiny-core/src/browsers/privacy/copy.rs 1  # the temporary folder this code made for its browser database copy
+crates/tiny-core/src/browsers/privacy/files.rs 2  # the backup staging folder and the restore temporary file, both made by this code
+crates/tiny-core/src/browsers/privacy/undo_store.rs 1  # the undo record's temporary file, made with create_new
+crates/tiny-core/src/browsers/privacy/write.rs 1  # the backup staging folder that never reached the Trash
+crates/tiny-core/src/cask/refresh.rs 1  # the log of the brew update this code just ran
+crates/tiny-core/src/focus.rs 1  # the focus log's temporary file after a failed save
+crates/tiny-core/src/login_items/records.rs 1  # the login item record's temporary file, made with create_new
+crates/tiny-core/src/runner.rs 1  # a command's log file, removed before it is written fresh
+crates/tiny-core/src/worktrees/store.rs 1  # the worktree store's temporary file after a failed save
+crates/tiny/src/tui/settings.rs 1  # the settings temporary file after a failed save

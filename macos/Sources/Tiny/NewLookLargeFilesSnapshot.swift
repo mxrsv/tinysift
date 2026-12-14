@@ -14,11 +14,11 @@ import TinyEngine
 ///
 /// Look v2 (page `large`): `-filtered`: the three installers picked, then the
 /// Video chip, so the toolbar says the picks it hides (`view=picked&kind=video`). `-filter-empty`: the Audio chip at 500 MB, the empty box.
-/// `-small`: the size filter at 100 MB (`floor=100`). `-elsewhere`: group 5's UTM machine open in the modal while UTM runs
+/// `-elsewhere`: group 5's UTM machine open in the modal while UTM runs
 /// (`panel=elsewhere_run`). `-worst`: terabyte figures, names that truncate, 46 copies behind Show N more, a machine whose app is unknown.
 /// `-panel-narrow`: the same modal in a 1060 × 760 window.
 /// Review modal: `-modal`: the first installer open in the modal with one other row picked; `-modal-1024`: the
-/// same at 1024 × 640; `-modal-worst`: the worst fixture's first row (a long name) open; `-row-picked`: one row picked by a click, nothing open. `-failed`: the scan's I/O error. `-stopped`: a scan stopped by the person (`Scan stopped`). `-busy`: core refused the scan because another
+/// same at the 740 × 600 minimum; `-modal-worst`: the worst fixture's first row (a long name) open; `-row-picked`: one row picked by a click, nothing open. `-failed`: the scan's I/O error. `-stopped`: a scan stopped by the person (`Scan stopped`). `-busy`: core refused the scan because another
 /// operation holds its gate (`Another operation is running`).
 ///
 /// The hub with no list:
@@ -26,13 +26,13 @@ import TinyEngine
 /// whole list, moved through the fixture's canned move, so No large files under the notice (all moved to Trash preset).
 /// `-idle-stale`: the fixture's preview finds the list out of date, so Idle under the notice. Nothing on disk is read or moved.
 /// `-unreadable-worst`: five unread folders with long names (mock `WORST.unread`), so the sentence runs to its three lines.
-/// `-failed-worst`: core's message about a long volume name and path (mock `WORST.failed`). Both are drawn at 1024 × 640 (`-1024`).
+/// `-failed-worst`: core's message about a long volume name and path (mock `WORST.failed`). Both are drawn at the 740 × 600 minimum (`-1024`).
 extension Main {
     static let newLookLargeFilesScenes: Set<SnapshotScene> = [.newLookLargeFiles, .newLookLargeFilesIdle, .newLookLargeFilesScanning,
                                                               .newLookLargeFilesPicked, .newLookLargeFilesPanel, .newLookLargeFilesMoved,
                                                               .newLookLargeFilesNone, .newLookLargeFilesUnreadable,
                                                               // Look v2 region large-files
-                                                              .newLookLargeFilesFiltered, .newLookLargeFilesFilterEmpty, .newLookLargeFilesSmall,
+                                                              .newLookLargeFilesFiltered, .newLookLargeFilesFilterEmpty,
                                                               .newLookLargeFilesElsewhere, .newLookLargeFilesWorst, .newLookLargeFilesFailed,
                                                               .newLookLargeFilesStopped, .newLookLargeFilesBusy, .newLookLargeFilesPanelNarrow,
                                                               .newLookLargeFilesNoneFolder, .newLookLargeFilesNoneMoved, .newLookLargeFilesIdleStale,
@@ -101,8 +101,10 @@ extension Main {
         }
         switch scene {
         case .newLookLargeFilesFiltered: files.showKind(.video)
-        case .newLookLargeFilesFilterEmpty: files.showKind(.audio)
-        case .newLookLargeFilesSmall: files.setSizeFilter(files.sizes.floorBytes)
+        case .newLookLargeFilesFilterEmpty:
+            // The default lists the fixture's 310 MB audio file; the next choice up hides it.
+            if let raised = files.sizes.choicesBytes.first(where: { $0 > files.sizes.defaultBytes }) { files.setSizeFilter(raised) }
+            files.showKind(.audio)
         case .newLookLargeFilesElsewhere:
             if let machine = files.files.first(where: { $0.appName == "UTM" && $0.isAppItem }) { files.openDetails(machine.id) }
         case .newLookLargeFilesWorst:

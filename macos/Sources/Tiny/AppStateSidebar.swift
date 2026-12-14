@@ -14,11 +14,12 @@ extension AppState {
     func sidebarValue(of screen: Screen) -> String? {
         // The level comes from the background record, not the process sample, so it stays when the sample is not current.
         if screen == .battery { return batteryHeadline?.percentText }
-        // What the Browsers page's Clean would take now; nothing while either scan runs or when it takes nothing (mock `sidebar`).
-        if screen == .browsers { return browsers.sidebarFigure }
-        // What the Projects page's Clean would take now: the ticked sum, the figure on its button.
-        if screen == .projects { return projects.sidebarFigure }
-        // How many items that start on their own run now, from the last read (spec 2026-12-04-login-items-page, Inferred).
+        // Large Files, Duplicates, Projects and Browsers: what that page's own scan found, kept 7 days; blank until a scan (spec
+        // 2026-12-08-sidebar-figures, S2).
+        if Self.foundScreens.contains(screen) { return foundFigure(of: screen) }
+        // Storage: the startup disk's free space, always.
+        if screen == .storage { return sidebarFreeSpace }
+        // How many items start on their own, from the read at launch (spec 2026-12-08-sidebar-figures, S2).
         if screen == .loginItems { return loginItems.sidebarFigure }
         guard snapshotIsCurrent else { return nil }
         switch screen {
@@ -42,7 +43,7 @@ extension AppState {
         case .network:
             guard let usage = systemUsage, !usage.networkWarmingUp, let network = usage.network else { return nil }
             return ResourceFormat.rate(Double(network.receivedBytesPerSecond + network.sentBytesPerSecond), unit: settings.networkUnit)
-        case .overview, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .loginItems:
+        case .overview, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker, .loginItems:
             return nil
         }
     }

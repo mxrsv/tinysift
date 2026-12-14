@@ -1,0 +1,299 @@
+import SwiftUI
+
+// The widget board's blocks (spec 2026-12-13-widget-board, build step 1; DESIGN.md "Board › Tiles"). Dark only; drawn only while
+// `WidgetBoardSwitch` is on.
+//
+// Public API
+//   BoardTile(content:)              one tile: 100 pt tall, its width class, the context row, then one value and one caption on the
+//                                    strip's baseline, and at most one graphic
+//   BoardStrip(label:) { tiles }     a strip that hugs its tiles, its label above its left edge, near black with a deep shadow
+//   BoardRingGlyph(tone:level:)      the 14 pt ring of CPU and Memory: round caps on a 10% white track
+
+/// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
+/// tile is in (D14). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
+/// the app's tint, never a ring.
+struct BoardTile: View {
+    let content: BoardTileContent
+    var open: (() -> Void)? = nil
+    /// The tile's popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
+    var selected = false
+    @State private var hovering = false
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
+
+    var body: some View {
+        if let open {
+            face
+                .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius) { open() }
+                .handCursor()
+                .onHover { hovering = $0 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(content.spoken)
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        } else {
+            face
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(content.spoken)
+        }
+    }
+
+    private var face: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            contextRow
+            Spacer(minLength: 0)
+            // No spacing of its own: only a graphic keeps the board's gap from the value group, so a caption has the tile's whole width.
+            HStack(alignment: .bottom, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    valueSlot
+                    captionLine
+                }
+                Spacer(minLength: 0)
+                if let graphic = content.graphic, content.barShare == nil {
+                    BoardTileGraphic(graphic: graphic).padding(.leading, BoardLayout.gap)
+                }
+            }
+        }
+        .padding(.vertical, BoardLayout.tileInset)
+        .padding(.horizontal, BoardLayout.tileSideInset)
+        .frame(width: content.width.points, height: BoardLayout.tileHeight, alignment: .leading)
+        .background(Theme.Look.Board.tile, in: shape)
+        .overlay(alignment: .top) {
+            // The 1 pt highlight along the top edge, between the corners.
+            Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius)
+        }
+        .overlay { shape.strokeBorder(hovering ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
+        .overlay { if selected { shape.strokeBorder(Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
+        .contentShape(shape)
+    }
+
+    /// The 14 pt glyph, then the label on one line (D11): a label never wraps; only a name the app does not choose (`labelMayCut`) is
+    /// marked `mayCutOff()`, so `check-scene-text.py` still catches accidental cuts on app-chosen labels.
+    private var contextRow: some View {
+        HStack(spacing: BoardLayout.glyphGap) {
+            BoardGlyph(glyph: content.glyph).frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+            if content.labelMayCut {
+                labelText.mayCutOff()
+            } else {
+                labelText
+            }
+        }
+    }
+
+    private var labelText: some View {
+        Text(content.label).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label).lineLimit(1)
+            .allowsTightening(true)
+    }
+
+    /// The value, or the `Scan` pill; a hidden figure keeps the slot's height when there is neither.
+    private var valueSlot: some View {
+        ZStack(alignment: .bottomLeading) {
+            Text(verbatim: "0").font(figureFont).hidden()
+            if let figure = content.figure, content.barShare != nil {
+                // A limit: the caption follows the value on its baseline, and the bar takes the caption's line.
+                fitting { step in
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
+                        figureText(figure, step: step).foregroundStyle(Theme.Look.Board.value)
+                        if let caption = content.captionText {
+                            Text(caption).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                        }
+                    }
+                }
+            } else if let figure = content.figure {
+                fitting { step in
+                    figureText(figure, step: step)
+                        .foregroundStyle(content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
+                        .opacity(content.dimmed ? Theme.Look.Board.dimmed : 1)
+                        .lineLimit(1)
+                }
+            } else if content.state == .neverScanned {
+                Text(BoardTileContent.scan).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.value)
+                    .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
+                    .background(Theme.Look.Board.pill, in: Capsule())
+                    .padding(.bottom, Theme.Space.s1)
+            }
+        }
+    }
+
+    /// The caption, or the state's words, in Stitch's 10 px fine print (`micro`, D41); `Scan failed` follows a small orange triangle
+    /// (D38). One line, so every value sits on the strip's baseline; only a missing tool's words may take a second line, upward,
+    /// in a tile with no value.
+    private var captionLine: some View {
+        ZStack(alignment: .leading) {
+            Text(verbatim: " ").font(.scaled(.micro)).hidden()
+            if let share = content.barShare {
+                BoardBar(share: share)
+            } else if let text = content.captionText {
+                // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else the words
+                // without the green dot; else constrained to the tile's width so a long string never bleeds outside the tile.
+                ViewThatFits(in: .horizontal) {
+                    captionRow(text, dot: content.captionDot)
+                    if let short = content.shortCaption { captionRow(short, dot: content.captionDot) }
+                    if content.captionDot { captionRow(content.shortCaption ?? text, dot: false) }
+                    captionRow(content.shortCaption ?? text, dot: false, naturalWidth: false)
+                }
+            }
+        }
+    }
+
+    private func captionRow(_ text: String, dot: Bool, naturalWidth: Bool = true) -> some View {
+        HStack(spacing: Theme.Space.s1) {
+            if case .failed = content.state {
+                Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+            } else if dot {
+                Circle().fill(Theme.Look.Board.cleanable).frame(width: BoardLayout.captionDot, height: BoardLayout.captionDot)
+                    .accessibilityHidden(true)
+            }
+            Text(text).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption)
+                .lineLimit(content.state.wraps ? 2 : 1)
+                .fixedSize(horizontal: naturalWidth && !content.state.wraps, vertical: true)
+        }
+    }
+
+    private var figureFont: Font { .scaled(.figure, .title) }
+
+    /// The value at the board's figure step, or a smaller step when it would not fit the tile (`987.6 GB` in a 1x tile): a value never
+    /// runs past the tile's inset and never cuts. Each try keeps its natural width, so the first that fits is the largest.
+    private func fitting<Value: View>(@ViewBuilder _ value: @escaping (TypeScale.Step) -> Value) -> some View {
+        ViewThatFits(in: .horizontal) {
+            value(BoardFigure.steps[0]).fixedSize()
+            value(BoardFigure.steps[1]).fixedSize()
+            value(BoardFigure.steps[2]).fixedSize()
+        }
+    }
+
+    /// A number in SF Pro Rounded, a word (`Normal`) in SF Pro (D41). A size's unit (`12.1 GB`) takes the step's unit step, as every
+    /// figure with a unit does (`TypeScale.Step.unit`), so a 1x tile holds it.
+    private func figureText(_ figure: String, step: TypeScale.Step) -> Text {
+        let font: Font = .scaled(step, .title)
+        guard figure.contains(where: \.isNumber) else { return Text(figure).font(font) }
+        if let split = BoardFigure.split(figure) {
+            return Text(split.number).font(font).numerals() + Text(split.unit).font(.scaled(step.unit, .value))
+        }
+        return Text(figure).font(font).numerals()
+    }
+}
+
+/// The context row's glyph: a white SF Symbol or the ring (D12, D18).
+private struct BoardGlyph: View {
+    let glyph: BoardTileContent.Glyph
+
+    var body: some View {
+        switch glyph {
+        case .symbol(let name):
+            Image(systemName: name).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+        case .ring(let tone, let level):
+            BoardRingGlyph(tone: tone, level: level)
+        case .tool(let tool):
+            ToolLogo(tool: tool, size: BoardLayout.glyph)
+        }
+    }
+}
+
+/// CPU's and Memory's 14 pt ring (D18): the level in the reading's tone from the top, clockwise, with round caps, over a 10% white
+/// track. No value inside it.
+struct BoardRingGlyph: View {
+    let tone: BoardRingTone
+    let level: Double?
+
+    var body: some View {
+        let inset = BoardLayout.ringLine / 2
+        ZStack {
+            Circle().inset(by: inset).stroke(Theme.Look.Board.ringTrack, lineWidth: BoardLayout.ringLine)
+            if let level, level > 0 {
+                Circle().inset(by: inset).trim(from: 0, to: min(level, 1))
+                    .stroke(color, style: StrokeStyle(lineWidth: BoardLayout.ringLine, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+        }
+        .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+        .accessibilityHidden(true)
+    }
+
+    private var color: Color {
+        switch tone {
+        case .cpu: Theme.Look.Board.cpu
+        case .memory: Theme.Look.Board.memory
+        }
+    }
+}
+
+/// A tile's one graphic, trailing its value group.
+private struct BoardTileGraphic: View {
+    let graphic: BoardTileContent.Graphic
+
+    var body: some View {
+        switch graphic {
+        case .dots(let used):
+            BoardDotGrid(used: used)
+        case .go:
+            // Decoration: the whole tile is the button, so the arrow takes no focus of its own.
+            Image(systemName: "arrow.right").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+                .frame(width: BoardLayout.goButton, height: BoardLayout.goButton)
+                .background(Theme.Look.Board.action, in: Circle())
+                .accessibilityHidden(true)
+        case .bar:
+            // Drawn in `captionLine` via `content.barShare`, not trailing the value group.
+            EmptyView()
+        }
+    }
+}
+
+/// A limit's bar: the share left in white over a 10% white track, across the tile, round ends.
+private struct BoardBar: View {
+    let share: Double
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.Look.Board.barTrack)
+                Capsule().fill(Theme.Look.Board.value).frame(width: geometry.size.width * min(max(share, 0), 1))
+            }
+        }
+        .frame(height: BoardLayout.bar)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The startup disk's dots (4x): one per hundredth of the disk, used ones white first, row by row, the rest at 14% white.
+private struct BoardDotGrid: View {
+    let used: Int
+
+    var body: some View {
+        let columns = BoardLayout.dotColumns, rows = BoardLayout.dotRows
+        let step = BoardLayout.dot + BoardLayout.dotGap
+        Canvas { context, _ in
+            for index in 0..<(columns * rows) {
+                let rect = CGRect(x: CGFloat(index % columns) * step, y: CGFloat(index / columns) * step,
+                                  width: BoardLayout.dot, height: BoardLayout.dot)
+                context.fill(Path(ellipseIn: rect), with: .color(index < used ? Theme.Look.Board.usedDot : Theme.Look.Board.freeDot))
+            }
+        }
+        .frame(width: CGFloat(columns) * step - BoardLayout.dotGap, height: CGFloat(rows) * step - BoardLayout.dotGap)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A strip (D10): it hugs its tiles with 10 pt padding and gaps, near black, its radius the tile's plus that padding, floating on the
+/// window with a deep shadow; its label sits above its left edge, level with the first tile, upper case and tracked.
+struct BoardStrip<Tiles: View>: View {
+    let label: String
+    @ViewBuilder let tiles: Tiles
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BoardLayout.labelGap) {
+            Text(label.uppercased())
+                .font(.scaled(.caption, .value))
+                .tracking(TypeScale.Step.caption.points * BoardLayout.labelTracking)
+                .foregroundStyle(Theme.Look.Board.caption)
+                .lineLimit(1)
+                .padding(.leading, BoardLayout.stripPadding)
+                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .top, spacing: BoardLayout.gap) { tiles }
+                .padding(BoardLayout.stripPadding)
+                .background(Theme.Look.Board.strip, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous))
+                .shadow(color: Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius, y: Theme.Look.Board.stripShadowY)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+    }
+}

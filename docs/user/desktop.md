@@ -2,10 +2,12 @@
 
 TinySift is the native Mac app (a local build is named TinySift Dev). Its [sidebar](../../macos/Sources/Tiny/SidebarSections.swift) has two
 [sections](../../macos/Sources/Tiny/NavigationSections.swift): **MONITOR** (Overview, CPU, RAM and Agents) and **CLEAN** (Smart
-Clean, Large Files, Browsers and Storage; Duplicates and Login Items; Projects is still in development builds: see [Duplicates](#duplicates), [Projects](#projects-development-builds) and [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
+Clean, Large Files, Browsers and Storage; Duplicates, Projects and Login Items: see [Duplicates](#duplicates), [Projects](#projects) and [Login Items](#login-items)). Every row is alike, the open one highlighted. Once a current reading is in,
 a row shows a short [value](../../macos/Sources/Tiny/AppStateSidebar.swift): CPU its load, RAM the memory pressure (**Normal**,
-**Warning** or **Critical**) and Agents how many sessions run. A dot on CPU, RAM or Storage means that reading is not normal
-(yellow warning, red critical). Choosing a row never scans. **Search** (⌘F) above the rows opens one search over apps,
+**Warning** or **Critical**), Agents how many sessions run, Storage the free space on the startup disk, Smart Clean what it can free, Large Files, Duplicates, Projects and Browsers the total their last scan found (kept for 7 days, blank until a page has been scanned) and Login Items how many items it lists. A dot on CPU, RAM or Storage means that reading is not normal
+(yellow warning, red critical). While Smart Clean, Large Files, Duplicates, Projects, Browsers or Storage scans or cleans, its row shows a
+spinner ([marks](../../macos/Sources/Tiny/AppStateJobs.swift)); when that work fails while another page is open, Smart Clean, Large Files,
+Duplicates and Storage (with Applications) keep an orange triangle on the row until you open the page. Choosing a row never scans. **Search** (⌘F) above the rows opens one search over apps,
 sessions and pages. A **Settings** button (⌘,) at the foot of the sidebar opens [Settings](#settings)
 ([button](../../macos/Sources/Tiny/SidebarRail.swift)). The sidebar sits on the window's shell (a solid dark grey), and the screen is one rounded panel
 inset on it.
@@ -123,7 +125,11 @@ smaller window sizes.
   ([reporter](../../macos/Sources/Tiny/CleanStatsReporter.swift)). What moved to the Trash and a figure that is only an upper
   bound are not sent; development builds never send.
 - **Permissions** shows existing observations; **Updates** shows the installed version and updater controls; **About & Support**
-  opens the User Guide, Privacy Policy or problem-report form only when requested. The app's name, version and build sit at the
+  opens the User Guide, Privacy Policy or problem-report form only when requested. **Star** stars TinySift's GitHub
+  repository with your account when the GitHub CLI (`gh`) is installed and signed in; the app never reads or keeps the
+  sign-in. Without it, or when it fails, the repository page opens in your browser. Nothing runs until you click.
+  A Smart Clean that frees space with no warning under the figure also offers it under the figure; once you press **Star** or **✕** it is
+  not offered again ([star](../../macos/Sources/Tiny/GitHubStar.swift)). The app's name, version and build sit at the
   foot of the Settings sidebar; a missing one is explicitly unavailable.
 
 **Manage Rules…** opens the existing Kept paths dialog across the Settings window; its **Remove Rule** action changes protection,
@@ -353,37 +359,62 @@ list (✕ on the folder chip goes back). What it finds, what it never reads, whi
 - Kind chips filter the groups; a chip the filter hides says `· N ticked` when ticked groups sit behind it, and the hero and the
   button always count every ticked group. **Select all** ticks the groups the chip shows.
 - Each row shows the copy that stays (`Keeps <folder> · <reason>`), how many files, a bar and what moving its extra copies frees.
-  A click ticks the group; **›** or Return opens its copies, where **Keep** picks another copy to stay and each copy has a tick.
+  A click on a row, **›** or Return opens its copies (only the checkbox and Space tick the group), where **Keep** picks another copy to stay and each copy has a tick.
 - While the move runs, a notice counts the copies with **Stop**; afterwards it says what went to the Trash, with **Undo**, and a
   group whose copy that stays changed is listed first with a warning and why.
 
-## Projects (development builds)
+## Projects
 
-**Projects** sits in CLEAN after Duplicates, in development builds only (`TINY_PROJECTS_PAGE=0` hides it). It lists every project's build
+**Projects** sits in CLEAN after Duplicates, in every build (a switch, `ProjectsPageSwitch`, still exists). It lists every project's build
 output (`node_modules`, `target`, `.next`, `Pods`, build folders, virtualenvs, Xcode DerivedData) one row per project, largest first,
 with when it was last touched and a dot: green **Sleeping** (no commit and nothing uncommitted for 90 days, proven by git), blue
 **Active**, orange **Not checked** (outside git, or uncommitted changes) and red **Kept** (git tracks files inside the folder).
 Agent worktrees (the copies Claude Code, Codex and similar tools make of a project) are rows under their project, not projects of
 their own. A worktree that is locked (uncommitted changes, unpushed commits, an active session, managed by its agent, on another
 disk than the Trash, or not checked by git) shows why on hover and can never be ticked.
-A scan ticks only proven sleeping projects' build output and never a worktree; everything else you tick by hand. A click on a row ticks
-all of its folders and every unlocked worktree under it, **›** opens them one by one. The hero figure, the bar, the sidebar mark and the
+A scan ticks only proven sleeping projects' build output and never a worktree; everything else you tick by hand. A row's checkbox (or Space) ticks
+all of its folders and every unlocked worktree under it; a click anywhere else on the row, **›** or Return opens them one by one. The hero figure, the bar, the sidebar mark and the
 one **Clean** button in the summary banner all add up the same ticked folders and worktrees. One confirmation, `Move <size> to Trash?`,
 names both kinds; build output moves to the Trash only while the Settings switch for rebuilt items is on, otherwise it is deleted for
 good and the dialog reads `Clean <size>?`. A worktree always goes to the Trash, and git forgets it, so Put Back restores the files only.
+While the Clean runs, a notice at the foot counts the folders with **Stop**, which ends the build output's run where it is; the worktrees
+confirmed with it then stay. What the run could not remove stands under the summary banner, one sentence per cause.
+After the Clean the page does not scan again: the folders and worktrees the run removed leave their rows and every figure, and the
+rest stay as they were. **Scan Again** (⌘R) reads the disk anew; only a Clean whose outcome is unknown scans again by itself.
 The Agents page still shows its own worktrees card. While the page is on, Smart Clean no longer offers Project Output, Recent Projects
 or DerivedData.
+
+## Docker
+
+The Docker page is in development and canary builds only
+([`DockerPageSwitch`](../../macos/Sources/Tiny/DockerPageSwitch.swift)). Start Scan lists every
+image, container, volume and the build cache of the Docker engine on this Mac, with the size of the
+runtime's disk. Nothing is removed until you ask.
+
+- Untagged images and build cache unused for 7 days start ticked. Nothing else does.
+- A running container, and what it uses, cannot be ticked. An image or volume held by a stopped
+  container opens when you tick that container.
+- Volumes have no tick-all: you pick each one, and the confirmation names it with its size.
+- Removal cannot be undone; Docker has no Trash. Stop ends the run before the next object.
+- Afterwards the page shows what was freed inside Docker, what was not removed and why, and the
+  runtime's disk before and after, which can shrink late.
 
 ## Smart Clean
 
 CLEAN in the sidebar lists **Smart Clean**, **Large Files**, **Browsers** and **Storage**.
+
+**Browsers** is one table of every browser profile, with the **Clean** button above it. Tick a profile to take its caches and its
+privacy data; open its row for the parts, extensions and open tabs, or to clean that profile alone. For a running browser, Clean asks
+to quit it first. While Clean runs, a notice at the foot counts the items with **Stop**
+([notice](../../macos/Sources/Tiny/PageCleanRun.swift)); **Stop** ends the cache run where it is, and the cookies and history ticked with
+it stay as they are.
 Nothing is scanned until you press a button, and every Clean asks first.
-Some cleanups stay in the CLI ([`sift clean`](clean.md)), such as deleting Docker volumes and
-Time Machine snapshots.
+Some cleanups stay in the CLI ([`sift clean`](clean.md)), such as deleting Docker (images, containers, volumes and build cache) and
+Time Machine snapshots until the [Docker page](#docker) is on in releases. Smart Clean no longer lists Docker.
 
 **Scanning.** Smart Clean shows a sphere, **Scan this Mac** (⌘R), and a line such as `37 places · read-only`. Pressing it
 checks every place in one read-only run: the sphere's ring fills, a line names the place being checked, and the sphere (or
-Escape) stops the scan. **Scan again** (⌘R) is at the top afterwards. Scans add up: a scan replaces only the places it covers, a
+Escape) stops the scan. **Scan Again** (⌘R) is at the top afterwards. Scans add up: a scan replaces only the places it covers, a
 stopped or failed scan changes nothing, and a scan pressed while something runs waits for it. A rescan keeps each tick on an item
 still there, unless the item now needs more care than when it was ticked: a project in use again, a folder that newly looks private,
 or an item a running process now holds. A rescan never adds a selection of its own: once the process that held an item has ended,
@@ -418,22 +449,28 @@ reads: it selects nothing and removes nothing, and its result becomes the last s
 switching it **Off** stops a scheduled scan that is running, and a scan you pressed meanwhile still runs.
 
 **Cards.** The result is one reading, **Free now**, a bar of the startup disk, then one small card per
-group of things found ([cards](../../macos/Sources/Tiny/SmartCleanCards.swift)), largest first, each with a dot in its
-family's colour (Caches, Developer, Files), its name, its size, a bar and **Review**. A group with nothing found has no card. A
+group of things found ([cards](../../macos/Sources/Tiny/SmartCleanCards.swift)), largest first. Each is a row of the table
+([row](../../macos/Sources/Tiny/LookSmartCleanResults.swift)): its tile, its name over the two largest things found in it with their
+sizes and how many more there are (`pnpm up to 6.2 GB · Cargo 4.1 GB · 7 more`; a cache its tool prunes reads `up to`, because the row's size leaves it out; the Trash says how many items it holds), what cleaning it
+costs under **If cleaned** (**Rebuilds itself**, **Downloads again**, **Large downloads**, **Review first**, **Your files**, or
+**Can't undo** with a warning triangle for the Trash), a bar, its size and **›**. Only what a tick on the row takes is named, so a
+model TinySift only reports is not. In a narrow table the **If cleaned** word sits under the name instead. A scanned group with
+nothing to clean stays in the table, under the groups found and in the catalogue's order: dimmed, with why in place of what was found
+(**Nothing found**, **Cleaned**, **Nothing to clean**, **Needs an administrator**, **Quit Slack to scan**, **Could not be read** or
+**Scan failed**; [reasons](../../macos/Sources/Tiny/SmartCleanCards.swift)). It has no tick, no size and no **›**, and no count or
+figure includes it; a group the scan did not look at (any but build output when Smart Clean scans one folder) is not listed. A
 card is a checkbox: click it (or press Space or Return) to add it to Clean; clicking a card with anything selected takes all of it
-out. A check means selected, an empty circle not selected, a dash partly selected; a partly selected card reads
+out. A check means selected, an empty box not selected, a dash partly selected; a partly selected card reads
 `3.10 GB of 9.30 GB`. A card's size is exactly what clicking it selects. Kinds that rebuild themselves or download again start selected,
 Homebrew's cleanup, Xcode Previews, the Bun, pip and conda caches, simulators Xcode reports unavailable, Electron apps' and
 Chromium browsers' GPU and code caches and coding agent logs included. Old coding agent releases start selected only where TinySift
 marks them safe; one it marks for review, such as a Claude Code backup, waits for your tick and goes to the Trash in either mode. Project build
-folders (`node_modules`, Rust `target`, and `.next`, `Pods`, `build` or `dist` when the project's manifest names them as output)
-are split in two cards: **Project Output** holds those of projects idle for more than 7 days (the default of **Build output is
-idle after**), with idle Python environments, and starts selected; **Recent Projects** holds those of projects edited, committed
-or changed within that time (or whose activity git cannot tell) and starts selected too, and clicking it leaves all of them: they
-come back on the project's next install or build. A folder that holds files git tracks is never offered, and nor is a Rust
+folders (`node_modules`, Rust `target`, `.next`, `Pods`, `build` or `dist`, Python environments and Xcode's DerivedData) are not
+here: they live on the [Projects](#projects) page, except when Smart Clean scans [one folder](#smart-clean), which still shows
+them. A folder that holds files git tracks is never offered, and nor is a Rust
 `target/deploy` that holds a program keypair (the program's on-chain id): the rest of that `target` is offered. Your files (agent
-transcripts among them), the Trash, Xcode archives and device support, AI models, Codex, old toolchains, device
-updates and macOS installers, Android, Gatekeeper history and Docker start unselected. Xcode's simulator systems (runtimes) are
+transcripts among them), the Trash, Xcode archives and device support, AI models, Codex, Playwright's and Cypress's test browsers, old toolchains, device
+updates and macOS installers, Android, Gatekeeper history start unselected. Xcode's simulator systems (runtimes) are
 offered only when no simulator on this Mac uses them; those neither installed nor used in the last 90 days start selected, the
 others wait for your tick, and Xcode offers to download one again (**Get**) when you need it. Selecting a card never takes private-looking items or Kept paths, nor an item a running process holds when the scan
 ends (a shell working in that folder, a background helper with a file open): a Clean would skip it, so no figure counts it, and
@@ -458,7 +495,9 @@ you moved elsewhere is not found.
 **Agents, toolchains and installers** ([catalogue](../../macos/Sources/Tiny/CleanCatalog.swift)):
 
 - **AI & Automation** adds old releases of Claude Code, Cursor Agent and GitHub Copilot's CLI. The release the launcher points to,
-  the one before it and any release a process runs from are kept; when TinySift cannot tell, it keeps them all.
+  the one before it and any release a process runs from are kept; when TinySift cannot tell, it keeps them all. It also lists the
+  browser builds Playwright downloaded and the Cypress app versions, never ticked for you: they come back only when you run
+  `npx playwright install` or `npx cypress install`, and a build whose browser is running is left out.
 - **Agent Transcripts** (Files & Trash) lists Claude Code sessions and Codex session folders not modified for 14 days, never one
   from the last 24 hours, never `memory/`, settings, `CLAUDE.md`, skills, plugins or hooks, and none of a project Claude Code runs in.
   A conversation is the only copy, so they always go to the Trash and are only taken when you tick them. A Claude Code session's
@@ -477,19 +516,20 @@ you moved elsewhere is not found.
 
 **The round button** at the bottom is the only Clean. It reads **Clean** and the sizes of the selected cards
 added up, what moves to the Trash included; the menu bar popover's "to clean" says the same figure. When a selected card is a
-cache only its tool empties (Docker's images and build cache unused for a week, or uv, pnpm, Bun and pip on their own), the
+cache only its tool empties (uv, pnpm, Bun and pip on their own), the
 figure reads `up to` before it. With nothing selected the button reads **Pick a
 card**, and **Scan** when the scan found nothing. Its ring has one arc per family with a selection. The confirmation says what is
-deleted for good, what moves to the Trash and, with the Trash card selected, that the Trash is emptied; with Recent Projects
-selected it names the projects that rebuild on their next install or build. While Clean runs, a grey level rises in the button;
-under the pointer it turns into **Stop**, which ends the run before the next item.
+deleted for good, what moves to the Trash and, with the Trash card selected, that the Trash is emptied. While Clean runs, the ring fills
+with `Cleaning… N of M` under its figure and **Stop** in the toolbar, which ends the run before the next item. Root-owned items go
+first, behind one macOS password dialog: until you answer it the line reads `Waiting for authentication…` and **Stop** stays off,
+because only that dialog's Cancel ends the run there.
 
 ### Review
 
 A row's **›** in Smart Clean's category table (or Return on a focused row) opens **Review** as a modal: a card centred over the page on a
 dim scrim ([modal](../../macos/Sources/Tiny/LookReviewModal.swift), [content](../../macos/Sources/Tiny/CleanReviewPanel.swift)), 400 pt wide,
-at most 440 pt tall, its list scrolling under a fixed header and foot. A click anywhere else on a row ticks or clears it, as its checkbox does,
-and Space ticks the focused row; **Browser Caches'** **›** opens the Browsers page. The page keeps its width while the modal is open. The
+at most 440 pt tall, its list scrolling under a fixed header and foot. A click anywhere else on a row of the table opens it too; only the
+checkbox and Space tick. **Browser Caches** opens the Browsers page. Inside Review, only a row's checkbox ticks it. The page keeps its width while the modal is open. The
 modal only ticks: its ticks are the row's selection, so the table, the figure and the toolbar's Clean change as you tick; its foot has the
 tick-all and a quiet **Done**. **×**, Escape and a click on the scrim close it, and focus goes back to the row. **Review Selected…** opens the
 same modal with one head per ticked category.
@@ -507,7 +547,10 @@ Items run largest first; a kind an open app holds and a report-only kind come la
 Each item has a checkbox, its name, one fact then its folder (`Not opened for 41 days`, `Idle for 12 days · ~/…/my-app`, `Modified today`), its size, and on hover or keyboard
 focus a folder button that shows it in Finder and **Always keep…** (a lock), which opens the **Always keep this path?** dialog; the row's
 right-click menu has it too. A Kept item reads **Kept** and has no checkbox; a private-looking item reads **Looks
-private** and is only taken when you tick it. An item a running process holds reads `In use by <process>` and is likewise only
+private** and is only taken when you tick it. An app cache's line names the app or tool that makes it (or `No app claims it`),
+where Clean sends it, and when its newest file changed (`Bun · Deleted for good · Modified 94 days ago`,
+`No app claims it · To Trash · Modified today`), so a card that mixes both routes tells which row has no Undo
+([fact](../../macos/Sources/Tiny/CleanReviewPanesModel.swift)). An item a running process holds reads `In use by <process>` and is likewise only
 taken when you tick it; the run asks again and skips it if the process still holds it. A kind an open app holds, or one TinySift only reports, lists its items without
 checkboxes under one sentence saying why, and a held kind's size ends in `+`. Under a kind with paths TinySift found but never
 offers, one line says how many and why, such as `1 path never offered: deploy/ holds a program keypair, which is the program's id;
@@ -529,7 +572,9 @@ leaves the grid with its panel.
 The button checks and grows into the done view ([`SmartCleanRefreshDoneView`](../../macos/Sources/Tiny/SmartCleanRefreshDoneView.swift)):
 the space freed as measured on disk after each removal, never the scan's sizes; the free space on the Mac; what went to the Trash,
 apart, with **Empty Trash** (it asks first, in red, because it cannot be undone); the removal macOS was asked to do later; and
-one line per reason something was left, with its size and one action. If the disk's free space rose by less than half of what
+one line per reason something was left, with its size and one action; the toolbar then says **Some items couldn’t be cleaned** with a
+warning instead of **Cleanup complete**, and with another page open the sidebar row keeps an orange triangle until you open Smart Clean.
+If the disk's free space rose by less than half of what
 was freed, one sentence says macOS still holds part of it (snapshots or purgeable space); TinySift reads the free space again
 about 30 seconds later and keeps the larger rise. What was not cleaned stays listed under **Left to clean** with its ticks; **Clean N selected…** at the foot of that list cleans what is ticked (dimmed while nothing is), and **Scan again** sits under the figure. **Done** returns to the cards. A card whose items a run
 took leaves the grid; one partly cleaned shows what is left.
@@ -620,12 +665,12 @@ and **Update** explain what they are waiting for. [Scan and write coordination](
 files. **Scan** is read-only and costs nothing. **Scan Folder…** in the toolbar, or **Find Large Files** in a [Storage folder](#storage),
 lists one folder of your home instead: a chip beside the title shows it as `~/…`, and its ✕ goes back to the whole home's list,
 picks and Undo as you left them, without scanning
-([flow](../../macos/Sources/Tiny/AppStateFolderScope.swift)). It reads your home folder, skipping `~/Library`, hidden folders, app
+([flow](../../macos/Sources/Tiny/AppStateFolderScope.swift)). It reads your home folder, skipping `~/Library`, hidden folders (it looks inside them only for AI models), app
 bundles, git work trees and build-output folders, and lists only files that free 100 MB or more
 ([walk](../../crates/tiny-core/src/clean/large_files/discovery.rs)). A file that Smart Clean's Old
 Downloads already lists is left to Smart Clean. Each file sits in one of five
 [groups](../../macos/Sources/Tiny/LargeFilesModel.swift), drawn in this order; a group with nothing in it is not drawn.
-Every row says why it is there. Once files are listed, **Scan again** (⌘R) at the top right reads again.
+Every row says why it is there. Once files are listed, **Scan Again** (⌘R) at the top right reads again.
 
 - **Copies** is a recording saved twice, or an archive you have already unpacked. Two videos with the same name, in one
   folder or in sibling folders, are a pair when their lengths differ by less than half a second and their picture size and
@@ -642,18 +687,21 @@ Every row says why it is there. Once files are listed, **Scan again** (⌘R) at 
   ([installers](../../crates/tiny-core/src/clean/large_files/installers.rs)). An installer whose app is not
   installed is not here; it falls to the groups below when it is big enough. You can pick these, and the circle on the group's row takes the
   whole group.
-- **Only copy on this Mac** is a video, audio file, disk image, archive or database dump of 500 MB or more that no group
-  above claimed, whatever its age. The scan reads names, sizes and dates and compares no file contents, so it has not
+- **Only copy on this Mac** is a video, audio file, disk image, archive, database dump or AI model of 100 MB or more (the
+  size filter's default) that no group above claimed, whatever its age. An AI model is a `.gguf`, `.safetensors`, `.onnx`,
+  `.pt`, `.pth` or `.ckpt` file, or a `.bin` under a `models` folder inside a hidden folder, and it is the one kind listed from hidden
+  folders too (such as whisper.cpp's `~/.local/share/whisper-cpp/models`); the models Smart Clean lists (Hugging Face,
+  LM Studio, Ollama) stay there. The scan reads names, sizes and dates and compares no file contents, so it has not
   proved there is no other copy: look before you move one. The row names the kind, the site it was
   downloaded from when macOS recorded one, and when it last changed
   ([rule](../../crates/tiny-core/src/clean/large_files/discovery.rs)). You can pick these one by one;
   the group's row has no circle because each needs a look first, and the confirmation says how many picked files are the only
   copy on this Mac ([page](../../macos/Sources/Tiny/LargeFilesModel.swift)).
-- **Other large files** is any other file of 500 MB or more that has not changed for 90 days. When Spotlight knows a
+- **Other large files** is any other file of 100 MB or more (the size filter's default) that has not changed for 90 days. When Spotlight knows a
   later date the file was last opened, that date counts and the row says "not used" instead of "not changed"
   ([rule](../../crates/tiny-core/src/clean/large_files/row_words.rs)). You can pick these one by one;
   the group's row has no circle.
-- **Remove these elsewhere** is listed only: it has no pick circle and no total, and **Move to Trash…** never takes these
+- **Remove these elsewhere** is listed only: it has no checkbox and no total, and **Move to Trash…** never takes these
   rows, because moving them from here frees nothing or leaves an app's list pointing at files that are gone
   ([group](../../crates/tiny-core/src/clean/large_files/mod.rs)). It holds data an app manages (UTM virtual
   machines and Cap recordings, and other virtual machines, Docker's disk image, Finder's device backups and cloud-synced
@@ -663,6 +711,10 @@ Every row says why it is there. Once files are listed, **Scan again** (⌘R) at 
   that owns it, or shows the file in Finder when that app cannot be opened
   ([page](../../macos/Sources/Tiny/LargeFilesView.swift)).
 
+- **Kind chips and the size menu** sit above the list ([chips](../../macos/Sources/Tiny/LookKindChips.swift)): `All`
+  and one chip per kind found filter every group, and the menu at the end (`100 MB or larger` by default, or 500 MB, or
+  1 GB) hides smaller files of Only copy on this Mac and Other large files; Copies and Installers list from 100 MB
+  whatever it says. Changing either keeps your picks.
 - **While it scans** an arc turns round the ring and its centre counts the entries checked so far; **Stop** ends the
   scan. With Reduce Motion on the ring stays still and only the count moves.
 - **A scan that finds nothing but could not read a folder** names that folder and offers **Review Permissions**; it
@@ -670,12 +722,13 @@ Every row says why it is there. Once files are listed, **Scan again** (⌘R) at 
 - **What a row frees** is the file's own space on disk: blocks shared with an APFS clone do not count.
   When macOS cannot say, the figure reads **up to** (at most), never rounded up silently.
 - The groups sit in one table, as on Smart Clean: each group is a bold row with its total under **Size**, and its files
-  follow ([table](../../macos/Sources/Tiny/LookLargeFilesList.swift)). Click anywhere on a row to pick it (or its circle), or use the circle on the
-  group's row (it clears the group when all of it is picked). A row's **›** (or Return on a focused row) opens a small window
+  follow ([table](../../macos/Sources/Tiny/LookLargeFilesList.swift)). Only a row's checkbox picks it; use the checkbox on the
+  group's row (it clears the group when all of it is picked). A click on a row, its **›** or Return opens a small window
   over the page ([details](../../macos/Sources/Tiny/LookLargeFilesModal.swift)) with the file's size, date, place, what it is and what
   removing it does, **Quick Look**, **Reveal in Finder** and **Move to Trash…** for that file alone; **×**, Escape or a click
-  outside closes it. Space previews the focused row in Quick Look. Rows in **Remove these elsewhere** cannot be picked: a click only
-  focuses them and their **›** opens the same window with **Open in <app>**. The bar under **Found** shows what is picked, group by group,
+  outside closes it. Space previews the focused row in Quick Look. Rows in **Remove these elsewhere** cannot be picked: they open
+  the same window with **Open in <app>**. Under the pointer or the keyboard focus, such a row
+  shows **Reveal in Finder** and **Open in <app>** in place of its bar and size. The bar under **Found** shows what is picked, group by group,
   against what is not, with **Elsewhere** for the size the last group holds; the table's last line reads
   `N of M picked · size`, and **Move to Trash…** at the top right takes the picks.
 - **Move to Trash…** opens a confirmation that lists

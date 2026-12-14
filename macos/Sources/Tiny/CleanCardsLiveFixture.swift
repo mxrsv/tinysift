@@ -81,8 +81,6 @@ struct CleanCardsLiveEngine: CleanEngine {
                 item("hf-0", ".cache/huggingface/hub/models--meta-llama", 7_400, .review, upperBound: true, seen), item("hf-1", ".cache/huggingface/hub/models--bert", 2_430, .review, seen)]),
             Engine.category("puppeteer", "Puppeteer", "Sample", .safe, .redownload, [item("pp-0", ".cache/puppeteer", 600, .safe, seen)]),
             Engine.category("android-sdk", "Android SDK", "Sample", .safe, .redownload, [item("and-0", "Library/Android/sdk/system-images", 2_080, .safe, seen)]),
-            Engine.category("docker", "Docker images/build cache", "Sample", .review, .redownload, [
-                item("dk-0", "<docker:images>", 22_400, .review, seen)], desktop: .removeWithTool, prunes: true),
             Engine.category("downloads-old", "Old Downloads", "Sample", .review, .trashOnly, [
                 item("dl-0", "Downloads/Xcode_26.xip", 3_200, .review, [.modified(at: Engine.day(2026, 4, 9)), .lastOpened(at: Engine.day(2026, 5, 2))]),
                 item("dl-1", "Downloads/invoice-march.pdf", 1, .review, [.modified(at: Engine.day(2026, 3, 31))]),

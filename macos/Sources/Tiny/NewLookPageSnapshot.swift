@@ -9,19 +9,16 @@ import TinyEngine
 /// (`requestRefresh`, `MachineRecorder.sampleOnce`, `refreshLimits`); nothing reads this Mac and nothing is written to its stores.
 /// A scene is a render, not the running app.
 extension Main {
-    static let newLookPageScenes: Set<SnapshotScene> = [.newLookOverview, .newLookOverviewHot, .newLookMemory, .newLookCPU, .newLookCleanup,
+    static let newLookPageScenes: Set<SnapshotScene> = [.newLookOverview, .newLookOverviewHot, .newLookMemory, .newLookCPU,
                                                         .newLookOverviewReal, .newLookMemoryReal, .newLookCPUReal]
 
     @MainActor static func renderNewLookPage(_ scene: SnapshotScene, to url: URL) async throws {
         if [.newLookOverviewReal, .newLookMemoryReal, .newLookCPUReal].contains(scene) {
             let state = try await NewLookRealFixture.state()
             state.screen = scene == .newLookMemoryReal ? .memory : scene == .newLookCPUReal ? .cpu : .overview
-            try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url)
+            try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url,
+                                           pageScrolls: state.screen == .overview)
             print("Rendered \(scene.rawValue) on the real-shaped Mac to \(url.path)")
-            return
-        }
-        if scene == .newLookCleanup {
-            try await render(LookCleanupGallery().lookAppearance(), size: NSSize(width: 1060, height: 560), to: url)
             return
         }
         let hot = scene == .newLookOverviewHot
@@ -38,8 +35,9 @@ extension Main {
 
 /// Renders like `render(_:size:to:)`, but in a window with the app's titlebar (`.hiddenTitleBar`: full-size content under a transparent
 /// titlebar, 32 pt of safe area at its top), so the page gets the height the running app gives it, not the whole window a borderless
-/// scene gives. Fails when a page scrolls at 1180 × 760 or larger: Overview, Memory and CPU fit their window there (NL-F12, NL-U41).
-@MainActor func renderInTitledWindow(_ view: some View, size: NSSize, to url: URL) async throws {
+/// scene gives. Fails when a page scrolls at 1180 × 760 or larger: Memory and CPU fit their window there (NL-U41). `pageScrolls` is set for
+/// Overview, which scrolls under its toolbar when it is longer than the window (spec 2026-12-08-overview-dashboard D10, replacing NL-F12).
+@MainActor func renderInTitledWindow(_ view: some View, size: NSSize, to url: URL, pageScrolls: Bool = false) async throws {
     let parts = ProcessInfo.processInfo.environment["TINY_SNAPSHOT_SIZE"]?.split(separator: "x").compactMap { Double($0) }
     let size = if let parts, parts.count == 2, parts.allSatisfy({ $0.isFinite && (320...3000).contains($0) }) {
         NSSize(width: parts[0], height: parts[1])
@@ -76,36 +74,10 @@ extension Main {
         print("Titlebar \(Int(window.frame.height - window.contentLayoutRect.height)) pt. Scroll views: \(scrollers.count), with horizontal overflow: \(wide.count)")
         guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw CocoaError(.fileWriteUnknown) }
         host.cacheDisplay(in: host.bounds, to: bitmap)
+        CutTextCensus.report(size: host.bounds.size)
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try png.write(to: url, options: .atomic)
-        if size.height >= 760, !tall.isEmpty { throw NewLookRealFixture.Failure.scrolls }
-    }
-}
-
-/// Cleanup's six states side by side (NL-F61, AC-O4), each as `LookCleanupCard` draws it.
-private struct LookCleanupGallery: View {
-    var body: some View {
-        // Real card ids: the card draws each row's tile from its id (`LookCategoryMark`).
-        let samples = [("user-caches", "App Caches", 892_000_000), ("browser-caches", "Browser Caches", 428_000_000),
-                       ("logs", "Logs & Crash Reports", 312_000_000), ("trash", "Trash", 196_000_000)]
-        let rows = samples.map { LookCleanup.Row(id: $0.0, name: $0.1, figure: CleanFigure(bytes: UInt64($0.2)), symbol: SmartCleanGroupSymbol.of($0.0)) }
-        let states: [LookCleanup] = [
-            LookCleanup(fixture: .found, rows: rows, found: "1.8 GB"),
-            LookCleanup(fixture: .notScanned(lastScan: "Last scan found 1.8 GB, 3 days ago."), rows: [], found: nil),
-            LookCleanup(fixture: .notScanned(lastScan: nil), rows: [], found: nil),
-            LookCleanup(fixture: .scanning(soFar: "1.2 GB"), rows: [], found: nil),
-            LookCleanup(fixture: .failed, rows: [], found: nil),
-            LookCleanup(fixture: .nothing, rows: [], found: nil),
-        ]
-        // Three a row, at the right column's width in a 1180 × 760 window.
-        Grid(alignment: .topLeading, horizontalSpacing: LookFrame.gap, verticalSpacing: LookFrame.gap) {
-            ForEach([0, 3], id: \.self) { start in
-                GridRow { ForEach(start..<start + 3, id: \.self) { LookCleanupCard(cleanup: states[$0]) {}.frame(width: 330) } }
-            }
-        }
-        .padding(LookFrame.side)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.Look.page)
+        if size.height >= 760, !tall.isEmpty, !pageScrolls { throw NewLookRealFixture.Failure.scrolls }
     }
 }
 
@@ -153,8 +125,10 @@ enum NewLookPageFixture {
             Process(name: "codex", path: "/opt/homebrew/bin/codex", count: 2, cpu: 12, memory: 0.476, folder: "tinysift-core"),
             Process(name: "codex", path: "/opt/homebrew/bin/codex", count: 2, cpu: 12, memory: 0.468, folder: "notes-app"),
             Process(name: "agy", path: NSHomeDirectory() + "/.local/bin/agy", count: 1, cpu: 6, memory: 0.35, folder: "weather-api"),
-            Process(name: "Notion", path: "/Applications/Notion.app/Contents/MacOS/Notion", count: 1, cpu: 4, memory: 0.228),
-            Process(name: "Spotify", path: "/Applications/Spotify.app/Contents/MacOS/Spotify", count: 1, cpu: 4, memory: 0.198),
+            // Apps every Mac has, so their real icons draw on any machine that renders the scene (UI review 2026-12-07: a missing app
+            // drew a grey tile in the marketing shots).
+            Process(name: "Music", path: "/System/Applications/Music.app/Contents/MacOS/Music", count: 1, cpu: 4, memory: 0.228),
+            Process(name: "Notes", path: "/System/Applications/Notes.app/Contents/MacOS/Notes", count: 1, cpu: 4, memory: 0.198),
             Process(name: "opencode", path: NSHomeDirectory() + "/.opencode/bin/opencode", count: 1, cpu: 2, memory: 0.31, folder: "tinysift"),
             Process(name: "Ghostty", path: "/Applications/Ghostty.app/Contents/MacOS/ghostty", count: 2, cpu: 4, memory: 0.18),
         ]
@@ -192,18 +166,20 @@ enum NewLookPageFixture {
     }
 
     /// The whole fixture state, read through the app's paths. `splitRead` false leaves Storage's split at the disk's used and free parts only
-    /// (neither the Apps nor the System read has come in).
+    /// (neither the Apps nor the System read has come in). `scansClean` false leaves Smart Clean unscanned this session.
     /// `sealed` is for a stage recording (`StageTour.swift`): every engine is a fixture, Quit and Force Quit refuse, Claude Code's settings
     /// live in a temporary folder and the permission checks answer granted.
     @MainActor static func state(hot: Bool, worst: Bool = false, fault: Fault = .none, splitRead: Bool = true, crowded: Bool = false,
-                                 sealed: Bool = false) async throws -> AppState {
+                                 scansClean: Bool = true, sealed: Bool = false) async throws -> AppState {
         let defaults = Main.cleanDefaults
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-new-look-\(ProcessInfo.processInfo.processIdentifier)")
         try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+        // The disk Storage and Smart Clean draw (`LookSmartCleanScene.capacity`, `freeBefore`), so every scene of the fixture Mac agrees.
         // A stage recording measures the disk too, so the whole app shows the measured disk's figures.
         let measured = sealed ? DisplayDiskEngine.report(access: true) : nil
-        let disk = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/System/Volumes/Data", totalBytes: measured?.containerBytes ?? 494_000_000_000,
-                                   availableBytes: measured?.availableBytes ?? (hot ? 19_000_000_000 : 248_000_000_000))
+        let disk = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/System/Volumes/Data",
+                                   totalBytes: measured?.containerBytes ?? UInt64(LookSmartCleanScene.capacity),
+                                   availableBytes: measured?.availableBytes ?? (hot ? 19_000_000_000 : UInt64(LookSmartCleanScene.freeBefore)))
         let engine = NewLookProcessEngine(hot: hot, worst: worst, fault: fault, crowded: crowded)
         let limits = AgentLimitReads(claudeCode: .reading(AgentLimitReading(tool: .claudeCode, windows: [
             .init(minutes: 300, usedPercent: hot ? 88 : 50, resetsAt: now.addingTimeInterval(7200)),
@@ -211,7 +187,7 @@ enum NewLookPageFixture {
                                      codex: .reading(AgentLimitReading(tool: .codex, windows: [
             .init(minutes: 300, usedPercent: 23, resetsAt: now.addingTimeInterval(9000))], readAt: now)))
         let seal = sealed ? Main.stageSeal(defaults: defaults, folder: markers) : nil
-        let state = AppState(processEngine: engine, cleanEngine: DisplayCleanEngine(data: .matrix, protection: .rules(ReviewFixture.rules())),
+        let state = AppState(processEngine: engine, cleanEngine: CleanCardsLiveEngine(found: LookSmartCleanShot.all[.lookSmartCleanResults]?.scene(SmartCleanFixture.busy) ?? []),
                              storageEngine: measured.map { Main.stageStorage(disk: disk, report: $0) } ?? DisplayStorageEngine(capacity: disk),
                              largeFilesEngine: seal?.largeFiles, duplicatesEngine: seal?.duplicates,
                              uninstallEngine: DisplayUninstallEngine(listing: sealed ? .apps : .stalls),
@@ -233,7 +209,7 @@ enum NewLookPageFixture {
         }
         await state.refreshLimits()
         await state.storage.refreshCapacity().value
-        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        if scansClean { await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value }
         // Twenty minutes of the machine record at its 10 s pace (test-only history, so the lines have something to draw).
         let clock = FixtureClock(start: now.addingTimeInterval(-Double(machineSamples - 1) * MachineRecord.sampleInterval))
         let recorder = MachineRecorder(engine: NewLookMachineEngine(hot: hot, worst: worst, fault: fault, clock: clock, disk: disk), now: { clock.now },
@@ -341,9 +317,20 @@ actor NewLookProcessEngine: ProcessEngine {
                                        executablePath: "/System/Library/com.apple.WebKit.GPU", refusal: nil))
             pid += 1
         }
+        // Named as a Mac's own background processes are, never `daemon1046` (UI review 2026-12-07). Rows group by name, so there are enough
+        // names for the CPU and Memory tables to pass 60 rows (scripts/table-scenes.txt).
+        let daemons = ["mds_stores", "mdworker_shared", "cfprefsd", "distnoted", "trustd", "coreaudiod", "bluetoothd", "launchservicesd",
+                       "powerd", "logd", "syspolicyd", "nsurlsessiond", "mDNSResponder", "configd", "notifyd", "securityd", "opendirectoryd",
+                       "diskarbitrationd", "fseventsd", "airportd", "apsd", "cloudd", "bird", "sharingd", "rapportd", "identityservicesd",
+                       "locationd", "timed", "symptomsd", "usbd", "thermalmonitord", "coreduetd", "contextstored", "runningboardd", "backupd",
+                       "softwareupdated", "kernelmanagerd", "watchdogd", "UserEventAgent", "coreservicesd", "lsd", "tccd", "sandboxd", "amfid",
+                       "keybagd", "biomed", "appleeventsd", "corebrightnessd", "displaypolicyd", "hidd", "mediaremoted", "audioaccessoryd",
+                       "nearbyd", "searchpartyd", "findmydeviced", "routined", "suggestd", "photoanalysisd", "mediaanalysisd", "sysmond",
+                       "containermanagerd", "corespotlightd", "iconservicesagent", "nfcd", "wifivelocityd", "ctkd", "secinitd", "analyticsd"]
         while rows.count < (crowded ? 3_000 : 182) {
-            rows.append(FfiProcessInfo(pid: pid, name: "daemon\(pid)", user: "root", isCurrentUser: false, parentPid: 1, startTime: 1_763_000_000,
-                                       cpuPercent: 0.05, cpuMeasured: true, memoryBytes: 8_000_000, executablePath: "/usr/libexec/daemon\(pid)", refusal: nil))
+            let name = daemons[Int(pid) % daemons.count]
+            rows.append(FfiProcessInfo(pid: pid, name: name, user: "root", isCurrentUser: false, parentPid: 1, startTime: 1_763_000_000,
+                                       cpuPercent: 0.05, cpuMeasured: true, memoryBytes: 8_000_000, executablePath: "/usr/libexec/\(name)", refusal: nil))
             pid += 1
         }
         let cpu = NewLookPageFixture.cpu(at: index, of: Self.reads, hot: hot)

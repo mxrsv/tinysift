@@ -25,6 +25,10 @@ enum BrowsersCopy {
     static let nothingToClean = "Nothing to clean"
     static let offlineNote = "Sites download it again; files you saved for offline use go too"
     static let staysSignedIn = "You stay signed in to sites you used in 90 days"
+    /// The privacy writes while they go, after the cache run (`PageCleanRunNotice`).
+    static let writingPrivacy = "Clearing cookies and history…"
+    /// Stop ended the Clean before its privacy writes: cookies and history were not touched.
+    static let privacyStayed = "Stopped before cookies and history were cleared, so they stay."
     static let historyOld = "History older than 90 days"
     static let onThisMac = "on this Mac only"
     static let noHistory = "This profile keeps no history, so only cookies unused for 90 days count"
@@ -60,6 +64,11 @@ enum BrowsersCopy {
         "\(browser) quit, but another copy of it still runs, perhaps started by another tool without a window. Scan again once it ends."
     }
 
+    /// A Clean quit these browsers and then cleaned nothing: a later quit was declined or failed, or nothing was left to take.
+    static func quitButNothingCleaned(_ browsers: [String]) -> String {
+        "\(BrowsersTableHero.names(browsers)) \(browsers.count == 1 ? "was" : "were") quit, but nothing was cleaned."
+    }
+
     static func quitCopies(_ browser: String, count: Int) -> String {
         "\(count) copies of \(browser) are running; another app may have started one. Quit them yourself, then scan again."
     }
@@ -76,11 +85,6 @@ enum BrowsersCopy {
     static let closeTab = "Close Tab"
     static let fewer = "Show fewer"
     static let readingTabs = "Reading tabs…"
-
-    /// The head's figures in words, for the tooltip and VoiceOver: "Memory 1.8 GB, CPU 6%".
-    static func usage(memory: String?, cpu: String?) -> String {
-        [memory.map { "Memory \($0)" }, cpu.map { "CPU \($0)" }].compactMap { $0 }.joined(separator: ", ")
-    }
 
     static func tabsCount(_ count: Int, in browser: String) -> String { "\(count.formatted(.number)) in \(browser)" }
     static func notOpen(_ browser: String) -> String { "\(browser) is not open" }
@@ -249,6 +253,11 @@ enum BrowsersCopy {
 
     /// Scan Again's tooltip after a notice whose Undo can be tried again was closed: the scan ends that Undo.
     static let scanEndsUndo = "Scan Again. This ends the Undo that did not finish; what was not put back stays cleaned."
+
+    /// Clean's tooltip while Undo is offered and the plan holds a running browser (D2): cleaning quits it and scans again, which ends Undo.
+    static func quitEndsUndo(_ browser: String) -> String {
+        "Close the notice first: cleaning quits \(browser) and scans again, which ends Undo."
+    }
 
     static func failed(_ count: UInt64) -> String { "\(count) \(count == 1 ? "item" : "items") could not be cleaned" }
 

@@ -13,19 +13,26 @@ extension AppState {
     func sidebarJobs(of screen: Screen) -> [SidebarJob] {
         var jobs: [SidebarJob] = []
         if screen == cleanRow {
-            // A scan pressed on Browsers runs Clean's scan of its categories: that is the Browsers row's work, not Smart Clean's.
-            if clean.phase == .scanning, !browsers.ownsCleanScan { jobs.append(.reading) }
+            // Only Smart Clean's own work: Projects and Browsers scan and clean on states of their own (IS1).
+            if clean.phase == .scanning { jobs.append(.reading) }
             if clean.phase == .executing || clean.protection.isWriting { jobs.append(.writing) }
+        }
+        if screen == .projects {
+            if projects.isScanning { jobs.append(.reading) }
+            if projects.cleaning || projects.clean.writes { jobs.append(.writing) }
         }
         if screen == .storage, storage.isScanning { jobs.append(.reading) }
         if screen == largeFilesRow {
             if largeFiles.isScanning { jobs.append(.reading) }
             if largeFiles.isWorking { jobs.append(.writing) }
         }
+        if screen == .duplicates {
+            if duplicates.isScanning { jobs.append(.reading) }
+            if duplicates.isWorking { jobs.append(.writing) }
+        }
         if screen == .browsers {
-            // Only a scan pressed on Browsers: Smart Clean's scan of the same categories is on Smart Clean's row.
             if browsers.ownScanRunning { jobs.append(.reading) }
-            if browsers.cleaning { jobs.append(.writing) }
+            if browsers.cleaning || browsers.clean.writes { jobs.append(.writing) }
         }
         if screen == .apps {
             // A names-first list reads on after its names are in, until every size is.
@@ -42,6 +49,12 @@ extension AppState {
         if screen == cleanRow {
             // A scan the person stopped is not a failure (`scanCancelled`); its "Scan stopped" line is no reason for a triangle.
             if let error = clean.error, !clean.scanCancelled { return .failure("clean-error \(error.message)") }
+            // Smart Clean's own run that left part of what it was asked to remove is no success, whatever it freed (SD19); the next
+            // scan clears `runOutcomes`, and with it the mark.
+            if let run = clean.reportRun, run == clean.smartCleanRun, clean.runOutcomes != nil, let report = clean.report,
+               CleanFailureGroup.leftSome(report) {
+                return .failure("clean-run-left \(run)")
+            }
             guard let scan = clean.lastScan else { return nil }
             // As Storage and Large Files (SD19): with Full Disk Access refused, a scan that left groups unread counts as blocked
             // (Inferred: the Smart Clean row's mark).
@@ -58,6 +71,13 @@ extension AppState {
             // One row, two features: a failure of either wins, the words are the first feature's.
             return SidebarOutcome(id: outcomes.map(\.id).joined(separator: "|"), words: outcomes.lazy.compactMap(\.words).first,
                                   failed: outcomes.contains(where: \.failed))
+        }
+        if screen == .duplicates {
+            // A move or an Undo that went wrong, or a scan that failed. A scan refused because a write elsewhere held core's gate is
+            // said on the page in neutral words, so it is no failure here either. The found total is the row's figure, so no words.
+            if let problem = duplicates.problem { return .failure("duplicates-problem \(problem)") }
+            if case .failed(let message) = duplicates.phase, message != DuplicatesCopy.busyMessage { return .failure("duplicates-error \(message)") }
+            return nil
         }
         if screen == .apps {
             if case .failed(let message) = uninstall.listing { return .failure("apps-error \(message)") }
@@ -131,7 +151,18 @@ extension AppState {
     /// Files preview or a Kept rule does not take the guard, and a Quit beside it keeps its line.
     var cleanFeatureWrites: Bool {
         // Login Items draws its own pending toast at the page's foot.
-        clean.phase == .executing || largeFiles.holdsActionGuard || duplicates.holdsActionGuard || uninstall.phase == .executing || cask.isExecuting || loginItems.isChanging
+        clean.phase == .executing || pageCleanStates.contains { $0.phase == .executing } || largeFiles.holdsActionGuard || duplicates.holdsActionGuard || uninstall.phase == .executing || cask.isExecuting || loginItems.isChanging
+    }
+
+    /// The window draws the action toast (`ActionToast`): a notice to read, or a running action no CLEAN feature's write owns. A page
+    /// with notices of its own steps aside only then; stepping aside for any banner hid a Homebrew update's progress and its Stop, which
+    /// the window leaves to the page.
+    var drawsActionToast: Bool {
+        switch actions.banner {
+        case .notice: true
+        case .running: !cleanFeatureWrites
+        case nil: false
+        }
     }
 
     /// Full Disk Access is refused: a scan that skipped folders then counts as blocked (SD19), not as a result.

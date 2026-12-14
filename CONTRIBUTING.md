@@ -11,6 +11,7 @@ by the [trademark policy](TRADEMARK.md).
 - Rust 1.91+ (`rustfmt` and `clippy` components)
 - Swift 6.2+ (Xcode Command Line Tools or Xcode)
 - Node.js 20+ (for `scripts/export-site-metadata.mjs`)
+- [gitleaks](https://github.com/gitleaks/gitleaks) (`brew install gitleaks`), for the pre-commit secret check
 
 ## Building and verifying locally
 
@@ -54,15 +55,27 @@ public repository remains available under GPL-3.0-only.
 ## Commits
 
 Use [Conventional Commits](https://www.conventionalcommits.org) with a scope. Enable the
-[commit-msg check](.githooks/commit-msg) once per clone:
+repository's hooks once per clone:
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
+The [pre-commit hook](.githooks/pre-commit) runs [`secret-check`](.githooks/repo-checks/secret-check),
+which refuses a commit whose staged changes hold an API key, token or private key. It needs
+`gitleaks` and refuses the commit when `gitleaks` is missing, so a scan that did not run is never
+read as clean. Mark a false positive with a `gitleaks:allow` comment on that line.
+
+The [pre-push hook](.githooks/pre-push) runs [`check-fix-tests.py`](scripts/check-fix-tests.py): a `fix` that
+changes Rust code that ships must carry a test that fails on the code before the fix and passes after it. The
+check lays the fix's tests over the old code and runs them there (about a minute); any other push passes at once.
+The `fix-tests` job in [CI](.github/workflows/ci.yml) runs the same check when CI is run by hand on the branch. When no test can
+reach the bug, say why on a line of its own in the pull request body: `Test: none, <reason>`.
+
+The [commit-msg check](.githooks/commit-msg) covers the message.
 It checks the header form, its length, the blank line before the body and the language; the
-rest of the list is for reviewers. [CI](.github/workflows/commit-messages.yml) runs the same
-check on every commit pushed to `main` or proposed in a PR, and on the PR title and body.
+rest of the list is for reviewers. The `messages` job of [CI](.github/workflows/ci.yml), run by hand
+on a branch, runs the same check on the branch's commits and on its open PR's title and body.
 
 - **Header:** `type(scope): description`, at most 72 characters. Write the description in the
   imperative mood (`add`, not `added` or `adds`), start it with a lower-case word and end it
@@ -100,7 +113,8 @@ history is never rewritten.
 - One concern per PR, title in the same `type(scope): description` form.
 - Fill in the [template](.github/pull_request_template.md): what changed and why, and how you
   tested it.
-- CI (`ci-gate` and commit message checks) must be green before merge.
+- Run the [verification checks](docs/operations/development.md#verification) locally before merge. CI runs
+  only by hand (`gh workflow run ci.yml --ref <branch>`); `main` requires no status check.
 
 ## Releases
 

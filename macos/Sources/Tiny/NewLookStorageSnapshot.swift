@@ -83,7 +83,7 @@ extension Main {
         default:
             await state.storage.scan(home)?.value
         }
-        // `storage-1024` draws the 1024 × 640 minimum (`renderInTitledWindow` reads the flag); TINY_SNAPSHOT_SIZE=1440x850 the large window.
+        // `storage-1024` draws the 740 × 600 minimum (`renderInTitledWindow` reads the flag); the scene is otherwise 1180 × 760 (`TINY_SNAPSHOT_SIZE` is not read here).
         let size = NSSize(width: 1180, height: 760)
         let searching = scene == .newLookStorageSearch || scene == .newLookStorageSearchWorst
         try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false).environment(\.lookStorageSearchOpen, searching), size: size, to: url)

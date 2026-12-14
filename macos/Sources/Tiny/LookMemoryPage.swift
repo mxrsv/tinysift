@@ -209,7 +209,8 @@ struct LookMemoryAreasCard: View {
     private func tileName(_ area: LookMemoryAreas.Area) -> some View {
         HStack(spacing: Theme.Space.s2) {
             StatsRowIconView(icon: area.icon, size: Self.logo)
-            Text(area.name).font(.scaled(.base, .text)).lineLimit(1).truncationMode(.tail)
+            // An app's or a process's name: its length is not the app's to choose (`CutText.swift`).
+            Text(area.name).font(.scaled(.base, .text)).lineLimit(1).truncationMode(.tail).mayCutOff()
         }
     }
 

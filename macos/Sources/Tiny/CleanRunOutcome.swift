@@ -180,7 +180,7 @@ extension CleanState {
 
     /// Candidates a run removed or handed to their tool since the last scan. They stay in the discovery, so every
     /// selection, toggle, preselection and total leaves them out.
-    var cleanedIDs: Set<String> { runOutcomes?.doneIDs ?? [] }
+    var cleanedIDs: Set<String> { (runOutcomes?.doneIDs ?? []).union(removedElsewhereIDs) }
 
     /// The categories without what a run already cleaned, so a review after a run lists only what is still there.
     func withoutCleaned(_ categories: [FfiCleanCategory]) -> [FfiCleanCategory] {

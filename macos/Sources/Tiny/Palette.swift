@@ -539,10 +539,6 @@ extension Theme {
         /// Highlights the row just left when returning to a parent level.
         static let litRow = Color(hex: actionHex).opacity(0.28)
         static let litRowEdge = Color(hex: actionHex).opacity(0.75)
-        /// A macOS category's tile (A10, DESIGN.md "macOS category icons are System Settings tiles"): System Settings › Storage's grey,
-        /// top to bottom, from the surface steps already here (`restBar` over `well`); the glyph is `onFill`.
-        static let categoryTileTop = restBar
-        static let categoryTileBottom = well
 
         // State: a state icon, a figure in a state, the pressure word
         static let ok = Color(hex: 0x4CC38A)
@@ -638,36 +634,67 @@ extension Theme.Look {
         case .loginItems: Color(hex: 0xC25C8E)
         // Projects' plum from its spec (2026-12-04-projects-page); the 2026-12-05 list does not name it.
         case .projects: Color(hex: 0xA659B8)
+        // Docker's gold from its spec (2026-12-04-docker-page).
+        case .docker: Color(hex: 0xB09040)
         default: Color(hex: 0x3F6FE0)
         }
     }
+    /// The mid-depth category tones (DESIGN.md "Cards", rule 5, owner 2026-12-08): as deep as the landing's tiles, none of them blue, green,
+    /// orange or red, which mean ready to clean or a state. Every category tile in the app takes its tone from this set.
+    enum CategoryTone {
+        static let violet = Color(hex: 0x9B4FD0)
+        static let indigo = Color(hex: 0x5458D6)
+        static let lavender = Color(hex: 0x7A62C9)
+        static let magenta = Color(hex: 0xB054C8)
+        static let rose = Color(hex: 0xD9406A)
+        static let teal = Color(hex: 0x2FA89A)
+        static let sea = Color(hex: 0x2C9C8C)
+        static let cyan = Color(hex: 0x2394A6)
+        static let brown = Color(hex: 0xA67C4E)
+        static let amberBrown = Color(hex: 0xB07A3E)
+        static let oliveBrown = Color(hex: 0x8A7350)
+        static let slate = Color(hex: 0x6E7687)
+        /// The set in the order neighbours differ most: a list takes it in turn.
+        static let all: [Color] = [violet, teal, rose, indigo, brown, cyan, magenta, oliveBrown, lavender, amberBrown, sea, slate]
+    }
+
     /// A Smart Clean category's tile tone (DESIGN.md "Each category tile has its own tone"): one fixed tone per category on every page it
-    /// appears on, taken in turn from the sidebar's band so neighbours differ. The band holds about ten tones, so a list of more repeats
-    /// from the eleventh.
+    /// appears on, taken in turn from `CategoryTone.all` so neighbours differ. The set holds twelve tones, so a list of more repeats
+    /// from the thirteenth.
     static func categoryTile(_ id: String) -> Color {
-        let band: [UInt32] = [0x3F6FE0, 0x2A9DB3, 0x1F8F7A, 0x7B61D9, 0xC25C8E, 0xB8742A, 0x5B63D3, 0x2F86D6, 0x6E7687, 0x8A7F6B]
         let order = ["user-caches", "browser-caches", "chat", "logs", "font-quicklook-caches", "adv", "pkg", "out", "recent", "ed", "xc",
                      "xcode-previews", "homebrew", "models", "ai", "tools", "agent-transcripts", "installers", "android-sdk", "docker",
                      "downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "trash"]
         let index = order.firstIndex(of: id) ?? order.count
-        return Color(hex: band[index % band.count])
+        return CategoryTone.all[index % CategoryTone.all.count]
     }
     /// A Storage group's tile tone: Documents, Developer and System Data as approved on the mock (2026-12-05); the other groups take
     /// the next free tones of the band.
     static func storageTile(_ group: FfiDiskGroup) -> Color {
         switch group {
-        case .documents: Color(hex: 0x3F6FE0)
-        case .applications: Color(hex: 0x2A9DB3)
-        case .developer: Color(hex: 0x1F8F7A)
-        case .otherUsers: Color(hex: 0x7B61D9)
-        case .macOs: Color(hex: 0xC25C8E)
-        case .systemData: Color(hex: 0x6E7687)
-        case .iCloudDrive: Color(hex: 0x4C93E6)
+        case .documents: CategoryTone.indigo
+        case .applications: CategoryTone.cyan
+        case .developer: CategoryTone.teal
+        case .otherUsers: CategoryTone.violet
+        case .macOs: CategoryTone.rose
+        case .systemData: CategoryTone.slate
+        case .iCloudDrive: CategoryTone.lavender
         }
     }
     /// The disk's tile where its own icon cannot be read, and Mail Attachments' envelope.
-    static let diskTile = Color(hex: 0x59708F)
-    static let navTileShade = Color.black.opacity(0.22)
+    static let diskTile = CategoryTone.slate
+    /// The Browsers profile's four part cards, each head's tile in its own tone from the band (DESIGN.md "Each category tile has its own
+    /// tone"): Space, Offline site data, Privacy and Extensions, in the profile's panel.
+    static let browserSpaceTile = CategoryTone.indigo
+    static let browserOfflineTile = CategoryTone.cyan
+    static let browserPrivacyTile = CategoryTone.lavender
+    static let browserExtensionsTile = CategoryTone.magenta
+    /// The one icon-tile style (DESIGN.md "Cards" rule 5, owner 2026-12-08): the tone at the top, the tone mixed with 28% black at the foot,
+    /// and a 1 pt highlight of 25% white on the top edge.
+    static let tileFootShade = Color.black.opacity(0.28)
+    static let tileHighlight = Color.white.opacity(0.25)
+    /// A tile with no category or page of its own (a folder, a branch): the set's slate.
+    static let tileNeutral = CategoryTone.slate
 
     /// A page's hub in its identity tone before and during a scan: the sidebar icon's tone on the mark and on what turns,
     /// and its two strengths on the page, mixed in OKLab with no new hue.
@@ -863,8 +890,8 @@ extension Theme.Look {
     static func pickStep(_ material: LookMaterial) -> Color { material == .glass ? pickStepGlass : Color(hex: pickStepHex) }
     /// An unpicked step's label: `ink3` in Default, `ink2` on Liquid Glass (mock `.nseg b`, :258, :260).
     static func stepInk(_ material: LookMaterial) -> Color { material == .glass ? ink2 : ink3 }
-    /// The pick circle's edge while off (mock `.pk`, `inset 0 0 0 1.5px #ffffff59`, :382).
-    static let pickCircleEdge = Color.white.opacity(0.35)
+    /// The tick box's edge while off.
+    static let tickBoxEdge = contrasted(NSColor(white: 1, alpha: 0.35), raised: NSColor(white: 1, alpha: 0.6))
     /// The neutral switch's knob while on, and its track's colour then (mock `.sw.on`, `var(--ink)` with a `var(--page)` knob, :442).
     static let switchKnobOn = page, switchOn = ink
     /// A quiet control's edge: none (mock `.nc`, :248-249) unless Increase Contrast is on, as a card's.
@@ -883,3 +910,157 @@ extension Theme.Look {
     static let kindChipEdge = Color.white.opacity(0.12)
 }
 // End look v2 pages.
+
+// Overview's Disk map (spec 2026-12-08-overview-dashboard D3, D8, D12; DESIGN.md "Cards" rules 1 and 5): the card's shell and the blocks' fills.
+extension Theme.Look {
+    enum DiskMap {
+        /// The card's radius (rule 1: 14 pt) and its inner line (8% white).
+        static let cardRadius: CGFloat = 14
+        static let cardRim = Color.white.opacity(0.08)
+        /// The gap between blocks: each block is inset half of it on every side.
+        static let gap: CGFloat = 3
+        /// A category block runs from 74% to 46% of its tone over the card's fill (rule 5).
+        static let toneTop: CGFloat = 0.74
+        static let toneBottom: CGFloat = 0.46
+        /// The tone's strength in the 1 pt highlight along a block's top edge, and the white added to it.
+        static let highlightTone: CGFloat = 0.5
+        static let highlightWhite = Color.white.opacity(0.25)
+        /// The folded `N more` block's tone, a neutral grey (mock `#5A5A5F`).
+        static let more = Color(hex: 0x5A5A5F)
+        /// A ready-to-clean block's top highlight.
+        static let readyHighlight = Color.white.opacity(0.35)
+        /// The hatched block of places not read yet: its stripes and its edge.
+        static let hatch = Color.white.opacity(0.05)
+        static let hatchEdge = Color.white.opacity(0.10)
+        /// The empty state's block.
+        static let emptyFill = Color.white.opacity(0.03)
+        static let emptyEdge = Color.white.opacity(0.07)
+        /// The white laid over a clickable block under the pointer: hover lifts the face.
+        static let hoverLift = Color.white.opacity(0.08)
+        /// The never-scanned preview (spec D18): a block runs from 30% to 18% of its tone over the card fill, a muted picture of the map
+        /// to come with no highlight, and its name in the quiet ink.
+        static let previewTop: CGFloat = 0.30
+        static let previewBottom: CGFloat = 0.18
+        static let previewInk = Theme.Look.ink3
+
+        /// `tone` mixed `share` of the way from the card's fill: the block's colour at the top or foot.
+        static func blend(_ tone: Color, share: CGFloat) -> Color {
+            Color(nsColor: Theme.mix(NSColor(Theme.Look.cardBottom), toward: NSColor(tone), share))
+        }
+    }
+}
+// End Overview's Disk map.
+
+// Overview's card dashboard (spec 2026-12-08-overview-dashboard D2, D6, D15; DESIGN.md "Cards"): the names the cards take from the colours above.
+extension Theme.Look {
+    enum Dashboard {
+        /// Smart Clean's title dot: the ready-to-clean blue. Monitor's dot is `Theme.Look.cpu`.
+        static let cleanDot = Theme.Look.dataLight
+        /// A list row's size bar and the Startup disk's bar: the track behind, the found part, and the used part of the disk (neutral).
+        static let barTrack = Theme.Look.tile
+        static let barRest = Theme.Look.restBar
+        static let diskUsed = Theme.Look.rest
+        /// A row whose figure is still being read: a placeholder bar.
+        static let skeleton = Theme.Look.tile
+        /// The size of a title dot and of a row's tile (rule 4: 46 pt rows with a 30 pt tile).
+        static let dot: CGFloat = 8
+        static let tile: CGFloat = 30
+    }
+}
+// End Overview's card dashboard.
+
+// The widget board (spec 2026-12-13-widget-board, D5, D40; DESIGN.md "Board"): Stitch's colours as tokens, dark only, drawn only while
+// `WidgetBoardSwitch` is on (development builds). Depth is an order of lightness: strip, then window, then tile.
+extension Theme.Look {
+    enum Board {
+        /// The window behind the strips: `page`, the value Stitch draws (`#1C1C1E`).
+        static let window = Theme.Look.page
+        /// A strip: near black under its tiles, floating on the window with a deep shadow (Stitch `0 24 60`, 55% black).
+        static let strip = Color(hex: 0x050505)
+        static let stripShadow = Color(white: 0, opacity: 0.55)
+        static let stripShadowY: CGFloat = 24
+        /// SwiftUI's shadow radius is about half a CSS blur: Stitch's 60.
+        static let stripShadowRadius: CGFloat = 30
+        /// A tile: the lightest layer, a 1 pt rim at 12% white (`border`, which Increase Contrast raises) and a 1 pt top highlight.
+        static let tile = Color(hex: 0x2A2A2C)
+        static let tileRim = Theme.Look.border
+        static let tileHighlight = Color.white.opacity(0.06)
+        /// A sheet's and a popover's fill (later steps).
+        static let sheet = Color(hex: 0x161618)
+        /// The startup disk's dots: used white, free 14% white (Stitch's `#2A2A2A` vanished on the tile).
+        static let usedDot = Color.white
+        static let freeDot = Color.white.opacity(0.14)
+        /// The 14 pt ring glyph's track, and its arc for CPU and Memory (Stitch's cyan and purple).
+        static let ringTrack = Color.white.opacity(0.10)
+        static let cpu = Color(hex: 0x3CD3FE)
+        static let memory = Color(hex: 0xAF52DE)
+        /// Green marks only the Smart Clean total and a cleanable dot (D8); blue is the board's buttons and selection (D40).
+        static let cleanable = Color(nsColor: .systemGreen)
+        static let action = Color(nsColor: .systemBlue)
+        /// A tile's `Scan failed` triangle (D38).
+        static let warning = Color(nsColor: .systemOrange)
+        /// A hovered tile's brighter rim (DESIGN.md "Board › Tiles").
+        static let tileRimHover = Color.white.opacity(0.24)
+        /// A limit bar's track under its white fill: the ring's 10% white.
+        static let barTrack = ringTrack
+        /// The words: a value in `ink`, a tile's label in `ink2`, a caption and a strip's label in `ink3` (Stitch's `#959595`; `ink3`
+        /// is the app's own quiet ink, a step lighter, and Increase Contrast raises it).
+        static let value = Theme.Look.ink
+        static let label = Theme.Look.ink2
+        static let caption = Theme.Look.ink3
+        /// A never-scanned tile's `Scan` pill.
+        static let pill = Theme.Look.quiet
+        /// A last figure kept while a rescan runs or after a scan failed (D35, D38): drawn at this opacity.
+        static let dimmed = 0.45
+        /// Radii (`rounded` tokens of the board): a tile 20, a strip 30 (the tile's plus the strip's 10 pt padding), a row 10.
+        static let tileRadius: CGFloat = 20
+        static let stripRadius: CGFloat = 30
+        static let rowRadius: CGFloat = 10
+        /// A popover (step 3, D27): the sheet's fill at 96% (Stitch's `#161618` at 96% with blur), radius 20 as a tile's. A scene,
+        /// where macOS's popover window is not drawn, adds a 12% white rim and a soft shadow like that window's; Stitch's `0 24 64` at
+        /// 65% black reached 28 pt up into the tile the popover hangs from and dimmed its figure.
+        static let popover = sheet.opacity(0.96)
+        static let popoverRadius: CGFloat = 20
+        static let popoverRim = Theme.Look.border
+        static let popoverShadow = Color(white: 0, opacity: 0.5)
+        static let popoverShadowY: CGFloat = 8
+        static let popoverShadowRadius: CGFloat = 12
+        /// A popover row under the pointer (5% white), its Quit pill (15% white, 25% under the pointer or with keyboard focus) and the
+        /// round close button (the ring's 10% white).
+        static let popoverRowHover = Color.white.opacity(0.05)
+        static let quitFill = Color.white.opacity(0.15)
+        static let quitFillHover = Color.white.opacity(0.25)
+        static let closeFill = ringTrack
+        /// Memory's "Where it went" (D53): apps in the Memory purple, compressed and macOS in two lighter tints of it, each over 3:1 on the
+        /// popover (Stitch's fainter 70% and 45% shades read 2.8:1 and 1.8:1); 2 pt gaps and the legend's words tell them apart too.
+        static let memoryParts: [Color] = [memory, Color(hex: 0xCB8FEA), Color(hex: 0xE3C2F3)]
+
+        /// A sheet row's 8 pt swatch and its summary bar's ends: 2 pt and half the 10 pt bar.
+        static let swatchRadius: CGFloat = 2
+        static let barRadius: CGFloat = 5
+
+        // A sheet (DESIGN.md "Board › Interaction recipes"; the Startup disk sheet, D31): `sheet` at 96% over the dimmed board, a 10%
+        // white inner rim, a shadow cast upward, and a grab handle.
+        static let sheetFill = sheet.opacity(0.96)
+        static let sheetRim = Color.white.opacity(0.10)
+        static let sheetShadow = Color(white: 0, opacity: 0.65)
+        static let sheetShadowY: CGFloat = -24
+        static let sheetShadowRadius: CGFloat = 32
+        /// The board behind a sheet: black at the board's `dimmed` share.
+        static let sheetScrim = Color(white: 0, opacity: dimmed)
+        static let grabHandle = Color.white.opacity(0.25)
+        /// A sheet's card and rows (5% white), a hovered row (8%), a round button (10%, 16% hovered).
+        static let row = Color.white.opacity(0.05)
+        static let rowHover = Color.white.opacity(0.08)
+        static let button = Color.white.opacity(0.10)
+        static let buttonHover = Color.white.opacity(0.16)
+        /// The startup disk's groups, largest first: white down to a gray that still reaches 3:1 on the sheet (`#6B6B6B`, 3.4:1), so every
+        /// bar part does (DESIGN.md "Board › Colour roles"); Stitch's last `#5B5B5B` (2.7:1) is lifted.
+        static let diskShades: [Color] = [0xFFFFFF, 0xE0E0E0, 0xC2C2C2, 0xA3A3A3, 0x8C8C8C, 0x7A7A7A, 0x6B6B6B].map { Color(hex: $0) }
+        /// `Not measured`'s stripes on the bar and its swatch.
+        static let hatch = Color.white.opacity(0.30)
+        /// What is free on the bar: the free dots' 14% white.
+        static let free = freeDot
+    }
+}
+// End of the widget board.

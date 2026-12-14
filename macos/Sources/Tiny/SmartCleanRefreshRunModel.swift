@@ -65,16 +65,22 @@ enum SmartCleanRefreshState: Equatable, Sendable {
         clean.phase == .executing ? state != .cleaning : clean.error != nil
     }
 
-    /// Start Scan, the rescan, Scan Again and the held line's Scan again: today's scan of every place, except while Smart Clean's own scan
+    /// Start Scan, the rescan, Scan Again and the held line's Scan again: a scan of every place this state's cards hold, except while Smart Clean's own scan
     /// runs, when a press would only queue a second full scan behind it (the hero shows Stop then).
     static func scan(_ clean: CleanState) {
         guard SmartCleanStatus.of(clean).mode != .scanning else { return }
-        clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+        clean.scan(categoryIDs: clean.smartScanIDs)
     }
 
     /// Stop reaches the engine only while a scan or a clean runs (SN6), as on today's page.
     static func stop(_ clean: CleanState) {
         if clean.phase == .scanning || clean.phase == .executing { clean.cancel() }
+    }
+
+    /// Why the toolbar's Stop is off while the run goes: macOS's password dialog holds the run, and only its Cancel ends it. Nil when
+    /// Stop can act.
+    static func stopHeld(_ clean: CleanState) -> String? {
+        clean.waitingForAuthentication ? "\(CleanCopy.waitingForAuthentication) \(CleanCopy.authenticationNote)" : nil
     }
 }
 
@@ -146,13 +152,13 @@ struct SmartCleanRefreshRunPlan: Equatable {
     @MainActor init(clean: CleanState) {
         let whole = CleanHeadroomBasis(categories: clean.categories, held: [], gone: [], mode: clean.deleteMode)
         let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
-        self.init(cardOf: Self.cards(of: SmartCleanCards.groups(whole)), totalBytes: layout.sumBytes, totalMark: layout.sum.mark)
+        self.init(cardOf: Self.cards(of: SmartCleanCards.groups(whole, clean.smartCards), in: clean.smartCards), totalBytes: layout.sumBytes, totalMark: layout.sum.mark)
     }
 
     /// Item to card, in catalogue order: no item sits in two cards (Project Output and Recent Projects split their categories by part).
-    static func cards(of groups: [String: Set<String>]) -> [String: String] {
+    static func cards(of groups: [String: Set<String>], in entries: [CleanCatalog.SmartEntry]) -> [String: String] {
         var cardOf: [String: String] = [:]
-        for entry in CleanCatalog.smartCards {
+        for entry in entries {
             for item in groups[entry.card.id] ?? [] where cardOf[item] == nil { cardOf[item] = entry.card.id }
         }
         return cardOf
@@ -229,6 +235,12 @@ struct SmartCleanRefreshRun: Equatable {
     var ofTotal: String { "of \(CleanFigure.amount(totalBytes, mark: totalMark))" }
     /// `Cleaning… 3 of 12`.
     var line: String { "Cleaning… \(itemsDone) of \(itemsTotal)" }
+    /// The line under the band's figure: `Cleaning… 3 of 12 · 25%`, or `Waiting for authentication…` while the run waits behind macOS's
+    /// password dialog (the administrator items go first), where a count and a percent would sit still with no reason given.
+    static func caption(_ run: SmartCleanRefreshRun?, waitingForAuthentication: Bool) -> String {
+        if waitingForAuthentication { return CleanCopy.waitingForAuthentication }
+        return run.map { "\($0.line) · \($0.percent)%" } ?? ""
+    }
     /// The table's footer while the run goes (the mock's): `Cleaning 6 groups · up to 3.68 GB`, the groups with something in the run.
     var footer: String { "Cleaning \(statuses.count) \(statuses.count == 1 ? "group" : "groups") · \(CleanFigure.amount(totalBytes, mark: totalMark))" }
 }
@@ -279,6 +291,8 @@ struct SmartCleanRefreshDone: Equatable {
     var stopLine: String?
 
     var title: String { stopped ? Self.stoppedTitle : Self.completeTitle }
+    /// The run left something it was asked to remove (a cause line or an in-use row, never "already gone"): the status warns.
+    var leftSome: Bool { summary?.failures.contains(where: \.isFailure) == true }
     /// `1.20 GB`, the band's figure; `0 KB` when a Stop came before anything was removed (SC-F62).
     var freedText: String { CleanFigure.amount(freedBytes, mark: freedMark) }
     /// `freedText` as VoiceOver says it.

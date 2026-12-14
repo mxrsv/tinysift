@@ -9,6 +9,7 @@ use super::{run_tool, CleanProvider, DesktopTool};
 use crate::clean::runner::{CommandRunner, RealRunner};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::docker::{parse_human_size, require_local_engine};
 
 const ID: &str = "docker";
 const LABEL: &str = "Docker images/build cache";
@@ -31,14 +32,6 @@ const VOLUME_KINDS: &[DfKind] = &[DfKind::Volumes];
 /// so its Reclaimable figure is only a ceiling of what these free.
 const DESKTOP_IMAGES_PRUNE: &[&str] = &["image", "prune", "-af", "--filter", "until=168h"];
 const DESKTOP_BUILD_PRUNE: &[&str] = &["builder", "prune", "-f", "--filter", "until=168h"];
-/// The engine the current context talks to, as `unix:///…`, `ssh://…` or `tcp://…`.
-const CONTEXT_ARGS: &[&str] = &[
-    "context",
-    "inspect",
-    "--format",
-    "{{.Endpoints.docker.Host}}",
-];
-
 /// Images and build cache: Docker pulls or rebuilds them on demand. Not
 /// gated on Docker Desktop: its daemon runs only while the app does, and
 /// both `docker system df` and the prunes go through that daemon.
@@ -204,35 +197,6 @@ impl CleanProvider for DockerVolumes {
     }
 }
 
-/// `Ok` only when Docker talks to an engine on this Mac: `DOCKER_HOST` when
-/// set, else the current context's endpoint, is a `unix://` socket. A remote
-/// engine would make the figure another machine's and the prune delete its
-/// images. A context Docker cannot inspect is not local.
-fn require_local_engine(
-    runner: &dyn CommandRunner,
-    docker_host: Option<&str>,
-) -> std::result::Result<(), String> {
-    let host = match docker_host.filter(|host| !host.is_empty()) {
-        Some(host) => host.to_string(),
-        None => {
-            let out = run_tool(runner, "docker", CONTEXT_ARGS).map_err(|e| e.to_string())?;
-            if !out.success() {
-                return Err(format!(
-                    "docker context inspect failed: {}",
-                    out.stderr.trim()
-                ));
-            }
-            out.stdout.trim().to_string()
-        }
-    };
-    if host.starts_with("unix://") {
-        return Ok(());
-    }
-    Err(format!(
-        "Docker points at {host}, not this Mac, so nothing is listed or pruned"
-    ))
-}
-
 fn local_engine(runner: &dyn CommandRunner) -> std::result::Result<(), String> {
     require_local_engine(runner, std::env::var("DOCKER_HOST").ok().as_deref())
 }
@@ -395,32 +359,12 @@ fn extract_quoted<'a>(s: &'a str, key: &str) -> Option<&'a str> {
     Some(&rest[..end])
 }
 
-/// Parses `1.23GB` / `456MB` / `0B` / `100kB` into bytes. docker uses
-/// powers of 1000 for "GB"/"MB"/etc per its CLI convention.
-fn parse_human_size(s: &str) -> Option<u64> {
-    let s = s.trim();
-    if s.is_empty() {
-        return None;
-    }
-    let (num_part, unit_part): (String, String) =
-        s.chars().partition(|c| c.is_ascii_digit() || *c == '.');
-    let num: f64 = num_part.parse().ok()?;
-    let mult: f64 = match unit_part.trim() {
-        "B" | "" => 1.0,
-        "kB" | "KB" => 1_000.0,
-        "MB" => 1_000_000.0,
-        "GB" => 1_000_000_000.0,
-        "TB" => 1_000_000_000_000.0,
-        _ => return None,
-    };
-    Some((num * mult) as u64)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::clean::providers::known_category_ids;
     use crate::clean::runner::test_support::MockRunner;
+    use crate::docker::CONTEXT_ARGS;
 
     #[test]
     fn docker_id_in_known_categories() {
@@ -550,7 +494,7 @@ mod tests {
                 "docker",
                 CONTEXT_ARGS,
                 0,
-                "unix:///Users/me/.docker/run/docker.sock\n",
+                "desktop-linux unix:///Users/me/.docker/run/docker.sock\n",
             )
             .with_exit("docker", DF_ARGS, 0, DF_OUT)
     }
@@ -562,7 +506,7 @@ mod tests {
         let runner = Arc::new(
             MockRunner::new()
                 .with_which("docker")
-                .with_exit("docker", CONTEXT_ARGS, 0, "ssh://deploy@prod\n")
+                .with_exit("docker", CONTEXT_ARGS, 0, "prod ssh://deploy@prod\n")
                 .with_exit("docker", DF_ARGS, 0, DF_OUT)
                 .with_exit("docker", DESKTOP_IMAGES_PRUNE, 0, "")
                 .with_exit("docker", &["image", "prune", "-af"], 0, ""),
@@ -591,8 +535,12 @@ mod tests {
 
     #[test]
     fn docker_host_wins_over_the_context_and_must_be_a_local_socket() {
-        let local =
-            MockRunner::new().with_exit("docker", CONTEXT_ARGS, 0, "unix:///var/run/docker.sock");
+        let local = MockRunner::new().with_exit(
+            "docker",
+            CONTEXT_ARGS,
+            0,
+            "default unix:///var/run/docker.sock",
+        );
         assert_eq!(require_local_engine(&local, None), Ok(()));
         assert!(require_local_engine(&local, Some("tcp://10.0.0.5:2375")).is_err());
         assert_eq!(

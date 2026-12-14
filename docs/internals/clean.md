@@ -174,8 +174,8 @@ virtualenvs (Safe or Review by the same rule, through `assess_build_output`) and
 [`projects.rs`](../../crates/tiny-core/src/clean/projects.rs) groups what those four categories
 offered and refused into one record per project for the Projects page; the folders stay ordinary
 clean candidates, so preview, consent and the busy gate are unchanged. FFI `clean_projects`
-returns `FfiProject` records from the last scan's results (the home's, or the folder scan's),
-read-only and outside the operation gate. A project is the git work tree holding the output (an
+returns `FfiProject` records from the Projects page's own last scan ([a page's own scan](#a-pages-own-scan)),
+read-only and outside the operation gate; Smart Clean's scans never feed it. A project is the git work tree holding the output (an
 agent worktree is its own project, named `<project> · <worktree>` under a `workspaces` folder; a linked git worktree, whose `.git` is a file whose `gitdir:` names an admin folder holding `commondir`, is flagged `linked_worktree` / Swift `linkedWorktree`, and a submodule is not; the app hides a flagged project only while it shows that worktree's own row, so nothing is counted twice and nothing becomes unreachable), or,
 outside git or when the work tree reaches up to the home, the nearest folder holding a manifest.
 `xcode-derived` is offered one folder per project (`<Name>-<hash>`, not the whole DerivedData root) so the Projects page
@@ -271,8 +271,25 @@ instead of the home's project folders with every rule it applies there.
   `providers_scanned_with` rebuilds the folder's providers.
 - **Rules per slot.** `clean_protection` and `clean_unkeep` answer about the home's candidates, `clean_folder_protection`
   and `clean_folder_unkeep` about the folder's; `clean_keep` answers about its candidate's slot. A rule write drops
-  both slots' previews.
+  every slot's preview, the pages' included.
 - `clean_discard_folder` forgets the folder slot (the app's way back to the whole home); nothing is scanned.
+
+## A page's own scan
+
+`clean_discover_page(page, options, …)` is the Projects or Browsers page's own scan of its categories
+([`clean.rs`](../../crates/tiny-ffi/src/clean.rs), spec [independent page scans](../specs/2026-12-10-independent-page-scans.md)).
+
+- **Its own slot, in the result and in the gate.** Each page keeps a discovery and a preview of its own (`CleanScope::Projects`,
+  `CleanScope::Browsers`) beside the home's and the folder's, and holds a scan slot of its own (`ScanSlot::CleanProjects`,
+  `ScanSlot::CleanBrowsers`). So a page's scan runs beside Smart Clean's and never replaces, clears or merges into its results,
+  nor Smart Clean's into the page's. The home's and the folder's scans still share `ScanSlot::Clean` and wait for each other.
+- **Named categories only.** `options.category` must not be empty and `root` must be unset (`InvalidInput`); a rescan replaces
+  only the categories it names, as the home's does.
+- **Writes are unchanged.** A run or a rule write takes the gate alone, so it waits for every scan, a page's included, and every
+  scan waits for it. The same folder can sit in two slots at once; whichever page removes it first wins, and the other slot's
+  preview is refused at `consume_preview` or skips the gone path at execution, never acting on another path.
+- **Rules per slot.** `clean_page_protection` and `clean_page_unkeep` answer about the page's candidates; `clean_keep` finds its
+  candidate's slot as before.
 
 ## The desktop's checked removal
 
@@ -435,8 +452,9 @@ Playwright, Playwright MCP's browser profiles, Camoufox, Buzz, llama.cpp, Kitty,
 one is not offered whole (`npm` offers its other children). A category that names a place on purpose
 (`puppeteer`, `playwright`, `cypress`, `huggingface`) is not a broad sweep and does not use the list. `user-caches` names the owner of a
 folder a known tool fills with downloads and builds only (`KNOWN_TOOLS` in
-[`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs): Homebrew, Yarn, SwiftPM, pip, Deno, …)
-without asking Spotlight, and gates it on the tool's processes; those checks run after the list above and
+[`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs): Homebrew, Yarn, SwiftPM, pip, Deno, Electron, …)
+without asking Spotlight, and gates it on the tool's processes. Each `user-caches` item also carries `Evidence::Modified` with the newest
+modification time of the files its size walk counted (`size_all_newest_checked`), for the Review row's age; those checks run after the list above and
 `TOOL_STATE`, so a tool folder holding state is still never offered.
 
 **Browser folders (SF1).** `browser-caches` and `browser-offline-data` take their folders from
@@ -519,6 +537,15 @@ with `symlink_metadata`, including parents above a discovery root. A provider's 
 a trusted boundary: a tool may return the candidate itself as its root. A path containing
 any symlink parent is skipped, including system aliases such as `/var`; the executor never
 canonicalizes it into a different path to move.
+
+## The space goal
+
+[`clean/goal.rs`](../../crates/tiny-core/src/clean/goal.rs) holds the one price order and the one goal selection; callers stage the keys it returns and never sort or pick themselves.
+
+- Price order, cheapest first: the app writes it again, build output of a sleeping project, a download, build output of an active project. Inside a class: unused longest first (unknown date last), then largest first.
+- `select_for_goal` counts only bytes deleted for good in the run: sizes of items whose removal is a delete or a tool removal with a sure size. Held, kept, private-looking, report-only, administrator-only, Trash-only, not-recoverable, Trash-in-every-mode and unknown-owner items never count, and in Trash mode nothing counts (`after_trash_bytes` says what the Trash would hold).
+- It takes the items that start ticked first, then unticked ones that download again (named in `beyond_default`). The sum of sizes is a promise only after the preview confirms `bytes_to_free`.
+- The app reaches it through `clean_goal` ([`clean/goal.rs`](../../crates/tiny-ffi/src/clean/goal.rs)): Swift sends the gap, the page's default ticks, the delete mode and the Projects result (`None` when the session has none, which drops all build output); its facts are matched to the home's candidates by path, since the Projects page scans into a slot of its own. The FFI fills the facts core cannot know: held by a process, kept by a rule, report-only, administrator-only, "up to" prunes. It also leaves out every candidate whose path overlaps another candidate's, so no size counts twice and no ancestor carries an unselected item along.
 
 ## Simulators
 
@@ -659,9 +686,9 @@ every move goes through `Trash` (the app passes `NativeTrash`). Nothing here del
 
 | Call | Gate | What it does |
 | --- | --- | --- |
-| `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 500 MB. |
-| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) and `groups_3_4_min_bytes` (default 500 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
-| `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (500 MB), so the app types none of them. |
+| `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 100 MB. |
+| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
+| `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (100 MB), so the app types none of them. |
 | `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home (`folder_in_home`), else `InvalidInput` before anything is scanned. The list goes to the folder slot: it replaces only the previous folder scan and its preview, and the home's list, preview and Undo stay as they were. |
 | `large_files_discard_folder()` | none | Forgets the folder slot's list, preview and Undo (the app's way back to the whole home). |
 | `large_files_preview(file_ids)` | none | Builds the preview of the slot the IDs belong to (the home's scan or the folder's, each with one preview, one move's Undo, and IDs from one counter) from IDs of its current scan. Unknown IDs and an empty list are refused; a file a saved "always keep" rule holds is returned in `held_ids` and left out. Unreadable rules fail it (`ProtectionUnavailable`). Replaces any earlier preview. |
@@ -715,13 +742,16 @@ architecture and "installer" tokens cut after the first word). The reason is `<A
 is looked at only when its allocated blocks reach the smaller threshold; then its private bytes must be above 0 and reach
 the group's threshold, and a file whose private bytes are 0 (a full clone, or a hard link with another link elsewhere) goes to group 5
 instead, see step 3. **Sizes (LV-L5):** nothing under `SCAN_FLOOR_BYTES` (100 MB) is listed by any group; groups 1 and
-2 list from it, groups 3 and 4 from `Limits::only_copy_min_bytes` / `other_min_bytes`, 500 MB by default
+2 list from it, groups 3 and 4 from `Limits::only_copy_min_bytes` / `other_min_bytes`, 100 MB by default
 (`DEFAULT_SIZE_FILTER_BYTES`) and the size filter's choice through `large_files_scan_with` (`SIZE_FILTER_BYTES`). A file of
 a kind group 3 holds (LV-L6, [`row_words.rs`](../../crates/tiny-core/src/clean/large_files/row_words.rs)) is `OnlyCopy`
 ("only_copy") whatever its age: a video (`mp4 mov mkv m4v avi webm`), audio (`wav aif aiff flac mp3 m4a aac`), a disk
 image no installed app matched (`dmg iso img sparseimage toast`; step 1 claims the matched ones), an archive not
-unpacked beside it (`zip tar gz tgz bz2 xz zst 7z rar xip`; step 2b takes the unpacked ones) and a database dump
-(`sql dump`); reason `<Kind> · changed N days ago`. Any other file whose modification date is 90 days old is
+unpacked beside it (`zip tar gz tgz bz2 xz zst 7z rar xip`; step 2b takes the unpacked ones), a database dump
+(`sql dump`) and an AI model (`gguf safetensors onnx pt pth ckpt`, or a `.bin` inside a hidden folder whose folder or
+the folder above it is named `models` or `model`, such as whisper.cpp's `~/.local/share/whisper-cpp/models/ggml-*.bin`;
+in the user's own folders a `.bin` is never a model, since a glTF buffer sits under `models` too; `MODEL_EXTENSIONS`,
+`is_model_file`); reason `<Kind> · changed N days ago`. Any other file whose modification date is 90 days old is
 `OtherLarge` ("other_large"), reason `<kind> · not changed for N days`; Spotlight's last-used date (`mdls`, asked only
 for a file that already passed every other test) wins when newer, and then the reason says `not used for N days`. The
 kind comes from the extension (`Installer package`, `Virtual disk`, ... or `<EXT> file`). **Downloaded from:** a listed
@@ -736,8 +766,19 @@ every visible regular file there neither changed nor opened for that long. Group
 installer or an unpacked archive is the more specific reason; a kind is not. A file an installer row claimed is left out.
 **Lens:** every row carries `LargeFile::lens` ([`lens.rs`](../../crates/tiny-core/src/clean/large_files/lens.rs),
 `video installer archive virtual_machine audio other`), decided from the extension or a group 5 item's owner, never from
-the group. Never listed (NL1), and never entered: symlinks (nothing outside the home is reached), hidden names,
-`~/Library`, `~/Music/Music`, `~/Movies/TV`, app bundles and package libraries by extension
+the group. **Hidden folders (LV-L5, amended 2026-12-11):** the walk enters a hidden folder only to find AI models
+(`HomeWalker::models_in_hidden`, which Duplicates leaves off): inside one, a file that is not a model is passed by its name
+before its metadata is read, no app-owned group 5 item is reported, and a folder that cannot be listed is not added to
+`unreadable_folders` (a root-owned folder left by `sudo` is no warning the user can act on). A hidden model that frees
+nothing still becomes a group 5 row, as any file does. The names in `HIDDEN_FOLDERS_SKIPPED` are never entered at any depth
+(`.Trash`, `.git`, `.colima`, hidden build output, editors' extension trees, virtual environments, language version
+managers and package managers' and toolchains' folders), nor are the home folders in `SMART_CLEAN_HIDDEN_FOLDERS`, which
+Smart Clean lists: the model stores (`~/.cache/huggingface/hub`, `~/.lmstudio/models`, `~/.ollama/models`,
+[`ai_models.rs`](../../crates/tiny-core/src/clean/providers/ai_models.rs)), uv's, Puppeteer's, Codex runtimes' and NuGet's
+caches, and the agents' releases, sessions, logs and worktrees. Both lists match names without letter case, as APFS does.
+Nothing checks the second list against `providers/`: a new category over a hidden home folder adds its folder there, or
+Large Files lists that folder's models as well. Never listed (NL1), and never entered:
+symlinks (nothing outside the home is reached), hidden file names, `~/Library`, `~/Music/Music`, `~/Movies/TV`, app bundles and package libraries by extension
 (`app photoslibrary musiclibrary tvlibrary fcpbundle imovielibrary ...`) and any folder with an extension that macOS
 treats as a package (`NSURLIsPackageKey`, [`package_dir.rs`](../../crates/tiny-core/src/clean/large_files/package_dir.rs);
 a bundle-bit package without an extension is still walked), a folder on another volume than the home (`st_dev`), VM and
@@ -811,8 +852,8 @@ library (UTM), a folder holding a `.vbox` file (VirtualBox), and a `.sparsebundl
 `~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw` or `Docker.qcow2` (Docker Desktop);
 `~/.colima/_lima/<instance>` and `_lima/_disks/<name>` holding `diffdisk`, `basedisk` or `datadisk` (Colima); each
 folder of `~/Library/Application Support/MobileSync/Backup` (Finder, named by `Info.plist`'s `Device Name` when the plist
-is XML); and every visible, local (not `SF_DATALESS`) file of `Limits::cloud_min_bytes` (500 MB, not moved by the size
-filter) under `~/Library/CloudStorage/<App>-<account>` (Dropbox, Google Drive, OneDrive, Box by the folder's first word,
+is XML); and every visible, local (not `SF_DATALESS`) file of `Limits::cloud_min_bytes` (`CLOUD_MIN_BYTES`, 500 MB, not
+moved by the size filter) under `~/Library/CloudStorage/<App>-<account>` (Dropbox, Google Drive, OneDrive, Box by the folder's first word,
 else that word), skipping git work trees; and each `*.bundle` holding `rootfs.img` in
 `~/Library/Application Support/Claude/vm_bundles` (Claude Desktop's VM, read on the owner's Mac on 2026-11-29: 11 GB),
 which TinySift never removes and `agent-releases` never offers. The other paths follow each app's documented layout and
@@ -821,8 +862,8 @@ were not read on a real Mac; tests use fixtures. A location that exists but cann
 installer scan hands over installer-type files of 100 MB or more in Downloads, Desktop and Documents whatever their name,
 the home walk any file of the groups 3 and 4 minimum or more, both before the age and name tests; a path found twice counts once,
 as the installer scan's. The walk's rows carry `follows_size_filter` (`FreesNothing::follows_size_filter`), so the app's size
-filter hides them under its choice as it hides groups 3 and 4: a scan at the 100 MB floor then shows no more of them at
-the 500 MB default than a scan at 500 MB. The installer scan's keep group 2's 100 MB. The reason comes
+filter hides them under its choice as it hides groups 3 and 4: a scan at the 100 MB floor then shows no more of them under
+a raised filter than a scan at that size. The installer scan's keep group 2's 100 MB. The reason comes
 from `sharing_of`: if the file is an APFS clone and a file with the same clone ID sits inside a known library, it reads
 `Frees nothing: UTM's Windows VM holds the same data` (and `app_name` is that app; reasons carry no formatted numbers, the app writes the size from `shared_bytes` in its own locale); if the clone's partner is
 elsewhere, `Frees nothing: another copy on this Mac uses the same space`; if it is not a full clone,
@@ -877,7 +918,10 @@ scan slot and returns `FfiBrowsersReport`: a `generation` and each installed bro
 `running` from Clean's `pgrep` check, `None` when it cannot answer) with its profiles (`id`, `name`, `user_name`,
 `avatar`, `highlight_color`), each profile's `space`, privacy counts (`FfiProfilePrivacy`) and extensions. A refused or
 broken file never fails the call: it is an `FfiBrowserIssue` on the browser, the profile's privacy or its extensions,
-and `PermissionDenied` is the app's cue for its Full Disk Access guide.
+and `PermissionDenied` is the app's cue for its Full Disk Access guide. An extension's `icon_path`
+([`manifest.rs`](../../crates/tiny-core/src/browsers/extensions/manifest.rs)) is its manifest's largest `icons` entry of at
+most 128 px, as an absolute path inside the version folder it was read from: a path that leaves the folder (`..`), a
+symlink, or a missing or unreadable file gives the next smaller size, then `None`, and the app draws the puzzle-piece symbol.
 
 `browsers_discover()` answers before any scan: the browsers [discovery](../../crates/tiny-core/src/browsers/discovery.rs)
 finds under the same home, as `FfiDiscoveredBrowser` (`kind`, `name`, `bundle_id`), in the order a scan lists them. It
@@ -891,8 +935,11 @@ with Clean's `dir_size_checked`: `cache_bytes`, `code_cache_bytes`, `other_bytes
 `offline_bytes` (`Service Worker/CacheStorage`). No category offers, and Space does not count, `Service Worker/ScriptCache`
 or `Service Worker/Database`: removing a worker's scripts while its registration stays can drop the site's push
 subscription (B33). It is measured for a running browser too, whose folders Clean
-leaves out at discovery, so the page can show what an open browser holds. It is for display only: a Clean button
-takes Clean's items, whose `FfiEvidence::BrowserProfile` carries the same `kind` and `profile_id`.
+leaves out at discovery, so the page can show what an open browser holds. A Clean takes only Clean's items, whose
+`FfiEvidence::BrowserProfile` carries the same `kind` and `profile_id`. On the development table page a running browser's
+ticked Space counts this measure in the button's figure until it quits (`BrowsersCleanPlan.waiting`): its Clean first asks
+to quit the browser through the app's Quit, scans again, and only then asks for the Clean, whose confirmation shows the items'
+own figure ([`BrowsersState.requestClean`](../../macos/Sources/Tiny/BrowsersState.swift)).
 
 **Privacy consent.** The cookie keys and history rows a privacy write would delete never cross to Swift. Each scan keeps
 every profile's full `ProfilePrivacy` in the session under its `generation`, replacing the previous scan; a cancelled
@@ -944,6 +991,26 @@ makes that profile's privacy an `Unreadable` issue rather than leave an old Undo
 `segments` and `visit_source` in `History`, history annotations, and favicons no mapping points at any longer;
 Firefox `moz_origins`, `favicons.sqlite` and `moz_annos`. Safari history is never edited (it syncs through iCloud),
 and Safari cookies are not scanned in this build. Edits stay on this Mac: a browser's sync account keeps its copy.
+
+## Docker objects
+
+[`docker.rs`](../../crates/tiny-core/src/docker.rs) lists each image, container, volume and the
+build cache of the engine on this Mac and removes the picked ones. It is separate from the `docker`
+and `docker-volumes` categories, which prune whole kinds. The app reaches it through
+[`docker_scan` and `docker_remove`](../../crates/tiny-ffi/src/docker.rs), which the app's [Docker page](../user/desktop.md#docker)
+calls, in development and canary builds only.
+A removal takes the scan's generation, once, within `PREVIEW_TTL`, under the write gate.
+
+- Only a `unix://` engine is read. A scan keeps the daemon's id, and a removal refuses the whole
+  run when the same context or socket no longer leads to it.
+- The scan is the consent: an id it did not list, a running container, or an image or volume whose
+  containers are not all selected refuses the run before any command.
+- Order: containers, images, volumes, build cache. An image or volume stays when one of its
+  containers was not removed.
+- Right before removal an image's tags and a volume's creation time and labels must match the scan,
+  and no container may have been made from a tagged image, or the row ends `Changed`.
+- No `rm` is forced and `container rm` keeps anonymous volumes. The build cache goes through
+  `builder prune --filter until=168h` only.
 
 ## Desktop persistent protection
 

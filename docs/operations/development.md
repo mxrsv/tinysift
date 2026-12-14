@@ -13,10 +13,28 @@ holds the native SwiftUI app; update their contracts together.
 ### Rust engine, CLI and FFI
 
 ```bash
+python3 scripts/check-deletion-calls.py
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --all-targets --locked
 ```
+
+[`check-deletion-calls.py`](../../scripts/check-deletion-calls.py) fails a raw deletion call (`fs::remove_*`, `unlink`, `rmdir`)
+in Rust code that ships unless its file is in [`deletion-call-sites.txt`](../../scripts/deletion-call-sites.txt); test-only code
+is skipped. It also runs after each agent edit to a Rust file, through the hook in
+[`.claude/settings.json`](../../.claude/settings.json).
+
+After the scene renders, `test-native.sh` runs `Tiny --read-scene-text` once over every picture and
+[`check-scene-text.py`](../../scripts/check-scene-text.py) on its output: a scene fails when its picture shows a text cut off with
+"…" that is not marked [`mayCutOff()`](../../macos/Sources/Tiny/CutText.swift), is not the app's own copy (`Scanning…`) and is over
+the scene's count in [`scene-cut-text.txt`](../../scripts/scene-cut-text.txt). A count is the larger of the maintainer's Mac and
+the CI runner, which cut different texts in 12 scenes; lower a line when the check's `NOTE` asks for it on both. Counts only go down.
+
+[`check-fix-tests.py`](../../scripts/check-fix-tests.py) asks a `fix` that changes shipping Rust for a test that fails without
+it. It checks out the code before the fix under `target/fix-tests/`, lays only the fix's tests over it and runs the touched
+crates' tests there, then runs the tests that failed on the fix itself. A failing test counts only when the fix adds or changes
+it, or when the old code passes it without the fix's tests. It reads committed work (`--base`, `--head`), runs from the
+[pre-push hook](../../.githooks/pre-push) and in CI's `fix-tests` job, and takes about a minute with a warm build.
 
 ### Native macOS app
 
@@ -29,12 +47,13 @@ scripts/test-native.sh
 Use `scripts/test-native.sh --quick` during iteration to skip the packaged app smoke check and
 off-screen snapshot renders (~2 min instead of ~6 min). Run the full suite before opening a PR.
 
-[CI](../../.github/workflows/ci.yml) runs on macOS only, the one platform TinySift ships on, on
-pushes to `main`, pull requests and manual dispatch (never `pull_request_target`, with zero
-signing secrets). Rust checks run with Rust 1.99.0; the `macos` (`test-native.sh --quick`) and
-`macos-app` (`test-native.sh --packaged-only`: release build and scene renders) jobs run side by side
-(`macos-app` on pull requests only with the `full-ci` label)
-whenever Rust, Swift, scripts or the workflow change, and `ci-gate` aggregates the required status.
+[CI](../../.github/workflows/ci.yml) runs on macOS only, the one platform TinySift ships on, and only
+by hand: `gh workflow run ci.yml --ref <branch>` (never `pull_request_target`, with zero signing
+secrets). Nothing runs on a push or a pull request, and `main` requires no status check: the local
+checks under [Verification](#verification) are the gate. Rust checks run with Rust 1.99.0; the `macos`
+(`test-native.sh --quick`) and `macos-app` (`test-native.sh --packaged-only`: release build and scene
+renders) jobs run side by side whenever Rust, Swift, scripts or the workflow differ from where the
+branch left `main` (always on `main`), `-f quick=true` skips `macos-app`, and `ci-gate` sums the run up.
 
 The [CLI smoke tests](../../crates/tiny/tests/) use dry runs and owned disposable processes;
 native tests use [`FakeCleanEngine`](../../macos/Tests/TinyTests/FakeCleanEngine.swift). Tests
@@ -68,6 +87,26 @@ apart: the Dock and Cmd-Tab show `TinySift Dev · <name>`, the Dock icon carries
 
 Run `scripts/create-dev-signing-identity.sh` once if you want macOS Full Disk Access and Automation
 grants for `TinySift Dev.app` to persist across rebuilds instead of re-signing ad-hoc.
+
+## Canary build
+
+The canary is the maintainer's everyday copy of the current checkout, installed beside the released app:
+
+```bash
+git switch main && git pull --ff-only
+scripts/build-native-app.sh --canary
+ditto "macos/.build/TinySift Canary.app" "/Applications/TinySift Canary.app"
+```
+
+- It is `TinySift Canary` (`com.mxrsv.tinysift.canary`): its own settings, clean-run records and in-flight markers (keyed by
+  bundle id), its own Full Disk Access and Automation grants, and the Dock badge `canary` with the commit under the sidebar
+  logo. The Claude limits tap's folder (`~/Library/Application Support/TinySift`) is shared with every build.
+- It compiles `TINY_UNRELEASED`, which turns on the switches of features not yet on for release (the Docker page, the widget
+  board), and leaves out the snapshot scenes, fixtures and smoke hooks.
+- It has no update feed, so the released app never replaces it: rebuild it to move it forward. Its version is the last
+  `app-v*` tag and its build number the commit count; set `TINY_VERSION` or `TINY_BUILD_NUMBER` to override them.
+- It is signed with the local development identity like a dev build, not notarized, and never published.
+- Quit it before copying a new build over it.
 
 ## FFI bridge
 

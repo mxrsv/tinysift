@@ -311,6 +311,8 @@ private struct LookLargeFilesItemRow: View {
         let focused = state.focusedID == file.id
         let picked = state.isPicked(file.id)
         let figure = LargeFilesFigure(files: [file])
+        // Group 5's buttons take the bar's and the size's room while they show; both are hidden, not removed, so nothing moves.
+        let showsOwnerButtons = file.isElsewhere && (hovering || focused)
         HStack(spacing: LookTableLayout.columnGap) {
             pickCell(picked: picked)
             LookRecognitionSlot(icon: file.slotIcon)
@@ -323,36 +325,38 @@ private struct LookLargeFilesItemRow: View {
             // Neutral; blue only when picked, because blue is what Move to Trash takes (LV-C3).
             LookBar(share: largest == 0 ? 0 : Double(file.freesBytes) / Double(largest), color: Theme.Look.neutralMark)
                 .frame(width: LookLargeFilesListMetrics.bar)
+                .opacity(showsOwnerButtons ? 0 : 1)
             // Group 5's figure is not what it frees from here: quieter than a live one. A figure with `up to` before it widens its
             // column to the left (the name gives way), never cut, shrunk or laid over the bar.
             MarkedFigureText(figure.measure, mark: figure.mark, quiet: Theme.Look.ink3)
                 .font(.scaled(.base, file.isElsewhere ? .text : .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(file.isElsewhere ? Theme.Look.ink3 : Theme.Look.ink)
                 .frame(minWidth: LookLargeFilesListMetrics.figure, alignment: .trailing)
+                .opacity(showsOwnerButtons ? 0 : 1)
             LookSmartCleanRowMore(rowHovering: hovering, help: Self.detailsHelp) { state.openDetails(file.id) }
         }
         .padding(.horizontal, Theme.Space.s2)
         .frame(height: LookLargeFilesMetrics.row)
         .background { background(picked: picked, focused: focused) }
-        .overlay(alignment: .trailing) { ownerButton(focused: focused) }
+        .overlay(alignment: .trailing) { if showsOwnerButtons { ownerButtons } }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .handCursor()
-        // RM2: a click picks or unpicks, as the pick circle does; group 5 cannot be picked, so a click only puts the keys on it.
+        // A click opens Details and picks nothing; only the tick box picks.
         .onTapGesture {
-            if file.isElsewhere { state.focus(file.id) } else {
-                state.toggle(file.id)
-                state.focus(file.id)
-            }
+            state.focus(file.id)
+            state.openDetails(file.id)
             focusList()
         }
         .help(file.path)
-        // One element with the whole sentence; picking stays the default action, `Details` and the owning app named ones.
+        // One element with the whole sentence; `Details` is the default action, picking and the owning app named ones.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken(figure: figure.spoken, picked: picked))
-        .accessibilityAddTraits(file.isElsewhere ? [] : .isButton)
-        .accessibilityAction(.default) { if !file.isElsewhere, !state.isWorking { state.toggle(file.id) } }
-        .accessibilityAction(named: Self.detailsTitle) { state.openDetails(file.id) }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default) { state.openDetails(file.id) }
+        .accessibilityActions {
+            if !file.isElsewhere, !state.isWorking { Button(picked ? "Leave out" : "Include") { state.toggle(file.id) } }
+        }
         .modifier(LookLargeFilesOwnerAction(file: file))
     }
 
@@ -366,17 +370,17 @@ private struct LookLargeFilesItemRow: View {
     /// `›`'s tooltip (RM3): what it opens, and the key that previews the file.
     static let detailsHelp = "\(detailsTitle)\nSpace · Quick Look"
 
-    /// The pick circle, which does what a click on the row does. Group 5 keeps its room empty, so every picture lines up.
+    /// The tick box, the one click that picks. Group 5 keeps its room empty, so every picture lines up.
     @ViewBuilder private func pickCell(picked: Bool) -> some View {
         let side = LookLargeFilesListMetrics.pickCell
         if file.isElsewhere {
             Color.clear.frame(width: side, height: side)
         } else if state.isWorking {
             // Nothing to operate: a drawn mark, not a disabled button, so a picked one keeps full strength.
-            LookTickBox(mark: picked ? .on : .off, pickCircle: true).frame(width: side, height: side)
+            LookTickBox(mark: picked ? .on : .off).frame(width: side, height: side)
         } else {
             Button { state.toggle(file.id) } label: {
-                LookTickBox(mark: picked ? .on : .off, pickCircle: true).frame(width: side, height: side)
+                LookTickBox(mark: picked ? .on : .off).frame(width: side, height: side)
                     .padding(SmartCleanRefreshTableLayout.tickReach).contentShape(Rectangle())
             }
             .padding(-SmartCleanRefreshTableLayout.tickReach)
@@ -391,16 +395,23 @@ private struct LookLargeFilesItemRow: View {
             .overlay(alignment: .leading) { if picked { LookPickBar() } }
     }
 
-    /// Owner item 30: group 5's app on the row as well as in the modal, on hover and while the keys are on the row; it sits over the size
-    /// bar and stops short of `›`, so nothing moves when it comes. Its click does not reach the row.
-    @ViewBuilder private func ownerButton(focused: Bool) -> some View {
-        if file.isElsewhere, hovering || focused, let title = LargeFilesElsewhereCopy.openTitle(file) {
-            LookButton(title: title, leading: LookLargeFilesCopy.openSymbol, height: Theme.LookSize.smallControl) {
-                LargeFilesPageActions.openOwner(file)
+    /// Owner item 30: group 5's Finder and app buttons on the row as well as in the modal, on hover and while the keys are on the row;
+    /// they stop short of `›`. Their clicks do not reach the row.
+    private var ownerButtons: some View {
+        HStack(spacing: Theme.Space.s1) {
+            LookIconButton(symbol: "folder", label: "Reveal \(file.title) in Finder", boxed: true, height: Theme.LookSize.smallControl) {
+                Finder.reveal(file.path)
                 focusList()
             }
-            .padding(.trailing, Theme.Space.s2 + LookLargeFilesListMetrics.chevron + LookTableLayout.columnGap)
+            .help("Reveal in Finder")
+            if let title = LargeFilesElsewhereCopy.openTitle(file) {
+                LookButton(title: title, leading: LookLargeFilesCopy.openSymbol, height: Theme.LookSize.smallControl) {
+                    LargeFilesPageActions.openOwner(file)
+                    focusList()
+                }
+            }
         }
+        .padding(.trailing, Theme.Space.s2 + LookLargeFilesListMetrics.chevron + LookTableLayout.columnGap)
     }
 
     private func spoken(figure: String, picked: Bool) -> String {
@@ -419,15 +430,19 @@ extension FfiLargeFile {
     }
 }
 
-/// Group 5's owning app as a VoiceOver action, since the row speaks as one element.
+/// Group 5's Finder and owning app as VoiceOver actions, since the row speaks as one element.
 private struct LookLargeFilesOwnerAction: ViewModifier {
     let file: FfiLargeFile
 
     func body(content: Content) -> some View {
-        if file.isElsewhere, let title = LargeFilesElsewhereCopy.openTitle(file) {
-            content.accessibilityAction(named: title) { LargeFilesPageActions.openOwner(file) }
-        } else {
+        if !file.isElsewhere {
             content
+        } else if let title = LargeFilesElsewhereCopy.openTitle(file) {
+            content
+                .accessibilityAction(named: "Reveal in Finder") { Finder.reveal(file.path) }
+                .accessibilityAction(named: title) { LargeFilesPageActions.openOwner(file) }
+        } else {
+            content.accessibilityAction(named: "Reveal in Finder") { Finder.reveal(file.path) }
         }
     }
 }

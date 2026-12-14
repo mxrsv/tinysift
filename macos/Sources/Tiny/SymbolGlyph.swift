@@ -47,6 +47,6 @@ extension AppState.Screen {
     /// old Clean screen, `icon` for every other.
     var glyph: Glyph { Self.cleanScreens.contains(self) ? .broom : .symbol(icon) }
 
-    /// The screens that name Smart Clean or Clean, whose broom replaces the `sparkles` of their `icon` (LV-I3, function list items 44).
+    /// The screens that name Smart Clean or Clean, whose broom replaces the SF Symbol fallback of their `icon` (LV-I3, function list items 44).
     static let cleanScreens: [AppState.Screen] = [.clean, .smartClean]
 }

@@ -19,11 +19,14 @@ struct LookProfileAvatar: View {
         case row
         /// A detail panel's head: its tile (mock `.ins .hd2 .til`); only this size draws the browser's badge.
         case header
+        /// A profile row of the Browsers table: smaller than the browser's logo in the group line above it.
+        case table
 
         var side: CGFloat {
             switch self {
             case .row: Theme.LookSize.logo
             case .header: Theme.LookSize.detailTile
+            case .table: Theme.LookSize.tableAvatar
             }
         }
     }

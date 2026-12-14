@@ -56,7 +56,7 @@ import TinyEngine
                     comesBack: .redownload),
          T.category("pnpm", risk: .review, candidates: [T.candidate("pnpm-store", risk: .review, size: 600, path: "/u/Library/pnpm/store/v11")],
                     comesBack: .redownload),
-         T.category("docker", risk: .review, desktop: .reportOnly(reason: .notPerPathTrash),
+         T.category("ollama-models", risk: .review, desktop: .reportOnly(reason: .notPerPathTrash),
                     candidates: [T.candidate("vm", risk: .review, size: 9_000, path: "/v")])]
     }
 
@@ -318,8 +318,15 @@ import TinyEngine
         guard let id = clean.operation else { throw CheckFailure(message: "operation") }
         clean.receive(FfiProgress(operation: "trash", completed: 0, total: 4, message: "/Library/Developer/CoreSimulator/Caches/dyld"), for: id)
         try check(clean.waitingForAuthentication, "still waiting while Rust is on the administrator batch")
+        // Status audit 2026-12-11: Smart Clean's Stop and a page's running notice say the wait, and Stop is off: it cannot reach the run.
+        let waiting = PageCleanRunNotice.of(clean: clean, cleaning: true, stopping: false, after: nil)
+        try check(SmartCleanRefreshPageRules.stopHeld(clean) != nil && waiting?.title == CleanCopy.waitingForAuthentication && waiting?.canStop == false,
+                  "while macOS asks, the run says so and Stop is off: \(String(describing: waiting))")
         clean.receive(FfiProgress(operation: "trash", completed: 1, total: 4, message: "/d/idle/target"), for: id)
         try check(!clean.waitingForAuthentication, "past it, the run is cleaning")
+        let counting = PageCleanRunNotice.of(clean: clean, cleaning: true, stopping: false, after: nil)
+        try check(SmartCleanRefreshPageRules.stopHeld(clean) == nil && counting?.title == "\(CleanCopy.cleaning) 1 of 4" && counting?.canStop == true,
+                  "past it, the count and Stop: \(String(describing: counting))")
         while !(await engine.removalHeld) { await Task.yield() }
         await engine.releaseRemoval()
         await run?.value
