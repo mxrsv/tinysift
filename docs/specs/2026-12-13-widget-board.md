@@ -25,6 +25,8 @@ renders and their input file are evidence (see [Sources](#sources)); this spec i
 - The development-only switch and the cut-over that deletes the sidebar window.
 - Settings, redesigned in the board's look behind the same switch: owned by its own spec,
   [Settings looks like the board and reaches deeper](2026-12-14-settings-redesign.md); the cut-over waits for it.
+- The menu bar popover and item, redesigned as a mini board behind the same switch: owned by its own spec,
+  [The menu bar popover and item look like the board](2026-12-14-menubar-board.md); the cut-over waits for it.
 
 ## Out of scope
 
