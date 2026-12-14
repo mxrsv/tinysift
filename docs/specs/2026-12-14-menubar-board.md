@@ -44,9 +44,12 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 | M5 | The popover keeps the content of three strips: SYSTEM (CPU, Memory, Startup disk), CLEAN (Smart Clean's found figure and a way into Review) and AGENTS (limit and sessions); layout B draws them as three rows of one strip (M10). | Each tile's figures come from the board tile's source for the same reading. | AC3 |
 | M6 | The search field stays: typing finds an app, a result opens its details or quits it after the existing confirmation. | Today's search behavior (QS-U02 to QS-U05) holds. | AC3 |
 | M7 | The top five apps by CPU stay, as a list under the strips; a row opens that app in the window. | Five rows at most, fewer on a short screen, busiest first. | AC3 |
-| M8 | Numbers takes variant 2 (owner, 2026-12-14, picked on the "TinySift — Menu Bar Item — Specimen" render): one line per reading, the board's 14 pt ring then the value, the ring in the menu bar's ink (the specimen's row 5); a warning turns the ring and its value orange or red. It supersedes DESIGN.md's item rules of 2026-11-23 and 2026-11-24 (numbers only with no graph, a small label over the value, a thin line between two readings). Row 6, the board's cyan and purple rings, was not picked: cyan is about 1.5:1 on a light menu bar. | The item draws a ring and a value per reading; readings with no level follow Q2. | AC1, AC5 |
+| M8 | Numbers takes variant 2 (owner, 2026-12-14, picked on the "TinySift — Menu Bar Item — Specimen" render): one line per reading, the board's 14 pt ring then the value, the ring in the menu bar's ink (the specimen's row 5); a warning turns the ring and its value orange or red. It supersedes DESIGN.md's item rules of 2026-11-23 and 2026-11-24 (numbers only with no graph, a small label over the value, a thin line between two readings). Row 6, the board's cyan and purple rings, was not picked: cyan is about 1.5:1 on a light menu bar. | The item draws a ring and a value per reading; readings with no level follow M11. | AC1, AC5 |
 | M9 | The popover's structure need not follow today's: order, grouping and arrangement are free; M5 to M7 fix what it holds, not where (owner: the display structure can change and need not look like the current version). | The renders explore layouts, not a reskin of today's cards. | AC1 |
 | M10 | Layout B (owner, 2026-12-14, "B is the best"): a header with the TinySift wordmark, the search field and the Settings gear; one black strip with no strip labels holding three rows: Smart Clean 4x, then CPU 1x, Memory 1x and Startup disk 2x, then the Codex limit 2x and two sessions 1x; under the strip a plain Top apps list (name, CPU, memory); a footer with the state words and Open TinySift. | The build matches the Stitch render "TinySift — Menu Bar Popover — B (One strip, clean first)", with the fixes listed under Status. | AC1, AC2 |
+| M11 | A reading with no level takes a 14 pt SF Symbol in the ring's place: Network `arrow.up.arrow.down`, Thermal `thermometer.medium`; every reading is one glyph and one value on one line (owner, 2026-12-14, Q2). | No reading draws label over value. | AC5 |
+| M12 | Rings stay in the menu bar's ink; readings are told apart by the order the user sets in Settings › Menu Bar, and the item's tooltip and VoiceOver name each one; no per-reading tint (owner, 2026-12-14, Q3). | The item draws the same on light and dark menu bars, apart from the ink and the warning colours. | AC5 |
+| M13 | The popover keeps all its warnings: the footer shows "Normal" or the worst warning in `PopoverStatePill`'s words ("Startup disk getting full", "CPU busy", "Mac running hot", "Memory pressure high", "<tool> limit low", "<tool> limit used up", "<tool> limit running out"), drawn as the board's chip; it does not narrow to the board chip's `diskFull` (owner, 2026-12-14, Q1). | The footer's words come from `PopoverStatePill`; master D45 still governs the board's chip. | AC3 |
 
 ## Inferred, not decided
 
@@ -55,7 +58,6 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 | The popover ships behind `WidgetBoardSwitch` and cuts over with the board; with the switch off, the popover and the item are unchanged. | Agent, from master D7 and the Settings spec's pattern |
 | Width about 470 pt: one 4x strip (430) plus the strip's 10 pt padding each side, plus a 10 pt inset; the height cap stays 660 pt or the screen's visible height less 34 pt (`PopoverFrameSize`). | Agent, from master D9 and `MenuBarPopoverFrameModel.swift` |
 | Nothing cleans or scans from the popover, as today: a tile opens the board window on the surface its board tile opens (its popover or sheet once built, the old page until then); Smart Clean's arrow opens Review and starts nothing. | Agent, from docs/user/desktop.md › Menu bar and master D6 |
-| The footer's state words stay, drawn in the board's chip style: "Normal" or the worst warning (`PopoverStatePill`: "Startup disk getting full", "CPU busy", "Mac running hot", "Memory pressure high", "<tool> limit low", "<tool> limit used up", "<tool> limit running out"). | Agent; see Q1, because the board's chip follows `diskFull` only (master D45) |
 | `Open TinySift` and Settings stay in the popover; Quit stays in the right-click menu only (FU65). | Agent, from today's footer |
 | The Logo style stays a template image without a warning, so the menu bar tints it; the warning stays the filled orange triangle (DESIGN.md › Severity). | Agent, from `MenuBarGlyph` |
 | Popover scenes are named by screen and replace today's `popover-*` scenes at cut-over (AGENTS.md: the cut-over deletes the old view and its scenes). | Agent, scene naming rule |
@@ -107,11 +109,7 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 
 ## Open questions
 
-- **Q1. The popover's warning words.** The popover warns today about the disk at 85%, CPU, heat, memory pressure and agent
-  limits; the board's chip shows only `diskFull` (master D45). Recommended: keep the popover's warnings, drawn as the board's
-  chip, because a menu bar glance is where a busy CPU or a low limit is read.
-- **Q2. Readings with no level.** Network (`2.4 MB/s`) and Thermal (`Normal`) have no share to fill a ring. Recommended: a 14 pt SF Symbol in the ring's place (Network `arrow.up.arrow.down`, Thermal `thermometer.medium`), so every reading is one glyph and one value; the other choice keeps label over value for those two only, which mixes two layouts in one item.
-- **Q3. Telling readings apart.** With no label, two ink rings read alike when both values are percentages (CPU `23%` and Agent limit `42%`). Recommended: keep the plain ink ring; the readings keep the order the user set in Settings › Menu Bar, and the item's tooltip and VoiceOver name each one. The other choice tints each ring by reading (CPU cyan, RAM purple) on a dark menu bar only, since cyan fails 3:1 on a light one, so the item would draw differently by menu bar.
+None. Q1 to Q3 were settled on 2026-12-14 as M13, M11 and M12, each by its recommended answer.
 
 ## Status
 
@@ -129,7 +127,7 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 - Fixes for B seen by the agent on the owner's screenshot, before the reviews: Smart Clean's bar fades segment by segment,
   against master D56 (one full green, 2 pt gaps); the Codex limit and the `api-server` session draw a generic glyph where the
   build uses `ToolLogo`; TinySift's row draws a generic icon where the build uses the app's own.
-- Remaining: `mock-review` and `kyant-ui-rules` on B and the specimen, Q1 to Q3; then the build.
+- Remaining: `mock-review` and `kyant-ui-rules` on B and the specimen; then the build.
 - Checkout / branch / PR: `tinysift-core`, `docs/menubar-layout-b`; first version merged as #137.
 - Checks run: none yet.
 - Blockers: none; the agent's tools cannot generate in this Stitch project, so new renders go through the owner.
