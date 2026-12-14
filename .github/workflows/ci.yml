@@ -1,23 +1,25 @@
 name: Validate TinySift
-# Push runs on main are read by scripts/release-policy.py when preparing a release.
-# Branches are checked through their pull request. Never use pull_request_target: this repo is public.
+# Manual only: nothing runs on push or pull request. Local checks are the gate (AGENTS.md#checks).
+# Run it on a branch with `gh workflow run ci.yml --ref <branch>`; green runs on main are read by
+# scripts/release-policy.py when preparing a release. Never use pull_request_target: this repo is public.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    # `labeled`: adding `full-ci` to a pull request starts the full run on it.
-    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
-permissions:
-  contents: read
-# A newer commit supersedes a pull request's run. Runs on main are never cancelled: releases check commits there.
+    inputs:
+      quick:
+        description: Skip the release build and scene renders (macos-app); a quick run never counts for an app release
+        type: boolean
+        default: false
+permissions: {}
+# A newer run supersedes a branch's run. Runs on main are never cancelled: releases check commits there.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       macos: ${{ steps.filter.outputs.macos }}
     steps:
@@ -28,26 +30,17 @@ jobs:
       - name: Detect native macOS changes
         id: filter
         env:
-          EVENT: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          PUSH_AFTER: ${{ github.event.after }}
+          REF: ${{ github.ref }}
           # Single source of truth for scripts/release-policy.py's native_check_paths().
           NATIVE_PATHS: "crates/** Cargo.toml Cargo.lock macos/** scripts/** docs/app-metadata.json .github/workflows/**"
         run: |
-          if [ "$EVENT" = "workflow_dispatch" ]; then
+          # A run on main always runs the native checks: an app release needs them on the exact inputs.
+          if [ "$REF" = "refs/heads/main" ]; then
             echo "macos=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ "$EVENT" = "pull_request" ]; then
-            CHANGED="$(git diff --name-only "$PR_BASE" "$PR_HEAD")"
-          elif git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
-            CHANGED="$(git diff --name-only "$PUSH_BEFORE" "$PUSH_AFTER")"
-          else
-            echo "macos=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          # A branch is compared with where it left main, as its pull request would be.
+          CHANGED="$(git diff --name-only origin/main...HEAD)"
           if printf '%s\n' "$CHANGED" | grep -qE '^(crates/|Cargo\.toml$|Cargo\.lock$|macos/|scripts/|docs/app-metadata\.json$|\.github/workflows/)'; then
             echo "macos=true" >> "$GITHUB_OUTPUT"
           else
@@ -57,6 +50,8 @@ jobs:
   rust:
     runs-on: macos-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,11 +69,51 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --all-targets --locked
 
-  # A fix to shipping Rust carries a test that fails on the code before it (scripts/check-fix-tests.py); any other pull request
-  # passes in the first seconds of the last step. The title and body are read from the API at run time, so a re-run of this
-  # job sees a body edited to add `Test: none, <reason>`.
+  # Commit messages, and the branch's open pull request title and body (the squash commit), pass .githooks/commit-msg.
+  # On main only the commit the run certifies is read.
+  messages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check new commits
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" = "refs/heads/main" ]; then range="HEAD~1..HEAD"; else range="origin/main..HEAD"; fi
+          status=0
+          for sha in $(git rev-list --no-merges "$range"); do
+            git log -1 --format=%B "$sha" > "$RUNNER_TEMP/message"
+            .githooks/commit-msg "$RUNNER_TEMP/message" || { echo "  in commit $sha"; status=1; }
+          done
+          exit "$status"
+      - name: Check the open pull request's title and body
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          gh api "repos/$REPO/pulls?state=open&head=$OWNER:$BRANCH" --jq '.[0] // empty' > "$RUNNER_TEMP/pr.json"
+          if [ ! -s "$RUNNER_TEMP/pr.json" ]; then
+            echo "No open pull request for $BRANCH; skipping."
+            exit 0
+          fi
+          jq -r '.title + "\n\n" + (.body // "")' "$RUNNER_TEMP/pr.json" > "$RUNNER_TEMP/pull-request"
+          .githooks/commit-msg "$RUNNER_TEMP/pull-request"
+
+  # A fix to shipping Rust carries a test that fails on the code before it (scripts/check-fix-tests.py); any other branch
+  # passes in the first seconds of the last step. The branch's open pull request title and body are read at run time, so a
+  # re-run sees a body edited to add `Test: none, <reason>`; without a pull request the branch's commits are read.
   fix-tests:
-    if: github.event_name == 'pull_request'
+    if: github.ref != 'refs/heads/main'
     runs-on: macos-latest
     # Builds the touched crates' tests once, on the code before the fix.
     timeout-minutes: 30
@@ -88,30 +123,39 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The merge commit and its first parent, the base the pull request is tested against.
-          fetch-depth: 2
+          # Full history: the base is where the branch left main.
+          fetch-depth: 0
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
         with:
           toolchain: "1.99.0"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Read the pull request's title and body
+      - run: python3 scripts/check-fix-tests.py --self-test
+      # Green is the rust job's: it runs every test on the same commit.
+      - name: Check fixes carry a failing test
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
         run: |
-          gh api "repos/$REPO/pulls/$PR" --jq .title > "$RUNNER_TEMP/title"
-          gh api "repos/$REPO/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body"
-      - run: python3 scripts/check-fix-tests.py --self-test
-      # Green is the rust job's: it runs every test on the same commit.
-      - run: python3 scripts/check-fix-tests.py --base HEAD^1 --title-file "$RUNNER_TEMP/title" --body-file "$RUNNER_TEMP/body" --red-only
+          base="$(git merge-base origin/main HEAD)"
+          gh api "repos/$REPO/pulls?state=open&head=$OWNER:$BRANCH" --jq '.[0] // empty' > "$RUNNER_TEMP/pr.json"
+          if [ -s "$RUNNER_TEMP/pr.json" ]; then
+            jq -r '.title' "$RUNNER_TEMP/pr.json" > "$RUNNER_TEMP/title"
+            jq -r '.body // ""' "$RUNNER_TEMP/pr.json" > "$RUNNER_TEMP/body"
+            python3 scripts/check-fix-tests.py --base "$base" --title-file "$RUNNER_TEMP/title" --body-file "$RUNNER_TEMP/body" --red-only
+          else
+            python3 scripts/check-fix-tests.py --base "$base" --red-only
+          fi
 
   macos:
     needs: changes
     if: needs.changes.outputs.macos == 'true'
     runs-on: macos-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -125,15 +169,15 @@ jobs:
       # The two halves of test-native.sh run side by side: logic checks here, release build and scene renders in macos-app.
       - run: scripts/test-native.sh --quick
 
-  # The release build and scene renders (~24 min) run on every push to main, on manual dispatch, and on a pull request only when it
-  # carries the `full-ci` label; other pull requests get the quick half alone (~10 min).
+  # The release build and scene renders (~24 min) run unless the run was started with `quick`, which leaves the quick half alone
+  # (~10 min). Both halves are over 15 minutes because they build the Rust FFI and the app from scratch on a hosted runner.
   macos-app:
     needs: changes
-    if: >-
-      needs.changes.outputs.macos == 'true' &&
-      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
+    if: needs.changes.outputs.macos == 'true' && !inputs.quick
     runs-on: macos-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,7 +192,7 @@ jobs:
   ci-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [changes, rust, fix-tests, macos, macos-app]
+    needs: [changes, rust, messages, fix-tests, macos, macos-app]
     if: always()
     steps:
       - name: Verify required jobs
@@ -156,12 +200,13 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           MACOS_EXPECTED: ${{ needs.changes.outputs.macos }}
           RUST_RESULT: ${{ needs.rust.result }}
+          MESSAGES_RESULT: ${{ needs.messages.result }}
           FIX_TESTS_RESULT: ${{ needs.fix-tests.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
           MACOS_APP_RESULT: ${{ needs.macos-app.result }}
-          FULL_EXPECTED: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          FULL_EXPECTED: ${{ !inputs.quick }}
         run: |
-          echo "changes=$CHANGES_RESULT macos_expected=$MACOS_EXPECTED rust=$RUST_RESULT fix_tests=$FIX_TESTS_RESULT macos=$MACOS_RESULT macos_app=$MACOS_APP_RESULT"
+          echo "changes=$CHANGES_RESULT macos_expected=$MACOS_EXPECTED rust=$RUST_RESULT messages=$MESSAGES_RESULT fix_tests=$FIX_TESTS_RESULT macos=$MACOS_RESULT macos_app=$MACOS_APP_RESULT"
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "changes job did not succeed ($CHANGES_RESULT)" >&2
             exit 1
@@ -170,7 +215,11 @@ jobs:
             echo "rust job did not succeed ($RUST_RESULT)" >&2
             exit 1
           fi
-          # Skipped outside pull requests.
+          if [ "$MESSAGES_RESULT" != "success" ]; then
+            echo "messages job did not succeed ($MESSAGES_RESULT)" >&2
+            exit 1
+          fi
+          # Skipped on main.
           if [ "$FIX_TESTS_RESULT" != "success" ] && [ "$FIX_TESTS_RESULT" != "skipped" ]; then
             echo "fix-tests job did not succeed ($FIX_TESTS_RESULT)" >&2
             exit 1

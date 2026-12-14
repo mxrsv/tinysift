@@ -60,6 +60,11 @@ def valid_ed_signature(value):
     return len(decoded) == 64 and len(set(decoded)) > 1
 
 
+# CI runs only by hand since 2026-12-14 (workflow_dispatch on main); push runs from before then still count.
+# A pull_request run never counts: it checked the PR's merge ref, a tree that may never reach main.
+MAIN_CI_EVENTS = ('workflow_dispatch', 'push')
+
+
 def core_ci(commit):
     require(re.fullmatch(r'[0-9a-f]{40}', commit), 'Invalid release commit SHA')
     # When hosted CI has not run on the commit, release-app.sh runs the Rust gates locally on the clean
@@ -68,10 +73,10 @@ def core_ci(commit):
     if work and Path(work, 'core-checks', commit).is_file():
         return
     runs = json.loads(command('gh', 'run', 'list', '-R', RELEASES_REPO, '--workflow', 'ci.yml',
-                              '--branch', 'main', '--event', 'push', '--commit', commit, '-L', '1',
-                              '--json', 'headSha,status,conclusion,databaseId'))
-    require(len(runs) == 1 and runs[0]['headSha'] == commit and runs[0]['status'] == 'completed'
-            and runs[0]['conclusion'] == 'success',
+                              '--branch', 'main', '--commit', commit, '-L', '10',
+                              '--json', 'headSha,status,conclusion,databaseId,event'))
+    require(any(run['event'] in MAIN_CI_EVENTS and run['headSha'] == commit and run['status'] == 'completed'
+                and run['conclusion'] == 'success' for run in runs),
             'CI must be green on the exact release commit, or its Rust checks must pass on this Mac')
 
 
@@ -102,21 +107,23 @@ def run_passed_macos_job(run_id):
 
 
 def app_ci(root, commit):
-    """Print a main commit whose green push CI run actually ran and passed the macos job on COMMIT's native inputs.
+    """Print a main commit whose green CI run on main actually ran and passed the macos job on COMMIT's native inputs.
 
-    Only push runs on main count: a pull_request run checked the PR's merge ref, a tree that may never reach main.
+    Only runs on main itself count (MAIN_CI_EVENTS).
     Requiring a successful `macos` job ensures a docs-only push (where macos was skipped) can never waive native checks.
     """
     paths = native_check_paths(root)
     runs = json.loads(command('gh', 'run', 'list', '-R', RELEASES_REPO, '--workflow', 'ci.yml', '--branch', 'main',
-                              '--event', 'push', '--status', 'success', '-L', '30', '--json', 'headSha,databaseId'))
+                              '--status', 'success', '-L', '30', '--json', 'headSha,databaseId,event'))
     for run in runs:
+        if run['event'] not in MAIN_CI_EVENTS:
+            continue
         same = subprocess.run(['git', '-C', root, 'diff', '--quiet', run['headSha'], commit, '--', *paths],
                               capture_output=True)
         if same.returncode == 0 and run_passed_macos_job(run['databaseId']):
             print(run['headSha'])
             return
-    raise ValueError(f'no green push run on main ran and passed the macos job for the native-check inputs of {commit}')
+    raise ValueError(f'no green run on main ran and passed the macos job for the native-check inputs of {commit}')
 
 
 def current_site_state(site_dir):
