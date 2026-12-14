@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import TinyEngine
 
@@ -12,7 +13,8 @@ import TinyEngine
         try theChipFollowsTheDiskAlert()
         try agentsWaitForClaudesSwitch()
         try theWindowHugsTheBoard()
-        print("PASS: 7 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size)")
+        try everyGroupNameFitsItsTile()
+        print("PASS: 8 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size, group names fit)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -130,6 +132,21 @@ import TinyEngine
                   "the window never gets smaller than the whole board (D50)")
         try check(BoardLayout.minimumWindow(listed: every).width >= BoardLayout.widestRow(listed: every) + 2 * BoardLayout.windowMargin,
                   "so the widest row never wraps")
+    }
+
+    /// D51: no group's board name cuts in a 1x tile: the label's width after the side insets, the glyph and its gap, at the label's
+    /// drawn size and weight (`caption`, `value`).
+    private static func everyGroupNameFitsItsTile() throws {
+        let room = BoardLayout.unit - 2 * BoardLayout.tileSideInset - BoardLayout.glyph - BoardLayout.glyphGap
+        let font = NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: .medium)
+        let ids = Set((CleanCatalog.smartCards(projectsOn: true) + CleanCatalog.smartCards(projectsOn: false)).map(\.card.id))
+        for id in ids.sorted() {
+            let name = CleanCatalog.boardName(id)
+            let width = (name as NSString).size(withAttributes: [.font: font]).width
+            try check(width <= room, "\(id)'s board name \"\(name)\" needs \(width) pt of \(room)")
+        }
+        try check(CleanCatalog.boardName("xc") == "Xcode" && CleanCatalog.boardName("homebrew") == "Homebrew",
+                  "a long name takes its board name, a short one keeps its card name")
     }
 
     private static var pills: [String: String] {

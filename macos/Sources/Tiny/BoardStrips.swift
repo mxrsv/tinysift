@@ -107,7 +107,7 @@ struct BoardClean: Equatable {
     private static func children(_ groups: [Group], pills: [String: String], rescanning: Bool) -> [BoardTileContent] {
         let shown = groups.prefix(childCount).map { group -> BoardTileContent in
             let figure = CleanFigure.amount(group.bytes, mark: group.mark == .upTo ? .exact : group.mark)
-            var tile = BoardTileContent(id: "clean-\(group.id)", label: CleanCatalog.cardNames[group.id] ?? group.id,
+            var tile = BoardTileContent(id: "clean-\(group.id)", label: CleanCatalog.boardName(group.id),
                                         glyph: .symbol(SmartCleanGroupSymbol.of(group.id)), width: .one,
                                         state: rescanning ? .rescanning(figure) : .value(figure), target: .cleanGroup(group.id))
             // D46: the catalogue's safety pill; a tool-run group's figure is a ceiling and says so (Q12).

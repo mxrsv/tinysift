@@ -947,6 +947,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Anatomy: a context row (a 14 pt glyph or the real app icon, then the label), then **one value and one caption** as a
   tight group, plus at most one graphic. Values sit on one baseline across a strip. A label stays on one line: widen
   the tile instead of wrapping.
+- A CLEAN group tile names its group by `CleanCatalog.boardName`: the card name when it fits a 1x tile, else a short board name ("Xcode", "Logs"), so no group name cuts (D51).
 - Icons: a monochrome white SF Symbol from `SmartCleanGroupSymbol` for a group; the real app icon only where the tile
   is one app (Xcode, Docker, and agents through `ToolLogo`). Every icon sits in the same 14 pt box. No icon mosaics.
 - CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 14 pt ring showing the same

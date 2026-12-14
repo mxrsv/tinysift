@@ -25,6 +25,18 @@ extension CleanCatalog {
         "browser-offline-data": "Offline Site Data", "agent-transcripts": "Agent Transcripts", "installers": "Updates & Installers", "trash": "Trash",
     ]
 
+    /// The board's names for the groups whose `cardNames` entry does not fit a 1x tile's label (spec 2026-12-13-widget-board, D51):
+    /// the board never cuts a name the app chose. Every other group keeps its `cardNames` name; `BoardStripsTests` measures them all.
+    static let boardNames: [String: String] = [
+        "xc": "Xcode", "logs": "Logs", "font-quicklook-caches": "Fonts", "browser-offline-data": "Site Data", "installers": "Installers",
+        "browser-caches": "Web Cache", "chat": "Chat", "adv": "Gatekeeper", "pkg": "Packages", "out": "Builds", "recent": "Recent",
+        "ai": "Automation", "tools": "Toolchains", "android-sdk": "Android", "xcode-previews": "Previews", "downloads-old": "Downloads",
+        "screenshots-old": "Screenshot", "mail-attachments": "Mail", "agent-transcripts": "Transcripts",
+    ]
+
+    /// The name a group's board tile shows: its board name, else its card name.
+    static func boardName(_ id: String) -> String { boardNames[id] ?? cardNames[id] ?? id }
+
     /// What a scan selects in a category it had no earlier result for (SL6, HC13): the kinds that rebuild themselves (CS1), and Project
     /// Output, whose idle projects only `CleanState.preselected` lets through, so that card starts partial.
     static let startsSelected: Set<String> = tickedAhead.union(["node-modules", "rust-targets", "build-folders", "python-caches"])
