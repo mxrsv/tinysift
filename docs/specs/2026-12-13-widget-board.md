@@ -23,6 +23,8 @@ renders and their input file are evidence (see [Sources](#sources)); this spec i
 - The CPU and Memory popovers, the Empty Trash confirmation, the Smart Clean Review sheet (which is also CLEAN's More).
 - The Startup disk sheet (content approved, D31; render seen and reviewed on 2026-12-13).
 - The development-only switch and the cut-over that deletes the sidebar window.
+- Settings, redesigned in the board's look behind the same switch: owned by its own spec,
+  [Settings looks like the board and reaches deeper](2026-12-14-settings-redesign.md); the cut-over waits for it.
 
 ## Out of scope
 
@@ -232,6 +234,9 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
   pages the board replaced, their routing branches and their scenes (AGENTS.md: the commit that cuts a feature over
   deletes the old view). PRODUCT.md's brand line ("the sidebar … wordmark is 'Sift'") and the
   [desktop guide](../user/desktop.md) change in that pull request.
+- D64 lines from the Settings spec: **Scan automatically** (Smart Clean's card) → kept in Settings › Clean (owner,
+  2026-12-14, S3); **Monitor › Sidebar pages** → dropped, replaced by Edit Board's hide, pending the Settings spec's Q3.
+  Q14 moved to the Settings spec as Q4.
 
 ## Acceptance criteria
 
@@ -274,7 +279,7 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
 Q1 to Q6, Q11, Q12, Q15 and Q18 to Q22 were settled on 2026-12-14 by taking their recommended answers (D53 to D66);
 the earlier ones became D40 to D52. One stays open:
 
-- **Q14. Scheduled scans and Full Disk Access.** `ScheduledScan.startScheduledCleanScan` calls `clean.scan` directly
+- **Q14** (moved to the [Settings spec](2026-12-14-settings-redesign.md#open-questions) as Q4 on 2026-12-14). **Scheduled scans and Full Disk Access.** `ScheduledScan.startScheduledCleanScan` calls `clean.scan` directly
   ([`ScheduledScan.swift`](../../macos/Sources/Tiny/ScheduledScan.swift)), while a scan the user starts checks
   `asksBeforeScan` first (`AppState.swift`). A scheduled first scan therefore runs without the question D32 relies on.
   Open: is D32's question skipped for a scheduled scan, or asked at the next launch? Read-only finding, not fixed here.
@@ -333,4 +338,6 @@ the earlier ones became D40 to D52. One stays open:
 - 2026-12-14: the owner chose again for Q24: the board scrolls (D52), superseding D50; #125 removes `minimumWindow`, so the
   minimum width is 1024 pt again and the minimum height four rows. Q23 settled as D51: 19 of the 24 group names were wider
   than a 1x label's 64 pt (measured at `caption`, medium, 10.8 pt), so `CleanCatalog.boardNames` gives each a short name.
+- 2026-12-14: Settings split into [its own spec](2026-12-14-settings-redesign.md) (owner); it ships behind `WidgetBoardSwitch` and
+  the cut-over waits for it.
 - Next: step 3 (CPU and Memory popovers) behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).
