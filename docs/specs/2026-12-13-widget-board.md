@@ -81,7 +81,7 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D39 | Clean partly failed: the result sheet adds a "Stayed" section, one line per cause in the app's words (`CleanRunFailures.swift`) with its one action; freed, moved to the Trash and stayed are separate figures. | As stated. | AC9 |
 | D40 | Option A of 2026-12-13: the board looks like Stitch to the eye. Its colours stay Stitch's; the white label on a System Blue button is accepted as macOS's own push-button convention (4.0:1), recorded as a board exception; the red destructive button takes the app's `Theme.destructiveFill` instead of `#FF383C`. | Board tokens carry Stitch's colours; blue buttons use `NSColor.systemBlue` with a white label; the Empty Trash button uses `Theme.destructiveFill`. | AC2, AC3 |
 | D41 | Option A: no Inter. Words draw in SF Pro and numbers in SF Pro Rounded; Stitch's px sizes are read as drawn sizes and take the nearest `TypeScale` step: 11 → `caption`, 12 → `body`, 13 → `label`, 20 → `title`, 28 → `figure`. | Every board text names one of these steps; no new font or size. | AC3, AC13 |
-| D42 | Option A: when a row of strips does not fit the window, it wraps strip by strip (APPS drops below TOOLS); a strip never splits and a tile never shrinks. | Rows wrap by strip at narrow widths, down to the 1024 pt minimum. | AC4 |
+| D42 | Option A: when a row of strips does not fit the window, it wraps strip by strip (APPS drops below TOOLS); a strip never splits and a tile never shrinks. Since D50 the board window is never narrower than its widest row, so this applies only if the screen itself is narrower. | Rows wrap by strip at narrow widths, down to the 1024 pt minimum. | AC4 |
 | D43 | The repository is the source of truth: this spec and DESIGN.md are authoritative. The scratch design file (`.stitch/DESIGN.md`) is only Stitch's input; changes flow one way, from the repository to the scratch file, before a Stitch session (owner, 2026-12-13). | A decision is recorded here first; a Stitch session starts by copying the repository's rules into the scratch file; nothing is read back from it as a decision. | n/a (process) |
 | D44 | DESIGN.md changes incrementally while the board is behind the switch: the Board section sits beside the current rules, which stay because the released app still has the sidebar. Shared rules (TypeScale, no focus ring, `.mayCutOff()`, radii, contrast) apply to the board too. At cut-over, the same commit removes the sidebar, page and old Overview rules and drops the development-only label from Board (owner, 2026-12-13). | As stated. | AC12 |
 | D45 | The top-bar disk chip follows the `diskFull` alert: its words, its level (95% used by default, settable from 86% to 99%) and its on/off switch. The menu bar's 85% "getting full" does not show the chip (owner, 2026-12-13, Q9). | The chip shows exactly when `AlertKind.diskFull` would fire; turned off, no chip. | AC6 |
@@ -89,6 +89,7 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D47 | A TOOLS tile's scan age joins its caption ("23 · 2 days ago"); when it does not fit the tile's width, the age moves to the tile's popover (owner, 2026-12-13, Q17). | Every scan-backed TOOLS figure shows its age on the tile or in its popover. | AC6 |
 | D48 | The Claude limit tile is not built until the request `ClaudeUsage` sends to `api.anthropic.com` sits behind a switch the user can see and turn off (PRODUCT.md); AGENTS ships with sessions first. When two accounts share a tool, each limit tile names its account (owner, 2026-12-13, Q13). | No Claude limit tile before that switch exists; account name shown when accounts share a tool. | AC5 |
 | D49 | The board window opens at a size that hugs the board, not at the sidebar window's 1440 × 850: the Stitch frame left about 200 pt empty on each side, and tiles never stretch, so a wider window only adds empty space (owner, 2026-12-13). | Default width = the widest row (TOOLS and APPS, 1030 pt with Docker) + 40 pt on each side, 1110 pt; default height = the top bar, four rows and their gaps, about 720 pt; both computed from `BoardLayout`, not typed. The user can still resize; the minimum stays 1024 pt wide (D42 wraps APPS below TOOLS there). The sidebar window keeps its sizes. | AC4 |
+| D50 | The board window has a minimum size and cannot be shrunk all the way down (owner, 2026-12-14, Q24). The minimum is the whole board, the D49 default size, so the board never wraps, clips or scrolls. | While `WidgetBoardSwitch` is on, the window's minimum width and height are `BoardLayout.minimumWindow` (= `defaultWindow`); the sidebar window's minimums are unchanged. | AC4 |
 
 ## Inferred, not decided
 
@@ -116,7 +117,6 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | Step 2: a caption that does not fit its tile falls back in order: its short form (TOOLS: the words without the age, D47), then the words without the green dot. `Downloads again` and `Large downloads` (about 82 pt at 10 pt) never fit beside the dot in a 1x tile's 84 pt, so those two groups show no dot: open question Q23. | Agent, step 2 |
 | Step 2: the disk chip draws on the app's warning wash (`Theme.Look.warningWash`, as `PopoverWarningPill`) with no rim. | Agent, step 2 |
 | Step 2: AGENTS shows three sessions, most CPU first, and a More for the rest when there are five or more; with no session and no limit it shows one 2x Agents tile, `0` over `No agents running` (`LookAgentsStatus.noAgents`). | Agent, step 2 |
-| Step 2: the board window's minimum height is its four rows (D49), so the board never clips when wide; at the minimum width APPS wraps below TOOLS and the board needs five rows (about 860 pt): Q24. | Agent, step 2 |
 | Board scenes are named by screen: `board`, `board-first-scan`, `board-scanning`, `board-edit`, `board-menu`, `board-cpu`, `board-memory`, `board-empty-trash`, `board-review`. | Agent, scene naming rule in AGENTS.md |
 
 ## Tiles and their data
@@ -302,10 +302,6 @@ reviews of 2026-12-13.
   fits on one line at the longest catalogue name". Recommended: short board names for those groups in `CleanCatalog`
   (`Xcode`, `Logs`, `Fonts`, `Site Data`, `Installers`, as the renders' `Xcode` does), and the dot dropped only for the two
   long pills.
-- **Q24. A short narrow window.** At 1024 pt APPS wraps below TOOLS (D42) and the board is five rows, about 860 pt tall,
-  more than the four-row minimum height. Recommended: the board scrolls vertically only when the window is shorter than
-  its rows (a line in `scripts/scroll-view-sites.txt`, which needs the owner's yes); else the minimum height becomes five
-  rows, taller than the default.
 - **Q21. Smart Clean bar segments.** Green at falling opacity (0.3 to 0.6) falls under 3:1 and names a segment only in a
   hover tooltip. Recommended: one full green with 2 pt gaps in the children's order.
 - **Q22. The board against the window size policy.** `WindowPolicySwitch` (spec 2026-12-08-overview-dashboard) gives the
@@ -359,5 +355,6 @@ reviews of 2026-12-13.
   `board-scanning`, `board-worst`; logic checks `BoardStripsTests` (AC5's sum, CLEAN states, TOOLS ages, the chip, no
   Claude limit, the window size). Not in step 2: Smart Clean's progress bar (step 4, Q21), Pressure's swap line, the
   welcome step's removal (D33), the HIDDEN tray and Edit Board (step 5), AC3's real-window screenshot. Open from building:
-  Q23, Q24.
+  Q23; Q24 was settled on 2026-12-14 (D50).
+- 2026-12-14: D50 built on `fix/board-window-min-size`: the board window's minimum size is the whole board (`BoardLayout.minimumWindow`), checked in `BoardStripsTests`.
 - Next: step 3 (CPU and Memory popovers) behind `WidgetBoardSwitch` (released: no; on in development builds only, D7).

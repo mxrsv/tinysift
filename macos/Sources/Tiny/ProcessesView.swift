@@ -143,12 +143,17 @@ struct ProcessesView: View {
 
     private var watchesLimits: Bool { startsPolling && state.limitsOnScreen }
 
-    /// Resizing the labelled sidebar reflows content without growing the window.
-    static var minimumWidth: CGFloat { WindowLayout.minimumWidth }
+    /// Resizing the labelled sidebar reflows content without growing the window. The board's window never gets narrower than the
+    /// board (spec 2026-12-13-widget-board, D50), so no row wraps or clips.
+    static var minimumWidth: CGFloat {
+        WidgetBoardSwitch.isOn ? max(WindowLayout.minimumWidth, BoardLayout.minimumWindow(listed: NavigationSections.listed).width) : WindowLayout.minimumWidth
+    }
     /// The board opens at its own size (spec 2026-12-13-widget-board, D49); the sidebar window keeps the landscape default.
     static var defaultWidth: CGFloat { WidgetBoardSwitch.isOn ? BoardLayout.defaultWindow(listed: NavigationSections.listed).width : WindowLayout.defaultWidth }
-    /// The board's four rows never clip at the window's minimum height (D49).
-    static var minimumHeight: CGFloat { WidgetBoardSwitch.isOn ? max(WindowLayout.minimumHeight, BoardLayout.height(rows: 4)) : WindowLayout.minimumHeight }
+    /// The board's four rows never clip at the window's minimum height (D49, D50).
+    static var minimumHeight: CGFloat {
+        WidgetBoardSwitch.isOn ? max(WindowLayout.minimumHeight, BoardLayout.minimumWindow(listed: NavigationSections.listed).height) : WindowLayout.minimumHeight
+    }
     static var defaultHeight: CGFloat { WidgetBoardSwitch.isOn ? BoardLayout.defaultWindow(listed: NavigationSections.listed).height : WindowLayout.defaultHeight }
 }
 

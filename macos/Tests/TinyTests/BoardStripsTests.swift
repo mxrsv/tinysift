@@ -118,7 +118,7 @@ import TinyEngine
         try check(BoardAgents(limits: [], sessions: []).tiles.first?.caption == LookAgentsStatus.noAgents, "no agents says so")
     }
 
-    /// D49: the default size is the widest row and 40 pt a side by four rows; the minimum width wraps APPS (D42).
+    /// D49, D50: the default size is the widest row and 40 pt a side by four rows, and the window never gets smaller.
     private static func theWindowHugsTheBoard() throws {
         let every: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .docker, .browsers]
         try check(BoardLayout.widestRow(listed: every) == 1030, "TOOLS and APPS side by side: \(BoardLayout.widestRow(listed: every))")
@@ -126,8 +126,10 @@ import TinyEngine
         try check(BoardLayout.widestRow(listed: [.largeFiles, .browsers]) == 890, "a build listing fewer tools is as wide as CLEAN")
         let height = BoardLayout.defaultWindow(listed: every).height
         try check(height > 680 && height < 760, "four rows are about 720 pt: \(height)")
-        try check(BoardLayout.widestRow(listed: every) > WindowLayout.previous.minimumWidth - 2 * BoardLayout.stripGap,
-                  "the minimum width wraps TOOLS and APPS")
+        try check(BoardLayout.minimumWindow(listed: every) == BoardLayout.defaultWindow(listed: every),
+                  "the window never gets smaller than the whole board (D50)")
+        try check(BoardLayout.minimumWindow(listed: every).width >= BoardLayout.widestRow(listed: every) + 2 * BoardLayout.windowMargin,
+                  "so the widest row never wraps")
     }
 
     private static var pills: [String: String] {

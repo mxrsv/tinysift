@@ -109,4 +109,8 @@ extension BoardLayout {
     static func defaultWindow(listed: [AppState.Screen]) -> CGSize {
         CGSize(width: widestRow(listed: listed) + 2 * windowMargin, height: height(rows: 4))
     }
+
+    /// The smallest window the board allows (owner, 2026-12-14, D50): the whole board in its four rows, so it never wraps, clips or
+    /// scrolls. It is the default size; the user can make the window larger, never smaller.
+    static func minimumWindow(listed: [AppState.Screen]) -> CGSize { defaultWindow(listed: listed) }
 }

@@ -973,7 +973,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | Tile caption (fine print) 10, label 11, caption 12, row title 13 | Read as drawn sizes: 10 → `micro` (tile caption; drawn at the 10 pt floor), `caption` (10.8), `body` (11.7), `label` (12.6) | Owner, D41 |
 | Ring value 20, tile value 28 | `title` (19.8), `figure` (25.2) | Owner, D41 |
 | Strip label 11, tracked 0.04 em, upper case | `caption` | Owner, D41 |
-| Narrow window | A row wraps strip by strip (APPS below TOOLS); a strip never splits, a tile never shrinks | Owner, D42 |
+| Narrow window | The window's minimum size is the whole board (D50), so rows never wrap; on a screen narrower than that, a row wraps strip by strip (APPS below TOOLS); a strip never splits, a tile never shrinks | Owner, D42, D50 |
 
 The board names a `TypeScale` step for every text; it adds no font size. The owner chose option A on 2026-12-13: the
 board looks like the Stitch renders to the eye, in the app's own fonts and steps.
