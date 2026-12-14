@@ -235,8 +235,8 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
   deletes the old view). PRODUCT.md's brand line ("the sidebar … wordmark is 'Sift'") and the
   [desktop guide](../user/desktop.md) change in that pull request.
 - D64 lines from the Settings spec: **Scan automatically** (Smart Clean's card) → kept in Settings › Clean (owner,
-  2026-12-14, S3); **Monitor › Sidebar pages** → dropped, replaced by Edit Board's hide, pending the Settings spec's Q3.
-  Q14 moved to the Settings spec as Q4.
+  2026-12-14, S3); **Monitor › Sidebar pages** → dropped, replaced by Edit Board's hide (owner,
+  2026-12-14, Settings spec S16). Q14 was settled there as S17.
 
 ## Acceptance criteria
 
@@ -277,12 +277,13 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
 ## Open questions
 
 Q1 to Q6, Q11, Q12, Q15 and Q18 to Q22 were settled on 2026-12-14 by taking their recommended answers (D53 to D66);
-the earlier ones became D40 to D52. One stays open:
+the earlier ones became D40 to D52. None stays open:
 
-- **Q14** (moved to the [Settings spec](2026-12-14-settings-redesign.md#open-questions) as Q4 on 2026-12-14). **Scheduled scans and Full Disk Access.** `ScheduledScan.startScheduledCleanScan` calls `clean.scan` directly
+- **Q14. Scheduled scans and Full Disk Access** was settled on 2026-12-14 in the
+  [Settings spec](2026-12-14-settings-redesign.md#decisions) as S17: a scheduled scan does not run until the first-scan
+  question has been answered. Finding: `ScheduledScan.startScheduledCleanScan` calls `clean.scan` directly
   ([`ScheduledScan.swift`](../../macos/Sources/Tiny/ScheduledScan.swift)), while a scan the user starts checks
-  `asksBeforeScan` first (`AppState.swift`). A scheduled first scan therefore runs without the question D32 relies on.
-  Open: is D32's question skipped for a scheduled scan, or asked at the next launch? Read-only finding, not fixed here.
+  `asksBeforeScan` first (`AppState.swift`).
 
 ## Sources
 
