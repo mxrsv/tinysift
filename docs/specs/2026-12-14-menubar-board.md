@@ -26,6 +26,7 @@ spec's decisions win.
 - The app icon in the Dock, Finder, the DMG and the website: unchanged (M1).
 - The status item's right-click menu (`MenuBarMenu`): an `NSMenu` macOS draws; its seven items stay.
 - The popover's Liquid Glass look: undesigned, as the board's (master D65).
+- Showing a warning by itself, a toast or the popover opening on its own: the owner's next step after this spec (2026-12-14), because a calm Mac gets little attention on its numbers. It gets its own spec and builds on the alerts that already send macOS notifications (`AlertKind` in `Alerts.swift`, Settings › Alerts).
 - Settings › Menu Bar's own page layout: owned by the [Settings spec](2026-12-14-settings-redesign.md); only its preview
   follows M3 and M8 here.
 - Changes to cleanup, consent or the FFI. The popover opens what the app already has.
@@ -40,11 +41,12 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 | M2 | The popover becomes a mini board: the board's 100 pt tiles and width classes, its black strips and its tokens (`Theme.Look.Board`). | The popover draws `BoardTile` and `BoardStrip`, not the popover's own cards. | AC2 |
 | M3 | The Logo style keeps the TinySift mark, redrawn in the board's language; no new mark for the menu bar only. | The item's mark is the app's `LogoMark`. | AC5 |
 | M4 | Mocks are Stitch renders in the project "Sift macOS Design System", fed one way from the repository (master D43). | Each surface has a reviewed render before its build. | AC1 |
-| M5 | The popover keeps three strips: SYSTEM (CPU, Memory, Startup disk), CLEAN (Smart Clean's found figure and a way into Review) and AGENTS (limit and sessions). | Each strip's figures come from the board tile's source for the same reading. | AC3 |
+| M5 | The popover keeps the content of three strips: SYSTEM (CPU, Memory, Startup disk), CLEAN (Smart Clean's found figure and a way into Review) and AGENTS (limit and sessions); layout B draws them as three rows of one strip (M10). | Each tile's figures come from the board tile's source for the same reading. | AC3 |
 | M6 | The search field stays: typing finds an app, a result opens its details or quits it after the existing confirmation. | Today's search behavior (QS-U02 to QS-U05) holds. | AC3 |
 | M7 | The top five apps by CPU stay, as a list under the strips; a row opens that app in the window. | Five rows at most, fewer on a short screen, busiest first. | AC3 |
-| M8 | Numbers: Stitch renders two variants and the owner picks on the render: (1) label over value as today, redrawn in the board's type; (2) one line with the board's 14 pt ring and the value. Variant 2, if chosen, supersedes DESIGN.md's rule "the item draws numbers only, no graph beside a value" (owner, 2026-11-23). | The chosen variant is recorded here before the item's build. | AC1, AC5 |
+| M8 | Numbers takes variant 2 (owner, 2026-12-14, picked on the "TinySift — Menu Bar Item — Specimen" render): one line per reading, the board's 14 pt ring then the value, the ring in the menu bar's ink (the specimen's row 5); a warning turns the ring and its value orange or red. It supersedes DESIGN.md's item rules of 2026-11-23 and 2026-11-24 (numbers only with no graph, a small label over the value, a thin line between two readings). Row 6, the board's cyan and purple rings, was not picked: cyan is about 1.5:1 on a light menu bar. | The item draws a ring and a value per reading; readings with no level follow Q2. | AC1, AC5 |
 | M9 | The popover's structure need not follow today's: order, grouping and arrangement are free; M5 to M7 fix what it holds, not where (owner: the display structure can change and need not look like the current version). | The renders explore layouts, not a reskin of today's cards. | AC1 |
+| M10 | Layout B (owner, 2026-12-14, "B is the best"): a header with the TinySift wordmark, the search field and the Settings gear; one black strip with no strip labels holding three rows: Smart Clean 4x, then CPU 1x, Memory 1x and Startup disk 2x, then the Codex limit 2x and two sessions 1x; under the strip a plain Top apps list (name, CPU, memory); a footer with the state words and Open TinySift. | The build matches the Stitch render "TinySift — Menu Bar Popover — B (One strip, clean first)", with the fixes listed under Status. | AC1, AC2 |
 
 ## Inferred, not decided
 
@@ -108,6 +110,8 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 - **Q1. The popover's warning words.** The popover warns today about the disk at 85%, CPU, heat, memory pressure and agent
   limits; the board's chip shows only `diskFull` (master D45). Recommended: keep the popover's warnings, drawn as the board's
   chip, because a menu bar glance is where a busy CPU or a low limit is read.
+- **Q2. Readings with no level.** Network (`2.4 MB/s`) and Thermal (`Normal`) have no share to fill a ring. Recommended: a 14 pt SF Symbol in the ring's place (Network `arrow.up.arrow.down`, Thermal `thermometer.medium`), so every reading is one glyph and one value; the other choice keeps label over value for those two only, which mixes two layouts in one item.
+- **Q3. Telling readings apart.** With no label, two ink rings read alike when both values are percentages (CPU `23%` and Agent limit `42%`). Recommended: keep the plain ink ring; the readings keep the order the user set in Settings › Menu Bar, and the item's tooltip and VoiceOver name each one. The other choice tints each ring by reading (CPU cyan, RAM purple) on a dark menu bar only, since cyan fails 3:1 on a light one, so the item would draw differently by menu bar.
 
 ## Status
 
@@ -118,9 +122,16 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
   prompted (layouts A stacked strips, B one strip with Smart Clean first, C a glance row with the apps first, and the item
   specimen with both Numbers variants); Stitch refused every generation with "Precondition check failed", also with a
   minimal prompt and no design system, while reading the project worked. No render exists yet.
-- Remaining: Stitch renders (AC1), their reviews, the owner's pick, Q1; then the build.
-- Checkout / branch / PR: `tinysift-core`, `docs/menubar-board-spec`, no PR yet.
+- 2026-12-14: the owner rendered the four prompts in Stitch's web app (project "Sift macOS Design System": "TinySift — Menu
+  Bar Popover — A (Stacked strips)", "— B (One strip, clean first)", "— C (Glance row, apps first)", "TinySift — Menu Bar
+  Item — Specimen") and picked layout B (M10). Generation from the agent's tools still fails on this project; a guess, not
+  checked: the tools cannot generate in a project made in the web app.
+- Fixes for B seen by the agent on the owner's screenshot, before the reviews: Smart Clean's bar fades segment by segment,
+  against master D56 (one full green, 2 pt gaps); the Codex limit and the `api-server` session draw a generic glyph where the
+  build uses `ToolLogo`; TinySift's row draws a generic icon where the build uses the app's own.
+- Remaining: `mock-review` and `kyant-ui-rules` on B and the specimen, Q1 to Q3; then the build.
+- Checkout / branch / PR: `tinysift-core`, `docs/menubar-layout-b`; first version merged as #137.
 - Checks run: none yet.
-- Blockers: Stitch refuses to generate screens (cause unknown: the account's quota or the service).
+- Blockers: none; the agent's tools cannot generate in this Stitch project, so new renders go through the owner.
 
 /goal The popover and the menu bar item match the owner's picked Stitch renders behind WidgetBoardSwitch, AC1 to AC6 pass.
