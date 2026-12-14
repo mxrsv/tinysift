@@ -145,7 +145,7 @@ struct BoardView: View {
             BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.screen(.storage)) }, openSearch: openSearch,
                         openSettings: openSettings)
             // The strips scroll only when the window is shorter than them: at the minimum width APPS wraps below TOOLS and the board
-            // takes five rows (D42, D51). The top bar stays.
+            // takes five rows (D42, D52). The top bar stays.
             ScrollView(.vertical) {
                 VStack(spacing: BoardLayout.stripGap) {
                     strip(BoardSystem.label, content.system.tiles)

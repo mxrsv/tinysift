@@ -115,7 +115,7 @@ struct BoardClean: Equatable {
             let pill = pills[group.id]
             tile.caption = group.mark == .upTo ? ["up to", pill].compactMap { $0 }.joined(separator: " · ") : pill
             tile.captionDot = !rescanning
-            // VoiceOver says the group's whole name, not the board's short one (D50).
+            // VoiceOver says the group's whole name, not the board's short one (D51).
             tile.spokenLabel = name
             return tile
         }

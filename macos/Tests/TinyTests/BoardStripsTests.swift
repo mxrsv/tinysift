@@ -119,7 +119,7 @@ import TinyEngine
         try check(BoardAgents(limits: [], sessions: []).tiles.first?.caption == LookAgentsStatus.noAgents, "no agents says so")
     }
 
-    /// D49: the default size is the widest row and 40 pt a side by four rows; the minimum width wraps APPS (D42).
+    /// D49, D52: the default size is the widest row and 40 pt a side by four rows; the minimum width wraps APPS and the strips scroll.
     private static func theWindowHugsTheBoard() throws {
         let every: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .docker, .browsers]
         try check(BoardLayout.widestRow(listed: every) == 1030, "TOOLS and APPS side by side: \(BoardLayout.widestRow(listed: every))")
@@ -128,10 +128,10 @@ import TinyEngine
         let height = BoardLayout.defaultWindow(listed: every).height
         try check(height > 680 && height < 760, "four rows are about 720 pt: \(height)")
         try check(BoardLayout.widestRow(listed: every) > WindowLayout.previous.minimumWidth - 2 * BoardLayout.stripGap,
-                  "the minimum width wraps TOOLS and APPS")
+                  "the minimum width wraps TOOLS and APPS, and the strips scroll (D52)")
     }
 
-    /// D50: every group's label on the board fits a 1x tile's label room, so no CLEAN label cuts; VoiceOver says the whole name.
+    /// D51: every group's label on the board fits a 1x tile's label room, so no CLEAN label cuts; VoiceOver says the whole name.
     private static func everyCleanLabelFits() throws {
         let room = BoardLayout.labelRoom(.one)
         let ids = Set(CleanCatalog.smartCards(projectsOn: false).map(\.card.id)).union(CleanCatalog.smartCards(projectsOn: true).map(\.card.id))

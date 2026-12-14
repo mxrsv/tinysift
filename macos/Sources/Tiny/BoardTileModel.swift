@@ -60,7 +60,7 @@ struct BoardTileContent: Equatable, Identifiable {
     var valueTone: Tone = .plain
     /// A small green dot before the caption: a CLEAN group's cleanable mark (D8).
     var captionDot = false
-    /// What VoiceOver calls the tile when its label is a short form (a CLEAN group's board name, D50); nil says the label.
+    /// What VoiceOver calls the tile when its label is a short form (a CLEAN group's board name, D51); nil says the label.
     var spokenLabel: String?
     /// The caption's short form, when the whole one does not fit the tile (D47: `over 100 MB` without its age).
     var shortCaption: String?
