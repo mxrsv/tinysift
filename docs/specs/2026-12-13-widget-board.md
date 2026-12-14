@@ -103,7 +103,7 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D57 | Reset Board acts at once with no confirmation and offers Undo in place for the rest of the session (owner, 2026-12-14, Q18). | Reset Board then Undo restores the previous layout; no dialog. | AC7 |
 | D58 | Smart Clean cannot be hidden: its tile has no "−" in Edit Board, so CLEAN always keeps a way to scan (owner, 2026-12-14, Q19). | No hide control or menu item on the Smart Clean tile. | AC7 |
 | D59 | The selected tile keeps its 2 pt blue ring: it marks a state (selection), not keyboard focus, which stays a tint (`statsActivatable`); `ConfirmDialog` keeps its own default-button face (owner, 2026-12-14, Q6). | The app's no-focus-ring rule holds; the ring shows only on the selected tile. | AC3 |
-| D60 | The remaining sheets (Large Files, Duplicates, Projects, Docker, Browsers, Applications, Login Items, the full process list, group popovers beyond the Xcode recipe) are each designed before their build in step 5, in D21's order; until then their tile opens the old page (owner, 2026-12-14, Q1). | No sheet is built without its approved render. | AC12 |
+| D60 | The remaining sheets (Large Files, Duplicates, Projects, Docker, Browsers, Applications, Login Items, the full process list, group popovers beyond the Xcode recipe) are each designed before their build in step 5, in D21's order; until then their tile opens the old page (owner, 2026-12-14, Q1; superseded by D68: a toast instead). | No sheet is built without its approved render. | AC12 |
 | D61 | The Agents tab is designed before the cut-over and the AGENTS strip ships first. The tab gives a home to what the Agents page does today: moving a worktree to the Trash (`AgentWorktreesCard`), the Claude limits offer (`ClaudeLimitsOffer`) and the weekly limit (owner, 2026-12-14, Q2). | The cut-over waits for the built Agents tab. | AC12 |
 | D62 | The light appearance is designed once steps 1 to 4 are built, before the cut-over (owner, 2026-12-14, Q4). | The cut-over waits for the light appearance. | AC12 |
 | D63 | The board keeps CoolDock's structure (D1); before the cut-over the real window is compared with CoolDock's landing side by side, and any detail that reads as CoolDock changes (owner, 2026-12-14, Q5). | A side-by-side comparison is recorded before the cut-over. | AC12 |
@@ -111,6 +111,7 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D65 | The welcome page's look picker ("Choose a look", `WelcomeLookPage`) goes with the welcome step (D33); the look stays in Settings. The board's Liquid Glass look is undesigned (owner, 2026-12-14, Q20). | With the switch on, first launch shows no look picker; Settings still offers it. | AC6 |
 | D66 | While `WidgetBoardSwitch` is on, the board's sizes (D49, D52) win over both sets of `WindowPolicySwitch` (`WindowLayout.policy`); the window policy is settled for the board before the cut-over (owner, 2026-12-14, Q22). | With both switches on, the window opens at `BoardLayout.defaultWindow`. | AC4 |
 | D67 | Every line the agent proposed in [Kept → where](#kept--where-d64) is accepted, the five drops included: Overview's warning count, the sidebar's update box, Overview's status line and pill actions, drag-to-quit, and "What Smart Clean checks" (owner, 2026-12-14, D64). | The board keeps each capability where its line says; the five dropped capabilities have no home. | AC12 |
+| D68 | While `WidgetBoardSwitch` is on, the board is the whole window: no tile, sheet, popover, menu bar item, Search result or notification opens a sidebar page. A page the board has no sheet for yet stays shut, the window stays on the board (an open sheet stays open), and a toast says `<Page> isn't on the board yet.` This supersedes D60's "until then their tile opens the old page" (owner, 2026-12-14). | `AppState.screen` never leaves `.overview` with the switch on (`BoardScanTests`). | AC12 |
 
 ## Inferred, not decided
 
@@ -472,5 +473,12 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   from it: a tick while the preview loads cancels that Clean silently (shared with Smart Clean's page); the footer splits the
   selection while the dialog splits the preview, so they differ when the preview leaves an item out; runtime checks of the
   scroll to a row, Esc and ⌘R, a disabled Clean's tooltip, and Finder Automation refused on an Empty Trash.
+- 2026-12-14: D68 built on `feat/board-no-old-pages`: `AppState.screen`'s observer puts the window back on the board and posts the toast
+  (`BoardNotYet`), so every way to a page is caught in one place, and `ProcessesView` draws only the board while the switch is on. Every
+  way to Smart Clean's scan (Find space, the menu bar, the Review sheet's Scan Again, the relaunch after `Allow Full Disk Access`)
+  goes through `boardScanSmartClean`: it scans on the board, opens the first-scan popover under the tile, or says in a toast that it
+  cannot scan now; a relaunch's Storage or Large Files scan starts nothing, since the board could not show it. Until each sheet is built, the
+  board has no way to Large Files, Duplicates, Projects, Docker, Browsers, Applications, Login Items, Agents, the process lists, or
+  Smart Clean's Cleaning and Done (step 4's Result sheet); a Clean confirmed in the Review sheet still runs, unseen except on its tile.
 - Next: step 4's second pull request (the Result sheet with Stayed, the green bar's segments) behind `WidgetBoardSwitch`
   (released: no; on in development and canary builds only, D7).

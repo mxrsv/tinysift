@@ -312,13 +312,10 @@ struct BoardReviewSheetHost: View {
             close: close,
             scanAgain: {
                 // The board's own scan in place (`boardScanSmartClean`: it leaves a folder's Smart Clean first and waits for one still
-                // stopping). While the first scan's Full Disk Access question stands, Smart Clean's page asks it.
-                if state.boardScanAsks {
-                    close()
-                    state.findSpaceToClean()
-                } else {
-                    state.boardScanSmartClean()
-                }
+                // stopping). While the first scan's Full Disk Access question stands, the sheet closes and the popover under Smart
+                // Clean's tile asks it (D32, D68).
+                if state.boardScanAsks { close() }
+                state.boardScanSmartClean()
             },
             stop: { SmartCleanRefreshPageRules.stop(clean) },
             tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0), in: clean, openReview: { _ in }) },

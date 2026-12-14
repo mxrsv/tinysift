@@ -4,12 +4,26 @@ import Foundation
 // its tile writes.
 //
 // Public API
+//   BoardNotYet.notice(_:)           the toast for a page the board has no sheet for yet, which stays shut (D68)
 //   AppState.boardClean(now:)        the CLEAN strip: Smart Clean, its four largest groups and More
 //   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
 //   AppState.openDiskSheet()         the Startup disk tile's and the disk chip's click: the sheet, and no measurement (D31, AC11)
 //   AppState.openReviewSheet(_:)     CLEAN's arrow, children and More: the Smart Clean Review sheet at its top, a group or the rest (D29, D30)
 //   AppState.boardDiskInputs(now:)   what the Startup disk sheet reads
+
+/// The toast a page with no board sheet yet gets in place of the page (widget-board D68): the window stays on the board.
+enum BoardNotYet {
+    static func text(_ page: AppState.Screen) -> String {
+        "\(page == .apps ? "Applications" : page.title) isn't on the board yet."
+    }
+
+    static func notice(_ page: AppState.Screen) -> ActionNotice { ActionNotice(tone: .info, text: text(page)) }
+
+    /// Smart Clean's scan pressed while something holds it that the board does not draw (an open Clean confirmation, a write on another
+    /// feature, a folder's Smart Clean): nothing was started.
+    static let cannotScan = ActionNotice(tone: .warning, text: "Smart Clean can't scan right now. Nothing was started; try again when the current task ends.")
+}
 
 /// A sheet over the board. One at a time.
 enum BoardSheet: Equatable, Sendable {
@@ -35,16 +49,35 @@ extension AppState {
     /// scan has run this session, as `findSpaceToClean()` decides for the sidebar window.
     var boardScanAsks: Bool { permissions.asksBeforeScan && clean.discovery == nil }
 
-    /// Smart Clean's `Scan this Mac` on the board, once the first-scan question is answered: it scans in place (D32, D34), and a press
-    /// while Clean scans or cleans waits for it as the page's own press does (SN6), the tile saying so. What the board cannot draw (a folder
-    /// on the Smart Clean page, a folder scan settling, an open review, a write elsewhere) opens the page as Overview's Scan does.
+    /// Smart Clean's whole-home scan with the board on, from every way in (its tile, the Review sheet, the menu bar, an attention line,
+    /// the relaunch after `Allow Full Disk Access`). It never opens a page (D68). While the first-scan question stands it opens the Full
+    /// Disk Access popover under Smart Clean's tile instead (D32). A folder's Smart Clean goes first, as its ✕ takes it, and one still
+    /// stopping is waited for. A press while Clean scans or cleans waits for it as the page's press does (SN6), and the tile says so
+    /// (D34). A scan that cannot start (an open Clean confirmation, a write elsewhere) says so in a toast.
     @discardableResult
     func boardScanSmartClean() -> Task<Void, Never>? {
-        let runs = clean.phase == .scanning || clean.phase == .executing
-        if runs, !boardScanAsks, smartCleanFolder == nil, smartCleanFolderLeaving?.phase != .scanning, !clean.reviewing {
-            return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+        if boardScanAsks {
+            boardScanAsking = true
+            return nil
         }
-        return scanSmartCleanFromOverview()
+        leaveSmartCleanFolder()
+        guard smartCleanFolder == nil else {
+            actions.post(BoardNotYet.cannotScan)
+            return nil
+        }
+        if smartCleanFolderLeaving?.phase == .scanning, let settling = folderDiscard {
+            return Task { [weak self] in
+                await settling.value
+                guard let self, smartCleanFolder == nil else { return }
+                await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            }
+        }
+        let runs = clean.phase == .scanning || clean.phase == .executing
+        if !runs, clean.scanBlocked || clean.reviewing {
+            actions.post(BoardNotYet.cannotScan)
+            return nil
+        }
+        return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
     }
 
     /// The scanning tile's Stop: the Smart Clean page's own Stop, which also forgets a press waiting behind the scan (SN6). Read-only.
