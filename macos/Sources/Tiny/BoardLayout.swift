@@ -36,6 +36,26 @@ enum BoardLayout {
     static let bar: CGFloat = 4
     /// A running scan's bar sits this far above the tile's foot, centred in the 10 pt bottom inset under the caption (D34).
     static let scanBarDrop = (tileInset - bar) / 2
+    /// Smart Clean's green bar (D56): its parts 2 pt apart, never told apart by a falling opacity.
+    static let segmentGap: CGFloat = 2
+
+    /// The green bar's parts across `width`, in order and `segmentGap` apart, filling it exactly. Each part is at least the bar's height
+    /// wide, so a small group still shows as a round dot; the larger parts give up what that takes, by share. Empty shares draw nothing.
+    static func segmentWidths(_ shares: [Double], width: CGFloat) -> [CGFloat] {
+        let parts = shares.filter { $0 > 0 }
+        let total = parts.reduce(0, +)
+        guard !parts.isEmpty, total > 0 else { return [] }
+        let room = width - segmentGap * CGFloat(parts.count - 1)
+        guard room > 0 else { return [] }
+        let minimum = min(bar, room / CGFloat(parts.count))
+        var widths = parts.map { max(minimum, room * CGFloat($0 / total)) }
+        let excess = widths.reduce(0, +) - room
+        if excess > 0 {
+            let spare = widths.reduce(0) { $0 + ($1 - minimum) }
+            if spare > 0 { widths = widths.map { $0 - ($0 - minimum) * excess / spare } }
+        }
+        return widths
+    }
     /// The startup disk's dot grid (4x): one dot per hundredth of the disk.
     static let dotColumns = 20
     static let dotRows = 5

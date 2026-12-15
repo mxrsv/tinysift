@@ -60,12 +60,17 @@ struct BoardTile: View {
         .overlay(alignment: .bottomLeading) {
             // A running scan's white bar (D34), in the tile's bottom inset so the value stays on the strip's baseline (D14), ending
             // before the Stop.
-            if let progress = content.progress {
-                BoardBar(share: progress)
-                    .padding(.leading, BoardLayout.tileSideInset)
-                    .padding(.trailing, BoardLayout.tileSideInset + BoardLayout.goButton + BoardLayout.gap)
-                    .padding(.bottom, BoardLayout.scanBarDrop)
+            // A result's green bar (D56) takes the same place.
+            Group {
+                if let progress = content.progress {
+                    BoardBar(share: progress)
+                } else if let segments = content.segments, !segments.isEmpty {
+                    BoardSegmentBar(shares: segments)
+                }
             }
+            .padding(.leading, BoardLayout.tileSideInset)
+            .padding(.trailing, BoardLayout.tileSideInset + BoardLayout.goButton + BoardLayout.gap)
+            .padding(.bottom, BoardLayout.scanBarDrop)
         }
         .background(Theme.Look.Board.tile, in: shape)
         .overlay(alignment: .top) {
@@ -279,6 +284,23 @@ private struct BoardBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.Look.Board.barTrack)
                 Capsule().fill(Theme.Look.Board.value).frame(width: geometry.size.width * min(max(share, 0), 1))
+            }
+        }
+        .frame(height: BoardLayout.bar)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Smart Clean's found total as one full green bar (D56): a part per CLEAN child and More, in their order, 2 pt apart, round ends.
+private struct BoardSegmentBar: View {
+    let shares: [Double]
+
+    var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: BoardLayout.segmentGap) {
+                ForEach(Array(BoardLayout.segmentWidths(shares, width: geometry.size.width).enumerated()), id: \.offset) { _, width in
+                    Capsule().fill(Theme.Look.Board.cleanable).frame(width: width)
+                }
             }
         }
         .frame(height: BoardLayout.bar)

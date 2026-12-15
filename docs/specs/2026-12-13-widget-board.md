@@ -113,6 +113,10 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D67 | Every line the agent proposed in [Kept → where](#kept--where-d64) is accepted, the five drops included: Overview's warning count, the sidebar's update box, Overview's status line and pill actions, drag-to-quit, and "What Smart Clean checks" (owner, 2026-12-14, D64). | The board keeps each capability where its line says; the five dropped capabilities have no home. | AC12 |
 | D68 | While `WidgetBoardSwitch` is on, the board is the whole window: no tile, sheet, popover, menu bar item, Search result or notification opens a sidebar page. A page the board has no sheet for yet stays shut, the window stays on the board (an open sheet stays open), and a toast says `<Page> isn't on the board yet.` This supersedes D60's "until then their tile opens the old page" (owner, 2026-12-14). | `AppState.screen` never leaves `.overview` with the switch on (`BoardScanTests`). | AC12 |
 | D69 | A tile's label draws brighter and heavier so tiles are easier to tell apart: `caption` at the title weight (semibold) in `ink` (`Board.tileLabel`, 13.3:1 on `Board.tile`, was `ink2` at the value weight, 10.1:1); size, glyph and strip labels stay. Chosen from four renders (brighter, heavier, both, bigger); `body` cut four 1x labels. At semibold `App Caches` (64.3 pt) passes the 64 pt label room, so by D51 it takes the board name `App Cache`. The released menu bar popover keeps the older label until the board is on for release (owner, 2026-12-15). | Every 1x label fits at semibold (`BoardStripsTests`). | AC3 |
+| D70 | The Smart Clean Result sheet opens by itself over the board when a clean ends, as Done does today (owner, 2026-12-15). | A finished run shows the Result sheet without a click. | AC9 |
+| D71 | The Result sheet has no "Left to clean" table: one line with what is left and Review, which opens the Review sheet, so ticks live in one place (D29) (owner, 2026-12-15). | One "Left to clean" line; no ticks on the Result sheet. | AC9 |
+| D72 | The Result sheet leads with the freed figure in green, with "in the Trash" (and Empty Trash) and "stayed" smaller beside it, then Free now (owner, 2026-12-15). | Three separate figures, the freed one first and green (D39). | AC9 |
+| D73 | The Result sheet's Stayed lists one row per cause in the app's words with its one action, always open, not folded (owner, 2026-12-15). | One row per `CleanFailureGroup`, each with its action. | AC9 |
 
 ## Inferred, not decided
 
@@ -481,7 +485,16 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   cannot scan now; a relaunch's Storage or Large Files scan starts nothing, since the board could not show it. Until each sheet is built, the
   board has no way to Large Files, Duplicates, Projects, Docker, Browsers, Applications, Login Items, Agents, the process lists, or
   Smart Clean's Cleaning and Done (step 4's Result sheet); a Clean confirmed in the Review sheet still runs, unseen except on its tile.
-- Next: step 4's second pull request (the Result sheet with Stayed, the green bar's segments) behind `WidgetBoardSwitch`
+- 2026-12-15: D56 built on `feat/board-clean-bar`: Smart Clean's result draws one full green bar along its tile's foot, a part per
+  CLEAN child then More in the strip's order, 2 pt apart, each at least the bar's height wide so a small group still shows
+  (`BoardLayout.segmentWidths`); a scan's white bar takes its place, and a failure, a rescan and the menu bar's tile (M17) draw
+  none. Logic check in `BoardStripsTests`; scenes `board` and `board-worst` show it. The Result sheet (D39) waits for its render:
+  the old "Sift — Smart Clean Result" render predates the board's layout and offers an Undo D19 rules out. The owner chose its
+  direction on 2026-12-15: it opens by itself when a clean ends; "Left to clean" is one line whose Review opens the Review sheet;
+  the freed figure leads in green with "in the Trash" and "stayed" smaller beside it; Stayed lists one row per cause with its one
+  action, always open (D70 to D73). The owner draws its render in Stitch from the agent's prompt (Stitch refused the agent's
+  generation twice, "Precondition check failed").
+- Next: the Result sheet with Stayed (D39, D70 to D73) once its render is approved, behind `WidgetBoardSwitch`
   (released: no; on in development and canary builds only, D7).
 - 2026-12-15: D69 built on `feat/board-label-contrast`: tile labels semibold in `ink` behind `WidgetBoardSwitch`; renders in
   `~/scratch/2026-12-15-board-labels/`.
