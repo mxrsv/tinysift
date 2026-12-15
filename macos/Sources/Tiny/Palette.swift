@@ -1071,3 +1071,17 @@ extension Theme.Look {
     }
 }
 // End of the widget board.
+
+extension Theme {
+    /// The menu bar item's colours (spec 2026-12-14-menubar-board, M8, M12, M19): everything in the menu bar's ink but a reading in
+    /// warning, whose ring, value and corner dot take the warning or critical tone. On a dark bar the tones are the system orange and
+    /// red; on a light bar they darken to reach 4.5:1 there (orange 4.59:1, red 4.88:1), where the raw system orange is 1.9:1.
+    enum MenuBarItem {
+        static let warningOnLight = NSColor(hex: 0xB24A00)
+        static let criticalOnLight = NSColor(hex: 0xC4261D)
+        static let warningOnDark = NSColor.systemOrange
+        static let criticalOnDark = NSColor.systemRed
+        /// A ring's track: the ink at this alpha reaches 3:1 on either bar, so an unmeasured reading's empty ring still shows.
+        static let trackAlpha: CGFloat = 0.45
+    }
+}

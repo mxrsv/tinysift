@@ -37,8 +37,8 @@ enum MenuBarReading: String, CaseIterable, Sendable {
         }
     }
 
-    /// The small label over the value (BR2, SE-46). Network has none (its arrows say it) and Agent limit's is the window's name,
-    /// which comes with the reading (`MenuBarReadingValue.label`).
+    /// The reading's short tag (BR2, SE-46), drawn over the value until 2026-12-15 and not drawn since (M25). Network has none and
+    /// Agent limit's is the window's name, which comes with the reading (`MenuBarReadingValue.label`).
     var label: String? {
         switch self {
         case .cpu: "CPU"

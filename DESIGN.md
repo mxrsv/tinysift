@@ -283,7 +283,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   The Storage ring (`StorageStatusRing`) takes its state's `lit` on the symbol and on the whole ring: green for a finished scan, blue for news, orange for a warning. A failed scan keeps the grey track, with a red symbol and a solid red arc ending where the scan stopped. A state that is none of these keeps the grey track and the text colour. A tone (`StatusTone`) mixes the system colour: text toward white
   on dark and toward black on light, the fill into the surface, the mark (`lit`) darkened on light
   where orange would fall under 3:1. Values come from SwiftUI and AppKit system colours so they
-  follow Increase Contrast; they are not hard-coded. A warning is always the line triangle `exclamationmark.triangle` (critical keeps the filled octagon `exclamationmark.octagon.fill`); a short warning sentence sits in one `StatusPill` with the symbol and its words, tinted by `Theme.warning`: a sentence, never an upper-case tag, and only for a warning. A sentence too long for one line keeps its banner or note with the same colour and symbol. The one exception to the line triangle is the menu bar item, glyph and `Numbers` alike, which stays a filled triangle because a line is too thin at menu bar size. The tile that is not fine says so loudly
+  follow Increase Contrast; they are not hard-coded. A warning is always the line triangle `exclamationmark.triangle` (critical keeps the filled octagon `exclamationmark.octagon.fill`); a short warning sentence sits in one `StatusPill` with the symbol and its words, tinted by `Theme.warning`: a sentence, never an upper-case tag, and only for a warning. A sentence too long for one line keeps its banner or note with the same colour and symbol. The menu bar item draws no triangle: its warning is a small dot on a glyph's corner (see Menu Bar page below). The tile that is not fine says so loudly
   ([`Severity.swift`](macos/Sources/Tiny/Severity.swift), [`SeverityViews.swift`](macos/Sources/Tiny/SeverityViews.swift)):
   its edge, wash, glow, number, chart and bar take the tone, it carries a pill with a symbol and a word,
   the Overview header pill counts what needs attention, and the sidebar only points to the screen: a dot on a row, the open Storage card.
@@ -339,15 +339,19 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   ([Menu Bar page](macos/Sources/Tiny/MenuBarSettingsView.swift): Show and Readings).
 - **Menu Bar page and the menu bar item.** The page is one column: a Preview pinned under the title that draws the status item
   with the item's own renderer, in the menu bar's appearance and not the app's; **Show** as two picture cards (`Logo`, `Numbers`); **Readings**, seven rows each with its live value as a number only and `n of 2` beside the title. At most two readings are on: at two the other switches dim, and Readings is dimmed and inert while
-  `Logo` is the style. In the item a reading is a small label over its value, in the menu bar's ink, with tabular figures and fixed
-  widths so neighbours never shift; the state colour appears only for a warning or critical, taken from the app's own severity
-  (CPU, memory pressure, disk, the popover's limit rule, Thermal) and never a new cut-off. Battery has no severity and stays in ink.
-  The item draws numbers only, no graph beside a value (owner, 2026-11-23: the `Numbers & Graphs` style is gone and a Mac that
-  chose it shows `Numbers`), and its text is small and regular (owner, 2026-11-23): two fitted sizes, the value at 11 and the
-  label at 9. Two readings are parted by a thin vertical line in the menu bar's ink, as tall as their two lines (owner, 2026-11-24).
-  The first reading is set against the line and the second starts after it, so the air on its two sides is always equal and a
-  column's spare width falls on the item's outer edge; the triangle and a single reading get no line. The [item's renderer](macos/Sources/Tiny/MenuBarItemImage.swift) draws the warning triangle (see Severity above) first in
-  `Numbers` and drops it while Free disk is a reading, whose red value already says it.
+  `Logo` is the style. In the item (owner, 2026-12-15, spec [menubar-board](docs/specs/2026-12-14-menubar-board.md) M8 to M26;
+  it replaced a small label over each value, a divider and a warning triangle) a reading is one line in the board's language: a
+  14 pt glyph, then its value at the `label` step (12.6 pt) with tabular figures, regular weight. CPU, RAM, Free disk and
+  Battery draw a ring of their own figure's share (track at `Theme.MenuBarItem.trackAlpha`); Agent limit draws its tool's logo,
+  Thermal a thermometer, and Network keeps its two stacked rates with no glyph. Everything is the menu bar's ink, so the image is a
+  template while nothing warns; the state colour appears only for a warning or critical, taken from the app's own severity (CPU,
+  memory pressure, disk, the popover's limit rule, Thermal) and never a new cut-off, in `Theme.MenuBarItem`'s tones (darker on a
+  light bar). A reading in warning colours its ring and value and puts a 5 pt dot, cut out of the bar by 1 pt, on its glyph's
+  top-right corner. The startup disk almost full puts the orange dot on the logo's corner, or in `Numbers` on the first glyph with no warning of
+  its own unless Free disk is shown (a lone Network keeps a dot's room after its rates). Nothing a warning draws widens the item. Each
+  reading's slot fits its own widest value; two are 8 pt apart, the first set against the middle, so spare width falls on the
+  outer edges and neighbours never shift. The item draws numbers only, no graph (owner, 2026-11-23). Its tooltip names each
+  reading, one a line ([renderer](macos/Sources/Tiny/MenuBarItemImage.swift)).
 - **Window shell (2026-11-04, amended 2026-11-10).** The window is one shell: the sidebar sits on it with no
   divider, and the screen is one rounded panel of `Theme.Look.page`, inset `WindowLayout.panelInset`
   from the top, right and bottom edges with `WindowLayout.panelRadius` corners
@@ -625,7 +629,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   row's 32 by 20 pt frame (`ItemIcon`), the mark inside
   look v2's ring, Smart Clean's hub and Large Files' summary strip (`LookRingHub`; the scan hub's broom takes the same share of
   the ring through `BroomGlyph(fitted:)`), a browser profile's letter inside its
-  avatar (`LookProfileAvatar`), and the menu bar item's value and label, two lines that share the menu bar's 22 pt
+  avatar (`LookProfileAvatar`), and the menu bar item's value and Network's two stacked rates in the menu bar's 22 pt
   (`MenuBarItemImage`).
 - **Type scale: 90% (2026-11-15).** Every font of the app is drawn at 90% of its design size (chosen after comparing renders of
   seven screens at 95%, 90%, and 85%). A size in this document, a mock or the code is the

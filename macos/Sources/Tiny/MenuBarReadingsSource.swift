@@ -69,7 +69,7 @@ final class MenuBarReadingsSource {
         return readings.compactMap { MenuBarReadingValue.make($0, inputs) }
     }
 
-    /// The startup disk is almost full: the item's triangle (MB1).
+    /// The startup disk is almost full: the item's warning dot (MB1, M19, M26).
     var diskAlmostFull: Bool { recorder.diskAlmostFull }
 
     /// Whether the fast reading is wanted now: `Numbers` with CPU, RAM or Network shown.

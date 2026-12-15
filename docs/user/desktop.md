@@ -137,10 +137,12 @@ not the files.
 
 ## Menu bar
 
-The item shows the TinySift logo, with a warning triangle after it when the startup disk is almost full. In Settings › Menu Bar you
-can instead show up to two readings in the bar (CPU, RAM, Network, Free disk, Agent limit, Battery or Thermal), each a small label
-over its value; a value turns orange or red only at the level its page marks as warning or
-critical. A reading with no measurement shows a dash. Everything below, the popover and the right-click menu, works the same in
+The item shows the TinySift logo, with an orange dot on its corner when the startup disk is almost full. In Settings › Menu Bar you
+can instead show up to two readings in the bar (CPU, RAM, Network, Free disk, Agent limit, Battery or Thermal), each on one line: a
+small ring of its share (CPU, RAM, Free disk, Battery), the agent tool's logo or a thermometer, then the value; Network shows its
+download over its upload. A value turns orange or red, with a dot on its icon's corner, only at the level its page marks as warning
+or critical. When the startup disk is almost full and Free disk is not shown, the first reading's icon carries an orange dot (the next one if the first already shows its own warning). A
+reading with no measurement shows a dash. Hover the item for a tooltip naming each reading. Everything below, the popover and the right-click menu, works the same in
 every style.
 
 Click the item for the [popover](../../macos/Sources/Tiny/MenuBarBoardFrame.swift): a small board, 470 pt wide and as tall as its

@@ -28,7 +28,7 @@ import TinyEngine
         try check(Severity.disk(usedBytes: 5, totalBytes: 0) == .normal, "a zero total is not a warning")
     }
 
-    /// AL2: the level set in Settings › Alerts moves where CPU and the disk turn critical, the menu bar's triangle with them; a stored
+    /// AL2: the level set in Settings › Alerts moves where CPU and the disk turn critical, the menu bar item's dot with them; a stored
     /// level outside its range is held inside it; an empty store is the defaults the checks above use.
     private static func theAlertLevelIsTheCriticalLevel() throws {
         defer { CriticalLevels.apply([:]) }

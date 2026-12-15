@@ -16,16 +16,24 @@ struct MenuBarItemState: Hashable, Sendable {
         self.warning = warning
     }
 
-    /// Today's logo image (alone, or with the triangle beside it).
+    /// The logo image (alone; with the warning dot on its corner while the disk is almost full).
     var usesLogo: Bool { style == .logo }
 
-    /// The orange triangle is drawn: while the disk is almost full (MB1), except where Free disk is one of the readings, which says it
-    /// itself and by its colour (SE-54).
-    var showsTriangle: Bool { warning && !values.contains { $0.reading == .freeDisk } }
+    /// The reading whose glyph carries the startup disk's warning dot (owner, 2026-12-15): the first glyph with no warning of its
+    /// own, so the disk's dot is never hidden under a reading's (inferred), else the first glyph, or a lone Network. `nil` without the
+    /// warning, and while Free disk is one of the readings, which says it itself by its colour and its own dot (SE-54).
+    var diskWarningReading: MenuBarReading? {
+        guard warning, !usesLogo, !values.contains(where: { $0.reading == .freeDisk }) else { return nil }
+        let glyphs = values.filter { MenuBarItemImage.hasGlyph($0.reading) }
+        return (glyphs.first { $0.severity == .normal } ?? glyphs.first ?? values.first)?.reading
+    }
 
-    /// A template image tints for every appearance and wallpaper; it is used while nothing is coloured: no triangle and every reading
-    /// at its normal state. Otherwise the image is drawn for one appearance and redrawn when it changes.
-    var isTemplate: Bool { !showsTriangle && values.allSatisfy { $0.severity == .normal } }
+    /// A template image tints for every appearance and wallpaper; it is used while nothing is coloured: no warning dot and every
+    /// reading at its normal state. Otherwise the image is drawn for one appearance and redrawn when it changes.
+    var isTemplate: Bool {
+        if usesLogo { return !warning }
+        return diskWarningReading == nil && values.allSatisfy { $0.severity == .normal }
+    }
 
     /// What VoiceOver says for the item (BR4): its name, then each reading with its name and value.
     var accessibilityLabel: String {
@@ -33,6 +41,25 @@ struct MenuBarItemState: Hashable, Sendable {
         var parts = ["TinySift"] + values.map(Self.spoken)
         if warning { parts.append("startup disk almost full") }
         return parts.joined(separator: ", ")
+    }
+
+    /// The status item's tooltip, one reading a line: a ring and its figure carry no word (menu bar spec M12, M20).
+    var toolTip: String {
+        if usesLogo { return MenuBarGlyph.label(warning: warning) }
+        var lines = values.map(Self.shown)
+        if warning { lines.append("Startup disk almost full") }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func shown(_ value: MenuBarReadingValue) -> String {
+        switch value.reading {
+        case .network: return "Network ↓ \(value.displayValue) ↑ \(value.displaySecondary ?? MenuBarReadingValue.dash)"
+        case .agentLimit:
+            let window = (value.label ?? "").lowercased()
+            return "\(value.tool?.displayName ?? "Agent") \(window) limit: \(value.value.map { $0 + " left" } ?? MenuBarReadingValue.dash)"
+        case .battery: return "Battery \(value.displayValue)" + (value.charging && value.value != nil ? ", charging" : "")
+        default: return "\(value.reading.title) \(value.displayValue)"
+        }
     }
 
     /// One reading in words: `CPU 23 percent`, `Network, download 2.4 megabytes per second, upload 120 kilobytes per second`.
