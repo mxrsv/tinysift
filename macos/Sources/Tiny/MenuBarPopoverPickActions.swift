@@ -13,7 +13,7 @@ struct PopoverPickActions: View {
         PopoverActionLine {
             if let model {
                 Text(model.name).font(.scaled(.caption, weight: .medium)).foregroundStyle(Theme.Look.ink)
-                    .lineLimit(1).truncationMode(.tail)
+                    .lineLimit(1).truncationMode(.tail).mayCutOff()
                     .frame(minWidth: PopoverMetrics.barWidth, alignment: .leading).layoutPriority(-1)
                 Spacer(minLength: Theme.Space.s2)
                 LookButton(title: "Details", symbol: "chevron.right", height: PopoverMetrics.control, action: details)

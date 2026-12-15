@@ -11,6 +11,9 @@ struct PopoverSearchApp: Identifiable, Equatable, Sendable {
     let name: String
     /// `nil` for a lone process, which has no icon of its own.
     let icon: ItemIconSource?
+
+    /// An app (its group has an app bundle, `AppGroup.isApplication`), not a lone process: the search lists apps first.
+    var isApp: Bool { icon != nil }
     let processes: Int
     /// A percentage of one core, as the popover's lists show it; `nil` while unmeasured, never zero.
     let cpuPercent: Double?
@@ -62,8 +65,9 @@ enum PopoverSearch {
     /// What was typed, as the search reads it: spaces alone are no text (QS-U03).
     static func text(_ typed: String) -> String { typed.trimmingCharacters(in: .whitespaces) }
 
-    /// `apps` whose name matches `query` by the window search's rule (`SearchIndex.score`), better matches first; equal matches keep
-    /// the order given, which is by CPU. A typo is forgiven only when nothing matched as typed, as in the window.
+    /// `apps` whose name matches `query` by the window search's rule (`SearchIndex.score`): apps first, then lone processes (owner,
+    /// 2026-12-15), each part better matches first; equal matches keep the order given, which is by CPU. A typo is forgiven only when
+    /// nothing matched as typed, as in the window.
     static func matches(_ apps: [PopoverSearchApp], query: String) -> [PopoverSearchApp] {
         let query = text(query)
         guard !query.isEmpty else { return [] }
@@ -74,7 +78,8 @@ enum PopoverSearch {
     private static func matches(_ apps: [PopoverSearchApp], query: String, typos: Bool) -> [PopoverSearchApp] {
         let prepared = SearchIndex.Query(query)
         return apps.enumerated().map { (index: $0.offset, app: $0.element, score: SearchIndex.score($0.element.name, query: prepared, typos: typos)) }
-            .filter { $0.score > 0 }.sorted { ($1.score, $0.index) < ($0.score, $1.index) }.map(\.app)
+            .filter { $0.score > 0 }
+            .sorted { ($1.app.isApp ? 1 : 0, $1.score, $0.index) < ($0.app.isApp ? 1 : 0, $0.score, $1.index) }.map(\.app)
     }
 
     /// `N matches` over the list.

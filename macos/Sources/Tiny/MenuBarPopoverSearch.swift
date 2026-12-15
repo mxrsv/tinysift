@@ -187,6 +187,7 @@ struct PopoverSearchCardView: View {
                 StatsRowIconView(icon: PopoverSearchLayout.icon(shown.icon), size: PopoverSearchLayout.logo)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(shown.name).font(.scaled(.label, weight: .medium)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.tail)
+                        .mayCutOff()
                         .help(shown.name)
                     Text(shown.processes).font(.scaled(.body)).foregroundStyle(Theme.Look.ink2).lineLimit(1)
                 }

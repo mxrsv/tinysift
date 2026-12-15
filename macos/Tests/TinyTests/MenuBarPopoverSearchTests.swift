@@ -56,8 +56,8 @@ import TinyEngine
         try check(none.searchList == nil, "no sample of the popover's own: nothing to search yet")
     }
 
-    /// QS-U06, QS-U03: exact, prefix, the start of a word, anywhere; equal matches keep CPU order; case and accents never matter; spaces
-    /// alone are no text.
+    /// QS-U06, QS-U03: apps before lone processes; then exact, prefix, the start of a word, anywhere; equal matches keep CPU order; case
+    /// and accents never matter; spaces alone are no text.
     private static func matchesRankAsTheWindowsSearch() throws {
         let apps = [found("Xcode"), found("Docker"), found("Visual Studio Code"), found("Discord"), found("Code"), found("Coda Café")]
         try check(PopoverSearch.matches(apps, query: "code").map(\.name) == ["Code", "Visual Studio Code", "Xcode"],
@@ -72,6 +72,11 @@ import TinyEngine
                   "initials and a typo find the app, as the window's search does")
         try check(!PopoverSearch.matches(apps, query: "code").contains { $0.name == "Coda Café" },
                   "a typo is forgiven only when nothing matched as typed")
+        // Owner, 2026-12-15: apps come before lone processes, even a process that matches better or is busier.
+        let lone = { (name: String) in PopoverSearchApp(id: name, name: name, cpuPercent: 50, memoryBytes: gibibyte) }
+        let mixed = [lone("chronod"), found("Google Chrome"), lone("CallHistorySyncHelper"), found("PowerChime")]
+        try check(PopoverSearch.matches(mixed, query: "ch").map(\.name) == ["Google Chrome", "PowerChime", "chronod", "CallHistorySyncHelper"],
+                  "apps first, each part by match then CPU: \(PopoverSearch.matches(mixed, query: "ch").map(\.name))")
         try check(PopoverSearch.text("   ").isEmpty && PopoverSearch.text(" co ") == "co", "the frame shows results only for text")
         try check(PopoverSearch.title(1) == "1 match" && PopoverSearch.title(3) == "3 matches", "the list's title counts the matches")
         try check(PopoverSearch.noResults(" zoomm ") == "No results for “zoomm”", "the window search's line where nothing matches")
