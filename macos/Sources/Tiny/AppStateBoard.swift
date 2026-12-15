@@ -34,6 +34,16 @@ enum BoardSheet: Equatable, Sendable {
     case disk
     /// The Smart Clean Review sheet (D29, D30), opened at `focus`.
     case review(BoardReviewFocus)
+
+    /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
+    enum Kind: Sendable { case disk, review }
+
+    var kind: Kind {
+        switch self {
+        case .disk: .disk
+        case .review: .review
+        }
+    }
 }
 
 extension AppState {

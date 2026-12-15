@@ -1009,6 +1009,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Sheet** (long lists, file previews): 85% of the window's height, 760 pt wide, 30 pt top radius, a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse.
+  It enters as a panel (D74, `BoardSheetMotion`): the dim fades in while the card fades in and rises `distance` (16 pt), within
+  `slow`; it leaves, or gives way to another sheet, as one fade within `base`. Reduced motion keeps only the fades, within `base`;
+  a scene render shows it settled. A new focus inside the open Review sheet moves no sheet. It still needs the Motion review.
   The Review sheet (step 4, D29, D30; inferred from the render "Sift — Review Sheet" where the spec is silent): `Smart Clean`
   over `<selected> selected of <found> found · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; the held-app
   line under the header; one flat list of 52 pt rows (the tick box, the group's symbol, its name, its catalogue pill in

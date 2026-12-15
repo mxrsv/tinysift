@@ -54,13 +54,17 @@ struct BoardWindow: View {
             toolsAndApps: { BoardToolsAndAppsHost(state: state, open: open) },
             agents: { BoardAgentsHost(state: state, open: open) }
         )
-        // A sheet covers the board, dimmed behind it (D31).
+        // A sheet covers the board, dimmed behind it (D31). It enters on its own (`BoardSheetFrame`) and fades out as it closes, or as
+        // another sheet takes its place (D74).
         .overlay {
-            switch state.boardSheet {
-            case .disk?: BoardDiskSheetHost(state: state)
-            case .review(let focus)?: BoardReviewSheetHost(state: state, focus: focus)
-            case nil: EmptyView()
+            ZStack {
+                switch state.boardSheet {
+                case .disk?: BoardDiskSheetHost(state: state).transition(BoardSheetMotion.transition)
+                case .review(let focus)?: BoardReviewSheetHost(state: state, focus: focus).transition(BoardSheetMotion.transition)
+                case nil: EmptyView()
+                }
             }
+            .animation(BoardSheetMotion.exit, value: state.boardSheet?.kind)
         }
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
