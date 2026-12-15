@@ -87,22 +87,22 @@ enum MenuBarReadingFixture {
         switch reading {
         case .cpu:
             return MenuBarReadingValue(reading: .cpu, label: "CPU", value: none ? nil : pick("23%", "97%", "100%"),
-                                       severity: pick(.normal, .critical, .critical), level: none ? nil : pick(0.23, 0.97, 1))
+                                       severity: pick(.normal, .critical, .critical))
         case .ram:
             return MenuBarReadingValue(reading: .ram, label: "RAM", value: none ? nil : pick("13.1 GB", "15.6 GB", widestMemory),
-                                       severity: pick(.normal, .warning, .warning), level: none ? nil : pick(0.41, 0.97, 0.98))
+                                       severity: pick(.normal, .warning, .warning))
         case .network:
             return MenuBarReadingValue(reading: .network, label: nil, value: none ? nil : pick("2.4 MB/s", "18.7 MB/s", "812.4 MB/s"),
                                        secondary: none ? nil : pick("120 KB/s", "2.1 MB/s", "96.3 MB/s"))
         case .freeDisk:
             return MenuBarReadingValue(reading: .freeDisk, label: "FREE", value: none ? nil : pick("61 GB", "4.2 GB", "1.84 TB"),
-                                       severity: pick(.normal, .critical, .normal), level: none ? nil : pick(0.12, 0.01, 0.92))
+                                       severity: pick(.normal, .critical, .normal))
         case .agentLimit:
             return MenuBarReadingValue(reading: .agentLimit, label: data == 3 ? "WEEKLY" : "5-HOUR", tool: .claudeCode,
                                        value: pick("42%", "6%", "100%"), severity: pick(.normal, .warning, .normal))
         case .battery:
             return MenuBarReadingValue(reading: .battery, label: "BAT", value: none ? nil : pick("86%", "8%", "100%"),
-                                       charging: data != 1, level: none ? nil : pick(0.86, 0.08, 1))
+                                       charging: data != 1)
         case .thermal:
             return MenuBarReadingValue(reading: .thermal, label: "THERMAL", value: pick("Normal", "Serious", "Critical"),
                                        severity: pick(.normal, .warning, .critical))

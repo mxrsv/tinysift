@@ -339,16 +339,18 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   ([Menu Bar page](macos/Sources/Tiny/MenuBarSettingsView.swift): Show and Readings).
 - **Menu Bar page and the menu bar item.** The page is one column: a Preview pinned under the title that draws the status item
   with the item's own renderer, in the menu bar's appearance and not the app's; **Show** as two picture cards (`Logo`, `Numbers`); **Readings**, seven rows each with its live value as a number only and `n of 2` beside the title. At most two readings are on: at two the other switches dim, and Readings is dimmed and inert while
-  `Logo` is the style. In the item (owner, 2026-12-15, spec [menubar-board](docs/specs/2026-12-14-menubar-board.md) M8 to M26;
-  it replaced a small label over each value, a divider and a warning triangle) a reading is one line in the board's language: a
-  14 pt glyph, then its value at the `label` step (12.6 pt) with tabular figures, regular weight. CPU, RAM, Free disk and
-  Battery draw a ring of their own figure's share (track at `Theme.MenuBarItem.trackAlpha`); Agent limit draws its tool's logo,
-  Thermal a thermometer, and Network keeps its two stacked rates with no glyph. Everything is the menu bar's ink, so the image is a
+  `Logo` is the style. In the item (owner, 2026-12-15, spec [menubar-board](docs/specs/2026-12-14-menubar-board.md) M11 to M27;
+  it replaced a small label over each value, a divider and a warning triangle, then a ring of each figure's share) a reading is one
+  line: its own 14 pt icon, then its value at the `label` step (12.6 pt) with tabular figures, regular weight. The icon is the one
+  its page wears in the sidebar and in Settings (CPU `cpu`, RAM `memorychip`, Free disk `internaldrive`, Battery a battery filled to
+  its charge in quarters, Thermal a thermometer), Agent limit's is its tool's logo, and Network keeps its two stacked rates with
+  no icon (`MenuBarItemImage.symbolName`). Everything is the menu bar's ink, so the image is a
   template while nothing warns; the state colour appears only for a warning or critical, taken from the app's own severity (CPU,
   memory pressure, disk, the popover's limit rule, Thermal) and never a new cut-off, in `Theme.MenuBarItem`'s tones (darker on a
-  light bar). A reading in warning colours its ring and value and puts a 5 pt dot, cut out of the bar by 1 pt, on its glyph's
-  top-right corner. The startup disk almost full puts the orange dot on the logo's corner, or in `Numbers` on the first glyph with no warning of
-  its own unless Free disk is shown (a lone Network keeps a dot's room after its rates). Nothing a warning draws widens the item. Each
+  light bar). A reading in warning colours its icon and value and puts a 5 pt dot, cut out of the bar by 1 pt, on its icon's
+  top-right corner. The startup disk almost full puts the orange dot on the logo's corner, or in `Numbers` adds a drive icon with
+  the dot before the readings unless Free disk is shown: the only time the item grows, because a dot on another reading's icon read
+  as that reading's warning (owner, 2026-12-15, M27). A reading's own warning never widens the item. Each
   reading's slot fits its own widest value; two are 8 pt apart, the first set against the middle, so spare width falls on the
   outer edges and neighbours never shift. The item draws numbers only, no graph (owner, 2026-11-23). Its tooltip names each
   reading, one a line ([renderer](macos/Sources/Tiny/MenuBarItemImage.swift)).
