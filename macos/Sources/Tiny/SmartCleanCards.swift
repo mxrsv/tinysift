@@ -28,7 +28,7 @@ extension CleanCatalog {
     /// The widget board's names for a group whose `cardNames` name does not fit a 1x tile's label (spec 2026-12-13-widget-board, D51):
     /// one or two short words, none repeating another tile's label on the board. A group not listed keeps its `cardNames` name.
     static let boardNames: [String: String] = [
-        "browser-caches": "Web Cache", "chat": "Chat Apps", "logs": "Logs", "font-quicklook-caches": "Fonts", "adv": "Gatekeeper",
+        "user-caches": "App Cache", "browser-caches": "Web Cache", "chat": "Chat Apps", "logs": "Logs", "font-quicklook-caches": "Fonts", "adv": "Gatekeeper",
         "pkg": "Packages", "out": "Builds", "recent": "New Builds", "xc": "Xcode", "ai": "AI Tools", "tools": "Toolchains",
         "android-sdk": "Android", "xcode-previews": "Previews", "downloads-old": "Downloads", "screenshots-old": "Old Shots",
         "mail-attachments": "Mail", "browser-offline-data": "Site Data", "agent-transcripts": "Transcripts", "installers": "Installers",

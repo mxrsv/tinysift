@@ -112,6 +112,7 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D66 | While `WidgetBoardSwitch` is on, the board's sizes (D49, D52) win over both sets of `WindowPolicySwitch` (`WindowLayout.policy`); the window policy is settled for the board before the cut-over (owner, 2026-12-14, Q22). | With both switches on, the window opens at `BoardLayout.defaultWindow`. | AC4 |
 | D67 | Every line the agent proposed in [Kept → where](#kept--where-d64) is accepted, the five drops included: Overview's warning count, the sidebar's update box, Overview's status line and pill actions, drag-to-quit, and "What Smart Clean checks" (owner, 2026-12-14, D64). | The board keeps each capability where its line says; the five dropped capabilities have no home. | AC12 |
 | D68 | While `WidgetBoardSwitch` is on, the board is the whole window: no tile, sheet, popover, menu bar item, Search result or notification opens a sidebar page. A page the board has no sheet for yet stays shut, the window stays on the board (an open sheet stays open), and a toast says `<Page> isn't on the board yet.` This supersedes D60's "until then their tile opens the old page" (owner, 2026-12-14). | `AppState.screen` never leaves `.overview` with the switch on (`BoardScanTests`). | AC12 |
+| D69 | A tile's label draws brighter and heavier so tiles are easier to tell apart: `caption` at the title weight (semibold) in `ink` (`Board.tileLabel`, 13.3:1 on `Board.tile`, was `ink2` at the value weight, 10.1:1); size, glyph and strip labels stay. Chosen from four renders (brighter, heavier, both, bigger); `body` cut four 1x labels. At semibold `App Caches` (64.3 pt) passes the 64 pt label room, so by D51 it takes the board name `App Cache`. The released menu bar popover keeps the older label until the board is on for release (owner, 2026-12-15). | Every 1x label fits at semibold (`BoardStripsTests`). | AC3 |
 
 ## Inferred, not decided
 
@@ -482,3 +483,5 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   Smart Clean's Cleaning and Done (step 4's Result sheet); a Clean confirmed in the Review sheet still runs, unseen except on its tile.
 - Next: step 4's second pull request (the Result sheet with Stayed, the green bar's segments) behind `WidgetBoardSwitch`
   (released: no; on in development and canary builds only, D7).
+- 2026-12-15: D69 built on `feat/board-label-contrast`: tile labels semibold in `ink` behind `WidgetBoardSwitch`; renders in
+  `~/scratch/2026-12-15-board-labels/`.
