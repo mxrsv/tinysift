@@ -116,6 +116,7 @@ struct BoardClean: Equatable {
         smart.state = .value(CleanFigure.amount(total, mark: Self.mark(groups)))
         smart.valueTone = .cleanable
         smart.caption = ["found", age].compactMap { $0 }.joined(separator: " · ")
+        smart.segments = Self.segments(groups, total: total)
         tiles = [smart] + Self.children(groups, pills: pills, dimmed: false)
     }
 
@@ -144,6 +145,15 @@ struct BoardClean: Equatable {
     /// A sum is a floor when a part is, a ceiling when one is (`CleanSizeMark.combined`).
     static func mark(_ groups: [Group]) -> CleanSizeMark {
         CleanSizeMark.combined(groups.map(\.mark))
+    }
+
+    /// The green bar's parts (D56): each child's share of the found total, then More's, in the strip's order, so a part sits above the
+    /// tile it stands for.
+    static func segments(_ groups: [Group], total: UInt64) -> [Double] {
+        guard total > 0 else { return [] }
+        let rest = groups.dropFirst(childCount).reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+        let parts = groups.prefix(childCount).map(\.bytes) + (rest > 0 ? [rest] : [])
+        return parts.map { Double($0) / Double(total) }
     }
 
     /// The four largest groups, then More with the rest's sum and count.

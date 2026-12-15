@@ -14,7 +14,8 @@ import TinyEngine
         try theWindowHugsTheBoard()
         try everyCleanLabelFits()
         try everySizeFitsAOneTile()
-        print("PASS: 9 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size, CLEAN labels fit at semibold, sizes fit a 1x tile)")
+        try theGreenBarFollowsTheChildren()
+        print("PASS: 10 board strip checks (Smart Clean's green bar follows the children and fills its width, CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size, CLEAN labels fit at semibold, sizes fit a 1x tile)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -213,6 +214,29 @@ import TinyEngine
 
     private static var pills: [String: String] {
         Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.card.pill) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// D56: Smart Clean's green bar has a part per child, then More, in the strip's order, adding up to the found total; it fills its width
+    /// with 2 pt gaps, keeps a small part visible and shows only on a result (a scan's white bar, a failure and the menu bar's tile, M17, have none).
+    private static func theGreenBarFollowsTheChildren() throws {
+        let list: [(String, UInt64)] = [("xc", 12_000_000_000), ("models", 8_000_000_000), ("user-caches", 5_000_000_000),
+                                         ("homebrew", 4_000_000_000), ("pkg", 900_000_000), ("trash", 100_000_000)]
+        let clean = BoardClean(phase: .results, cards: cards(list), lastScan: scan(list, daysAgo: 2), pills: pills, now: now)
+        let segments = clean.tiles[0].segments ?? []
+        try check(segments.count == 5 && abs(segments.reduce(0, +) - 1) < 1e-9, "four children and More, the whole total: \(segments)")
+        let expected = [12.0, 8, 5, 4, 1].map { $0 / 30 }
+        try check(zip(segments, expected).allSatisfy { abs($0 - $1) < 1e-9 }, "in the children's order, More last: \(segments)")
+        let widths = BoardLayout.segmentWidths(segments + [0.0001], width: 200)
+        let filled = widths.reduce(0, +) + BoardLayout.segmentGap * CGFloat(widths.count - 1)
+        try check(abs(filled - 200) < 0.001, "the parts and gaps fill the bar: \(filled)")
+        try check(widths.allSatisfy { $0 >= BoardLayout.bar - 0.001 }, "a small part still shows as a dot: \(widths)")
+        try check(zip(widths.prefix(5), widths.prefix(5).dropFirst()).allSatisfy { $0 >= $1 }, "larger groups stay wider: \(widths)")
+        try check(BoardLayout.segmentWidths([], width: 200).isEmpty && BoardLayout.segmentWidths([0, 0], width: 200).isEmpty, "nothing to draw")
+        let rescan = BoardClean(phase: .scanning, cards: [], lastScan: scan(list, daysAgo: 1), pills: pills, now: now)
+        let failed = BoardClean(phase: .results, cards: cards(list), lastScan: scan(list, daysAgo: 1), pills: pills, failed: true, now: now)
+        let empty = BoardClean(phase: .results, cards: [], lastScan: scan([], daysAgo: 0), pills: pills, now: now)
+        try check([rescan, failed, empty].allSatisfy { $0.tiles[0].segments == nil }, "only a result draws the green bar")
+        try check(MenuBarBoard.smartClean(clean).segments == nil, "the menu bar's Smart Clean tile has no bar (M17)")
     }
 
     private static func cards(_ list: [(String, UInt64)]) -> [SmartCleanCard] {

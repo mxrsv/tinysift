@@ -71,6 +71,9 @@ struct BoardTileContent: Equatable, Identifiable {
     /// A running scan's share done, drawn as a white bar along the tile's foot (D34: white while scanning, green is for results): 0,
     /// an empty bar, before core's first count; nil when no scan runs.
     var progress: Double?
+    /// Smart Clean's found total as one full green bar along the tile's foot (D56): each part's share of it, the children's order then
+    /// More, split by `BoardLayout.segmentGap`; nil with no result to draw. A running scan's white bar (`progress`) takes its place.
+    var segments: [Double]?
     /// True only when the label comes from user data whose length the app does not choose (an agent session's folder name).
     /// App-chosen labels leave this false so `check-scene-text.py` catches accidental truncation.
     var labelMayCut = false
