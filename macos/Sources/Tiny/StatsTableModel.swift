@@ -24,8 +24,7 @@ enum StatsRowIcon: Hashable, Sendable {
     case item(ItemIconSource)
     /// The tool's logo: a session.
     case tool(AgentTool)
-    /// The `>_` glyph in the tool's mark colour: an agent's row among apps, or the top of a process tree. Drawn as the tool's
-    /// logo where the stats pages are on (BL4, `StatsPagesSwitch.replacesAgentGlyph`).
+    /// An agent's row among apps, or the top of a process tree: the tool's own logo (BL4; owner, 2026-12-15).
     case agent(AgentTool)
     /// The logos of the tools running, stacked like avatars: the folded `Agents · N` row (BL3).
     case tools([AgentTool])

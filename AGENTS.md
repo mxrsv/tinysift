@@ -155,6 +155,11 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   Scenes are named by the screen they show (`storage-scanning`, `popover-calm`, `blocks-hub`), never by a redesign or version, and each
   declares what it draws in [`SceneSurfaces.swift`](macos/Sources/Tiny/SceneSurfaces.swift); the scene check fails a scene of a page,
   Settings section or view the app does not reach.
+- An agent tool's logo is the tool's own: the brand's vector from the LobeHub icon set, named in `AgentTool.logoSource`
+  ([`StatsGlyphs.swift`](macos/Sources/Tiny/StatsGlyphs.swift)), or the icon of the tool's own installed app. Never draw a
+  mark for a tool, and never show another product's icon for it (Claude's desktop app is not Claude Code). Why: the drawn
+  Claude Code mark read as a typed asterisk in the menu bar (owner, 2026-12-15). `StatsBlocksTests` fails a tool with no
+  source or a stroked mark; whether the artwork is the real logo is the reviewer's call.
 - A text that may end in "…" says so: `.mayCutOff()` ([`CutText.swift`](macos/Sources/Tiny/CutText.swift)) on a name, a path or a list
   whose length the app does not choose; any other text fits its place. The scene renders read their pictures back, and
   [`check-scene-text.py`](scripts/check-scene-text.py) fails a scene that shows an unmarked "…" outside the app's own copy. Cuts found

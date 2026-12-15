@@ -87,7 +87,7 @@ struct AgentsRepoPanelView: View {
 
     private func lineRow(_ line: AgentsRepoPanel.Line) -> some View {
         HStack(spacing: Theme.Space.s2) {
-            ToolLogo(tool: line.tool, size: Theme.LookSize.rowMark, brand: true).accessibilityHidden(true)
+            ToolLogo(tool: line.tool, size: Theme.LookSize.rowMark).accessibilityHidden(true)
             Text(verbatim: line.label).font(.scaled(.base, .value)).foregroundStyle(Theme.Look.ink).lineLimit(1).truncationMode(.middle)
                 .help(line.label)
             Spacer(minLength: Theme.Space.s2)

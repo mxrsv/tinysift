@@ -456,7 +456,7 @@ extension AgentTool {
         }
     }
 
-    /// Accent colour for each tool's geometric mark, kept distinct across appearances.
+    /// Accent colour for each tool's logo, kept distinct across appearances.
     var logoInk: Color {
         switch self {
         case .claudeCode: Color(hex: 0xD97757)

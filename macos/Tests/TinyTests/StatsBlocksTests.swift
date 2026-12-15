@@ -135,7 +135,7 @@ enum StatsBlocksTests {
         }
     }
 
-    /// Every tool's geometric SVG mark decodes cleanly as a vector template image.
+    /// Every tool's own logo (owner, 2026-12-15: never a mark drawn here) decodes cleanly as a vector and names its source.
     private static func toolMarksDecodeAsVectors() throws {
         var uniqueSVGs: Set<String> = []
         for tool in AgentTool.allCases {
@@ -143,7 +143,11 @@ enum StatsBlocksTests {
             try check(image != nil, "\(tool)'s vector mark decodes")
             uniqueSVGs.insert(tool.logoSVG)
         }
-        try check(uniqueSVGs.count == AgentTool.allCases.count, "each tool has a distinct geometric mark")
+        try check(uniqueSVGs.count == AgentTool.allCases.count, "each tool has a distinct logo")
+        for tool in AgentTool.allCases {
+            try check(tool.logoSource.hasSuffix(".svg") && !tool.logoSource.isEmpty, "\(tool)'s logo names the brand file it comes from")
+            try check(!tool.logoSVG.contains("stroke="), "\(tool)'s logo is the brand's filled artwork, not a stroked mark drawn here")
+        }
     }
 
     /// Design language, Contrast: a bar part reaches 3:1 on its tile, which in dark is the panel's surface.

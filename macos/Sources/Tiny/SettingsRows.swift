@@ -29,7 +29,7 @@ struct SettingsIconMark: View {
         Group {
             switch icon {
             case .symbol(let name, let tone): Image(systemName: name).font(.icon(.medium)).foregroundStyle(tone)
-            case .tool(let tool): ToolLogo(tool: tool, brand: true)
+            case .tool(let tool): ToolLogo(tool: tool)
             }
         }
         .frame(width: SettingsStyle.rowIcon, height: SettingsStyle.rowIcon)

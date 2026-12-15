@@ -11,9 +11,6 @@ enum StatsPagesSwitch {
     /// What a build turns on: every region.
     static let built = Set(StatsRegion.allCases)
 
-    /// Every agent row draws the tool's geometric mark instead of the generic `>_` glyph.
-    static let replacesAgentGlyph = true
-
     /// The CPU or RAM list drops its own search field (SR6, SP18): search lives in the modal. Only while the modal is on and the
     /// page's own region is on, so a 0.5.1 list keeps its field and its ⌘F (AC-S11). `regions` is `built` for a view that has no
     /// `AppState`.
