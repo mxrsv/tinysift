@@ -2,25 +2,26 @@ import AppKit
 import SwiftUI
 import os
 
-/// The status item's picture in `Numbers`, in the board's language (spec 2026-12-14-menubar-board, M8, M11, M12, M18 to M20, M23;
-/// on for release, owner 2026-12-15). The `Logo` style is `MenuBarGlyph`'s image.
+/// The status item's picture in `Numbers` (spec 2026-12-14-menubar-board, M11, M12, M18 to M20, M23, M25, M27; on for release).
+/// The `Logo` style is `MenuBarGlyph`'s image.
 ///
-/// Each reading is one line, the board's 14 pt ring or a 14 pt glyph (M8, M11), then its value. CPU, RAM, Free disk and Battery draw a ring of their own value's share
-/// (inferred: a ring and its number never disagree); Agent limit draws its tool's logo, Thermal a thermometer, Network its two arrows
-/// over two stacked rates (M18). Everything is the menu bar's ink, so the image stays a template while nothing warns (M12). A reading
-/// in warning colours its ring and value and puts a dot on its glyph's top-right corner (M19), so the item never grows. The startup
-/// disk almost full, with Free disk not shown, puts the same orange dot on the first glyph (owner, 2026-12-15).
+/// Each reading is one line: its own 14 pt icon, then its value. The icon is the one its page wears in the sidebar and in Settings ›
+/// Menu Bar (CPU `cpu`, RAM `memorychip`, Free disk `internaldrive`, Battery a battery filled to its charge, Thermal a thermometer),
+/// Agent limit's tool logo, and none for Network, whose two arrows sit over two stacked rates (M18). Owner, 2026-12-15 (M27): a
+/// reading shows its own icon, not a ring, so the bar says which figure is which. Everything is the menu bar's ink, so the image is a
+/// template while nothing warns (M12). A reading in warning colours its icon and value and puts a dot on its icon's top-right corner
+/// (M19). The startup disk almost full, with Free disk not shown, adds a drive icon with the orange dot first: the only time the item
+/// grows.
 ///
 /// Spacing (M23, owner 2026-11-24): each reading's slot fits its own widest value, with tabular figures, so changing numbers never
 /// change the item's width (BR5); with two, the first is set against the middle and the second starts right after it, 8 pt apart, so
 /// the spare width falls on the item's outer edges and neighbours never shift.
 ///
 /// Until 2026-12-15 a reading was a small label over its value, two readings were parted by a thin line and the disk warning was a
-/// filled triangle before them; the owner replaced all three with this item.
+/// filled triangle before them; then, briefly, a ring of the reading's share stood in the icon's place.
 enum MenuBarItemImage {
     static let height: CGFloat = 22
     static let glyph: CGFloat = 14
-    static let ringLine: CGFloat = 2
     /// Between a glyph and its value.
     static let glyphGap: CGFloat = 4
     /// Between two readings (M23).
@@ -98,16 +99,29 @@ enum MenuBarItemImage {
         return measured
     }
 
-    /// Room after a lone Network for the disk warning's dot, which has no glyph to sit on; kept whatever the disk says, so the item
-    /// never grows with a warning.
-    static let loneNetworkDotRoom: CGFloat = dot + dotCut
+    /// The disk mark's room before the readings: its icon and the gap after it.
+    static let diskMarkRoom: CGFloat = glyph + readingGap
 
-    /// The image's width for a state: the slots and the gap between them, whatever the values are.
+    /// The image's width for a state: the disk mark if shown, then the slots and the gap between them, whatever the values are.
     static func width(of state: MenuBarItemState) -> CGFloat {
         if state.usesLogo { return MenuBarGlyph.height }
         let readings = state.values.map(\.reading)
         let slots = readings.map(slot).reduce(0, +) + CGFloat(max(0, readings.count - 1)) * readingGap
-        return readings == [.network] ? slots + loneNetworkDotRoom : slots
+        return (state.showsDiskMark ? diskMarkRoom : 0) + slots
+    }
+
+    /// The SF Symbol a reading wears, its page's own (`AppState.Screen.icon`, `SettingsIcon.reading`); `nil` for Network (its arrows)
+    /// and Agent limit (its tool's logo). Battery's fills to its charge, in quarters.
+    static func symbolName(_ value: MenuBarReadingValue) -> String? {
+        switch value.reading {
+        case .cpu: "cpu"
+        case .ram: "memorychip"
+        case .freeDisk: "internaldrive"
+        case .thermal: "thermometer.medium"
+        case .battery:
+            value.value.flatMap { Int($0.filter(\.isNumber)) }.map { "battery.\(min(max(($0 + 12) / 25, 0), 4) * 25)percent" } ?? "battery.0percent"
+        case .network, .agentLimit: nil
+        }
     }
 
     // MARK: Drawing
@@ -163,24 +177,30 @@ enum MenuBarItemImage {
         let logos = Dictionary(state.values.compactMap { value in
             value.tool.flatMap { logoImage($0, ink: paint.ink) }.map { (value.reading, $0) }
         }, uniquingKeysWith: { first, _ in first })
-        let thermometer = state.values.contains { $0.reading == .thermal } ? symbol("thermometer.medium", ink: paint.ink) : nil
-        let diskDot = state.diskWarningReading
+        let icons = Dictionary(state.values.compactMap { value in
+            (value.reading == .agentLimit ? logos[value.reading] : symbolName(value).flatMap { symbol($0, ink: paint.tone(value.severity)) })
+                .map { (value.reading, $0) }
+        }, uniquingKeysWith: { first, _ in first })
+        let drive = state.showsDiskMark ? symbol("internaldrive", ink: paint.ink) : nil
         return MenuBarGlyph.rasterized(size: size, flipped: true, template: state.isTemplate) { context in
             var x: CGFloat = 0
+            if state.showsDiskMark {
+                let box = CGRect(x: 0, y: (height - glyph) / 2, width: glyph, height: glyph)
+                drive?.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                cornerDot(on: box.offsetBy(dx: -dotCut, dy: 0), fill: paint.warning, context: context)
+                x = diskMarkRoom
+            }
             for (index, value) in state.values.enumerated() {
                 if index > 0 { x += readingGap }
                 let trailing = index == 0 && state.values.count > 1
-                draw(value, slotX: x, trailing: trailing, paint: paint, logo: logos[value.reading],
-                     thermometer: value.reading == .thermal ? thermometer : nil, diskDot: diskDot == value.reading, in: context)
+                draw(value, slotX: x, trailing: trailing, paint: paint, icon: icons[value.reading], in: context)
                 x += slot(value.reading)
             }
         }
     }
 
-    /// The reading in its slot at `slotX`; `trailing` sets it against the slot's trailing edge (the first of two, M23). `diskDot`
-    /// puts the disk warning's dot on its glyph when the reading has no warning of its own.
-    private static func draw(_ value: MenuBarReadingValue, slotX: CGFloat, trailing: Bool, paint: Paint, logo: NSImage?, thermometer: NSImage?,
-                             diskDot: Bool, in context: CGContext) {
+    /// The reading in its slot at `slotX`; `trailing` sets it against the slot's trailing edge (the first of two, M23).
+    private static func draw(_ value: MenuBarReadingValue, slotX: CGFloat, trailing: Bool, paint: Paint, icon: NSImage?, in context: CGContext) {
         let tone = paint.tone(value.severity)
         let edge = slotX + slot(value.reading)
         if value.reading == .network {
@@ -193,11 +213,6 @@ enum MenuBarItemImage {
             for (index, line) in lines.enumerated() {
                 text(line, font, paint.ink, x: x, baseline: first + CGFloat(index) * (font.capHeight + pairGap))
             }
-            // A lone Network has no glyph: the disk's dot sits in the room kept after its slot.
-            if diskDot {
-                let box = CGRect(x: edge + loneNetworkDotRoom - dotCut - glyph, y: (height - glyph) / 2, width: glyph, height: glyph)
-                cornerDot(on: box, fill: paint.warning, context: context)
-            }
             return
         }
         let font = valueFont()
@@ -205,19 +220,8 @@ enum MenuBarItemImage {
         let words = advance(value.displayValue, font) + (charging ? boltGap + boltSize.width : 0)
         let start = trailing ? snapped(edge - glyph - glyphGap - words) : slotX
         let box = CGRect(x: start, y: (height - glyph) / 2, width: glyph, height: glyph)
-        switch value.reading {
-        case .agentLimit:
-            logo?.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        case .thermal:
-            thermometer?.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        default:
-            ring(in: box, level: value.value == nil ? nil : value.level, ink: paint.ink, tone: tone, context: context)
-        }
-        if value.severity != .normal {
-            cornerDot(on: box, fill: tone, context: context)
-        } else if diskDot {
-            cornerDot(on: box, fill: paint.warning, context: context)
-        }
+        icon?.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        if value.severity != .normal { cornerDot(on: box, fill: tone, context: context) }
         let valueX = start + glyph + glyphGap
         let baseline = (height - font.capHeight) / 2 + font.capHeight
         text(value.displayValue, font, tone, x: valueX, baseline: baseline)
@@ -225,25 +229,6 @@ enum MenuBarItemImage {
             let at = valueX + advance(value.displayValue, font) + boltGap
             bolt(at: CGPoint(x: at, y: (height - boltSize.height) / 2), fill: tone, in: context)
         }
-    }
-
-    /// The board's ring (master D18) at menu bar size: the level from the top, clockwise, round caps, over the ink's track.
-    private static func ring(in box: CGRect, level: Double?, ink: NSColor, tone: NSColor, context: CGContext) {
-        let circle = box.insetBy(dx: ringLine / 2, dy: ringLine / 2)
-        context.saveGState()
-        defer { context.restoreGState() }
-        context.setLineWidth(ringLine)
-        context.setStrokeColor(ink.withAlphaComponent(Theme.MenuBarItem.trackAlpha).cgColor)
-        context.strokeEllipse(in: circle)
-        guard let level, level > 0 else { return }
-        let center = CGPoint(x: circle.midX, y: circle.midY), radius = circle.width / 2
-        let path = CGMutablePath()
-        // Flipped context: the top is -90°, and clockwise on screen is an increasing angle.
-        path.addArc(center: center, radius: radius, startAngle: -.pi / 2, endAngle: -.pi / 2 + 2 * .pi * CGFloat(min(level, 1)), clockwise: false)
-        context.setLineCap(.round)
-        context.setStrokeColor(tone.cgColor)
-        context.addPath(path)
-        context.strokePath()
     }
 
     /// The warning dot on a glyph's top-right corner (M19): a ring of the bar's own colour is cut around it first, so it reads on the

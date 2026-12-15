@@ -19,20 +19,16 @@ struct MenuBarItemState: Hashable, Sendable {
     /// The logo image (alone; with the warning dot on its corner while the disk is almost full).
     var usesLogo: Bool { style == .logo }
 
-    /// The reading whose glyph carries the startup disk's warning dot (owner, 2026-12-15): the first glyph with no warning of its
-    /// own, so the disk's dot is never hidden under a reading's (inferred), else the first glyph, or a lone Network. `nil` without the
-    /// warning, and while Free disk is one of the readings, which says it itself by its colour and its own dot (SE-54).
-    var diskWarningReading: MenuBarReading? {
-        guard warning, !usesLogo, !values.contains(where: { $0.reading == .freeDisk }) else { return nil }
-        let glyphs = values.filter { MenuBarItemImage.hasGlyph($0.reading) }
-        return (glyphs.first { $0.severity == .normal } ?? glyphs.first ?? values.first)?.reading
-    }
+    /// The startup disk almost full in `Numbers` with Free disk not shown: a drive icon with the warning dot comes first, the only
+    /// time the item grows (owner, 2026-12-15, spec M27: a dot on another reading's icon read as that reading's warning). While Free
+    /// disk is shown it says it itself by its colour and its own dot (SE-54).
+    var showsDiskMark: Bool { warning && !usesLogo && !values.contains { $0.reading == .freeDisk } }
 
     /// A template image tints for every appearance and wallpaper; it is used while nothing is coloured: no warning dot and every
     /// reading at its normal state. Otherwise the image is drawn for one appearance and redrawn when it changes.
     var isTemplate: Bool {
         if usesLogo { return !warning }
-        return diskWarningReading == nil && values.allSatisfy { $0.severity == .normal }
+        return !showsDiskMark && values.allSatisfy { $0.severity == .normal }
     }
 
     /// What VoiceOver says for the item (BR4): its name, then each reading with its name and value.
