@@ -1,7 +1,7 @@
 import Foundation
 
 /// The stats pages' switch: every build turns every region on, a screen routes to its new page only while its own region
-/// is on, and every build draws each tool's geometric mark in place of the generic `>_` glyph.
+/// is on, and the Agents symbol is never a command line's.
 @MainActor enum StatsPagesSwitchTests {
     static func run() throws {
         try everyBuildTurnsEveryRegionOn()
@@ -59,7 +59,6 @@ import Foundation
     private static func aReleaseDrawsTheLogosAsDevelopmentDoes() throws {
         try check(StatsPagesSwitch.agentsSymbol == StatsPagesSwitch.nodesSymbol && AppState.Screen.agents.icon == StatsPagesSwitch.nodesSymbol,
                   "the Agents symbol is the Nodes shape in a release")
-        try check(StatsPagesSwitch.replacesAgentGlyph, "a release draws a tool's logo, as a development build does")
         try check(StatsPagesSwitch.nodesSymbol != "terminal", "the symbol is never a command line's")
     }
 }

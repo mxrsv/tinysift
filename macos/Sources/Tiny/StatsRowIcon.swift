@@ -13,12 +13,7 @@ struct StatsRowIconView: View {
         case .item(.symbol(let name)): RowSymbolMark(name: name, art: art).frame(width: size, height: size)
         case .item(let source): ItemIcon(source: source, size: CGSize(width: size, height: size), rowMark: true)
         case .tool(let tool): ToolLogo(tool: tool, size: art).frame(width: size, height: size)
-        case .agent(let tool):
-            if StatsPagesSwitch.replacesAgentGlyph {
-                ToolLogo(tool: tool, size: art).frame(width: size, height: size)
-            } else {
-                StatsGlyphView(glyph: .agents, size: art).foregroundStyle(tool.tone.mark).frame(width: size, height: size)
-            }
+        case .agent(let tool): ToolLogo(tool: tool, size: art).frame(width: size, height: size)
         case .tools(let tools): AgentLogoStack(tools: tools, size: size + 2).frame(height: size)
         case .none: Color.clear.frame(width: size, height: size)
         }

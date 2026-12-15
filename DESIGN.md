@@ -433,8 +433,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   shared blocks that draw data read it with `Theme.data` as the default, so a block outside a stats page draws as before;
   `Theme.data` itself stays system Blue. The colour reaches every data mark of the reading's page and of its Overview tile,
   Battery's glyph included. Limit bars and session bars are the blue too: a tool's colour lives only in its logo, and the logo
-  keeps the brand's own colours, the same in both appearances (owner, 2026-11-29): Claude's coral, the ChatGPT logo for Codex light
-  on dark and dark on light, Antigravity's gradient ([`logoInk`, `logoPicture`](macos/Sources/Tiny/Palette.swift)). Claude's and Antigravity's marks come from the third-party LobeHub icon set; the trademark check for them is still open. The
+  keeps the brand's own colours, the same in both appearances (owner, 2026-11-29): Claude Code's coral, Codex's logo light
+  on dark and dark on light, Antigravity's blue ([`logoInk`](macos/Sources/Tiny/Palette.swift)). Every tool's logo is its own: the brand's artwork from the LobeHub icon set (MIT, named in `AgentTool.logoSource`) or the icon of the tool's own installed app, never a mark drawn here and never another product's icon (owner, 2026-12-15, after the drawn Claude Code mark read as a typed asterisk in the menu bar). The owner accepts the trademark risk (open-source spec OS8). The
   accent on links and buttons, the state colours and the change arrows' green and red do not change. Text on a full-strength mark is dark (`#12160A`) in dark, white in light. A tile or card label sits in
   a 22 pt chip with a 12 pt semibold label (`StatusPill` at its `chip` size): a section label (`Suspects`, `Others`,
   `Using the most`) and an Overview reading's label look the same since 2026-11-11: a faint fill with no edge, the label in

@@ -164,7 +164,7 @@ private struct LookWorktreeRow: View {
             .frame(width: 24, height: 24)
             .overlay {
                 if let tool = worktree.tool {
-                    ToolLogo(tool: tool, size: 14, brand: true)
+                    ToolLogo(tool: tool, size: 14)
                 } else {
                     Image(systemName: "arrow.triangle.branch").font(.icon(.small)).foregroundStyle(Theme.Look.ink2)
                 }

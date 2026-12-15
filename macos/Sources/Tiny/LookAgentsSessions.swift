@@ -236,7 +236,7 @@ private struct LookAgentsSessionLineRow: View {
             Color.clear
         } name: {
             HStack(spacing: Theme.Space.s2) {
-                ToolLogo(tool: line.tool, size: Theme.LookSize.rowMark, brand: true).accessibilityHidden(true)
+                ToolLogo(tool: line.tool, size: Theme.LookSize.rowMark).accessibilityHidden(true)
                 Text(verbatim: line.label).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2).lineLimit(1).truncationMode(.middle)
                     .help(line.label)
             }

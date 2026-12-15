@@ -135,7 +135,7 @@ struct AgentWorktreesCard: View {
             }
             .frame(width: AgentWorktreesLayout.tickWidth, alignment: .leading)
             Group {
-                if let tool = row.tool { ToolLogo(tool: tool, size: AgentWorktreesLayout.logoSize, brand: true) }
+                if let tool = row.tool { ToolLogo(tool: tool, size: AgentWorktreesLayout.logoSize) }
             }
             .frame(width: AgentWorktreesLayout.logoWidth)
             Text(verbatim: row.title).font(.scaled(.body, weight: .medium)).foregroundStyle(row.locked ? Theme.Look.ink3 : Theme.Look.ink)
@@ -154,7 +154,7 @@ struct AgentWorktreesCard: View {
             case .merged:
                 Image(systemName: "checkmark.circle.fill").font(.icon(.small)).foregroundStyle(Theme.Look.ok).accessibilityHidden(true)
             case .activeSession:
-                if let tool = row.tool { ToolLogo(tool: tool, size: AgentWorktreesLayout.statusLogoSize, brand: true) }
+                if let tool = row.tool { ToolLogo(tool: tool, size: AgentWorktreesLayout.statusLogoSize) }
             default:
                 EmptyView()
             }

@@ -37,7 +37,7 @@ struct LookAgentsLimitCard: View {
     var body: some View {
         if let first = windows.first {
             LookAgentsTopCard(name: first.tool.displayName, line: first.windowTitle) {
-                ToolLogo(tool: first.tool, size: LookAgentsLayout.tile, brand: true)
+                ToolLogo(tool: first.tool, size: LookAgentsLayout.tile)
             } figure: {
                 figure(first)
             } shape: {
@@ -95,7 +95,7 @@ struct LookAgentsLimitTile: View {
 
     var body: some View {
         LookAgentsTopCard(name: limit.tool.displayName, line: nil) {
-            ToolLogo(tool: limit.tool, size: LookAgentsLayout.tile, brand: true)
+            ToolLogo(tool: limit.tool, size: LookAgentsLayout.tile)
         } figure: {
             EmptyView()
         } shape: {
