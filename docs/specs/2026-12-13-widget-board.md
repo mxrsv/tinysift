@@ -117,6 +117,7 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D71 | The Result sheet has no "Left to clean" table: one line with what is left and Review, which opens the Review sheet, so ticks live in one place (D29) (owner, 2026-12-15). | One "Left to clean" line; no ticks on the Result sheet. | AC9 |
 | D72 | The Result sheet leads with the freed figure in green, with "in the Trash" (and Empty Trash) and "stayed" smaller beside it, then Free now (owner, 2026-12-15). | Three separate figures, the freed one first and green (D39). | AC9 |
 | D73 | The Result sheet's Stayed lists one row per cause in the app's words with its one action, always open, not folded (owner, 2026-12-15). | One row per `CleanFailureGroup`, each with its action. | AC9 |
+| D74 | Every board sheet moves as it opens and closes, the Result sheet included: the dimmed board fades in while the card fades in and rises 16 pt, within `slow`; closing, or another sheet taking its place, fades it out within `base`. Reduced motion keeps only the fades. Popovers and the confirmation dialog keep the motion macOS and `ConfirmDialog` already give them (owner asked for motion on every sheet, 2026-12-15; the rise stays inside DESIGN.md's `distance`, inferred). | `BoardLayout.sheetRise` is at most `Motion.distance` and 0 under reduced motion (`BoardTests`); watched on the running build with and without reduced motion (DESIGN.md › Motion › Review). | AC3 |
 
 ## Inferred, not decided
 
@@ -494,6 +495,9 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   the freed figure leads in green with "in the Trash" and "stayed" smaller beside it; Stayed lists one row per cause with its one
   action, always open (D70 to D73). The owner draws its render in Stitch from the agent's prompt (Stitch refused the agent's
   generation twice, "Precondition check failed").
+- 2026-12-15: the owner kept the Result sheet opening by itself (D70) over a toast with a sheet only for Stayed, and asked for
+  motion on every sheet. D74 built on `feat/board-clean-result`: `BoardSheetFrame` enters and leaves with `BoardSheetMotion`,
+  so the Startup disk and Review sheets move and the Result sheet will. Not watched yet with reduced motion by the owner.
 - Next: the Result sheet with Stayed (D39, D70 to D73) once its render is approved, behind `WidgetBoardSwitch`
   (released: no; on in development and canary builds only, D7).
 - 2026-12-15: D69 built on `feat/board-label-contrast`: tile labels semibold in `ink` behind `WidgetBoardSwitch`; renders in

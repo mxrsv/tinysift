@@ -11,7 +11,8 @@ import TinyEngine
         try systemShowsTheReadings()
         try systemShowsAStateBeforeAReading()
         try aTileSaysWhatItShows()
-        print("PASS: 6 board checks (switch off in a release, 100 pt tiles in four widths, hugging strips, SYSTEM's figures, states not zeros, spoken)")
+        try aSheetRisesWithinTheMotionDistance()
+        print("PASS: 7 board checks (switch off in a release, 100 pt tiles in four widths, hugging strips, SYSTEM's figures, states not zeros, spoken, sheet motion)")
     }
 
     /// AC1: the checks compile without TINY_SNAPSHOTS, as `--distribution` does, so this binary is the release path.
@@ -21,6 +22,16 @@ import TinyEngine
         try check(!WidgetBoardSwitch.isOn, "a release keeps the sidebar window")
         WidgetBoardSwitch.override = true
         try check(WidgetBoardSwitch.isOn, "a check can turn the board on")
+    }
+
+    /// D74: a sheet's card rises into place no further than DESIGN.md's largest translate, and not at all under reduced motion; a
+    /// new focus in the Review sheet keeps the sheet (no exit and entry), while another sheet replaces it.
+    private static func aSheetRisesWithinTheMotionDistance() throws {
+        let rise = BoardLayout.sheetRise(reduceMotion: false)
+        try check(rise > 0 && rise <= Theme.Motion.distance, "a sheet rises at most `distance`: \(rise)")
+        try check(BoardLayout.sheetRise(reduceMotion: true) == 0, "reduced motion: the sheet only fades")
+        try check(BoardSheet.review(.top).kind == BoardSheet.review(.group("xcode")).kind, "a new focus keeps the Review sheet")
+        try check(BoardSheet.disk.kind != BoardSheet.review(.top).kind, "the Review sheet replaces the disk sheet")
     }
 
     /// AC4, D9: every tile is 100 pt tall and 100, 210, 320 or 430 pt wide, each class n units and the n − 1 gaps between them.

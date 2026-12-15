@@ -191,6 +191,8 @@ enum BoardLayout {
     // rising from the bottom edge with its top corners at the strip's radius.
     static let sheetWidth: CGFloat = 760
     static let sheetHeightShare: CGFloat = 0.85
+    /// How far below its place a sheet's card starts as it enters (D74): DESIGN.md's largest translate, none under reduced motion.
+    static func sheetRise(reduceMotion: Bool) -> CGFloat { reduceMotion ? 0 : Theme.Motion.distance }
     /// Its inside: 24 pt at the sides and the header's top, a grab handle 40 by 4 pt, 10 pt from the top edge.
     static let sheetInset: CGFloat = 24
     static let handleWidth: CGFloat = 40

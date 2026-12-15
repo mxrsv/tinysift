@@ -5,21 +5,37 @@ import TinyEngine
 // board while `WidgetBoardSwitch` is on. `BoardDiskSheet` (logic) says what it shows; this file draws it.
 //
 // Public API
+//   BoardSheetMotion                       how a board sheet enters and leaves (D74)
 //   BoardSheetFrame(close:content:)        a board sheet: the dimmed board, 85% of the window's height, the grab handle; Esc closes
 //   BoardDiskSheetView(sheet:...)          the sheet's header, summary, crumb and list, from one `BoardDiskSheet`
 //   BoardDiskSheetHost(state:)             the sheet on the window's live state: opening it measures nothing (AC11)
+
+/// How a board sheet enters and leaves (DESIGN.md "Motion"; spec D74): it enters as a panel does, the dimmed board fading in while the
+/// card fades in and rises `Motion.distance`, within `slow`; it leaves as one crossfade within `base`. Reduced motion keeps only the
+/// fades (`base`), and a scene render shows the settled sheet from the first frame (`playsEntryMotion`).
+enum BoardSheetMotion {
+    static func entry(reduceMotion: Bool) -> Animation { Theme.Motion.panel(reduceMotion: reduceMotion) }
+    static let exit = Theme.Motion.base
+    /// A sheet that leaves fades out whole; one that enters draws its own entry, scrim and card apart (`BoardSheetFrame`).
+    static var transition: AnyTransition { .asymmetric(insertion: .identity, removal: .opacity) }
+}
 
 /// A sheet over the board: the board dimmed behind it, a 760 pt card rising from the bottom edge with a grab handle, 85% of the
 /// window's height. A click on the dimmed board closes it, as Esc does (the sheet's close button holds the key).
 struct BoardSheetFrame<Content: View>: View {
     let close: () -> Void
     @ViewBuilder let content: () -> Content
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.playsEntryMotion) private var playsEntryMotion
 
     var body: some View {
+        let settled = shown || !playsEntryMotion
         GeometryReader { geometry in
             let shape = UnevenRoundedRectangle(topLeadingRadius: Theme.Look.Board.stripRadius, topTrailingRadius: Theme.Look.Board.stripRadius)
             ZStack(alignment: .bottom) {
                 Theme.Look.Board.sheetScrim
+                    .opacity(settled ? 1 : 0)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: close)
                     // The window's top edge still drags the window; a click there does not close the sheet.
@@ -41,9 +57,12 @@ struct BoardSheetFrame<Content: View>: View {
                 .shadow(color: Theme.Look.Board.sheetShadow, radius: Theme.Look.Board.sheetShadowRadius, y: Theme.Look.Board.sheetShadowY)
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
+                .opacity(settled ? 1 : 0)
+                .offset(y: settled ? 0 : BoardLayout.sheetRise(reduceMotion: reduceMotion))
             }
         }
         .environment(\.colorScheme, .dark)
+        .onAppear { withAnimation(BoardSheetMotion.entry(reduceMotion: reduceMotion)) { shown = true } }
     }
 }
 
