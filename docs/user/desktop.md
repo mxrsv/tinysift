@@ -147,8 +147,8 @@ Click the item for the [popover](../../macos/Sources/Tiny/MenuBarBoardFrame.swif
 content, up to 660 pt, or the screen's visible height less 34 pt where that is shorter. Its figures come from the same readings as
 the window's. Top to bottom:
 
-- **TinySift**, a search field and a gear that opens Settings. Typed text replaces the tiles and the list with matching apps; a
-  result's **Details** opens it on CPU, and its **Quit** asks in the window first.
+- **TinySift**, a search field and a gear that opens Settings. Typed text replaces the tiles and the list with matches, apps first and then
+  lone processes; a result's **Details** opens it on CPU, and its **Quit** asks in the window first.
 - One dark strip of tiles in three rows:
   - **Smart Clean**: what the last scan found and how old it is, or "No cleanup scan yet". The tile opens Smart Clean's Review and
     never starts a scan.

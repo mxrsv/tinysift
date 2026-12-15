@@ -112,8 +112,9 @@ struct PopoverAppRow: View {
     var body: some View {
         HStack(spacing: PopoverMetrics.columnGap) {
             StatsRowIconView(icon: icon, size: PopoverMetrics.logo)
+            // An app's or a process's name: the Mac's, not the app's to choose.
             Text(Self.title(name, match: match)).font(.scaled(.body, weight: .medium)).lineLimit(1).truncationMode(.tail)
-                .foregroundStyle(Theme.Look.ink)
+                .foregroundStyle(Theme.Look.ink).mayCutOff()
             Spacer(minLength: Theme.Space.s2)
             if let figure {
                 Text(figure).font(.scaled(.body, weight: .medium)).monospacedDigit().lineLimit(1)
