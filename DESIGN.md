@@ -274,8 +274,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   The Clean screens are one exception: their data takes a tone per screen, not Blue
   ([Clean screens](#clean-screens)). The stats pages are the other: since
   2026-11-11 every reading's data there is one softer blue `#479CF1` that turns orange or red with a state (Reading
-  colours and label chips, below). System Blue for data holds for the screens outside the stats pages: Clean's report,
-  Uninstall and the menu bar popover.
+  colours and label chips, below). System Blue for data holds for the screens outside the stats pages: Clean's report
+  and Uninstall. The menu bar popover follows the board's colour roles ([Menu bar popover](#menu-bar-popover)).
 - **Severity is orange and red.** Warning is system Orange, critical is system Red; normal stays neutral
   (green only inside a "Normal" or "Granted" pill, on the Storage ring of a finished scan and on a state icon). An icon
   that stands for a state takes its state's `lit`: green for done or ok, orange for a warning, red for critical, blue for
@@ -417,7 +417,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   same specimen; before it the card was `#131518`, darker than the panel it sat on. Data inside a card is therefore
   measured against the panel: `Theme.laneHex` is `#0A6FC2` in both appearances (3.2:1 there), and RAM's
   Compressed part stays the recorded exception (2.5:1). In light a card stays a white tile with a lit top edge. The
-  menu bar popover keeps its own surface, and its core cells their own base. Tiles outside the stats pages
+  menu bar popover is drawn in the board's layers ([Menu bar popover](#menu-bar-popover)). Tiles outside the stats pages
   (`Theme.tile`: sheets, the Clean screens) keep their fill.
 - **Reading colours and label chips (2026-11-11).** On the stats pages every reading's data is one blue, `#479CF1` dark and
   `#0073CA` light, under the state colours' chroma so a state stays the loudest mark; any other colour on a data mark means a
@@ -561,8 +561,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
 - **Large Files.** The chip row starts with `All` and ends with the size control. While files move to Trash the floating
   notice shows progress and Stop. [Floating notice](macos/Sources/Tiny/LookFloatingNotice.swift)
 - **Settings, the sidebar's foot and the popover (2026-11-23).** The sidebar's foot has a Settings button (`gearshape`, ⌘,) after the
-  logo's rail items ([`SidebarRail`](macos/Sources/Tiny/SidebarRail.swift)); the redrawn popover's footer has an icon-only one at its
-  trailing end and no Quit (FU65). Settings › Alerts' level is a `−` field `+` control at the full control height
+  logo's rail items ([`SidebarRail`](macos/Sources/Tiny/SidebarRail.swift)); the popover has an icon-only one in its header and no Quit
+  (FU65; [Menu bar popover](#menu-bar-popover)). Settings › Alerts' level is a `−` field `+` control at the full control height
   ([`SettingsLevelStepper`](macos/Sources/Tiny/SettingsLevelStepper.swift)): the field takes a typed number, its focus tint sits over the
   fill and takes no click, Return or leaving it commits once, and VoiceOver can step it. A recorded global shortcut has a clear button
   beside its value. Kept paths draws the app's own buttons (`PillButtonStyle`, `LookButton`), not system-styled ones. Settings › Permissions
@@ -608,8 +608,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   no page outside it uses them. `hero` is Smart Clean's new page's. Among the other seven, neighbours are 1.2 to 1.25 apart up to `lead` and about 1.5 apart above it. `caption` and `body` are the one closer pair, kept
   because the owner set both: 12 for a tile's quiet lines (SP104) and 13, the macOS body size, for Settings' controls beside 12 pt
   supporting text (2026-10-25). A unit beside a figure is `Step.unit`, about 0.42 of the figure on the nearest token. A small
-  control inside a card or beside a chip (the segmented pick, a card's `Review` chip, RAM's compact `Quit`, the popover's
-  capsules) and a text link (`Pick all`, `Turn off`) take `caption`; every other button's label is `body`.
+  control inside a card or beside a chip (the segmented pick, a card's `Review` chip, RAM's compact `Quit`) and a text link (`Pick all`, `Turn off`) take `caption`; every other button's label is `body`.
 
   An SF Symbol sized by a font is an icon and has its own tokens (`.icon(.small)`), so a text token can move without resizing it:
 
@@ -650,7 +649,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   Overview's Cleanup rows (Smart Clean's categories, [`SmartCleanGroupSymbol.tiles`](macos/Sources/Tiny/SmartCleanGroupSymbol.swift)),
   Smart Clean's category list, where the tile replaces the segment's dot and the row's bar keeps the segment's tone, and Done's
   `Left to clean` card, which had no mark before ([`LookSmartCleanRow`](macos/Sources/Tiny/LookSmartCleanResults.swift)), and
-  every mark of the startup disk or a volume (Overview's Storage card, the popover's Disk card, Storage's header, summary and
+  every mark of the startup disk or a volume (Overview's Storage card, Storage's header, summary and
   volume rows; a volume with no mount path of its own takes the `internaldrive.fill` tile, never the startup disk's icon), and
   the heads of the Browsers profile's part cards, Space, Offline site data, Privacy and Extensions, in the profile's
   panel ([`LookBrowserPart`](macos/Sources/Tiny/LookBrowsersParts.swift), [`LookBrowserExtensions`](macos/Sources/Tiny/LookBrowsersExtensions.swift)).
@@ -881,7 +880,8 @@ and every rule above keeps governing the released app. Built so far (step 1, 202
 **Scope of the exceptions.** The board decides three things differently from [App colour](#app-colour-since-2026-10-20)
 and [Cards](#layout-spacing-radius-and-type): its action colour is system Blue (the forward button stays neutral
 elsewhere), its cleanable colour is green (Cards rule 5 makes blue "ready to clean"), and its geometry steps by 10 pt
-(Visual axes rule 3 lists `Theme.Space` steps). These hold on the board, its popovers and its sheets only. Whether
+(Visual axes rule 3 lists `Theme.Space` steps). These hold on the board, its popovers and its sheets, and on the menu bar popover
+(released 2026-12-14), only. Whether
 they become app-wide at cut-over is an open question in the spec.
 
 ### Direction
@@ -1023,6 +1023,31 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   controls keep their small glyphs on a hit area of at least 20 pt.
 - A control that appears on hover (a popover row's Quit) also appears on keyboard focus and is offered as an
   accessibility action.
+
+## Menu bar popover
+
+The popover behind the status item is a small board, on for release (owner, 2026-12-14) ahead of the board window it borrows from ([`MenuBarBoardFrame`](macos/Sources/Tiny/MenuBarBoardFrame.swift),
+[`MenuBarBoard`](macos/Sources/Tiny/MenuBarBoardModel.swift); spec [2026-12-14-menubar-board](docs/specs/2026-12-14-menubar-board.md),
+layout B, built 2026-12-14). It uses the board's blocks, layers, colour roles and geometry ([Board](#board-in-design-development-and-canary-builds-only)),
+which hold here in the released app.
+
+- **Layout (owner, M10).** 470 pt wide: the header (the `TinySift` wordmark at `label`, the 220 pt search field, the boxed
+  Settings gear), one strip with no label holding three rows (Smart Clean 4x; CPU 1x, Memory 1x, Startup disk 2x; the agents),
+  a plain `Top apps` list (20 pt icon, the name, CPU and Memory right-aligned, 28 pt rows with a 5% white hover), and the
+  footer. The strip sits 10 pt in from the popover's sides, so the tiles' edges are at 20 and 450 pt, and the header, the list
+  and the footer keep those edges (inferred, review). Typed text puts the search's results in the strip's and the list's place
+  at the same height.
+- **Tiles.** The board's tiles and figures from the same derivations. Smart Clean keeps its blue arrow and no bar (M17); it
+  opens Review in the window and starts nothing, so before a scan it reads `No cleanup scan yet`. The Startup disk is 2x with a
+  10 × 5 grid of 4 pt dots, one per 2% used (inferred). The AGENTS row fits four units: a limit and two sessions, or one session
+  and More `+N`.
+- **A reading in warning (owner, M14).** Its value takes the warning or critical tone (`Severity.lookInk`), its size unit stays
+  `Board.label`, and a small filled triangle in the tone follows its label. Only the reading's own tile is marked: a hot Mac or
+  a run-out warns in the footer alone. The board's own tiles never take this tone.
+- **Footer (owner, M13, M21, M22).** `Normal` with the green check (`Theme.Look.ok`): an exception to the board's rule that
+  green marks only Smart Clean's total and the cleanable dot, for this footer only. A warning is the board's chip (6 pt dot and
+  the words in the tone, on the tone's wash, no rim) in orange, or red when the worst warning is critical; the words are
+  `PopoverStatePill`'s. `Open TinySift` is System Blue text ending on the tiles' right edge.
 
 ## UI flexibility
 

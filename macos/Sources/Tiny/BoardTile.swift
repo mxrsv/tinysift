@@ -6,7 +6,8 @@ import SwiftUI
 // Public API
 //   BoardTile(content:)              one tile: 100 pt tall, its width class, the context row, then one value and one caption on the
 //                                    strip's baseline, and at most one graphic
-//   BoardStrip(label:) { tiles }     a strip that hugs its tiles, its label above its left edge, near black with a deep shadow
+//   BoardStrip(label:) { tiles }     a strip that hugs its tiles, its label above its left edge, near black with a deep shadow; with
+//                                    no label, the menu bar popover's strip of several rows
 //   BoardRingGlyph(tone:level:)      the 14 pt ring of CPU and Memory: round caps on a 10% white track
 
 /// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
@@ -86,6 +87,11 @@ struct BoardTile: View {
             } else {
                 labelText
             }
+            // A reading in warning (menu bar spec M14): the small triangle a failed scan's caption carries (D38), in the tone.
+            if content.severity != .normal {
+                Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(content.severity.lookInk)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
@@ -102,7 +108,7 @@ struct BoardTile: View {
                 // A limit: the caption follows the value on its baseline, and the bar takes the caption's line.
                 fitting { step in
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
-                        figureText(figure, step: step).foregroundStyle(Theme.Look.Board.value)
+                        figureText(figure, step: step).foregroundStyle(valueColor)
                         if let caption = content.captionText {
                             Text(caption).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
                         }
@@ -111,7 +117,7 @@ struct BoardTile: View {
             } else if let figure = content.figure {
                 fitting { step in
                     figureText(figure, step: step)
-                        .foregroundStyle(content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
+                        .foregroundStyle(valueColor)
                         .opacity(content.dimmed ? Theme.Look.Board.dimmed : 1)
                         .lineLimit(1)
                 }
@@ -161,6 +167,12 @@ struct BoardTile: View {
 
     private var figureFont: Font { .scaled(.figure, .title) }
 
+    /// White; green for Smart Clean's found total (D8); a reading in warning takes its tone (menu bar spec M14).
+    private var valueColor: Color {
+        if content.severity != .normal { return content.severity.lookInk }
+        return content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value
+    }
+
     /// The value at the board's figure step, or a smaller step when it would not fit the tile (`987.6 GB` in a 1x tile): a value never
     /// runs past the tile's inset and never cuts. Each try keeps its natural width, so the first that fits is the largest.
     private func fitting<Value: View>(@ViewBuilder _ value: @escaping (TypeScale.Step) -> Value) -> some View {
@@ -177,7 +189,9 @@ struct BoardTile: View {
         let font: Font = .scaled(step, .title)
         guard figure.contains(where: \.isNumber) else { return Text(figure).font(font) }
         if let split = BoardFigure.split(figure) {
-            return Text(split.number).font(font).numerals() + Text(split.unit).font(.scaled(step.unit, .value))
+            let unit = Text(split.unit).font(.scaled(step.unit, .value))
+            // A toned value keeps its unit in the label's ink, so the tone marks the number (menu bar spec, round 3 fixes).
+            return Text(split.number).font(font).numerals() + (content.severity == .normal ? unit : unit.foregroundColor(Theme.Look.Board.label))
         }
         return Text(figure).font(font).numerals()
     }
@@ -235,6 +249,8 @@ private struct BoardTileGraphic: View {
         switch graphic {
         case .dots(let used):
             BoardDotGrid(used: used)
+        case .halfDots(let used):
+            BoardDotGrid(used: used, columns: BoardLayout.halfDotColumns, dot: BoardLayout.halfDot, gap: BoardLayout.halfDotGap)
         case .go:
             // Decoration: the whole tile is the button, so the arrow takes no focus of its own.
             Image(systemName: "arrow.right").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
@@ -273,18 +289,20 @@ private struct BoardBar: View {
 /// The startup disk's dots (4x): one per hundredth of the disk, used ones white first, row by row, the rest at 14% white.
 private struct BoardDotGrid: View {
     let used: Int
+    var columns = BoardLayout.dotColumns
+    var dot = BoardLayout.dot
+    var gap = BoardLayout.dotGap
 
     var body: some View {
-        let columns = BoardLayout.dotColumns, rows = BoardLayout.dotRows
-        let step = BoardLayout.dot + BoardLayout.dotGap
+        let rows = BoardLayout.dotRows
+        let step = dot + gap
         Canvas { context, _ in
             for index in 0..<(columns * rows) {
-                let rect = CGRect(x: CGFloat(index % columns) * step, y: CGFloat(index / columns) * step,
-                                  width: BoardLayout.dot, height: BoardLayout.dot)
+                let rect = CGRect(x: CGFloat(index % columns) * step, y: CGFloat(index / columns) * step, width: dot, height: dot)
                 context.fill(Path(ellipseIn: rect), with: .color(index < used ? Theme.Look.Board.usedDot : Theme.Look.Board.freeDot))
             }
         }
-        .frame(width: CGFloat(columns) * step - BoardLayout.dotGap, height: CGFloat(rows) * step - BoardLayout.dotGap)
+        .frame(width: CGFloat(columns) * step - gap, height: CGFloat(rows) * step - gap)
         .accessibilityHidden(true)
     }
 }
@@ -292,18 +310,22 @@ private struct BoardDotGrid: View {
 /// A strip (D10): it hugs its tiles with 10 pt padding and gaps, near black, its radius the tile's plus that padding, floating on the
 /// window with a deep shadow; its label sits above its left edge, level with the first tile, upper case and tracked.
 struct BoardStrip<Tiles: View>: View {
-    let label: String
+    /// Nil for the menu bar popover's one strip, which has no label and holds several rows (menu bar spec M10): the caller passes the
+    /// rows as one view.
+    let label: String?
     @ViewBuilder let tiles: Tiles
 
     var body: some View {
         VStack(alignment: .leading, spacing: BoardLayout.labelGap) {
-            Text(label.uppercased())
-                .font(.scaled(.caption, .value))
-                .tracking(TypeScale.Step.caption.points * BoardLayout.labelTracking)
-                .foregroundStyle(Theme.Look.Board.caption)
-                .lineLimit(1)
-                .padding(.leading, BoardLayout.stripPadding)
-                .accessibilityAddTraits(.isHeader)
+            if let label {
+                Text(label.uppercased())
+                    .font(.scaled(.caption, .value))
+                    .tracking(TypeScale.Step.caption.points * BoardLayout.labelTracking)
+                    .foregroundStyle(Theme.Look.Board.caption)
+                    .lineLimit(1)
+                    .padding(.leading, BoardLayout.stripPadding)
+                    .accessibilityAddTraits(.isHeader)
+            }
             HStack(alignment: .top, spacing: BoardLayout.gap) { tiles }
                 .padding(BoardLayout.stripPadding)
                 .background(Theme.Look.Board.strip, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous))

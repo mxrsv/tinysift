@@ -8,6 +8,7 @@ unsplit-token 2
 clean Look*.swift
 clean NewLook*.swift
 clean MenuBarPopoverFrame*.swift
+clean MenuBarBoard*.swift
 clean SettingsRows.swift
 # Look v2 blocks A: files task 07 part A touched, holding no typed value
 clean ActionToast.swift

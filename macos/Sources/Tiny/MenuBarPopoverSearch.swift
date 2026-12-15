@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TinyEngine
 
-/// Search in the menu bar popover: the field on top, and in the cards' place the picked app's card over the matches. `PopoverFrame`
+/// Search in the menu bar popover: the field on top, and in the cards' place the picked app's card over the matches. `MenuBarBoardFrame`
 /// places both; `PopoverSearchHold` and `PopoverSearchCard` decide
 /// what they show.
 

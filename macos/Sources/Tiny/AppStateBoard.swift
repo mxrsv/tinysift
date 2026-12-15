@@ -11,6 +11,9 @@ import Foundation
 //   AppState.openDiskSheet()         the Startup disk tile's and the disk chip's click: the sheet, and no measurement (D31, AC11)
 //   AppState.openReviewSheet(_:)     CLEAN's arrow, children and More: the Smart Clean Review sheet at its top, a group or the rest (D29, D30)
 //   AppState.boardDiskInputs(now:)   what the Startup disk sheet reads
+//   AppState.boardLimits(now:)       AGENTS' limits: each tool account's shortest window, waiting or unreadable (D48)
+//   AppState.boardSessions           AGENTS' live sessions with their CPU
+//   AppState.openFromPopoverBoard(_:)   a menu bar popover tile's click: the window on what its board tile opens, or the page
 
 /// The toast a page with no board sheet yet gets in place of the page (widget-board D68): the window stays on the board.
 enum BoardNotYet {
@@ -43,6 +46,60 @@ extension AppState {
         let scan: SmartCleanScanLine? = source.phase == .scanning && clean.progress != nil ? clean.scanTracker.line : nil
         return BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed, scan: scan,
                           waiting: SmartCleanStatus.of(clean).isWaiting, now: now)
+    }
+
+    /// AGENTS' limits as the board and the menu bar popover read them: each tool's first window, a waiting or unreadable source as
+    /// such; an offer to show Claude's limits is no tile.
+    func boardLimits(now: Date) -> [BoardAgents.Limit] {
+        agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError).compactMap { tile in
+            switch tile.content {
+            case .windows(let windows):
+                guard let first = windows.first else { return nil }
+                let limit = OverviewLimit(tool: tile.tool, window: first, now: now)
+                return BoardAgents.Limit(tool: tile.tool, window: limit.window, percentLeft: limit.percentLeft, share: limit.share)
+            case .unavailable:
+                return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0)
+            case .waiting:
+                return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0, waiting: true)
+            case .offer:
+                return nil
+            }
+        }
+    }
+
+    /// AGENTS' live sessions: the tool, the folder's name and the CPU as a percent of one core.
+    var boardSessions: [BoardAgents.Session] {
+        agentSessions.map { BoardAgents.Session(id: $0.id, tool: $0.tool, label: $0.label, cpu: $0.usage.cpuPercent) }
+    }
+
+    /// A popover tile's click (menu bar spec, inferred): the window on what its board tile opens, and nothing scans or cleans. On the
+    /// board, Smart Clean and its groups open the Review sheet and the disk its sheet; CPU and Memory open their pages, as the board's own
+    /// popovers hang from tiles the menu bar cannot reach. The sidebar window, which a release still draws, has no sheets: Smart Clean
+    /// opens its page's Review (`openCleanReview`, as today's popover's Review cleanup did) and the disk opens Storage.
+    func openFromPopoverBoard(_ target: BoardTarget) {
+        switch target {
+        case .smartClean, .smartCleanScan, .smartCleanStop, .cleanMore:
+            guard WidgetBoardSwitch.isOn else { return openCleanReview() }
+            screen = .overview
+            openReviewSheet(target == .cleanMore ? .more : .top)
+        case .cleanGroup(let id):
+            guard WidgetBoardSwitch.isOn else { return openCleanReview(card: id) }
+            screen = .overview
+            openReviewSheet(.group(id))
+        case .diskSheet:
+            guard WidgetBoardSwitch.isOn else {
+                screen = .storage
+                return
+            }
+            screen = .overview
+            openDiskSheet()
+        case .popover(let kind): screen = kind.page
+        case .session(let id): open(.item(.agents, .session(id, directory: agentSessions.first { $0.id == id }?.directory)))
+        case .screen(.largeFiles): openLargeFiles()
+        // A limit and More open Agents at its limits, as the old popover's Agents column did.
+        case .screen(.agents): openAgents(.limits)
+        case .screen(let page): screen = page
+        }
     }
 
     /// Smart Clean's `Scan this Mac` asks the first-scan Full Disk Access question before it scans (D32, R7): the question stands and no

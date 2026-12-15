@@ -143,26 +143,28 @@ over its value; a value turns orange or red only at the level its page marks as 
 critical. A reading with no measurement shows a dash. Everything below, the popover and the right-click menu, works the same in
 every style.
 
-Click the item for the [popover](../../macos/Sources/Tiny/MenuBarPopover.swift): one page, no tabs, 400 pt wide and as tall as its
-content, up to 660 pt, or the screen's visible height less 34 pt where that is shorter. Top to bottom:
+Click the item for the [popover](../../macos/Sources/Tiny/MenuBarBoardFrame.swift): a small board, 470 pt wide and as tall as its
+content, up to 660 pt, or the screen's visible height less 34 pt where that is shorter. Its figures come from the same readings as
+the window's. Top to bottom:
 
-- A search field. Typed text replaces the cards with matching apps; a result's **Details** opens it on CPU, and its **Quit** asks
-  in the window first.
-- A [Disk card](../../macos/Sources/Tiny/MenuBarPopoverCards.swift): the used figure, a bar of the startup disk whose **Files**
-  (or **Used**) part turns orange when the disk is nearly full, a line such as "24 GB to clean · last scan" (or "No cleanup scan
-  yet"), and **Review cleanup**, which opens Smart Clean without scanning and is white while the disk warns. The figure's line
-  opens Storage.
-- One strip with **CPU**, **Memory** and **Agents**: each a figure with a thin bar of the same length. CPU is the share of the whole Mac,
-  Memory the share used, Agents counts sessions and its bar is the share used of the agent limit window with the least left, orange
-  when 10% or less is left. A warning triangle beside a name means that reading is at warning or critical. A column opens its page
-  in the window. When something other than the disk warns while the disk is fine, the strip sits above the Disk card.
-- **Top Processes**: whole rows only, busiest first, each with its CPU as a share of the whole Mac (15% is 15% of every core
-  together, not of one), a bar and its memory. A row opens that app on CPU. A shorter popover shows fewer rows.
-- A footer: a state pill, **Open TinySift** and a gear that opens Settings. The pill is a green **Normal**, or the worst warning in words,
-  such as "Startup disk getting full", "CPU busy" or "Claude Code limit low". It is not a button.
+- **TinySift**, a search field and a gear that opens Settings. Typed text replaces the tiles and the list with matching apps; a
+  result's **Details** opens it on CPU, and its **Quit** asks in the window first.
+- One dark strip of tiles in three rows:
+  - **Smart Clean**: what the last scan found and how old it is, or "No cleanup scan yet". The tile opens Smart Clean's Review and
+    never starts a scan.
+  - **CPU** (share of the whole Mac and the busy cores), **Memory** (share used) and **Startup disk** (free space, with a dot for
+    every 2% used). CPU and Memory open their pages; the disk opens Storage.
+  - The agents: an agent limit with the share left, then the live sessions by CPU; when they do not fit, a **More** tile counts
+    the rest. With none, "No agents running".
 
-Nothing in the popover ends or cleans: cards, rows and buttons only open the window, and the one thing that acts is a search result's
-**Quit**, after the window's confirmation. The popover has no Network or Battery surface.
+  A reading at warning or critical shows its figure in orange or red with a small triangle after its name.
+- **Top apps**: up to five apps, busiest first, each with its CPU as a share of the whole Mac (15% is 15% of every core together,
+  not of one) and its memory. A row opens that app on CPU. A shorter popover shows fewer rows.
+- A footer: a green **Normal**, or the worst warning in words, such as "Startup disk getting full", "CPU busy" or "Codex limit
+  low", orange or red as it is a warning or critical; then **Open TinySift**. The words are not a button.
+
+Nothing in the popover scans, ends or cleans: tiles, rows and buttons only open the window, and the one thing that acts is a search
+result's **Quit**, after the window's confirmation. The popover has no Network or Battery surface.
 
 Right-click or Control-click the logo for a [menu](../../macos/Sources/Tiny/MenuBarMenu.swift): **Open TinySift**,
 **Smart Clean…** (opens Smart Clean without scanning), **Settings…**, **Open at Login**, **Check for Updates…**, **Report a

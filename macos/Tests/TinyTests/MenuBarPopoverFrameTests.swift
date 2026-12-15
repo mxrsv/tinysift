@@ -1,50 +1,40 @@
 import Foundation
 import TinyEngine
 
-/// The popover's frame (spec 2026-12-05-visual-axis-fixes, P1): 400 wide, as tall as its content up to 660 with whole table rows only,
-/// capped to a short screen; the footer's pill names the worst warning; a warning outside the disk moves the strip up.
+/// The popover's frame (spec 2026-12-14-menubar-board): 470 wide, as tall as its content up to 660 with whole Top apps rows only,
+/// capped to a short screen; the footer's pill names the worst warning; Quit stays in the right-click menu.
 @MainActor enum MenuBarPopoverFrameTests {
     static func run() async throws {
-        try theGridAddsUpToTheMock()
         try theHeightEndsOnAWholeRow()
         try theHeightCapsToAShortScreen()
         try thePillNamesTheWorstWarning()
         try theFooterHasNoQuit()
-        print("PASS: 5 popover frame checks (the mock's grid, whole rows, short screen, state pill, no Quit in the footer)")
+        print("PASS: 4 popover frame checks (whole rows, short screen, state pill, no Quit in the footer)")
     }
 
-    /// The mock's stage CSS: search 32, Disk card 142, strip 82, table chrome 70 and rows of 32 with 4 between, footer 32, inset and
-    /// gaps 12; six rows make the mock's 641 pt popover (642 here: the Disk figure line is 34, the mock's 33.6).
-    private static func theGridAddsUpToTheMock() throws {
-        try check(PopoverLayout.diskCard == 142 && PopoverLayout.stripCard == 82 && PopoverLayout.tableChrome == 70, "the cards' heights are the mock's")
-        try check(PopoverLayout.fixed == 430 && PopoverLayout.table(rows: 6) == 282, "everything but the rows is 430; six rows make a 282 table")
-        try check(PopoverFrameSize.width == 400 && PopoverFrameSize.maxHeight == 660, "400 wide, 660 at most")
-    }
-
+    /// The header 32, the strip 340, the list's title 20, the footer 32, the 10 pt inset and three 12 pt gaps make 480; each Top apps
+    /// row adds 28 and its 4 pt gap.
     private static func theHeightEndsOnAWholeRow() throws {
-        try check(PopoverFrameSize.rows(visible: nil, rows: nil) == 6 && PopoverFrameSize.height(visible: nil, rows: nil) == 642,
-                  "a full table under 660 is six whole rows, 642 tall: the popover ends on its last row, never half a row")
-        try check(PopoverFrameSize.height(visible: nil, rows: 50) == 642, "more processes than fit change nothing")
-        try check(PopoverFrameSize.rows(visible: nil, rows: 3) == 3 && PopoverFrameSize.height(visible: nil, rows: 3) == 534,
-                  "three processes make a shorter popover, as tall as its content")
-        try check(PopoverFrameSize.height(visible: nil, rows: 0) == PopoverLayout.fixed, "an empty list keeps the table's chrome")
-        try check(PopoverLayout.rowsFitting(PopoverLayout.fixed + 31) == 0 && PopoverLayout.rowsFitting(PopoverLayout.fixed + 32) == 1
-                  && PopoverLayout.rowsFitting(PopoverLayout.fixed + 67) == 1 && PopoverLayout.rowsFitting(PopoverLayout.fixed + 68) == 2,
-                  "a row counts only when all of it fits")
+        try check(MenuBarBoardSize.fixed == 480 && MenuBarBoardSize.strip == 340, "everything but the rows is 480: \(MenuBarBoardSize.fixed)")
+        try check(MenuBarBoardSize.rows(visible: nil, rows: nil) == 5 && MenuBarBoardSize.height(visible: nil, rows: nil) == 640,
+                  "five whole rows under 660, 640 tall")
+        try check(MenuBarBoardSize.height(visible: nil, rows: 50) == 640, "more apps than five change nothing")
+        try check(MenuBarBoardSize.height(visible: nil, rows: 3) == 576, "three apps make a shorter popover, as tall as its content")
+        try check(MenuBarBoardSize.height(visible: nil, rows: 0) == MenuBarBoardSize.fixed, "an empty list keeps its title")
     }
 
     /// AC-PO9, FU70: on a 1024 × 640 screen the height caps under the menu bar; on any shorter frame it still caps to it, never taller
     /// than the screen.
     private static func theHeightCapsToAShortScreen() throws {
         try check(PopoverFrameSize.cap(visible: nil) == 660 && PopoverFrameSize.cap(visible: 1_000) == 660, "660 on a screen that holds it")
-        try check(PopoverFrameSize.cap(visible: 556) == 522 && PopoverFrameSize.rows(visible: 556, rows: nil) == 2
-                  && PopoverFrameSize.height(visible: 556, rows: nil) == 498,
-                  "a 1024 × 640 screen: its visible 556 less the chrome's 26 and an 8 pt gap leaves two whole rows")
+        try check(PopoverFrameSize.cap(visible: 556) == 522 && MenuBarBoardSize.rows(visible: 556, rows: nil) == 1
+                  && MenuBarBoardSize.height(visible: 556, rows: nil) == 512,
+                  "a 1024 × 640 screen: its visible 556 less the chrome's 26 and an 8 pt gap leaves one whole row")
         try check([556, 600, 693, 694, 1_000].allSatisfy { visible in
-            PopoverFrameSize.popoverContentSize(visible: CGFloat(visible), rows: nil).height + PopoverFrameSize.chromeHeight <= CGFloat(visible)
+            MenuBarBoardSize.popoverContentSize(visible: CGFloat(visible), rows: nil).height + PopoverFrameSize.chromeHeight <= CGFloat(visible)
         }, "the window, chrome included, ends above the screen's bottom edge")
         try check([0, 10, 24, 200, 463, 464, 600].allSatisfy { visible in
-            let height = PopoverFrameSize.height(visible: CGFloat(visible), rows: nil)
+            let height = MenuBarBoardSize.height(visible: CGFloat(visible), rows: nil)
             return height >= 0 && height + PopoverFrameSize.screenMargin <= max(CGFloat(visible), PopoverFrameSize.screenMargin)
         }, "never outgrows the screen")
     }

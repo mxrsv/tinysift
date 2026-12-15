@@ -19,10 +19,10 @@ extension Main {
             }
         }
         let margin = Theme.Space.s4
-        let height = PopoverFrameSize.height(visible: scene == .popoverSearchShort ? PopoverSearchFixture.shortScreen : nil, rows: nil)
+        let height = MenuBarBoardSize.height(visible: scene == .popoverSearchShort ? PopoverSearchFixture.shortScreen : nil, rows: nil)
         try await render(PopoverSearchScene(scene: scene, height: height).padding(margin).frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(Theme.Look.page),
-                         size: NSSize(width: PopoverFrameSize.width + 2 * margin, height: height + 2 * margin), to: url)
+                            .background(Theme.Look.Board.window),
+                         size: NSSize(width: MenuBarBoardSize.width + 2 * margin, height: height + 2 * margin), to: url)
     }
 }
 
@@ -153,13 +153,11 @@ private struct PopoverSearchScene: View {
 
     var body: some View {
         let readings = PopoverSearchFixture.readings(scene), query = PopoverSearchFixture.query(scene)
-        PopoverFrame(readings: readings, search: .constant(query), actions: PopoverActions(), height: height) {
+        MenuBarBoardScene(board: MenuBarBoardFixture(.popoverCalm).board, query: query, height: height) {
             PopoverSearchPage(query: query, readings: readings, hold: PopoverSearchFixture.hold(scene, readings: readings)) { pick in
                 PopoverPickActions(model: model(pick), details: {}, quit: { _ in })
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.Look.border))
     }
 }
 #endif
