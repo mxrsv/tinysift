@@ -23,7 +23,7 @@ struct MenuBarStyleCards: View {
         MenuBarItemState(style: style, values: style == .logo ? [] : [cpu], warning: false)
     }
 
-    private static let cpu = MenuBarReadingValue(reading: .cpu, label: MenuBarReading.cpu.label, value: "23%")
+    private static let cpu = MenuBarReadingValue(reading: .cpu, label: MenuBarReading.cpu.label, value: "23%", level: 0.23)
 
     private func card(_ style: MenuBarStyle) -> some View {
         let isPicked = picked == style

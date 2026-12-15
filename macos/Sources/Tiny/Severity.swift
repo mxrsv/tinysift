@@ -3,7 +3,7 @@ import TinyEngine
 import os
 
 /// AL2: the level Settings › Alerts sets is where CPU and the startup disk turn critical everywhere the app shows them (colour, the
-/// menu bar triangle, marks, attention lines), not only where the notification goes out. Read off the main actor by the recorder, so
+/// menu bar item's dot, marks, attention lines), not only where the notification goes out. Read off the main actor by the recorder, so
 /// it sits behind a lock; `AppState` writes it from the store at launch and on every change, including `Reset…`.
 enum CriticalLevels {
     struct Levels: Equatable, Sendable {

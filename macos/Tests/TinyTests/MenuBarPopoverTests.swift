@@ -213,11 +213,12 @@ import TinyEngine
             var covered = 0
             for y in 0..<height { for x in 0..<width where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 { covered += 1 } }
             let share = Double(covered) / Double(width * height)
-            let tile = warning ? 0.30 ... 0.60 : 0.50 ... 0.90
+            let tile = 0.50 ... 0.90
             try check(tile.contains(share), "the glyph (warning \(warning)) is a tile with the mark cut out, not blank or solid: \(share)")
             try check(image.isTemplate == !warning, "only the glyph without a warning is a template image (warning \(warning))")
+            try check(image.size.width == MenuBarGlyph.height, "M19: the warning never widens the logo (warning \(warning))")
         }
-        // The warning glyph: an orange triangle beside a logo in the menu bar's colour for the appearance, light and dark.
+        // The warning glyph: an orange dot on the corner of a logo in the menu bar's colour for the appearance, light and dark.
         for (name, expectLight) in [(NSAppearance.Name.aqua, false), (.darkAqua, true)] {
             guard let appearance = NSAppearance(named: name) else { throw CheckFailure(message: "no \(name) appearance") }
             let image = MenuBarGlyph.image(warning: true, appearance: appearance)
@@ -231,14 +232,16 @@ import TinyEngine
             NSGraphicsContext.current = context
             image.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
             NSGraphicsContext.restoreGraphicsState()
-            // A pixel of the tile left of its mark; a pixel of the triangle left of its exclamation mark, which is a hole.
+            // A pixel of the tile left of its mark; the dot's centre on the tile's top-right corner.
+            let dotCentre = MenuBarGlyph.height - MenuBarItemImage.dot / 2
             guard let logo = rep.colorAt(x: 2 * scale, y: height / 2)?.usingColorSpace(.sRGB),
-                let triangle = rep.colorAt(x: (16 + 3 + 3) * scale, y: Int(Double(height) * 0.72))?.usingColorSpace(.sRGB)
+                let dot = rep.colorAt(x: Int(dotCentre * CGFloat(scale)), y: Int(MenuBarItemImage.dot / 2 * CGFloat(scale)))?
+                    .usingColorSpace(.sRGB)
             else { throw CheckFailure(message: "no pixel to read in the warning glyph") }
             let luminance = 0.2126 * logo.redComponent + 0.7152 * logo.greenComponent + 0.0722 * logo.blueComponent
             try check((luminance > 0.5) == expectLight, "the logo is drawn in the menu bar's text colour under \(name.rawValue): \(luminance)")
-            try check(triangle.redComponent > 0.8 && triangle.blueComponent < 0.35 && triangle.redComponent > triangle.greenComponent,
-                      "the triangle is system Orange under \(name.rawValue): \(triangle)")
+            try check(dot.alphaComponent > 0.9 && dot.redComponent > 0.6 && dot.blueComponent < 0.35 && dot.redComponent > dot.greenComponent,
+                      "the dot is the warning orange under \(name.rawValue): \(dot)")
         }
     }
 }

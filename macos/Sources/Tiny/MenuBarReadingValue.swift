@@ -57,8 +57,8 @@ struct MenuBarReadingValue: Hashable, Sendable {
     static let dash = PopoverReadings.unavailable
 
     let reading: MenuBarReading
-    /// The small label over the value: `CPU`, `RAM`, `FREE`, `BAT`, `THERMAL`, or an agent limit's window (`5-HOUR`, `WEEKLY`).
-    /// `nil` for Network, whose arrows say what it is.
+    /// The reading's short tag: `CPU`, `RAM`, `FREE`, `BAT`, `THERMAL`, or an agent limit's window (`5-HOUR`, `WEEKLY`); `nil` for
+    /// Network. The item draws no tag since 2026-12-15 (M25); only the limit's window is read, in the tooltip and VoiceOver (M20).
     let label: String?
     /// The agent limit's tool, which the item draws as its logo; `nil` for every other reading.
     var tool: AgentTool?
@@ -69,6 +69,10 @@ struct MenuBarReadingValue: Hashable, Sendable {
     var severity = Severity.normal
     /// Battery only: the bolt beside the percent.
     var charging = false
+    /// What the reading's ring shows, 0 to 1, as its own figure says it (menu bar spec, inferred): CPU's use, RAM's memory used, Free
+    /// disk's free share, Battery's charge. `nil` for a reading drawn with a glyph (Agent limit's logo, Thermal's thermometer, Network's
+    /// arrows) and for one not measured, whose ring is its track alone.
+    var level: Double?
 
     /// The figure to draw: the value, or a dash.
     var displayValue: String { value ?? Self.dash }
@@ -106,13 +110,14 @@ extension MenuBarReadingValue {
 
     private static func cpu(_ inputs: MenuBarReadingInputs) -> MenuBarReadingValue {
         MenuBarReadingValue(reading: .cpu, label: MenuBarReading.cpu.label, value: inputs.cpu.map { ResourceFormat.percent($0) },
-                            severity: .cpu(inputs.cpu))
+                            severity: .cpu(inputs.cpu), level: inputs.cpu.map { share($0 / 100) })
     }
 
     /// The RAM page's figure (`13.1 GB`); its colour is the pressure, never the share used (BR11).
     private static func ram(_ inputs: MenuBarReadingInputs) -> MenuBarReadingValue {
         MenuBarReadingValue(reading: .ram, label: MenuBarReading.ram.label,
-                            value: inputs.memoryUsed.map { "\(LookOverviewModel.gigabytes(Double($0))) GB" }, severity: .memory(inputs.pressure))
+                            value: inputs.memoryUsed.map { "\(LookOverviewModel.gigabytes(Double($0))) GB" }, severity: .memory(inputs.pressure),
+                            level: ratio(inputs.memoryUsed, of: inputs.memoryTotal))
     }
 
     private static func network(_ inputs: MenuBarReadingInputs) -> MenuBarReadingValue {
@@ -125,7 +130,8 @@ extension MenuBarReadingValue {
         let used = inputs.diskFree.flatMap { free in inputs.diskTotal.map { $0 > free ? $0 - free : 0 } }
         return MenuBarReadingValue(reading: .freeDisk, label: MenuBarReading.freeDisk.label,
                                    value: inputs.diskFree.map(ResourceFormat.fileBytes),
-                                   severity: inputs.diskTotal.map { .disk(usedBytes: used, totalBytes: $0) } ?? .normal)
+                                   severity: inputs.diskTotal.map { .disk(usedBytes: used, totalBytes: $0) } ?? .normal,
+                                   level: ratio(inputs.diskFree, of: inputs.diskTotal))
     }
 
     /// The window closest to running out, as the popover's Agents page names and colours it (`OverviewLimit.popoverSeverity`).
@@ -137,11 +143,22 @@ extension MenuBarReadingValue {
                                    severity: limit.popoverSeverity)
     }
 
+    /// A share held between 0 and 1.
+    /// A level held to 0 to 1 and rounded to a hundredth, what a 14 pt ring can show: a new sample that moves only raw bytes leaves
+    /// the state equal, so the item is not redrawn (`MenuBarController.refreshIcon`).
+    private static func share(_ value: Double) -> Double { (min(max(value, 0), 1) * 100).rounded() / 100 }
+
+    /// `part` of `whole`, or `nil` while either is unread or the whole is zero.
+    private static func ratio(_ part: UInt64?, of whole: UInt64?) -> Double? {
+        guard let part, let whole, whole > 0 else { return nil }
+        return share(Double(part) / Double(whole))
+    }
+
     /// The percent and the bolt while charging; the app gives a battery no colour (SE-54).
     private static func battery(_ inputs: MenuBarReadingInputs) -> MenuBarReadingValue? {
         guard let battery = inputs.battery else { return nil }
         return MenuBarReadingValue(reading: .battery, label: MenuBarReading.battery.label, value: battery.percent.map { "\($0)%" },
-                                   charging: battery.isCharging)
+                                   charging: battery.isCharging, level: battery.percent.map { share(Double($0) / 100) })
     }
 
     /// macOS's state in words; SP25's colours (`ActiveWarnings`): `Fair` is ordinary warmth.

@@ -2,21 +2,14 @@ import AppKit
 import SwiftUI
 
 /// The status item's picture: the sidebar's logo tile with its mark cut out. Without a warning it is a template image, so the menu bar
-/// tints it for light, dark and a busy wallpaper. While the startup disk is almost full (MB1) a filled system Orange triangle sits
-/// beside it, and the image is no longer a template: the logo is drawn in the menu bar's text colour for the appearance it was made
-/// for, so the controller redraws it when the button's appearance changes.
+/// tints it for light, dark and a busy wallpaper. While the startup disk is almost full (MB1) an orange dot sits on the tile's top-right
+/// corner (M19, as a reading's warning does in `Numbers`), so the item never grows, and the image is no longer a template: the logo is
+/// drawn in the menu bar's text colour for the appearance it was made for, so the controller redraws it when the button's appearance
+/// changes. Until 2026-12-15 the warning was a filled orange triangle beside the logo.
 enum MenuBarGlyph {
     static let height: CGFloat = 16
-    /// The warning triangle's size (MB1).
-    static let triangleSize = NSSize(width: 13, height: 12)
-    private static let warningGap: CGFloat = 3
     /// Retina backing scale for pre-rasterized menu-bar bitmaps.
     static let rasterScale: CGFloat = 2
-    @MainActor private static var triangleCache: [NSAppearance.Name: NSImage] = [:]
-
-    static func width(warning: Bool) -> CGFloat {
-        height + (warning ? warningGap + triangleSize.width : 0)
-    }
 
     /// Rasterizes `draw` into a 2x Retina bitmap so repeated menu-bar draws and
     /// multi-display replicants blit pixels instead of re-running CoreText and vector paths.
@@ -64,10 +57,10 @@ enum MenuBarGlyph {
     /// `appearance` is the status button's `effectiveAppearance`; it only matters with a warning, where the logo's colour is
     /// `NSColor.labelColor` resolved under it. `nil` resolves under the current appearance.
     @MainActor static func image(warning: Bool, appearance: NSAppearance? = nil) -> NSImage {
-        let size = NSSize(width: width(warning: warning), height: height)
+        let size = NSSize(width: height, height: height)
         let ink = warning ? resolved(.labelColor, under: appearance) : .black
-        let triangle = warning ? Self.triangle(appearance: appearance) : nil
-        return rasterized(size: size, flipped: true, template: !warning) { _ in
+        let dot = MenuBarItemImage.Paint(template: false, appearance: appearance).warning
+        return rasterized(size: size, flipped: true, template: !warning) { context in
             ink.setFill()
             NSBezierPath(cgPath: LogoMark.tile(side: height).cgPath).fill()
             let hole = NSBezierPath(cgPath: LogoMark.mark(side: height).cgPath)
@@ -75,28 +68,10 @@ enum MenuBarGlyph {
             NSGraphicsContext.current?.compositingOperation = .destinationOut
             hole.fill()
             NSGraphicsContext.current?.compositingOperation = .sourceOver
-            triangle?.draw(in: NSRect(x: height + warningGap, y: (height - triangleSize.height) / 2,
-                                      width: triangleSize.width, height: triangleSize.height),
-                           from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            // The dot reaches `dotCut` past the box: the box moves in so the whole dot stays inside the 16 pt image.
+            let box = CGRect(x: -MenuBarItemImage.dotCut, y: MenuBarItemImage.dotCut, width: height, height: height)
+            if warning { MenuBarItemImage.cornerDot(on: box, fill: dot, context: context) }
         }
-    }
-
-    /// The filled system Orange warning triangle, 13 × 12 pt. A filled symbol keeps its shape at menu bar size; a line triangle is too
-    /// thin there (SP60). The symbol is tinted with its own alpha (`sourceIn`), so its exclamation mark stays a hole, as the template
-    /// glyph cut it. `Numbers` draws the same triangle before its readings (`MenuBarItemImage`).
-    @MainActor static func triangle(appearance: NSAppearance?) -> NSImage? {
-        let appearanceName = (appearance ?? NSAppearance.currentDrawing()).name
-        if let cached = triangleCache[appearanceName] { return cached }
-        let orange = resolved(.systemOrange, under: appearance)
-        guard let symbol = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil) else { return nil }
-        let rect = NSRect(origin: .zero, size: triangleSize)
-        let built = rasterized(size: triangleSize, flipped: false) { _ in
-            symbol.draw(in: rect)
-            orange.set()
-            rect.fill(using: .sourceIn)
-        }
-        triangleCache[appearanceName] = built
-        return built
     }
 
     /// A dynamic system colour as the plain sRGB value it has under `appearance`.

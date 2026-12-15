@@ -223,6 +223,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         let image = MenuBarItemImage.image(state, appearance: appearance)
         if item.button?.image !== image { item.button?.image = image }
         item.button?.setAccessibilityLabel(state.accessibilityLabel)
+        // A ring and its figure carry no word (menu bar spec M12, M20): the tooltip names each reading.
+        if item.button?.toolTip != state.toolTip { item.button?.toolTip = state.toolTip }
     }
 
     /// Re-reads the item whenever the disk warning, the style or a reading it shows changes, and waits for the next change.
