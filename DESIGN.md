@@ -910,7 +910,7 @@ it reads as a hole (the CoolDock reference order, darker tiles, looked sunken wi
 | Strip | `#050505`, shadow `0 24 60` at 55% black | `Board.strip`, `Board.stripShadow`, `stripShadowY` 24, `stripShadowRadius` 30 (SwiftUI's radius is about half a CSS blur) | Floats on the window; radius = tile radius + strip padding. |
 | Tile | `#2A2A2C`, 1 pt inner rim at 12% white, 1 pt top highlight at 6% white | `Board.tile`, `Board.tileRim` = `Theme.Look.border` (12% white), `Board.tileHighlight` | No drop shadow. |
 | Sheet, popover | `#161618` at 96% with blur, board dimmed behind a sheet | `Board.sheet`, `Board.sheetFill` (96%), `Board.sheetRim` (10% white), `Board.sheetScrim` (black at `dimmed`); rows and the summary card `Board.row` (5% white), hovered `Board.rowHover` (8%), round buttons `Board.button` (10%, 16% hovered) | A popover does not dim the board. Drawn first by the Startup disk sheet (`BoardSheetFrame`, 2026-12-14). |
-| Text | `#FFFFFF` value, `#959595` caption, `#5B5B5B` fine print | `Board.value` = `ink`, `Board.label` = `ink2`, `Board.caption` = `ink3` (`#A9AEB8`, a step lighter than Stitch's caption, kept because it is the app's quiet ink and Increase Contrast raises it; inferred, agent); fine print open (see spec) | `#5B5B5B` on `#2A2A2C` is under 4.5:1. |
+| Text | `#FFFFFF` value, `#959595` caption, `#5B5B5B` fine print | `Board.value` = `ink`, `Board.label` = `ink2`, a tile's label `Board.tileLabel` = `ink` (13.3:1; owner, D69), `Board.caption` = `ink3` (`#A9AEB8`, a step lighter than Stitch's caption, kept because it is the app's quiet ink and Increase Contrast raises it; inferred, agent); fine print open (see spec) | `#5B5B5B` on `#2A2A2C` is under 4.5:1. |
 
 New values go into `Palette.swift` as tokens, never as literals in a view; [`check-token-values.py`](scripts/check-token-values.py)
 holds its ceilings.
@@ -949,9 +949,10 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   label above its own left edge.
 - Anatomy: a context row (a 14 pt glyph or the real app icon, then the label), then **one value and one caption** as a
   tight group, plus at most one graphic. Values sit on one baseline across a strip. A label stays on one line: widen
-  the tile instead of wrapping.
-- A CLEAN group's label is its short board name where the catalogue name does not fit a 1x tile (`Xcode`, `Logs`, `Site Data`;
-  `CleanCatalog.boardNames`, owner 2026-12-14); VoiceOver says the whole name.
+  the tile instead of wrapping. The label is `caption` at the title weight (semibold) in `ink`, so the name that tells tiles
+  apart reads before its caption (owner, D69; `BoardLayout.labelWeight`).
+- A CLEAN group's label is its short board name where the catalogue name does not fit a 1x tile (`Xcode`, `Logs`, `Site Data`, `App Cache`;
+  `CleanCatalog.boardNames`, owner 2026-12-14, D69); VoiceOver says the whole name.
 - The strips scroll vertically only when the window is shorter than them; the top bar stays (owner 2026-12-14, D52).
 - Icons: a monochrome white SF Symbol from `SmartCleanGroupSymbol` for a group; the real app icon only where the tile
   is one app (Xcode, Docker, and agents through `ToolLogo`). Every icon sits in the same 14 pt box. No icon mosaics.

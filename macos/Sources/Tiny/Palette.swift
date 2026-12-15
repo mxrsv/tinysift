@@ -1005,11 +1005,14 @@ extension Theme.Look {
         static let tileRimHover = Color.white.opacity(0.24)
         /// A limit bar's track under its white fill: the ring's 10% white.
         static let barTrack = ringTrack
-        /// The words: a value in `ink`, a tile's label in `ink2`, a caption and a strip's label in `ink3` (Stitch's `#959595`; `ink3`
+        /// The words: a value in `ink`, a tile's label in `ink2` (`ink` on the board, `tileLabel`), a caption and a strip's label in `ink3` (Stitch's `#959595`; `ink3`
         /// is the app's own quiet ink, a step lighter, and Increase Contrast raises it).
         static let value = Theme.Look.ink
         static let label = Theme.Look.ink2
         static let caption = Theme.Look.ink3
+        /// A tile's label on the board: `value`'s ink, so the name that tells tiles apart reads before its caption (spec D69, 13.3:1 on
+        /// `tile`). The released menu bar popover keeps `label` (10.1:1) until the board is on for release.
+        static var tileLabel: Color { WidgetBoardSwitch.isOn ? value : label }
         /// A never-scanned tile's `Scan` pill.
         static let pill = Theme.Look.quiet
         /// A last figure kept while a rescan runs or after a scan failed (D35, D38): drawn at this opacity.

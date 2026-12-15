@@ -122,9 +122,13 @@ enum BoardLayout {
     /// The room a tile's label has on one line: the tile's width inside its insets, after the glyph and its gap (64 pt in a 1x tile).
     static func labelRoom(_ width: Width) -> CGFloat { width.points - 2 * tileSideInset - glyph - glyphGap }
 
-    /// How wide a label draws: `caption` in the value weight (medium), as `BoardTile`'s context row sets it.
+    /// A tile label's weight: the title weight (semibold) on the board (spec D69), the value weight (medium) in the released menu bar
+    /// popover until the board is on for release.
+    static var labelWeight: TypeScale.Weight { WidgetBoardSwitch.isOn ? .title : .value }
+
+    /// How wide a label draws: `caption` in `labelWeight`, as `BoardTile`'s context row sets it.
     static func labelWidth(_ text: String) -> CGFloat {
-        (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: .medium)]).width
+        (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: labelWeight.appKit)]).width
     }
 
     /// How wide a value draws at `step`, as `BoardTile` draws it: the number in SF Pro Rounded with tabular digits at the title weight,

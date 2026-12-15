@@ -96,7 +96,7 @@ struct BoardTile: View {
     }
 
     private var labelText: some View {
-        Text(content.label).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label).lineLimit(1)
+        Text(content.label).font(.scaled(.caption, BoardLayout.labelWeight)).foregroundStyle(Theme.Look.Board.tileLabel).lineLimit(1)
             .allowsTightening(true)
     }
 

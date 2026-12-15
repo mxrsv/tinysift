@@ -14,7 +14,7 @@ import TinyEngine
         try theWindowHugsTheBoard()
         try everyCleanLabelFits()
         try everySizeFitsAOneTile()
-        print("PASS: 9 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size, CLEAN labels fit, sizes fit a 1x tile)")
+        print("PASS: 9 board strip checks (CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size, CLEAN labels fit at semibold, sizes fit a 1x tile)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -163,8 +163,16 @@ import TinyEngine
                   "the minimum width wraps TOOLS and APPS, and the strips scroll (D52)")
     }
 
-    /// D51: every group's label on the board fits a 1x tile's label room, so no CLEAN label cuts; VoiceOver says the whole name.
+    /// D51, D69: every group's label on the board fits a 1x tile's label room at the board's semibold weight, so no CLEAN label cuts;
+    /// VoiceOver says the whole name. The released menu bar popover keeps the medium weight and `ink2` until the board is on.
     private static func everyCleanLabelFits() throws {
+        let previous = WidgetBoardSwitch.override
+        defer { WidgetBoardSwitch.override = previous }
+        WidgetBoardSwitch.override = false
+        try check(BoardLayout.labelWeight == .value, "the released popover keeps the medium label")
+        WidgetBoardSwitch.override = true
+        try check(BoardLayout.labelWeight == .title, "the board's labels are semibold (D69)")
+        try check(BoardLayout.labelWidth("App Caches") > BoardLayout.labelRoom(.one), "App Caches overflows a 1x label at semibold")
         let room = BoardLayout.labelRoom(.one)
         let ids = Set(CleanCatalog.smartCards(projectsOn: false).map(\.card.id)).union(CleanCatalog.smartCards(projectsOn: true).map(\.card.id))
         let wide = ids.sorted().compactMap { id -> String? in
