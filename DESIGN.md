@@ -283,7 +283,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   The Storage ring (`StorageStatusRing`) takes its state's `lit` on the symbol and on the whole ring: green for a finished scan, blue for news, orange for a warning. A failed scan keeps the grey track, with a red symbol and a solid red arc ending where the scan stopped. A state that is none of these keeps the grey track and the text colour. A tone (`StatusTone`) mixes the system colour: text toward white
   on dark and toward black on light, the fill into the surface, the mark (`lit`) darkened on light
   where orange would fall under 3:1. Values come from SwiftUI and AppKit system colours so they
-  follow Increase Contrast; they are not hard-coded. A warning is always the line triangle `exclamationmark.triangle` (critical keeps the filled octagon `exclamationmark.octagon.fill`); a short warning sentence sits in one `StatusPill` with the symbol and its words, tinted by `Theme.warning`: a sentence, never an upper-case tag, and only for a warning. A sentence too long for one line keeps its banner or note with the same colour and symbol. The menu bar item draws no triangle: its warning is a small dot on a glyph's corner (see Menu Bar page below). The tile that is not fine says so loudly
+  follow Increase Contrast; they are not hard-coded. A warning is always the line triangle `exclamationmark.triangle` (critical keeps the filled octagon `exclamationmark.octagon.fill`); a short warning sentence sits in one `StatusPill` with the symbol and its words, tinted by `Theme.warning`: a sentence, never an upper-case tag, and only for a warning. A sentence too long for one line keeps its banner or note with the same colour and symbol. The menu bar item draws no triangle: its warning is a small dot on a glyph's corner (see Menu Bar page below). An alert's toast under the menu bar item draws no triangle either: it wears its reading's own icon (`internaldrive`, `cpu`, `memorychip`, `thermometer.medium`, the agent's logo) in the alert's tone (spec menubar-toasts). The tile that is not fine says so loudly
   ([`Severity.swift`](macos/Sources/Tiny/Severity.swift), [`SeverityViews.swift`](macos/Sources/Tiny/SeverityViews.swift)):
   its edge, wash, glow, number, chart and bar take the tone, it carries a pill with a symbol and a word,
   the Overview header pill counts what needs attention, and the sidebar only points to the screen: a dot on a row, the open Storage card.
@@ -1074,6 +1074,13 @@ which hold here in the released app.
   green marks only Smart Clean's total and the cleanable dot, for this footer only. A warning is the board's chip (6 pt dot and
   the words in the tone, on the tone's wash, no rim) in orange, or red when the worst warning is critical; the words are
   `PopoverStatePill`'s. `Open TinySift` is System Blue text ending on the tiles' right edge.
+- **Alert toast (spec [menubar-toasts](docs/specs/2026-12-16-menubar-toasts.md); development and canary builds only).** A small
+  popover under the item, dark on either menu bar, on `Board.popover` with its arrow in the same fill
+  ([`MenuBarToastView`](macos/Sources/Tiny/MenuBarToastView.swift)). 12 pt padding; the reading's own icon at `.icon(.medium)` in the
+  alert's tone (an agent's logo as one flat mark in the tone, never its brand colour); the alert's title at `.scaled(.body, .title)`
+  in `Board.value`; one line at `.scaled(.caption)` in `Board.caption` whose figure is `Theme.number(.caption)` in the tone. The tone
+  is the alert's `ActiveWarning` severity, but the full disk is always orange (T15); a scan that found space is no warning: its icon is
+  `Board.label` and its figure the cleanable green. No button and no action word: the whole toast takes the click, with the hand.
 
 ## UI flexibility
 

@@ -113,7 +113,7 @@ private struct BoardSystemHost: View {
         let capacity = state.storage.diskCapacity ?? state.machine?.disk
         let system = BoardSystem(usage: state.systemUsage, capacity: capacity, sampling: state.sampledAt == nil && state.listError == nil,
                                  awaitsDisk: state.awaitsDiskReading)
-        BoardSystemStrip(tiles: system.tiles, open: open) { kind, close in
+        BoardSystemStrip(tiles: system.tiles, open: open, asked: Bindable(state).boardPopoverAsked) { kind, close in
             let actions = BoardPopoverActions(
                 close: close,
                 showAll: {
@@ -144,7 +144,7 @@ private struct BoardCPUPopoverHost: View {
         let lane = state.machine?.cpuLane(range: .hour) ?? (line: LookLine.empty, span: 0)
         let model = BoardCPUPopover(usage: state.systemUsage, sampling: state.sampledAt == nil && state.listError == nil, line: lane.line,
                                     span: lane.span, rows: BoardPopoverRow.top(rows, sessions: Set(sessions.map(\.usage.id))),
-                                    waiting: state.unsampledWords)
+                                    waiting: state.unsampledWords, thermal: state.statsFacts.thermal.level)
         BoardCPUPopoverView(model: model, actions: actions)
     }
 }
@@ -379,10 +379,12 @@ private struct BoardCleanStrip<Popover: View>: View {
 
 /// SYSTEM (D13): CPU, Memory and Pressure open their popover under the tile they hang from, with an arrow, the board not dimmed; Esc, a
 /// click outside or the close button shuts it, and a second click on its tile too (D22, D27). The tile shows the selected ring while its
-/// popover is open. The startup disk opens its page.
+/// popover is open. The startup disk opens its page. A popover asked from outside the board (`AppState.boardPopoverAsked`: a toast, a
+/// notification, the menu bar popover's tile) opens under its tile as a click would.
 private struct BoardSystemStrip<Popover: View>: View {
     let tiles: [BoardTileContent]
     let open: (BoardTarget) -> Void
+    var asked: Binding<BoardPopoverKind?> = .constant(nil)
     /// A scene's open popover: the tile it hangs from, which shows the selected ring and hands its bounds to `BoardView`.
     var inline: String? = nil
     @ViewBuilder let popover: (BoardPopoverKind, _ close: @escaping () -> Void) -> Popover
@@ -400,6 +402,13 @@ private struct BoardSystemStrip<Popover: View>: View {
                 }
             }
         }
+        .onChange(of: asked.wrappedValue, initial: true) { openAsked() }
+    }
+
+    private func openAsked() {
+        guard let kind = asked.wrappedValue else { return }
+        asked.wrappedValue = nil
+        if let tile = tiles.first(where: { $0.target == .popover(kind) }) { shown = tile.id }
     }
 
     private func presented(_ id: String) -> Binding<Bool> {

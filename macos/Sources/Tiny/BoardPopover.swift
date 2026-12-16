@@ -47,6 +47,11 @@ struct BoardCPUPopoverView: View {
                 Text(load).font(.scaled(.body)).monospacedDigit().foregroundStyle(Theme.Look.Board.caption)
                     .accessibilityLabel("Load average over 1, 5 and 15 minutes: \(load.dropFirst(5))")
             }
+            if let heat = model.heat {
+                (Text("Thermal state ").foregroundStyle(Theme.Look.Board.caption)
+                    + Text(heat.word).fontWeight(.semibold).foregroundStyle(heat.severity.lookInk))
+                    .font(.scaled(.body))
+            }
         }
     }
 }

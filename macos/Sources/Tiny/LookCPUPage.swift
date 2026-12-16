@@ -116,7 +116,11 @@ private struct LookCPUStatusView: View {
 
     var body: some View {
         let usage = LookOverviewModel.cpu(state.systemUsage, line: .empty)
-        LookStatusLine(status: LookRegionStatus.cpu(usage))
+        HStack(spacing: Theme.Space.s3) {
+            LookStatusLine(status: LookRegionStatus.cpu(usage))
+            // menubar-toasts T11: while the Mac is hot, CPU says so, since a hot Mac's toast opens here.
+            if let heat = LookRegionStatus.heat(state.statsFacts.thermal.level) { LookStatusLine(status: heat) }
+        }
     }
 }
 

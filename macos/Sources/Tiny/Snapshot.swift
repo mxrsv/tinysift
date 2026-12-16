@@ -190,7 +190,7 @@ extension Main {
              settingsPermissionsNotifications = "settings-permissions-notifications", settingsPanes = "settings-panes",
              settingsGeneralApproval = "settings-general-approval"
         // Menu bar popover
-        case menuBarCloseNotice = "menu-bar-close-notice", popoverCalm = "popover-calm", popoverWarning = "popover-warning",
+        case menuBarCloseNotice = "menu-bar-close-notice", menuBarToasts = "menu-bar-toasts", popoverCalm = "popover-calm", popoverWarning = "popover-warning",
              popoverShort = "popover-short",
              popoverFirstOpen = "popover-first-open", popoverSearchTyping = "popover-search-typing", popoverSearchOne = "popover-search-one",
              popoverSearchNone = "popover-search-none", popoverSearchWorst = "popover-search-worst",
@@ -315,6 +315,10 @@ extension Main {
         }
         if menuBarCloseNoticeScenes.contains(scene) {
             try await renderMenuBarCloseNotice(to: url)
+            return
+        }
+        if scene == .menuBarToasts {
+            try await renderMenuBarToasts(to: url)
             return
         }
         if menuBarItemScenes.contains(scene) {

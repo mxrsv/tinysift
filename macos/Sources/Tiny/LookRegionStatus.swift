@@ -21,6 +21,14 @@ enum LookRegionStatus {
         return .severity(reading.severity, reading.severity.word(for: .cpu))
     }
 
+    /// `Thermal state Serious` or `Critical` in its tone while the Mac is hot (menubar-toasts T11); nil while it is not, and with the
+    /// toasts' switch off.
+    static func heat(_ thermal: ThermalLevel) -> LookPageStatus? {
+        let severity = ActiveWarnings.severity(of: thermal)
+        guard MenuBarToastSwitch.isOn, severity != .normal else { return nil }
+        return .severity(severity, "Thermal state \(thermal.word)")
+    }
+
     /// `Pressure normal`, `Pressure warning`, `Pressure critical`: macOS's pressure, as the title of the old card said it. nil while
     /// the pressure is unread (a Mac that gave no pressure says nothing rather than `normal`) and when memory could not be read.
     static func memory(_ reading: LookReading, pressure: Severity?) -> LookPageStatus? {

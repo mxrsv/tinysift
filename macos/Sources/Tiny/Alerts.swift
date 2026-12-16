@@ -93,6 +93,10 @@ struct AlertNotice: Equatable, Sendable {
     let kind: AlertKind
     let title: String
     let body: String
+    /// The same alert as a toast under the menu bar item (spec menubar-toasts), built from the same readings.
+    var toast: MenuBarToast?
+    /// A step up to critical within an episode that already fired (T13): it toasts once more and posts no second notification.
+    var stepUp = false
 }
 
 /// The readings the alert rules look at, from the record that runs while the app does (AL6) and the limits history.
@@ -121,9 +125,10 @@ struct AlertReadings: Equatable, Sendable {
 /// The words of each notification (AL4). Figures are formatted the way the window formats them.
 enum AlertCopy {
     static func notice(_ kind: AlertKind, subject: String, readings: AlertReadings, limit: AlertReadings.Limit? = nil,
-                       at now: Date = Date()) -> AlertNotice {
-        AlertNotice(id: subject.isEmpty ? kind.rawValue : "\(kind.rawValue).\(subject)", kind: kind, title: kind.title,
-                    body: body(kind, readings: readings, limit: limit, at: now))
+                       at now: Date = Date(), stepUp: Bool = false) -> AlertNotice {
+        let id = subject.isEmpty ? kind.rawValue : "\(kind.rawValue).\(subject)"
+        return AlertNotice(id: id, kind: kind, title: kind.title, body: body(kind, readings: readings, limit: limit, at: now),
+                           toast: MenuBarToastCopy.toast((id, kind), readings: readings, limit: limit, at: now), stepUp: stepUp)
     }
 
     private static func body(_ kind: AlertKind, readings: AlertReadings, limit: AlertReadings.Limit?, at now: Date) -> String {
@@ -156,7 +161,8 @@ enum AlertCopy {
     static func scanNotice(bytes: UInt64, isLowerBound: Bool) -> AlertNotice {
         let kind = AlertKind.scheduledScan
         return AlertNotice(id: kind.rawValue, kind: kind, title: kind.title,
-                           body: "Found \(isLowerBound ? "at least " : "")\(CleanCopy.bytes(bytes)) you can clean. Nothing was removed.")
+                           body: "Found \(isLowerBound ? "at least " : "")\(CleanCopy.bytes(bytes)) you can clean. Nothing was removed.",
+                           toast: MenuBarToastCopy.scanToast(id: kind.rawValue, bytes: bytes, isLowerBound: isLowerBound))
     }
 
     private static func percent(_ value: Double) -> Int { Int(max(0, value).rounded()) }

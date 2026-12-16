@@ -16,6 +16,26 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     /// Only while the first close's line is up; it takes no clicks and goes by itself.
     private var closeNotice: NSPopover?
     private var closeNoticeTimer: Task<Void, Never>?
+    /// The alert toast on screen, in the close notice's slot (spec menubar-toasts T5), and the ones waiting for it.
+    private var toastPopover: NSPopover?
+    /// The toast on screen, so a lock or sleep can put it back.
+    private var toastShown: MenuBarToast?
+    /// The one retry after AppKit refused a toast.
+    private var toastRetry: Task<Void, Never>?
+    private var toastTimer: Task<Void, Never>?
+    /// When the toast on screen goes, and what was left of its time while the pointer rests on it.
+    private var toastLeft: Duration = MenuBarToastLayout.duration
+    private var toastShownAt = ContinuousClock.now
+    private var toastQueue = MenuBarToastQueue()
+    /// Tries left for a toast AppKit refused to show; a minute of refusals drops it.
+    private var toastTries = 60
+    /// A locked screen or sleeping displays hold the toasts until the user is back (spec, behavior cases).
+    private var screenLocked = false
+    private var displaysAsleep = false
+    /// A click on a toast: the app opens its alert's place (T2, T16).
+    var onToastOpen: (AlertKind) -> Void = { _ in }
+    /// What a toast's click opens, in words, for VoiceOver (T7).
+    var toastPlace: (AlertKind) -> String = { _ in "" }
     /// Set once the main window's scene exists; shows it, or asks the scene to make it.
     var openWindowAction: () -> Void = {}
     /// The main window as the scene hosts it, found by `MainWindowReader` and never guessed from an identifier.
@@ -41,6 +61,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
             closeNotice?.appearance = appearance
         }
     }
+    /// The toast is dark on either menu bar (T5), as the board's popovers are.
+    private static let toastAppearance = NSAppearance(named: .darkAqua)
     /// The status item's own window, which the Appearance choice must leave alone.
     var statusItemWindow: NSWindow? { item.button?.window }
     private var observers: [any NSObjectProtocol] = []
@@ -89,11 +111,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
             Task { @MainActor in self?.refreshIcon() }
         }
         watchMainWindow()
+        watchToastBlocks()
         backgroundMoves.start()
     }
 
     isolated deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
+        observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        observers.forEach(DistributedNotificationCenter.default().removeObserver)
         NSStatusBar.system.removeStatusItem(item)
     }
 
@@ -111,6 +136,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     func openMainWindow() {
         onOpenMainWindow()
         dismissCloseNotice()
+        dismissToast()
         popover.performClose(nil)
         NSApp.setActivationPolicy(DockPresence.policy(mainWindowOpen: true))
         NSApp.activate()
@@ -141,7 +167,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         }
     }
 
-    func popoverWillShow(_ notification: Notification) { onPopoverOpenChange(true) }
+    /// The popover opening drops every toast: what they say is in front of the user now (T5).
+    func popoverWillShow(_ notification: Notification) {
+        toastQueue.clear()
+        dismissToast()
+        onPopoverOpenChange(true)
+    }
     func popoverDidClose(_ notification: Notification) { onPopoverOpenChange(false) }
 
     @objc private func toggle(_ sender: NSStatusBarButton) {
@@ -163,6 +194,22 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         // A transient popover only closes on an outside click once its window is key.
         popover.contentViewController?.view.window?.makeKey()
+    }
+
+    /// An agent limit's toast or notification with the board on (T16): the popover, from any app, as the global shortcut opens it.
+    func showPopoverForAlert() {
+        dismissCloseNotice()
+        guard !popover.isShown, let button = item.button else { return }
+        NSApp.activate()
+        showPopover(from: button)
+        // AppKit refuses while the item is still settling into the menu bar just after launch: one more try shortly.
+        if !popover.isShown {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !popover.isShown, let button = item.button else { return }
+                showPopover(from: button)
+            }
+        }
     }
 
     /// GN3: the global shortcut shows the popover, and pressed again hides it, from any app. TinySift comes forward first, because a
@@ -247,7 +294,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     /// The first close only. Nothing here activates the app or makes the popover's window key, so whatever the user went
     /// back to keeps the focus; VoiceOver hears the line as an announcement because focus never reaches it.
     private func showCloseNoticeOnce() {
-        guard !popover.isShown, let button = item.button, MenuBarCloseNotice.claim(defaults) else { return }
+        // An alert's toast holds the slot (T5): the line waits for a later close.
+        guard !popover.isShown, toastPopover == nil, let button = item.button, MenuBarCloseNotice.claim(defaults) else { return }
         // An AppKit root of its own, so it takes the Look as the popover does (I6).
         let content = NSHostingController(rootView: MenuBarCloseNoticeView().lookMaterialRoot(settings))
         content.sizingOptions = .preferredContentSize
@@ -271,6 +319,140 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         closeNoticeTimer = nil
         closeNotice?.performClose(nil)
         closeNotice = nil
+    }
+
+    // MARK: Alert toasts (spec 2026-12-16-menubar-toasts)
+
+    /// An alert started: its toast drops from the item, once (T1). While the popover is open it counts as told and shows nothing; while
+    /// the item is off screen, the screen locked or the displays asleep it waits, and shows when the user is back (T5, T7).
+    func showToast(_ toast: MenuBarToast) {
+        guard !popover.isShown else { return }
+        toastQueue.add(toast)
+        showNextToast()
+    }
+
+    /// Whether the item can be seen now: its window on screen and not covered (a full-screen app, a hidden menu bar). Just after launch
+    /// its window is still 0 pt tall and AppKit refuses a popover from it; `showNextToast` tries again.
+    private var itemOnScreen: Bool {
+        guard let window = item.button?.window else { return false }
+        return window.screen != nil && window.occlusionState.contains(.visible)
+    }
+
+    private func showNextToast() {
+        guard toastPopover == nil, !popover.isShown, !screenLocked, !displaysAsleep, itemOnScreen, let button = item.button,
+              let toast = toastQueue.next() else { return }
+        // The warning wins the slot over the first close's line (T5).
+        dismissCloseNotice()
+        let place = toastPlace(toast.kind)
+        let view = MenuBarToastView(toast: toast, place: place, open: { [weak self] in self?.openToast(toast) },
+                                    hover: { [weak self] inside in self?.toastHover(inside) })
+        let content = NSHostingController(rootView: view)
+        content.sizingOptions = .preferredContentSize
+        let notice = NSPopover()
+        notice.behavior = .applicationDefined
+        notice.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        notice.appearance = Self.toastAppearance
+        // The fill runs on into the arrow, as the popover's strip does.
+        notice.hasFullSizeContent = true
+        notice.contentViewController = content
+        notice.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        guard notice.isShown else {
+            // AppKit refused (the item still settling into the menu bar): the toast keeps its place and is tried again shortly.
+            toastTries -= 1
+            if toastTries > 0 { toastQueue.putBack(toast) } else { toastTries = 60 }
+            toastRetry?.cancel()
+            toastRetry = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                self?.showNextToast()
+            }
+            return
+        }
+        toastPopover = notice
+        toastShown = toast
+        toastTries = 60
+        // Focus never reaches the toast, so VoiceOver hears it as an announcement: its title, its line, then what it opens (T7).
+        let spoken = place.isEmpty ? toast.spoken : "\(toast.spoken). Opens \(place)."
+        NSAccessibility.post(element: button, notification: .announcementRequested,
+                             userInfo: [.announcement: spoken, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        toastLeft = MenuBarToastLayout.duration
+        startToastTimer()
+    }
+
+    private func startToastTimer() {
+        toastTimer?.cancel()
+        toastShownAt = .now
+        let left = toastLeft
+        toastTimer = Task { [weak self] in
+            try? await Task.sleep(for: left)
+            guard !Task.isCancelled, let self else { return }
+            dismissToast()
+            showNextToast()
+        }
+    }
+
+    /// The timer rests while the pointer is on the toast, and runs on with what was left when it leaves (T5).
+    private func toastHover(_ inside: Bool) {
+        guard toastPopover != nil else { return }
+        if inside {
+            toastTimer?.cancel()
+            toastTimer = nil
+            toastLeft = max(toastLeft - (ContinuousClock.now - toastShownAt), .seconds(2))
+        } else if toastTimer == nil {
+            startToastTimer()
+        }
+    }
+
+    /// The window opens on the toast's place; the toasts still waiting show after it, each told once (spec, behavior cases).
+    private func openToast(_ toast: MenuBarToast) {
+        dismissToast()
+        onToastOpen(toast.kind)
+    }
+
+    private func dismissToast() {
+        toastTimer?.cancel()
+        toastTimer = nil
+        toastPopover?.performClose(nil)
+        toastPopover = nil
+        toastShown = nil
+    }
+
+    /// The screen locked or the displays slept with a toast up: it goes back to wait for the user, whole (spec, behavior cases).
+    private func holdToasts() {
+        if let shown = toastShown {
+            dismissToast()
+            toastQueue.putBack(shown)
+        }
+    }
+
+    /// A waiting toast shows once the item is back on screen, the screen unlocked and the displays awake (T7).
+    private func watchToastBlocks() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] note in
+            let changed = note.object.map { ObjectIdentifier($0 as AnyObject) }
+            MainActor.assumeIsolated {
+                guard let self, changed == self.item.button?.window.map(ObjectIdentifier.init) else { return }
+                self.showNextToast()
+            }
+        })
+        let workspace = NSWorkspace.shared.notificationCenter
+        for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.displaysAsleep = asleep
+                    if asleep { self?.holdToasts() } else { self?.showNextToast() }
+                }
+            })
+        }
+        let distributed = DistributedNotificationCenter.default()
+        for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
+            observers.append(distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.screenLocked = locked
+                    if locked { self?.holdToasts() } else { self?.showNextToast() }
+                }
+            })
+        }
     }
 
     /// Closing the main window drops the Dock icon; the process, the status item and the record carry on.

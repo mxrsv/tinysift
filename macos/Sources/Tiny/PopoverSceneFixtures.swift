@@ -12,6 +12,36 @@ extension Main {
         try await render(MenuBarCloseNoticeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.page),
                          size: NSSize(width: 260, height: 64), to: url)
     }
+
+    /// Every alert's toast (spec menubar-toasts AC4), each as the render's panel: the disk at 96.6% of 494.4 GB, CPU at 97%, memory at
+    /// 21.4 of 24 GB, a Serious Mac, Claude Code's 5-hour at 6% and its weekly running out, a scan that found 14.32 GB. The toast alone:
+    /// macOS draws the popover's arrow, and a render has no status item.
+    @MainActor static func renderMenuBarToasts(to url: URL) async throws {
+        let now = Date()
+        func toast(_ kind: AlertKind, _ readings: AlertReadings, _ limit: AlertReadings.Limit? = nil) -> MenuBarToast {
+            MenuBarToastCopy.toast((kind.rawValue, kind), readings: readings, limit: limit, at: now)
+        }
+        let low = AlertReadings.Limit(tool: .claudeCode, minutes: 300, usedPercent: 94, resetsAt: now.addingTimeInterval(2 * 3600))
+        let calendar = Calendar.current
+        let monday = calendar.nextDate(after: now, matching: DateComponents(hour: 9, minute: 0, weekday: 2), matchingPolicy: .nextTime) ?? now
+        let sunday = calendar.date(byAdding: .hour, value: -15, to: monday) ?? now
+        let weekly = AlertReadings.Limit(tool: .claudeCode, minutes: 10080, usedPercent: 69, resetsAt: monday,
+                                         forecast: .runsOut(LimitRunOut(runsOutAt: sunday, resetsAt: monday)))
+        let toasts = [
+            toast(.diskFull, AlertReadings(diskUsed: 477_800_000_000, diskTotal: 494_400_000_000)),
+            toast(.cpuMaxed, AlertReadings(cpu: 97)),
+            toast(.memoryCritical, AlertReadings(memoryPressure: .critical, memoryUsed: 22_978_000_000, memoryTotal: 25_769_803_776)),
+            toast(.hot, AlertReadings(thermal: .serious)),
+            toast(.limitLow, AlertReadings(limits: [low]), low),
+            toast(.limitRunOut, AlertReadings(limits: [weekly]), weekly),
+            MenuBarToastCopy.scanToast(id: "scheduledScan", bytes: 14_320_000_000, isLowerBound: false),
+        ]
+        let page = VStack(alignment: .leading, spacing: Theme.Space.s4) {
+            ForEach(toasts) { MenuBarToastView(toast: $0) }
+        }
+        .padding(Theme.Space.s6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Theme.Look.page)
+        try await render(page, size: NSSize(width: 460, height: 560), to: url)
+    }
 }
 
 /// The popover's sample data, the picked mock's (`popover-ov-mock`, P1): a 494 GB disk, 38% on twelve cores, 11.2 of 24 GB, five agent
