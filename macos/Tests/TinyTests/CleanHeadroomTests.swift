@@ -214,8 +214,8 @@ import TinyEngine
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
         await engine.useCategories([
-            // Test browsers are in the round button, AI models (their own card) are not.
-            T.category("puppeteer", candidates: [item("pp-1", 400, "/ai/pp")]),
+            // Old agent releases are in the round button, AI models (their own card) are not.
+            T.category("agent-releases", candidates: [item("ar-1", 400, "/ai/ar")]),
             T.category("huggingface", candidates: [item("hf-1", 1000, "/ai/hf")]),
             // Downloaded packages hold a path with a round-button item of Editor data inside it.
             T.category("cargo", candidates: [item("cargo-1", 300, "/d/shared")]),
@@ -231,7 +231,8 @@ import TinyEngine
             let ids = Set(all.flatMap { C.cards[$0] ?? [] }.first { $0.id == card }?.categoryIDs ?? [])
             return basis.ownClean(in: ids).totals.bytes
         }
-        try check(own("ai") == 400 && byGroup["ai"] == 400, "AI tools: Test browsers, all in the round button: \(String(describing: byGroup["ai"]))")
+        try check(own("agent-versions") == 400 && byGroup["agent-versions"] == 400,
+                  "Old Agent Versions: its old releases, all in the round button: \(String(describing: byGroup["agent-versions"]))")
         try check(own("models") == 1000 && byGroup["models"] == 0, "AI models: its Clean removes 1000, none of it in the round button")
         try check(own("ed") == 40 && byGroup["ed"] == 0, "a path inside another group's round-button path is not counted twice: \(String(describing: byGroup["ed"]))")
         try check(own("pkg") == 300 && byGroup["pkg"] == 300 && own("user-caches") == 100 && byGroup["user-caches"] == 100, "groups that are all round button")
@@ -241,7 +242,7 @@ import TinyEngine
         try check(byGroup.keys.count == all.flatMap { C.cards[$0] ?? [] }.count, "every card has an entry, and card IDs are unique across screens")
         try check(all.flatMap { C.cards[$0] ?? [] }.allSatisfy { (byGroup[$0.id] ?? 0) <= own($0.id) },
                   "no group draws more full tone than its own Clean")
-        let within = basis.roundButton(screens: all, within: ["puppeteer"])
-        try check(within.candidateIDs == ["pp-1"] && within.totals.bytes == 400, "the query also answers for a category set: \(within.candidateIDs)")
+        let within = basis.roundButton(screens: all, within: ["agent-releases"])
+        try check(within.candidateIDs == ["ar-1"] && within.totals.bytes == 400, "the query also answers for a category set: \(within.candidateIDs)")
     }
 }

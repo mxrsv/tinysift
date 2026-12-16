@@ -19,8 +19,9 @@ import TinyEngine
         try neverScannedIsAPreviewWithNoFigures()
         try await aRelaunchDrawsTheKeptMap()
         try await aStaleOrOldKeptResultIsThePreview()
+        try aRetiredKeptCardIsDropped()
         try clicksOpenTheCardsReviewOrSmartClean()
-        print("PASS: 10 Disk map model checks (areas follow found bytes, blue areas equal ticked bytes, six categories plus `N more` last, short labels and label thresholds, hatched block by previous scan or a third, empty states, blue sum equals the round button, never scanned is a fixed preview with no figure or blue, a relaunch maps the kept cards with blue = the kept figure and the lists read them, stale or pre-D17 kept data is the preview, a click opens the card's Review only for this session's cards)")
+        print("PASS: 11 Disk map model checks (a kept card the catalogue no longer names is dropped, areas follow found bytes, blue areas equal ticked bytes, six categories plus `N more` last, short labels and label thresholds, hatched block by previous scan or a third, empty states, blue sum equals the round button, never scanned is a fixed preview with no figure or blue, a relaunch maps the kept cards with blue = the kept figure and the lists read them, stale or pre-D17 kept data is the preview, a click opens the card's Review only for this session's cards)")
     }
 
     private static func clicksOpenTheCardsReviewOrSmartClean() throws {
@@ -147,7 +148,7 @@ import TinyEngine
             T.category("user-caches", candidates: [item("uc-1", 100, "/c/a/one"), item("uc-2", 200, "/c/a/two")]),
             T.category("cargo", candidates: [item("cargo-1", 300, "/d/cargo")]),
             T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
-            T.category("puppeteer", candidates: [item("pp-1", 50, "/h/puppeteer")], comesBack: .redownload),
+            T.category("agent-releases", candidates: [item("ar-1", 50, "/h/agent-releases")], comesBack: .redownload),
             T.category("downloads-old", risk: .review, candidates: [item("dl-1", 2000, "/u/dl", risk: .review)], comesBack: .trashOnly),
         ]
         await engine.useCategories(categories)
@@ -158,7 +159,7 @@ import TinyEngine
         let button = clean.roundButtonFigure(by: clean.selection, basis: clean.cachedHeadroomBasis).bytes
         try check(blue > 0 && blue == button && blue == layout.sumBytes, "blue \(blue) = the round button \(button) = the layout's sum \(layout.sumBytes)")
         try check(map.foundBytes == layout.cards.reduce(0) { $0 + max($1.availableBytes, $1.selectedBytes) }, "found follows each card's figure")
-        try check(map.blocks.contains { $0.id == "ai-ready" } && map.blocks.contains { $0.id == "ai-tone" },
+        try check(map.blocks.contains { $0.id == "agent-versions-ready" } && map.blocks.contains { $0.id == "agent-versions-tone" },
                   "a partly ticked card splits into tone and blue: \(map.blocks.map(\.id))")
     }
 
@@ -186,7 +187,7 @@ import TinyEngine
             T.category("user-caches", candidates: [item("uc-1", 100, "/c/a/one"), item("uc-2", 200, "/c/a/two")]),
             T.category("cargo", candidates: [item("cargo-1", 300, "/d/cargo")]),
             T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
-            T.category("puppeteer", candidates: [item("pp-1", 50, "/h/puppeteer")], comesBack: .redownload),
+            T.category("agent-releases", candidates: [item("ar-1", 50, "/h/agent-releases")], comesBack: .redownload),
             T.category("downloads-old", risk: .review, candidates: [item("dl-1", 2000, "/u/dl", risk: .review)], comesBack: .trashOnly),
         ]
     }
@@ -244,6 +245,19 @@ import TinyEngine
         }
         try check(rows.count == layout.cards.count && rows.allSatisfy { row in layout.cards.contains { $0.id == row.0 && $0.availableBytes == row.1 && $0.selectedBytes == row.2 } },
                   "each list row has the card's found and ticked bytes: \(rows)")
+    }
+
+    /// A result kept before a group was split (the old `ai` card, 2026-12-16) still lists that card's id: the map drops it, as Overview's
+    /// lists and the board do, rather than drawing a block named by the raw id.
+    private static func aRetiredKeptCardIsDropped() throws {
+        let (idle, _, _, cleanup) = T.make(now: { start })
+        defer { cleanup() }
+        let empty = SmartCleanCards.make(clean: idle, basis: idle.cachedHeadroomBasis)
+        let kept = CleanLastScan(bytes: 3_000, isLowerBound: false, finishedAt: start,
+                                 cards: [.init(id: "ai", found: 1_000, ticked: 0), .init(id: "pkg", found: 2_000, ticked: 2_000)])
+        let source = Model.source(mode: .idle, layout: empty, lastScan: kept, placesLeft: 0, now: start)
+        try check(source.categories.map(\.id) == ["pkg"] && source.categories.map(\.name) == [CleanCatalog.cardNames["pkg"] ?? "?"],
+                  "only the cards the catalogue still names: \(source.categories.map(\.id))")
     }
 
     /// D17: past `freshFor`, or kept before cards were (decoded as the figure alone), the map is the preview and the lists name their rows only.

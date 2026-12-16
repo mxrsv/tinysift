@@ -254,7 +254,7 @@ struct LookSmartCleanShot {
         .lookSmartCleanReviewTranscripts: Self(state: .review, reviewing: "agent-transcripts"),
         .lookSmartCleanReviewToolchains: Self(state: .review, reviewing: "tools"),
         .lookSmartCleanReviewOutput: Self(state: .review, reviewing: "out"),
-        .lookSmartCleanReviewAI: Self(state: .review, reviewing: "ai"),
+        .lookSmartCleanReviewAgents: Self(state: .review, reviewing: "agent-versions"),
         // The Review modal (RM5, RM7): Package Caches (the tool named first in each row's line, the
         // flat list; `-1024` for 1024 × 640), `Review Selected…` (one head per ticked category).
         .lookSmartCleanReviewPackages: Self(state: .review, reviewing: "pkg"),

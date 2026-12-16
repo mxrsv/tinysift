@@ -208,7 +208,8 @@ struct OverviewDiskMapModel: Equatable, Sendable {
         case .results: return (layout.cards.map(Category.init(card:)), .done)
         case .idle:
             guard let lastScan, let cards = lastScan.freshCards(at: now) else { return ([], .neverScanned) }
-            let saved = cards.map { Category(saved: $0, name: CleanCatalog.cardNames[$0.id] ?? $0.id) }
+            // A kept card the catalogue no longer names (a group split since that scan) is dropped, as Overview's lists and the board do.
+            let saved = cards.compactMap { card in CleanCatalog.cardNames[card.id].map { Category(saved: card, name: $0) } }
             return (saved, .saved(age: lastScan.age(at: now)))
         }
     }

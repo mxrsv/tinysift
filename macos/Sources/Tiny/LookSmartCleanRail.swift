@@ -100,12 +100,17 @@ private struct LookSmartCleanRunRowView: View {
         let running = if case .running = row.status { true } else { false }
         HStack(spacing: Theme.Space.s3) {
             SmartCleanRefreshStatusMark(status: row.status.mark)
+            // The name alone on the first line, its line and figure under it, as Done's `Left to clean` rows: the rail is too narrow
+            // for a name beside the figure.
             VStack(alignment: .leading, spacing: 0) {
                 Text(row.name).font(.scaled(.base)).lineLimit(1).truncationMode(.tail)
-                Text(row.line).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).monospacedDigit().lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Text(row.line).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).monospacedDigit().lineLimit(1)
+                    Spacer(minLength: 0)
+                    MarkedFigureText(row.figure, mark: row.figureMark, quiet: Theme.Look.ink3).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.ink2).numerals().lineLimit(1).fixedSize()
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            MarkedFigureText(row.figure, mark: row.figureMark, quiet: Theme.Look.ink3).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.ink2).numerals().lineLimit(1).fixedSize()
         }
         .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s2)
         .background(running ? Theme.Look.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control))

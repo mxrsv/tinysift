@@ -200,6 +200,8 @@ None. Q1 to Q5 became S14 to S18 on 2026-12-14.
 
 - Done: 2026-12-14, spec written from the owner's answers in chat; master spec linked (Scope, D64, Status).
 - 2026-12-14: Q1 to Q5 settled as S14 to S18.
+- 2026-12-16: S11 moves ahead into the board's track C (master D128): its switch is built first in today's Settings › Agents while
+  `WidgetBoardSwitch` is on, and this redesign redraws it. The renders (step 1) are drawn now, in their own session (master D131).
 - Remaining: step 1 (Stitch renders) onward.
 - Checkout / branch / PR: `.claude/worktrees/settings-redesign`, branch `docs/settings-redesign`, #132 merged; S14 to S18 in a follow-up pull request.
 - Checks run: see the pull request.

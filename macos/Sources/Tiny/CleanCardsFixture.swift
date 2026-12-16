@@ -33,7 +33,7 @@ enum CleanRowsFixture {
             results("out", 9.26, parts: [(9.26, .own)]),
             results("ed", 1.93, parts: [(1.93, .full)]),
             results("xc", 19.52, parts: [(8.8, .full), (6.1, .own), (3.2, .own), (1.42, .own)]),
-            results("ai", 10.43, parts: [(0.6, .full), (9.83, .own)]),
+            results("agent-versions", 10.43, parts: [(0.6, .full), (9.83, .own)]),
             results("android-sdk", 2.08, parts: [(2.08, .own)]),
         ]
     }
@@ -54,7 +54,7 @@ enum CleanRowsFixture {
         var failed = row("downloads-old", .failed, on: .filesTrash)
         failed.failureReason = "the scan did not finish"
         return [
-            results("pkg", 13.69, parts: [(13.69, .full)]), cleaned, skipped, row("xc", .scanning), row("ai", .waiting), row("android-sdk", .noPermission),
+            results("pkg", 13.69, parts: [(13.69, .full)]), cleaned, skipped, row("xc", .scanning), row("agent-versions", .waiting), row("android-sdk", .noPermission),
             failed, row("screenshots-old", .nothingFound, on: .filesTrash), row("mail-attachments", .notScanned, on: .filesTrash),
         ]
     }

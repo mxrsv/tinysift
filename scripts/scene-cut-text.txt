@@ -95,14 +95,6 @@ process-detail-code-cpu 1
 process-detail-cpu-worst 2
 process-detail-session 1
 projects-worst-1024 2
-smart-clean-cleaning-worst 3
-smart-clean-done 15
-smart-clean-done-1024 15
-smart-clean-done-empty 17
-smart-clean-done-failed 5
-smart-clean-done-stopped 17
-smart-clean-done-trash 16
-smart-clean-done-worst 5
 smart-clean-results 3
 smart-clean-results-few 2
 smart-clean-results-finder 3
@@ -115,7 +107,7 @@ smart-clean-results-huge 3
 smart-clean-results-refused 3
 smart-clean-review 8
 smart-clean-review-1024 5
-smart-clean-review-ai 3
+smart-clean-review-agents 3
 smart-clean-review-in-use 7
 smart-clean-review-keep 8
 smart-clean-review-output 3
