@@ -107,7 +107,7 @@ smart-clean-results-huge 3
 smart-clean-results-refused 3
 smart-clean-review 8
 smart-clean-review-1024 5
-smart-clean-review-ai 3
+smart-clean-review-agents 3
 smart-clean-review-in-use 7
 smart-clean-review-keep 8
 smart-clean-review-output 3

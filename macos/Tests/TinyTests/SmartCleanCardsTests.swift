@@ -29,8 +29,8 @@ import TinyEngine
         T.candidate(id, risk: risk, size: size, path: path)
     }
 
-    /// App Caches and Package Caches rebuild themselves; Project Output has an idle and an active project; AI & Automation holds an old Codex version
-    /// (unselected) and Puppeteer (selected); Old Downloads, the Trash and Android SDK (here a prune, an "up to") start unselected; the dyld
+    /// App Caches and Package Caches rebuild themselves; Project Output has an idle and an active project; Old Agent Versions holds an old Codex version
+    /// (unselected) and an old agent release (selected); Old Downloads, the Trash and Android SDK (here a prune, an "up to") start unselected; the dyld
     /// cache is report only.
     private static func universe() -> [FfiCleanCategory] {
         [
@@ -39,7 +39,7 @@ import TinyEngine
             T.category("node-modules", risk: .review, candidates: [item("nm-idle", 500, "/p/idle/node_modules"),
                                                                   item("nm-active", 700, "/p/active/node_modules", risk: .review)]),
             T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
-            T.category("puppeteer", candidates: [item("pp-1", 50, "/h/puppeteer")], comesBack: .redownload),
+            T.category("agent-releases", candidates: [item("ar-1", 50, "/h/agent-releases")], comesBack: .redownload),
             T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
                        comesBack: .redownload, prunes: true),
             T.category("system-simulator-caches", desktop: .reportOnly(reason: .needsAdministrator),
@@ -80,10 +80,10 @@ import TinyEngine
         try check(marks["user-caches"] == .on && marks["pkg"] == .on, "SL6: kinds that rebuild themselves start selected: \(marks)")
         try check(marks["out"] == nil && marks["recent"] == nil && !clean.selection.contains("nm-idle"),
                   "with the Projects page on, Smart Clean has no Project Output or Recent Projects card and ticks no project folder: \(marks)")
-        try check(marks["ai"] == .mixed && clean.selection.contains("pp-1") && !clean.selection.contains("cx-1"),
-                  "SL6/HC13: Puppeteer rebuilds itself, an old Codex version does not start ticked, so AI & Automation starts partial")
+        try check(marks["agent-versions"] == .mixed && clean.selection.contains("ar-1") && !clean.selection.contains("cx-1"),
+                  "SL6/HC13: a Safe old agent release starts ticked, an old Codex version does not, so Old Agent Versions starts partial")
         try check(marks["downloads-old"] == .off && marks["trash"] == .off, "SL6: your files and the Trash start unselected")
-        let ai = try required(shown, "ai")
+        let ai = try required(shown, "agent-versions")
         try check(ai.figure == CleanFigure(bytes: 50).text && ai.of == "of \(CleanFigure(bytes: 4_050).text)", "SL5: the partial card reads x of y")
         try check(ai.accessibilityValue == "partly ticked" && card(shown, "pkg")?.accessibilityValue == "ticked"
                   && card(shown, "trash")?.accessibilityValue == "not ticked", "VoiceOver reads a checkbox with its mixed state")
@@ -132,7 +132,7 @@ import TinyEngine
         try check(output.figure == CleanFigure(bytes: 500).text && output.of == nil && card(before, "recent")?.figure == CleanFigure(bytes: 700).text,
                   "FG4: each card's figure is what its click takes, never the other card's projects: \(output.figure) \(output.of ?? "")")
         try check(output.accessibilityLabel.hasPrefix("Project Output, "), "the card's name is the spec's group name")
-        try check(before.cards.map(\.id) == ["android-sdk", "ai", "trash", "downloads-old", "recent", "out", "user-caches", "pkg"], "SL4: largest found first")
+        try check(before.cards.map(\.id) == ["android-sdk", "agent-versions", "trash", "downloads-old", "recent", "out", "user-caches", "pkg"], "SL4: largest found first")
         try check(before.button == .clean(CleanFigure(bytes: 300 + 300 + 500 + 700 + 50)), "the button is the selection: \(before.button)")
         try check(before.arcs.map(\.bytes) == [300, 1_550], "each arc is its family's selected bytes")
         clean.toggle(card: "recent")
@@ -163,7 +163,7 @@ import TinyEngine
         let (clean, cleanup) = await scanned()
         defer { cleanup() }
         let order = results(clean).cards.map(\.id)
-        try check(order == ["android-sdk", "ai", "trash", "downloads-old", "user-caches", "pkg"], "SL4: largest found first: \(order)")
+        try check(order == ["android-sdk", "agent-versions", "trash", "downloads-old", "user-caches", "pkg"], "SL4: largest found first: \(order)")
         for card in results(clean).cards { clean.toggle(card: card.id) }
         try check(results(clean).cards.map(\.id) == order, "no card moves when the selection changes")
         try check(results(clean).skippedLine == nil, "groups with nothing found get no card and no line under the table")

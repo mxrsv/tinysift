@@ -157,7 +157,7 @@ import TinyEngine
         let (clean, cleanup) = await make()
         defer { cleanup() }
         let model = CleanReviewPanesModel(clean: clean, screen: .developer)
-        try check(model.groups.map(\.id) == ["out", "pkg", "ed", "xc", "xcode-previews", "homebrew", "ai", "tools", "android-sdk", "models"],
+        try check(model.groups.map(\.id) == ["out", "pkg", "ed", "xc", "xcode-previews", "homebrew", "agent-versions", "test-browsers", "tools", "android-sdk", "models"],
                   "groups are ranked by what their Clean removes, then the catalogue's order, report only last: \(model.groups.map(\.id))")
         try check(model.defaultGroupID(preferred: nil) == "out" && model.defaultGroupID(preferred: "pkg") == "pkg" && model.defaultGroupID(preferred: "nope") == "out",
                   "opens on the asked group, else the largest")

@@ -42,12 +42,16 @@ import Foundation
         try check(C.Screen.allCases.allSatisfy { !(C.cards[$0] ?? []).isEmpty }, "every card screen has cards")
         try check(C.cards[.filesTrash]?.map(\.id) == ["downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "agent-transcripts",
                                                      "installers", "trash"], "Files & Trash order")
-        try check(C.cards[.developer]?.count == 10 && C.cards[.cachesLogs]?.count == 6, "ten Developer cards and six Caches & Logs cards")
-        // AM1, AM10, AC-M5: the models have their own card; AI & Automation keeps Codex and the test browsers.
+        try check(C.cards[.developer]?.count == 11 && C.cards[.cachesLogs]?.count == 6, "eleven Developer cards and six Caches & Logs cards")
+        // AM1, AM10, AC-M5: the models have their own card; old agent versions and test browsers each have theirs (2026-12-16).
         try check(C.card(containing: "huggingface")?.categoryIDs == ["huggingface", "lmstudio-models", "ollama-models"]
                   && C.card(containing: "huggingface")?.id == "models" && C.cardNames["models"] == "AI Models", "the AI Models card")
-        try check(C.card(containing: "codex-releases")?.categoryIDs == ["codex-runtimes", "codex-releases", "agent-releases", "puppeteer", "playwright", "cypress"],
-                  "AI & Automation without huggingface, with the three test runners' browsers")
+        try check(C.card(containing: "codex-releases")?.categoryIDs == ["codex-runtimes", "codex-releases", "agent-releases"]
+                  && C.card(containing: "codex-releases")?.id == "agent-versions" && C.cardNames["agent-versions"] == "Old Agent Versions",
+                  "Old Agent Versions holds the coding agents' old releases and nothing else")
+        try check(C.card(containing: "playwright")?.categoryIDs == ["puppeteer", "playwright", "cypress"]
+                  && C.card(containing: "playwright")?.id == "test-browsers" && C.cardNames["test-browsers"] == "Test Browsers",
+                  "Test Browsers holds the three test runners' browsers")
         try check(CleanModelNames.categories.isDisjoint(with: C.tickedAhead) && CleanModelNames.categories.isDisjoint(with: C.startsSelected),
                   "AM4: no model category starts ticked")
         // SL3/PH1/PH2: Homebrew and Xcode Previews are cards of their own in Developer.
@@ -76,15 +80,17 @@ import Foundation
         let unticked = ["node-modules", "rust-targets", "build-folders", "python-caches", "xcode-archives", "xcode-devicesupport",
                         "simulator-runtime-images", "huggingface", "codex-runtimes", "codex-releases", "android-sdk", "quarantine"]
         try check(C.tickedAhead.isDisjoint(with: unticked), "large or slow-to-return categories start unticked")
-        // Playwright's builds and Cypress's versions come back only when you run their install command.
-        try check(C.tickedAhead.isDisjoint(with: ["playwright", "cypress"]) && C.startsSelected.isDisjoint(with: ["playwright", "cypress"])
-                  && C.comeBackOnlyByHand.isSuperset(of: ["playwright", "cypress"]), "test browsers that return by hand start unticked")
+        // Puppeteer's, Playwright's and Cypress's browsers come back only when you run their install command (Puppeteer: its install
+        // script, which current package managers block by default, or `npx puppeteer browsers install`).
+        let byHand: Set<String> = ["puppeteer", "playwright", "cypress"]
+        try check(C.tickedAhead.isDisjoint(with: byHand) && C.startsSelected.isDisjoint(with: byHand) && C.comeBackOnlyByHand.isSuperset(of: byHand),
+                  "test browsers that return by hand start unticked")
         // BP6 supersedes CS1 for simulator runtimes: core lists only runtimes no
         // simulator used, and marks Safe those installed more than 90 days ago; only those start ticked.
         try check(C.tickedAhead.contains("simulator-runtimes") && C.ticksSafeItemsOnly.contains("simulator-runtimes"),
                   "unused simulator runtimes are ticked ahead, their Safe items only")
         try check(C.ticksSafeItemsOnly.isSubset(of: C.tickedAhead), "a Safe-only category is one of the ticked-ahead ones")
-        try check(["chat-caches", "streaming-caches", "vscode", "jetbrains", "xcode-derived", "puppeteer"].allSatisfy(C.tickedAhead.contains), "the rebuild-itself kinds are ticked")
+        try check(["chat-caches", "streaming-caches", "vscode", "jetbrains", "xcode-derived"].allSatisfy(C.tickedAhead.contains), "the rebuild-itself kinds are ticked")
         // PH8/HC13: Phase 2's kinds that come back on their own start selected; build folders only when idle.
         try check(["homebrew", "xcode-previews", "bun-cache", "pip-cache", "simulator-devices"].allSatisfy(C.tickedAhead.contains), "Phase 2's rebuilt kinds are ticked")
         try check(C.startsSelected.contains("build-folders"), "build folders start with idle projects")
@@ -128,7 +134,7 @@ import Foundation
     private static func waveACategoriesFollowOC23() throws {
         let homes: [String: String] = [
             "electron-app-caches": "user-caches", "browser-profiles": "browser-caches", "agent-logs": "logs", "xcode-caches": "xc",
-            "conda-cache": "pkg", "dev-tool-caches": "pkg", "agent-releases": "ai", "nvm-versions": "tools", "rustup-toolchains": "tools",
+            "conda-cache": "pkg", "dev-tool-caches": "pkg", "agent-releases": "agent-versions", "nvm-versions": "tools", "rustup-toolchains": "tools",
             "agent-transcripts": "agent-transcripts", "device-updates": "installers", "macos-installers": "installers",
         ]
         for (id, card) in homes { try check(C.card(containing: id)?.id == card, "\(id) is on the \(card) card: \(String(describing: C.card(containing: id)?.id))") }

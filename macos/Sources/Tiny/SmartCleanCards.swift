@@ -19,7 +19,7 @@ extension CleanCatalog {
         "user-caches": "App Caches", "browser-caches": "Browser Caches", "chat": "Chat & Streaming", "logs": "Logs & Crash Reports",
         "font-quicklook-caches": "Font & Quick Look", "adv": "Gatekeeper History",
         "pkg": "Package Caches", "out": "Project Output", "recent": "Recent Projects", "ed": "Editors", "xc": "Xcode & Simulators", "models": "AI Models",
-        "ai": "AI & Automation", "tools": "Old Toolchains",
+        "agent-versions": "Old Agent Versions", "test-browsers": "Test Browsers", "tools": "Old Toolchains",
         "android-sdk": "Android SDK", "xcode-previews": "Xcode Previews", "homebrew": "Homebrew",
         "downloads-old": "Old Downloads", "screenshots-old": "Old Screenshots", "mail-attachments": "Mail Attachments",
         "browser-offline-data": "Offline Site Data", "agent-transcripts": "Agent Transcripts", "installers": "Updates & Installers", "trash": "Trash",
@@ -29,7 +29,7 @@ extension CleanCatalog {
     /// one or two short words, none repeating another tile's label on the board. A group not listed keeps its `cardNames` name.
     static let boardNames: [String: String] = [
         "user-caches": "App Cache", "browser-caches": "Web Cache", "chat": "Chat Apps", "logs": "Logs", "font-quicklook-caches": "Fonts", "adv": "Gatekeeper",
-        "pkg": "Packages", "out": "Builds", "recent": "New Builds", "xc": "Xcode", "ai": "AI Tools", "tools": "Toolchains",
+        "pkg": "Packages", "out": "Builds", "recent": "New Builds", "xc": "Xcode", "agent-versions": "Old Agents", "test-browsers": "Test Tools", "tools": "Toolchains",
         "android-sdk": "Android", "xcode-previews": "Previews", "downloads-old": "Downloads", "screenshots-old": "Old Shots",
         "mail-attachments": "Mail", "browser-offline-data": "Site Data", "agent-transcripts": "Transcripts", "installers": "Installers",
     ]

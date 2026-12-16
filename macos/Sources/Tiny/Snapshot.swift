@@ -99,7 +99,7 @@ extension Main {
              lookSmartCleanReviewModels = "smart-clean-review-models", lookSmartCleanReviewTrash = "smart-clean-review-trash",
              lookSmartCleanReviewKeep = "smart-clean-review-keep", lookSmartCleanReviewTranscripts = "smart-clean-review-transcripts",
              lookSmartCleanReviewToolchains = "smart-clean-review-toolchains", lookSmartCleanReviewOutput = "smart-clean-review-output",
-             lookSmartCleanReviewAI = "smart-clean-review-ai", lookSmartCleanReviewPackages = "smart-clean-review-packages",
+             lookSmartCleanReviewAgents = "smart-clean-review-agents", lookSmartCleanReviewPackages = "smart-clean-review-packages",
              lookSmartCleanReviewTrashList = "smart-clean-review-trash-list", lookSmartCleanCleaning = "smart-clean-cleaning",
              lookSmartCleanCleaningWorst = "smart-clean-cleaning-worst", lookSmartCleanDone = "smart-clean-done",
              lookSmartCleanDoneStopped = "smart-clean-done-stopped", lookSmartCleanDoneTrash = "smart-clean-done-trash",
