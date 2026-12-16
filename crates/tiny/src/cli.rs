@@ -21,6 +21,9 @@ pub enum Commands {
     /// Scan common folders and report large or old files (read-only)
     Scan(ScanOpts),
 
+    /// Show what takes the space in a folder, largest first (read-only)
+    Analyze(AnalyzeOpts),
+
     /// Run a focus timer session and log it locally
     Focus(FocusOpts),
 
@@ -35,6 +38,27 @@ pub enum Commands {
 
     /// List everything that starts on its own: login items, launch agents and daemons (read-only)
     LoginItems(LoginItemsOpts),
+}
+
+#[derive(Args, Debug)]
+pub struct AnalyzeOpts {
+    /// Folder to measure. Defaults to your home folder.
+    pub path: Option<PathBuf>,
+
+    /// Maximum number of items to list, from 1 to 100.
+    #[arg(long, default_value = "20", value_parser = parse_analyze_limit)]
+    pub limit: usize,
+
+    /// Emit a machine-readable JSON report on stdout instead of text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+fn parse_analyze_limit(value: &str) -> Result<usize, String> {
+    match value.parse() {
+        Ok(limit @ 1..=100) => Ok(limit),
+        _ => Err("enter a number from 1 to 100".into()),
+    }
 }
 
 #[derive(Args, Debug)]

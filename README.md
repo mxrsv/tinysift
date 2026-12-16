@@ -143,6 +143,7 @@ prints the help as before.
 | `sift clean` | Clean developer caches and recoverable data | [Cleaning caches](docs/user/clean.md) |
 | `sift uninstall` | Remove an app and the files it left in `~/Library` | [Uninstalling apps](docs/user/uninstall.md) |
 | `sift scan` | Find large or old files; it only reads | [Scanning files](docs/user/scan.md) |
+| `sift analyze` | See what takes the space in a folder; it only reads | [Seeing what takes the space](docs/user/analyze.md) |
 | `sift processes` | List, inspect and quit your processes | [Processes](docs/user/processes.md) |
 | `sift login-items` | List what starts on its own; it only reads | [Login items](docs/user/login-items.md) |
 | `sift sys`, `sift focus` | System information; a focus timer | [Getting started](docs/user/getting-started.md) |
