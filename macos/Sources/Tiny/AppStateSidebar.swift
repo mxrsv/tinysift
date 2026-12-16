@@ -56,6 +56,11 @@ extension AppState {
 
     /// What the sidebar and the search list now: Battery only on a Mac whose battery has answered (R9, criterion 18; no build lists it
     /// since HN1), and not the pages the user switched off (MO3). A hidden page still opens from anywhere else.
+    /// A page the Develop menu just took off (`DevFlags`) yields to Overview when it is on screen, as a page switched off in Settings does (MO3).
+    func devFlagsChanged() {
+        if NavigationSections.developmentOnly.contains(screen), !NavigationSections.listed.contains(screen) { screen = .overview }
+    }
+
     var listedScreens: [Screen] {
         let hidden = NavigationSections.effectiveHidden(settings.hiddenSidebarPages)
         return NavigationSections.listed.filter { ($0 != .battery || batteryListed) && !hidden.contains($0) }
