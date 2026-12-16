@@ -330,6 +330,32 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes f
 5. **Later**: Edit Board (D24 to D26), the Startup disk sheet (D31), the remaining sheets one by one (D20), the Agents
    tab, the light appearance (D7), then the cut-over.
 
+## Remaining work in three tracks
+
+The owner split what is left into three tracks that can run side by side (2026-12-16). Which item goes in which track, and
+the Render column, are the agent's proposal from a read of `main` on 2026-12-16 (`9f03d93`); a row marked "needed" waits for
+an approved render (D20); the owner draws renders, since the agent's tools cannot generate in this Stitch project.
+
+| Track | Item | Decisions | Render |
+| --- | --- | --- | --- |
+| A · Smart Clean end to end | The Result sheet with Stayed, opening by itself when a clean ends | D39, D70 to D73 | Needed |
+| A | Cleaning on the Smart Clean tile: progress and Stop | Behavior › Running and busy | None: follows the scanning tile (inferred) |
+| A | A group's items inside its Review row, replacing `›` to the page | D67 | Needed |
+| A | Group popovers (Xcode recipe, Homebrew, AI models, App caches, Trash, Updates) sharing the Review selection | D54 | Xcode exists ("Sift — Xcode Popover", seen); the rest needed |
+| B · Sheets | Large Files, Duplicates, Projects, Docker, Browsers, Applications (its uninstall review stays a sheet), Login Items, in this order | D20, D21, D60 | Needed, one each |
+| B | The full process list: Show all processes, Force Quit, history ranges, ⌘R, CPU's breakdown, an app's detail | D27, D67 | Needed |
+| B | The Startup disk sheet's folder level, Clean Inside and Find Large Files Here | D31, D67 | Needed |
+| C · Shell, Agents, cut-over | Edit Board: reorder, hide, HIDDEN tray, Reset Board with Undo, the layout saved | D24 to D26, D57, D58, AC7 | Exists ("Sift — Edit Board", approved or seen, Sources) |
+| C | Arrow keys between tiles; Pressure's swap line | Inferred, Tiles and their data | None |
+| C | The Agents tab and an agent session's popover; the Claude limit tile after its switch | D48, D61 | Needed |
+| C | Gates, last: Settings ([its spec](2026-12-14-settings-redesign.md)), the light appearance, the CoolDock comparison, real-window screenshots, the owner's acceptance, then the cut-over pull request | D62, D63, AC3, AC12 | Light appearance needed |
+
+- Track A touches cleanup consent: each of its pull requests runs `build-review` before it opens (step 4's rule).
+- Files every track edits: `BoardView.swift` (the tiles' `open` and the sheet switch), `AppStateBoard.swift`,
+  `scripts/test-native.sh`'s source list and the `main` in `ProcessStateTests.swift`, `scripts/scenes.sh`, `SceneSurfaces.swift`
+  and this spec's Status. A track adds its own cases there, rebases on `main` before its pull request, and adds one Status line.
+- Until a sheet lands, its tile keeps D68's toast.
+
 ## The switch and the cut-over
 
 - `WidgetBoardSwitch.isOn` is true under `TINY_SNAPSHOTS` (development builds) and false in a distribution build;
@@ -499,7 +525,8 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   motion on every sheet. D74 built on `feat/board-clean-result`: `BoardSheetFrame` enters and leaves with `BoardSheetMotion`,
   so the Startup disk and Review sheets move and the Result sheet will (#153). 2026-12-16: the owner watched it on the canary (build 451)
   and saw it run; not yet watched with reduced motion.
-- Next: the Result sheet with Stayed (D39, D70 to D73) once its render is approved, behind `WidgetBoardSwitch`
-  (released: no; on in development and canary builds only, D7).
+- Next: the three tracks in [Remaining work](#remaining-work-in-three-tracks) (owner, 2026-12-16), each behind `WidgetBoardSwitch`
+  (released: no; on in development and canary builds only, D7). Track A starts with the Result sheet once its render is approved;
+  track C can start Edit Board now.
 - 2026-12-15: D69 built on `feat/board-label-contrast`: tile labels semibold in `ink` behind `WidgetBoardSwitch`; renders in
   `~/scratch/2026-12-15-board-labels/`.
