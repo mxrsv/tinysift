@@ -153,6 +153,9 @@ enum LookSmartCleanTableLayout {
     /// The names keep at least this much room; a table narrower than the columns and this moves the outcome under the name (the Review panel
     /// beside the table in the 1024 pt window), so a name is never cut to dots and the outcome is never cut.
     static let minimumNameWidth: CGFloat = 120
+    /// Done's rail is never narrower than this, so a `Left to clean` row's name has its whole first line and the outcome and the figure
+    /// share the second (`Updates & Installers`, `Logs & Crash Reports`; `Downloads again` beside `1.284,9 GB`).
+    static let doneRailMinimum: CGFloat = 312
     /// The table's width below which the outcome moves under the name: the card's and the rows' padding, the tick, the tile, the columns and their gaps.
     static var narrowBelow: CGFloat {
         let gaps = LookTableLayout.columnGap * 6
@@ -308,7 +311,8 @@ struct LookSmartCleanFooter: View {
 /// it when a run left part of it and what was found otherwise (`pnpm up to 6.2 GB · Cargo 4.1 GB · 7 more`), what cleaning it costs (`If cleaned`), its bar in its segment's tone (`idle` when unticked) and figure (`x of y` when part-ticked), and
 /// a `›` button. A click anywhere on the row is `tick`, as its tick box (RM2); `›` and Return are
 /// `review` (the modal, or Browsers' page), as a click on the row is; only the tick box and Space are `tick`. The bar's tone ties the row to its segment of the summary bar. `N items`
-/// and the catalogue's caption are its tooltip. `compact` (Done's `Left to clean` card): the outcome under the name, no bar.
+/// and the catalogue's caption are its tooltip. `compact` (Done's `Left to clean` card): the name alone on the first line, the outcome and
+/// the figure under it, no bar, so the rail's narrow width cuts neither.
 struct LookSmartCleanRow: View {
     let row: SmartCleanResultRow
     var tone: Color?
@@ -337,12 +341,29 @@ struct LookSmartCleanRow: View {
             LookCategoryMark(category: row.id)
             VStack(alignment: .leading, spacing: 0) {
                 Text(row.name).font(.scaled(.base)).lineLimit(1).truncationMode(.tail)
-                if case .inUse(let text) = row.line {
+                if compact {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                        if case .inUse(let text) = row.line {
+                            // Ends in the app's name, a length the app does not choose; the tooltip holds it whole.
+                            HStack(spacing: Theme.Space.s1) {
+                                LookStateIcon(severity: .warning)
+                                Text(text).font(.scaled(.caption)).foregroundStyle(Theme.Look.chipInk).lineLimit(1).truncationMode(.tail).mayCutOff()
+                            }
+                        } else {
+                            outcome
+                        }
+                        Spacer(minLength: 0)
+                        ViewThatFits(in: .horizontal) {
+                            figure(withTotal: true)
+                            figure(withTotal: false)
+                        }
+                    }
+                } else if case .inUse(let text) = row.line {
                     HStack(spacing: Theme.Space.s1) {
                         LookStateIcon(severity: .warning)
                         Text(text).font(.scaled(.caption)).foregroundStyle(Theme.Look.chipInk).lineLimit(1).truncationMode(.tail)
                     }
-                } else if compact || narrow {
+                } else if narrow {
                     outcome
                 } else {
                     // `N more` is drawn apart, so a long name gives way before the count does.
@@ -355,9 +376,7 @@ struct LookSmartCleanRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !compact, !narrow { outcome.frame(width: Layout.outcomeWidth, alignment: .leading) }
-            if compact {
-                figure(withTotal: true)
-            } else {
+            if !compact {
                 // UR-M5: the bar sits in one fixed column and the figure is right-aligned in its own, so the bars line up down the table
                 // whatever the figure's width. `of <total>` gives way as a whole before a figure is ever cut.
                 HStack(spacing: Theme.Space.s2) {
