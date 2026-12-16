@@ -497,7 +497,8 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   generation twice, "Precondition check failed").
 - 2026-12-15: the owner kept the Result sheet opening by itself (D70) over a toast with a sheet only for Stayed, and asked for
   motion on every sheet. D74 built on `feat/board-clean-result`: `BoardSheetFrame` enters and leaves with `BoardSheetMotion`,
-  so the Startup disk and Review sheets move and the Result sheet will. Not watched yet with reduced motion by the owner.
+  so the Startup disk and Review sheets move and the Result sheet will (#153). 2026-12-16: the owner watched it on the canary (build 451)
+  and saw it run; not yet watched with reduced motion.
 - Next: the Result sheet with Stayed (D39, D70 to D73) once its render is approved, behind `WidgetBoardSwitch`
   (released: no; on in development and canary builds only, D7).
 - 2026-12-15: D69 built on `feat/board-label-contrast`: tile labels semibold in `ink` behind `WidgetBoardSwitch`; renders in
