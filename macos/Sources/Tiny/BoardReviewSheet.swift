@@ -18,16 +18,21 @@ struct BoardReviewSheetView: View {
         var open: (SmartCleanRowIntent) -> Void = { _ in }
         var clean: () -> Void = {}
         var manual: (SmartCleanManualLine) -> Void = { _ in }
+        /// Opens the Result sheet of Smart Clean's last run again (D84).
+        var showResult: () -> Void = {}
     }
 
     let review: BoardReview
     var focus: BoardReviewFocus = .top
+    /// `Last clean: 17.1 GB freed · 1.1 GB stayed` while the last run's report stands (D84); nil otherwise.
+    var lastClean: String?
     var actions = Actions()
     @State private var target: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if let lastClean { lastCleanLine(lastClean) }
             if let notice = review.notice { noticeLine(notice) }
             if let held = review.heldLine { heldLine(held) }
             VStack(alignment: .leading, spacing: 0) { content }
@@ -82,6 +87,18 @@ struct BoardReviewSheetView: View {
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.bottom, Theme.Space.s3)
+    }
+
+    /// The last run's figures with the way back to its Result sheet, so a sheet closed by Esc loses none of Stayed's actions (D84).
+    private func lastCleanLine(_ text: String) -> some View {
+        HStack(spacing: Theme.Space.s2) {
+            Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals().fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Theme.Space.s2)
+            BoardSheetButton(title: BoardResult.showResult, action: actions.showResult)
+        }
+        .padding(.horizontal, BoardLayout.sheetInset)
+        .padding(.bottom, Theme.Space.s3)
+        .accessibilityElement(children: .contain)
     }
 
     /// Why the last scan, preview or Clean failed, in the app's words, as Smart Clean's page says it.
@@ -287,8 +304,8 @@ private struct BoardReviewEmptyRow: View {
 }
 
 /// The sheet on the window's state: the whole home's `CleanState` (a folder's never), its ticks the selection, Clean through the app's one
-/// confirmation. A confirm closes the sheet and opens Smart Clean's page, which draws Cleaning and Done for the run, or why it did not
-/// start, until the board's Result sheet is built (step 4's second pull request).
+/// confirmation. A confirmed run closes the sheet and shows on Smart Clean's tile; its Result sheet opens by itself when it ends (D70). A
+/// confirmed Clean that never started keeps the sheet open, which says why.
 struct BoardReviewSheetHost: View {
     let state: AppState
     let focus: BoardReviewFocus
@@ -297,7 +314,7 @@ struct BoardReviewSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let review = BoardReview.make(clean: state.clean, busy: state.actions.isRunning, now: context.date)
             BoardSheetFrame(close: close) {
-                BoardReviewSheetView(review: review, focus: focus, actions: actions)
+                BoardReviewSheetView(review: review, focus: focus, lastClean: state.boardResult(now: context.date)?.lastClean, actions: actions)
             }
             // The held line's Quit asks about the apps running now, through the app's one confirmation (UR-M3).
             .environment(\.smartCleanHeldQuit, SmartCleanHeldQuit(groups: { state.groups }, actions: state.actions))
@@ -330,17 +347,15 @@ struct BoardReviewSheetHost: View {
             },
             clean: {
                 BoardReviewClean.request(clean: clean, busy: state.actions.isRunning, navigation: state.cleanNavigation,
-                                         permissions: state.permissions, confirmed: {
-                                             close()
-                                             state.openCleanReview()
-                                         })
+                                         permissions: state.permissions, started: { state.boardCleanStarted($0) })
             },
             manual: { line in
                 switch line.action {
                 case .getXcode: NSWorkspace.shared.open(SmartCleanManual.xcodeStoreURL)
                 case .copyCommand(let command): SmartCleanManual.copy(command, to: .general)
                 }
-            }
+            },
+            showResult: { state.boardSheet = .result }
         )
     }
 }

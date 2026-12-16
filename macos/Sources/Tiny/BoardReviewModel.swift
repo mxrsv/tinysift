@@ -227,10 +227,12 @@ struct BoardReview: Equatable {
     /// Smart Clean's operations with its hooks: the run is Smart Clean's own (its page shows Cleaning and Done for it), a confirmed
     /// Clean that never ran puts the ticks back, and `confirmed` runs on every confirm no other scan held up, whether or not the run
     /// then started (`CleanState` refused an expired preview or a busy guard: Smart Clean's page shows why).
+    /// `started` hands over the confirmed Clean and its run (nil when none started): the board waits on it for the Result sheet (D70).
     static func operations(clean: CleanState, navigation: CleanCardsNavigation = CleanCardsNavigation(), permissions: PermissionsState? = nil,
-                           confirmed: @escaping @MainActor () -> Void = {}) -> CleanCardsOperations {
+                           confirmed: @escaping @MainActor () -> Void = {},
+                           started: @escaping @MainActor (CleanConfirmed) -> Void = { _ in }) -> CleanCardsOperations {
         var operations = CleanCardsOperations(clean: clean, navigation: navigation, screen: .cachesLogs, permissions: permissions,
-                                              hooks: SmartCleanRefreshConfirmation.hooks(clean: clean, close: confirmed))
+                                              hooks: SmartCleanRefreshConfirmation.hooks(clean: clean, started: { confirmed(); started($0) }))
         operations.screenScoped = false
         return operations
     }
@@ -238,9 +240,10 @@ struct BoardReview: Equatable {
     /// Clean pressed: the selection as the board shows it, nothing more. `present` replaces the dialog in checks.
     static func request(clean: CleanState, busy: Bool, navigation: CleanCardsNavigation = CleanCardsNavigation(),
                         permissions: PermissionsState? = nil, confirmed: @escaping @MainActor () -> Void = {},
+                        started: @escaping @MainActor (CleanConfirmed) -> Void = { _ in },
                         present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil) {
         let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
-        var operations = operations(clean: clean, navigation: navigation, permissions: permissions, confirmed: confirmed)
+        var operations = operations(clean: clean, navigation: navigation, permissions: permissions, confirmed: confirmed, started: started)
         if let present { operations.showConfirmation = present }
         operations.requestClean(scope(removal: removal, clean: clean), rowID: nil, busy: busy)
     }

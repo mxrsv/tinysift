@@ -9,6 +9,7 @@ import TinyEngine
 /// CLEAN is Smart Clean alone and TOOLS shows Scan pills (D32). `board-first-scan-ask`: the same board after `Scan this Mac` was pressed
 /// while the first-scan question stands, its Full Disk Access popover under the tile (D32). `board-scanning`: a rescan keeps the last
 /// figures dimmed (D35), Smart Clean's caption names the place and the count over its white bar, and its arrow is Stop (D34).
+/// `board-cleaning`: Smart Clean's own Clean a quarter through, its processed figure in white over the bar, the groups dimmed (D78).
 /// `board-worst`: CPU warming up, Memory unreadable, critical pressure with swap, the disk nearly full with the chip (D45), failed and
 /// missing tools (D36, D38), long names, at the minimum width, where APPS wraps below TOOLS (D42). `blocks-board-tiles`: `BoardTile` in
 /// each width class and each state, in strips. `board-cpu` and `board-memory` (step 3, D27): the busy board with CPU's or Memory's popover
@@ -16,7 +17,7 @@ import TinyEngine
 /// `board-memory-worst`: Memory's popover opened from Pressure (D22) on a Mac in critical pressure with swap in use, no split of the
 /// used figure, and long app names.
 extension Main {
-    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
+    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardCleaning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
@@ -31,6 +32,7 @@ extension Main {
             case .boardFirstScan: BoardFixture.firstScan()
             case .boardFirstScanAsk: BoardFixture.firstScanAsk()
             case .boardScanning: BoardFixture.scanning()
+            case .boardCleaning: BoardFixture.cleaning()
             case .boardCPU: BoardFixture.cpuPopover()
             case .boardMemory: BoardFixture.memoryPopover()
             case .boardMemoryWorst: BoardFixture.memoryPopoverWorst()
@@ -165,6 +167,16 @@ extension BoardFixture {
             apps: BoardApps(installed: .count(142), updates: 0, loginItemsOn: .count(9)),
             agents: BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)], sessions: Array(sessions.prefix(2))),
             chip: nil)
+    }
+
+    /// `board-cleaning`: a Clean of 3 of 12 items a quarter through, the groups keeping their figures until the report (D78).
+    static func cleaning() -> BoardContent {
+        var content = busy()
+        content.clean = BoardClean(phase: .results, cards: cards(cleanBytes), lastScan: lastScan(cleanBytes, at: twoDaysAgo), pills: pills,
+                                   cleaning: BoardClean.Cleaning(processed: CleanFigure.amount(4_210_000_000, mark: .exact), caption: "Cleaning… 3 of 12 · 25%", level: 0.25,
+                                                                 stopHeld: false),
+                                   now: now)
+        return content
     }
 
     /// `board-worst`: every reading and list at its worst; the longest group names lead CLEAN; the disk is 99% full.

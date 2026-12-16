@@ -977,7 +977,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in the tile's
   bottom inset, ending before the Stop, so the value keeps the strip's baseline (spec D34, inferred placement).
   A running clean looks the same (owner 2026-12-16, spec D78): the value is what the run has processed so far, in white, the
-  caption `Cleaning · N of M · P%`, and the whole tile is Stop, held while macOS's password dialog waits.
+  caption the page's `Cleaning… N of M · P%` (`SmartCleanRefreshRun.caption`), the bar the run's meter, and the whole tile is Stop,
+  held while macOS's password dialog waits (built; scene `board-cleaning`).
 - A tile is one button for VoiceOver, named by its label, value and caption ("Startup disk, 69.5 GB free of 494.4 GB");
   its graphic is named by what it shows, not by its form.
 
@@ -1029,6 +1030,12 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with the
   confirmation's split in its words (D55) and the blue `Clean <figure>`. After a relaunch the last scan's rows have no tick
   and the footer's button is Scan Again.
+  The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
+  hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
+  the lead at `figure` and the rest at `title`, 1 pt rules between them, freed green only when it leads, `moved to the Trash` with a
+  quiet Empty Trash; `Free now <x> · was <y>` and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
+  orange triangle, the sentence wrapping, its action); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
+  the blue Review over a 1 pt rim. The Review sheet carries `Last clean: …` with Show Result while the run's report stands.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.
 - Never delete in one click on a tile. A destructive button names the size ("Clean 12.1 GB").

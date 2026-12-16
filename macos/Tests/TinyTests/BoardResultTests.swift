@@ -1,0 +1,238 @@
+import Foundation
+import TinyEngine
+
+/// The board's Smart Clean Result sheet (spec 2026-12-13-widget-board, track A; AC9): a Clean confirmed in the Review sheet closes it and the
+/// Result sheet opens by itself when the run's report arrives (D70); a run that threw opens the Review sheet, which says why; another sheet
+/// opened meanwhile stays; the figures are the report's, freed first and green only when above zero, else the larger of the Trash and stayed
+/// (D72, D76), in the code's words (D83); Stayed has one row per cause with its action (D73); the GitHub invite asks only after a run that
+/// freed something and left nothing; the Review sheet's `Last clean` line stands while the report does and goes with the next scan (D84).
+/// Every engine is `FakeCleanEngine`: nothing is cleaned.
+@MainActor enum BoardResultTests {
+    static func run() async throws {
+        try await aConfirmedRunOpensTheResultByItself()
+        try await aRunThatThrewOpensTheReviewSheet()
+        try await anotherOpenSheetStays()
+        try await aReviewSheetOpenedMidRunTurnsIntoTheResult()
+        try await theNextScanDropsTheResult()
+        try await theLeadFigureFollowsWhatTheRunDid()
+        try await stayedHasOneRowPerCauseAndTheInviteWaits()
+        print("PASS: 7 board Result sheet checks (a confirmed run opens it by itself while the tile shows the run with its Stop, a run that "
+              + "threw opens the Review sheet, the Startup disk sheet stays, a Review sheet opened mid-run turns into the result, the next scan drops it, the lead figure and its colour, one Stayed row per cause and the GitHub invite's rule)")
+    }
+
+    private typealias T = CleanTests
+
+    // MARK: Fixtures
+
+    /// App caches (uc-1 100, uc-2 200) and Logs (lg-1 300).
+    private static let universe: [FfiCleanCategory] = [
+        T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1"), T.candidate("uc-2", size: 200, path: "/c/uc-2")]),
+        T.category("user-logs", candidates: [T.candidate("lg-1", size: 300, path: "/l/lg-1")]),
+    ]
+
+    private struct Outcome {
+        let id: String
+        let category: String
+        let size: UInt64
+        let outcome: FfiRemovalOutcome
+        var extent: FfiRemovalExtent?
+        var freed: UInt64 = 0
+        var left: UInt64 = 0
+        var cause: FfiFailureCause?
+    }
+
+    /// uc-1 deleted (100 freed), uc-2 moved to the Trash (200), lg-1 refused for want of Full Disk Access (300 stayed).
+    private static let mixed = [
+        Outcome(id: "uc-1", category: "user-caches", size: 100, outcome: .deleted, extent: .removed, freed: 100),
+        Outcome(id: "uc-2", category: "user-caches", size: 200, outcome: .movedToTrash, extent: .movedToTrash),
+        Outcome(id: "lg-1", category: "user-logs", size: 300,
+                outcome: .failed(reason: .deleteFailed, detail: "Operation not permitted", sourceStillPresent: true), extent: .notRemoved,
+                left: 300, cause: .noPermission),
+    ]
+
+    private static func report(_ outcomes: [Outcome], stopped: FfiStopReason? = nil) -> FfiRemovalReport {
+        let results = outcomes.map {
+            FfiRemovalResult(candidateId: $0.id, categoryId: $0.category, path: "/x/\($0.id)", sizeBytes: $0.size, outcome: $0.outcome,
+                             extent: $0.extent, bytesFreed: $0.freed, bytesLeft: $0.left, cause: $0.cause)
+        }
+        let moved = outcomes.filter { $0.outcome == .movedToTrash }
+        return FfiRemovalReport(results: results, bytesSelected: outcomes.reduce(0) { $0 + $1.size },
+                                bytesFreed: outcomes.reduce(0) { $0 + $1.freed }, bytesFreedIsUpperBound: false,
+                                bytesMovedToTrash: moved.reduce(0) { $0 + $1.size }, deletedCount: UInt64(outcomes.filter { $0.outcome == .deleted }.count),
+                                movedCount: UInt64(moved.count), failedCount: UInt64(outcomes.filter { $0.cause != nil }.count), skippedCount: 0,
+                                notAttemptedCount: 0, stopped: stopped, bytesRequested: 0, authenticationCancelled: false)
+    }
+
+    private static func make() async -> (AppState, FakeCleanEngine, () -> Void) {
+        let name = "tinysift-board-result-\(UUID().uuidString)"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let defaults = UserDefaults(suiteName: name)!
+        let permissions = PermissionsState(defaults: defaults, probes: PermissionProbes(fullDiskAccess: { .observed("allowed") },
+                                                                                       finderAutomation: { .observed("allowed") }),
+                                           open: { _ in true })
+        permissions.beginLaunch(offersWelcomeStep: false)
+        let engine = FakeCleanEngine()
+        let state = AppState(cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
+        state.clean.runRecorder.readFreeSpace = { nil }
+        state.clean.runRecorder.settleDelay = .zero
+        await engine.useCategories(universe)
+        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        return (state, engine, {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: name)
+        })
+    }
+
+    /// Ticks App caches and Logs, then presses the Review sheet's Clean with the dialog answered Yes, as the board's host wires it.
+    private static func pressClean(_ state: AppState) {
+        state.clean.setTicks(in: Set(state.clean.categories.map(\.id)), to: [])
+        state.clean.toggle(card: "user-caches")
+        state.clean.toggle(card: "logs")
+        state.openReviewSheet()
+        BoardReviewClean.request(clean: state.clean, busy: false, started: { state.boardCleanStarted($0) },
+                                 present: { _, _, _, decide in decide(true) })
+    }
+
+    private static func until(_ condition: () async -> Bool) async throws {
+        for _ in 0..<400 {
+            if await condition() { return }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        throw CheckFailure(message: "the flow never reached the state the check waits for")
+    }
+
+    // MARK: Checks
+
+    /// D70: the confirmed run closes the Review sheet (the tile shows it), and its Result sheet opens with no click when the report arrives.
+    private static func aConfirmedRunOpensTheResultByItself() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.answerRemoval(with: report(mixed))
+        await engine.holdRemoval()
+        pressClean(state)
+        try await until { await engine.removalHeld }
+        try check(state.boardSheet == nil, "the Review sheet closed while the run goes: \(String(describing: state.boardSheet))")
+        // D78: the tile shows the run, with its white bar and the whole tile as Stop.
+        let tile = state.boardClean(now: Date()).tiles[0]
+        try check(tile.target == .smartCleanStop && tile.progress != nil && tile.caption?.hasPrefix("Cleaning") == true,
+                  "the Smart Clean tile shows the run and stops it: \(String(describing: tile.caption))")
+        await engine.releaseRemoval()
+        try await until { state.boardSheet == .result }
+        try check(state.boardClean(now: Date()).tiles[0].target != .smartCleanStop, "the tile leaves the run once it ended")
+        let result = try require(state.boardResult(now: Date()), "the Result sheet has the run's result")
+        try check(result.figures.map(\.kind) == [.freed, .moved, .stayed] && result.leadIsCleanable,
+                  "freed leads in green, then the Trash and stayed: \(result.figures)")
+        try check(result.figures.map(\.word) == ["freed", "moved to the Trash", "stayed"], "the code's words (D83): \(result.figures.map(\.word))")
+        try check(result.emptiesTrash && result.title == BoardResult.completeTitle, "Empty Trash beside what moved, `Cleanup complete`")
+    }
+
+    /// A run that threw has no report of its own: the Review sheet opens and says why, as Smart Clean's page did; no Result sheet.
+    private static func aRunThatThrewOpensTheReviewSheet() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.failExecute(with: .Io(detail: "disk went away"))
+        await engine.holdRemoval()
+        pressClean(state)
+        try await until { await engine.removalHeld }
+        try check(state.boardSheet == nil, "the Review sheet closed while the run goes")
+        await engine.releaseRemoval()
+        try await until { state.boardSheet != nil }
+        try check(state.boardSheet == .review(.top), "the Review sheet opens: \(String(describing: state.boardSheet))")
+        try check(state.clean.error != nil && state.boardResult(now: Date()) == nil, "it says why, and there is no result to show")
+    }
+
+    /// A sheet the person opened while the run went stays; the result waits behind the Review sheet's `Last clean` line (D84).
+    private static func anotherOpenSheetStays() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.answerRemoval(with: report(mixed))
+        await engine.holdRemoval()
+        pressClean(state)
+        try await until { await engine.removalHeld }
+        state.openDiskSheet()
+        await engine.releaseRemoval()
+        try await until { state.clean.phase != .executing && state.boardCleanRun == nil }
+        try check(state.boardSheet == .disk, "the Startup disk sheet stays: \(String(describing: state.boardSheet))")
+        let line = try require(state.boardResult(now: Date())?.lastClean, "the Review sheet can open the result")
+        try check(line.hasPrefix("Last clean: ") && line.contains(" freed · ") && line.contains(" moved to the Trash · ")
+                  && line.hasSuffix(" stayed"), "the line names the run's three figures: \(line)")
+    }
+
+    /// The Review sheet opened while the run went (its ticks locked) is where the person waits: the result takes its place (D70).
+    private static func aReviewSheetOpenedMidRunTurnsIntoTheResult() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.answerRemoval(with: report(mixed))
+        await engine.holdRemoval()
+        pressClean(state)
+        try await until { await engine.removalHeld }
+        state.openReviewSheet()
+        await engine.releaseRemoval()
+        try await until { state.boardSheet == .result }
+    }
+
+    /// D84: the result stands until the next scan drops the run's report, as Done did; the open sheet then closes.
+    private static func theNextScanDropsTheResult() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.answerRemoval(with: report(mixed))
+        pressClean(state)
+        try await until { state.boardSheet == .result }
+        await state.boardScanSmartClean()?.value
+        try check(state.boardResult(now: Date()) == nil, "the next scan drops the result")
+    }
+
+    /// D72, D76: freed leads in green when above zero; with nothing freed the larger of the Trash and stayed leads, in white; with nothing
+    /// at all, freed alone reads its zero, never green.
+    private static func theLeadFigureFollowsWhatTheRunDid() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        let table = SmartCleanRefreshResults.make(clean: state.clean)
+        func result(freed: UInt64, trash: UInt64, stayed: UInt64) -> BoardResult {
+            let failures = stayed > 0 ? [CleanFailureGroup(kind: .noPermission, count: 1, bytes: stayed, paths: ["/l/lg-1"])] : []
+            let summary = CleanDoneModel(freedBytes: freed, trashBytes: trash, failures: failures)
+            let done = SmartCleanRefreshDone(stopped: false, freedBytes: freed, freedMark: .exact, summary: summary, table: table)
+            return BoardResult.make(done: done, freeSpace: nil, left: nil, finishedAt: nil, now: Date())
+        }
+        let freed = result(freed: 1_000_000_000, trash: 5_000_000_000, stayed: 8_000_000_000)
+        try check(freed.figures.map(\.kind) == [.freed, .moved, .stayed] && freed.leadIsCleanable, "freed leads, then D72's order")
+        let none = result(freed: 0, trash: 5_000_000_000, stayed: 8_000_000_000)
+        try check(none.figures.map(\.kind) == [.stayed, .moved] && !none.leadIsCleanable, "the larger leads, white: \(none.figures)")
+        let trash = result(freed: 0, trash: 5_000_000_000, stayed: 0)
+        try check(trash.figures.map(\.kind) == [.moved] && trash.emptiesTrash, "only what moved: \(trash.figures)")
+        let nothing = result(freed: 0, trash: 0, stayed: 0)
+        try check(nothing.figures.map(\.kind) == [.freed] && !nothing.leadIsCleanable, "freed alone, its zero never green")
+    }
+
+    /// D73: one Stayed row per cause with its one action; "already gone" is no failure. The GitHub invite asks only after a run that freed
+    /// something, was not stopped and left nothing behind.
+    private static func stayedHasOneRowPerCauseAndTheInviteWaits() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        let table = SmartCleanRefreshResults.make(clean: state.clean)
+        let failures = [
+            CleanFailureGroup(kind: .inUse, count: 1, bytes: 620, paths: ["/a"]),
+            CleanFailureGroup(kind: .noPermission, count: 2, bytes: 410, paths: ["/b", "/c"]),
+            CleanFailureGroup(kind: .alreadyGone, count: 1, bytes: 9, paths: ["/d"]),
+        ]
+        let left = BoardResult.Left(figure: "17.6 GB", groups: 1)
+        func result(failures: [CleanFailureGroup], stopped: Bool = false) -> BoardResult {
+            let done = SmartCleanRefreshDone(stopped: stopped, freedBytes: 1_000, freedMark: .exact,
+                                             summary: CleanDoneModel(freedBytes: 1_000, failures: failures), table: table)
+            return BoardResult.make(done: done, freeSpace: nil, left: left, finishedAt: nil, now: Date())
+        }
+        let stayed = result(failures: failures)
+        try check(stayed.stayed.map(\.id) == [.inUse, .noPermission], "one row per cause, already gone left out: \(stayed.stayed.map(\.id))")
+        try check(stayed.stayed.map(\.action) == [.scanAgain, .allowAccess], "each with its action")
+        try check(!stayed.asksStar, "no invite while something stayed")
+        try check(result(failures: []).asksStar, "the invite after a run that freed something and left nothing")
+        let stoppedResult = result(failures: [], stopped: true)
+        try check(!stoppedResult.asksStar && stoppedResult.title == BoardResult.stoppedTitle, "a stopped run asks nothing and says so")
+        try check(left.line == "17.6 GB in 1 group", "Left to clean's words: \(left.line)")
+    }
+
+    private static func require<Value>(_ value: Value?, _ message: String) throws -> Value {
+        guard let value else { throw CheckFailure(message: message) }
+        return value
+    }
+}

@@ -1,0 +1,135 @@
+import Foundation
+
+// The board's Smart Clean Result sheet (spec 2026-12-13-widget-board, track A; D39, D70 to D77, D83, D84; renders "Sift — Result Sheet —
+// Stayed" and "— All clean"). Logic only: what the sheet says once Smart Clean's own run has its report, from the figures and words the
+// Smart Clean page's Done already reads (`SmartCleanRefreshDone`, `CleanDoneModel`, `CleanFailureGroup`), never a scan size or a planned
+// amount. The sheet has no ticks: what is left goes back to the Review sheet (D71).
+//
+// Public API
+//   BoardResult.make(done:freeSpace:left:finishedAt:now:)   the sheet for a run's report
+//   BoardResult.Figure                                      freed, moved to the Trash or stayed, the one that leads first (D72, D76)
+//   BoardResult.Stayed                                      one row per cause the run left, its sentence and its one action (D73)
+//   BoardResult.Left                                        what the scan still lists after the run, opening the Review sheet (D71)
+//   BoardResult.left(clean:)                                what is left after the run (D71)
+//   BoardResult.lastClean                                   the Review sheet's line that opens a closed Result sheet again (D84)
+
+struct BoardResult: Equatable {
+    enum Kind: Equatable { case freed, moved, stayed }
+
+    /// One of the run's three figures: `17.1 GB` `freed`, `5.2 GB` `moved to the Trash`, `1.1 GB` `stayed`.
+    struct Figure: Equatable, Identifiable {
+        let kind: Kind
+        let text: String
+        let spoken: String
+        var id: Kind { kind }
+
+        var word: String {
+            switch kind {
+            case .freed: BoardResult.freedWord
+            case .moved: BoardResult.movedWord
+            case .stayed: BoardResult.stayedWord
+            }
+        }
+    }
+
+    /// What the run could not remove for one cause: the app's sentence with its size, and the one thing a person can do about it.
+    struct Stayed: Equatable, Identifiable {
+        let id: CleanFailureGroup.Kind
+        let sentence: String
+        let action: CleanFailureGroup.Action?
+    }
+
+    /// `Left to clean`, `17.6 GB in 15 groups`: the groups the scan still lists, whose Review opens the Review sheet.
+    struct Left: Equatable {
+        let figure: String
+        let groups: Int
+
+        var line: String { "\(figure) in \(groups) \(groups == 1 ? "group" : "groups")" }
+    }
+
+    static let completeTitle = "Cleanup complete"
+    static let stoppedTitle = "Cleanup stopped"
+    static let freedWord = "freed"
+    /// The code's Trash words (`CleanDoneModel.trashLine`, D83): what this run moved, never the whole Trash.
+    static let movedWord = "moved to the Trash"
+    static let stayedWord = "stayed"
+    static let stayedTitle = "Stayed"
+    /// Done's table title (`SmartCleanRefreshDoneView.tableTitle`), here one line (D71).
+    static let leftTitle = "Left to clean"
+    static let review = "Review"
+    static let emptyTrash = SmartCleanRefreshDoneLine.emptyTrashTitle
+    static let showResult = "Show Result"
+
+    let title: String
+    /// `Smart Clean · just now`.
+    let subtitle: String
+    /// The run's figures, the one that leads first: freed when it is above zero, else the larger of the Trash and stayed (D76). A figure
+    /// of zero is left out, except freed when nothing else has a figure (a Stop before the first item).
+    let figures: [Figure]
+    /// Only freed, and only when it leads, is green (D72, D76): the board's green never marks a `0 KB`.
+    let leadIsCleanable: Bool
+    /// The run moved something to the Trash: its figure carries Empty Trash (FG3).
+    let emptiesTrash: Bool
+    /// `Free now 86.6 GB · was 69.5 GB`; nil without both readings.
+    let freeLine: String?
+    /// One of Done's facts; `warns` when it is why core stopped the run (Done draws that line as a warning).
+    struct Note: Equatable, Hashable {
+        let text: String
+        let warns: Bool
+    }
+
+    /// The facts under it, in Done's words and order: why core stopped the run, a removal a tool finishes later, macOS holding space.
+    let notes: [Note]
+    let stayed: [Stayed]
+    /// The one-time GitHub invite: a run that freed something, was not stopped and left nothing (Kept → where: under Done's rule).
+    let asksStar: Bool
+    let left: Left?
+
+    /// The sheet for a run's report. `freeSpace`: the reading before the run and the disk now. `left`: the groups the scan still lists.
+    /// `finishedAt`: when the report arrived (`CleanRunReport.finishedAt`).
+    static func make(done: SmartCleanRefreshDone, freeSpace: LookSmartCleanFreeSpace?, left: Left?, finishedAt: Date?, now: Date) -> BoardResult {
+        let summary = done.summary
+        let stayed = (summary?.failures ?? []).filter(\.isFailure).map { Stayed(id: $0.kind, sentence: $0.sentence, action: $0.action) }
+        let stayedBytes = summary?.couldntBytes ?? 0
+        let trashBytes = summary?.trashBytes ?? 0
+        var figures: [Figure] = []
+        if trashBytes > 0 { figures.append(Figure(kind: .moved, text: CleanCopy.bytes(trashBytes), spoken: CleanCopy.bytes(trashBytes))) }
+        if stayedBytes > 0 { figures.append(Figure(kind: .stayed, text: CleanCopy.bytes(stayedBytes), spoken: CleanCopy.bytes(stayedBytes))) }
+        // Beside freed they keep D72's order, the Trash then stayed; with nothing freed the larger leads (D76), the Trash on a tie.
+        if done.freedBytes == 0 { figures.sort { lhs, rhs in
+            let left = lhs.kind == .moved ? trashBytes : stayedBytes, right = rhs.kind == .moved ? trashBytes : stayedBytes
+            return left != right ? left > right : lhs.kind == .moved
+        } }
+        let freed = Figure(kind: .freed, text: done.freedText, spoken: done.freedSpoken)
+        if done.freedBytes > 0 || figures.isEmpty { figures.insert(freed, at: done.freedBytes > 0 ? 0 : figures.endIndex) }
+        let notes = [done.stopLine.map { Note(text: $0, warns: true) }, summary?.requestedLine.map { Note(text: $0, warns: false) },
+                     summary?.holdsSpaceLine.map { Note(text: $0, warns: false) }].compactMap { $0 }
+        let age = finishedAt.map { CleanLastScan.age(of: $0, at: now) }
+        return BoardResult(title: done.stopped ? stoppedTitle : completeTitle,
+                           subtitle: [BoardReview.title, age].compactMap { $0 }.joined(separator: " · "),
+                           figures: figures, leadIsCleanable: done.freedBytes > 0, emptiesTrash: trashBytes > 0,
+                           freeLine: freeSpace?.line, notes: notes, stayed: stayed,
+                           asksStar: !done.stopped && done.freedBytes > 0 && stayed.isEmpty && done.stopLine == nil,
+                           left: left)
+    }
+
+    /// What the scan still lists after the run, as the Review sheet counts it (its groups and the found figure of its header); nil when
+    /// nothing is left.
+    @MainActor static func left(clean: CleanState) -> Left? {
+        let results = SmartCleanRefreshResults.make(clean: clean)
+        let bytes = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.availableBytes) }
+        guard !results.rows.isEmpty, bytes > 0 else { return nil }
+        return Left(figure: CleanFigure.amount(bytes, mark: CleanSizeMark.combined(results.layout.cards.map(\.available.mark))),
+                    groups: results.rows.count)
+    }
+
+    /// `Last clean: 17.1 GB freed · 1.1 GB stayed`: the Review sheet's line while the run's report stands (D84).
+    var lastClean: String {
+        "Last clean: " + figures.map { "\($0.text) \($0.word)" }.joined(separator: " · ")
+    }
+
+    /// What VoiceOver says for the figures row.
+    var spokenFigures: String {
+        figures.map { "\($0.spoken) \($0.word)" }.joined(separator: ", ")
+    }
+}

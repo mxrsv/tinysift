@@ -24,6 +24,9 @@ enum BoardSheetMotion {
 /// window's height. A click on the dimmed board closes it, as Esc does (the sheet's close button holds the key).
 struct BoardSheetFrame<Content: View>: View {
     let close: () -> Void
+    /// The sheet is as tall as its content, up to the sheets' share of the window (the Result sheet, widget-board D75); otherwise it
+    /// always takes that share, as a list's sheet does.
+    var hugsContent = false
     @ViewBuilder let content: () -> Content
     @State private var shown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -49,7 +52,7 @@ struct BoardSheetFrame<Content: View>: View {
                     content()
                 }
                 .frame(width: min(BoardLayout.sheetWidth, geometry.size.width - 2 * BoardLayout.sheetInset),
-                       height: geometry.size.height * BoardLayout.sheetHeightShare, alignment: .top)
+                       height: hugsContent ? nil : geometry.size.height * BoardLayout.sheetHeightShare, alignment: .top)
                 .background(Theme.Look.Board.sheetFill, in: shape)
                 .background(.ultraThinMaterial, in: shape)
                 .overlay { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1) }
@@ -59,6 +62,8 @@ struct BoardSheetFrame<Content: View>: View {
                 .accessibilityAddTraits(.isModal)
                 .opacity(settled ? 1 : 0)
                 .offset(y: settled ? 0 : BoardLayout.sheetRise(reduceMotion: reduceMotion))
+                // A flexible frame would take its whole room: the gap above a hugging sheet keeps it to its share and lets it be shorter.
+                .padding(.top, hugsContent ? geometry.size.height * (1 - BoardLayout.sheetHeightShare) : 0)
             }
         }
         .environment(\.colorScheme, .dark)

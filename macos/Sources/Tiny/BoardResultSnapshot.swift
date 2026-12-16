@@ -1,0 +1,76 @@
+#if TINY_SNAPSHOTS
+import AppKit
+import SwiftUI
+import TinyEngine
+
+/// The Smart Clean Result sheet's scenes (spec 2026-12-13-widget-board, track A; D39, D70 to D77, D83, D84) over the board, on the busy Mac
+/// of `SmartCleanFixture` through a real `CleanState`, a Clean confirmed at once and the fixture engine that finishes it; nothing is cleaned.
+/// Each is a render, not the running app.
+/// `board-result`: a run that left four causes and Slack's in-use caches (the render "Sift — Result Sheet — Stayed").
+/// `board-result-clean`: the four largest groups cleaned, nothing left behind, the GitHub invite ("— All clean").
+/// `board-result-trash`: App Caches alone with rebuilt items going to the Trash, so nothing was freed and what moved leads in white (D76).
+/// `board-result-worst`: every group ticked, every cause, at the window's minimum width.
+/// `board-review-after-clean`: the Review sheet after that run, with `Last clean` and Show Result (D84).
+extension Main {
+    static let boardResultScenes: Set<SnapshotScene> = [.boardResult, .boardResultClean, .boardResultTrash, .boardResultWorst,
+                                                       .boardReviewAfterClean]
+
+    @MainActor static func renderBoardResult(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
+        let worst = scene == .boardResultWorst
+        let ending: SmartCleanRefreshFinishingEngine.Ending = switch scene {
+        case .boardResultClean, .boardResultTrash: .complete
+        default: .causes
+        }
+        let actions = ActionState(terminate: { _, _ in .alreadyExited }, quitApp: { _ in .alreadyExited }, marker: InFlightMarker(directory: markers))
+        let engine = SmartCleanRefreshFinishingEngine(inner: CleanCardsLiveEngine(found: SmartCleanFixture.busy), ending: ending)
+        let clean = CleanState(engine: engine, actions: actions, defaults: cleanDefaults, now: { BoardFixture.now })
+        // The free space before the run and after it, as Smart Clean's Done scenes read it; nothing freed leaves it as it was.
+        let after = scene == .boardResultTrash ? LookSmartCleanScene.freeBefore : LookSmartCleanScene.freeAfter
+        var readings: [Int64] = [LookSmartCleanScene.freeBefore, after]
+        clean.runRecorder.readFreeSpace = { readings.isEmpty ? nil : readings.removeFirst() }
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        if scene == .boardResultTrash { clean.setTrashesRebuilt(true) }
+        switch scene {
+        case .boardResultWorst: LookSmartCleanScene.tick(.all, in: clean)
+        case .boardResultClean: LookSmartCleanScene.tick(.largest(4), in: clean)
+        // App Caches alone, its rebuilt items to the Trash: the run frees nothing.
+        case .boardResultTrash: LookSmartCleanScene.tick(.only("user-caches"), in: clean)
+        default: break
+        }
+        // The Review sheet's Clean, its confirmation answered Yes at once (the dialog needs a window), under Smart Clean's hooks.
+        BoardReviewClean.request(clean: clean, busy: false, present: { _, _, _, decide in decide(true) })
+        for _ in 0..<300 where clean.report == nil || clean.phase == .executing { try await Task.sleep(for: .milliseconds(20)) }
+        guard let done = SmartCleanRefreshDone.make(clean: clean) else { throw CocoaError(.fileNoSuchFile) }
+        let free = LookSmartCleanFreeSpace(before: LookSmartCleanScene.freeBefore, now: after, capacity: nil)
+        let result = BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
+                                      finishedAt: clean.runRecorder.current?.finishedAt, now: BoardFixture.now)
+        // The board behind follows the same run: the disk's free space after it, and CLEAN's groups as the scan lists them now.
+        var board = BoardFixture.busy()
+        board.system = BoardFixture.system(free: Double(after) / 1_000_000_000)
+        let source = OverviewCleanLists.source(clean: clean, now: BoardFixture.now)
+        board.clean = BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan, pills: BoardFixture.pills, now: BoardFixture.now)
+        // A star invite never asked before, with no `gh`: the words a first result shows.
+        let domain = "tinysift-board-result-" + UUID().uuidString
+        let starDefaults = UserDefaults(suiteName: domain)!
+        defer { starDefaults.removePersistentDomain(forName: domain) }
+        let star = GitHubStar(tool: nil, run: { _, _ in false }, openPage: {}, defaults: starDefaults)
+        let sheet: AnyView = if scene == .boardReviewAfterClean {
+            AnyView(BoardSheetFrame(close: {}) {
+                BoardReviewSheetView(review: BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent),
+                                     lastClean: result.lastClean)
+            })
+        } else {
+            AnyView(BoardSheetFrame(close: {}, hugsContent: true) { BoardResultSheetView(result: result, star: star) })
+        }
+        let listed = NavigationSections.listed
+        let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 5))
+            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
+        try await renderInTitledWindow(
+            BoardView(content: board, openSearch: {}, openSettings: {})
+                .overlay { sheet }
+                .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
+            size: size, to: url, pageScrolls: scene == .boardReviewAfterClean)
+        print("Rendered \(scene.rawValue) (\(result.lastClean); \(result.stayed.count) stayed; left \(result.left?.line ?? "nothing")) to \(url.path)")
+    }
+}
+#endif
