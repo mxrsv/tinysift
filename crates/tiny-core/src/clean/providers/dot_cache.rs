@@ -232,6 +232,11 @@ mod tests {
         items.iter().map(|i| i.path.clone()).collect()
     }
 
+    /// No app is running, whatever this machine is doing.
+    fn idle() -> MockChecker {
+        MockChecker::with_running(Vec::<String>::new())
+    }
+
     fn dir(path: PathBuf) -> PathBuf {
         fs::create_dir_all(&path).unwrap();
         fs::write(path.join("file"), b"payload").unwrap();
@@ -250,7 +255,7 @@ mod tests {
         dir(root.join("other"));
         fs::write(root.join("chrome/.metadata"), b"{}").unwrap();
         std::os::unix::fs::symlink(&chrome, root.join("chrome/mac_arm-1")).unwrap();
-        let items = puppeteer_builds(&ScanContext::unchecked(), home.path());
+        let items = puppeteer_builds(&ScanContext::new(None, &idle()), home.path());
         assert_eq!(paths(&items), vec![chrome.clone(), shell.clone()]);
         assert!(items.iter().all(|i| i.risk == RiskLevel::Safe));
         assert!(is_puppeteer_build(home.path(), &chrome));
@@ -289,10 +294,18 @@ mod tests {
         dir(root.join("codex-runtime-install-"));
         fs::write(root.join("codex-runtime-install-file"), b"x").unwrap();
         std::os::unix::fs::symlink(&leftover, root.join("codex-runtime-install-link")).unwrap();
-        let items = install_leftovers(&ScanContext::unchecked(), home.path(), Duration::ZERO);
+        let items = install_leftovers(
+            &ScanContext::new(None, &idle()),
+            home.path(),
+            Duration::ZERO,
+        );
         assert_eq!(paths(&items), vec![leftover.clone()]);
         // One made just now may belong to an install that is still running.
-        let recent = install_leftovers(&ScanContext::unchecked(), home.path(), STAGING_MIN_AGE);
+        let recent = install_leftovers(
+            &ScanContext::new(None, &idle()),
+            home.path(),
+            STAGING_MIN_AGE,
+        );
         assert!(recent.is_empty());
         assert!(!is_install_leftover(
             home.path(),
