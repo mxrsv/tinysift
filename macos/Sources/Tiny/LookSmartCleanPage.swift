@@ -158,10 +158,10 @@ struct LookSmartCleanPage<Panel: View>: View {
     }
 
     /// The rail's width beside the main column. Done's `Left to clean` rows keep their names and figures: there the rail is never narrower
-    /// than Overview's and Agents' (1024 pt window).
+    /// than `LookSmartCleanTableLayout.doneRailMinimum`, which leaves the main column room for its figure in a 1024 pt window.
     private func railWidth(room: CGFloat) -> CGFloat {
         let share = room / (SmartCleanRefreshPage<Panel>.mainShare + 1)
-        if case .done = page.drawn { return max(share, LookOverviewGridLayout.sideWidth) }
+        if case .done = page.drawn { return max(share, LookSmartCleanTableLayout.doneRailMinimum) }
         return share
     }
 

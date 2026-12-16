@@ -8,11 +8,6 @@ import SwiftUI
 //   LookOverviewToolbar      the attention status, the range control and `⋯`
 //   LookOverviewRange        `Since HH:MM` and the range control
 
-/// The width the side columns of the card pages share.
-enum LookOverviewGridLayout {
-    static let sideWidth: CGFloat = 288
-}
-
 /// The Overview page's frame, used by the card dashboard: the toolbar over one vertical
 /// scroll, the content padded and capped. `maxWidth` is the widest the padded content grows; it is centred in a wider window.
 struct LookOverviewScrollPage<Content: View>: View {

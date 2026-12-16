@@ -552,7 +552,10 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   cut. A row is 44 pt (`resultRowTwoLine`): its name over what was found (`pnpm up to 6.2 GB · Cargo 4.1 GB · 7 more`, the two largest things a
   tick takes, `N more` drawn apart so a long name gives way first), and the catalogue's pill word as quiet text in the `If cleaned` column,
   the warning triangle only before the one that cannot be taken back; a narrow table and Done's `Left to clean` rows put that word under
-  the name (owner, 2026-12-11). The held line (`Quit Safari and Arc to scan Browser Caches.`) carries a quiet `Quit` before `Scan Again`, drawn only when every name on
+  the name (owner, 2026-12-11). In the rail, Done's `Left to clean` rows and the Cleaning card's rows give the name its whole first line and
+  put the word (or the run's line) and the figure on the second, and Done's rail is never narrower than 312 pt
+  (`LookSmartCleanTableLayout.doneRailMinimum`): the longest name (`Logs & Crash Reports`) and `Downloads again` beside `1.284,9 GB` fit at a
+  1024 pt window, where a name beside its figure kept about 80 pt and cut (owner, 2026-12-16). The held line (`Quit Safari and Arc to scan Browser Caches.`) carries a quiet `Quit` before `Scan Again`, drawn only when every name on
   it is a running app bundle in the current sample: a command-line tool (`cargo`, `uv`) belongs to the terminal that started it, so a line
   naming one reads as before, sentence and `Scan Again`; the rescan after Quit starts only once every app that was asked is gone
   ([`SmartCleanHeldQuitRules`](macos/Sources/Tiny/SmartCleanHeldQuit.swift)). Groups macOS left unread, in part or in
