@@ -1,3 +1,4 @@
+pub mod analyze;
 pub mod clean;
 pub mod focus;
 pub mod login_items;

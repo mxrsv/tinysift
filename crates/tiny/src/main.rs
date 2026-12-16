@@ -20,6 +20,7 @@ fn main() -> Result<()> {
     match cli.command {
         Commands::Sys => render::sys::run(),
         Commands::Scan(opts) => render::scan::run(opts),
+        Commands::Analyze(opts) => render::analyze::run(opts),
         Commands::Focus(opts) => render::focus::run(opts),
         Commands::Uninstall(opts) => render::uninstall::run(opts),
         Commands::Clean(opts) => render::clean::run(opts),
