@@ -58,12 +58,15 @@ struct CleanLastScan: Codable, Equatable, Sendable {
 
     /// "9 days ago", "1 hour ago": how old the result is. Under a minute reads "just now". From a day on it counts whole
     /// days, never weeks, so the stale capsule says how far past the 7 days the result is.
-    func age(at now: Date) -> String {
-        let elapsed = now.timeIntervalSince(finishedAt)
+    func age(at now: Date) -> String { Self.age(of: finishedAt, at: now) }
+
+    /// The same words for any moment: the board's Result sheet says how old its run is with them.
+    static func age(of moment: Date, at now: Date) -> String {
+        let elapsed = now.timeIntervalSince(moment)
         if elapsed < 60 { return "just now" }
-        let days = Int(elapsed / Self.day)
+        let days = Int(elapsed / day)
         if days >= 1 { return days == 1 ? "1 day ago" : "\(days) days ago" }
-        return Self.ageFormatter.localizedString(for: finishedAt, relativeTo: now)
+        return ageFormatter.localizedString(for: moment, relativeTo: now)
     }
 
     private static let day: TimeInterval = 24 * 60 * 60

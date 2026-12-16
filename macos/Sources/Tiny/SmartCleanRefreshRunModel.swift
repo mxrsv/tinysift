@@ -12,7 +12,8 @@ import TinyEngine
 //   SmartCleanRefreshPageRules              notices (today's), the header's rescan or Stop, a scan that never queues a second full one
 //   SmartCleanRefreshConfirmation.scopeName / scope(removal:clean:) / copy(_:removal:clean:)   today's confirmation under `the selected groups`
 //   SmartCleanRefreshConfirmation.scope(on:removal:clean:) / hooks(clean:close:)   the routed page's name; its run marked
-//   SmartCleanRefreshConfirmation.emptyTrash(clean:permissions:close:)   Done's Empty Trash
+//   SmartCleanRefreshConfirmation.hooks(clean:started:)   the same, handing over the confirmed Clean (the board's Result sheet)
+//   SmartCleanRefreshConfirmation.emptyTrash(clean:permissions:close:) / (clean:permissions:started:)   Done's Empty Trash; the board's
 //   SmartCleanRefreshRunPlan(clean:)        built when a run starts: the card of every item, and the figure the person confirmed
 //   SmartCleanRefreshRun(meter:plan:at:)    the band (bytes so far of the total, N of M, percent) and each card's status
 //   SmartCleanRefreshRun.Status             waiting, running(done, total), done; a card with nothing in the run has none
@@ -110,11 +111,16 @@ enum SmartCleanRefreshConfirmation {
     /// The run keeps what a Stop never reached ticked (SR-2), and a confirmed Clean that `CleanState` then refused puts the ticks back
     /// (`CleanRowsHooks.restoresTicksWithoutRun`).
     @MainActor static func hooks(clean: CleanState, close: @escaping @MainActor () -> Void) -> CleanRowsHooks {
-        var hooks = SmartCleanReviewFlow.hooks(close: close)
-        let closes = hooks.cleanConfirmed
+        hooks(clean: clean, started: { _ in close() })
+    }
+
+    /// The same hooks, handing over the confirmed Clean itself (its run, nil when none started) once the run is marked Smart Clean's: the
+    /// board waits on that run to open its Result sheet (widget-board D70).
+    @MainActor static func hooks(clean: CleanState, started: @escaping @MainActor (CleanConfirmed) -> Void) -> CleanRowsHooks {
+        var hooks = CleanRowsHooks()
         hooks.cleanConfirmed = { confirmed in
             if confirmed.run != nil { clean.markSmartCleanRun(keepsUnreachedTicks: true) }
-            closes(confirmed)
+            started(confirmed)
         }
         hooks.restoresTicksWithoutRun = true
         return hooks
@@ -124,8 +130,14 @@ enum SmartCleanRefreshConfirmation {
     /// Smart Clean's and Done speaks for it.
     @MainActor static func emptyTrash(clean: CleanState, permissions: PermissionsState?,
                                       close: @escaping @MainActor () -> Void) -> CleanCardsOperations {
+        emptyTrash(clean: clean, permissions: permissions, started: { _ in close() })
+    }
+
+    /// Empty Trash handing over the confirmed run, as `hooks(clean:started:)` does (the board's Result sheet, D70).
+    @MainActor static func emptyTrash(clean: CleanState, permissions: PermissionsState?,
+                                      started: @escaping @MainActor (CleanConfirmed) -> Void) -> CleanCardsOperations {
         var operations = CleanCardsOperations(clean: clean, navigation: CleanCardsNavigation(), screen: .filesTrash, permissions: permissions,
-                                              hooks: hooks(clean: clean, close: close))
+                                              hooks: hooks(clean: clean, started: started))
         operations.screenScoped = false
         return operations
     }

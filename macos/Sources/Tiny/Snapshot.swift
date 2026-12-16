@@ -211,12 +211,15 @@ extension Main {
              boardTiles = "blocks-board-tiles"
         // The widget board (development builds only, WidgetBoardSwitch)
         case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask", boardScanning = "board-scanning"
+        case boardCleaning = "board-cleaning"
         case boardWorst = "board-worst"
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
         case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
              boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
              boardEmptyTrash = "board-empty-trash"
+        case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash",
+             boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -272,6 +275,7 @@ extension Main {
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
         // The board stays behind its switch: every other scene draws the window the released app draws.
         WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene) || boardReviewScenes.contains(scene)
+            || boardResultScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
@@ -282,6 +286,10 @@ extension Main {
         }
         if boardReviewScenes.contains(scene) {
             try await renderBoardReview(scene, markers: markers, to: url)
+            return
+        }
+        if boardResultScenes.contains(scene) {
+            try await renderBoardResult(scene, markers: markers, to: url)
             return
         }
         if scene == .welcome {

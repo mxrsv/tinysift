@@ -46,17 +46,54 @@ struct BoardClean: Equatable {
     static let label = "Clean"
     static let childCount = 4
 
+    /// Smart Clean's own Clean while it runs (D78): what it has processed so far, `Cleaning… 3 of 12 · 25%`, the meter's level, and
+    /// whether macOS's password dialog holds the run, when Stop cannot reach it and the caption says so.
+    struct Cleaning: Equatable {
+        let processed: String
+        let caption: String
+        let level: Double
+        let stopHeld: Bool
+
+        init(processed: String, caption: String, level: Double, stopHeld: Bool) {
+            self.processed = processed
+            self.caption = caption
+            self.level = level
+            self.stopHeld = stopHeld
+        }
+
+        /// From the run's band figures (`SmartCleanRefreshRun`), as the Smart Clean page's Cleaning reads them.
+        init(run: SmartCleanRefreshRun, waitingForAuthentication: Bool) {
+            self.init(processed: run.processedText,
+                      caption: SmartCleanRefreshRun.caption(run, waitingForAuthentication: waitingForAuthentication),
+                      level: run.level, stopHeld: waitingForAuthentication)
+        }
+    }
+
     /// `phase`, `cards` (found groups, largest first) and the kept `lastScan` come from `OverviewCleanLists.source`, which already reads
     /// this session's scan or, after a relaunch, the last one kept for 7 days. `pills` maps each active catalogue group's id to its
     /// safety pill (D46). `failed` is `CleanState.scanFailed` (a scan error that was not a user stop, D38). `scan` is the running scan's
     /// place and count (`SmartCleanScanTracker.line`): the tile's caption and its white bar while it scans (D34). `waiting` is
-    /// `SmartCleanStatus.isWaiting`: Scan was pressed while another scan or a clean ran, and starts when it ends (SN6).
+    /// `SmartCleanStatus.isWaiting`: Scan was pressed while another scan or a clean ran, and starts when it ends (SN6). `cleaning` is
+    /// Smart Clean's own Clean while it runs (D78): it wins over every other state.
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
-         failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, now: Date) {
+         failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, now: Date) {
         let age = lastScan.map { "scanned \($0.age(at: now))" }
         var smart = BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .symbol(AppState.Screen.smartClean.icon), width: .three,
                                      state: .neverScanned, target: .smartClean)
         smart.graphic = .go
+        if let cleaning {
+            // D78: a running Clean looks like the scan: what it has processed so far in white, its count and percent, the white bar,
+            // and the whole tile is Stop, held while macOS's password dialog waits. The groups keep their figures dimmed until the report.
+            let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) })
+            smart.graphic = .stop
+            smart.target = cleaning.stopHeld ? nil : .smartCleanStop
+            smart.state = .value(cleaning.processed)
+            smart.caption = cleaning.caption
+            smart.progress = cleaning.level
+            tiles = [smart] + Self.children(groups, pills: pills, dimmed: true)
+            foundBytes = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+            return
+        }
         if phase == .scanning {
             // The scanning draft: the arrow becomes Stop, the caption names the place and the count, a white bar fills (D34).
             smart.graphic = .stop

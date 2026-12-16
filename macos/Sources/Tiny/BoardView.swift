@@ -61,6 +61,7 @@ struct BoardWindow: View {
                 switch state.boardSheet {
                 case .disk?: BoardDiskSheetHost(state: state).transition(BoardSheetMotion.transition)
                 case .review(let focus)?: BoardReviewSheetHost(state: state, focus: focus).transition(BoardSheetMotion.transition)
+                case .result?: BoardResultSheetHost(state: state).transition(BoardSheetMotion.transition)
                 case nil: EmptyView()
                 }
             }
@@ -168,7 +169,8 @@ private struct BoardCleanHost: View {
     let open: (BoardTarget) -> Void
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
+        // A running Clean's level is paced by the clock (the meter's 1.2 s fill), so the strip reads it four times a second while it runs.
+        TimelineView(.periodic(from: .now, by: state.clean.phase == .executing ? 0.25 : 60)) { context in
             BoardCleanStrip(tiles: state.boardClean(now: context.date).tiles, asking: Bindable(state).boardScanAsking, open: open) { close in
                 BoardScanAskView(ask: ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { state.boardScanSmartClean() },
                                  close: close)

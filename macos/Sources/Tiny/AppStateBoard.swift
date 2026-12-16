@@ -10,6 +10,9 @@ import Foundation
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
 //   AppState.openDiskSheet()         the Startup disk tile's and the disk chip's click: the sheet, and no measurement (D31, AC11)
 //   AppState.openReviewSheet(_:)     CLEAN's arrow, children and More: the Smart Clean Review sheet at its top, a group or the rest (D29, D30)
+//   AppState.boardCleanStarted(_:)   a Clean confirmed on the board started: its sheet closes, and the Result sheet opens when it ends (D70)
+//   AppState.boardResult(now:)       the Result sheet for Smart Clean's last run, while its report stands (D39, D71 to D77, D83, D84)
+//   AppState.boardEmptyTrash()       the Result sheet's Empty Trash: the Trash row's own scan, preview and red confirmation (D28)
 //   AppState.boardDiskInputs(now:)   what the Startup disk sheet reads
 //   AppState.boardLimits(now:)       AGENTS' limits: each tool account's shortest window, waiting or unreadable (D48)
 //   AppState.boardSessions           AGENTS' live sessions with their CPU
@@ -34,14 +37,17 @@ enum BoardSheet: Equatable, Sendable {
     case disk
     /// The Smart Clean Review sheet (D29, D30), opened at `focus`.
     case review(BoardReviewFocus)
+    /// The Smart Clean Result sheet (D39, D70): what Smart Clean's last run freed, moved and left.
+    case result
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review }
+    enum Kind: Sendable { case disk, review, result }
 
     var kind: Kind {
         switch self {
         case .disk: .disk
         case .review: .review
+        case .result: .result
         }
     }
 }
@@ -55,7 +61,17 @@ extension AppState {
         // `scanTracker` is not observed; reading `progress` redraws the strip on each of core's updates.
         let scan: SmartCleanScanLine? = source.phase == .scanning && clean.progress != nil ? clean.scanTracker.line : nil
         return BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed, scan: scan,
-                          waiting: SmartCleanStatus.of(clean).isWaiting, now: now)
+                          waiting: SmartCleanStatus.of(clean).isWaiting, cleaning: boardCleaning(now: now), now: now)
+    }
+
+    /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.
+    func boardCleaning(now: Date) -> BoardClean.Cleaning? {
+        // Reading `progress` redraws the strip on each of core's run events, as it does for a scan.
+        _ = clean.progress
+        guard clean.phase == .executing, SmartCleanRefreshState.ranHere(clean), let meter = clean.runMeter else { return nil }
+        let plan = boardCleanPlan ?? SmartCleanRefreshRunPlan(cardOf: [:], totalBytes: meter.items.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }, totalMark: .exact)
+        return BoardClean.Cleaning(run: SmartCleanRefreshRun(meter: meter, plan: plan, at: now),
+                                   waitingForAuthentication: clean.waitingForAuthentication)
     }
 
     /// AGENTS' limits as the board and the menu bar popover read them: each tool's first window, a waiting or unreadable source as
@@ -148,7 +164,11 @@ extension AppState {
     }
 
     /// The scanning tile's Stop: the Smart Clean page's own Stop, which also forgets a press waiting behind the scan (SN6). Read-only.
-    func boardStopSmartClean() { clean.cancel() }
+    func boardStopSmartClean() {
+        // Behind macOS's password dialog Stop cannot reach a run: only the dialog's Cancel ends it (the page's rule, `stopHeld`).
+        guard !clean.waitingForAuthentication else { return }
+        clean.cancel()
+    }
 
     /// Opens the Startup disk sheet over the board. It reads the last measurement and starts none: only its Measure button does (AC11).
     func openDiskSheet() {
@@ -158,6 +178,58 @@ extension AppState {
     /// Opens the Smart Clean Review sheet over the board. It scans nothing and ticks nothing: it lists what the selection already holds.
     func openReviewSheet(_ focus: BoardReviewFocus = .top) {
         boardSheet = .review(focus)
+    }
+
+    /// A Clean confirmed on the board (the Review sheet's, or the Result sheet's Empty Trash) started its run: the sheet closes, so the
+    /// run shows on Smart Clean's tile, and the Result sheet opens by itself when the run's report arrives (D70). A confirmed Clean
+    /// whose run never started leaves the sheet open: it says why (`CleanState.error`). Returns the wait, for checks.
+    @discardableResult
+    func boardCleanStarted(_ confirmed: CleanConfirmed) -> Task<Void, Never>? {
+        guard let run = confirmed.run, let mark = clean.smartCleanRun else { return nil }
+        boardCleanRun = mark
+        boardCleanPlan = SmartCleanRefreshRunPlan(clean: clean)
+        // Only the sheet the Clean came from closes (the Review sheet, or the Result sheet's Empty Trash); one opened meanwhile stays.
+        if boardSheet?.kind != .disk { boardSheet = nil }
+        return Task { @MainActor [weak self] in
+            await run.value
+            self?.boardCleanEnded(mark)
+        }
+    }
+
+    /// The run `mark` ended. With its report, the Result sheet opens (D70), in place of the Review sheet if the person opened it meanwhile
+    /// (its ticks were locked for the run); the Startup disk sheet stays, and the Review sheet's `Last clean` line opens the result (D84).
+    /// A run that threw has no report of its own: the Review sheet opens and says why, as Smart Clean's page did.
+    func boardCleanEnded(_ mark: UUID) {
+        guard boardCleanRun == mark else { return }
+        boardCleanRun = nil
+        boardCleanPlan = nil
+        _ = storage.refreshCapacity()
+        guard boardSheet == nil || boardSheet?.kind == .review else { return }
+        if clean.reportRun == mark, SmartCleanRefreshDone.make(clean: clean) != nil {
+            boardSheet = .result
+        } else if clean.error != nil {
+            boardSheet = .review(.top)
+        }
+    }
+
+    /// The Result sheet for Smart Clean's own last run, while its report stands: the next scan drops it (as Done today). Nil otherwise.
+    func boardResult(now: Date) -> BoardResult? {
+        guard clean.phase != .executing, SmartCleanRefreshState.ranHere(clean), let done = SmartCleanRefreshDone.make(clean: clean) else {
+            return nil
+        }
+        let record = clean.runRecorder.current
+        // Free now is the recorder's latest reading after the run (right after it, then once it settles), so the sheet never opens on
+        // the reading from before; the disk's own reading only when the recorder has none after the run.
+        let after = (record?.freeSpace.count ?? 0) > 1 ? record?.freeSpace.last?.freeBytes : CleanDiskReading(storage.diskCapacity)?.free
+        let free = LookSmartCleanFreeSpace(before: record?.freeSpace.first?.freeBytes, now: after, capacity: nil)
+        return BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean), finishedAt: record?.finishedAt, now: now)
+    }
+
+    /// The Result sheet's Empty Trash: the Trash row scanned again, its own preview and red confirmation (D28), under Smart Clean's
+    /// hooks, so the run is Smart Clean's and the next Result sheet speaks for it.
+    func boardEmptyTrash() {
+        SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: permissions, started: { [weak self] in self?.boardCleanStarted($0) })
+            .emptyTrash()
     }
 
     /// The sheet's inputs from what the window already holds: the last measurement (or the one saved, A16), the live disk reading the
