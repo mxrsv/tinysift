@@ -99,8 +99,8 @@ extension AppState {
     }
 
     /// A popover tile's click (menu bar spec, inferred): the window on what its board tile opens, and nothing scans or cleans. On the
-    /// board, Smart Clean and its groups open the Review sheet and the disk its sheet; CPU and Memory open their pages, as the board's own
-    /// popovers hang from tiles the menu bar cannot reach. The sidebar window, which a release still draws, has no sheets: Smart Clean
+    /// board, Smart Clean and its groups open the Review sheet, the disk its sheet, and CPU and Memory their popovers under their tiles
+    /// (`openBoardPopover`; before 2026-12-16 they opened pages the board bounced). The sidebar window, which a release still draws, has no sheets: Smart Clean
     /// opens its page's Review (`openCleanReview`, as today's popover's Review cleanup did) and the disk opens Storage.
     func openFromPopoverBoard(_ target: BoardTarget) {
         switch target {
@@ -119,7 +119,12 @@ extension AppState {
             }
             screen = .overview
             openDiskSheet()
-        case .popover(let kind): screen = kind.page
+        case .popover(let kind):
+            guard WidgetBoardSwitch.isOn else {
+                screen = kind.page
+                return
+            }
+            openBoardPopover(kind)
         case .session(let id): open(.item(.agents, .session(id, directory: agentSessions.first { $0.id == id }?.directory)))
         case .screen(.largeFiles): openLargeFiles()
         // A limit and More open Agents at its limits, as the old popover's Agents column did.

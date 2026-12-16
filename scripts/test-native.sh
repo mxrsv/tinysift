@@ -426,6 +426,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/StatsFacts.swift"
   "$ROOT/macos/Sources/Tiny/AppStateStatsFacts.swift"
   "$ROOT/macos/Sources/Tiny/Alerts.swift"
+  "$ROOT/macos/Sources/Tiny/MenuBarToast.swift"
   "$ROOT/macos/Sources/Tiny/AlertEpisodes.swift"
   "$ROOT/macos/Sources/Tiny/RunOutRule.swift"
   "$ROOT/macos/Sources/Tiny/Notifier.swift"
@@ -757,6 +758,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/MenuBarReorderTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MenuBarItemImageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AlertsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/MenuBarToastTests.swift" \
   "$ROOT/macos/Tests/TinyTests/GlobalShortcutTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AlertLevelEntryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppQuitControlTests.swift" \

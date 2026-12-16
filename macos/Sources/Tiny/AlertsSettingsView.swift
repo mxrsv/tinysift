@@ -27,6 +27,7 @@ struct AlertsSettingsView: View {
         SettingsPage(title: "Alerts") {
             if let alerts {
                 if alerts.permission == .turnedOff { TurnedOffLine(alerts: alerts) }
+                if MenuBarToastSwitch.isOn { ToastsRow(alerts: alerts) }
                 AlertsList(alerts: alerts)
             }
         }
@@ -40,6 +41,8 @@ struct AlertsSettingsView: View {
 /// The words Settings › Alerts and Smart Clean's `Scan automatically` card share.
 enum AlertsCopy {
     static let turnedOff = "Notifications are turned off for TinySift in macOS."
+    static let toastsTitle = "Show alerts under the menu bar item"
+    static let toastsNote = "Each alert below shows once under TinySift's menu bar item, even when it doesn't notify. Click it to open its reading."
 }
 
 /// AL5: macOS has notifications turned off for TinySift. The switches keep their state; the line says so and opens System Settings.
@@ -62,6 +65,20 @@ private struct TurnedOffLine: View {
         .background(Theme.Look.chip, in: shape)
         .overlay(shape.strokeBorder(Theme.Look.chipEdge))
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// menubar-toasts T3: every alert drops a toast under the menu bar item, whatever its `Notify`; one switch turns them all off.
+private struct ToastsRow: View {
+    let alerts: AlertMonitor
+
+    var body: some View {
+        SettingsGroup("Menu bar") {
+            SettingsRow(icon: .symbol("menubar.rectangle"), title: AlertsCopy.toastsTitle, note: AlertsCopy.toastsNote) {
+                Toggle(AlertsCopy.toastsTitle, isOn: Binding(get: { alerts.toasts }, set: { alerts.setToasts($0) }))
+                    .labelsHidden().toggleStyle(SettingsSwitchStyle()).fixedSize()
+            }
+        }
     }
 }
 

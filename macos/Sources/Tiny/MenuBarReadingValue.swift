@@ -146,13 +146,7 @@ extension MenuBarReadingValue {
 
     /// macOS's state in words; SP25's colours (`ActiveWarnings`): `Fair` is ordinary warmth.
     private static func thermal(_ inputs: MenuBarReadingInputs) -> MenuBarReadingValue {
-        let word = switch inputs.thermal {
-        case .nominal: "Normal"
-        case .fair: "Fair"
-        case .serious: "Serious"
-        case .critical: "Critical"
-        }
-        return MenuBarReadingValue(reading: .thermal, label: MenuBarReading.thermal.label, value: word,
-                                   severity: ActiveWarnings.severity(of: inputs.thermal))
+        MenuBarReadingValue(reading: .thermal, label: MenuBarReading.thermal.label, value: inputs.thermal.word,
+                            severity: ActiveWarnings.severity(of: inputs.thermal))
     }
 }

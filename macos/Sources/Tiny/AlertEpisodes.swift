@@ -3,7 +3,11 @@ import Foundation
 /// One notification per episode (AL3): an alert fires when its reading reaches the level
 /// (CPU after 5 minutes at or above it) and not again until the reading has been back under the level for 10 minutes. Pure: the caller
 /// hands it the readings and the time, and posts what it returns. In memory only, so a relaunch starts every alert afresh, except a
-/// fired run-out episode, which the caller keeps through `runOutsFired` and `restore(_:at:)` (AC-A3).
+/// fired run-out episode, which the caller keeps through `runOutsFired` and `restore(_:at:)` (AC-A3), and, with the toasts on, every
+/// fired episode, kept through `fired` and `restore(fired:at:)` (menubar-toasts T6).
+///
+/// An episode that steps up to critical (a hot Mac from Serious to Critical, a low limit to 0%) returns one more notice, marked
+/// `stepUp`, the first time it does (menubar-toasts T13).
 struct AlertEpisodes: Sendable {
     /// AL3: CPU has to stay at or above its level this long.
     static let cpuHold: TimeInterval = 5 * 60
@@ -17,8 +21,16 @@ struct AlertEpisodes: Sendable {
         var atLevelSince: Date?
         var normalSince: Date?
         var fired = false
+        /// The episode has told its step up to critical, or started at it (T13).
+        var criticalFired = false
         var lastSeen: Date
+        /// Brought back from before a relaunch and not read since: kept until its first reading, for up to `normalFor`, so the first ticks
+        /// before the limits are read do not forget it (T6).
+        var restoredAt: Date?
     }
+
+    /// What `observe` says of one reading.
+    private enum Fire { case none, start, stepUp }
 
     /// By subject: an alert's name, or for a limit the alert, the tool and the window.
     private var subjects: [String: Subject] = [:]
@@ -72,16 +84,33 @@ struct AlertEpisodes: Sendable {
 
     private static func id(_ kind: AlertKind, _ subject: String) -> String { subject.isEmpty ? kind.rawValue : "\(kind.rawValue).\(subject)" }
 
+    /// Every episode that has fired and not ended, and which of them has told its step up to critical (T6, T13). A run-out is left
+    /// to `runOutsFired`, which keeps its window's reset: brought back here without it, a window that reset meanwhile would hold the
+    /// next window's run-out as already told.
+    var fired: FiredEpisodes {
+        let kept = subjects.filter { !$0.key.hasPrefix("\(AlertKind.limitRunOut.rawValue).") }
+        return FiredEpisodes(ids: kept.filter(\.value.fired).keys.sorted(), critical: kept.filter(\.value.criticalFired).keys.sorted())
+    }
+
+    /// Episodes that fired before a relaunch stay fired (T6): the same full disk, busy CPU or low limit is told once.
+    mutating func restore(fired: FiredEpisodes, at now: Date) {
+        for id in fired.ids where subjects[id] == nil {
+            subjects[id] = Subject(fired: true, criticalFired: fired.critical.contains(id), lastSeen: now, restoredAt: now)
+        }
+    }
+
     /// The notices the readings call for now, for the alerts that are on, at their levels. An alert switched off forgets its episode, so
     /// switching it on while the reading is at its level notifies once.
     mutating func evaluate(_ readings: AlertReadings, on: Set<AlertKind>, levels: [AlertKind: Int], at now: Date) -> [AlertNotice] {
         var notices: [AlertNotice] = []
         var seen = Set<String>()
-        func check(_ kind: AlertKind, _ subject: String = "", atLevel: Bool?, limit: AlertReadings.Limit? = nil) {
+        func check(_ kind: AlertKind, _ subject: String = "", atLevel: Bool?, critical: Bool = false, limit: AlertReadings.Limit? = nil) {
             let id = Self.id(kind, subject)
             seen.insert(id)
-            if observe(id, atLevel: atLevel, hold: kind.holds, at: now) {
-                notices.append(AlertCopy.notice(kind, subject: subject, readings: readings, limit: limit, at: now))
+            switch observe(id, atLevel: atLevel, critical: critical, hold: kind.holds, at: now) {
+            case .none: break
+            case .start: notices.append(AlertCopy.notice(kind, subject: subject, readings: readings, limit: limit, at: now))
+            case .stepUp: notices.append(AlertCopy.notice(kind, subject: subject, readings: readings, limit: limit, at: now, stepUp: true))
             }
         }
         func level(_ kind: AlertKind) -> Double {
@@ -99,14 +128,15 @@ struct AlertEpisodes: Sendable {
                 for limit in readings.limits {
                     // A window past its reset is the next period, which starts empty: under the level.
                     let low = limit.resetsAt > now && 100 - limit.usedPercent <= level(kind)
-                    check(kind, "\(limit.tool.rawValue).\(limit.minutes)", atLevel: low, limit: limit)
+                    let spent = low && Int(max(0, 100 - limit.usedPercent).rounded()) == 0
+                    check(kind, "\(limit.tool.rawValue).\(limit.minutes)", atLevel: low, critical: spent, limit: limit)
                 }
             case .cpuMaxed:
                 check(kind, atLevel: readings.cpu.map { $0 >= level(kind) })
             case .memoryCritical:
                 check(kind, atLevel: readings.memoryPressure.map { $0 == .critical })
             case .hot:
-                check(kind, atLevel: readings.thermal >= .serious)
+                check(kind, atLevel: readings.thermal >= .serious, critical: readings.thermal == .critical)
             case .scheduledScan:
                 // Fed by `scanFinished`, once per scan, not by the record's ticks.
                 break
@@ -127,16 +157,19 @@ struct AlertEpisodes: Sendable {
         let keepsRunOuts = on.contains(.limitRunOut)
         subjects = subjects.filter { id, subject in
             seen.contains(id) || keepsRunOuts && subject.fired && (runOutWindows[id].map { $0.resetsAt > now } ?? false)
+                || subject.restoredAt.map { now.timeIntervalSince($0) < Self.normalFor } ?? false
         }
         runOutWindows = runOutWindows.filter { subjects[$0.key] != nil }
         return notices
     }
 
-    /// One reading of one subject; true when a notification goes out now. An unknown reading (`nil`) changes nothing.
-    private mutating func observe(_ id: String, atLevel: Bool?, hold: TimeInterval, at now: Date) -> Bool {
+    /// One reading of one subject: whether its episode starts now, steps up to critical now, or neither. An unknown reading (`nil`)
+    /// changes nothing.
+    private mutating func observe(_ id: String, atLevel: Bool?, critical: Bool, hold: TimeInterval, at now: Date) -> Fire {
         var subject = subjects[id] ?? Subject(lastSeen: now)
         defer { subjects[id] = subject }
-        guard let atLevel else { return false }
+        guard let atLevel else { return .none }
+        subject.restoredAt = nil
         if now.timeIntervalSince(subject.lastSeen) > Self.gap {
             subject.atLevelSince = nil
             subject.normalSince = nil
@@ -146,18 +179,53 @@ struct AlertEpisodes: Sendable {
             subject.normalSince = nil
             let since = subject.atLevelSince ?? now
             subject.atLevelSince = since
-            guard !subject.fired, now.timeIntervalSince(since) >= hold else { return false }
+            if subject.fired {
+                guard critical, !subject.criticalFired else { return .none }
+                subject.criticalFired = true
+                return .stepUp
+            }
+            guard now.timeIntervalSince(since) >= hold else { return .none }
             subject.fired = true
-            return true
+            subject.criticalFired = critical
+            return .start
         }
         subject.atLevelSince = nil
-        guard subject.fired else { return false }
+        guard subject.fired else { return .none }
         let since = subject.normalSince ?? now
         subject.normalSince = since
         if now.timeIntervalSince(since) >= Self.normalFor {
             subject.fired = false
+            subject.criticalFired = false
             subject.normalSince = nil
         }
-        return false
+        return .none
+    }
+}
+
+/// The episodes that have fired and not ended, as kept across a relaunch (menubar-toasts T6): their subjects, and those whose step up to
+/// critical was told (T13).
+struct FiredEpisodes: Equatable, Sendable, Codable {
+    var ids: [String] = []
+    var critical: [String] = []
+}
+
+/// Where fired episodes outlive a relaunch while the toasts are on (T6).
+struct FiredEpisodeStore {
+    static let key = "alerts.firedEpisodes"
+    let defaults: UserDefaults
+
+    func load() -> FiredEpisodes {
+        guard let data = defaults.data(forKey: Self.key), let stored = try? JSONDecoder().decode(FiredEpisodes.self, from: data) else {
+            return FiredEpisodes()
+        }
+        return stored
+    }
+
+    func save(_ fired: FiredEpisodes) {
+        if fired.ids.isEmpty {
+            defaults.removeObject(forKey: Self.key)
+        } else if let data = try? JSONEncoder().encode(fired) {
+            defaults.set(data, forKey: Self.key)
+        }
     }
 }

@@ -83,6 +83,15 @@ struct ToolLogo: View {
     }
 }
 
+/// The tool's own logo (`logoSVG`) as one flat mark in the foreground style, never its installed app's icon: where a tone carries the
+/// meaning (a toast's warning, menubar-toasts), the brand's colours would not.
+struct ToolMark: View {
+    let tool: AgentTool
+    var size: CGFloat = 16
+
+    var body: some View { StatsVectorMark(svg: tool.logoSVG, size: size, fallback: "circle.dashed") }
+}
+
 /// The tool's app icon, read at run time from its own desktop app when one is installed on this Mac, as Finder shows it; without
 /// it the tool's logo (`logoSVG`) is drawn. Only the tool's own app counts: Claude's desktop app is not Claude Code, and ChatGPT's
 /// is not Codex (owner, 2026-12-15: every agent shows its own logo).

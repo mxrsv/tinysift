@@ -99,7 +99,13 @@ smaller window sizes.
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found
   space**, whose level and switch sit on **Scan automatically** under [Smart Clean](#smart-clean) (its row says **Set on Smart Clean**). Each sends one macOS notification per episode; while macOS has notifications
-  turned off for TinySift the page says so and opens System Settings.
+  turned off for TinySift the page says so and opens System Settings. In development and canary builds only, every alert also
+  drops a small dark toast under TinySift's menu bar item once per episode, whatever its **Notify** says, and once more if it gets
+  worse (a Mac from Serious to Critical, a limit to 0%). It names the alert and its figure, goes after 6 seconds (it waits while the
+  pointer is on it), and a click opens that reading: the startup disk, CPU, Memory, Agents' limits or Smart Clean's review. A
+  toast that comes while the popover is open is skipped; one that comes while the screen is locked or the menu bar hidden shows
+  when you are back. **Show alerts under the menu bar item**, above the rows, turns every toast off
+  ([toasts](../../macos/Sources/Tiny/MenuBarToast.swift)). Those builds also drop the item's drive icon: the disk's toast says it.
 - [**Agents**](../../macos/Sources/Tiny/AgentsSettingsView.swift) has a switch for **Claude Code**, **Codex**, **Antigravity** (the
   `agy` command line) and **OpenCode**, all on. A tool
   switched off has no sessions, limit tile or logo on any screen or in the popover, and its limit source is no longer read; its

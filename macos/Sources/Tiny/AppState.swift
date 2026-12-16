@@ -139,6 +139,9 @@ final class AppState {
     var listTab: ListTab = .apps
     /// Smart Clean's first-scan Full Disk Access popover is open under its tile (widget-board D32), from the tile or another way in.
     var boardScanAsking = false
+    /// The board's CPU or Memory popover asked from outside the board (a toast, a notification, the menu bar popover's tile); the SYSTEM
+    /// strip opens it and clears this.
+    var boardPopoverAsked: BoardPopoverKind?
     /// True while `screen`'s observer puts the board back (widget-board D68).
     @ObservationIgnored private var bouncingToBoard = false
     var screen: Screen = .overview {

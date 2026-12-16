@@ -371,6 +371,8 @@ import TinyEngine
         controller.menuActions = menuActions()
         controller.holdsWindowHidden = { [weak self] in self?.hidesMainWindowAtLaunch ?? false }
         controller.onOpenMainWindow = { [weak self] in self?.mainWindowWillShow() }
+        controller.onToastOpen = { [weak self] kind in self?.openAlert(kind) }
+        controller.toastPlace = { kind in kind.target(board: WidgetBoardSwitch.isOn).place }
         windowAppearance.statusItemWindow = { [weak controller] in controller?.statusItemWindow }
         windowAppearance.onChange = { [weak controller] in controller?.appearance = $0 }
         controller.appearance = windowAppearance.current
@@ -396,8 +398,9 @@ import TinyEngine
     /// The alerts' notifier and its click (UG-A6, UG-A7). Nothing here asks macOS for permission (AL5).
     private func makeAlerts() {
         let alerts = AlertMonitor(settings: state.settings, notifier: SystemNotifier.make(), runOutStore: RunOutEpisodeStore(defaults: .standard),
-                                    scanStore: ScheduledScanStore())
+                                    scanStore: ScheduledScanStore(), firedStore: FiredEpisodeStore(defaults: .standard))
         alerts.onOpen = { [weak self] kind in self?.openAlert(kind) }
+        alerts.onToast = { [weak self] toast in self?.menuBar?.showToast(toast) }
         alerts.onSwitchesChange = { [weak self] in self?.state.syncStatsBackground() }
         state.alerts = alerts
         self.alerts = alerts
@@ -437,9 +440,24 @@ import TinyEngine
         scheduledScan = scan
     }
 
-    /// A clicked notification opens the window on its alert's page, also while TinySift has no window and no Dock icon (UG-A7).
+    /// A clicked notification or toast opens the window on its alert's place, also while TinySift has no window and no Dock icon (UG-A7).
+    /// With the toasts' switch on that place is the board's sheet or popover, or the menu bar popover for a limit (menubar-toasts T2,
+    /// T16); with it off, the page AL1 names.
     private func openAlert(_ kind: AlertKind) {
-        state.openAlertPage(kind.page)
+        guard MenuBarToastSwitch.isOn else {
+            openAlertWindow { state.openAlertPage(kind.page) }
+            return
+        }
+        let target = kind.target(board: WidgetBoardSwitch.isOn)
+        if target == .menuBarPopover {
+            menuBar?.showPopoverForAlert()
+            return
+        }
+        openAlertWindow { state.openAlertTarget(target) }
+    }
+
+    private func openAlertWindow(_ open: () -> Void) {
+        open()
         mainWindowWillShow()
         menuBar?.openMainWindow()
     }

@@ -135,6 +135,7 @@ enum SceneSurface: Equatable {
         (.settings(.monitor), ["settings-monitor"]),
         (.settings(.agents), ["settings-agents"]),
         (.view("MenuBarCloseNoticeView"), ["menu-bar-close-notice"]),
+        (.view("MenuBarToastView"), ["menu-bar-toasts"]),
         (.popover, ["popover-calm", "popover-warning", "popover-short", "popover-first-open"]),
         (.view("PopoverSearchPage"), ["popover-search-typing", "popover-search-one", "popover-search-none", "popover-search-worst",
             "popover-search-waiting", "popover-search-refused", "popover-search-unmeasured", "popover-search-left",

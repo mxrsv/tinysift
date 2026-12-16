@@ -89,7 +89,7 @@ Dev and canary builds have a **Develop** menu in the menu bar ([`DevelopMenu`](.
 Unreleased Features it turns each feature that is not on for release off and on again ([`DevFlags`](../../macos/Sources/Tiny/DevFlags.swift)):
 
 - Every switch starts on. The choice is stored per bundle id, so the dev app and the canary keep their own.
-- The Docker page comes and goes at once. The widget board builds the whole window at launch, so a change to it shows a
+- The Docker page and the menu bar toasts come and go at once. The widget board builds the whole window at launch, so a change to it shows a
   `Relaunch to Apply` item, and the next launch takes it.
 - A distribution build has no menu and keeps every switch off whatever is stored. Scenes, the stage tour and the native checks
   read no stored choice, so a render never follows the menu.

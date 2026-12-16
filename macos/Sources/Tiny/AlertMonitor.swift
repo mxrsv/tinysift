@@ -22,6 +22,9 @@ final class AlertMonitor {
     @ObservationIgnored private var restored = false
     /// Where the scan alert's episode outlives a relaunch (CA2); `nil` keeps it in memory only.
     @ObservationIgnored private let scanStore: ScheduledScanStore?
+    /// Where every fired episode outlives a relaunch while the toasts are on (menubar-toasts T6); `nil` keeps them in memory only.
+    @ObservationIgnored private let firedStore: FiredEpisodeStore?
+    @ObservationIgnored private var lastFired = FiredEpisodes()
     @ObservationIgnored private var scanRestored = false
     /// Clean's phase when `followCleanResults` last looked.
     @ObservationIgnored private var cleanPhase = CleanState.Phase.idle
@@ -29,12 +32,16 @@ final class AlertMonitor {
     @ObservationIgnored var onSwitchesChange: @MainActor () -> Void = {}
     /// Told the alert of a clicked notification; the app opens the window on its page (UG-A7).
     @ObservationIgnored var onOpen: @MainActor (AlertKind) -> Void = { _ in }
+    /// Told each toast an alert drops under the menu bar item (spec menubar-toasts); the menu bar shows it.
+    @ObservationIgnored var onToast: @MainActor (MenuBarToast) -> Void = { _ in }
 
-    init(settings: AppSettings, notifier: any Notifier, runOutStore: RunOutEpisodeStore? = nil, scanStore: ScheduledScanStore? = nil) {
+    init(settings: AppSettings, notifier: any Notifier, runOutStore: RunOutEpisodeStore? = nil, scanStore: ScheduledScanStore? = nil,
+         firedStore: FiredEpisodeStore? = nil) {
         self.settings = settings
         self.notifier = notifier
         self.runOutStore = runOutStore
         self.scanStore = scanStore
+        self.firedStore = firedStore
         notifier.onOpen = { [weak self] kind in self?.onOpen(kind) }
         observeSwitches()
     }
@@ -44,6 +51,22 @@ final class AlertMonitor {
 
     func notifies(_ kind: AlertKind) -> Bool { settings.alertsNotifying.contains(kind) }
 
+    /// Every alert drops a toast, whatever its `Notify` (menubar-toasts T3), unless Settings › Alerts turns the toasts off.
+    var toasts: Bool { MenuBarToastSwitch.isOn && settings.alertToasts }
+
+    /// Turning the toasts off forgets the scan's episode when its Notify is off too, as turning that Notify off does.
+    func setToasts(_ on: Bool) {
+        settings.alertToasts = on
+        if !on, !notifies(.scheduledScan) {
+            restoreScanEpisode()
+            episodes.forgetScan()
+            scanStore?.alertFired = false
+        }
+    }
+
+    /// The alerts whose episodes run: those that notify, and every alert while the toasts are on (T3).
+    private var watched: Set<AlertKind> { toasts ? Set(AlertKind.allCases) : settings.alertsNotifying }
+
     func level(_ kind: AlertKind) -> Int? { settings.alertLevels[kind] }
 
     func refreshPermission() async { permission = await notifier.permission() }
@@ -52,7 +75,7 @@ final class AlertMonitor {
     func setNotifies(_ kind: AlertKind, _ on: Bool) async {
         let current = settings.alertsNotifying
         settings.alertsNotifying = on ? current.union([kind]) : current.subtracting([kind])
-        if !on, kind == .scheduledScan {
+        if !on, kind == .scheduledScan, !toasts {
             restoreScanEpisode()
             episodes.forgetScan()
             scanStore?.alertFired = false
@@ -83,12 +106,18 @@ final class AlertMonitor {
         if !restored {
             restored = true
             episodes.restore(runOutStore?.load(at: now) ?? [], at: now)
+            if toasts, let firedStore { episodes.restore(fired: firedStore.load(), at: now) }
         }
-        let notices = episodes.evaluate(readings, on: settings.alertsNotifying, levels: settings.alertLevels, at: now)
+        let notices = episodes.evaluate(readings, on: watched, levels: settings.alertLevels, at: now)
         let fired = episodes.runOutsFired
         if fired != runOutsFired {
             runOutsFired = fired
             runOutStore?.save(fired)
+        }
+        let all = episodes.fired
+        if toasts, all != lastFired {
+            lastFired = all
+            firedStore?.save(all)
         }
         await deliver(notices)
     }
@@ -99,7 +128,7 @@ final class AlertMonitor {
         restoreScanEpisode()
         let kind = AlertKind.scheduledScan
         let level = settings.alertLevels[kind] ?? kind.level?.standard ?? 0
-        let notice = episodes.scanFinished(bytes: bytes, isLowerBound: isLowerBound, on: settings.alertsNotifying.contains(kind), levelGB: level)
+        let notice = episodes.scanFinished(bytes: bytes, isLowerBound: isLowerBound, on: watched.contains(kind), levelGB: level)
         scanStore?.alertFired = episodes.scanFired
         await deliver(notice.map { [$0] } ?? [])
     }
@@ -110,7 +139,7 @@ final class AlertMonitor {
         restoreScanEpisode()
         let kind = AlertKind.scheduledScan
         let level = settings.alertLevels[kind] ?? kind.level?.standard ?? 0
-        _ = episodes.scanFinished(bytes: bytes, isLowerBound: isLowerBound, on: settings.alertsNotifying.contains(kind), levelGB: level, mayFire: false)
+        _ = episodes.scanFinished(bytes: bytes, isLowerBound: isLowerBound, on: watched.contains(kind), levelGB: level, mayFire: false)
         scanStore?.alertFired = episodes.scanFired
     }
 
@@ -139,9 +168,12 @@ final class AlertMonitor {
         episodes.restoreScan(fired: scanStore?.alertFired ?? false)
     }
 
-    /// Posts what the episodes called for if macOS allows it. Without permission nothing is posted, the episode still counts, and an
-    /// alert that starts on is remembered for `Turn on notifications` (AL5).
-    private func deliver(_ notices: [AlertNotice]) async {
+    /// Drops each notice's toast while the toasts are on (T3), then posts the notices of the alerts that notify if macOS allows it. A step
+    /// up to critical only toasts (T13). Without permission nothing is posted, the episode still counts, and an alert that starts on is
+    /// remembered for `Turn on notifications` (AL5).
+    private func deliver(_ all: [AlertNotice]) async {
+        if toasts { all.compactMap(\.toast).forEach(onToast) }
+        let notices = all.filter { !$0.stepUp && notifies($0.kind) }
         guard !notices.isEmpty else { return }
         await refreshPermission()
         switch permission {
@@ -154,6 +186,7 @@ final class AlertMonitor {
     private func observeSwitches() {
         withObservationTracking {
             _ = settings.alertsNotifying
+            _ = settings.alertToasts
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.onSwitchesChange()

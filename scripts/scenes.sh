@@ -106,7 +106,7 @@ SETTINGS_SCENES=(settings-alerts settings-alerts-denied settings-alerts-allowed 
   settings-alerts-allowed-glass settings-alerts-widest-glass settings-kept-unavailable-glass settings-permissions-observed-glass
   settings-permissions-notifications-glass settings-permissions-busy-glass)
 # Menu bar popover and status item.
-POPOVER_SCENES=(menu-bar-close-notice menu-bar-close-notice-light menu-bar-item-logo menu-bar-item-numbers menu-bar-item-logo-light
+POPOVER_SCENES=(menu-bar-close-notice menu-bar-close-notice-light menu-bar-toasts menu-bar-item-logo menu-bar-item-numbers menu-bar-item-logo-light
   menu-bar-item-numbers-light popover-calm popover-warning popover-short popover-first-open
   popover-search-typing popover-search-one popover-search-none popover-search-worst
   popover-search-waiting popover-search-refused popover-search-unmeasured popover-search-left popover-search-short)

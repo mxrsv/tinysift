@@ -38,6 +38,7 @@ final class AppSettings {
         static let addsToCleanedTotal = "settings.addsToCleanedTotal"
         static let alertNotify = "settings.alertNotify"
         static let alertLevels = "settings.alertLevels"
+        static let alertToasts = "settings.alertToasts"
         static let menuBarStyle = "settings.menuBarStyle"
         static let menuBarReadingOrder = "settings.menuBarReadingOrder"
         static let menuBarReadingsOn = "settings.menuBarReadingsOn"
@@ -267,6 +268,15 @@ final class AppSettings {
         }
     }
 
+    /// Every alert drops a toast under the menu bar item (menubar-toasts T3): on until the user turns it off.
+    var alertToasts: Bool {
+        get {
+            access(keyPath: \.alertToasts)
+            return defaults.object(forKey: Key.alertToasts) as? Bool ?? true
+        }
+        set { withMutation(keyPath: \.alertToasts) { defaults.set(newValue, forKey: Key.alertToasts) } }
+    }
+
     // MARK: Clean (CA1)
 
     /// Days after which a project's build output counts as idle: 7, 14 or 30.
@@ -337,6 +347,7 @@ final class AppSettings {
         forget(\.buildOutputIdleDays, Key.buildOutputIdleDays)
         forget(\.alertsNotifying, Key.alertNotify)
         forget(\.alertLevels, Key.alertLevels)
+        forget(\.alertToasts, Key.alertToasts)
         forget(\.menuBarStyle, Key.menuBarStyle)
         forget(\.menuBarReadingOrder, Key.menuBarReadingOrder)
         forget(\.menuBarReadingsOn, Key.menuBarReadingsOn)
