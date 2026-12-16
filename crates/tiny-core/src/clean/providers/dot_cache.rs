@@ -250,7 +250,7 @@ mod tests {
         dir(root.join("other"));
         fs::write(root.join("chrome/.metadata"), b"{}").unwrap();
         std::os::unix::fs::symlink(&chrome, root.join("chrome/mac_arm-1")).unwrap();
-        let items = puppeteer_builds(&ScanContext::unchecked(), home.path());
+        let items = puppeteer_builds(&ScanContext::new(None, &MockChecker::none()), home.path());
         assert_eq!(paths(&items), vec![chrome.clone(), shell.clone()]);
         assert!(items.iter().all(|i| i.risk == RiskLevel::Safe));
         assert!(is_puppeteer_build(home.path(), &chrome));

@@ -301,6 +301,13 @@ impl CleanProvider for Cypress {
 mod tests {
     use super::*;
     use crate::clean::process::test_support::MockChecker;
+
+    /// A machine where no browser runs: these builds are skipped while their browser runs, so a test reading the real process list
+    /// fails whenever a Playwright, Puppeteer or Cypress browser happens to be open on the machine running it.
+    fn idle_machine() -> ScanContext<'static> {
+        static NONE: std::sync::OnceLock<MockChecker> = std::sync::OnceLock::new();
+        ScanContext::new(None, NONE.get_or_init(MockChecker::none))
+    }
     use std::fs;
 
     fn paths(items: &[CleanItem]) -> Vec<PathBuf> {
@@ -355,7 +362,7 @@ mod tests {
         std::os::unix::fs::symlink(&chromium, root.join("chromium-1199")).unwrap();
         // Still unpacking: no marker yet.
         dir(root.join("webkit-2228"));
-        let items = playwright_builds(&ScanContext::unchecked(), home.path());
+        let items = playwright_builds(&idle_machine(), home.path());
         let mut want = vec![chromium, shell, tip, beta, firefox, webkit, ffmpeg];
         want.sort();
         assert_eq!(paths(&items), want);
@@ -398,7 +405,7 @@ mod tests {
         let root = playwright_root(home.path());
         let chromium = build(root.join("chromium-1200"));
         let lock = dir(root.join(PLAYWRIGHT_LOCK));
-        assert!(playwright_builds(&ScanContext::unchecked(), home.path()).is_empty());
+        assert!(playwright_builds(&idle_machine(), home.path()).is_empty());
         assert_eq!(
             playwright_check(home.path(), &chromium),
             Err("Playwright is installing browsers".into())
@@ -408,7 +415,7 @@ mod tests {
         fs::File::open(&lock).unwrap().set_modified(old).unwrap();
         assert_eq!(playwright_check(home.path(), &chromium), Ok(()));
         assert_eq!(
-            paths(&playwright_builds(&ScanContext::unchecked(), home.path())),
+            paths(&playwright_builds(&idle_machine(), home.path())),
             vec![chromium]
         );
     }
@@ -427,7 +434,7 @@ mod tests {
         version(root.join("latest"));
         let linked = version(home.path().join("elsewhere"));
         std::os::unix::fs::symlink(&linked, root.join("11.0.0")).unwrap();
-        let items = cypress_versions(&ScanContext::unchecked(), home.path());
+        let items = cypress_versions(&idle_machine(), home.path());
         let mut want = vec![v13.clone(), beta];
         want.sort();
         assert_eq!(paths(&items), want);
