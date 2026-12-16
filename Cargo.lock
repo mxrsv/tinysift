@@ -1698,7 +1698,7 @@ checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
 
 [[package]]
 name = "tiny-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "bytes",
@@ -1719,7 +1719,7 @@ dependencies = [
 
 [[package]]
 name = "tiny-ffi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rusqlite",
  "thiserror 2.0.21",
@@ -1729,7 +1729,7 @@ dependencies = [
 
 [[package]]
 name = "tinysift"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
