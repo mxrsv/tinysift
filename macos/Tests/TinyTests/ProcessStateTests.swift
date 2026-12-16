@@ -98,6 +98,7 @@ import TinyEngine
             try await LoginItemsTests.run()
             try await DockerPageTests.run()
             try BoardTests.run()
+            try DevFlagsTests.run()
             try BoardStripsTests.run()
             try await BoardPopoverTests.run()
             try await BoardDiskSheetTests.run()

@@ -32,6 +32,11 @@ struct TinyNativeApp: App {
                 Button("User Guide") { SupportNavigation.open(SupportNavigation.userGuide) }
                 Button("Report a Problem…", action: reportProblem)
             }
+            #if TINY_SNAPSHOTS || TINY_UNRELEASED
+            CommandMenu("Develop") {
+                DevelopMenu(flags: DevFlags.shared, state: delegate.state)
+            }
+            #endif
         }
         // Settings… and ⌘, come with this scene; it opens on General.
         Settings {
@@ -129,6 +134,8 @@ private struct CheckForUpdatesButton: View {
                 let accessory = LaunchPresentation.startsAccessory(
                     loginItemEnabled: SMAppService.mainApp.status == .enabled, menuBarOnlyAtLogin: AppSettings().menuBarOnlyAtLogin)
                 if accessory { startAsAgentApp() } else { NSApplication.shared.setActivationPolicy(.regular) }
+                // Only the app itself follows the Develop menu's stored choices; scenes and checks keep the build's values.
+                DevFlags.shared = DevFlags(built: DevFlags.built, defaults: .standard)
                 TinyNativeApp.main()
             } else {
                 throw NSError(domain: "Tiny", code: 1, userInfo: [NSLocalizedDescriptionKey:

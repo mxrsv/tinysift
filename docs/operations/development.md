@@ -85,6 +85,15 @@ Each dev build is labelled with its worktree slug (or branch) and short commit, 
 apart: the Dock and Cmd-Tab show `TinySift Dev · <name>`, the Dock icon carries `<name>` as a badge, and the sidebar shows `<name> · <commit>` under the logo. Set
 `TINY_DEV_LABEL=<text>` to pick the label yourself. Distribution builds carry no label.
 
+Dev and canary builds have a **Develop** menu in the menu bar ([`DevelopMenu`](../../macos/Sources/Tiny/DevelopMenu.swift)). Under
+Unreleased Features it turns each feature that is not on for release off and on again ([`DevFlags`](../../macos/Sources/Tiny/DevFlags.swift)):
+
+- Every switch starts on. The choice is stored per bundle id, so the dev app and the canary keep their own.
+- The Docker page comes and goes at once. The widget board builds the whole window at launch, so a change to it shows a
+  `Relaunch to Apply` item, and the next launch takes it.
+- A distribution build has no menu and keeps every switch off whatever is stored. Scenes, the stage tour and the native checks
+  read no stored choice, so a render never follows the menu.
+
 Run `scripts/create-dev-signing-identity.sh` once if you want macOS Full Disk Access and Automation
 grants for `TinySift Dev.app` to persist across rebuilds instead of re-signing ad-hoc.
 
@@ -102,7 +111,7 @@ ditto "macos/.build/TinySift Canary.app" "/Applications/TinySift Canary.app"
   bundle id), its own Full Disk Access and Automation grants, and the Dock badge `canary` with the commit under the sidebar
   logo. The Claude limits tap's folder (`~/Library/Application Support/TinySift`) is shared with every build.
 - It compiles `TINY_UNRELEASED`, which turns on the switches of features not yet on for release (the Docker page, the widget
-  board), and leaves out the snapshot scenes, fixtures and smoke hooks.
+  board; the Develop menu turns them off), and leaves out the snapshot scenes, fixtures and smoke hooks.
 - It has no update feed, so the released app never replaces it: rebuild it to move it forward. Its version is the last
   `app-v*` tag and its build number the commit count; set `TINY_VERSION` or `TINY_BUILD_NUMBER` to override them.
 - It is signed with the local development identity like a dev build, not notarized, and never published.
