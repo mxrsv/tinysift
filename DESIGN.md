@@ -925,7 +925,7 @@ holds its ceilings.
 
 | Role | Stitch value | Use | Never |
 | --- | --- | --- | --- |
-| System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment | Data |
+| System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment | Data; text on a row or sheet, which reads under 4.5:1 (a row's `Show N more` draws white with a chevron; owner 2026-12-16, spec D85) |
 | Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps in the children's order; owner 2026-12-14, spec D56), a 6 pt dot before a CLEAN child's caption, and the Result sheet's freed figure when it leads (spec D72, D76) | Any other size (rejected: too much green lost its meaning) |
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph and the popover's usage line | |
 | Purple | `#AF52DE` | Memory: the ring glyph, the Pressure line, and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
