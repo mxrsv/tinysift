@@ -60,7 +60,7 @@ def cut_texts(report, endings):
             continue
         for match in ELLIPSIS.finditer(text):
             before = plain(text[:match.start()])
-            if not before and match.start() == 0:
+            if not text[:match.start()].strip("•· "):
                 continue  # dots that open a line: an icon read beside a label
             if not any(ending.search(before) for ending in endings):
                 found.append(text)
@@ -106,6 +106,7 @@ def self_test():
     expect("a value alone before the dots fails", cut_texts(lines(("unmarked", "Google C...")), endings), ["Google C..."])
     expect("an icon passes", cut_texts(lines(("unmarked", "...")), endings), [])
     expect("an icon before a label passes", cut_texts(lines(("unmarked", "... More")), endings), [])
+    expect("an icon read with a bullet for its first dot passes", cut_texts(lines(("unmarked", "•.. More")), endings), [])
     expect("a cut in the middle fails", cut_texts(lines(("unmarked", "agent/fix-...-progress")), endings), ["agent/fix-...-progress"])
     expect("a cut with no debt fails", len(judge({"a": ["x..."]}, {}, {"a"})[0]), 1)
     expect("a cut inside the debt passes", judge({"a": ["x..."]}, {"a": 1}, {"a"}), ([], []))
