@@ -129,7 +129,7 @@ import TinyEngine
         try check(CleanRowModel.ordered(content(clean, .developer).rows, scanning: false).map(\.id) == catalogue, "before a scan: the table's order, report-only left out")
         await operations.scanAll()?.value
         let sorted = CleanRowModel.ordered(content(clean, .developer).rows, scanning: false).map(\.id)
-        try check(sorted == ["ed", "pkg", "out", "xc", "xcode-previews", "homebrew", "models", "ai", "tools", "android-sdk"],
+        try check(sorted == ["ed", "pkg", "out", "xc", "xcode-previews", "homebrew", "models", "agent-versions", "test-browsers", "tools", "android-sdk"],
                   "by amount, then the rows with nothing in their place: \(sorted)")
         await engine.holdDiscovery()
         let task = operations.scanAll()

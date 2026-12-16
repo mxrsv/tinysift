@@ -6,7 +6,7 @@ enum SmartCleanGroupSymbol {
     static let symbols: [String: String] = [
         "user-caches": "cube", "browser-caches": "globe", "chat": "bubble.left.and.bubble.right", "logs": "doc.text",
         "font-quicklook-caches": "textformat", "adv": "checkmark.shield", "pkg": "archivebox", "out": "folder", "recent": "folder",
-        "ed": "chevron.left.forwardslash.chevron.right", "xc": "hammer", "xcode-previews": "eye", "homebrew": "mug", "models": "brain", "ai": "gearshape.2",
+        "ed": "chevron.left.forwardslash.chevron.right", "xc": "hammer", "xcode-previews": "eye", "homebrew": "mug", "models": "brain", "agent-versions": "clock.arrow.circlepath", "test-browsers": "testtube.2",
         "tools": "wrench.and.screwdriver", "agent-transcripts": "text.bubble", "installers": "arrow.down.app",
         "android-sdk": "iphone", "downloads-old": "arrow.down.circle", "screenshots-old": "camera.viewfinder",
         "mail-attachments": "paperclip", "browser-offline-data": "globe", "trash": "trash",
@@ -16,11 +16,11 @@ enum SmartCleanGroupSymbol {
 
     /// The same symbol on its System Settings tile: its `.fill` form, or the outline
     /// one drawn white where SF Symbols has no `.fill` (`globe`, `textformat`, `iphone`, `square.3.layers.3d`, `camera.viewfinder`,
-    /// `chevron.left.forwardslash.chevron.right`).
+    /// `chevron.left.forwardslash.chevron.right`, `clock.arrow.circlepath`, `testtube.2`).
     static let tiles: [String: String] = [
         "user-caches": "cube.fill", "chat": "bubble.left.and.bubble.right.fill", "logs": "doc.text.fill", "adv": "checkmark.shield.fill",
         "pkg": "archivebox.fill", "out": "folder.fill", "recent": "folder.fill", "xc": "hammer.fill", "xcode-previews": "eye.fill",
-        "homebrew": "mug.fill", "models": "brain.fill", "ai": "gearshape.2.fill", "tools": "wrench.and.screwdriver.fill",
+        "homebrew": "mug.fill", "models": "brain.fill", "tools": "wrench.and.screwdriver.fill",
         "agent-transcripts": "text.bubble.fill", "installers": "arrow.down.app.fill", "downloads-old": "arrow.down.circle.fill",
         "trash": "trash.fill",
     ]

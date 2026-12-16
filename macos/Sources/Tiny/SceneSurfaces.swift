@@ -91,7 +91,7 @@ enum SceneSurface: Equatable {
             "smart-clean-results-huge", "smart-clean-results-floor", "smart-clean-results-few", "smart-clean-results-reduce-motion", "smart-clean-review",
             "smart-clean-review-selected", "smart-clean-review-narrow", "smart-clean-review-in-use", "smart-clean-review-models",
             "smart-clean-review-trash", "smart-clean-review-keep", "smart-clean-review-transcripts", "smart-clean-review-toolchains",
-            "smart-clean-review-output", "smart-clean-review-ai", "smart-clean-review-packages", "smart-clean-review-trash-list",
+            "smart-clean-review-output", "smart-clean-review-agents", "smart-clean-review-packages", "smart-clean-review-trash-list",
             "smart-clean-cleaning", "smart-clean-cleaning-worst", "smart-clean-done", "smart-clean-done-stopped",
             "smart-clean-done-trash", "smart-clean-done-empty", "smart-clean-done-worst", "smart-clean-done-failed",
             "smart-clean-window", "smart-clean-window-results", "smart-clean-window-mine", "smart-clean-window-busy",

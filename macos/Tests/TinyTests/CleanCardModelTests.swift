@@ -133,9 +133,9 @@ import Foundation
         let catalogue = (CleanCatalog.cards[.developer] ?? []).map(\.id)
         let cards = catalogue.map { row($0) }
         try check(Row.ordered(cards, scanning: false).map(\.id) == catalogue, "before a scan: the table's order")
-        let scanned = [row("pkg"), results("out", 2 * gb), results("ed", 9 * gb), row("xc", .waiting), results("ai", 9 * gb), row("tools"), row("android-sdk", .failed)]
+        let scanned = [row("pkg"), results("out", 2 * gb), results("ed", 9 * gb), row("xc", .waiting), results("agent-versions", 9 * gb), row("tools"), row("android-sdk", .failed)]
         let order = Row.ordered(scanned, scanning: false).map(\.id)
-        try check(order == ["ed", "ai", "out", "pkg", "xc", "tools", "android-sdk"], "by amount, ties in table order, the rest after them in table order: \(order)")
+        try check(order == ["ed", "agent-versions", "out", "pkg", "xc", "tools", "android-sdk"], "by amount, ties in table order, the rest after them in table order: \(order)")
         try check(Row.ordered(scanned, scanning: true, previous: order).map(\.id) == order, "while it runs: the order the rows had")
         try check(Row.ordered(scanned, scanning: true).map(\.id) == scanned.map(\.id), "with no earlier order: as given")
         var after = scanned
@@ -152,7 +152,7 @@ import Foundation
         let unscanned = (CleanCatalog.cards[.developer] ?? []).map { row($0.id) }
         try check(make(unscanned).intent == .scan && make(unscanned).title == "Scan" && make(unscanned).isEnabled, "nothing scanned: Scan")
         try check(make(unscanned, scanning: true).intent == .stop && make(unscanned, scanning: true).title == "Stop", "while scanning: Stop")
-        let scanned = [results("pkg", 13 * gb), results("out", 9 * gb), row("ai")]
+        let scanned = [results("pkg", 13 * gb), results("out", 9 * gb), row("agent-versions")]
         let clean = make(scanned, bytes: 25 * gb, items: 4)
         try check(clean.intent == .clean && clean.title == "Clean" && clean.detail == CleanCopy.bytes(25 * gb) && clean.accessibility.hasPrefix("Clean "), "results: Clean and the round button's amount: \(clean)")
         try check(make(scanned, bytes: 25 * gb, mark: .atLeast, items: 4).detail == CleanCopy.bytes(25 * gb) + "+", "a floor says so on the button")
