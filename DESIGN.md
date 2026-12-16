@@ -925,8 +925,8 @@ holds its ceilings.
 
 | Role | Stitch value | Use | Never |
 | --- | --- | --- | --- |
-| System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment | Data |
-| Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps in the children's order; owner 2026-12-14, spec D56), and a 6 pt dot before a CLEAN child's caption | Any other size (rejected: too much green lost its meaning) |
+| System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment | Data; text on a row or sheet, which reads under 4.5:1 (a row's `Show N more` draws white with a chevron; owner 2026-12-16, spec D85) |
+| Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps in the children's order; owner 2026-12-14, spec D56), a 6 pt dot before a CLEAN child's caption, and the Result sheet's freed figure when it leads (spec D72, D76) | Any other size (rejected: too much green lost its meaning) |
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph and the popover's usage line | |
 | Purple | `#AF52DE` | Memory: the ring glyph, the Pressure line, and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
 | Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); a tile's "Scan failed" triangle; the Review sheet's held-app triangle and a group's "in use by" line | Errors in the top-bar chip |
@@ -972,6 +972,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white) and the whole tile stops the scan;
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in the tile's
   bottom inset, ending before the Stop, so the value keeps the strip's baseline (spec D34, inferred placement).
+  A running clean looks the same (owner 2026-12-16, spec D78): the value is what the run has processed so far, in white, the
+  caption `Cleaning · N of M · P%`, and the whole tile is Stop, held while macOS's password dialog waits.
 - A tile is one button for VoiceOver, named by its label, value and caption ("Startup disk, 69.5 GB free of 494.4 GB");
   its graphic is named by what it shows, not by its form.
 
@@ -1008,7 +1010,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   The first-scan Full Disk Access popover (D32) hangs under Smart Clean's tile the same way: its title, the draft's one
   sentence, then `Scan Without It` (10% white) and `Allow Full Disk Access` (System Blue) at their own widths at the trailing
   edge, neither the default key (`BoardScanAskView`).
-- **Sheet** (long lists, file previews): 85% of the window's height, 760 pt wide, 30 pt top radius, a grab handle, the board
+- **Sheet** (long lists, file previews): 85% of the window's height (the Result sheet hugs its content up to that; owner
+  2026-12-16, spec D75), 760 pt wide, 30 pt top radius, a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse.
   It enters as a panel (D74, `BoardSheetMotion`): the dim fades in while the card fades in and rises `distance` (16 pt), within
