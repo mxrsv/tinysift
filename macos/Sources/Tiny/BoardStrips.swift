@@ -279,6 +279,9 @@ struct BoardTools: Equatable {
             case .lost:
                 // D38: a failed scan keeps the last fresh figure dimmed, if any, with the orange triangle and "Scan failed".
                 tile.state = .failed(freshKept.map { $0.words ?? CleanFigure.sizeText($0.bytes) })
+            case .stopped:
+                // A scan the person stopped is no failure (D150): it keeps no result, so the tile reads as before a scan.
+                tile.caption = words
             case .found(let total):
                 let age = found[screen]?.kept.map { $0.age(at: now) }
                 if let total, total.bytes > 0 || total.mark == .atLeast || total.mark == .both {
