@@ -116,7 +116,7 @@ BLOCKS_SCENES=(blocks-logos blocks-sidebar blocks-logos-light blocks-sidebar-lig
   blocks-notice-glass blocks-surfaces-glass blocks-sidebar-hidden-glass blocks-broom blocks-process-count blocks-process-count-glass
   blocks-sidebar-smart-clean blocks-lanes blocks-lanes-worst blocks-bar blocks-bar-worst blocks-hub blocks-hub-worst blocks-large-files
   blocks-large-files-worst blocks-avatar blocks-quit-line blocks-board-tiles)
-# The widget board (development builds only, WidgetBoardSwitch).
+# The widget board.
 BOARD_SCENES=(board board-first-scan board-first-scan-ask board-scanning board-cleaning board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
   board-review-never board-review-nothing board-empty-trash

@@ -217,7 +217,7 @@ import TinyEngine
     override init() {
         // First, before anything this launch writes a key: whether this is a fresh install (I2).
         let welcomes = FirstRunLook.atLaunch(defaults: .standard, domain: Bundle.main.bundleIdentifier, systemHasGlass: LookMaterial.systemHasGlass,
-                                             hasWelcomePage: !WidgetBoardSwitch.isOn)
+                                             hasWelcomePage: false)
         let engine = Engine()
         state = AppState(engine: engine, claudeServer: .live, settings: AppSettings())
         firstRunLook = FirstRunLookState(settings: state.settings, showing: welcomes)
@@ -256,7 +256,7 @@ import TinyEngine
     /// Before any window draws: Full Disk Access is read once and the Welcome page's permission step decided (R6). Here rather than in
     /// `init`, which checks build without launching.
     func applicationWillFinishLaunching(_ notification: Notification) {
-        state.permissions.beginLaunch(offersWelcomeStep: !WidgetBoardSwitch.isOn)
+        state.permissions.beginLaunch(offersWelcomeStep: false)
     }
 
     /// The app is active again, also on the way back from System Settings: both permissions are read again (R9).
@@ -322,11 +322,7 @@ import TinyEngine
     /// Settings › General's `Welcome page` row; nil while the board is on, which has no welcome page (widget board D65), so the row
     /// is not there.
     var welcomePageAction: (@MainActor () -> Void)? {
-        if WidgetBoardSwitch.isOn { return nil }
-        return { [weak self] in
-            guard let self else { return }
-            showWelcomePage()
-        }
+        nil
     }
 
     /// Settings › General's `Show`: the welcome page again, in the main window brought forward (opened if it was closed).
@@ -372,7 +368,7 @@ import TinyEngine
         controller.holdsWindowHidden = { [weak self] in self?.hidesMainWindowAtLaunch ?? false }
         controller.onOpenMainWindow = { [weak self] in self?.mainWindowWillShow() }
         controller.onToastOpen = { [weak self] kind in self?.openAlert(kind) }
-        controller.toastPlace = { kind in kind.target(board: WidgetBoardSwitch.isOn).place }
+        controller.toastPlace = { kind in kind.target(board: true).place }
         windowAppearance.statusItemWindow = { [weak controller] in controller?.statusItemWindow }
         windowAppearance.onChange = { [weak controller] in controller?.appearance = $0 }
         controller.appearance = windowAppearance.current
@@ -448,7 +444,7 @@ import TinyEngine
             openAlertWindow { state.openAlertPage(kind.page) }
             return
         }
-        let target = kind.target(board: WidgetBoardSwitch.isOn)
+        let target = kind.target(board: true)
         if target == .menuBarPopover {
             menuBar?.showPopoverForAlert()
             return

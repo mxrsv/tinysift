@@ -103,7 +103,6 @@ extension AppState {
     func boardLimits(now: Date, locale: Locale = .autoupdatingCurrent) -> [BoardAgents.Limit] {
         let history = statsFacts.limits.history
         return agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError).compactMap { tile in
-            if tile.tool == .claudeCode, !WidgetBoardSwitch.isOn { return nil }
             switch tile.content {
             case .windows(let windows):
                 guard let first = windows.first else { return nil }
@@ -146,25 +145,15 @@ extension AppState {
     func openFromPopoverBoard(_ target: BoardTarget) {
         switch target {
         case .smartClean, .smartCleanScan, .smartCleanStop, .cleanMore:
-            guard WidgetBoardSwitch.isOn else { return openCleanReview() }
             screen = .overview
             openReviewSheet(target == .cleanMore ? .more : .top)
         case .cleanGroup(let id):
-            guard WidgetBoardSwitch.isOn else { return openCleanReview(card: id) }
             screen = .overview
             openReviewSheet(.group(id))
         case .diskSheet:
-            guard WidgetBoardSwitch.isOn else {
-                screen = .storage
-                return
-            }
             screen = .overview
             openDiskSheet()
         case .popover(let kind):
-            guard WidgetBoardSwitch.isOn else {
-                screen = kind.page
-                return
-            }
             openBoardPopover(kind)
         case .session(let id): open(.item(.agents, .session(id, directory: agentSessions.first { $0.id == id }?.directory)))
         case .screen(.largeFiles): openLargeFiles()

@@ -103,10 +103,7 @@ import TinyEngine
     }
 
     private static func theKeptScanResumesWhereItWasAsked() async throws {
-        let previous = WidgetBoardSwitch.override
-        defer { WidgetBoardSwitch.override = previous }
         for pending in [PendingScan.boardSmartClean, .smartClean] {
-            WidgetBoardSwitch.override = true
             let (state, _, cleanup) = make(fullDisk: .observed("read"))
             defer { cleanup() }
             let scan = state.resumeScan(pending)
@@ -114,12 +111,6 @@ import TinyEngine
                       "with the board on, the relaunch scans on the board, with no toast (\(pending))")
             await scan?.value
         }
-        WidgetBoardSwitch.override = false
-        let (state, _, cleanup) = make(fullDisk: .observed("read"))
-        defer { cleanup() }
-        let scan = state.resumeScan(.smartClean)
-        try check(state.screen == .smartClean, "without the board, the relaunch reopens Smart Clean's page")
-        await scan?.value
         try check(PermissionCopy.steps(.fullDiskAccess, resumes: .boardSmartClean).last?.contains("returns to the board") == true,
                   "the guide says where it returns")
     }
@@ -127,9 +118,6 @@ import TinyEngine
     /// D68: with the board on, no page opens; a page the board draws its own way opens that, and a page with no board drawing yet
     /// leaves the board and its sheet as they were, with a toast that names the page.
     private static func noPageOpensOnTheBoard() throws {
-        let previous = WidgetBoardSwitch.override
-        defer { WidgetBoardSwitch.override = previous }
-        WidgetBoardSwitch.override = true
         let (state, _, cleanup) = make(fullDisk: .observed("read"))
         defer { cleanup() }
         state.openDiskSheet()
@@ -169,17 +157,11 @@ import TinyEngine
                   "Memory too, and a request for a row the popover may not list is dropped")
         try check(BoardNotYet.text(.memory) == "Memory isn’t on the board yet." && BoardNotYet.processList.text.contains("full process list"),
                   "a toast names Memory as the board does, never RAM, and Show all processes names the list")
-        WidgetBoardSwitch.override = false
-        state.screen = .largeFiles
-        try check(state.screen == .largeFiles, "without the board the page opens as before")
     }
 
     /// D68: with the board on, every way to Smart Clean's scan (Find space, the menu bar, the Review sheet) scans on the board, or opens
     /// the first-scan popover while the question stands; a relaunch's Storage or Large Files scan starts nothing it could not show.
     private static func everyScanWayStaysOnTheBoard() async throws {
-        let previous = WidgetBoardSwitch.override
-        defer { WidgetBoardSwitch.override = previous }
-        WidgetBoardSwitch.override = true
         do {
             let (state, engine, cleanup) = make(fullDisk: .blocked("blocked"))
             defer { cleanup() }

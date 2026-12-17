@@ -564,7 +564,6 @@ SOURCES=(
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
-  "$ROOT/macos/Sources/Tiny/WidgetBoardSwitch.swift"
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"

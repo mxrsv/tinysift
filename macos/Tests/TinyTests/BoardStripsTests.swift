@@ -146,9 +146,6 @@ import TinyEngine
     /// 2x; D136: the caption names the window in lower case and the reset, or the run-out when one is projected, falling back to the
     /// window alone; the released popover keeps the window alone beside the value. Sessions rank by CPU and More takes the rest.
     private static func agentsShowEveryLimit() throws {
-        let previous = WidgetBoardSwitch.override
-        defer { WidgetBoardSwitch.override = previous }
-        WidgetBoardSwitch.override = true
         let limits = [BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 50, share: 0.5, resets: "15:30"),
                       BoardAgents.Limit(tool: .codex, window: "Weekly", percentLeft: 72, share: 0.72, resets: "Mon 09:00", runsOut: "Sun 13:50")]
         let sessions = (0..<6).map { BoardAgents.Session(id: "\($0)", tool: .claudeCode, label: "p\($0)", cpu: Double($0) * 10) }
@@ -165,10 +162,6 @@ import TinyEngine
         try check(width("of 5-hour limit left · resets 15:30") < room && width("of 5-hour limit left · out ~13:50") < room,
                   "a 5-hour caption fits a 2x tile")
         try check(width("of weekly limit left") < room, "the short form always fits")
-        WidgetBoardSwitch.override = false
-        agents = BoardAgents(limits: limits, sessions: sessions)
-        try check(agents.tiles.prefix(2).map(\.caption) == ["of 5-hour limit left", "of Weekly limit left"],
-                  "beside the value, the released popover keeps its words as they were")
         try check(agents.tiles.dropFirst(2).prefix(3).map(\.label) == ["p5", "p4", "p3"], "most CPU first")
         try check(agents.tiles.last?.figure == "+3" && agents.tiles.last?.caption == "sessions", "More takes the rest")
         let four = BoardAgents(limits: [], sessions: Array(sessions.prefix(4)))
@@ -199,11 +192,6 @@ import TinyEngine
     /// D51, D69: every group's label on the board fits a 1x tile's label room at the board's semibold weight, so no CLEAN label cuts;
     /// VoiceOver says the whole name. The released menu bar popover keeps the medium weight and `ink2` until the board is on.
     private static func everyCleanLabelFits() throws {
-        let previous = WidgetBoardSwitch.override
-        defer { WidgetBoardSwitch.override = previous }
-        WidgetBoardSwitch.override = false
-        try check(BoardLayout.labelWeight == .value, "the released popover keeps the medium label")
-        WidgetBoardSwitch.override = true
         try check(BoardLayout.labelWeight == .title, "the board's labels are semibold (D69)")
         try check(BoardLayout.labelWidth("App Caches") > BoardLayout.labelRoom(.one), "App Caches overflows a 1x label at semibold")
         let room = BoardLayout.labelRoom(.one)

@@ -250,9 +250,6 @@ import TinyEngine
         }
         let (settings, defaults, cleanup) = store()
         defer { cleanup() }
-        let previous = WidgetBoardSwitch.override
-        defer { WidgetBoardSwitch.override = previous }
-        WidgetBoardSwitch.override = true
         let state = AppState(processEngine: ScriptedProcessEngine(), cleanDefaults: defaults, settings: settings)
         defer { state.stop() }
         state.openAlertTarget(.diskSheet)
@@ -263,11 +260,6 @@ import TinyEngine
         state.boardPopoverAsked = nil
         state.openFromPopoverBoard(.popover(.cpu))
         try check(state.boardPopoverAsked == .cpu && state.screen == .overview, "the menu bar popover's CPU tile opens the board's popover")
-        WidgetBoardSwitch.override = false
-        state.openAlertTarget(.page(.memory))
-        try check(state.screen == .memory, "board off: memory opens its page")
-        state.openAlertTarget(.storage)
-        try check(state.screen == .storage, "board off: the disk opens Storage")
     }
 
     /// menubar-board M28, AC7: with the toasts on the item never adds the drive icon, so it draws only the two readings chosen.

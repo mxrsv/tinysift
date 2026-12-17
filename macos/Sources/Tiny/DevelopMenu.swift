@@ -14,28 +14,6 @@ struct DevelopMenu: View {
                 Toggle(flag.menuTitle, isOn: Binding(get: { flags.chosen(flag) }, set: { flags.set(flag, $0); state.devFlagsChanged() }))
             }
         }
-        if flags.waitsForRelaunch {
-            Divider()
-            Button("Relaunch to Apply", action: relaunch)
-        }
-    }
-
-    /// Settings › Permissions' relaunch (`AppRelaunch`): refused while work runs, and this copy quits only once the new one started.
-    private func relaunch() {
-        let clean = state.clean
-        Task { @MainActor in
-            let outcome = await AppRelaunch.perform({
-                AppRelaunch.Activity(actionRunning: clean.actions.isRunning, cleanBusy: clean.isBusy, writeElsewhere: clean.writeElsewhere(),
-                                     scanElsewhere: clean.scanElsewhere())
-            }, using: SystemAppRelauncher())
-            let note: String? = switch outcome {
-            case .blocked(let reason): reason
-            case .couldNotStart: AppRelaunch.failedNote
-            case .secondCopyOpen: AppRelaunch.secondCopyNote
-            case .relaunching: nil
-            }
-            if let note { state.actions.post(ActionNotice(tone: .warning, text: note)) }
-        }
     }
 }
 #endif

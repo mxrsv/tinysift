@@ -1,7 +1,6 @@
 import SwiftUI
 
-// The widget board's blocks (spec 2026-12-13-widget-board, build step 1; DESIGN.md "Board › Tiles"). Dark only; drawn only while
-// `WidgetBoardSwitch` is on.
+// The widget board's blocks (spec 2026-12-13-widget-board, build step 1; DESIGN.md "Board › Tiles"). Dark only.
 //
 // Public API
 //   BoardTile(content:)              one tile: 100 pt tall, its width class, the context row, then one value and one caption on the

@@ -1,11 +1,10 @@
 import SwiftUI
 
-// The widget board's window (spec 2026-12-13-widget-board, build steps 1 and 2): the top bar and the five strips, drawn in place of the
-// sidebar window while `WidgetBoardSwitch` is on (development builds only). The board is the window's Overview: a tile opens the page that
-// holds the same thing until its sheet is designed, and choosing Overview in that page's sidebar comes back here.
+// The widget board's window (spec 2026-12-13-widget-board, build steps 1 and 2): the top bar and the five strips, the app's only main
+// window. A tile whose sheet is not built yet says so with a toast (D68).
 //
 // Public API
-//   BoardWindow(state:)      the board on the window's live state: what `ProcessesView` draws while the switch is on and Overview is shown
+//   BoardWindow(state:)      the board on the window's live state: what `ProcessesView` draws
 //   BoardView(content:...)   the board itself, from plain values, so a scene draws what the window draws
 //   BoardContent             the five strips and the chip
 

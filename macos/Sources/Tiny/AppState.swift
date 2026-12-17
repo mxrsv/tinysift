@@ -152,7 +152,7 @@ final class AppState {
             // Setting `screen` here runs this observer again (Observation); the flag keeps that pass from acting as a page change, which
             // would close the board's open sheet.
             if bouncingToBoard { return }
-            if WidgetBoardSwitch.isOn, screen != .overview {
+            if screen != .overview {
                 let page = screen
                 bouncingToBoard = true
                 screen = .overview
@@ -701,21 +701,8 @@ final class AppState {
     /// would run unseen behind it and hold its controls.
     @discardableResult
     func findSpaceToClean() -> Task<Void, Never>? {
-        // With the board on, the scan runs on the board and no page opens (widget-board D68).
-        if WidgetBoardSwitch.isOn { return boardScanSmartClean() }
-        leaveSmartCleanFolder()
-        screen = .smartClean
-        guard smartCleanFolder == nil else { return nil }
-        if permissions.asksBeforeScan, clean.discovery == nil { return nil }
-        // A folder scan just stopped holds Smart Clean's slot until it has ended in core: the whole home's scan starts then.
-        if smartCleanFolderLeaving?.phase == .scanning, let settling = folderDiscard {
-            return Task { [weak self] in
-                await settling.value
-                guard let self, smartCleanFolder == nil else { return }
-                await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-            }
-        }
-        return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+        // The scan runs on the board and no page opens (widget-board D68).
+        boardScanSmartClean()
     }
 
     /// Overview's Scan: Smart Clean's own scan, started where the person is (this reverses NL-F14, which had no Scan on Overview).
@@ -724,12 +711,7 @@ final class AppState {
     /// entry point, which opens its page for the ask.
     @discardableResult
     func scanSmartCleanFromOverview() -> Task<Void, Never>? {
-        if WidgetBoardSwitch.isOn { return boardScanSmartClean() }
-        if smartCleanFolder != nil || smartCleanFolderLeaving?.phase == .scanning || (permissions.asksBeforeScan && clean.discovery == nil)
-            || clean.scanBlocked || clean.reviewing {
-            return findSpaceToClean()
-        }
-        return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+        boardScanSmartClean()
     }
 
     /// The scan `Allow Full Disk Access` asked for, after macOS quit and reopened TinySift with access granted (R7, FX4): its page, then
@@ -738,18 +720,13 @@ final class AppState {
     func resumeScan(_ scan: PendingScan) -> Task<Void, Never>? {
         switch scan {
         case .smartClean, .boardSmartClean:
-            // With the board on, `findSpaceToClean` scans on the board (widget-board D32, D34, D68); without it, on its page.
+            // `findSpaceToClean` scans on the board (widget-board D32, D34, D68).
             return findSpaceToClean()
         case .storageHome:
             // The board has no Storage or Large Files sheet yet (D68): a scan nobody could see would hold core's scan slot. None starts.
-            guard !WidgetBoardSwitch.isOn else { return nil }
-            screen = .storage
-            return storage.scan(NSHomeDirectory())
+            return nil
         case .largeFilesHome:
-            guard !WidgetBoardSwitch.isOn else { return nil }
-            openLargeFiles()
-            guard largeFilesFolder == nil else { return nil }
-            return largeFiles.scan(in: nil)
+            return nil
         }
     }
 
@@ -769,18 +746,10 @@ final class AppState {
     /// as a click on its Smart Clean row does. Ticks nothing.
     func openCleanReview(card id: String) {
         // On the board the card's Review row opens with its items (D79, D80), its own page's groups (Browser Caches) included.
-        if WidgetBoardSwitch.isOn {
-            // A folder on Smart Clean goes first, as `openCleanReview` takes it; one that holds its page keeps the board's toast.
-            leaveSmartCleanFolder()
-            guard smartCleanFolder == nil else { return actions.post(BoardNotYet.notice(.smartClean)) }
-            return openReviewSheet(.group(id))
-        }
-        if let page = SmartCleanRowPage.of(id) {
-            screen = page
-            return
-        }
-        openCleanReview()
-        smartCleanReviewRequest = id
+        // A folder on Smart Clean goes first, as `openCleanReview` takes it; one that holds its page keeps the board's toast.
+        leaveSmartCleanFolder()
+        guard smartCleanFolder == nil else { return actions.post(BoardNotYet.notice(.smartClean)) }
+        openReviewSheet(.group(id))
     }
 
     var selectedGroup: AppGroup? { groups.first { $0.id == groupSelection } }

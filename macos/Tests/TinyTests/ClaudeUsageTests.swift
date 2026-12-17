@@ -125,14 +125,9 @@ import Foundation
         await state.refreshLimits()
         try check(appCalls.count == 1 && state.agentLimits.claudeServer != nil, "switched on, the app asks")
         // D128, D141: the Settings row is in every build, and Claude's limit tile only with the board on, so the released popover has none.
-        let previous = WidgetBoardSwitch.override
-        defer { WidgetBoardSwitch.override = previous }
-        WidgetBoardSwitch.override = true
         let shown = state.boardLimits(now: Date(), locale: Locale(identifier: "en_GB"))
         try check(shown.first?.tool == .claudeCode && shown.first?.window == "5-hour" && shown.first?.percentLeft == 50
                     && shown.first?.resets != nil, "with the board on, Claude's limit is a tile with its reset: \(shown)")
-        WidgetBoardSwitch.override = false
-        try check(!state.boardLimits(now: Date()).contains { $0.tool == .claudeCode }, "with the board off, no Claude limit tile")
         func kept() -> [LimitWindowID] { state.statsFacts.limits.history.newest.map(\.id) }
         try check(kept() == [LimitWindowID(tool: .claudeCode, minutes: 300)], "the server's answer joins the history: \(kept())")
         settings.asksClaudeServer = false

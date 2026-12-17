@@ -2,7 +2,7 @@ import SwiftUI
 import TinyEngine
 
 // The board's Startup disk sheet (spec 2026-12-13-widget-board, D31; DESIGN.md "Board › Interaction recipes"), drawn over the dimmed
-// board while `WidgetBoardSwitch` is on. `BoardDiskSheet` (logic) says what it shows; this file draws it.
+// board. `BoardDiskSheet` (logic) says what it shows; this file draws it.
 //
 // Public API
 //   BoardSheetMotion                       how a board sheet enters and leaves (D74)

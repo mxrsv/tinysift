@@ -66,12 +66,8 @@ extension AppState {
         }
     }
 
-    /// A CPU or Memory alert: on the board, its popover under its tile; otherwise its page.
+    /// A CPU or Memory alert: its popover under its tile on the board.
     private func openProcessAlert(_ kind: BoardPopoverKind) {
-        if WidgetBoardSwitch.isOn {
-            openBoardPopover(kind)
-        } else {
-            screen = kind.page
-        }
+        openBoardPopover(kind)
     }
 }

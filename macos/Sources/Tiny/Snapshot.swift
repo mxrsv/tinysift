@@ -209,7 +209,7 @@ extension Main {
              lookV2BlocksAvatar = "blocks-avatar", lookV2BlocksQuitLine = "blocks-quit-line", lookV2Broom = "blocks-broom",
              lookProcessCount = "blocks-process-count", lookSmartCleanSidebar = "blocks-sidebar-smart-clean",
              boardTiles = "blocks-board-tiles"
-        // The widget board (development builds only, WidgetBoardSwitch)
+        // The widget board
         case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask", boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
         case boardWorst = "board-worst"
@@ -279,9 +279,6 @@ extension Main {
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
-        // The board stays behind its switch: every other scene draws the window the released app draws.
-        WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene) || boardReviewScenes.contains(scene)
-            || boardResultScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
