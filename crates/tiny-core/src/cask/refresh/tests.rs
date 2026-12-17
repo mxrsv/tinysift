@@ -141,3 +141,8 @@ fn the_refresh_runs_with_the_fixed_brew_environment() {
         Ok(IndexRefresh::Refreshed)
     );
 }
+
+#[test]
+fn two_refreshes_at_once_do_not_share_a_log() {
+    assert_ne!(log_path(), log_path());
+}

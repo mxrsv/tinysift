@@ -28,6 +28,11 @@ import subprocess
 import sys
 import tarfile
 
+# git runs the pre-push hook of a linked worktree with GIT_DIR set. Left in place it reaches the tests this runs, and every
+# `git init` and `git commit` they make in a temporary folder lands in this repository instead.
+for _name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY"):
+    os.environ.pop(_name, None)
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("deletion_calls", ROOT / "scripts/check-deletion-calls.py")
 rules = importlib.util.module_from_spec(_spec)

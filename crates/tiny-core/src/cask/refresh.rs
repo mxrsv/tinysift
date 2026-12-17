@@ -15,6 +15,7 @@
 //! `SIGPIPE`, perhaps in the middle of a migration.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use super::brew::Brew;
@@ -38,9 +39,17 @@ const CONTENTION: &[&str] = &[
     "for download!",
 ];
 
-/// Where `brew update` writes while it runs; removed once it is read.
+/// Where one `brew update` writes while it runs; removed once it is read. Each
+/// call gets its own file: with one file per process, a second refresh
+/// finishing removes the log the first has yet to read, which then reads as a
+/// missing Homebrew.
 fn log_path() -> PathBuf {
-    std::env::temp_dir().join(format!("tinysift-brew-update-{}.log", std::process::id()))
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let call = NEXT.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir().join(format!(
+        "tinysift-brew-update-{}-{call}.log",
+        std::process::id()
+    ))
 }
 
 /// How a refresh ended.
