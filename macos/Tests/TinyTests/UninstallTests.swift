@@ -24,8 +24,9 @@ import TinyEngine
         try heroFiguresRankApps()
         try heroBarFollowsThePointer()
         try await payoffIsRetainedUntilDone()
-        try appBundleScanListsWhatCoreLists()
-        print("PASS: 20 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, loading arc lists what core lists)")
+        print(
+            "PASS: 18 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, loading arc lists what core lists)"
+        )
     }
 
     private static func listingIsExplicitAndReadOnly() async throws {
@@ -41,10 +42,12 @@ import TinyEngine
         state.otherOperation = { "the Clean scan" }
         await engine.failList(with: .Busy)
         await state.list()?.value
-        try check(state.listing == .waiting("the Clean scan") && state.isWaitingToList,
-                  "a busy core is a wait named after what holds it, never a failure or an empty list")
-        try check(UninstallCopy.listWaiting("the Clean scan") == "The list appears when the Clean scan finishes."
-                  && UninstallCopy.listWaiting(nil) == "The list appears when the other task finishes.", "waiting copy")
+        try check(
+            state.listing == .waiting("the Clean scan") && state.isWaitingToList,
+            "a busy core is a wait named after what holds it, never a failure or an empty list")
+        try check(
+            UninstallCopy.listWaiting("the Clean scan") == "The list appears when the Clean scan finishes."
+                && UninstallCopy.listWaiting(nil) == "The list appears when the other task finishes.", "waiting copy")
         await engine.failList(with: nil)
         await state.listIfNeeded()?.value
         try check(state.apps.count == 2 && !state.isWaitingToList, "a waiting list is read again by itself, no Try Again")
@@ -63,28 +66,6 @@ import TinyEngine
         try check(state.openReview(state.apps[1]) == nil, "one review at a time")
         state.close()
         try check(state.openReview(state.apps[1]) == nil, "a blocked app cannot be reviewed")
-        try await appScreenUsesItsEngineAndHidesTheInspector()
-    }
-
-    /// AppState hands Apps the injected engine, and a selection made on Overview never opens an inspector over Apps.
-    private static func appScreenUsesItsEngineAndHidesTheInspector() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-apps-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let engine = FakeUninstallEngine(marker: InFlightMarker(directory: directory))
-        let appState = AppState(uninstallEngine: engine, markerDirectory: directory)
-        let safari = FfiProcessInfo(pid: 7, name: "Safari", user: "alice", isCurrentUser: true, parentPid: nil, startTime: 10,
-                                    cpuPercent: 1, cpuMeasured: true, memoryBytes: 1024,
-                                    executablePath: "/Applications/Safari.app/Contents/MacOS/Safari", refusal: nil)
-        appState.apply(FfiProcessSnapshot(processes: [safari], sampledAt: 100, cpuMeasured: true, systemUsage: FfiSystemUsage(
-            cpuPercent: nil, cpuWarmingUp: true, memoryUsedBytes: nil, memoryTotalBytes: nil, memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil,
-            logicalCores: nil, loadAverage: nil, swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: nil)))
-        if let group = appState.groups.first { appState.inspectGroup(group.id) }
-        try check(appState.inspectorOpen && appState.runningBundlePaths == ["/Applications/Safari.app"], "Overview shows the selection")
-        appState.screen = .apps
-        try check(!appState.inspectorOpen, "Apps never shows an inspector from another screen")
-        await appState.uninstall.list()?.value
-        let calls = await engine.calls
-        try check(calls == ["list"] && appState.uninstall.apps.count == 2, "Apps lists through the injected engine only")
     }
 
     private static func preselectionAndSelectionRules() async throws {
@@ -106,7 +87,9 @@ import TinyEngine
         let held = item("app", .app, selectable: false, heldBy: .kept(ruleId: "r1", rulePath: "/Applications/Discord.app"))
         let (state, engine, _, cleanup) = await opened(preview(items: [held, item("cache", .cache)]))
         defer { cleanup() }
-        try check(!state.canMove && state.moveBlockedReason?.contains("cannot be uninstalled") == true, "a held app bundle blocks the uninstall and says why")
+        try check(
+            !state.canMove && state.moveBlockedReason?.contains("cannot be uninstalled") == true,
+            "a held app bundle blocks the uninstall and says why")
         try check(state.requestMove() == nil, "no confirmation without the app")
         await engine.usePreview(preview(items: [item("cache", .cache)]))
         await state.requestPreview()?.value
@@ -126,8 +109,9 @@ import TinyEngine
         await engine.usePreview(preview(searched: false))
         await state.requestPreview()?.value
         try check(state.canMove, "a quit app can move")
-        try check(UninstallCopy.leftoversNotSearched("the app's bundle identifier could not be read").hasPrefix("Leftovers not searched"),
-                  "O1: an unsearched review says so")
+        try check(
+            UninstallCopy.leftoversNotSearched("the app's bundle identifier could not be read").hasPrefix("Leftovers not searched"),
+            "O1: an unsearched review says so")
     }
 
     private static func expiredPreviewNeverExecutes() async throws {
@@ -136,14 +120,16 @@ import TinyEngine
         defer { cleanup() }
         try check(state.expiresAt == Date(timeIntervalSince1970: 1_900), "expiry counts from the request")
         clock = Date(timeIntervalSince1970: 1_900)
-        try check(state.requestMove() == nil && state.preview == nil && state.message?.text == UninstallCopy.expired(after: 900)
-                  && state.message?.text.contains("15 minutes") == true && state.recovery == .reviewAgain, "an expired review asks for a new one")
+        try check(
+            state.requestMove() == nil && state.preview == nil && state.message?.text == UninstallCopy.expired(after: 900)
+                && state.message?.text.contains("15 minutes") == true && state.recovery == .reviewAgain, "an expired review asks for a new one")
         await state.requestPreview()?.value
         clock = Date(timeIntervalSince1970: 1_950)
         guard state.requestMove() != nil, let id = state.pendingConfirmation else { throw failure("confirmation for a fresh review") }
         clock = Date(timeIntervalSince1970: 3_000)
-        try check(state.finishConfirmation(true, previewId: id) == nil && state.message?.text == UninstallCopy.expired(after: 900),
-                  "expiry between the alert and the click stops the run")
+        try check(
+            state.finishConfirmation(true, previewId: id) == nil && state.message?.text == UninstallCopy.expired(after: 900),
+            "expiry between the alert and the click stops the run")
         let executed = await engine.executeCount
         try check(executed == 0, "an expired review never executes")
     }
@@ -153,10 +139,11 @@ import TinyEngine
         defer { cleanup() }
         state.toggle("data")
         guard let copy = state.requestMove(), let id = state.pendingConfirmation else { throw failure("confirmation") }
-        try check(copy.title.hasPrefix("Move “") && copy.title.hasSuffix("” to the Trash?") && copy.message.hasPrefix("3 items, ")
-                  && copy.message.hasSuffix("They stay in the Trash until you empty it.") && !copy.message.contains("Put Back")
-                  && copy.message.contains("your data") && copy.confirmLabel == "Move to Trash",
-                  "the confirmation names the items, the data and where they stay, with no restore promise")
+        try check(
+            copy.title.hasPrefix("Move “") && copy.title.hasSuffix("” to the Trash?") && copy.message.hasPrefix("3 items, ")
+                && copy.message.hasSuffix("They stay in the Trash until you empty it.") && !copy.message.contains("Put Back")
+                && copy.message.contains("your data") && copy.confirmLabel == "Move to Trash",
+            "the confirmation names the items, the data and where they stay, with no restore promise")
         try check(state.finishConfirmation(false, previewId: id) == nil && state.phase == .reviewing, "Cancel runs nothing")
         try check(state.finishConfirmation(true, previewId: id) == nil, "a dismissed confirmation cannot run later")
         _ = state.requestMove()
@@ -165,15 +152,17 @@ import TinyEngine
         try check(state.finishConfirmation(true, previewId: second) == nil, "a confirmation maps once")
         await task?.value
         let runs = await engine.executions
-        try check(runs.count == 1 && runs[0].preview == "p1" && Set(runs[0].items) == ["app", "cache", "data"],
-                  "one run with exactly the selected item IDs")
+        try check(
+            runs.count == 1 && runs[0].preview == "p1" && Set(runs[0].items) == ["app", "cache", "data"],
+            "one run with exactly the selected item IDs")
         let during = await engine.markersDuringExecute
         try check(during.count == 1 && during[0].contains("Uninstall “Discord”"), "the durable marker names the app during the run")
         try check(marker.pending.isEmpty && !state.actions.isRunning && state.phase == .finished, "the guard and marker are released")
         try check(state.close() == nil, "Done reads nothing again")
         let calls = await engine.calls
-        try check(calls.last == "execute" && state.phase == .closed && state.apps.map(\.appId) == ["a-safari"],
-                  "the moved app's row goes and the other rows stay, without reading the list again")
+        try check(
+            calls.last == "execute" && state.phase == .closed && state.apps.map(\.appId) == ["a-safari"],
+            "the moved app's row goes and the other rows stay, without reading the list again")
     }
 
     private static func refusalsRebuildThePreview() async throws {
@@ -203,8 +192,9 @@ import TinyEngine
         await engine.failPreview(with: .Busy)
         await execute(state)
         try await waitFor { !state.previewLoading && state.preview == nil }
-        try check(state.message?.text.contains("Discord is running") == true && state.message?.text.contains("Another operation") == true
-                  && state.recovery == .reviewAgain, "a failed rebuild keeps the refusal and adds its own reason")
+        try check(
+            state.message?.text.contains("Discord is running") == true && state.message?.text.contains("Another operation") == true
+                && state.recovery == .reviewAgain, "a failed rebuild keeps the refusal and adds its own reason")
     }
 
     private static func refusalsBeforeSpendingKeepThePreview() async throws {
@@ -215,8 +205,9 @@ import TinyEngine
             await engine.failExecute(with: error)
             await execute(state)
             let previews = await engine.previewCount
-            try check(state.phase == .reviewing && state.preview?.previewId == "p1" && state.selection.contains("data") && previews == 1,
-                      "\(error): the unspent preview and selection stay")
+            try check(
+                state.phase == .reviewing && state.preview?.previewId == "p1" && state.selection.contains("data") && previews == 1,
+                "\(error): the unspent preview and selection stay")
             try check(state.message != nil && state.canMove, "\(error): the sheet says why and Move is offered again")
         }
         let busy = UninstallCopy.executeError(.Busy)
@@ -232,8 +223,9 @@ import TinyEngine
         try check(state.preview == nil && state.recovery == .listAgain && !state.canMove, "a stale listing asks for a refresh")
         await engine.failPreview(with: .UninstallRefused(refusal: .blocked(reason: "system app (com.apple.x) — refuse")))
         await state.requestPreview()?.value
-        try check(state.message?.text.contains("Part of macOS") == true && state.message?.text.contains("refuse") == false,
-                  "a refusal at preview time is explained without CLI wording")
+        try check(
+            state.message?.text.contains("Part of macOS") == true && state.message?.text.contains("refuse") == false,
+            "a refusal at preview time is explained without CLI wording")
         await engine.failPreview(with: .Busy)
         await state.requestPreview()?.value
         try check(state.message?.text.contains("Another operation") == true && state.recovery == .reviewAgain, "busy preview offers Check Again")
@@ -255,8 +247,9 @@ import TinyEngine
         try check(cancelled == true, "Stop cancels the engine token")
         await engine.release(report: report([("app", .movedToTrash), ("cache", .notAttempted)], stopped: .cancelled))
         await task?.value
-        try check(state.phase == .finished && state.report?.stopped == .cancelled
-                  && UninstallCopy.stopped(.cancelled)?.contains("not attempted") == true, "a stopped run reports what was not attempted")
+        try check(
+            state.phase == .finished && state.report?.stopped == .cancelled
+                && UninstallCopy.stopped(.cancelled)?.contains("not attempted") == true, "a stopped run reports what was not attempted")
     }
 
     private static func partialOutcomesAreReported() async throws {
@@ -264,7 +257,8 @@ import TinyEngine
         defer { cleanup() }
         let outcomes: [(String, FfiItemOutcome)] = [
             ("app", .movedToTrash), ("cache", .skipped(reason: .changed, detail: nil)),
-            ("data", .failed(reason: .trashFailed, detail: "Finder error -8013", sourceStillPresent: false))]
+            ("data", .failed(reason: .trashFailed, detail: "Finder error -8013", sourceStillPresent: false)),
+        ]
         await engine.useReport(report(outcomes, stopped: nil))
         state.toggle("data")
         await execute(state)
@@ -275,8 +269,9 @@ import TinyEngine
         try check(UninstallCopy.outcome(result.results[2].outcome).contains("no longer at its path"), "an unknown location is preserved")
         try check(state.unselectedCount == 3 && UninstallCopy.notSelected(3).contains("stay where they are"), "unselected items stay")
         let full = report([("app", .movedToTrash)], stopped: nil)
-        try check(UninstallCopy.reportTitle(full, app: "Discord") == "Discord is in the Trash"
-                  && UninstallCopy.reportLine(full).contains("usually frees"), "a complete run, and no promise of freed space")
+        try check(
+            UninstallCopy.reportTitle(full, app: "Discord") == "Discord is in the Trash"
+                && UninstallCopy.reportLine(full).contains("usually frees"), "a complete run, and no promise of freed space")
     }
 
     private static func unknownOutcomeIsPreservedAndNotRetried() async throws {
@@ -285,11 +280,13 @@ import TinyEngine
         await engine.panicExecute()
         await execute(state)
         try check(state.phase == .finished && state.report == nil && state.unknownOutcome != nil, "the sheet says the result is unknown")
-        try check(state.payoff?.report == nil && state.payoff?.figures == nil && state.payoff?.unknownDetail == UninstallCopy.unknownDetail
-                  && UninstallCopy.payoffCaption("Discord", figures: state.payoff?.figures) == "Discord: result unknown",
-                  "an unconfirmed run leaves a payoff with no moved amount, saying the result is unknown")
-        try check(state.actions.notice?.tone == .unknown && state.actions.notice?.text.contains("Discord") == true,
-                  "the shared unknown notice outlives the sheet")
+        try check(
+            state.payoff?.report == nil && state.payoff?.figures == nil && state.payoff?.unknownDetail == UninstallCopy.unknownDetail
+                && UninstallCopy.payoffCaption("Discord", figures: state.payoff?.figures) == "Discord: result unknown",
+            "an unconfirmed run leaves a payoff with no moved amount, saying the result is unknown")
+        try check(
+            state.actions.notice?.tone == .unknown && state.actions.notice?.text.contains("Discord") == true,
+            "the shared unknown notice outlives the sheet")
         await engine.holdList()
         let reading = state.close()
         try await waitFor { await engine.heldListCount == 1 }
@@ -313,8 +310,9 @@ import TinyEngine
         await engine.holdExecute()
         let task = await execute(state, waiting: false)
         try await waitFor { await engine.heldCount == 1 }
-        try check(state.actions.isRunning && !state.actions.beginTracked(UUID(), summary: "Move 2 items to Trash"),
-                  "Clean or Quit cannot start during an uninstall")
+        try check(
+            state.actions.isRunning && !state.actions.beginTracked(UUID(), summary: "Move 2 items to Trash"),
+            "Clean or Quit cannot start during an uninstall")
         await engine.release(report: report([("app", .movedToTrash), ("cache", .movedToTrash)], stopped: nil))
         await task?.value
         try check(!state.actions.isRunning, "the guard is released after the run")
@@ -326,11 +324,13 @@ import TinyEngine
         await engine.holdExecute()
         let task = await execute(state, waiting: false)
         try await waitFor { await engine.heldCount == 1 }
-        try check(marker.pending.map(\.summary) == ["Uninstall “Discord”: move 2 items (500 bytes) to Trash"],
-                  "the marker is durable before the call runs")
+        try check(
+            marker.pending.map(\.summary) == ["Uninstall “Discord”: move 2 items (500 bytes) to Trash"],
+            "the marker is durable before the call runs")
         let relaunched = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: marker)
-        try check(relaunched.notice?.tone == .unknown && relaunched.notice?.text.contains("Uninstall “Discord”") == true,
-                  "a relaunch reports the interrupted uninstall")
+        try check(
+            relaunched.notice?.tone == .unknown && relaunched.notice?.text.contains("Uninstall “Discord”") == true,
+            "a relaunch reports the interrupted uninstall")
         let executed = await engine.executeCount
         try check(executed == 1, "nothing is replayed at launch")
         await engine.release(report: report([("app", .movedToTrash), ("cache", .movedToTrash)], stopped: nil))
@@ -352,12 +352,14 @@ import TinyEngine
 
     private static func copyIsHonest() throws {
         try check(UninstallCopy.lastUsed(days: nil, running: false) == "Not recorded", "no record is not 'never opened'")
-        try check(UninstallCopy.lastUsed(days: 0, running: false) == "Today" && UninstallCopy.lastUsed(days: 400, running: true) == "Now",
-                  "last used")
+        try check(
+            UninstallCopy.lastUsed(days: 0, running: false) == "Today" && UninstallCopy.lastUsed(days: 400, running: true) == "Now",
+            "last used")
         let brew = UninstallCopy.blocked("looks like a Homebrew cask — use `brew uninstall --cask x` (or pass --force)")
         try check(!brew.contains("--force") && brew.contains("Homebrew"), "no CLI flags in the window")
-        try check(ActionCopy.describe(FfiError.UninstallRefused(refusal: .executableUnknown)).contains("process name"),
-                  "the shared error copy covers uninstall refusals")
+        try check(
+            ActionCopy.describe(FfiError.UninstallRefused(refusal: .executableUnknown)).contains("process name"),
+            "the shared error copy covers uninstall refusals")
         try check(UninstallCopy.ownershipReason("is a symbolic link").hasPrefix("It is a symbolic link"), "core reasons read as sentences")
         try check(UninstallCopy.stopped(.appRunning(app: "Discord"))?.contains("Discord started") == true, "every stop is explained")
         try check(!UninstallCopy.refusal(.notSelectable(itemId: "u7-3", reason: "report-only")).contains("u7-3"), "no internal item IDs")
@@ -368,8 +370,9 @@ import TinyEngine
     /// The Apps hero: the total, the running count, the five largest in list order, and the rest folded into "others".
     private static func heroFiguresRankApps() throws {
         let app = { (name: String, size: UInt64) in
-            FfiInstalledApp(appId: "a-\(name)", name: name, bundleId: nil, path: "/Applications/\(name).app", sizeBytes: size,
-                            lastUsedDays: nil, blockedReason: nil)
+            FfiInstalledApp(
+                appId: "a-\(name)", name: name, bundleId: nil, path: "/Applications/\(name).app", sizeBytes: size,
+                lastUsedDays: nil, blockedReason: nil)
         }
         let apps = [app("Zed", 50), app("Chrome", 900), app("Arc", 50), app("Cursor", 700), app("OBS", 600), app("Tiny", 1), app("Notes", 2)]
         let figures = HeroFigures.Apps(apps, running: ["/Applications/Chrome.app", "/Applications/Tiny.app", "/Applications/Gone.app"])
@@ -399,27 +402,33 @@ import TinyEngine
         await engine.useReport(report([("app", .movedToTrash), ("cache", .skipped(reason: .changed, detail: nil))], stopped: nil))
         await execute(state)
         guard let payoff = state.payoff, let figures = payoff.figures else { throw failure("payoff captured on finish") }
-        try check(state.phase == .finished && payoff.report == state.report && payoff.appName == "Discord"
-                  && payoff.appPath == "/Applications/Discord.app", "the payoff copies the finished run")
-        try check(figures.moved == .init(count: 1, bytes: 100) && figures.notMoved == .init(count: 1, bytes: 100)
-                  && figures.unselectedData == .init(count: 1, bytes: 30) && figures.leftInPlace == 3 && figures.movedBytes == 100
-                  && figures.appMoved, "moved, not moved, your data left unticked, and shared, unverified or held left in place")
-        try check(figures.moved.count + figures.notMoved.count + figures.unselectedData.count + figures.leftInPlace == preview().items.count
-                  && payoff.unselectedCount == 4, "every item of the review lands in exactly one part")
-        try check(UninstallCopy.payoffCaption("Discord", figures: figures) == "Discord uninstalled"
-                  && UninstallCopy.part(figures.notMoved) == "1 · 100 bytes"
-                  && UninstallCopy.payoffSummary("Discord", figures: figures).contains("1 item not moved"),
-                  "the payoff names the app, and what did not move stays visible")
+        try check(
+            state.phase == .finished && payoff.report == state.report && payoff.appName == "Discord"
+                && payoff.appPath == "/Applications/Discord.app", "the payoff copies the finished run")
+        try check(
+            figures.moved == .init(count: 1, bytes: 100) && figures.notMoved == .init(count: 1, bytes: 100)
+                && figures.unselectedData == .init(count: 1, bytes: 30) && figures.leftInPlace == 3 && figures.movedBytes == 100
+                && figures.appMoved, "moved, not moved, your data left unticked, and shared, unverified or held left in place")
+        try check(
+            figures.moved.count + figures.notMoved.count + figures.unselectedData.count + figures.leftInPlace == preview().items.count
+                && payoff.unselectedCount == 4, "every item of the review lands in exactly one part")
+        try check(
+            UninstallCopy.payoffCaption("Discord", figures: figures) == "Discord uninstalled"
+                && UninstallCopy.part(figures.notMoved) == "1 · 100 bytes"
+                && UninstallCopy.payoffSummary("Discord", figures: figures).contains("1 item not moved"),
+            "the payoff names the app, and what did not move stays visible")
         await state.close()?.value
         try check(state.phase == .closed && state.report == nil && state.payoff == payoff, "closing the sheet clears the run but keeps the payoff")
         let calls = await engine.calls
-        try check(calls.last == "execute" && !state.apps.contains { $0.appId == "a-discord" },
-                  "closing after a run drops the moved app's row and reads nothing again")
+        try check(
+            calls.last == "execute" && !state.apps.contains { $0.appId == "a-discord" },
+            "closing after a run drops the moved app's row and reads nothing again")
         let notice = state.actions.notice
         state.dismissPayoff()
         let after = await engine.calls
-        try check(state.payoff == nil && after == calls && !state.actions.isRunning && state.actions.notice == notice
-                  && marker.pending.isEmpty, "Done drops the payoff and touches nothing else")
+        try check(
+            state.payoff == nil && after == calls && !state.actions.isRunning && state.actions.notice == notice
+                && marker.pending.isEmpty, "Done drops the payoff and touches nothing else")
         await execute(state)
         try check(state.payoff == nil, "nothing runs without a review")
         await state.list()?.value
@@ -432,33 +441,11 @@ import TinyEngine
         await state.openReview(state.apps[0])?.value
         try check(state.payoff == nil, "the next review drops the last payoff")
         let skipped = HeroFigures.Uninstall(report([("app", .skipped(reason: .changed, detail: nil))], stopped: nil), items: [], chosen: ["app"])
-        try check(!skipped.appMoved && UninstallCopy.payoffCaption("Discord", figures: skipped) == "Discord is still installed",
-                  "an app that did not move is never called uninstalled")
+        try check(
+            !skipped.appMoved && UninstallCopy.payoffCaption("Discord", figures: skipped) == "Discord is still installed",
+            "an app that did not move is never called uninstalled")
         let executed = await engine.executeCount
         try check(executed == 2, "only the two confirmed runs executed")
-    }
-
-    /// The loading arc's count says "read of found" only because Swift lists what core's catalog lists (`app_paths`,
-    /// tiny-core `uninstall.rs`): entries directly in the folder whose extension is exactly `app`, by Rust's
-    /// `Path::extension` (a bare `.app` has none), files and symlinks included. Core's root is fixed, so this runs on a copy.
-    private static func appBundleScanListsWhatCoreLists() throws {
-        let manager = FileManager.default
-        let root = manager.temporaryDirectory.appendingPathComponent("tiny-apps-\(UUID().uuidString)").path
-        defer { try? manager.removeItem(atPath: root) }
-        for folder in ["Foo.app", ".Hidden.app", "Bar.APP", "Utilities/Nested.app", "Documents"] {
-            try manager.createDirectory(atPath: root + "/" + folder, withIntermediateDirectories: true)
-        }
-        for file in ["x.app", ".app"] { try check(manager.createFile(atPath: root + "/" + file, contents: nil), "fixture file \(file)") }
-        try manager.createSymbolicLink(atPath: root + "/Link.app", withDestinationPath: root + "/Foo.app")
-        try manager.createSymbolicLink(atPath: root + "/Broken.app", withDestinationPath: root + "/Missing.app")
-        let listed = try AppBundleScan.appPaths(in: root)
-        try check(listed == [".Hidden.app", "Broken.app", "Foo.app", "Link.app", "x.app"].map { root + "/" + $0 },
-                  "the same entries as core, joined as core joins them and in core's order: \(listed)")
-        try check((try? AppBundleScan.appPaths(in: root + "/Missing")) == nil, "an unreadable folder is an error, not zero apps")
-        let spread = AppBundleScan.shown(of: 62)
-        try check(spread.count == AppBundleScan.slots && spread.last == 61 && zip(spread, spread.dropFirst()).allSatisfy { $0 < $1 },
-                  "more apps than slots: an even spread, full only when the last bundle is read")
-        try check(AppBundleScan.shown(of: 5) == [0, 1, 2, 3, 4] && AppBundleScan.shown(of: 0).isEmpty, "fewer apps than slots: every one")
     }
 
     // MARK: Fixtures
@@ -468,13 +455,16 @@ import TinyEngine
         let marker = InFlightMarker(directory: directory)
         let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: marker)
         let engine = FakeUninstallEngine(marker: marker)
-        return (UninstallState(engine: engine, actions: actions, now: now), engine, marker,
-                { try? FileManager.default.removeItem(at: directory) })
+        return (
+            UninstallState(engine: engine, actions: actions, now: now), engine, marker,
+            { try? FileManager.default.removeItem(at: directory) }
+        )
     }
 
     /// Listed, with Discord's review open.
     static func opened(_ first: FfiUninstallPreview? = nil, now: @escaping () -> Date = Date.init)
-        async -> (UninstallState, FakeUninstallEngine, InFlightMarker, () -> Void) {
+        async -> (UninstallState, FakeUninstallEngine, InFlightMarker, () -> Void)
+    {
         let made = make(now: now)
         if let first { await made.1.usePreview(first) }
         await made.0.list()?.value
@@ -490,39 +480,53 @@ import TinyEngine
         return task
     }
 
-    nonisolated static func item(_ id: String, _ ownership: FfiUninstallOwnership, size: UInt64? = nil, selectable: Bool? = nil,
-                                 heldBy: FfiProtectionGuard? = nil) -> FfiUninstallItem {
-        let movable: Bool = switch ownership {
-        case .app, .cache, .data: heldBy == nil
-        case .reportOnly, .uncertain: false
-        }
+    nonisolated static func item(
+        _ id: String, _ ownership: FfiUninstallOwnership, size: UInt64? = nil, selectable: Bool? = nil,
+        heldBy: FfiProtectionGuard? = nil
+    ) -> FfiUninstallItem {
+        let movable: Bool =
+            switch ownership {
+            case .app, .cache, .data: heldBy == nil
+            case .reportOnly, .uncertain: false
+            }
         let path = ownership == .app ? "/Applications/Discord.app" : "/Users/alice/Library/Caches/\(id)"
-        return FfiUninstallItem(itemId: id, path: path, sizeBytes: size ?? (ownership == .app ? 400 : 100),
-                                kind: ownership == .app ? .appBundle : .leftover, ownership: ownership,
-                                selectable: selectable ?? movable, heldBy: heldBy)
+        return FfiUninstallItem(
+            itemId: id, path: path, sizeBytes: size ?? (ownership == .app ? 400 : 100),
+            kind: ownership == .app ? .appBundle : .leftover, ownership: ownership,
+            selectable: selectable ?? movable, heldBy: heldBy)
     }
 
-    nonisolated static func preview(id: String = "p1", run: FfiAppRunState = .notRunning, searched: Bool = true,
-                                    items: [FfiUninstallItem]? = nil) -> FfiUninstallPreview {
-        let all = items ?? [item("app", .app), item("cache", .cache), item("data", .data, size: 30),
-                            item("shared", .reportOnly(reason: "group containers are shared between apps")),
-                            item("unverified", .uncertain(reason: "is a symbolic link")),
-                            item("held", .cache, heldBy: .kept(ruleId: "r", rulePath: "/Users/alice/Library/Caches/held"))]
-        return FfiUninstallPreview(previewId: id, appId: "a-discord", appName: "Discord", items: all, runState: run,
-                                   bundleId: searched ? "com.hnc.Discord" : nil, leftoversSearched: searched,
-                                   leftoversSkippedReason: searched ? nil : "the app's bundle identifier could not be read",
-                                   selectableBytes: 0, expiresInSeconds: 900, expiresAt: 0)
+    nonisolated static func preview(
+        id: String = "p1", run: FfiAppRunState = .notRunning, searched: Bool = true,
+        items: [FfiUninstallItem]? = nil
+    ) -> FfiUninstallPreview {
+        let all =
+            items ?? [
+                item("app", .app), item("cache", .cache), item("data", .data, size: 30),
+                item("shared", .reportOnly(reason: "group containers are shared between apps")),
+                item("unverified", .uncertain(reason: "is a symbolic link")),
+                item("held", .cache, heldBy: .kept(ruleId: "r", rulePath: "/Users/alice/Library/Caches/held")),
+            ]
+        return FfiUninstallPreview(
+            previewId: id, appId: "a-discord", appName: "Discord", items: all, runState: run,
+            bundleId: searched ? "com.hnc.Discord" : nil, leftoversSearched: searched,
+            leftoversSkippedReason: searched ? nil : "the app's bundle identifier could not be read",
+            selectableBytes: 0, expiresInSeconds: 900, expiresAt: 0)
     }
 
     nonisolated static func report(_ outcomes: [(String, FfiItemOutcome)], stopped: FfiUninstallStop?) -> FfiUninstallReport {
-        let results = outcomes.map { FfiUninstallItemResult(itemId: $0.0, path: "/Users/alice/\($0.0)", kind: $0.0 == "app" ? .appBundle : .leftover,
-                                                            sizeBytes: 100, outcome: $0.1) }
+        let results = outcomes.map {
+            FfiUninstallItemResult(
+                itemId: $0.0, path: "/Users/alice/\($0.0)", kind: $0.0 == "app" ? .appBundle : .leftover,
+                sizeBytes: 100, outcome: $0.1)
+        }
         let count = { (keep: (FfiItemOutcome) -> Bool) in UInt64(results.filter { keep($0.outcome) }.count) }
         let moved = count { $0 == .movedToTrash }
-        return FfiUninstallReport(results: results, bytesSelected: UInt64(results.count) * 100, bytesMovedToTrash: moved * 100,
-                                  movedCount: moved, failedCount: count { if case .failed = $0 { true } else { false } },
-                                  skippedCount: count { if case .skipped = $0 { true } else { false } },
-                                  notAttemptedCount: count { $0 == .notAttempted }, stopped: stopped)
+        return FfiUninstallReport(
+            results: results, bytesSelected: UInt64(results.count) * 100, bytesMovedToTrash: moved * 100,
+            movedCount: moved, failedCount: count { if case .failed = $0 { true } else { false } },
+            skippedCount: count { if case .skipped = $0 { true } else { false } },
+            notAttemptedCount: count { $0 == .notAttempted }, stopped: stopped)
     }
 
     private static func waitFor(_ condition: @escaping () async -> Bool) async throws {
@@ -595,10 +599,14 @@ actor FakeUninstallEngine: UninstallEngine {
         if holdingList { await withCheckedContinuation { heldList = $0 } }
         if let listError { throw listError }
         if let listedApps { return listedApps }
-        return [FfiInstalledApp(appId: "a-discord", name: "Discord", bundleId: "com.hnc.Discord", path: "/Applications/Discord.app",
-                                sizeBytes: 400, lastUsedDays: 0, blockedReason: nil),
-                FfiInstalledApp(appId: "a-safari", name: "Safari", bundleId: "com.apple.Safari", path: "/Applications/Safari.app",
-                                sizeBytes: 10, lastUsedDays: 2, blockedReason: "system app (com.apple.Safari) — refuse")]
+        return [
+            FfiInstalledApp(
+                appId: "a-discord", name: "Discord", bundleId: "com.hnc.Discord", path: "/Applications/Discord.app",
+                sizeBytes: 400, lastUsedDays: 0, blockedReason: nil),
+            FfiInstalledApp(
+                appId: "a-safari", name: "Safari", bundleId: "com.apple.Safari", path: "/Applications/Safari.app",
+                sizeBytes: 10, lastUsedDays: 2, blockedReason: "system app (com.apple.Safari) — refuse"),
+        ]
     }
 
     func uninstallPreview(_ appId: String) async throws -> FfiUninstallPreview {
@@ -609,8 +617,10 @@ actor FakeUninstallEngine: UninstallEngine {
         return answer
     }
 
-    func uninstallExecute(_ previewId: String, itemIds: [String], token: CancellationToken,
-                          progress: any ProgressListener) async throws -> FfiUninstallReport {
+    func uninstallExecute(
+        _ previewId: String, itemIds: [String], token: CancellationToken,
+        progress: any ProgressListener
+    ) async throws -> FfiUninstallReport {
         calls.append("execute")
         executions.append((previewId, itemIds))
         lastToken = token

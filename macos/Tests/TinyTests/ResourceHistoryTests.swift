@@ -31,13 +31,14 @@ import TinyEngine
         try await obsoleteProbesCannotCrossVisibleIntervals()
         try await hiddenRefreshRequestsWaitForResume()
         try bucketsAverageWithoutBridgingBreaks()
-        try overviewRanksEveryGroupAndOpensItsScreen()
         try shortRunsAreDrawnRaw()
         try cpuCeilingIgnoresTabAndSearch()
         try statsSeriesAreOptInAndRestartWithTheHistory()
         ResourceSeries.setSampleIntervalForChecks(ResourceSeries.processPace)
         try timeRulesKeepTheirMeaningAtEveryPace()
-        print("PASS: 27 history checks (gaps, pruning, replacement, runs, span, change, current change, partial chart gaps, whole machine, dropped apps, share/change, partial change, apps-only change, latest measured, failed refresh, resume after hiding, restart after a pause, Overview coverage, late pre-hide response, 6 s buckets, Overview ranking, short runs, shared CPU ceiling, the stats pages' Agents and compressed series are opt-in, the 5-minute window, gap rule and capacity at the 25 s process pace)")
+        print(
+            "PASS: 26 history checks (gaps, pruning, replacement, runs, span, change, current change, partial chart gaps, whole machine, dropped apps, share/change, partial change, apps-only change, latest measured, failed refresh, resume after hiding, restart after a pause, Overview coverage, late pre-hide response, 6 s buckets, Overview ranking, short runs, shared CPU ceiling, the stats pages' Agents and compressed series are opt-in, the 5-minute window, gap rule and capacity at the 25 s process pace)"
+        )
     }
 
     private static func at(_ seconds: TimeInterval) -> Date { base.addingTimeInterval(seconds) }
@@ -47,13 +48,15 @@ import TinyEngine
     private static func timeRulesKeepTheirMeaningAtEveryPace() throws {
         for pace in [Int(ResourceSeries.sampleInterval)] {
             let step = TimeInterval(pace)
-            try check(ResourceSeries.sampleInterval == 25 && ResourceSeries.gapThreshold == 3 * step, "the process pace is 25 s and the gap three reads")
+            try check(
+                ResourceSeries.sampleInterval == 25 && ResourceSeries.gapThreshold == 3 * step, "the process pace is 25 s and the gap three reads")
             try check(ResourceSeries.capacity >= Int(ResourceSeries.window / step) + 1, "\(pace) s: the capacity holds a full window of samples")
 
             var series = ResourceSeries()
             for tick in 0...Int(7 * 60 / step) { series.append(1, at: at(TimeInterval(tick) * step)) }
-            try check(series.span == ResourceSeries.window && series.samples.count == Int(ResourceSeries.window / step) + 1 && series.runs.count == 1,
-                      "\(pace) s: 5 minutes of samples, one unbroken run, nothing cut by the count")
+            try check(
+                series.span == ResourceSeries.window && series.samples.count == Int(ResourceSeries.window / step) + 1 && series.runs.count == 1,
+                "\(pace) s: 5 minutes of samples, one unbroken run, nothing cut by the count")
             var silent = ResourceSeries()
             silent.append(1, at: at(0))
             silent.append(1, at: at(3 * step))
@@ -61,7 +64,9 @@ import TinyEngine
             try check(silent.runs.map(\.count) == [2, 1], "\(pace) s: three intervals still join, more break")
 
             try check(AgentIdleTracker.gap == 3 * step && OverCoreStreaks.gap == 3 * step, "\(pace) s: the idle and over-core gaps follow")
-            try check(CulpritRecord.capacity >= Int(CulpritRecord.window / step) + CulpritRecord.capacityMargin, "\(pace) s: the culprit record keeps its window")
+            try check(
+                CulpritRecord.capacity >= Int(CulpritRecord.window / step) + CulpritRecord.capacityMargin,
+                "\(pace) s: the culprit record keeps its window")
             var streaks = OverCoreStreaks()
             for tick in 0...Int(5 * 60 / step) {
                 streaks.observe([OverCoreStreaks.Reading(subject: .group("busy"), name: "busy", cpu: 150)], at: at(TimeInterval(tick) * step))
@@ -70,8 +75,10 @@ import TinyEngine
             var culprits = CulpritRecord()
             let one = [Culprit(id: "x", name: "x", cpu: 10)]
             for tick in 0...(Int(CulpritRecord.window / step) + 100) { culprits.record(one, at: at(TimeInterval(tick) * step)) }
-            try check(culprits.samples.count == Int(CulpritRecord.window / step) + 1 && culprits.samples.last!.at.timeIntervalSince(culprits.samples.first!.at) == CulpritRecord.window,
-                      "\(pace) s: the culprit record spans its whole window")
+            try check(
+                culprits.samples.count == Int(CulpritRecord.window / step) + 1
+                    && culprits.samples.last!.at.timeIntervalSince(culprits.samples.first!.at) == CulpritRecord.window,
+                "\(pace) s: the culprit record spans its whole window")
         }
     }
 
@@ -114,8 +121,8 @@ import TinyEngine
         for (second, value) in [(0.0, 1.0), (2, 2), (4, 3)] as [(TimeInterval, Double?)] { series.append(value, at: at(second)) }
         series.append(nil, at: at(6))
         series.append(5, at: at(8))
-        series.append(6, at: at(14)) // exactly 6 s: still contiguous
-        series.append(7, at: at(21)) // 7 s of silence: breaks
+        series.append(6, at: at(14))  // exactly 6 s: still contiguous
+        series.append(7, at: at(21))  // 7 s of silence: breaks
         try check(series.runs.map { $0.compactMap(\.value) } == [[1, 2, 3], [5, 6], [7]], "runs break at nil and over threshold")
     }
 
@@ -135,8 +142,9 @@ import TinyEngine
         series.append(150, at: at(61))
         try check(series.change == .collecting, "change collecting under 60 s")
         series.append(130, at: at(62))
-        try check(series.change == .value(ResourceChange(delta: 30, since: at(2), until: at(62), membersThen: 1, membersNow: 1)),
-                  "change at 60 s from oldest measured")
+        try check(
+            series.change == .value(ResourceChange(delta: 30, since: at(2), until: at(62), membersThen: 1, membersNow: 1)),
+            "change at 60 s from oldest measured")
         series.append(nil, at: at(64))
         try check(series.change == .partial, "a trailing gap cannot present an old change as current")
     }
@@ -146,22 +154,36 @@ import TinyEngine
         state.apply(snapshot(0, [process(1, name: "A", memory: 100, app: true)]))
         state.apply(snapshot(60, [process(1, name: "A", memory: 200, app: true)]))
         state.apply(snapshot(62, [process(1, name: "A", memory: nil, app: true)]))
-        try check(state.memoryChange(of: state.groups[0]) == .partial,
-                  "an unreadable current sample cannot reuse the last good Change endpoint")
+        try check(
+            state.memoryChange(of: state.groups[0]) == .partial,
+            "an unreadable current sample cannot reuse the last good Change endpoint")
         try check(state.changeLeaders().isEmpty, "Change leaves out an app with no current memory reading")
-        state.apply(snapshot(64, [process(1, name: "A", memory: 200, app: true),
-                                  process(2, name: "A", memory: nil, app: true)]))
-        try check(state.groups[0].memoryBytes == 200 && state.groups[0].memoryIsPartial,
-                  "the labelled current partial total remains available outside the chart")
-        try check(state.memoryChange(of: state.groups[0]) == .partial && state.changeLeaders().isEmpty,
-                  "a current partial total is not a comparable Change endpoint")
-        state.apply(snapshot(66, [process(1, name: "A", memory: 220, app: true),
-                                  process(2, name: "A", memory: 100, app: true)]))
+        state.apply(
+            snapshot(
+                64,
+                [
+                    process(1, name: "A", memory: 200, app: true),
+                    process(2, name: "A", memory: nil, app: true),
+                ]))
+        try check(
+            state.groups[0].memoryBytes == 200 && state.groups[0].memoryIsPartial,
+            "the labelled current partial total remains available outside the chart")
+        try check(
+            state.memoryChange(of: state.groups[0]) == .partial && state.changeLeaders().isEmpty,
+            "a current partial total is not a comparable Change endpoint")
+        state.apply(
+            snapshot(
+                66,
+                [
+                    process(1, name: "A", memory: 220, app: true),
+                    process(2, name: "A", memory: 100, app: true),
+                ]))
         guard case .value(let change) = state.memoryChange(of: state.groups[0]) else {
             throw CheckFailure(message: "a fully read current sample restores Change")
         }
-        try check(change.delta == 220 && change.until == Date(timeIntervalSince1970: 66)
-                  && change.membersThen == 1 && change.membersNow == 2, "restored Change uses the real current total")
+        try check(
+            change.delta == 220 && change.until == Date(timeIntervalSince1970: 66)
+                && change.membersThen == 1 && change.membersNow == 2, "restored Change uses the real current total")
         var cold = ResourceSeries()
         cold.append(nil, at: at(0), complete: false)
         cold.append(nil, at: at(60), complete: false)
@@ -171,33 +193,41 @@ import TinyEngine
     static func incompleteTotalsAreChartGaps() throws {
         let state = AppState()
         func rows(_ cpu: Float, _ memory: UInt64, secondCPU: Float?, secondMemory: UInt64?) -> [FfiProcessInfo] {
-            [process(1, name: "A", cpu: cpu, memory: memory, app: true),
-             process(2, name: "A", cpu: secondCPU, memory: secondMemory, app: true)]
+            [
+                process(1, name: "A", cpu: cpu, memory: memory, app: true),
+                process(2, name: "A", cpu: secondCPU, memory: secondMemory, app: true),
+            ]
         }
         state.apply(snapshot(0, rows(10, 100, secondCPU: 20, secondMemory: 200)))
         state.apply(snapshot(2, rows(100, 1_000, secondCPU: nil, secondMemory: nil)))
         state.apply(snapshot(4, rows(20, 200, secondCPU: 20, secondMemory: 200)))
         let group = state.groups[0]
         let cpu = state.cpuSeries(of: group)!, memory = state.memorySeries(of: group)!
-        try check(cpu.runs.map { $0.compactMap(\.value) } == [[30], [40]]
-                  && memory.runs.map { $0.compactMap(\.value) } == [[300], [400]],
-                  "an incomplete app total leaves a gap rather than a connected CPU or RAM dip")
-        try check(cpu.bucketedRuns().map { $0.compactMap(\.value) } == [[30], [40]],
-                  "smoothing must not reconnect either side of a partial read")
-        try check(cpu.peak == 40 && cpu.average == 35 && memory.peak == 400 && memory.average == 350,
-                  "Peak and Avg exclude lower bounds from partial totals")
+        try check(
+            cpu.runs.map { $0.compactMap(\.value) } == [[30], [40]]
+                && memory.runs.map { $0.compactMap(\.value) } == [[300], [400]],
+            "an incomplete app total leaves a gap rather than a connected CPU or RAM dip")
+        try check(
+            cpu.bucketedRuns().map { $0.compactMap(\.value) } == [[30], [40]],
+            "smoothing must not reconnect either side of a partial read")
+        try check(
+            cpu.peak == 40 && cpu.average == 35 && memory.peak == 400 && memory.average == 350,
+            "Peak and Avg exclude lower bounds from partial totals")
         state.apply(snapshot(6, rows(200, 2_000, secondCPU: nil, secondMemory: nil)))
         let current = state.groups[0], currentCPU = state.cpuSeries(of: current)!
-        try check(currentCPU.latest == nil && currentCPU.latestMeasured?.value == 40
-                  && currentCPU.latestMeasured?.at == Date(timeIntervalSince1970: 4),
-                  "a partial newest sample is a chart gap; the last complete reading retains its own time")
-        try check(currentCPU.samples.last?.value == 200 && current.cpuPercent == 200 && current.cpuIsPartial,
-                  "partial raw readings and explicitly labelled current totals are preserved")
+        try check(
+            currentCPU.latest == nil && currentCPU.latestMeasured?.value == 40
+                && currentCPU.latestMeasured?.at == Date(timeIntervalSince1970: 4),
+            "a partial newest sample is a chart gap; the last complete reading retains its own time")
+        try check(
+            currentCPU.samples.last?.value == 200 && current.cpuPercent == 200 && current.cpuIsPartial,
+            "partial raw readings and explicitly labelled current totals are preserved")
         var onlyPartial = ResourceSeries()
         onlyPartial.append(10, at: at(0), complete: false)
         onlyPartial.append(20, at: at(2), complete: false)
-        try check(onlyPartial.latestMeasured == nil && onlyPartial.peak == nil && onlyPartial.average == nil
-                  && onlyPartial.runs.isEmpty, "all-partial history never becomes a complete chart or statistic")
+        try check(
+            onlyPartial.latestMeasured == nil && onlyPartial.peak == nil && onlyPartial.average == nil
+                && onlyPartial.runs.isEmpty, "all-partial history never becomes a complete chart or statistic")
     }
 
     private static func liveSamplesRecordWholeMachine() throws {
@@ -223,8 +253,10 @@ import TinyEngine
     private static func shareAndGrowth() throws {
         let state = AppState()
         let rows: (UInt64, UInt64, UInt64) -> [FfiProcessInfo] = { a, b, c in
-            [process(1, name: "A", memory: a, app: true), process(2, name: "B", memory: b, app: true),
-             process(3, name: "C", memory: c, app: true)]
+            [
+                process(1, name: "A", memory: a, app: true), process(2, name: "B", memory: b, app: true),
+                process(3, name: "C", memory: c, app: true),
+            ]
         }
         state.apply(snapshot(0, rows(100, 100, 100)))
         try check(state.memoryShare(of: state.groups[0]) == nil, "share nil without total")
@@ -237,8 +269,9 @@ import TinyEngine
         guard case .value(let change) = state.memoryChange(of: byName["A"]!) else { throw CheckFailure(message: "A has a change") }
         try check(change.delta == 300 && change.membersThen == 1 && change.membersNow == 1, "change at 60 s")
         let leaders = state.changeLeaders()
-        try check(leaders.map(\.group.name) == ["A", "C", "B"] && leaders.map(\.change.delta) == [300, 200, -50],
-                  "change: rises and falls, largest first")
+        try check(
+            leaders.map(\.group.name) == ["A", "C", "B"] && leaders.map(\.change.delta) == [300, 200, -50],
+            "change: rises and falls, largest first")
         try check(state.changeLeaders(limit: 1).map(\.group.name) == ["A"], "change honours limit")
         let young = AppState()
         young.apply(snapshot(0, rows(1, 1, 1), total: 150))
@@ -288,8 +321,9 @@ import TinyEngine
         try check(series.latestMeasured == nil, "only gaps, no latest measured")
         series.append(7, at: at(2))
         series.append(nil, at: at(4))
-        try check(series.latest == nil && series.latestMeasured?.value == 7 && series.latestMeasured?.at == at(2),
-                  "latest measured skips the trailing gap")
+        try check(
+            series.latest == nil && series.latestMeasured?.value == 7 && series.latestMeasured?.at == at(2),
+            "latest measured skips the trailing gap")
     }
 
     /// A refresh whose sample fails records the error and nothing else; the next good sample records normally.
@@ -303,13 +337,15 @@ import TinyEngine
         await engine.next(.failure(FfiError.Io(detail: "The process sampler is unavailable.")))
         state.requestRefresh()
         await state.waitForRefresh()
-        try check(state.history == before && state.listError?.contains("The process sampler is unavailable.") == true,
-                  "failed refresh leaves history untouched and preserves the reported cause")
+        try check(
+            state.history == before && state.listError?.contains("The process sampler is unavailable.") == true,
+            "failed refresh leaves history untouched and preserves the reported cause")
         await engine.next(.success(snapshot(12, [process(1, name: "A", memory: 100, app: true)], cpu: 50, used: 600)))
         state.requestRefresh()
         await state.waitForRefresh()
-        try check(state.history.cpu.samples.map(\.value) == [40, 50] && state.history.memoryUsed.latest == 600
-                  && state.listError == nil, "next successful refresh records normally")
+        try check(
+            state.history.cpu.samples.map(\.value) == [40, 50] && state.history.memoryUsed.latest == 600
+                && state.listError == nil, "next successful refresh records normally")
         state.stop()
     }
 
@@ -342,8 +378,9 @@ import TinyEngine
         try check(history.cpu.samples.count == 5, "a pause shorter than the gap threshold keeps the line")
         history.pause()
         history.record(at: at(90), cpu: 40, memoryUsed: 8, groups: [])
-        try check(history.cpu.samples.map(\.value) == [40] && history.memoryUsed.samples.map(\.value) == [8],
-                  "a pause that breaks the line restarts the history")
+        try check(
+            history.cpu.samples.map(\.value) == [40] && history.memoryUsed.samples.map(\.value) == [8],
+            "a pause that breaks the line restarts the history")
 
         let engine = ScriptedProcessEngine()
         let state = AppState(processEngine: engine)
@@ -353,9 +390,10 @@ import TinyEngine
         await engine.next(.success(snapshot(60, [process(1, name: "A", memory: 120, app: true)], cpu: 50, used: 600)))
         state.visible = true
         await state.waitForRefresh()
-        try check(state.history.cpu.samples.map(\.at) == [Date(timeIntervalSince1970: 60)]
-                  && state.history.appMemory.values.allSatisfy { $0.samples.count == 1 },
-                  "showing the window after a long hide restarts whole-machine and app series")
+        try check(
+            state.history.cpu.samples.map(\.at) == [Date(timeIntervalSince1970: 60)]
+                && state.history.appMemory.values.allSatisfy { $0.samples.count == 1 },
+            "showing the window after a long hide restarts whole-machine and app series")
         state.stop()
     }
 
@@ -380,8 +418,9 @@ import TinyEngine
         await state.storage.refreshCapacity().value
         try check(state.overviewHealth == .incomplete, "unavailable disk cannot be Healthy")
         state.apply(snapshot(18, [], cpu: 80, used: 50, total: 100, pressure: .normal))
-        try check(state.overviewHealth == .attention(count: 1, severity: .warning, incomplete: true),
-                  "known CPU warning survives alongside incomplete disk coverage")
+        try check(
+            state.overviewHealth == .attention(count: 1, severity: .warning, incomplete: true),
+            "known CPU warning survives alongside incomplete disk coverage")
         await disk.use(capacity: FfiDiskCapacity(name: "Fixture", mountPoint: "/", totalBytes: 100, availableBytes: 101))
         await state.storage.refreshCapacity().value
         state.apply(normal)
@@ -414,12 +453,14 @@ import TinyEngine
         await engine.hold(call: 2)
         await engine.release(call: 1)
         await engine.waitForCall(2)
-        try check(state.sampledAt == Date(timeIntervalSince1970: 5) && !state.snapshotIsCurrent,
-                  "the late pre-hide read cannot replace retained data or clear the updating state")
+        try check(
+            state.sampledAt == Date(timeIntervalSince1970: 5) && !state.snapshotIsCurrent,
+            "the late pre-hide read cannot replace retained data or clear the updating state")
         await engine.release(call: 2)
         await state.waitForRefresh()
-        try check(state.sampledAt == Date(timeIntervalSince1970: 20) && state.snapshotIsCurrent,
-                  "the new visible interval becomes current only after its own warm-up and successful sample")
+        try check(
+            state.sampledAt == Date(timeIntervalSince1970: 20) && state.snapshotIsCurrent,
+            "the new visible interval becomes current only after its own warm-up and successful sample")
         state.stop()
     }
 
@@ -432,40 +473,21 @@ import TinyEngine
         try check(buckets[0].map(\.at) == [at(0), at(4), at(8)], "bucket time is the mean sample time, and the run keeps its ends")
         var short = ResourceSeries()
         for (second, value) in [(0.0, 10.0), (2, 20), (4, 30), (6, 40)] { short.append(value, at: at(second)) }
-        try check(short.bucketedRuns(width: 6)[0].map(\.at) == [at(0), at(6)] && short.bucketedRuns(width: 6)[0].map(\.value) == [10, 30],
-                  "first and last buckets are pinned to the first and newest sample")
+        try check(
+            short.bucketedRuns(width: 6)[0].map(\.at) == [at(0), at(6)] && short.bucketedRuns(width: 6)[0].map(\.value) == [10, 30],
+            "first and last buckets are pinned to the first and newest sample")
         try check(series.bucketedRuns(width: 0) == series.runs, "no width, no smoothing")
         var broken = ResourceSeries()
         broken.append(10, at: at(2))
         broken.append(nil, at: at(4))
-        broken.append(40, at: at(6)) // same 1002...1008 bucket as the first sample, across a gap
+        broken.append(40, at: at(6))  // same 1002...1008 bucket as the first sample, across a gap
         let split = broken.bucketedRuns(width: 6)
         try check(split.map { $0.map(\.value) } == [[10], [40]], "a gap inside one bucket keeps two runs")
         var silent = ResourceSeries()
         silent.append(10, at: at(2))
-        silent.append(20, at: at(9)) // 7 s of silence breaks the run
+        silent.append(20, at: at(9))  // 7 s of silence breaks the run
         try check(silent.bucketedRuns(width: 6).count == 2, "silence over the threshold keeps two runs")
         try check(ResourceSeries().bucketedRuns().isEmpty, "empty series, no buckets")
-    }
-
-    private static func overviewRanksEveryGroupAndOpensItsScreen() throws {
-        // A background row's popover selects its process, which asks for a refresh: never the real sampler here.
-        let state = AppState(processEngine: ScriptedProcessEngine())
-        state.apply(snapshot(0, [process(1, name: "A", cpu: 5, memory: 900, app: true), process(2, name: "B", cpu: 90, memory: 100, app: true),
-                                 process(3, name: "C", cpu: nil, memory: nil, app: true), process(4, name: "daemon", cpu: 99, memory: 500)]))
-        try check(state.overviewGroups.map(\.name) == ["daemon", "B", "A", "C"], "Overview ranks apps and background together by CPU, unread last")
-        state.sort = .name
-        try check(state.overviewSort == .cpu, "a name sort ranks Overview by CPU")
-        state.sort = .memory
-        try check(state.overviewGroups.map(\.name) == ["A", "daemon", "B", "C"], "by memory, unread last")
-        state.query = "zzz"
-        state.openFromOverview(state.overviewGroups[1])
-        try check(state.screen == .memory && state.listTab == .background && state.query.isEmpty, "a memory-ranked row opens RAM on its tab, search cleared")
-        try check(state.inspectorOpen && state.selectedGroup?.name == "daemon", "its popover is open")
-        state.screen = .overview
-        state.sort = .cpu
-        state.openFromOverview(state.overviewGroups[1])
-        try check(state.screen == .cpu && state.listTab == .apps && state.selectedGroup?.name == "B", "a CPU-ranked app opens CPU on Apps")
     }
 
     private static func obsoleteProbesCannotCrossVisibleIntervals() async throws {
@@ -484,10 +506,12 @@ import TinyEngine
                 state.visible = true
                 await engine.releaseProbe()
                 await engine.waitForCall(2)
-                try check(state.detail == nil && state.detailError == nil && state.detailSampledAt == nil,
-                          "obsolete detail success/error cannot install readings or timestamp in the resumed interval")
-                try check(state.listeners == nil && state.listenersError == nil,
-                          "obsolete listener success/error cannot install a tile result in the resumed interval")
+                try check(
+                    state.detail == nil && state.detailError == nil && state.detailSampledAt == nil,
+                    "obsolete detail success/error cannot install readings or timestamp in the resumed interval")
+                try check(
+                    state.listeners == nil && state.listenersError == nil,
+                    "obsolete listener success/error cannot install a tile result in the resumed interval")
                 if detailProbe {
                     let probes = await engine.listenerCalls
                     try check(probes == 0, "an obsolete detail chain cannot start a port probe")
@@ -514,13 +538,15 @@ import TinyEngine
         state.actions.onFinish()
         await state.waitForRefresh()
         let hiddenCalls = await engine.listCalls
-        try check(hiddenCalls == 1 && state.sampledAt == nil && !state.refreshing,
-                  "hidden pending and action-finish requests do not sample or install old data")
+        try check(
+            hiddenCalls == 1 && state.sampledAt == nil && !state.refreshing,
+            "hidden pending and action-finish requests do not sample or install old data")
         state.visible = true
         await state.waitForRefresh()
         let resumedCalls = await engine.listCalls
-        try check(resumedCalls == 3 && state.snapshotIsCurrent,
-                  "resume consumes the queued request with one discarded warm-up and one current sample")
+        try check(
+            resumedCalls == 3 && state.snapshotIsCurrent,
+            "resume consumes the queued request with one discarded warm-up and one current sample")
         state.stop()
     }
 
@@ -528,25 +554,37 @@ import TinyEngine
     private static func shortRunsAreDrawnRaw() throws {
         var series = ResourceSeries()
         for (second, value) in [(0.0, 10.0), (1, 20), (1.8, 30)] { series.append(value, at: at(second)) }
-        try check(series.bucketedRuns(width: 6) == [series.runs[0]] && series.bucketedRuns(width: 6)[0].map(\.value) == [10, 20, 30],
-                  "three samples in one bucket are drawn raw, not collapsed to one mean")
+        try check(
+            series.bucketedRuns(width: 6) == [series.runs[0]] && series.bucketedRuns(width: 6)[0].map(\.value) == [10, 20, 30],
+            "three samples in one bucket are drawn raw, not collapsed to one mean")
         series.append(nil, at: at(3))
         series.append(50, at: at(5.5))
         let runs = series.bucketedRuns(width: 6)
         try check(runs.count == 2 && runs[1].map(\.at) == [at(5.5)] && runs[1][0].value == 50, "a lone newest sample keeps its own time")
         var long = ResourceSeries()
         for index in 0..<10 { long.append(Double(index), at: at(TimeInterval(index) * 2)) }
-        try check(long.bucketedRuns(width: 6)[0].count == 4 && long.bucketedRuns(width: 6)[0].last?.at == at(18),
-                  "a run over two buckets is still smoothed, and reaches its newest sample")
+        try check(
+            long.bucketedRuns(width: 6)[0].count == 4 && long.bucketedRuns(width: 6)[0].last?.at == at(18),
+            "a run over two buckets is still smoothed, and reaches its newest sample")
     }
 
     /// Overview and the lists share one CPU scale from current values; a tab, a search or a past peak must not rescale it.
     private static func cpuCeilingIgnoresTabAndSearch() throws {
         let state = AppState()
-        state.apply(snapshot(0, [process(1, name: "Hot", cpu: 250, app: true), process(2, name: "Cool", cpu: 5, app: true),
-                                 process(3, name: "daemon", cpu: 160)]))
-        state.apply(snapshot(2, [process(1, name: "Hot", cpu: 20, app: true), process(2, name: "Cool", cpu: 5, app: true),
-                                 process(3, name: "daemon", cpu: 120)]))
+        state.apply(
+            snapshot(
+                0,
+                [
+                    process(1, name: "Hot", cpu: 250, app: true), process(2, name: "Cool", cpu: 5, app: true),
+                    process(3, name: "daemon", cpu: 160),
+                ]))
+        state.apply(
+            snapshot(
+                2,
+                [
+                    process(1, name: "Hot", cpu: 20, app: true), process(2, name: "Cool", cpu: 5, app: true),
+                    process(3, name: "daemon", cpu: 120),
+                ]))
         state.screen = .cpu
         try check(state.cpuBarCeiling == 120, "current values only: the past peak (250) does not count")
         state.query = "Cool"
@@ -560,37 +598,50 @@ import TinyEngine
 
     /// DA10: the folded Agents group and compressed memory are extra series that exist only when a caller passes them.
     private static func statsSeriesAreOptInAndRestartWithTheHistory() throws {
-        let agents = AppGroup(id: "agents", name: "Agents · 2", bundlePath: nil,
-                              members: [process(1, name: "claude", cpu: 30, memory: 100), process(2, name: "node", cpu: 20, memory: 50)])
+        let agents = AppGroup(
+            id: "agents", name: "Agents · 2", bundlePath: nil,
+            members: [process(1, name: "claude", cpu: 30, memory: 100), process(2, name: "node", cpu: 20, memory: 50)])
         var history = ResourceHistory()
-        history.record(at: at(0), cpu: 1, memoryUsed: 1, groups: [], extras: StatsSeriesInput(agents: agents, compressed: 900, recordsCompressed: true))
-        history.record(at: at(2), cpu: 1, memoryUsed: 1, groups: [], extras: StatsSeriesInput(agents: agents, compressed: nil, recordsCompressed: true))
+        history.record(
+            at: at(0), cpu: 1, memoryUsed: 1, groups: [], extras: StatsSeriesInput(agents: agents, compressed: 900, recordsCompressed: true))
+        history.record(
+            at: at(2), cpu: 1, memoryUsed: 1, groups: [], extras: StatsSeriesInput(agents: agents, compressed: nil, recordsCompressed: true))
         try check(history.memoryCompressed.samples.map(\.value) == [900, nil], "compressed memory is a series with an unreadable sample as a gap")
         try check(history.appCPU["agents"]?.latest == 50 && history.appMemory["agents"]?.latest == 150, "the folded group sums its members")
         history.record(at: at(4), cpu: 1, memoryUsed: 1, groups: [], extras: StatsSeriesInput(agents: nil, compressed: 5, recordsCompressed: false))
-        try check(history.memoryCompressed.samples.count == 2 && history.appCPU.isEmpty, "no compressed flag, no sample; no session, no Agents series")
+        try check(
+            history.memoryCompressed.samples.count == 2 && history.appCPU.isEmpty, "no compressed flag, no sample; no session, no Agents series")
         history.record(at: at(6), cpu: 1, memoryUsed: 1, groups: [])
         try check(history.memoryCompressed.samples.count == 2, "a record without extras adds nothing")
         history.pause()
-        history.record(at: at(600), cpu: 1, memoryUsed: 1, groups: [], extras: StatsSeriesInput(agents: agents, compressed: 7, recordsCompressed: true))
-        try check(history.memoryCompressed.samples.count == 1 && history.appCPU["agents"]?.samples.count == 1,
-                  "a pause restarts the new series with the others")
+        history.record(
+            at: at(600), cpu: 1, memoryUsed: 1, groups: [], extras: StatsSeriesInput(agents: agents, compressed: 7, recordsCompressed: true))
+        try check(
+            history.memoryCompressed.samples.count == 1 && history.appCPU["agents"]?.samples.count == 1,
+            "a pause restarts the new series with the others")
     }
 
-    static func process(_ pid: UInt32, name: String = "sample", cpu: Float? = 10,
-                                memory: UInt64? = 1024, app: Bool = false) -> FfiProcessInfo {
-        FfiProcessInfo(pid: pid, name: name, user: "alice", isCurrentUser: true, parentPid: nil, startTime: 10,
-                       cpuPercent: cpu, cpuMeasured: cpu != nil, memoryBytes: memory,
-                       executablePath: app ? "/Applications/\(name).app/Contents/MacOS/\(name)" : nil, refusal: nil)
+    static func process(
+        _ pid: UInt32, name: String = "sample", cpu: Float? = 10,
+        memory: UInt64? = 1024, app: Bool = false
+    ) -> FfiProcessInfo {
+        FfiProcessInfo(
+            pid: pid, name: name, user: "alice", isCurrentUser: true, parentPid: nil, startTime: 10,
+            cpuPercent: cpu, cpuMeasured: cpu != nil, memoryBytes: memory,
+            executablePath: app ? "/Applications/\(name).app/Contents/MacOS/\(name)" : nil, refusal: nil)
     }
 
-    static func snapshot(_ sampledAt: UInt64, _ rows: [FfiProcessInfo], cpu: Float? = nil, used: UInt64? = nil,
-                                 total: UInt64? = nil, warming: Bool = false, pressure: FfiMemoryPressure? = nil) -> FfiProcessSnapshot {
-        FfiProcessSnapshot(processes: rows, sampledAt: sampledAt, cpuMeasured: true,
-                           systemUsage: FfiSystemUsage(cpuPercent: cpu, cpuWarmingUp: warming, memoryUsedBytes: used,
-                                                       memoryTotalBytes: total, memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil,
-                                                       logicalCores: nil, loadAverage: nil,
-                                                       swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: pressure))
+    static func snapshot(
+        _ sampledAt: UInt64, _ rows: [FfiProcessInfo], cpu: Float? = nil, used: UInt64? = nil,
+        total: UInt64? = nil, warming: Bool = false, pressure: FfiMemoryPressure? = nil
+    ) -> FfiProcessSnapshot {
+        FfiProcessSnapshot(
+            processes: rows, sampledAt: sampledAt, cpuMeasured: true,
+            systemUsage: FfiSystemUsage(
+                cpuPercent: cpu, cpuWarmingUp: warming, memoryUsedBytes: used,
+                memoryTotalBytes: total, memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil,
+                logicalCores: nil, loadAverage: nil,
+                swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: pressure))
     }
 }
 

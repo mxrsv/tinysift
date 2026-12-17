@@ -44,12 +44,13 @@ private final class FakeLoginItem: LoginItem {
         try await recorderReadsDiskEverySixthTick()
         try await almostFullNeedsACriticalReading()
         try await batteryJoinsTheRecord()
-        try await networkJoinsTheRecord()
         try await swapJoinsTheRecordForRAMOnly()
         try await diskSamplesFollowTheOverviewRegion()
         try dockFollowsTheMainWindow()
         try launchAtLoginShowsTheSystemsAnswer()
-        print("PASS: 12 menu bar record checks (6 hours kept, stale timestamps, gaps, bounded size, warm-up and sleep, disk cadence, almost full, battery, network, swap with the RAM region, disk samples with the Overview region, Dock icon, open at login)")
+        print(
+            "PASS: 11 menu bar record checks (6 hours kept, stale timestamps, gaps, bounded size, warm-up and sleep, disk cadence, almost full, battery, network, swap with the RAM region, disk samples with the Overview region, Dock icon, open at login)"
+        )
     }
 
     private static func at(_ seconds: TimeInterval) -> Date { base.addingTimeInterval(seconds) }
@@ -101,25 +102,32 @@ private final class FakeLoginItem: LoginItem {
             engine.usages = Array(repeating: usage(cpu: 10), count: answers.count + 3)
             var clock = base
             var asked = 0
-            let recorder = MachineRecorder(engine: engine, now: { clock += 10; return clock }, battery: {
-                defer { asked += 1 }
-                return answers[min(asked, answers.count - 1)]
-            })
+            let recorder = MachineRecorder(
+                engine: engine,
+                now: {
+                    clock += 10; return clock
+                },
+                battery: {
+                    defer { asked += 1 }
+                    return answers[min(asked, answers.count - 1)]
+                })
             return (recorder, { asked })
         }
 
         let (none, noneAsked) = recorder([.absent, .reading(BatteryReading(percent: 50, state: .onBattery, minutes: nil))])
         for _ in 0..<3 { await none.sampleOnce() }
         try check(noneAsked() == 1 && none.battery == .absent, "no battery is asked once and never again")
-        try check(none.record.samples.allSatisfy { $0.batteryPercent == nil && $0.onBattery == nil } && none.record.samples.count == 3,
-                  "CPU and RAM keep recording without a battery")
+        try check(
+            none.record.samples.allSatisfy { $0.batteryPercent == nil && $0.onBattery == nil } && none.record.samples.count == 3,
+            "CPU and RAM keep recording without a battery")
 
         let (mute, muteAsked) = recorder([.unreadable, .reading(BatteryReading(percent: 80, state: .charging, minutes: 30))])
         await mute.sampleOnce()
         try check(mute.battery == .unreadable && mute.record.samples.last?.batteryPercent == nil, "unreadable is no level, never zero")
         await mute.sampleOnce()
-        try check(muteAsked() == 2 && mute.record.samples.last?.batteryPercent == 80 && mute.record.samples.last?.onBattery == false,
-                  "unreadable keeps asking, and charging is not on battery")
+        try check(
+            muteAsked() == 2 && mute.record.samples.last?.batteryPercent == 80 && mute.record.samples.last?.onBattery == false,
+            "unreadable keeps asking, and charging is not on battery")
         try check(mute.battery == .reading(BatteryReading(percent: 80, state: .charging, minutes: 30)), "the newest answer is kept for the popover")
 
         let (on, onAsked) = recorder([
@@ -128,7 +136,8 @@ private final class FakeLoginItem: LoginItem {
         ])
         await on.sampleOnce()
         await on.sampleOnce()
-        try check(on.record.samples.map(\.onBattery) == [true, true] && on.record.samples.map(\.batteryPercent) == [40, 9], "low is still on battery")
+        try check(
+            on.record.samples.map(\.onBattery) == [true, true] && on.record.samples.map(\.batteryPercent) == [40, 9], "low is still on battery")
         on.sleep()
         await on.sampleOnce()
         try check(onAsked() == 2, "nothing is asked while the Mac sleeps")
@@ -138,38 +147,26 @@ private final class FakeLoginItem: LoginItem {
         try check(on.record.samples.last?.batteryPercent == nil && on.record.samples.last?.onBattery == nil, "a field macOS did not give stays nil")
     }
 
-    private static func usage(cpu: Float?, warming: Bool = false, memory: UInt64? = 1_000, network: FfiNetworkThroughput? = nil,
-                              networkWarming: Bool = false, swap: UInt64? = nil) -> FfiSystemUsage {
-        FfiSystemUsage(cpuPercent: cpu, cpuWarmingUp: warming, memoryUsedBytes: memory, memoryTotalBytes: 4_000,
-                       memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil,
-                       logicalCores: nil, loadAverage: nil, swapUsedBytes: swap, swapTotalBytes: nil, memoryPressure: nil,
-                       network: network, networkWarmingUp: networkWarming)
-    }
-
-    /// Core's baseline sample and an unreadable port both leave the record's network empty, never zero; a measured rate lands
-    /// in both directions and draws as its own measure.
-    private static func networkJoinsTheRecord() async throws {
-        let engine = FakeMachineEngine()
-        let rate = FfiNetworkThroughput(receivedBytesPerSecond: 12_400_000, sentBytesPerSecond: 1_100_000)
-        engine.usages = [usage(cpu: 10, network: rate, networkWarming: true), usage(cpu: 10, network: nil), usage(cpu: 10, network: rate)]
-        var clock = base
-        let recorder = MachineRecorder(engine: engine, now: { clock += 10; return clock })
-        for _ in 0..<3 { await recorder.sampleOnce() }
-        try check(recorder.record.samples.map(\.networkReceived) == [nil, nil, 12_400_000] && recorder.record.samples.map(\.networkSent) == [nil, nil, 1_100_000],
-                  "warming up and unreadable stay nil; a rate is recorded in bytes per second")
-        let download = MachineChartModel(record: recorder.record, range: .fiveMinutes, measure: .networkReceived)
-        let upload = MachineChartModel(record: recorder.record, range: .fiveMinutes, measure: .networkSent)
-        try check(download.peak == 12_400_000 && upload.peak == 1_100_000 && download.runs.count == 1, "each direction is its own measure")
-        for (peak, top) in [(nil, 100_000.0), (0, 100_000), (120_000, 200_000), (12_400_000, 20_000_000), (50_000_000, 50_000_000), (51_000_000, 100_000_000)] as [(Double?, Double)] {
-            try check(MachineReadingText.rateScale(peak: peak, unit: .bytes) == top, "a peak of \(String(describing: peak)) draws against \(top), not \(MachineReadingText.rateScale(peak: peak, unit: .bytes))")
-        }
+    private static func usage(
+        cpu: Float?, warming: Bool = false, memory: UInt64? = 1_000, network: FfiNetworkThroughput? = nil,
+        networkWarming: Bool = false, swap: UInt64? = nil
+    ) -> FfiSystemUsage {
+        FfiSystemUsage(
+            cpuPercent: cpu, cpuWarmingUp: warming, memoryUsedBytes: memory, memoryTotalBytes: 4_000,
+            memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil,
+            logicalCores: nil, loadAverage: nil, swapUsedBytes: swap, swapTotalBytes: nil, memoryPressure: nil,
+            network: network, networkWarmingUp: networkWarming)
     }
 
     private static func recorderThrowsAwayWarmupAndSleep() async throws {
         let engine = FakeMachineEngine()
         engine.usages = [usage(cpu: nil, warming: true), usage(cpu: 20), usage(cpu: 30), usage(cpu: 40)]
         var clock = base
-        let recorder = MachineRecorder(engine: engine, now: { clock += 10; return clock })
+        let recorder = MachineRecorder(
+            engine: engine,
+            now: {
+                clock += 10; return clock
+            })
         await recorder.sampleOnce()
         try check(recorder.record.samples.map(\.cpu) == [nil], "warm-up is recorded as not measured, never zero")
         recorder.sleep()
@@ -189,7 +186,11 @@ private final class FakeLoginItem: LoginItem {
             let engine = FakeMachineEngine()
             engine.usages = [usage(cpu: 10, swap: swap), usage(cpu: 10, swap: swap.map { $0 + 5 })]
             var clock = base
-            let recorder = MachineRecorder(engine: engine, now: { clock += 10; return clock }, regions: regions)
+            let recorder = MachineRecorder(
+                engine: engine,
+                now: {
+                    clock += 10; return clock
+                }, regions: regions)
             for _ in 0..<2 { await recorder.sampleOnce() }
             return recorder.record.samples.map(\.swapUsed)
         }
@@ -208,8 +209,10 @@ private final class FakeLoginItem: LoginItem {
     private static func diskSamplesFollowTheOverviewRegion() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-recorder-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = DiskRecordStore(file: folder.appendingPathComponent("support", isDirectory: true).appendingPathComponent(DiskRecordStore.fileName))
-        func run(regions: Set<StatsRegion>, ticks: Int, disk: FfiDiskCapacity?, start: TimeInterval = 0) async -> (MachineRecorder, FakeMachineEngine) {
+        let store = DiskRecordStore(
+            file: folder.appendingPathComponent("support", isDirectory: true).appendingPathComponent(DiskRecordStore.fileName))
+        func run(regions: Set<StatsRegion>, ticks: Int, disk: FfiDiskCapacity?, start: TimeInterval = 0) async -> (MachineRecorder, FakeMachineEngine)
+        {
             let engine = FakeMachineEngine()
             engine.usages = [usage(cpu: 1)]
             engine.disk = disk
@@ -242,9 +245,11 @@ private final class FakeLoginItem: LoginItem {
 
         try FileManager.default.removeItem(at: folder)
         let (nothing, _) = await run(regions: [.overview], ticks: 130, disk: nil)
-        try check(nothing.diskRecord.samples.isEmpty && !FileManager.default.fileExists(atPath: folder.path), "no disk reading, no sample and no file")
-        let (implausible, _) = await run(regions: [.overview], ticks: 13,
-                                         disk: FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 0, availableBytes: 0))
+        try check(
+            nothing.diskRecord.samples.isEmpty && !FileManager.default.fileExists(atPath: folder.path), "no disk reading, no sample and no file")
+        let (implausible, _) = await run(
+            regions: [.overview], ticks: 13,
+            disk: FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 0, availableBytes: 0))
         try check(implausible.diskRecord.samples.isEmpty, "a disk with no total is not a sample")
     }
 

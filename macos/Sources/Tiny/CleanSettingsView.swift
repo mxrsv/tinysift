@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Settings… › Clean uses the shared session; its rule panel is hosted by the entire Settings window. `Scan automatically` lives on
-/// Smart Clean (`ScanAutomaticallyCard`, R3).
+/// Smart Clean (R3).
 struct CleanSettingsView: View {
     let clean: CleanState
     @Binding var panel: ProtectionPanel

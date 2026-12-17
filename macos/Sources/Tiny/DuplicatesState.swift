@@ -740,35 +740,3 @@ extension DuplicatesFigures {
     }
 }
 
-/// What the toolbar's status says for the page's state (mock `status`): the words `DuplicatesCopy` holds, the warning pill where folders
-/// could not be read (its folders and the files not read to the end in the tooltip).
-@MainActor enum DuplicatesPageStatus {
-    static func of(_ state: DuplicatesState) -> LookPageStatus? {
-        let unread = unread(state)
-        switch state.phase {
-        case .notScanned: return LookPageStatus(.none, DuplicatesCopy.notScanned)
-        case .scanning: return LookPageStatus(.none, DuplicatesCopy.scanning)
-        case .failed(let message):
-            return message == DuplicatesCopy.busyMessage ? LookPageStatus(.none, DuplicatesCopy.busyTitle)
-                : LookPageStatus(.warning, DuplicatesCopy.failedTitle, help: message)
-        case .moving: return LookPageStatus(.symbol("trash"), DuplicatesCopy.movingStatus)
-        case .empty: return unread ?? LookPageStatus(.ok, DuplicatesCopy.noneFound)
-        case .results, .confirming: return unread ?? LookPageStatus(.ok, DuplicatesCopy.ready)
-        case .done: return unread ?? LookPageStatus(.ok, DuplicatesCopy.movedStatus)
-        }
-    }
-
-    /// `Some folders couldn’t be read`, with what could not be read in its tooltip; nil when everything was read.
-    private static func unread(_ state: DuplicatesState) -> LookPageStatus? {
-        guard !state.unreadableFolders.isEmpty || !state.unreadFiles.isEmpty else { return nil }
-        var help: [String] = []
-        if !state.unreadableFolders.isEmpty {
-            help.append(state.unreadableFolders.prefix(5).map { DuplicatesPaths.display($0) }.joined(separator: "\n"))
-        }
-        if !state.unreadFiles.isEmpty {
-            let count = state.unreadFiles.count
-            help.append("\(DuplicatesCopy.count(count)) \(count == 1 ? "file" : "files") could not be read to the end")
-        }
-        return LookPageStatus(.warning, DuplicatesCopy.unreadPill, help: help.joined(separator: "\n"))
-    }
-}

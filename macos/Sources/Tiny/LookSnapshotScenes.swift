@@ -11,33 +11,8 @@ extension Main {
     @MainActor static func renderLookV2Scene(_ scene: SnapshotScene, markers: URL, to url: URL) async throws -> Bool {
         // Look v2 06b
         if lookV2BroomScenes.contains(scene) { try await renderLookV2Broom(to: url); return true }
-        // Look v2 region smartClean
-        if lookSmartCleanScenes.contains(scene) { try await renderLookSmartClean(scene, markers: markers, to: url); return true }
-        // Scan automatically card
-        if scanAutomaticallyScenes.contains(scene) { try await renderScanAutomatically(scene, to: url); return true }
-        // Look v2 blocks B
-        if lookV2BlocksScenes.contains(scene) { try await renderLookV2Blocks(scene, to: url); return true }
         // Look v2 blocks A
         if lookBlocksScenes.contains(scene) { try await renderLookBlocks(scene, to: url); return true }
-        // Look v2 region cpu-memory-network
-        if lookRegionScenes.contains(scene) { try await renderLookRegion(scene, to: url); return true }
-        // The processes table's filter
-        if lookProcessTableScenes.contains(scene) { try await renderLookProcessTable(scene, to: url); return true }
-        // Look v2 region overview
-        if lookOverviewScenes.contains(scene) { try await renderLookOverview(scene, to: url); return true }
-        // Look v2 region browsers
-        if lookBrowsersScenes.contains(scene) { try await renderLookBrowsers(scene, markers: markers, to: url); return true }
-        // Login Items
-        if lookLoginItemsScenes.contains(scene) { try await renderLookLoginItems(scene, markers: markers, to: url); return true }
-        // Duplicates
-        if lookDuplicatesScenes.contains(scene) { try await renderLookDuplicates(scene, markers: markers, to: url); return true }
-        // Projects
-        if lookProjectsScenes.contains(scene) { try await renderLookProjects(scene, markers: markers, to: url); return true }
-        if lookDockerScenes.contains(scene) { try await renderLookDocker(scene, markers: markers, to: url); return true }
-        // Smart Clean and Large Files on one folder
-        if folderScopeScenes.contains(scene) { try await renderFolderScope(scene, markers: markers, to: url); return true }
-        // Missing-permission warnings
-        if permissionWarningScenes.contains(scene) { try await renderPermissionWarnings(scene, markers: markers, to: url); return true }
         return false
     }
 

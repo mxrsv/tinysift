@@ -3,35 +3,10 @@ import AppKit
 import SwiftUI
 import TinyEngine
 
-/// The new look's pages in the real window (`ProcessesView`) on a fixture Mac, so a render can sit beside the mock at the same size
-/// (`TINY_SNAPSHOT_SIZE=1024x640`, `1180x760`, `1440x850`; 1180 × 760 by default). Test-only: the processes, the 20 minutes of
+/// The fixture Mac the board's scenes draw on (`NewLookPageFixture`), and the titled window they render in. Test-only: the processes, the 20 minutes of
 /// machine history, the agent limits, the disk and the Storage split are sample values fed through the app's own read paths
 /// (`requestRefresh`, `MachineRecorder.sampleOnce`, `refreshLimits`); nothing reads this Mac and nothing is written to its stores.
 /// A scene is a render, not the running app.
-extension Main {
-    static let newLookPageScenes: Set<SnapshotScene> = [.newLookOverview, .newLookOverviewHot, .newLookMemory, .newLookCPU,
-                                                        .newLookOverviewReal, .newLookMemoryReal, .newLookCPUReal]
-
-    @MainActor static func renderNewLookPage(_ scene: SnapshotScene, to url: URL) async throws {
-        if [.newLookOverviewReal, .newLookMemoryReal, .newLookCPUReal].contains(scene) {
-            let state = try await NewLookRealFixture.state()
-            state.screen = scene == .newLookMemoryReal ? .memory : scene == .newLookCPUReal ? .cpu : .overview
-            try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url,
-                                           pageScrolls: state.screen == .overview)
-            print("Rendered \(scene.rawValue) on the real-shaped Mac to \(url.path)")
-            return
-        }
-        let hot = scene == .newLookOverviewHot
-        let state = try await NewLookPageFixture.state(hot: hot)
-        state.screen = switch scene {
-        case .newLookMemory: .memory
-        case .newLookCPU: .cpu
-        default: .overview
-        }
-        try await render(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url)
-        print("Rendered \(scene.rawValue) on the fixture Mac to \(url.path)")
-    }
-}
 
 /// Renders like `render(_:size:to:)`, but in a window with the app's titlebar (`.hiddenTitleBar`: full-size content under a transparent
 /// titlebar, 32 pt of safe area at its top), so the page gets the height the running app gives it, not the whole window a borderless
@@ -77,16 +52,7 @@ extension Main {
         CutTextCensus.report(size: host.bounds.size)
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try png.write(to: url, options: .atomic)
-        if size.height >= 760, !tall.isEmpty, !pageScrolls { throw NewLookRealFixture.Failure.scrolls }
-    }
-}
-
-extension LookCleanup {
-    /// A state as the gallery draws it; the window derives it from Smart Clean (`init(layout:…)`).
-    init(fixture state: State, rows: [Row], found: String?) {
-        self.state = state
-        self.rows = rows
-        self.found = found
+        if size.height >= 760, !tall.isEmpty, !pageScrolls { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "The page scrolls at \(Int(size.width)) × \(Int(size.height))"]) }
     }
 }
 
@@ -182,9 +148,8 @@ enum NewLookPageFixture {
             .init(minutes: 10080, usedPercent: hot ? 91 : 30, resetsAt: now.addingTimeInterval(3 * 86_400))], readAt: now)),
                                      codex: .reading(AgentLimitReading(tool: .codex, windows: [
             .init(minutes: 300, usedPercent: 23, resetsAt: now.addingTimeInterval(9000))], readAt: now)))
-        let state = AppState(processEngine: engine, cleanEngine: CleanCardsLiveEngine(found: LookSmartCleanShot.all[.lookSmartCleanResults]?.scene(SmartCleanFixture.busy) ?? []),
+        let state = AppState(processEngine: engine, cleanEngine: CleanCardsLiveEngine(found: SmartCleanFixture.busy),
                              storageEngine: DisplayStorageEngine(capacity: disk),
-                             uninstallEngine: DisplayUninstallEngine(listing: .stalls),
                              markerDirectory: markers, cleanDefaults: defaults,
                              limitReader: { tools in
                                  var reads = limits

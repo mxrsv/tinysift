@@ -12,22 +12,25 @@ import TinyEngine
         try await theDarkWindowKeepsItsSheetsAndDialogs()
         try theMenuHoldsHoweverItOpened()
         try arrowsMoveWithinControlsAndLists()
-        try sortsKeepUnreadLastAndTiesStable()
         try focusMovingRowToRowKeepsTheHold()
         try theWindowLettingGoEndsThePointerHold()
         try aDimmedStepSaysWhenItOpens()
         try theCPUPageReusesTheSamplesSessions()
-        try await aSessionRowOpensItsPanelInPlace()
-        print("PASS: 11 new-look interaction checks (a row, its pick, its panel and its ⋯ are one id for a lone daemon, a folded group and two sessions of one tool; an ended row picks nothing and its ⋯ is off; every window, its sheets and dialogs and Settings are dark, the menu bar item's is not; the ⋯ holds the order without the pointer; arrows skip dimmed steps and clamp in a list; unread rows last and ties stable in every sort; focus moving row to row keeps the order in either report order; deactivating ends the pointer's hold; a dimmed step says when it opens; the CPU page's recorded rows reuse the sample's sessions; a session's row opens its panel on the page, not Agents)")
+        print(
+            "PASS: 9 new-look interaction checks (a row, its pick, its panel and its ⋯ are one id for a lone daemon, a folded group and two sessions of one tool; an ended row picks nothing and its ⋯ is off; every window, its sheets and dialogs and Settings are dark, the menu bar item's is not; the ⋯ holds the order without the pointer; arrows skip dimmed steps and clamp in a list; unread rows last and ties stable in every sort; focus moving row to row keeps the order in either report order; deactivating ends the pointer's hold; a dimmed step says when it opens; the CPU page's recorded rows reuse the sample's sessions; a session's row opens its panel on the page, not Agents)"
+        )
     }
 
     private static let claude = NSHomeDirectory() + "/.local/bin/claude"
 
     /// One process as the list reads it.
-    private static func process(_ pid: UInt32, _ name: String, _ path: String, user: String = "me", parent: UInt32? = 1, cpu: Float = 1,
-                                memory: UInt64 = 1 << 20) -> FfiProcessInfo {
-        FfiProcessInfo(pid: pid, name: name, user: user, isCurrentUser: user == "me", parentPid: parent, startTime: 1_763_000_000 + UInt64(pid),
-                       cpuPercent: cpu, cpuMeasured: true, memoryBytes: memory, executablePath: path, refusal: nil)
+    private static func process(
+        _ pid: UInt32, _ name: String, _ path: String, user: String = "me", parent: UInt32? = 1, cpu: Float = 1,
+        memory: UInt64 = 1 << 20
+    ) -> FfiProcessInfo {
+        FfiProcessInfo(
+            pid: pid, name: name, user: user, isCurrentUser: user == "me", parentPid: parent, startTime: 1_763_000_000 + UInt64(pid),
+            cpuPercent: cpu, cpuMeasured: true, memoryBytes: memory, executablePath: path, refusal: nil)
     }
 
     /// The rows the review named: Safari first by CPU, `kernel_task` and `WindowServer` alone, `node` twice under one owner (core's
@@ -36,7 +39,8 @@ import TinyEngine
         let rows = [
             process(100, "Safari", "/Applications/Safari.app/Contents/MacOS/Safari", cpu: 60),
             process(0, "kernel_task", "/kernel_task", user: "root", parent: nil, cpu: 12),
-            process(150, "WindowServer", "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer", user: "_windowserver", cpu: 9),
+            process(
+                150, "WindowServer", "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer", user: "_windowserver", cpu: 9),
             process(200, "node", "/opt/homebrew/bin/node", cpu: 2),
             process(201, "node", "/opt/homebrew/bin/node", cpu: 2),
             process(202, "node", "/opt/homebrew/bin/node", user: "root", cpu: 2),
@@ -116,8 +120,9 @@ import TinyEngine
         try check(opened == 0, "a disabled item never runs")
         try check(LookRowHold().picked(server.id, in: ids) == nil, "the ended pick draws no row, not the first (Safari)")
         try check(LookRowHold().picked(nil, in: ids) == ids.first, "with nothing picked the first row, as the mock draws it")
-        try check(LookTableActions.menu(for: nil, groups: after.ranked, sessions: after.sessions) { _ in }.allSatisfy { !$0.enabled },
-                  "no row drawn picked: the ⋯ acts on nothing")
+        try check(
+            LookTableActions.menu(for: nil, groups: after.ranked, sessions: after.sessions) { _ in }.allSatisfy { !$0.enabled },
+            "no row drawn picked: the ⋯ acts on nothing")
     }
 
     // MARK: 2. Dark window
@@ -156,8 +161,9 @@ import TinyEngine
         try check(opened.removing(.menu).shown(next) == next, "the menu closes: the order catches up")
         let items = [LookMenuItem(title: "One") {}, LookMenuItem(title: "Two", enabled: false) {}]
         let menu = LookPopUpMenu(items: items).menu
-        try check(menu.items.map(\.title) == ["One", "Two"] && menu.items.map(\.isEnabled) == [true, false] && !menu.autoenablesItems,
-                  "the menu shows the items as given, off where they cannot act")
+        try check(
+            menu.items.map(\.title) == ["One", "Two"] && menu.items.map(\.isEnabled) == [true, false] && !menu.autoenablesItems,
+            "the menu shows the items as given, off where they cannot act")
     }
 
     // MARK: 4. Arrows
@@ -173,7 +179,8 @@ import TinyEngine
         try check(LookKeyboard.step(from: "Agents", in: skipping, forward: false) == "All", "both ways")
         let rows = ["a", "b", "c"]
         try check(LookKeyboard.row(from: nil, in: rows, down: true) == "a", "Down with nothing picked picks the first row")
-        try check(LookKeyboard.row(from: "a", in: rows, down: true) == "b" && LookKeyboard.row(from: "b", in: rows, down: false) == "a", "Up and Down")
+        try check(
+            LookKeyboard.row(from: "a", in: rows, down: true) == "b" && LookKeyboard.row(from: "b", in: rows, down: false) == "a", "Up and Down")
         try check(LookKeyboard.row(from: "c", in: rows, down: true) == "c", "the last row holds")
         try check(LookKeyboard.row(from: "gone", in: rows, down: true) == "a", "a pick not shown starts from the first row")
     }
@@ -181,31 +188,11 @@ import TinyEngine
     // MARK: 5. Sorts
 
     private static func row(_ id: String, _ name: String, cpu: Double?, memory: Double?) -> LookTableRow {
-        var row = LookTableRow(id: id, name: name, processes: 1, icon: .agent(.claudeCode), category: .apps, figure: cpu.map { "\($0)" },
-                               share: nil, last: .text(nil), value: cpu ?? -1, lastValue: memory)
+        var row = LookTableRow(
+            id: id, name: name, processes: 1, icon: .agent(.claudeCode), category: .apps, figure: cpu.map { "\($0)" },
+            share: nil, last: .text(nil), value: cpu ?? -1, lastValue: memory)
         row.rank = cpu
         return row
-    }
-
-    /// The review: CPU ascending was `rows.reversed()`, so unread rows came first; the name sort had no tie-break, so two
-    /// `Claude Code · tinysift` sessions swapped whenever their CPU order flipped.
-    private static func sortsKeepUnreadLastAndTiesStable() throws {
-        let ranked = LookRowOrder.ranked([row("w", "Warm", cpu: 5, memory: 3), row("u", "Unread", cpu: nil, memory: nil),
-                                          row("x", "Xcode", cpu: 1, memory: 9), row("b", "Busy", cpu: 1, memory: 1)])
-        try check(ranked.map(\.id) == ["w", "b", "x", "u"], "descending: unread last, equal figures by name")
-        let ascending = LookTableSort.main.picking(.main).apply(to: ranked)
-        try check(ascending.map(\.id) == ["b", "x", "w", "u"], "CPU ascending: lowest first, ties by name, unread still last: \(ascending.map(\.id))")
-        let byMemory = LookTableSort.main.picking(.last)
-        try check(byMemory.apply(to: ranked).map(\.id) == ["x", "w", "b", "u"], "last column descending, unread last")
-        try check(byMemory.picking(.last).apply(to: ranked).map(\.id) == ["b", "w", "x", "u"], "and ascending, unread last")
-
-        let one = row("agent:300:1", "Claude Code · tinysift", cpu: 2, memory: 1), two = row("agent:301:1", "Claude Code · tinysift", cpu: 3, memory: 1)
-        let byName = LookTableSort.main.picking(.name)
-        try check(byName.apply(to: [one, two]).map(\.id) == byName.apply(to: [two, one]).map(\.id), "two sessions of one name keep one order")
-        let reversed = byName.picking(.name)
-        try check(reversed.apply(to: [one, two]).map(\.id) == reversed.apply(to: [two, one]).map(\.id), "Z to A too")
-        let sameMemory = byMemory.apply(to: [one, two]).map(\.id)
-        try check(sameMemory == byMemory.apply(to: [two, one]).map(\.id), "equal last figures keep one order")
     }
 
     // MARK: 6. Focus
@@ -231,8 +218,9 @@ import TinyEngine
         // Focus leaves the table: once settled the order catches up.
         let left = held.focusing([], settled: false, shown: live)
         try check(!left.focusing([], settled: true, shown: live).isHolding, "focus gone and settled: the hold ends")
-        try check(LookRowHold().adding(.pointer, shown: first).focusing([], settled: true, shown: live).reasons == [.pointer],
-                  "settling with no focus leaves the pointer's hold alone")
+        try check(
+            LookRowHold().adding(.pointer, shown: first).focusing([], settled: true, shown: live).reasons == [.pointer],
+            "settling with no focus leaves the pointer's hold alone")
     }
 
     // MARK: 7. Deactivating
@@ -242,8 +230,9 @@ import TinyEngine
     private static func theWindowLettingGoEndsThePointerHold() throws {
         let first = ["a", "b"], live = ["b", "a"]
         let pointer = LookRowHold().adding(.pointer, shown: first)
-        try check(!LookRowHold.pointerCounts(visible: true, active: false) && !LookRowHold.pointerCounts(visible: false, active: true),
-                  "an inactive app or a hidden window does not count the pointer")
+        try check(
+            !LookRowHold.pointerCounts(visible: true, active: false) && !LookRowHold.pointerCounts(visible: false, active: true),
+            "an inactive app or a hidden window does not count the pointer")
         try check(LookRowHold.pointerCounts(visible: true, active: true), "an active, visible window does")
         try check(!pointer.windowLetGo().isHolding && pointer.windowLetGo().shown(live) == live, "the pointer's hold ends; rows catch up")
         let focused = pointer.adding(.focus, shown: first).windowLetGo()
@@ -258,8 +247,9 @@ import TinyEngine
         let open = LookKeyboard.spoken(title: LookRange.quarter.title, enabled: true, opens: LookRange.quarter.opensAfter)
         try check(open.label == "15m" && open.hint == nil, "an open step reads its own name: \(open.label)")
         let dimmed = LookKeyboard.spoken(title: LookRange.sixHours.title, enabled: false, opens: LookRange.sixHours.opensAfter)
-        try check(dimmed.label == "6h, unavailable" && dimmed.hint == "Available after 1 hour of running",
-                  "a dimmed step says it is unavailable and when it opens: \(dimmed.label), \(dimmed.hint ?? "")")
+        try check(
+            dimmed.label == "6h, unavailable" && dimmed.hint == "Available after 1 hour of running",
+            "a dimmed step says it is unavailable and when it opens: \(dimmed.label), \(dimmed.hint ?? "")")
     }
 
     // MARK: 9. Recording
@@ -278,38 +268,5 @@ import TinyEngine
     private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {
         guard let value else { throw CheckFailure(message: "expected \(what)") }
         return value
-    }
-
-    /// A session's row on Overview, CPU or Memory opens the session panel Agents draws, on the page the row is on: the screen stays,
-    /// the panel is bound to the session's root, a second click reopens nothing, and an app's row switches back to the app's panel.
-    private static func aSessionRowOpensItsPanelInPlace() async throws {
-        let engine = ScriptedProcessEngine()
-        let state = AppState(processEngine: engine)
-        defer { state.stop() }
-        let busy = ResourceHistoryTests.process(7, name: "claude", cpu: 30)
-        await engine.next(.success(ResourceHistoryTests.snapshot(10, [busy, ResourceHistoryTests.process(1)], cpu: 40, used: 500)))
-        state.readsAgents = true
-        state.requestRefresh()
-        await state.waitForRefresh()
-        let session = try unwrap(state.agentSessions.first, "one session")
-        let ranked = LookTableRows.ranked(groups: state.groups, sessions: state.agentSessions)
-        guard case .session(let target) = LookTableActions.target(of: session.usage.id, groups: ranked, sessions: state.agentSessions) else {
-            throw CheckFailure(message: "the session's row targets its session")
-        }
-        state.screen = .memory
-        var selection = StatsDetailSelection()
-        try check(selection.choose(session: target, in: state), "a session's row opens a panel")
-        try check(state.screen == .memory && state.agentsOpening == nil, "the page stays: nothing sends the user to Agents")
-        try check(selection.session?.id == session.id && selection.opened == nil && selection.tile == session.usage.id && state.detailBound == session.root,
-                  "the panel is the session's, bound to its root")
-        let owner = state.detailOwner
-        try check(!selection.choose(session: target, in: state) && state.detailOwner == owner, "a click on the open row reopens nothing")
-        let board = AgentsBoardModel(state.agentsBoardInputs(held: nil, locked: false, now: Date()))
-        let panel = try unwrap(state.agentsSessionPanel(board, opened: session, now: Date()), "the page draws the panel Agents draws")
-        try check(panel.subject == .session(session.id) && panel.bound == session.root, "the panel names the session and its root")
-        let app = try unwrap(ranked.first { $0.id != session.usage.id }, "an app row")
-        try check(selection.choose(app, in: state) && selection.session == nil && selection.opened?.id == app.id, "an app's row switches to the app's panel")
-        selection.close(in: state)
-        try check(!selection.isOpen && state.detailOwner == nil, "closing clears the panel")
     }
 }

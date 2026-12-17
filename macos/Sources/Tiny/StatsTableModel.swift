@@ -9,11 +9,6 @@ enum StatsSortKey: String, CaseIterable, Sendable {
     case cpu = "CPU", memory = "Memory", energy = "Energy", name = "Name"
 }
 
-/// A chart's time range.
-enum StatsRange: String, CaseIterable, Sendable {
-    case fiveMinutes = "5m", oneHour = "1h", sixHours = "6h"
-}
-
 /// What a row's bar wears: an agent keeps its tool's colour; otherwise only the selected row's bar is blue.
 enum StatsBarRole: Equatable, Sendable {
     case data, neutral

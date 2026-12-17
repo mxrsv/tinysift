@@ -17,37 +17,20 @@ detail and actions. App-row Quit is Swift-owned, while per-PID actions and clean
 
 ## Desktop app
 
-The SwiftUI app's [screens](../../macos/Sources/Tiny/AppState.swift) sit in two sidebar sections
-([`NavigationSections`](../../macos/Sources/Tiny/NavigationSections.swift)): MONITOR (Overview, CPU, Memory, Agents) and CLEAN
-(Smart Clean, Large Files, Browsers, Applications, Storage Explorer). Since the 0.9.0 cut-over (2026-11-18) Overview, CPU, Memory,
-Applications, Storage Explorer, Large Files and Browsers each draw their new-look page
-([`NewLookPageView`](../../macos/Sources/Tiny/NewLookPageView.swift)); Smart Clean draws its own page through `CleanFlowScreen`,
-and Agents its board. The 0.5.1 pages are deleted; the three per-screen Clean screens (Caches & Logs, Developer, Files & Trash)
-are deleted too. Opening an app's row on Overview, CPU or Memory lays its
-[panel](../../macos/Sources/Tiny/StatsDetailPanel.swift) over the page's right with facts, Quit, Force Quit and the member
-processes. Development builds also list a [Docker page](../user/desktop.md#docker)
-([`LookDockerPage`](../../macos/Sources/Tiny/LookDockerPage.swift), switch `DockerPageSwitch`). Severity (warning and critical) is computed in [`Severity.swift`](../../macos/Sources/Tiny/Severity.swift).
+The SwiftUI app's main window is the [board](../../macos/Sources/Tiny/BoardView.swift) in every build since the cut-over
+(2026-12-17, [spec](../specs/2026-12-13-widget-board.md)): [`ProcessesView`](../../macos/Sources/Tiny/ProcessesView.swift) draws
+`BoardWindow` and nothing else. The sidebar window, its pages, their scenes and `WidgetBoardSwitch` are deleted. `AppState.screen`
+([`AppState`](../../macos/Sources/Tiny/AppState.swift)) still names a page, so the menu bar, notifications and Search can ask for one;
+its observer puts the window back on the board, opens the board's own drawing where there is one (`openOnBoard`: Smart Clean's Review
+sheet, the Startup disk sheet, the CPU and Memory popovers) and otherwise posts `<Page> isn’t on the board yet.`
+([`BoardNotYet`](../../macos/Sources/Tiny/AppStateBoard.swift)). The page states (`LargeFilesState`, `DuplicatesState`,
+`BrowsersState`, `ProjectsState`, `DockerState`, uninstall and Homebrew) and their logic checks stay for the sheets still to be built;
+none of them has a view today. Severity (warning and critical) is computed in [`Severity.swift`](../../macos/Sources/Tiny/Severity.swift).
 
-Every build opens the main window landscape: 1024 × 640 minimum, 1440 × 850 default, no width cap. The portrait size policy
-(spec 2026-12-08-overview-dashboard D10: 880 × 920, never under 740 × 600, a dragged or zoomed width stopping at 1120 pt) is built
-but off in every build (`WindowPolicySwitch`, D16) until every page passes at 740 and 880 pt wide.
-[`WindowPolicy`](../../macos/Sources/Tiny/WindowPolicy.swift) holds its arithmetic and
-[`MainWindowSizing`](../../macos/Sources/Tiny/MainWindowSizing.swift) applies it when on: a frame saved before the current
-`WindowPolicy.version` is dropped once (`windowPolicyVersion` in UserDefaults), and the window re-fits when it moves to another
-display. The numbers live in `WindowLayout` ([`Theme.swift`](../../macos/Sources/Tiny/Theme.swift)); scene renders that read
-`ProcessesView.default*` draw 1440 × 850, and the `-1024` suffix means the minimum, 1024 × 640.
-
-Overview draws the card dashboard ([`LookOverviewDashboard`](../../macos/Sources/Tiny/LookOverviewDashboard.swift),
-logic in [`OverviewDashboardModel`](../../macos/Sources/Tiny/OverviewDashboardModel.swift)): Monitor, Smart Clean, Disk map, Caches and
-tools, Your files, Startup disk and Agent sessions. Every figure comes from Smart Clean's own results and the Storage scan, never
-recomputed on the page; Smart Clean's lead figure is the one its round button shows. Before this session scans, the Disk map and the
-two Clean lists draw the last scan's kept cards with its age while it is under seven days old (`CleanLastScan.cards`,
-[`OverviewDiskMapModel.source`](../../macos/Sources/Tiny/OverviewDiskMapModel.swift)), so the map's blue still adds up to the kept figure;
-never scanned, older, or kept without cards, the map is a muted preview of fixed category blocks (no figure, no blue) under one Scan, the
-Smart Clean card's own. A map block answers a click
-and ticks nothing: a block of this session's card opens Smart Clean with that card's Review open, or the card's own page as its Smart
-Clean row does (`Browser Caches` opens Browsers); `N more`, the hatched block, the empty state and a kept map open Smart Clean
-([`OverviewDiskMapModel.click`](../../macos/Sources/Tiny/OverviewDiskMapModel.swift), `AppState.openCleanReview(card:)`). The page is one column under 600 pt of content width, and its content is capped at the width of a 1120 pt window.
+The window opens at the board's own size and keeps its four rows at the minimum height
+([`BoardLayout`](../../macos/Sources/Tiny/BoardLayout.swift)); `WindowLayout` ([`Theme.swift`](../../macos/Sources/Tiny/Theme.swift))
+holds the minimum width. The portrait size policy ([`WindowPolicy`](../../macos/Sources/Tiny/WindowPolicy.swift),
+[`MainWindowSizing`](../../macos/Sources/Tiny/MainWindowSizing.swift)) stays off in every build (`WindowPolicySwitch`).
 
 The app links `tiny-core` in-process through
 `tiny-ffi` and is built locally as the ad-hoc signed `TinySift Dev.app` by

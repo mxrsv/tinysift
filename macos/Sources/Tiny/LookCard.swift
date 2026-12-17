@@ -30,11 +30,6 @@ enum LookCardKind {
     }
 }
 
-enum LookCardMetrics {
-    /// The height of a card's title line: one step of `Theme.Space`, so a title with or without a chip beside it takes the same row.
-    static let titleLine = Theme.Space.s5
-}
-
 extension View {
     /// A card that owns its padding: the kind's padding, then `lookCard()`.
     func lookCard(_ kind: LookCardKind) -> some View {

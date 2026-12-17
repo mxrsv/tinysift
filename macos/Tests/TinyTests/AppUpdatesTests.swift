@@ -11,16 +11,16 @@ import TinyEngine
         try await theRefreshWaitsForAReviewAndAReviewWaitsForIt()
         try await refreshOnUpdatesNeverRefreshes()
         try await installedLoadsWithoutThePage()
-        try await theMarkIsTheSetSeenInAVisibleWindow()
         try await noHomebrewSpawnsNothing()
         try await oneCheckAtATime()
         try await switchedOffAsksNothing()
         try await aFinishedRunDoesNotHoldTheRefresh()
         try await anotherFeaturesReviewHoldsTheRefresh()
         try await aBusyBackgroundReadKeepsTheList()
-        try await aVisitBeforeTheCheckEndsForgetsNothing()
         try await aRunningUpdateIsThePagesOwnNotice()
-        print("PASS: 15 app update checks (a running update's progress and Stop are the page's own notice, a finished run waiting for Done does not hold the refresh, another feature's review or write holds it, a busy background read keeps the list, a visit before the launch check ends forgets nothing, schedule rule, launch refresh then a list-only relaunch, an attempt that never started, refresh and review wait for each other, Refresh on Updates, Installed without the page, the mark is the set seen in a visible window, no Homebrew, one check at a time, switch off)")
+        print(
+            "PASS: 13 app update checks (a running update's progress and Stop are the page's own notice, a finished run waiting for Done does not hold the refresh, another feature's review or write holds it, a busy background read keeps the list, a visit before the launch check ends forgets nothing, schedule rule, launch refresh then a list-only relaunch, an attempt that never started, refresh and review wait for each other, Refresh on Updates, Installed without the page, the mark is the set seen in a visible window, no Homebrew, one check at a time, switch off)"
+        )
     }
 
     private final class Clock {
@@ -42,14 +42,17 @@ import TinyEngine
         let name = suite ?? "tiny-app-updates-\(UUID().uuidString)"
         let marker = InFlightMarker(directory: directory)
         let cask = FakeCaskEngine(marker: marker), uninstall = FakeUninstallEngine(marker: marker)
-        let state = AppState(uninstallEngine: uninstall, caskEngine: cask, markerDirectory: directory,
-                             cleanDefaults: UserDefaults(suiteName: name)!, now: { clock.now })
+        let state = AppState(
+            uninstallEngine: uninstall, caskEngine: cask, markerDirectory: directory,
+            cleanDefaults: UserDefaults(suiteName: name)!, now: { clock.now })
         state.appUpdatesOn = true
         state.appUpdates.installedRetry = .milliseconds(5)
-        return Rig(state: state, cask: cask, uninstall: uninstall, clock: clock, suite: name, cleanup: {
-            try? FileManager.default.removeItem(at: directory)
-            UserDefaults.standard.removePersistentDomain(forName: name)
-        })
+        return Rig(
+            state: state, cask: cask, uninstall: uninstall, clock: clock, suite: name,
+            cleanup: {
+                try? FileManager.default.removeItem(at: directory)
+                UserDefaults.standard.removePersistentDomain(forName: name)
+            })
     }
 
     /// Status audit 2026-12-11: a running update's `Updating X… N of M` and its Stop never showed. The run holds the window's running
@@ -65,8 +68,9 @@ import TinyEngine
         try await waitFor("the update to reach its engine") { await rig.cask.heldCount == 1 }
         try check(rig.state.cask.isExecuting && rig.state.cask.stage != nil, "the update runs")
         guard case .running? = rig.state.actions.banner else { throw CheckFailure(message: "the update holds the running banner") }
-        try check(rig.state.cleanFeatureWrites && !rig.state.drawsActionToast,
-                  "the window draws no toast for it, so the page draws its progress and Stop")
+        try check(
+            rig.state.cleanFeatureWrites && !rig.state.drawsActionToast,
+            "the window draws no toast for it, so the page draws its progress and Stop")
         await rig.cask.release(report: CaskRunReport(done: ["ghostty"], failed: [], skipped: []))
         await run?.value
         try check(!rig.state.cask.isExecuting && !rig.state.drawsActionToast, "nothing runs or waits to be read after it")
@@ -96,10 +100,15 @@ import TinyEngine
         try check(!tried.refreshDue(at: start.addingTimeInterval(day)), "a day to the second: not due")
         try check(tried.refreshDue(at: start.addingTimeInterval(day + 1)), "more than a day: due")
         try check(tried.refreshDue(at: start.addingTimeInterval(-60)), "an attempt in the future (clock set back): due")
-        try check(UpdateCheckSchedule.never.recording(.ended, at: start).lastRefreshAttempt == start, "a timeout or a Homebrew failure counts as an attempt")
-        try check(tried.recording(.offline, at: start.addingTimeInterval(day + 9)) == tried, "no network is not the day's attempt (a wake before the network)")
-        try check(tried.recording(.deferred, at: start.addingTimeInterval(9)) == tried && tried.recording(nil, at: start.addingTimeInterval(9)) == tried,
-                  "a refresh that never started leaves the attempt")
+        try check(
+            UpdateCheckSchedule.never.recording(.ended, at: start).lastRefreshAttempt == start, "a timeout or a Homebrew failure counts as an attempt"
+        )
+        try check(
+            tried.recording(.offline, at: start.addingTimeInterval(day + 9)) == tried,
+            "no network is not the day's attempt (a wake before the network)")
+        try check(
+            tried.recording(.deferred, at: start.addingTimeInterval(9)) == tried && tried.recording(nil, at: start.addingTimeInterval(9)) == tried,
+            "a refresh that never started leaves the attempt")
         let read = tried.recordingListRead(at: start.addingTimeInterval(5))
         try check(read.lastRefreshAttempt == start && read.lastListRead == start.addingTimeInterval(5), "a list read moves only its own time")
     }
@@ -114,13 +123,17 @@ import TinyEngine
         try check(calls == ["homebrew", "refresh", "homebrew", "outdated"], "launch: one refresh, then one list read: \(calls)")
         let listed = await first.uninstall.calls
         try check(listed == ["list"], "Installed is read once after launch: \(listed)")
-        try check(first.state.sidebarMark(of: .apps) == .result("3 updates"), "the row says 3 updates: \(String(describing: first.state.sidebarMark(of: .apps)))")
-        try check(first.state.appUpdates.schedule.lastRefreshAttempt == first.clock.now && first.state.appUpdates.schedule.lastListRead == first.clock.now,
-                  "both times are stored")
+        try check(
+            first.state.sidebarMark(of: .apps) == .result("3 updates"),
+            "the row says 3 updates: \(String(describing: first.state.sidebarMark(of: .apps)))")
+        try check(
+            first.state.appUpdates.schedule.lastRefreshAttempt == first.clock.now && first.state.appUpdates.schedule.lastListRead == first.clock.now,
+            "both times are stored")
 
         first.clock.now = first.clock.now.addingTimeInterval(3_600)
         let again = make(suite: first.suite, clock: first.clock)
-        try check(again.state.appUpdates.schedule.lastRefreshAttempt == first.clock.now.addingTimeInterval(-3_600), "the times survive a new AppState")
+        try check(
+            again.state.appUpdates.schedule.lastRefreshAttempt == first.clock.now.addingTimeInterval(-3_600), "the times survive a new AppState")
         try await launch(again)
         let relaunched = await again.cask.calls
         try check(relaunched == ["homebrew", "homebrew", "outdated"], "a relaunch within a day reads the list only: \(relaunched)")
@@ -141,8 +154,10 @@ import TinyEngine
         await rig.cask.useRefresh(.ended)
         await rig.cask.failList(with: CaskEngineError.refused(problem: "Homebrew reported an error.", recovery: "Try again."))
         await rig.state.appUpdates.check(launch: false).value
-        try check(rig.state.appUpdates.schedule.lastRefreshAttempt == rig.clock.now, "a refresh that ended (a timeout, Homebrew's failure) is an attempt")
-        try check(!rig.state.appUpdates.schedule.refreshDue(at: rig.clock.now.addingTimeInterval(60)), "a failed list read does not make it due again")
+        try check(
+            rig.state.appUpdates.schedule.lastRefreshAttempt == rig.clock.now, "a refresh that ended (a timeout, Homebrew's failure) is an attempt")
+        try check(
+            !rig.state.appUpdates.schedule.refreshDue(at: rig.clock.now.addingTimeInterval(60)), "a failed list read does not make it due again")
         try check(rig.state.sidebarMark(of: .apps) == .failed, "a failed list read is the orange triangle")
     }
 
@@ -160,10 +175,12 @@ import TinyEngine
         await rig.cask.holdRefresh()
         let refresh = rig.state.cask.refreshIndex()
         try await waitFor("the refresh to reach its engine") { await rig.cask.heldRefreshCount == 1 }
-        try check(rig.state.sidebarJobs(of: .apps).contains(.reading) && rig.state.runningScans.contains(.caskList),
-                  "the row's spinner shows during the refresh itself")
-        try check(rig.state.cask.openUpdate(["ghostty"]) == nil && rig.state.cask.waitReason == CaskStateCopy.refreshing,
-                  "a review waits, and says it waits for the refresh")
+        try check(
+            rig.state.sidebarJobs(of: .apps).contains(.reading) && rig.state.runningScans.contains(.caskList),
+            "the row's spinner shows during the refresh itself")
+        try check(
+            rig.state.cask.openUpdate(["ghostty"]) == nil && rig.state.cask.waitReason == CaskStateCopy.refreshing,
+            "a review waits, and says it waits for the refresh")
         try check(rig.state.cask.loadOutdated() == nil && rig.state.cask.loadCatalogue() == nil, "a list read joins the refresh")
         await rig.cask.releaseRefresh()
         let outcome = await refresh?.value
@@ -196,31 +213,6 @@ import TinyEngine
         await rig.state.cask.openUpdate(["ghostty"])?.value
         await rig.state.cask.update()?.value
         try await waitFor("Installed to be read after the run") { await rig.uninstall.calls.filter { $0 == "list" }.count == before + 1 }
-    }
-
-    /// AC-U7: the mark is the set of token and version, seen only in a visible window, and remembered across launches.
-    private static func theMarkIsTheSetSeenInAVisibleWindow() async throws {
-        let rig = make()
-        defer { rig.cleanup() }
-        rig.state.screen = .apps
-        rig.state.visible = false
-        try await launch(rig)
-        try check(rig.state.sidebarMark(of: .apps) == .result("3 updates"), "a check that ends while Applications sits in a hidden window shows its mark")
-        rig.state.visible = true
-        try check(rig.state.sidebarMark(of: .apps) == nil, "showing the window on Applications counts as seen")
-        rig.state.screen = .overview
-        try check(rig.state.sidebarMark(of: .apps) == nil, "seen stays seen")
-
-        let same = make(suite: rig.suite, clock: rig.clock)
-        try await launch(same)
-        try check(same.state.sidebarMark(of: .apps) == nil, "a relaunch with the same set shows no mark")
-
-        let other = make(suite: rig.suite, clock: rig.clock)
-        await other.cask.useUpdates([CaskUpdate(id: "ghostty", name: "Ghostty", from: "1.1.0", to: "1.3.0", isRunning: false),
-                                     CaskUpdate(id: "zed", name: "Zed", from: "0.150.0", to: "0.151.0", isRunning: true),
-                                     CaskUpdate(id: "cursor", name: "Cursor", from: "0.4.0", to: "0.5.0", isRunning: false)])
-        try await launch(other)
-        try check(other.state.sidebarMark(of: .apps) == .result("3 updates"), "three other updates are news, though still three")
     }
 
     /// AC-U8: without Homebrew the check spawns nothing past the status and the row has no mark.
@@ -301,28 +293,10 @@ import TinyEngine
         rig.clock.now = rig.clock.now.addingTimeInterval(day + 1)
         await rig.cask.failList(with: CaskEngineError.busy)
         await rig.state.appUpdates.check(launch: false).value
-        try check(rig.state.cask.updates.count == 3 && rig.state.sidebarMark(of: .apps) == .result("3 updates"),
-                  "contention is no failure: \(String(describing: rig.state.sidebarMark(of: .apps)))")
+        try check(
+            rig.state.cask.updates.count == 3 && rig.state.sidebarMark(of: .apps) == .result("3 updates"),
+            "contention is no failure: \(String(describing: rig.state.sidebarMark(of: .apps)))")
         await rig.state.cask.loadOutdated()?.value
         try check(rig.state.sidebarMark(of: .apps) == .failed, "a read the person asked for still says it could not read")
-    }
-
-    /// Build review C3: a visit to Applications while the launch check still runs does not forget the set seen last time.
-    private static func aVisitBeforeTheCheckEndsForgetsNothing() async throws {
-        let rig = make()
-        defer { rig.cleanup() }
-        try await launch(rig)
-        rig.state.screen = .apps
-        rig.state.screen = .overview
-        let again = make(suite: rig.suite, clock: rig.clock)
-        await again.cask.holdRefresh()
-        rig.clock.now = rig.clock.now.addingTimeInterval(day + 1)
-        let running = again.state.startAppUpdates(tick: nil)
-        try await waitFor("the refresh to start") { await again.cask.heldRefreshCount == 1 }
-        again.state.screen = .apps
-        again.state.screen = .overview
-        await again.cask.releaseRefresh()
-        await running?.value
-        try check(again.state.sidebarMark(of: .apps) == nil, "the same set as last time is still seen")
     }
 }

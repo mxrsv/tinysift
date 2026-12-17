@@ -28,7 +28,3 @@ private struct LookFloat: ViewModifier {
     }
 }
 
-/// The dim behind a sheet or dialog. A click on it is the caller's to take.
-struct LookScrim: View {
-    var body: some View { Theme.Look.scrim.ignoresSafeArea().accessibilityHidden(true) }
-}

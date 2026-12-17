@@ -13,7 +13,7 @@ turns it on for release.
 Why: the owner chose a widget board over the sidebar-and-pages dashboard on 2026-12-13, taking CoolDock's structure (a dock
 of tiles), not only its tokens, after rounds of Stitch renders.
 
-Visual rules live in [DESIGN.md › Board](../../DESIGN.md#board-in-design-development-builds-only). The Stitch
+Visual rules live in [DESIGN.md › Board](../../DESIGN.md#board). The Stitch
 renders and their input file are evidence (see [Sources](#sources)); this spec is the record of decisions.
 
 ## Scope
@@ -563,7 +563,7 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
 ## Status
 
 - 2026-12-13: spec written from the owner's design file and the brief of the design thread (D1 to D39); the Board section
-  added to [DESIGN.md](../../DESIGN.md#board-in-design-development-builds-only). Nothing built.
+  added to [DESIGN.md](../../DESIGN.md#board). Nothing built.
 - Reviews of the renders, 2026-12-13 (HTML from Stitch in `~/scratch/2026-12-13-widget-board-renders/`, read as source, not
   rendered): `mock-review` and `kyant-ui-rules`, each by a fresh read-only agent. Doc-level findings are in DESIGN.md's
   Board section and Q6 to Q21. Render fixes for the owner in Stitch before step 4: the Review sheet's ticks (22.9 GB) do not
@@ -847,3 +847,9 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   app). Group B (D154 to D159) is next, on its own branch.
 - 2026-12-17: the Processes sheet's renders reviewed and approved with their findings as build lines (D218 to D227). Track B
   renders: 7 approved, 2 with none (D201); track B's design is done. Next: the builds, each its own task behind `WidgetBoardSwitch`.
+- 2026-12-17: cut over (owner: yes, no release yet). The board is the only main window in every build: `WidgetBoardSwitch` and its
+  `DevFlag`, the sidebar window, every page view it drew (Overview, CPU, Memory, Agents page, Smart Clean page, Storage and
+  Applications, Large Files, Duplicates, Projects, Docker, Browsers, Login Items), the Welcome page and its permission step, the
+  `--stage` tour, their scenes and their checks are deleted. Until each sheet ships, users lose Large Files, Duplicates, Projects,
+  Browsers, Applications and Uninstall, Login Items, the full process list, the Agents page and Storage's folder levels: their
+  tiles and links keep D68's toast. The page states stay for those sheets.

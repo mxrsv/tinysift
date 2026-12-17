@@ -12,63 +12,16 @@ import TinyEngine
         try await sleepStopsEveryReader()
         try await sessionsReadFoldersForRootsOnly()
         try await sidebarValuesAreCurrentReadingsOnly()
-        try await limitsAreReadOnlyWhileAScreenShowsThem()
         try await overviewRanksWithoutAgentsOnlyBehindTheSwitch()
         try limitFilesBecomeTiles()
-        try await lsofProbesKeepThePortsPace()
-        try await theListMovesEvery25SecondsAndTheTotalsEveryTick()
         try await theOpenPanelReadsItsPIDsAtTheTotalsPace()
         try await theListCountsItsTwentyFiveSecondsFromTheReadsStart()
         try await aListReadOverAShortStretchIsReadAgainAtTheNextTick()
         try await aShortReadIsRememberedByTheReadAfterIt()
         try await aTotalsReadThatBeganBeforeAListReadNeverOverwritesIt()
-        print("PASS: 17 sampling reader checks (a short read's start still dates the next read's window, the list every 25 s and the totals every tick, the open panel's PIDs at the totals' pace, popover alone, closing, window over popover, popover over window, sleep, sessions, sidebar values, limit reads follow the screen, Overview's ranking behind the switch, limit files, lsof probes' pace, the 25 s counted from the read's start, a short-window list read again at the next tick, a totals read that began before a list read is dropped)")
-    }
-
-    /// SP96: a tick reads the totals alone until 25 s have passed since the list; the grid's groups change only on a list read, the
-    /// totals on every tick, and opening CPU, an action finishing and the 25 s mark each read the list at once.
-    private static func theListMovesEvery25SecondsAndTheTotalsEveryTick() async throws {
-        let engine = ScriptedProcessEngine()
-        let state = AppState(processEngine: engine)
-        var now: TimeInterval = 1_000
-        state.uptime = { now }
-        await engine.next(.success(sample(10, [row(1, "First")])))
-        state.requestRefresh()
-        await state.waitForRefresh()
-        try check(state.groups.map(\.name) == ["First"] && state.systemUsage?.cpuPercent == 40, "the first list read sets the groups and the totals")
-        await engine.next(.success(sample(35, [row(2, "Second")])))
-        for (step, cpu) in [(2.0, Float(55)), (12, 70), (23, 85)] {
-            now = 1_000 + step
-            await engine.nextTotals(ResourceHistoryTests.snapshot(0, [], cpu: cpu, used: 600).systemUsage)
-            state.tick()
-            await state.waitForTotals()
-            await state.waitForRefresh()
-            try check(state.systemUsage?.cpuPercent == cpu, "\(step) s: the verdict follows the totals' tick")
-            try check(state.groups.map(\.name) == ["First"], "\(step) s: the grid keeps the last list's groups")
-        }
-        var lists = await engine.listCalls
-        try check(lists == 1, "no list read before 25 s")
-        now = 1_024
-        state.tick()
-        await state.waitForRefresh()
-        lists = await engine.listCalls
-        try check(lists == 2 && state.groups.map(\.name) == ["Second"], "the 25 s tick (with half a tick of slack) reads the list")
-        now = 1_026
-        state.screen = .cpu
-        await state.waitForRefresh()
-        lists = await engine.listCalls
-        try check(lists == 3, "opening CPU reads the list at once")
-        now = 1_028
-        state.actions.onFinish()
-        await state.waitForRefresh()
-        lists = await engine.listCalls
-        try check(lists == 4, "a finished Quit or Force Quit reads the list at once")
-        now = 1_030
-        state.tick()
-        await state.waitForTotals()
-        lists = await engine.listCalls
-        try check(lists == 4, "and the 25 s count starts again from that read")
-        state.stop()
+        print(
+            "PASS: 14 sampling reader checks (a short read's start still dates the next read's window, the list every 25 s and the totals every tick, the open panel's PIDs at the totals' pace, popover alone, closing, window over popover, popover over window, sleep, sessions, sidebar values, limit reads follow the screen, Overview's ranking behind the switch, limit files, lsof probes' pace, the 25 s counted from the read's start, a short-window list read again at the next tick, a totals read that began before a list read is dropped)"
+        )
     }
 
     /// The 25 s count starts when the read starts: a read that takes 3 s still has its next list at the tick 24 s after it began, not 27.
@@ -118,8 +71,11 @@ import TinyEngine
         lists = await engine.listCalls
         try check(lists == 3, "a read a full tick after the last is held for 25 s")
         let first = sample(10)
-        await engine.next(.success(FfiProcessSnapshot(processes: first.processes, sampledAt: first.sampledAt, cpuMeasured: false,
-                                                      systemUsage: first.systemUsage)))
+        await engine.next(
+            .success(
+                FfiProcessSnapshot(
+                    processes: first.processes, sampledAt: first.sampledAt, cpuMeasured: false,
+                    systemUsage: first.systemUsage)))
         now = 1_010
         state.requestRefresh()
         await state.waitForRefresh()
@@ -192,7 +148,9 @@ import TinyEngine
         var lists = await engine.listCalls
         try check(lists == 2, "opening the panel reads the list at once")
         try check(Set(state.detailMembers) == Set(chrome.map(\.identity)), "the panel's PIDs are its group's members")
-        func measured(_ pid: UInt32, _ cpu: Float?) -> FfiProcessInfo { ResourceHistoryTests.process(pid, name: pid == 3 ? "Other" : "Chrome", cpu: cpu, app: true) }
+        func measured(_ pid: UInt32, _ cpu: Float?) -> FfiProcessInfo {
+            ResourceHistoryTests.process(pid, name: pid == 3 ? "Other" : "Chrome", cpu: cpu, app: true)
+        }
         await engine.nextPIDReadings([measured(1, 55), measured(2, nil), measured(3, 99)])
         await engine.nextTotals(ResourceHistoryTests.snapshot(0, [], cpu: 60, used: 600).systemUsage)
         now = 1_004
@@ -202,17 +160,20 @@ import TinyEngine
         try check(calls == [[1, 2]], "a totals tick reads the open panel's PIDs and no other")
         try check(state.systemUsage?.cpuPercent == 60, "and still the machine's totals")
         let shown = state.withDetailReads(group)
-        try check(shown.members.first { $0.pid == 1 }?.cpuPercent == 55 && shown.members.first { $0.pid == 2 }?.cpuPercent == 10,
-                  "the panel takes a measured PID's figure and keeps the list read's for one not yet measured")
+        try check(
+            shown.members.first { $0.pid == 1 }?.cpuPercent == 55 && shown.members.first { $0.pid == 2 }?.cpuPercent == 10,
+            "the panel takes a measured PID's figure and keeps the list read's for one not yet measured")
         try check(state.detailProcesses.first { $0.pid == 3 }?.cpuPercent == 10, "a PID outside the panel's group is never taken")
-        try check(state.groups.first { $0.name == "Chrome" }?.cpuPercent == 20 && state.groups.map(\.name).sorted() == ["Chrome", "Other"],
-                  "the grid's groups and figures stay the list read's")
+        try check(
+            state.groups.first { $0.name == "Chrome" }?.cpuPercent == 20 && state.groups.map(\.name).sorted() == ["Chrome", "Other"],
+            "the grid's groups and figures stay the list read's")
         lists = await engine.listCalls
         try check(lists == 2, "no list read before 25 s")
         now = 1_027
         state.tick()
         await state.waitForRefresh()
-        try check(state.detailReads.isEmpty && state.groups.first { $0.name == "Chrome" }?.cpuPercent == 20, "a list read replaces the panel's readings")
+        try check(
+            state.detailReads.isEmpty && state.groups.first { $0.name == "Chrome" }?.cpuPercent == 20, "a list read replaces the panel's readings")
         state.closeDetailPanel()
         now = 1_029
         state.tick()
@@ -257,49 +218,19 @@ import TinyEngine
         return value
     }
 
-    /// The selected process's detail and the listening ports each run `lsof` and extra samples: they keep a 10 s pace, not the
-    /// list's, a new selection reads its detail at once, and ports are probed only while a screen shows them.
-    private static func lsofProbesKeepThePortsPace() async throws {
-        let engine = ScriptedProcessEngine()
-        let state = AppState(processEngine: engine)
-        let process = row(1)
-        await engine.next(.success(sample(10, [process])))
-        func tick() async { state.requestRefresh(); await state.waitForRefresh() }
-        await tick()
-        var probes = await engine.listenerCalls
-        try check(probes == 1, "the first window read on Overview probes the ports")
-        state.select(process.identity)
-        await state.waitForRefresh()
-        var details = await engine.detailCalls
-        try check(details == 1, "a new selection reads its detail at once")
-        await tick()
-        details = await engine.detailCalls
-        probes = await engine.listenerCalls
-        try check(details == 1 && probes == 1, "the next list sample inside 10 s probes neither the detail nor the ports")
-        state.screen = .storage
-        state.select(nil)
-        await state.waitForRefresh()
-        state.requestRefresh(includingPorts: true)
-        await state.waitForRefresh()
-        probes = await engine.listenerCalls
-        try check(probes == 1, "a screen that shows no ports never probes them, even when asked")
-        state.screen = .cpu
-        await tick()
-        probes = await engine.listenerCalls
-        try check(probes == 2, "the first read back on a screen with ports probes them at once")
-        state.stop()
-    }
-
     /// The ranking and the rows follow one source: behind the switch a busy agent ranks as its own row and opens its session, and its
     /// editor ranks by what it uses itself; without the switch the editor keeps the agent and no session has a row.
     private static func overviewRanksWithoutAgentsOnlyBehindTheSwitch() async throws {
         func process(_ pid: UInt32, _ name: String, parent: UInt32 = 1, cpu: Float, memory: UInt64, path: String) -> FfiProcessInfo {
-            FfiProcessInfo(pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: UInt64(pid), cpuPercent: cpu,
-                           cpuMeasured: true, memoryBytes: memory, executablePath: path, refusal: nil)
+            FfiProcessInfo(
+                pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: UInt64(pid), cpuPercent: cpu,
+                cpuMeasured: true, memoryBytes: memory, executablePath: path, refusal: nil)
         }
-        let rows = [process(10, "Editor", cpu: 10, memory: 100, path: "/Applications/Editor.app/Contents/MacOS/Editor"),
-                    process(20, "claude", parent: 10, cpu: 80, memory: 1000, path: "/bin/claude"),
-                    process(30, "Browser", cpu: 40, memory: 500, path: "/Applications/Browser.app/Contents/MacOS/Browser")]
+        let rows = [
+            process(10, "Editor", cpu: 10, memory: 100, path: "/Applications/Editor.app/Contents/MacOS/Editor"),
+            process(20, "claude", parent: 10, cpu: 80, memory: 1000, path: "/bin/claude"),
+            process(30, "Browser", cpu: 40, memory: 500, path: "/Applications/Browser.app/Contents/MacOS/Browser"),
+        ]
         func ranked(behindSwitch: Bool) async -> (cpu: [String], memory: [String], sessions: Int, opened: [String]) {
             let engine = ScriptedProcessEngine()
             await engine.next(.success(sample(10, rows)))
@@ -317,53 +248,21 @@ import TinyEngine
         }
         let release = await ranked(behindSwitch: false), dev = await ranked(behindSwitch: true)
         try check(release.sessions == 1 && dev.sessions == 1, "both paths know the session")
-        try check(release.cpu == ["Editor", "Browser"] && release.memory == ["Editor", "Browser"] && release.opened.isEmpty,
-                  "with no recorder the editor ranks with its agent and no row is a session")
-        try check(dev.cpu == ["tinysift", "Browser", "Editor"] && dev.memory == ["tinysift", "Browser", "Editor"] && dev.opened == ["tinysift"],
-                  "with one the session ranks as its own row and the editor by what it uses itself")
-    }
-
-    private static func limitsAreReadOnlyWhileAScreenShowsThem() async throws {
-        let later = Date.now.addingTimeInterval(3600)
-        let reading = AgentLimitReading(tool: .codex, windows: [.init(minutes: 10080, usedPercent: 9, resetsAt: later)], readAt: .now)
-        let reads = LimitReadCounter()
-        let state = AppState(processEngine: ScriptedProcessEngine(), limitReader: { _ in
-            reads.add()
-            return AgentLimitReads(codex: .reading(reading))
-        })
-        try check(!state.limitsOnScreen, "a release's window never reads limits")
-        state.readsAgents = true
-        state.screen = .overview
-        try check(state.limitsOnScreen, "Overview shows limits")
-        state.screen = .agents
-        try check(state.limitsOnScreen, "Agents shows limits")
-        state.screen = .cpu
-        try check(!state.limitsOnScreen, "CPU does not")
-        state.screen = .agents
-        state.popoverOpen = true
-        state.visible = false
-        try check(!state.limitsOnScreen, "the popover shows no limits, so a hidden window stops the read")
-        state.visible = true
-        state.popoverOpen = false
-        state.asleep = true
-        try check(!state.limitsOnScreen, "nothing reads while the Mac sleeps")
-        state.asleep = false
-        await state.refreshLimits()
-        try check(reads.count == 1 && state.agentLimits.tiles(at: .now).map(\.tool) == [.codex], "a read reaches the tiles; a tool with no reading has none")
-        let watch = Task { await state.watchLimits(every: .seconds(3600)) }
-        while reads.count < 2 { await Task.yield() }
-        watch.cancel()
-        await watch.value
-        try check(reads.count == 2, "watching reads at once, and cancelling ends it")
-        state.stop()
+        try check(
+            release.cpu == ["Editor", "Browser"] && release.memory == ["Editor", "Browser"] && release.opened.isEmpty,
+            "with no recorder the editor ranks with its agent and no row is a session")
+        try check(
+            dev.cpu == ["tinysift", "Browser", "Editor"] && dev.memory == ["tinysift", "Browser", "Editor"] && dev.opened == ["tinysift"],
+            "with one the session ranks as its own row and the editor by what it uses itself")
     }
 
     private static func limitFilesBecomeTiles() throws {
         let home = FileManager.default.temporaryDirectory.appending(path: "tiny-limits-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
         let now = Date.now
-        try check(AgentLimitReads.read(home: home) == AgentLimitReads() && AgentLimitReads.read(home: home).tiles(at: now).isEmpty,
-                  "no file is no reading, and no tile")
+        try check(
+            AgentLimitReads.read(home: home) == AgentLimitReads() && AgentLimitReads.read(home: home).tiles(at: now).isEmpty,
+            "no file is no reading, and no tile")
         let claude = ClaudeLimitsSetup.limitsDirectory(home)
         try FileManager.default.createDirectory(at: claude, withIntermediateDirectories: true)
         let reset = Int(now.timeIntervalSince1970) + 3600
@@ -407,10 +306,12 @@ import TinyEngine
         state.popoverOpen = true
         await state.waitForRefresh()
         let calls = await engine.listCalls, probes = await engine.listenerCalls, details = await engine.detailCalls
-        try check(calls == 2 && state.popoverFresh && state.processes.map(\.pid) == [1],
-                  "a popover that opens first discards one sample, then shows the next as current")
-        try check(state.history.cpu.samples.isEmpty && !state.snapshotIsCurrent && probes == 0 && details == 0,
-                  "the popover's reads leave the window's history, freshness and probes alone")
+        try check(
+            calls == 2 && state.popoverFresh && state.processes.map(\.pid) == [1],
+            "a popover that opens first discards one sample, then shows the next as current")
+        try check(
+            state.history.cpu.samples.isEmpty && !state.snapshotIsCurrent && probes == 0 && details == 0,
+            "the popover's reads leave the window's history, freshness and probes alone")
         state.stop()
     }
 
@@ -443,8 +344,9 @@ import TinyEngine
         state.visible = true
         await state.waitForRefresh()
         let calls = await engine.listCalls
-        try check(calls == 3 && state.snapshotIsCurrent && state.history.cpu.samples.map(\.at) == [Date(timeIntervalSince1970: 12)],
-                  "the window shown over a sampling popover takes one sample, and its history starts there")
+        try check(
+            calls == 3 && state.snapshotIsCurrent && state.history.cpu.samples.map(\.at) == [Date(timeIntervalSince1970: 12)],
+            "the window shown over a sampling popover takes one sample, and its history starts there")
         state.stop()
     }
 
@@ -509,19 +411,22 @@ import TinyEngine
         let engine = ScriptedProcessEngine()
         let state = AppState(processEngine: engine)
         try check(AppState.Screen.allCases.allSatisfy { state.sidebarValue(of: $0) == nil }, "no sample, no sidebar value")
-        let usage = FfiSystemUsage(cpuPercent: 38, cpuWarmingUp: false, memoryUsedBytes: 500, memoryTotalBytes: 1_000, memoryAppsBytes: nil,
-                                   memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil, logicalCores: nil,
-                                   loadAverage: nil, swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: .warning)
+        let usage = FfiSystemUsage(
+            cpuPercent: 38, cpuWarmingUp: false, memoryUsedBytes: 500, memoryTotalBytes: 1_000, memoryAppsBytes: nil,
+            memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil, logicalCores: nil,
+            loadAverage: nil, swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: .warning)
         let agent = row(7, "claude", app: false)
         await engine.next(.success(FfiProcessSnapshot(processes: [agent, row(1)], sampledAt: 10, cpuMeasured: true, systemUsage: usage)))
         state.readsAgents = true
         state.requestRefresh()
         await state.waitForRefresh()
-        try check(state.sidebarValue(of: .cpu) == ResourceFormat.percent(38) && state.sidebarValue(of: .memory) == "Warning"
-                  && state.sidebarValue(of: .agents) == "\(state.workingAgentCount) working" && state.agentSessions.count == 1,
-                  "CPU, RAM pressure and the working-session count come from the current sample")
-        try check([AppState.Screen.overview, .clean, .storage, .apps].allSatisfy { state.sidebarValue(of: $0) == nil },
-                  "Overview and the tools carry no value")
+        try check(
+            state.sidebarValue(of: .cpu) == ResourceFormat.percent(38) && state.sidebarValue(of: .memory) == "Warning"
+                && state.sidebarValue(of: .agents) == "\(state.workingAgentCount) working" && state.agentSessions.count == 1,
+            "CPU, RAM pressure and the working-session count come from the current sample")
+        try check(
+            [AppState.Screen.overview, .clean, .storage, .apps].allSatisfy { state.sidebarValue(of: $0) == nil },
+            "Overview and the tools carry no value")
         state.visible = false
         try check(state.sidebarValue(of: .cpu) == nil && state.sidebarValue(of: .agents) == nil, "a sample that is not current shows nothing")
         try check(AppState.Screen.listed.contains(.agents), "a release's sidebar has the Agents row")

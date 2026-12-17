@@ -289,27 +289,3 @@ import TinyEngine
     private static func ago(_ count: Int) -> String { count == 0 ? "today" : count == 1 ? "yesterday" : "\(count) days ago" }
 }
 
-/// Keeps the model until the discovery, the Kept rules, the delete mode or what a run removed changes. The sheet owns one
-/// (`@State`); building the model walks every candidate.
-@MainActor final class CleanReviewPanesCache {
-    private struct Key: Equatable {
-        var discovery: Int
-        var screen: CleanCatalog.Screen
-        var held: Set<String>
-        var gone: Set<String>
-        var mode: FfiDeleteMode
-        var home: String
-    }
-
-    private var kept: (key: Key, model: CleanReviewPanesModel)?
-
-    func model(for state: CleanState, screen: CleanCatalog.Screen, home: String = NSHomeDirectory()) -> CleanReviewPanesModel {
-        // `discoveryVersion` is not observed; reading `discovery` makes the calling view follow a new scan.
-        _ = state.discovery
-        let key = Key(discovery: state.discoveryVersion, screen: screen, held: state.protection.heldIDs, gone: state.goneIDs, mode: state.deleteMode, home: home)
-        if let kept, kept.key == key { return kept.model }
-        let model = CleanReviewPanesModel(clean: state, screen: screen, home: home)
-        kept = (key, model)
-        return model
-    }
-}

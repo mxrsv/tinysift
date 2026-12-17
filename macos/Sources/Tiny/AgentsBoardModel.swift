@@ -355,22 +355,3 @@ enum AgentsLandingStep: Equatable {
     case open(AgentsPopover)
 }
 
-/// The open panel's model across a board that is waiting (a covered or minimized window, a failed list read): the last one is kept, and
-/// nothing closes, because a waiting board knows nothing about the session or repo.
-@MainActor final class AgentsPanelKeep {
-    private var last: AgentsDetailPanelModel?
-
-    func shown(fresh: AgentsDetailPanelModel?, waiting: Bool) -> AgentsDetailPanelModel? {
-        if waiting { return last }
-        last = fresh
-        return fresh
-    }
-
-    /// Another panel was opened or this one closed: the kept model is not its successor's.
-    func reset() { last = nil }
-
-    /// A panel that is open and has nothing to show closes, unless the board is only waiting.
-    static func closes(open: AgentsPopover?, shown: AgentsDetailPanelModel?, waiting: Bool) -> Bool {
-        open != nil && shown == nil && !waiting
-    }
-}

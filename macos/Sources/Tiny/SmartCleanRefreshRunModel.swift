@@ -257,27 +257,6 @@ struct SmartCleanRefreshRun: Equatable {
     var footer: String { "Cleaning \(statuses.count) \(statuses.count == 1 ? "group" : "groups") · \(CleanFigure.amount(totalBytes, mark: totalMark))" }
 }
 
-/// The run's last moment in place (SC-F62, SC-M05): once the report is in, the band settles where the run ended, the groups the run
-/// emptied collapse out of the table (HC39), then the page turns to Done. With Reduce Motion it turns at once (SC-M06).
-enum SmartCleanRefreshRunEnd {
-    /// The mock's rows leave in 0.55 s after 0.15 s, and Done comes 0.9 s after the band filled.
-    static let collapseDelay = 0.15
-    static let collapseTime = 0.55
-    static let afterSettle: TimeInterval = 0.9
-
-    /// The groups the table showed when the run began that the table no longer shows: the run emptied them.
-    static func leaving(began: SmartCleanRefreshResults, now: SmartCleanRefreshResults) -> Set<String> {
-        Set(began.rows.map(\.id)).subtracting(now.rows.map(\.id))
-    }
-
-    /// How long the page stays on the run before Done: until the band's level reaches where the run ended (the meter's pace), then the
-    /// collapse when a group leaves. Nothing to settle and nothing leaving: no wait.
-    static func hold(meter: CleanRunMeter?, leaving: Bool, at now: Date) -> TimeInterval {
-        let settle = meter?.settleDelay(at: now) ?? 0
-        return leaving ? settle + afterSettle : settle
-    }
-}
-
 // MARK: Done (SC-U70, SC-U71, SC-F61, SC-F62, SC-F70)
 
 /// What the page shows once a run's report is in: the band's title and freed figure, and the `Left to clean` table, which is the results

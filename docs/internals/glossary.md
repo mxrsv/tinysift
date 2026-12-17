@@ -303,8 +303,8 @@ Native UI terms. The engine terms above are canonical for categories, consent, p
   ([`CleanState.group(of:)`](../../macos/Sources/Tiny/CleanState.swift)). Called `Group` in
   Swift. Not: group, family.
 - **Hero** — The tile that leads a screen with one large number. The 0.5.1 CPU and RAM pages use `ResourceHero` (a
-  live line chart); Smart Clean's results use `LookSmartCleanHero`
-  ([`LookSmartCleanResults`](../../macos/Sources/Tiny/LookSmartCleanResults.swift); caption, number, one bar, legend). A list-screen hero's figures come from
+  live line chart); Smart Clean's results used `LookSmartCleanHero`
+  until the board cut-over (2026-12-17); the board's Smart Clean tile shows its figure. A list-screen hero's figures come from
   [`HeroFigures`](../../macos/Sources/Tiny/HeroFigures.swift), never from summing rows: Clean's
   selected total is Rust's preview of the selection once there is one (blocks shared inside it
   counted once), and its section parts drop repeated and nested paths. Not: banner, summary.
@@ -333,7 +333,7 @@ group view, category page, out-of-date result) are gone from the code's vocabula
 never makes another screen's results stale.
 
 - **Smart Clean** (`AppState.Screen.smartClean`,
-  [`SmartCleanRefreshScreen`](../../macos/Sources/Tiny/SmartCleanRefreshScreen.swift)) — The Clean screen that scans every category of
+  the [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift) on the board since 2026-12-17) — The Clean screen that scans every category of
   Caches & Logs, Developer and Files & Trash in one run (`SmartCleanPlaces.scanIDs`) and shows the found groups of all three in
   one table, each with its tick. It adds no category of its own. Not: a scan of one screen.
 - **Round button** ([model](../../macos/Sources/Tiny/CleanRowModel.swift)'s `CleanRoundModel`) — What the Clean button says and

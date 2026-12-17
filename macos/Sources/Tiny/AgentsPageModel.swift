@@ -1,9 +1,6 @@
+
 import Foundation
 import TinyEngine
-
-enum AgentsTab: String, CaseIterable, Sendable {
-    case limits = "Limits", sessions = "Sessions"
-}
 
 /// What stays of the chosen session once it exits: enough to say so, and nothing to act on.
 struct EndedAgentSession: Equatable {
@@ -37,91 +34,6 @@ enum AgentsPageEntry: Identifiable {
         switch self {
         case .live(let session): session.root
         case .ended(let session): session.root
-        }
-    }
-}
-
-/// What the Agents page has chosen. It binds to a session's id and a process's PID plus start time, never to a label,
-/// which renumbers, or to a place in the list. Only the first sample with sessions picks anything by itself: after that
-/// a choice stays until the user makes another, and one that exits shows as ended.
-struct AgentsPageModel {
-    private(set) var selectedSession: String?
-    private(set) var selectedProcess: ProcessIdentity?
-    private(set) var ended: EndedAgentSession?
-    /// The chosen process as last sampled, which names it in the pane after it exits.
-    private(set) var lastProcess: FfiProcessInfo?
-
-    /// `nil` is a sample that is not current: nothing can be concluded from it, so a session is never marked as ended.
-    mutating func observe(_ sessions: [AgentSession]?, at now: Date) {
-        guard let sessions else {
-            afterGap = true
-            return
-        }
-        defer { afterGap = false }
-        if selectedSession == nil, let first = Self.inStartOrder(sessions).first { selectedSession = first.id }
-        guard let selectedSession else { return }
-        guard let session = sessions.first(where: { $0.id == selectedSession }) else {
-            // Keeps the last record, whose `lastSeen` is the sample before this one. Without one, the page was sent to a session
-            // that had already gone, so there is nothing to show as ended and nothing the user chose here to hold on to.
-            ended = lastSeen
-            if lastSeen == nil { self.selectedSession = Self.inStartOrder(sessions).first?.id }
-            return
-        }
-        ended = nil
-        // The first list after a gap can still be the one from before it: `agentSessions` is read after the sample applies.
-        if lastSeen == nil || !afterGap {
-            lastSeen = EndedAgentSession(id: session.id, label: session.label, tool: session.tool, root: session.root, lastSeen: now)
-        }
-        if selectedProcess == nil { selectedProcess = session.root }
-        if let process = session.members.first(where: { $0.identity == selectedProcess }) { lastProcess = process }
-    }
-
-    /// Choosing another session drops an ended one: its row leaves the list with the choice that kept it.
-    mutating func select(session id: String, in sessions: [AgentSession], at now: Date) {
-        guard id != selectedSession else { return }
-        open(session: id)
-        observe(sessions, at: now)
-    }
-
-    /// Something outside the page sent the user to this session; the next sample resolves it.
-    mutating func open(session id: String) {
-        guard id != selectedSession else { return }
-        selectedSession = id
-        selectedProcess = nil
-        lastProcess = nil
-        ended = nil
-        lastSeen = nil
-    }
-
-    mutating func select(process identity: ProcessIdentity, in session: AgentSession) {
-        selectedProcess = identity
-        if let process = session.members.first(where: { $0.identity == identity }) { lastProcess = process }
-    }
-
-    /// The live session the page has chosen; `nil` once it has ended.
-    func chosen(in sessions: [AgentSession]) -> AgentSession? { sessions.first { $0.id == selectedSession } }
-
-    /// Start order keeps rows from trading places on every sample. An ended session keeps its place.
-    func entries(_ sessions: [AgentSession]) -> [AgentsPageEntry] {
-        let live = sessions.map(AgentsPageEntry.live)
-        let kept = ended.map { [AgentsPageEntry.ended($0)] } ?? []
-        return (live + kept).sorted { ($0.root.startTime, $0.root.pid) < ($1.root.startTime, $1.root.pid) }
-    }
-
-    private static func inStartOrder(_ sessions: [AgentSession]) -> [AgentSession] {
-        sessions.sorted { ($0.root.startTime, $0.root.pid) < ($1.root.startTime, $1.root.pid) }
-    }
-
-    private var lastSeen: EndedAgentSession?
-    private var afterGap = false
-
-    /// Changes on every sample, so `lastSeen` keeps up while a session's processes stay the same, and whenever the list
-    /// itself changes, which arrives just after the sample. Figures do not count: they are read straight from the sessions.
-    static func sampleKey(_ sessions: [AgentSession]?, sampledAt: Date?) -> [String]? {
-        sessions.map { sessions in
-            [sampledAt.map { String($0.timeIntervalSince1970) } ?? ""] + sessions.flatMap { session in
-                ["\(session.id) \(session.label)"] + session.members.map { "\($0.pid) \($0.startTime)" }
-            }
         }
     }
 }

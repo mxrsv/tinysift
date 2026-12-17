@@ -8,10 +8,8 @@ struct TinyNativeApp: App {
     static let mainWindowID = "processes"
     var body: some Scene {
         Window(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "TinySift Dev", id: Self.mainWindowID) {
-            // The welcome page in the app's place until a look is stored (LG-U10); the window's hooks below stay on either.
-            FirstRunLookGate(firstRun: delegate.firstRunLook, permissions: delegate.state.permissions) { ProcessesView(state: delegate.state) }
+            ProcessesView(state: delegate.state)
                 .environment(\.reportProblem, reportProblem)
-                .environment(\.appUpdater, delegate.updater)
                 .background(MainWindowReader(onWindow: { [delegate] in delegate.mainWindowAppeared($0) },
                                              early: { [delegate] in delegate.mainWindowArrived($0); MainWindowSizing.attach(to: $0) }))
                 .registersOpenWindow(id: Self.mainWindowID) { [delegate] open in delegate.openWindowActionAppeared(open) }
@@ -44,7 +42,6 @@ struct TinyNativeApp: App {
                          updater: delegate.updater, launchAtLogin: delegate.launchAtLogin)
                 .environment(\.appSettings, delegate.state.settings)
                 .environment(\.agentLimitsControl, delegate.state)
-                .environment(\.showWelcomePage, delegate.welcomePageAction)
                 .environment(\.alertMonitor, delegate.alerts)
                 .environment(\.globalShortcut, delegate.globalShortcut)
                 .environment(\.menuBarLive, delegate.menuBarReadings.map { MenuBarLiveReadings(source: $0) } ?? .none)

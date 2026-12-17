@@ -1,8 +1,8 @@
 # Seeing what takes the space
 
 `sift analyze` measures one folder and lists what is in it, largest first. It never deletes,
-moves or changes anything. It is the same measurement as a folder scan on the app's
-[Storage](desktop.md#storage) page. For single large or old files, see [Scanning files](scan.md).
+moves or changes anything. The desktop app has no folder view yet
+([desktop guide](desktop.md#not-on-the-board-yet)). For single large or old files, see [Scanning files](scan.md).
 
 ```bash
 sift analyze                        # your home folder

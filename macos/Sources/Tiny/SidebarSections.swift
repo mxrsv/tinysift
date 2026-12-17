@@ -1,54 +1,6 @@
+
 import AppKit
 import SwiftUI
-
-/// One sidebar row: the screen's symbol and name, a short reading when it has one, a dot when its reading is not normal. A
-/// CLEAN row also carries its feature's work (`SidebarMark`, status-display SR1). The chosen row takes the info tone, the
-/// app's one blue outside data. It only navigates, never scans.
-struct SidebarRow: View {
-    let state: AppState
-    let screen: AppState.Screen
-    @State private var hovering = false
-
-    var body: some View {
-        let selected = state.screen == screen
-        let alerts = Self.alerts(state, screen: screen)
-        // Overview's badge (UG-P2, FU69): the count of active warnings in the value's place, the dot in the most severe one's colour.
-        let severity = alerts?.worst ?? state.severity(of: screen)
-        let value = alerts.map { String($0.count) } ?? state.sidebarValue(of: screen)
-        let title = state.title(of: screen)
-        let mark = Self.mark(state, screen: screen)
-        Button { state.screen = screen } label: {
-            SidebarRowFace(glyph: screen.glyph, title: title, value: value, mark: mark, severity: severity, selected: selected,
-                           hovered: hovering, tone: Theme.Look.pageTile(screen), criticalValue: screen == .storage && severity == .critical)
-        }
-        .buttonStyle(.handPlain)
-        .onHover { hovering = $0 }
-        .accessibilityLabel(Self.spoken(title, severity: severity, screen: screen, value: alerts.map(Self.spoken) ?? value, mark: mark))
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .help("Show \(title)")
-    }
-
-    /// The row's mark (spec section 5, SC-U05; mock `smartSideFig`): Smart Clean's item reads the selection's figure on
-    /// Results, on its own page too, a spinner while a scan or a clean runs, nothing on idle and after Done (`SmartCleanSidebar`).
-    private static func mark(_ state: AppState, screen: AppState.Screen) -> SidebarMark? {
-        if screen == state.cleanRow { return SmartCleanSidebar.mark(in: state) }
-        return state.sidebarMark(of: screen)
-    }
-
-    /// Overview's active warnings while the alert count is on (`AlertCountSwitch`); `nil` for every other row and with none active.
-    private static func alerts(_ state: AppState, screen: AppState.Screen) -> ActiveWarnings? {
-        guard AlertCountSwitch.built, screen == .overview else { return nil }
-        let alerts = state.activeWarnings(now: Date(), locked: false)
-        return alerts.count == 0 ? nil : alerts
-    }
-
-    private static func spoken(_ alerts: ActiveWarnings) -> String { alerts.count == 1 ? "1 alert" : "\(alerts.count) alerts" }
-
-    /// The row's name, then its short value and what is wrong, so VoiceOver reads what the eye sees.
-    private static func spoken(_ title: String, severity: Severity, screen: AppState.Screen, value: String?, mark: SidebarMark?) -> String {
-        [title, mark?.spoken, value, severity == .normal ? nil : severity.word(for: screen)].compactMap { $0 }.joined(separator: ", ")
-    }
-}
 
 /// A sidebar row's drawing, apart from its click: the window's `SidebarRow`, and the welcome page's picture of the window.
 struct SidebarRowFace: View {
@@ -117,70 +69,6 @@ struct SidebarRowFace: View {
     }
 }
 
-/// The Monitor and Clean sections (NV1): a small header that cannot be clicked above each group of rows, every row alike.
-struct SidebarSectionList: View {
-    let state: AppState
-
-    var body: some View {
-        SidebarSectionStack(listed: state.listedScreens) { SidebarRow(state: state, screen: $0) }
-    }
-}
-
-/// The sections' drawing: each header, then a row for each of its screens that is `listed`.
-struct SidebarSectionStack<Row: View>: View {
-    let listed: [AppState.Screen]
-    @ViewBuilder let row: (AppState.Screen) -> Row
-    @Environment(\.lookMaterial) private var material
-
-    /// Mock `.nsec`: sentence case in quiet `second`, `ink2` on Liquid Glass, 12 above and 4 under; rows 1 apart.
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            ForEach(NavigationSections.sections, id: \.title) { section in
-                Text(section.title.capitalized)
-                    .font(.scaled(.second)).foregroundStyle(material == .glass ? Theme.Look.ink2 : Theme.Look.ink3)
-                    .padding(.horizontal, 10).padding(.top, Theme.Space.s3).padding(.bottom, Theme.Space.s1)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(section.screens.filter(listed.contains), id: \.self) { row($0) }
-            }
-        }
-    }
-}
-
-/// The sidebar's search field (SB1, SP15): a button shaped like a field, reading `Search` with its `⌘F` hint. It takes no typing;
-/// choosing it, or ⌘F from any page, opens the search modal. Shown only while the search region is on (`StatsPagesSwitch`).
-struct SidebarSearchButton: View {
-    let state: AppState
-
-    var body: some View {
-        Button { state.statsSearchOpen = true } label: { SidebarSearchFace() }
-        .buttonStyle(.handPlain)
-        // ⌘F belongs to the window, so it works while the sidebar is hidden (`LookWindowChrome.swift`).
-        .accessibilityLabel("Search apps, sessions, ports and pages")
-        .help("Search (⌘F)")
-    }
-}
-
-/// The search field's drawing, apart from its click and shortcut.
-struct SidebarSearchFace: View {
-    @Environment(\.lookMaterial) private var material
-
-    /// Mock `.nc.nsf`: a quiet capsule (`Radius.controlFace`) with no edge, glass on Liquid Glass where the sidebar lets
-    /// controls be glass, `Search` in the `base` step.
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.controlFace)
-        return HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.icon(.medium))
-            Text("Search")
-            Spacer(minLength: 0)
-            Text("⌘F").font(.scaled(.second)).accessibilityHidden(true)
-        }
-        .font(.scaled(.base)).foregroundStyle(material == .glass ? Theme.Look.ink2 : Theme.Look.ink3)
-        .padding(.horizontal, 11).frame(height: LookToolbarLayout.control)
-        .lookSurface(.control(.flat), in: shape)
-        .contentShape(shape)
-    }
-}
-
 extension SidebarRowFace {
     /// A tile draws a symbol's `.fill` form where SF Symbols has one (DESIGN.md "macOS category icons are System Settings tiles"):
     /// `internaldrive.fill`, `plus.app.fill`; `globe` and `doc.text.magnifyingglass` have none and stay as they are.
@@ -190,6 +78,8 @@ extension SidebarRowFace {
         return NSImage(systemSymbolName: fill, accessibilityDescription: nil) == nil ? glyph : .symbol(fill)
     }
 }
+
+
 
 /// A row's figure. One that ends in `free` (Storage's `248 GB free`) gives the word up when the row has no room for it, so the number never
 /// truncates and the name keeps its room.

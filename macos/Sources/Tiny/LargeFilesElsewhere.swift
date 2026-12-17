@@ -96,18 +96,3 @@ enum LargeFilesElsewhereCopy {
     }
 }
 
-/// Opens the app that owns a group 5 item. UTM has no way to be pointed at one machine (`utm://start` would start it), and Cap's
-/// `cap-desktop://` scheme has no action that shows a recording, so the app opens and the item stays one click away in Reveal in Finder.
-@MainActor enum LargeFilesOwnerApp {
-    /// The owning app's bundle: the path core found, else the one macOS knows for the bundle ID.
-    static func url(for file: FfiLargeFile) -> URL? {
-        file.appURL ?? file.appBundleId.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
-    }
-
-    @discardableResult
-    static func open(_ file: FfiLargeFile, opener: (URL) -> Void = { NSWorkspace.shared.openApplication(at: $0, configuration: .init(), completionHandler: nil) }) -> Bool {
-        guard let app = url(for: file) else { return false }
-        opener(app)
-        return true
-    }
-}

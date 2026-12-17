@@ -138,20 +138,6 @@ struct LoginItemsOwner: Equatable, Sendable {
     let actionable: Bool
 }
 
-/// The note an owner carries (`App is gone`, `No app owns it`), and whether it warns.
-struct LoginItemsOwnerNote: Equatable, Sendable {
-    let text: String
-    let warns: Bool
-
-    static func of(_ state: FfiLoginItemOwnerState, hasName: Bool, actionable: Bool) -> Self? {
-        switch state {
-        case .gone: Self(text: LoginItemsCopy.appGone, warns: actionable)
-        case .unknown: Self(text: LoginItemsCopy.noOwner, warns: false)
-        case .installed: hasName ? nil : Self(text: LoginItemsCopy.noOwner, warns: false)
-        }
-    }
-}
-
 /// One line of the table, in order.
 enum LoginItemsLine: Identifiable, Equatable, Sendable {
     /// `Open at login` or `In the background`: its count and, for the second, how many only System Settings can turn off.
@@ -166,30 +152,6 @@ enum LoginItemsLine: Identifiable, Equatable, Sendable {
         case .owner(let owner): "owner:\(owner.key)"
         case .item(let row, _): row.id
         }
-    }
-}
-
-/// What the second line under an item's name says, left to right: a warning, a quiet note, then what it runs.
-struct LoginItemsSecondLine: Equatable, Sendable {
-    var warning: String?
-    var note: String?
-    let text: String
-
-    /// `standalone`: the row leads its owner (no sub-header above it), so it carries its owner's note and, when the owner's name is not
-    /// the row's, the owner's name before the label (mock `ownerLine`).
-    static func of(_ row: LoginItemRow, standalone: Bool) -> Self {
-        if case .unreadable = row.lock { return Self(note: nil, text: LoginItemsCopy.cantRead) }
-        var line = Self(note: nil, text: row.detail)
-        if row.section == .background, standalone, row.ownerInstalled, let owner = row.ownerName, owner != row.name {
-            line = Self(note: nil, text: "\(owner) · \(row.detail)")
-        }
-        if standalone, row.section == .background,
-           let note = LoginItemsOwnerNote.of(row.ownerState, hasName: row.ownerName != nil, actionable: !row.locked) {
-            if note.warns { line.warning = note.text } else { line.note = note.text }
-        }
-        if row.turnedBackOn { line.note = LoginItemsCopy.turnedBackOn }
-        if row.notAppleSigned { line.warning = LoginItemsCopy.notSignedByApple }
-        return line
     }
 }
 

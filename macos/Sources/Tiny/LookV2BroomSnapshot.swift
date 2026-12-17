@@ -50,4 +50,11 @@ private struct LookV2BroomSpecimen: View {
         }
     }
 }
+
+/// A specimen's caption: what the block below shows.
+struct LookV2SpecimenLabel: View {
+    let text: String
+
+    var body: some View { Text(text).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3) }
+}
 #endif

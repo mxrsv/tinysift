@@ -178,48 +178,7 @@ struct IconTileRim: View {
     }
 }
 
-/// A row's whole icon area: one icon, two overlapping, or a 2 x 2 strip.
-struct ListIconView: View {
-    let icon: ListIcon
 
-    /// Width of the area; a thumbnail row is wider than a square-icon row.
-    static func width(of icon: ListIcon) -> CGFloat {
-        icon.layout == .timed ? ListMetrics.video.width
-            : icon.layout == .single || icon.layout == .marked
-                ? (icon.sources.first?.size.width ?? ListMetrics.icon.width) : ListMetrics.icon.width
-    }
-
-    var body: some View {
-        switch icon.layout {
-        case .single:
-            if let source = icon.sources.first { ItemIcon(source: source) }
-        case .overlap:
-            let tiny = CGSize(width: 14, height: 14)
-            ZStack(alignment: .topLeading) {
-                ForEach(Array(icon.sources.enumerated()), id: \.offset) { index, source in
-                    ItemIcon(source: source, size: tiny).offset(x: CGFloat(index) * 6, y: CGFloat(index) * 6)
-                }
-            }.frame(width: ListMetrics.icon.width, height: ListMetrics.icon.height, alignment: .topLeading)
-        case .marked:
-            ZStack(alignment: .bottomTrailing) {
-                if let picture = icon.sources.first { ItemIcon(source: picture) }
-                if let mark = icon.sources.last, icon.sources.count > 1 { ItemIcon(source: mark, size: CGSize(width: 14, height: 14)).offset(x: 4, y: 4) }
-            }
-        case .timed:
-            if let frame = icon.sources.first {
-                ItemIcon(source: frame, size: ListMetrics.video).overlay(alignment: .bottomTrailing) {
-                    if let length = icon.caption { LengthPill(text: length) }
-                }
-            }
-        case .grid:
-            let tile = CGSize(width: 9, height: 9)
-            let columns = [GridItem(.fixed(tile.width), spacing: 2), GridItem(.fixed(tile.width), spacing: 2)]
-            LazyVGrid(columns: columns, spacing: 2) {
-                ForEach(Array(icon.sources.enumerated()), id: \.offset) { _, source in ItemIcon(source: source, size: tile) }
-            }.frame(width: ListMetrics.icon.width, height: ListMetrics.icon.height)
-        }
-    }
-}
 
 /// A video's length over its frame: white on a dark pill, whatever the frame shows.
 struct LengthPill: View {

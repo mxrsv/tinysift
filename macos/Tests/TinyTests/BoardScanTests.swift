@@ -14,7 +14,9 @@ import TinyEngine
         try await theKeptScanResumesWhereItWasAsked()
         try noPageOpensOnTheBoard()
         try await everyScanWayStaysOnTheBoard()
-        print("PASS: 8 board scan checks (the scanning tile's place, count, bar and Stop; Scan stays on the board; the first scan asks; Stop; a busy press waits; the kept scan resumes on the board; no page opens on the board; every way to Smart Clean's scan stays on the board)")
+        print(
+            "PASS: 8 board scan checks (the scanning tile's place, count, bar and Stop; Scan stays on the board; the first scan asks; Stop; a busy press waits; the kept scan resumes on the board; no page opens on the board; every way to Smart Clean's scan stays on the board)"
+        )
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -22,16 +24,20 @@ import TinyEngine
     private static func theScanningTileShowsWhereItIs() throws {
         let line = SmartCleanScanLine(screen: nil, place: "Xcode", completed: 21, total: 37)
         let first = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], scan: line, now: now).tiles[0]
-        try check(first.state == .scanning && first.captionText == "Scanning · Xcode · 21 of 37 places"
-                  && first.shortCaption == "Scanning · 21 of 37 places", "the caption names the place and the count: \(first)")
+        try check(
+            first.state == .scanning && first.captionText == "Scanning · Xcode · 21 of 37 places"
+                && first.shortCaption == "Scanning · 21 of 37 places", "the caption names the place and the count: \(first)")
         try check(first.progress == 21.0 / 37.0, "the bar fills by places checked")
-        try check(first.graphic == .stop && first.target == .smartCleanStop && first.spoken.contains(BoardTileContent.stop),
-                  "the arrow becomes Stop, and the tile stops the scan")
+        try check(
+            first.graphic == .stop && first.target == .smartCleanStop && first.spoken.contains(BoardTileContent.stop),
+            "the arrow becomes Stop, and the tile stops the scan")
         let waiting = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], now: now).tiles[0]
-        try check(waiting.captionText == BoardTileContent.scanning && waiting.progress == 0 && waiting.graphic == .stop,
-                  "before core's first count: Scanning… over an empty bar")
-        let saved = CleanLastScan(bytes: 9_000_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-86_400),
-                                  cards: [CleanLastScan.Card(id: "xc", found: 9_000_000_000, ticked: 0)])
+        try check(
+            waiting.captionText == BoardTileContent.scanning && waiting.progress == 0 && waiting.graphic == .stop,
+            "before core's first count: Scanning… over an empty bar")
+        let saved = CleanLastScan(
+            bytes: 9_000_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-86_400),
+            cards: [CleanLastScan.Card(id: "xc", found: 9_000_000_000, ticked: 0)])
         let again = BoardClean(phase: .scanning, cards: [], lastScan: saved, pills: [:], scan: line, now: now).tiles[0]
         try check(again.dimmed && again.graphic == .stop && again.progress == 21.0 / 37.0, "a rescan keeps its figure dimmed and shows the same")
         let done = BoardClean(phase: .never, cards: [], lastScan: nil, pills: [:], now: now).tiles[0]
@@ -64,8 +70,9 @@ import TinyEngine
         let ask = ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { scan = state.boardScanSmartClean() }
         try check(ask != nil, "the popover has its pair")
         ask?.scanWithout()
-        try check(!state.boardScanAsks && state.screen == .overview && state.clean.phase == .scanning,
-                  "Scan Without It answers for good and scans on the board")
+        try check(
+            !state.boardScanAsks && state.screen == .overview && state.clean.phase == .scanning,
+            "Scan Without It answers for good and scans on the board")
         await scan?.value
         let log = await engine.callLog
         try check(log.filter { $0 == "discover" }.count == 1, "it scans once")
@@ -107,12 +114,14 @@ import TinyEngine
             let (state, _, cleanup) = make(fullDisk: .observed("read"))
             defer { cleanup() }
             let scan = state.resumeScan(pending)
-            try check(state.screen == .overview && state.clean.phase == .scanning && state.actions.notice == nil,
-                      "with the board on, the relaunch scans on the board, with no toast (\(pending))")
+            try check(
+                state.screen == .overview && state.clean.phase == .scanning && state.actions.notice == nil,
+                "with the board on, the relaunch scans on the board, with no toast (\(pending))")
             await scan?.value
         }
-        try check(PermissionCopy.steps(.fullDiskAccess, resumes: .boardSmartClean).last?.contains("returns to the board") == true,
-                  "the guide says where it returns")
+        try check(
+            PermissionCopy.steps(.fullDiskAccess, resumes: .boardSmartClean).last?.contains("returns to the board") == true,
+            "the guide says where it returns")
     }
 
     /// D68: with the board on, no page opens; a page the board draws its own way opens that, and a page with no board drawing yet
@@ -122,41 +131,51 @@ import TinyEngine
         defer { cleanup() }
         state.openDiskSheet()
         state.openLargeFiles()
-        try check(state.screen == .overview && state.boardSheet == .disk, "Find Large Files leaves the board and its sheet as they were: \(state.screen) \(String(describing: state.boardSheet))")
-        try check(state.actions.notice == BoardNotYet.notice(.largeFiles) && state.actions.notice?.text == "Large Files isn’t on the board yet.",
-                  "and the toast names the page: \(String(describing: state.actions.notice))")
+        try check(
+            state.screen == .overview && state.boardSheet == .disk,
+            "Find Large Files leaves the board and its sheet as they were: \(state.screen) \(String(describing: state.boardSheet))")
+        try check(
+            state.actions.notice == BoardNotYet.notice(.largeFiles) && state.actions.notice?.text == "Large Files isn’t on the board yet.",
+            "and the toast names the page: \(String(describing: state.actions.notice))")
         state.screen = .apps
-        try check(state.screen == .overview && state.actions.notice?.text == "Applications isn’t on the board yet.",
-                  "Applications, which the sidebar window draws inside Storage, is named as itself")
+        try check(
+            state.screen == .overview && state.actions.notice?.text == "Applications isn’t on the board yet.",
+            "Applications, which the sidebar window draws inside Storage, is named as itself")
         // A page the board draws its own way opens that, never the toast: every way to Smart Clean (a notification, Search, a toast's
         // Review, the menu) opens the Review sheet, a card its own row, Storage the Startup disk sheet, CPU's and Memory's alerts their
         // popovers. Only a page with no board drawing yet keeps the toast.
         let shown = state.actions.notice
         state.openCleanReview()
-        try check(state.screen == .overview && state.boardSheet == .review(.top) && state.actions.notice == shown,
-                  "Smart Clean opens the Review sheet with no toast: \(String(describing: state.boardSheet)) \(String(describing: state.actions.notice))")
+        try check(
+            state.screen == .overview && state.boardSheet == .review(.top) && state.actions.notice == shown,
+            "Smart Clean opens the Review sheet with no toast: \(String(describing: state.boardSheet)) \(String(describing: state.actions.notice))")
         state.boardSheet = nil
         state.openAlertPage(.smartClean)
         try check(state.boardSheet == .review(.top) && state.actions.notice == shown, "a Smart Clean notification opens the Review sheet")
         state.openCleanReview(card: "browser-caches")
-        try check(state.screen == .overview && state.boardSheet == .review(.group("browser-caches")) && state.actions.notice == shown,
-                  "a card opens its own Review row, Browser Caches too (D80): \(String(describing: state.boardSheet))")
+        try check(
+            state.screen == .overview && state.boardSheet == .review(.group("browser-caches")) && state.actions.notice == shown,
+            "a card opens its own Review row, Browser Caches too (D80): \(String(describing: state.boardSheet))")
         state.screen = .storage
-        try check(state.screen == .overview && state.boardSheet == .disk && state.actions.notice == shown,
-                  "Storage opens the Startup disk sheet: \(String(describing: state.boardSheet))")
+        try check(
+            state.screen == .overview && state.boardSheet == .disk && state.actions.notice == shown,
+            "Storage opens the Startup disk sheet: \(String(describing: state.boardSheet))")
         state.openAlertPage(.cpu)
         try check(state.screen == .overview && state.boardPopoverAsked == .cpu && state.actions.notice == shown, "a CPU alert opens CPU's popover")
         state.boardPopoverAsked = nil
         state.openDiskSheet()
         state.screen = .cpu
-        try check(state.screen == .overview && state.boardPopoverAsked == .cpu && state.boardSheet == nil && state.actions.notice == shown,
-                  "Search's Open and the menu bar's app rows land on CPU's popover, not a toast (D67, Kept)")
+        try check(
+            state.screen == .overview && state.boardPopoverAsked == .cpu && state.boardSheet == nil && state.actions.notice == shown,
+            "Search's Open and the menu bar's app rows land on CPU's popover, not a toast (D67, Kept)")
         state.statsOpenRequest = StatsOpenRequest(screen: .memory, item: .group("com.example", process: nil))
         state.screen = .memory
-        try check(state.boardPopoverAsked == .memory && state.statsOpenRequest == nil && state.actions.notice == shown,
-                  "Memory too, and a request for a row the popover may not list is dropped")
-        try check(BoardNotYet.text(.memory) == "Memory isn’t on the board yet." && BoardNotYet.processList.text.contains("full process list"),
-                  "a toast names Memory as the board does, never RAM, and Show all processes names the list")
+        try check(
+            state.boardPopoverAsked == .memory && state.statsOpenRequest == nil && state.actions.notice == shown,
+            "Memory too, and a request for a row the popover may not list is dropped")
+        try check(
+            BoardNotYet.text(.memory) == "Memory isn’t on the board yet." && BoardNotYet.processList.text.contains("full process list"),
+            "a toast names Memory as the board does, never RAM, and Show all processes names the list")
     }
 
     /// D68: with the board on, every way to Smart Clean's scan (Find space, the menu bar, the Review sheet) scans on the board, or opens
@@ -165,8 +184,9 @@ import TinyEngine
         do {
             let (state, engine, cleanup) = make(fullDisk: .blocked("blocked"))
             defer { cleanup() }
-            try check(state.findSpaceToClean() == nil && state.boardScanAsking && state.screen == .overview && state.actions.notice == nil,
-                      "while the question stands, Find space opens the popover on the board")
+            try check(
+                state.findSpaceToClean() == nil && state.boardScanAsking && state.screen == .overview && state.actions.notice == nil,
+                "while the question stands, Find space opens the popover on the board")
             let log = await engine.callLog
             try check(log.isEmpty, "and scans nothing")
         }
@@ -174,27 +194,36 @@ import TinyEngine
             let (state, _, cleanup) = make(fullDisk: .observed("read"))
             defer { cleanup() }
             let scan = state.findSpaceToClean()
-            try check(state.screen == .overview && state.clean.phase == .scanning && state.actions.notice == nil && !state.boardScanAsking,
-                      "Find space scans on the board, with no toast")
+            try check(
+                state.screen == .overview && state.clean.phase == .scanning && state.actions.notice == nil && !state.boardScanAsking,
+                "Find space scans on the board, with no toast")
             await scan?.value
-            try check(state.resumeScan(.storageHome) == nil && state.resumeScan(.largeFilesHome) == nil && state.screen == .overview
-                      && state.storage.phase == .idle, "a relaunch's Storage or Large Files scan starts nothing the board cannot show")
+            try check(
+                state.resumeScan(.storageHome) == nil && state.resumeScan(.largeFilesHome) == nil && state.screen == .overview
+                    && state.storage.phase == .idle, "a relaunch's Storage or Large Files scan starts nothing the board cannot show")
         }
     }
 
     private static func make(fullDisk: PermissionObservation, engine: FakeCleanEngine = FakeCleanEngine())
-        -> (AppState, FakeCleanEngine, () -> Void) {
+        -> (AppState, FakeCleanEngine, () -> Void)
+    {
         let name = "tinysift-board-scan-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
-        let permissions = PermissionsState(defaults: defaults, probes: PermissionProbes(fullDiskAccess: { fullDisk },
-                                                                                       finderAutomation: { .observed("allowed") }),
-                                           open: { _ in true })
-        permissions.beginLaunch(offersWelcomeStep: false)
+        let permissions = PermissionsState(
+            defaults: defaults,
+            probes: PermissionProbes(
+                fullDiskAccess: { fullDisk },
+                finderAutomation: { .observed("allowed") }),
+            open: { _ in true })
+        permissions.beginLaunch()
         let state = AppState(cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
-        return (state, engine, {
-            try? FileManager.default.removeItem(at: directory)
-            defaults.removePersistentDomain(forName: name)
-        })
+        return (
+            state, engine,
+            {
+                try? FileManager.default.removeItem(at: directory)
+                defaults.removePersistentDomain(forName: name)
+            }
+        )
     }
 }

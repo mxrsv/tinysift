@@ -51,19 +51,3 @@ enum BatteryScreenCopy {
     static var collecting: String { "Apps show after \(Int(BatteryPage.windowMinimum)) seconds." }
 }
 
-/// The chart tile's facts, worded by the shared layer and only laid out here (R2).
-struct BatteryFacts: Equatable {
-    let timeKey: String
-    /// A dash when macOS has no estimate, and on the charger with nothing to charge.
-    let timeText: String
-    /// `nil` leaves `Drain` out: off battery there is nothing draining.
-    let drain: String?
-    let isLow: Bool
-
-    init(headline: BatteryHeadline?, drain: BatteryDrain) {
-        timeKey = headline?.timeKey ?? "Time left"
-        timeText = headline?.timeText ?? PopoverReadings.unavailable
-        self.drain = drain.text
-        isLow = headline?.isLow == true
-    }
-}

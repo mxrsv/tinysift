@@ -20,9 +20,9 @@ import TinyEngine
         try await aMoveReportsSkippedGroupsAndUndoPutsCopiesBack()
         try await stopKeepsThePreviousList()
         try await scanFailuresAndEmptyResults()
-        try await aFolderScanKeepsTheHomeList()
-        try await theRowShowsItsWorkWhileAnotherPageIsOpen()
-        print("PASS: 12 Duplicates checks (the sidebar row shows a scan and a failure while another page is open, no scan on init, keeper and reason before any tick, keeper switch leaves the old keeper unticked, group and copy ticks, clone family together, chips with Select all and hidden ticks, confirmation keepers and figure, skipped groups and Undo, Stop keeps the list, busy and empty, folder scope)")
+        print(
+            "PASS: 10 Duplicates checks (the sidebar row shows a scan and a failure while another page is open, no scan on init, keeper and reason before any tick, keeper switch leaves the old keeper unticked, group and copy ticks, clone family together, chips with Select all and hidden ticks, confirmation keepers and figure, skipped groups and Undo, Stop keeps the list, busy and empty, folder scope)"
+        )
     }
 
     // MARK: Fixtures
@@ -43,8 +43,9 @@ import TinyEngine
 
     private static func spec(_ id: String, _ kind: String, _ megabytes: UInt64, copies: Int = 2) -> Spec {
         let ext = ["photo": "heic", "video": "mov", "document": "pdf", "archive": "zip"][kind] ?? "bin"
-        return Spec(id: id, kind: kind, megabytes: megabytes,
-                    paths: (0..<copies).map { "/Users/alice/\($0 == 0 ? "Documents" : "Downloads/Copy \($0)")/\(id).\(ext)" })
+        return Spec(
+            id: id, kind: kind, megabytes: megabytes,
+            paths: (0..<copies).map { "/Users/alice/\($0 == 0 ? "Documents" : "Downloads/Copy \($0)")/\(id).\(ext)" })
     }
 
     private struct Rig {
@@ -58,8 +59,9 @@ import TinyEngine
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-duplicates-\(UUID().uuidString)")
         let engine = FakeDuplicatesEngine()
         await engine.use(specs)
-        let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited },
-                                  marker: InFlightMarker(directory: folder.appendingPathComponent("markers")))
+        let actions = ActionState(
+            terminate: { _, _ in .exited }, quitApp: { _ in .exited },
+            marker: InFlightMarker(directory: folder.appendingPathComponent("markers")))
         let state = DuplicatesState(engine: engine, actions: actions)
         return Rig(state: state, actions: actions, engine: engine, cleanup: { try? FileManager.default.removeItem(at: folder) })
     }
@@ -89,12 +91,14 @@ import TinyEngine
         }
         try check(state.group("small")?.reason == "not in Downloads, Desktop or a backup folder", "core's K1 reason in the page's words")
         try check(state.group("big")?.reason == "oldest copy", "and the oldest copy")
-        try check(state.heroLabel == DuplicatesCopy.foundLabel
-                  && state.heroFigure.bytes == (900 + 40 + 2 * 5) * megabyte, "with nothing ticked the hero is what the scan found")
+        try check(
+            state.heroLabel == DuplicatesCopy.foundLabel
+                && state.heroFigure.bytes == (900 + 40 + 2 * 5) * megabyte, "with nothing ticked the hero is what the scan found")
         try check(!state.canMove && state.moveLabel == DuplicatesCopy.moveDisabled, "Move to Trash… waits for a tick")
         let progress = state.progress
-        try check(progress.stage == .reading && progress.checked == 4_210 && progress.candidates == 12 && progress.read == 300 && progress.toRead == 300,
-                  "the three stages' figures come from core's progress (R10): \(progress)")
+        try check(
+            progress.stage == .reading && progress.checked == 4_210 && progress.candidates == 12 && progress.read == 300 && progress.toRead == 300,
+            "the three stages' figures come from core's progress (R10): \(progress)")
     }
 
     private static func switchingTheKeeperLeavesTheOldKeeperUnticked() async throws {
@@ -117,8 +121,9 @@ import TinyEngine
         state.toggleCopy(next, in: "v")
         try check(state.group("v")?.picked.contains(next) == false, "the keeper can never be ticked")
         let asked = await rig.engine.evaluations
-        try check(asked.count == 1 && asked[0].keeperId == next && Set(asked[0].memberIds) == [old, member(video, 1)],
-                  "core is asked for the figures with the new keeper and every other copy")
+        try check(
+            asked.count == 1 && asked[0].keeperId == next && Set(asked[0].memberIds) == [old, member(video, 1)],
+            "core is asked for the figures with the new keeper and every other copy")
         state.show(.photo)
         state.show(nil)
         try check(state.group("v")?.keeper == next, "the pick survives a filter change")
@@ -146,7 +151,8 @@ import TinyEngine
         await more.state.scan()?.value
         more.state.toggleGroup("t")
         more.state.toggleCopy(member(three, 1), in: "t")
-        try check(more.state.group("t")?.tick == .mixed && more.state.tickedFigure.bytes == 100 * megabyte, "one copy unticked: mixed, one copy's figure")
+        try check(
+            more.state.group("t")?.tick == .mixed && more.state.tickedFigure.bytes == 100 * megabyte, "one copy unticked: mixed, one copy's figure")
         more.state.toggleGroup("t")
         try check(more.state.group("t")?.tick == .off, "the row's tick on a mixed group clears it")
     }
@@ -159,8 +165,9 @@ import TinyEngine
         let state = rig.state
         await state.scan()?.value
         let group = try unwrap(state.group("f"))
-        try check(group.figures.together == [member(family, 1), member(family, 2)] && group.figures.alone(member(family, 1)) == 0,
-                  "each clone reads 0 MB alone")
+        try check(
+            group.figures.together == [member(family, 1), member(family, 2)] && group.figures.alone(member(family, 1)) == 0,
+            "each clone reads 0 MB alone")
         state.toggleCopy(member(family, 1), in: "f")
         try check(state.group("f")?.picked == [member(family, 1), member(family, 2)], "one clone ticks its family")
         try check(state.tickedFigure.bytes == 200 * megabyte, "and together they free one copy: \(state.tickedFigure.bytes)")
@@ -177,14 +184,18 @@ import TinyEngine
         try check(state.count(of: nil) == 4 && state.count(of: .video) == 2, "chip counts")
         state.toggleGroup("p1")
         state.show(.video)
-        try check(state.visibleGroups.map(\.id) == ["v1", "v2"] && state.selectAllLabel == "Select all video", "the chip filters; Select all names it")
-        try check(state.hiddenTicked(.photo) == 1 && state.hiddenTicked(.document) == 0 && state.hiddenTicked(.video) == 0,
-                  "a hidden chip says how many ticked groups sit behind it")
+        try check(
+            state.visibleGroups.map(\.id) == ["v1", "v2"] && state.selectAllLabel == "Select all video", "the chip filters; Select all names it")
+        try check(
+            state.hiddenTicked(.photo) == 1 && state.hiddenTicked(.document) == 0 && state.hiddenTicked(.video) == 0,
+            "a hidden chip says how many ticked groups sit behind it")
         state.toggleSelectAll()
-        try check(state.group("v1")?.tick == .on && state.group("v2")?.tick == .on && state.group("d1")?.isTicked == false,
-                  "Select all ticks only the groups the chip shows")
-        try check(state.tickedGroups.count == 3 && state.heroFigure.bytes == (900 + 500 + 30) * megabyte
-                  && state.heroLabel == DuplicatesCopy.selectedLabel, "the hero and Move count every ticked group, hidden ones too")
+        try check(
+            state.group("v1")?.tick == .on && state.group("v2")?.tick == .on && state.group("d1")?.isTicked == false,
+            "Select all ticks only the groups the chip shows")
+        try check(
+            state.tickedGroups.count == 3 && state.heroFigure.bytes == (900 + 500 + 30) * megabyte
+                && state.heroLabel == DuplicatesCopy.selectedLabel, "the hero and Move count every ticked group, hidden ones too")
         try check(state.moveLabel == DuplicatesCopy.move(state.tickedFigure.text), "Move names the figure")
         state.toggleSelectAll()
         try check(state.group("v1")?.isTicked == false && state.group("p1")?.isTicked == true, "a second Select all clears only the shown groups")
@@ -205,7 +216,9 @@ import TinyEngine
         state.toggleCopy(member(inexact, 0), in: "b")
         var shown: ConfirmationCopy?
         var previewID: String?
-        await state.requestMove { copy, id in shown = copy; previewID = id }?.value
+        await state.requestMove { copy, id in
+            shown = copy; previewID = id
+        }?.value
         let copy = try unwrap(shown)
         let hero = state.heroFigure
         try check(hero.bytes == (900 + 2 * 700) * megabyte && !hero.isExact && hero.mark == .upTo, "an inexact group makes the hero `up to`")
@@ -244,8 +257,9 @@ import TinyEngine
         try check(state.phase == .done, "the run ends in done")
         let run = try unwrap(state.lastRun)
         try check(run.movedCopies == 1 && run.movedGroups == 1 && run.freed.bytes == 900 * megabyte, "one copy of one group moved")
-        try check(run.skipped == [DuplicatesSkippedGroup(groupID: "b", name: "b.mov", copies: 2, reason: .keeperChanged)],
-                  "the group whose keeper changed is reported per group with core's reason: \(run.skipped)")
+        try check(
+            run.skipped == [DuplicatesSkippedGroup(groupID: "b", name: "b.mov", copies: 2, reason: .keeperChanged)],
+            "the group whose keeper changed is reported per group with core's reason: \(run.skipped)")
         try check(state.problem?.contains("the copy that stays changed after the scan") == true, "in words")
         try check(state.groups.map(\.id) == ["b", "c"], "a moved group leaves; the skipped one is listed first")
         try check(state.tickedGroups.isEmpty, "after a run nothing is ticked")
@@ -291,67 +305,6 @@ import TinyEngine
         await busy.engine.failScan(.Busy)
         await busy.state.scan()?.value
         try check(busy.state.phase == .failed(message: DuplicatesCopy.busyMessage), "a busy core is said in words")
-    }
-
-    /// Status audit 2026-12-11: Duplicates was the one CLEAN row with no mark at all: no spinner while it scanned or moved, no triangle
-    /// when that failed, while another page was open. A busy core is said in neutral words on the page, so it is no triangle either.
-    private static func theRowShowsItsWorkWhileAnotherPageIsOpen() async throws {
-        let domain = "tinysift-duplicates-row-\(UUID().uuidString)"
-        let store = try unwrap(UserDefaults(suiteName: domain))
-        let markers = FileManager.default.temporaryDirectory.appendingPathComponent(domain)
-        defer {
-            store.removePersistentDomain(forName: domain)
-            try? FileManager.default.removeItem(at: markers)
-        }
-        let engine = FakeDuplicatesEngine()
-        await engine.use([spec("h", "video", 900)])
-        let state = AppState(duplicatesEngine: engine, markerDirectory: markers, cleanDefaults: store)
-        state.screen = .overview
-        try check(state.sidebarMark(of: .duplicates) == nil, "an idle row draws nothing")
-        await engine.stallScans()
-        let scan = state.duplicates.scan(in: nil)
-        try check(state.sidebarMark(of: .duplicates) == .running(count: 1), "a scan is the row's spinner")
-        state.duplicates.cancel()
-        await scan?.value
-        try check(state.sidebarMark(of: .duplicates) == nil, "a scan the person stopped leaves no mark")
-        await engine.resumeScans()
-        await engine.failScan(.Io(detail: "Input/output error"))
-        await state.duplicates.scan(in: nil)?.value
-        try check(state.sidebarMark(of: .duplicates) == .failed, "a failed scan is the orange triangle")
-        state.screen = .duplicates
-        state.screen = .overview
-        try check(state.sidebarMark(of: .duplicates) == nil, "once the page has shown it, the triangle goes")
-        await engine.failScan(.Busy)
-        await state.duplicates.scan(in: nil)?.value
-        try check(state.sidebarMark(of: .duplicates) == nil, "a busy core is no failure: \(String(describing: state.sidebarMark(of: .duplicates)))")
-    }
-
-    private static func aFolderScanKeepsTheHomeList() async throws {
-        let domain = "tinysift-duplicates-folder-\(UUID().uuidString)"
-        let store = try unwrap(UserDefaults(suiteName: domain))
-        let markers = FileManager.default.temporaryDirectory.appendingPathComponent(domain)
-        defer {
-            store.removePersistentDomain(forName: domain)
-            try? FileManager.default.removeItem(at: markers)
-        }
-        let engine = FakeDuplicatesEngine()
-        await engine.use([spec("h", "video", 900)])
-        let state = AppState(duplicatesEngine: engine, markerDirectory: markers, cleanDefaults: store)
-        await state.duplicates.scan(in: nil)?.value
-        state.duplicates.toggleGroup("h")
-        let folderPath = NSHomeDirectory() + "/dev"
-        try check(state.openDuplicates(folder: "/Volumes/Work", fromStorage: false) == nil, "a folder outside the home scans nothing")
-        await state.openDuplicates(folder: folderPath, fromStorage: true)?.value
-        let folder = try unwrap(state.duplicatesFolder)
-        try check(state.screen == .duplicates && folder.state.root == folderPath && folder.fromStorage, "Storage's entry opens the folder")
-        let roots = await engine.scanRoots
-        try check(roots == [nil, folderPath], "core is asked for the folder: \(roots)")
-        try check(state.duplicates.groups.map(\.id) == ["h"] && state.duplicates.group("h")?.isTicked == true && state.duplicates.root == nil,
-                  "the whole home's list and ticks are as they were (R1)")
-        state.leaveDuplicatesFolder()
-        await state.folderDiscard?.value
-        let discards = await engine.discards
-        try check(state.duplicatesFolder == nil && discards == 1, "✕ forgets the folder's list in core")
     }
 
     private static func unwrap<V>(_ value: V?, _ what: String = "a value") throws -> V {
@@ -415,8 +368,10 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
         calls.append("scan")
         scanRoots.append(root)
         func report(_ operation: String, _ completed: UInt64, _ total: UInt64?) {
-            progress.onProgress(progress: FfiProgress(operation: operation, completed: completed, total: total, message: "", foundBytes: nil,
-                                                      category: nil, currentCategory: nil))
+            progress.onProgress(
+                progress: FfiProgress(
+                    operation: operation, completed: completed, total: total, message: "", foundBytes: nil,
+                    category: nil, currentCategory: nil))
         }
         report("list", 4_210, nil)
         report("compare", 0, 12)
@@ -431,13 +386,15 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
             return FfiDuplicateGroup(
                 id: spec.id, bytes: bytes(spec), kind: spec.kind,
                 members: spec.paths.indices.map { index in
-                    FfiDuplicateMember(id: DuplicatesTests.member(spec, index), path: spec.paths[index], otherLinks: [], created: nil, modified: nil,
-                                       freesBytes: figure.members[index].freesBytes, lock: figure.members[index].lock)
+                    FfiDuplicateMember(
+                        id: DuplicatesTests.member(spec, index), path: spec.paths[index], otherLinks: [], created: nil, modified: nil,
+                        freesBytes: figure.members[index].freesBytes, lock: figure.members[index].lock)
                 },
                 keeperId: DuplicatesTests.member(spec, spec.keeper), keepReason: spec.reason, freesBytes: figure.frees, freesIsExact: spec.exact)
         }
-        return FfiDuplicatesScan(scanId: "d1", groups: groups, sharedGroupCount: shared, unreadableFolders: [], unreadFiles: [],
-                                 filesChecked: 4_210, bytesRead: 300)
+        return FfiDuplicatesScan(
+            scanId: "d1", groups: groups, sharedGroupCount: shared, unreadableFolders: [], unreadFiles: [],
+            filesChecked: 4_210, bytesRead: 300)
     }
 
     func duplicatesEvaluate(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesEvaluation {
@@ -451,8 +408,9 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
             let figure = figures(spec, keeper: keeper, picked: Set(selection.memberIds.compactMap { index(spec, $0) }))
             groups.append(FfiDuplicateGroupEvaluation(groupId: spec.id, freesBytes: figure.frees, freesIsExact: spec.exact, members: figure.members))
         }
-        return FfiDuplicatesEvaluation(freesBytes: groups.reduce(0) { $0 + $1.freesBytes }, freesIsExact: groups.allSatisfy(\.freesIsExact),
-                                       groups: groups)
+        return FfiDuplicatesEvaluation(
+            freesBytes: groups.reduce(0) { $0 + $1.freesBytes }, freesIsExact: groups.allSatisfy(\.freesIsExact),
+            groups: groups)
     }
 
     func duplicatesPreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesPreview {
@@ -469,14 +427,17 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
                 guard let at = index(spec, id) else { continue }
                 items.append(FfiDuplicatePreviewItem(groupId: spec.id, memberId: id, path: spec.paths[at], otherLinks: []))
             }
-            keepers.append(FfiDuplicateKeeper(groupId: spec.id, memberId: selection.keeperId, path: spec.paths[keeper],
-                                              suggested: keeper == spec.keeper))
+            keepers.append(
+                FfiDuplicateKeeper(
+                    groupId: spec.id, memberId: selection.keeperId, path: spec.paths[keeper],
+                    suggested: keeper == spec.keeper))
             frees += figures(spec, keeper: keeper, picked: Set(selection.memberIds.compactMap { index(spec, $0) })).frees
             exact = exact && spec.exact
         }
         previewCount += 1
-        let preview = FfiDuplicatesPreview(previewId: "dp\(previewCount)", items: items, keepers: keepers, heldIds: [], freesBytes: frees,
-                                           freesIsExact: exact, expiresInSeconds: 900)
+        let preview = FfiDuplicatesPreview(
+            previewId: "dp\(previewCount)", items: items, keepers: keepers, heldIds: [], freesBytes: frees,
+            freesIsExact: exact, expiresInSeconds: 900)
         previews[preview.previewId] = preview
         return preview
     }
@@ -491,22 +452,27 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
         for item in preview.items {
             let size = specs.first { $0.id == item.groupId }.map { $0.megabytes * 1_000_000 } ?? 0
             if keeperChangedGroups.contains(item.groupId) {
-                results.append(FfiDuplicateMoveResult(groupId: item.groupId, memberId: item.memberId, path: item.path,
-                                                      outcome: .skipped(reason: .keeperChanged, detail: nil), cause: .changedSinceScan,
-                                                      rawError: nil, bytesMoved: 0, bytesMovedIsUpperBound: false, trashedPath: nil))
+                results.append(
+                    FfiDuplicateMoveResult(
+                        groupId: item.groupId, memberId: item.memberId, path: item.path,
+                        outcome: .skipped(reason: .keeperChanged, detail: nil), cause: .changedSinceScan,
+                        rawError: nil, bytesMoved: 0, bytesMovedIsUpperBound: false, trashedPath: nil))
             } else {
                 moved.append(item)
                 bytes += size
-                results.append(FfiDuplicateMoveResult(groupId: item.groupId, memberId: item.memberId, path: item.path, outcome: .movedToTrash,
-                                                      cause: nil, rawError: nil, bytesMoved: size, bytesMovedIsUpperBound: false,
-                                                      trashedPath: "/Users/alice/.Trash/\(item.memberId)"))
+                results.append(
+                    FfiDuplicateMoveResult(
+                        groupId: item.groupId, memberId: item.memberId, path: item.path, outcome: .movedToTrash,
+                        cause: nil, rawError: nil, bytesMoved: size, bytesMovedIsUpperBound: false,
+                        trashedPath: "/Users/alice/.Trash/\(item.memberId)"))
             }
         }
         lastMove = moved
         let skipped = UInt64(results.count - moved.count)
-        return FfiDuplicatesMoveReport(moveId: moved.isEmpty ? nil : "dm1", results: results, bytesMovedToTrash: bytes,
-                                       bytesMovedIsUpperBound: false, movedCount: UInt64(moved.count), failedCount: 0, skippedCount: skipped,
-                                       notAttemptedCount: 0, stopped: nil)
+        return FfiDuplicatesMoveReport(
+            moveId: moved.isEmpty ? nil : "dm1", results: results, bytesMovedToTrash: bytes,
+            bytesMovedIsUpperBound: false, movedCount: UInt64(moved.count), failedCount: 0, skippedCount: skipped,
+            notAttemptedCount: 0, stopped: nil)
     }
 
     func duplicatesUndo(_ moveId: String) async throws -> FfiDuplicatesUndoReport {

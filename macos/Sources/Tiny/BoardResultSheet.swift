@@ -216,7 +216,7 @@ struct BoardResultSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             if let result = state.boardResult(now: context.date) {
                 BoardSheetFrame(close: close, hugsContent: true) {
-                    BoardResultSheetView(result: result, blocked: SmartCleanRefreshScreen.scanBlockedReason(state.clean), star: .shared,
+                    BoardResultSheetView(result: result, blocked: state.clean.scanBlockedReason, star: .shared,
                                          actions: actions)
                 }
             } else {

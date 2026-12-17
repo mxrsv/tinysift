@@ -154,32 +154,6 @@ struct CleanReviewRowView: View {
     }
 }
 
-/// One of the Trash's largest items (RP10): its icon, its name, when it was added, its size. No checkbox: the Trash empties as a whole.
-struct CleanReviewTrashRow: View {
-    let item: CleanReviewPanelModel.TrashItem
-    let focused: Bool
-    let click: () -> Void
-    @Environment(\.cleanReviewStyle) private var style
-
-    var body: some View {
-        HStack(spacing: style.gap) {
-            if !style.isModal { CleanReviewRowIcon(icon: item.icon) }
-            VStack(alignment: .leading, spacing: CleanReviewRowView.lineGap) {
-                Text(verbatim: item.name).font(.scaled(style.bodyStep, style.rowWeight)).lineLimit(1).truncationMode(.tail)
-                if let added = item.added { Text(verbatim: added).font(.scaled(style.lineStep)).foregroundStyle(style.muted).lineLimit(1) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: item.size).font(style.isModal ? .scaled(.body, .text) : .scaled(.body, weight: .semibold)).numerals().lineLimit(1).fixedSize()
-        }
-        .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1).frame(minHeight: style.rowHeight)
-        .background(focused ? style.focus : .clear, in: RoundedRectangle(cornerRadius: style.rowRadius))
-        .contentShape(Rectangle())
-        .onTapGesture(perform: click)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([item.name, item.added, item.size].compactMap { $0 }.joined(separator: ", "))
-    }
-}
-
 /// The row icon (RP7) in a 32 pt column: a video's Quick Look frame with its length, a photo's thumbnail, the Finder icon, or a quiet
 /// symbol for an item with no file. `ItemIcon` loads only while the row is on screen; the length is read then too.
 struct CleanReviewRowIcon: View {

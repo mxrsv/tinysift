@@ -50,17 +50,6 @@ enum LookWindowLayout {
     static let toggleGap: CGFloat = 2
 }
 
-/// The page's fill behind the whole window (mock `.mat`, a standard material, never glass): `page` in Default, under the card too;
-/// on Liquid Glass the content's shade under the whole window, the sidebar card and its margins included, so the strip between the
-/// card and the panel reads as the panel (owner, 2026-11-22). Over the shell's glass, under the card's own glass.
-struct LookWindowFill: View {
-    @Environment(\.lookMaterial) private var material
-
-    var body: some View {
-        if material == .glass { Theme.Look.Glass.content } else { Theme.Look.page }
-    }
-}
-
 /// Drags the window from where the mock's window is held: the toolbar row and the sidebar card's top row. The titlebar's own band
 /// stays 32 pt (`contentLayoutRect`), shorter than the 54 pt toolbar, so look v2 adds the rest. Behind the controls, which keep
 /// their clicks. macOS 15 and later; on 14 the titlebar's band alone drags.

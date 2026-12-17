@@ -191,7 +191,7 @@ private struct BoardCleanHost: View {
         TimelineView(.periodic(from: .now, by: state.clean.phase == .executing ? 0.25 : 60)) { context in
             BoardCleanStrip(tiles: state.boardClean(now: context.date).tiles, asking: Bindable(state).boardScanAsking, open: open) { close in
                 BoardScanAskView(ask: ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { state.boardScanSmartClean() },
-                                 blockedReason: SmartCleanRefreshScreen.scanBlockedReason(state.clean), close: close)
+                                 blockedReason: state.clean.scanBlockedReason, close: close)
             } reason: { tile, close in
                 BoardReasonHost(state: state, tile: tile, close: close)
             }
@@ -231,7 +231,7 @@ private struct BoardToolsAndAppsHost: View {
         case .scanning: return .scanning
         case .failed: return .failed
         case .ready(let report): return .found(DockerModel.total(report), runtime: DockerModel.runtimeName(report.runtime))
-        case .unavailable(let scan): return .unavailable(LookDockerPage.title(scan))
+        case .unavailable(let scan): return .unavailable(DockerModel.title(scan))
         }
     }
 

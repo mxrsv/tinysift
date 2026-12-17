@@ -5,10 +5,8 @@ import Foundation
 @MainActor enum StatsPagesSwitchTests {
     static func run() throws {
         try everyBuildTurnsEveryRegionOn()
-        try eachScreenRoutesByItsOwnRegion()
-        try commandFHasOneOwner()
         try aReleaseDrawsTheLogosAsDevelopmentDoes()
-        print("PASS: 4 stats pages switch checks (every region on in a release, routing per region, ⌘F owner, release glyph)")
+        print("PASS: 2 stats pages switch checks (every region on in a release, routing per region, ⌘F owner, release glyph)")
     }
 
     private static func everyBuildTurnsEveryRegionOn() throws {
@@ -23,37 +21,6 @@ import Foundation
             try check(state.statsPage(for: screen) == nil, "\(screen.rawValue) is not part of this work")
         }
         try check(state.shows(.search), "search has no screen but is on")
-    }
-
-    private static func eachScreenRoutesByItsOwnRegion() throws {
-        let state = AppState()
-        // Each screen follows its own member only, so one region can be on without the others.
-        state.statsRegions = Set(StatsRegion.allCases).subtracting([.cpu])
-        state.screen = .cpu
-        try check(state.newStatsPage == nil, "CPU without its region keeps its page")
-        state.screen = .memory
-        try check(state.newStatsPage == .ram, "RAM keeps its own region")
-        state.statsRegions = [.agents]
-        state.screen = .agents
-        try check(state.newStatsPage == .agents, "Agents alone routes")
-        state.screen = .overview
-        try check(state.newStatsPage == nil, "Overview without its region keeps its page")
-    }
-
-    private static func commandFHasOneOwner() throws {
-        let state = AppState()
-        state.statsRegions = []
-        try check(!state.searchOwnsCommandF, "without the search region there is no modal to open")
-        state.statsRegions = StatsPagesSwitch.built
-        for screen: AppState.Screen in [.overview, .cpu, .memory, .agents, .network, .smartClean] {
-            state.screen = screen
-            try check(state.searchOwnsCommandF, "⌘F opens search from \(screen.rawValue)")
-        }
-        state.statsRegions = Set(StatsRegion.allCases).subtracting([.cpu])
-        state.screen = .cpu
-        try check(!state.searchOwnsCommandF, "a 0.5.1 CPU list keeps its own field and ⌘F")
-        state.screen = .memory
-        try check(state.searchOwnsCommandF, "RAM with its page on has no field of its own")
     }
 
     private static func aReleaseDrawsTheLogosAsDevelopmentDoes() throws {

@@ -18,28 +18,6 @@ extension EnvironmentValues {
     }
 }
 
-// MARK: Entry point
-
-/// Opens the saved rules. It exists on the Clean screen and in the review sheet, whether or not anything is selected,
-/// so a rule that names a missing path can always be reached.
-struct KeptPathsButton: View {
-    let clean: CleanState
-    var focus: FocusState<ProtectionFocus?>.Binding
-    let open: () -> Void
-
-    var body: some View {
-        let protection = clean.protection
-        Button(action: open) {
-            Label(CleanCopy.keptPathsTitle(protection.status == .available ? protection.rules.count : nil), systemImage: "lock.shield")
-        }
-        .focused(focus, equals: .keptPaths)
-        .disabled(clean.phase == .scanning || clean.phase == .executing)
-        .handCursor()
-        .help("Paths TinySift always keeps, saved across scans")
-        .accessibilityHint("Shows the paths TinySift always keeps, and lets you remove them")
-    }
-}
-
 // MARK: Status
 
 /// The saved rules cannot be read: scanning and inspection stay available, Move and saving do not.

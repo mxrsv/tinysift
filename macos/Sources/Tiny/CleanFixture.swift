@@ -65,8 +65,7 @@ struct FixtureProtection {
 /// Display-only data for the `review-*` scenes and the interactive fixture: every group, the
 /// review matrix (duplicate names and paths, long paths, missing owner, known zero, partial and
 /// unreadable sizes, private files, a folder that moves with its parent and folders Rust
-/// leaves out). It never executes anything. The `showcase` data (`LandingFixture`) is a plain
-/// developer's Mac for the website's landing scenes, without the matrix's edge cases.
+/// leaves out). It never executes anything.
 struct DisplayCleanEngine: CleanEngine {
     /// What the display engine says about kept paths. It never saves one.
     enum Protection {
@@ -79,8 +78,6 @@ struct DisplayCleanEngine: CleanEngine {
     enum Data {
         /// The review matrix below: every edge case the review sheet and Clean screen must handle.
         case matrix
-        /// `LandingFixture.cleanCategories()`: realistic names and sizes for the website.
-        case showcase
         /// Every place came back empty: the Clean nothing stage.
         case none
     }
@@ -159,7 +156,6 @@ struct DisplayCleanEngine: CleanEngine {
     private func categories() -> [FfiCleanCategory] {
         switch data {
         case .matrix: Self.matrixCategories()
-        case .showcase: LandingFixture.cleanCategories()
         case .none: []
         }
     }

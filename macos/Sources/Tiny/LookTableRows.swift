@@ -154,19 +154,6 @@ enum LookTableRows {
     }
 }
 
-/// The table's filter field (UR-C2): the rows whose name holds what the user typed.
-enum LookTableFilter {
-    /// Case and diacritic blind `contains` on the row's name; an empty (or blank) query keeps every row, in order.
-    static func matching(_ rows: [LookTableRow], query: String) -> [LookTableRow] {
-        let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !wanted.isEmpty else { return rows }
-        return rows.filter { $0.name.range(of: wanted, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-    }
-
-    /// A query that is typed: only then can an empty list be `No matches`.
-    static func isActive(_ query: String) -> Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-}
-
 /// What a table row opens and what the table's `⋯` acts on (NL-F34, NL-F38, NL-F89): one identity, the row's own id, for the row, the
 /// pick, the detail panel and the menu. The panel opens on the row's own group from the list the table ranks (a folded background row's
 /// `name:` group, not the first process of that name), so the panel's id is the row's and the pick can never be drawn on another row.
@@ -385,52 +372,6 @@ struct LookMenuItem {
     func perform(_ index: Int) {
         guard entries.indices.contains(index), entries[index].isEnabled else { return }
         actions[index]()
-    }
-}
-
-/// How a table is sorted (`[I 21]`): by its main measure (the page's ranking, the figure the row shows), by the last column's figure,
-/// or by name. A logic type: the checks read it.
-struct LookTableSort: Equatable {
-    enum Key: Equatable { case name, main, last }
-
-    var key = Key.main
-    var ascending = false
-
-    static let main = LookTableSort()
-
-    /// A click on a column: the same column turns round; another starts descending, a name ascending.
-    func picking(_ next: Key) -> LookTableSort {
-        next == key ? LookTableSort(key: key, ascending: !ascending) : LookTableSort(key: next, ascending: next == .name)
-    }
-
-    /// `rows` (ranked by the main figure, `LookRowOrder.ranked`) in this sort. An unread figure (`—`) sorts last in every direction,
-    /// never as zero; rows that read the same figure, or the same name, keep one order by name and then id, so two sessions of one tool
-    /// in one folder never swap places when only their CPU order flips.
-    func apply(to rows: [LookTableRow]) -> [LookTableRow] {
-        switch key {
-        case .main:
-            guard ascending else { return rows }
-            return Self.figureFirst(rows, value: { $0.rankKey >= 0 ? $0.rankKey : nil }, ascending: true)
-        case .last:
-            return Self.figureFirst(rows, value: \.lastValue, ascending: ascending)
-        case .name:
-            let byName = rows.sorted(by: Self.byName)
-            return ascending ? byName : byName.reversed()
-        }
-    }
-
-    /// Read rows by `value` in the direction asked, ties by name; unread rows after them, by name.
-    private static func figureFirst(_ rows: [LookTableRow], value: (LookTableRow) -> Double?, ascending: Bool) -> [LookTableRow] {
-        let read = rows.compactMap { row in value(row).map { (row, $0) } }.sorted { first, second in
-            first.1 != second.1 ? (ascending ? first.1 < second.1 : first.1 > second.1) : byName(first.0, second.0)
-        }.map(\.0)
-        return read + rows.filter { value($0) == nil }.sorted(by: byName)
-    }
-
-    /// By name A to Z, then by id: a total order, so equal names never depend on the order the rows came in.
-    private static func byName(_ first: LookTableRow, _ second: LookTableRow) -> Bool {
-        let order = first.name.localizedStandardCompare(second.name)
-        return order == .orderedSame ? first.id < second.id : order == .orderedAscending
     }
 }
 

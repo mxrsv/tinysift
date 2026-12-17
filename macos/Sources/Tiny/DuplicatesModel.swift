@@ -352,40 +352,6 @@ enum DuplicatesLimits {
     static let modalCopies = 8
 }
 
-/// How the page writes a copy's place (mock `keeperLine`, `common`): home-relative, the folder of a path, and the folder every copy of
-/// a group shares, which the modal names once so 50 copies of one file differ where they differ.
-enum DuplicatesPaths {
-    /// `~/Movies/Exports/Vacation 2024 Edit.mov`.
-    static func display(_ path: String, home: String = NSHomeDirectory()) -> String { FolderScopePath.display(path, home: home) }
-
-    /// `~/Movies/Exports`: the folder a copy sits in.
-    static func folder(_ path: String, home: String = NSHomeDirectory()) -> String {
-        display((path as NSString).deletingLastPathComponent, home: home)
-    }
-
-    /// The folder every path lies under, as `~/Documents/`, when it is deeper than the home itself; nil otherwise (one path, or copies
-    /// that share only the home).
-    static func shared(_ paths: [String], home: String = NSHomeDirectory()) -> String? {
-        guard paths.count > 1 else { return nil }
-        let parts = paths.map { (display($0, home: home) as NSString).deletingLastPathComponent.split(separator: "/", omittingEmptySubsequences: false) }
-        var common = parts[0]
-        for other in parts.dropFirst() {
-            var length = 0
-            while length < min(common.count, other.count), common[length] == other[length] { length += 1 }
-            common = Array(common.prefix(length))
-        }
-        guard common.count > 1, common.first == "~" else { return nil }
-        return common.joined(separator: "/") + "/"
-    }
-
-    /// A copy's path with the shared folder dropped (`…/Downloads/Vacation 2024 Edit.mov`); the whole path where none is shared.
-    static func within(_ path: String, shared: String?, home: String = NSHomeDirectory()) -> String {
-        let shown = display(path, home: home)
-        guard let shared, shown.hasPrefix(shared) else { return shown }
-        return "…/" + shown.dropFirst(shared.count)
-    }
-}
-
 extension DuplicatesCopy {
     /// `Created 14 Aug 2025`; nil when core read no creation date.
     static func created(_ seconds: Int64?) -> String? {

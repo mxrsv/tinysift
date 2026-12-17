@@ -41,69 +41,6 @@ struct StorageCell: Identifiable, Equatable {
     var canScanInside: Bool { node?.isDirectory == true && !opaque }
 }
 
-/// Which entries the Storage list shows. Pure functions: no view, no file access.
-enum StorageRows {
-    /// At most this many listed entries get their own row; the rest join the grouped row.
-    static let maxRows = 9
-    /// A complete entry smaller than this share of the total joins the grouped row.
-    static let minShare = 0.003
-
-    /// Largest first; small complete entries fold into one group with the report's omitted entries.
-    /// A lower-bound entry keeps its own row while there is room, so its "at least" is never hidden.
-    static func cells(for report: FfiStorageReport) -> [StorageCell] { cells(for: report, folding: true) }
-
-    /// Every entry the report holds as its own row, largest first: what a search looks through and what the grouped row opens into.
-    /// The grouped row that remains holds only the entries the report itself left out.
-    /// A row keeps the size rank it has folded, so the hue of its segment on the capacity bar; an entry the folded list groups has none.
-    static func everyCell(for report: FfiStorageReport) -> [StorageCell] {
-        let ranks = Dictionary(cells(for: report, folding: true).compactMap { cell in cell.node.map { ($0.path, cell.rank) } },
-                               uniquingKeysWith: { first, _ in first })
-        return cells(for: report, folding: false).map { cell in
-            guard let node = cell.node else { return cell }
-            return StorageCell(kind: cell.kind, rank: ranks[node.path] ?? nil, lowerBound: cell.lowerBound, opaque: cell.opaque)
-        }
-    }
-
-    /// Whether the grouped row of `cells(for:)` folds entries `everyCell(for:)` would list, so opening it shows something.
-    static func foldsEntries(_ report: FfiStorageReport) -> Bool {
-        cells(for: report).filter { $0.node != nil }.count < report.root.children.count
-    }
-
-    private static func cells(for report: FfiStorageReport, folding: Bool) -> [StorageCell] {
-        let root = report.root
-        let skipped = Set(report.skippedPaths)
-        let total = Double(root.bytes)
-        let sorted = root.children.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.name < $1.name }
-        var shown: [FfiSpaceNode] = []
-        var foldedCount: UInt64 = 0, foldedBytes: UInt64 = 0, foldedLowerBound = false
-        for node in sorted {
-            let lowerBound = node.unreadable || node.depthLimited
-            let small = node.bytes == 0 || (total > 0 && Double(node.bytes) / total < minShare)
-            if folding, shown.count >= maxRows || (small && !lowerBound) {
-                foldedCount += 1
-                foldedBytes = foldedBytes.saturatingAdd(node.bytes)
-                foldedLowerBound = foldedLowerBound || lowerBound
-            } else {
-                shown.append(node)
-            }
-        }
-        var rank = 0
-        var cells = shown.map { node -> StorageCell in
-            // A folder that failed to open is listed among the skipped paths; one with no bytes counted cannot be anything else.
-            let opaque = node.isDirectory && node.unreadable && (skipped.contains(node.path) || node.bytes == 0)
-            defer { if !opaque { rank += 1 } }
-            return StorageCell(kind: .entry(node), rank: opaque ? nil : rank,
-                               lowerBound: node.unreadable || node.depthLimited, opaque: opaque)
-        }
-        let count = root.omittedCount + foldedCount
-        if count > 0 {
-            cells.append(StorageCell(kind: .group(count: count, bytes: root.omittedBytes.saturatingAdd(foldedBytes)), rank: nil,
-                                     lowerBound: foldedLowerBound || (root.omittedCount > 0 && (root.unreadable || root.depthLimited || report.incomplete)), opaque: false))
-        }
-        return cells
-    }
-}
-
 /// The strip over the startup disk: each row's segment, the used space outside the rows, then free space.
 /// Sizes are space taken on disk, but files that share blocks (clones) each count them, so the rows can still exceed what the disk
 /// holds: they are scaled down to the folder's clamped share.

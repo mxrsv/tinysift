@@ -3,25 +3,15 @@ import AppKit
 import SwiftUI
 import TinyEngine
 
-/// Specimen scenes of look v2's shared blocks, part A (task 07; Look v2 mock)
-/// : the page toolbar (LV-B1, LV-B4), the floating
-/// notice (LV-L4), cards and controls on the page in both materials (LV-G1, LV-G2, LV-C3) and the window with its sidebar hidden (LV-B2).
+/// Specimen scenes of look v2's shared blocks, part A (task 07; Look v2 mock): the floating notice (LV-L4) and cards and controls on
+/// the page in both materials (LV-G1, LV-G2, LV-C3).
 /// Rendered plain and with `-glass` (scripts/stats-block-scenes.sh `LOOK_BLOCKS_A`). A scene is a render, not the running app;
 /// offscreen, glass draws its tints flat.
 extension Main {
-    static let lookBlocksScenes: Set<SnapshotScene> = [.lookBlocksToolbar, .lookBlocksNotice, .lookBlocksSurfaces, .lookBlocksSidebarHidden]
+    static let lookBlocksScenes: Set<SnapshotScene> = [.lookBlocksNotice, .lookBlocksSurfaces]
 
     @MainActor static func renderLookBlocks(_ scene: SnapshotScene, to url: URL) async throws {
-        if scene == .lookBlocksSidebarHidden {
-            let state = try await NewLookPageFixture.state(hot: true)
-            state.screen = .cpu
-            state.sidebarHidden = true
-            try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url)
-            print("Rendered \(scene.rawValue) to \(url.path)")
-            return
-        }
         let size = switch scene {
-        case .lookBlocksToolbar: NSSize(width: 980, height: 640)
         case .lookBlocksNotice: NSSize(width: 980, height: 600)
         default: NSSize(width: 980, height: 560)
         }
@@ -31,12 +21,10 @@ extension Main {
 
 private struct LookBlocksGallery: View {
     let scene: Main.SnapshotScene
-    @State private var range = LookRange.hour
 
     var body: some View {
         Group {
             switch scene {
-            case .lookBlocksToolbar: toolbars
             case .lookBlocksNotice: notices
             default: surfaces
             }
@@ -46,40 +34,6 @@ private struct LookBlocksGallery: View {
         .lookPanel(cornerRadius: WindowLayout.panelRadius)
         .background { WindowShell() }
     }
-
-    // MARK: Toolbar
-
-    /// Each page kind's toolbar: a page that only shows, one with a warning and its controls, one with its filled button, the button
-    /// unable to act, a neutral status that is a button, and worst-case words in a narrow window, where the status gives way first.
-    private var toolbars: some View {
-        let menu = [LookMenuItem(title: "Open in Activity Monitor") {}, LookMenuItem(title: "Monitor Settings…") {}]
-        return VStack(alignment: .leading, spacing: LookFrame.gap) {
-            LookPageToolbar(title: "Overview", status: LookPageStatus(.ok, "Nothing needs you"), menu: menu) {
-                LookSince(date: Date(timeIntervalSince1970: 1_763_700_000))
-                LookRangeControl(range: $range, covered: 3_600)
-            }
-            LookPageToolbar(title: "CPU", status: .severity(.warning, "High load"), statusAction: {}, menu: menu) {
-                LookRangeControl(range: $range, covered: 86_400)
-            }
-            LookPageToolbar(title: "Smart Clean", status: LookPageStatus(.warning, "2 items need you"),
-                            primary: LookToolbarPrimary(title: "Clean", figure: CleanFigure(bytes: 3_260_000_000, mark: .atLeast)) {}) {
-                LookIconButton(symbol: "arrow.clockwise", label: "Scan again", boxed: true, height: LookToolbarLayout.control) {}
-            }
-            LookPageToolbar(title: "Smart Clean", status: LookPageStatus(.ok, "Cleanup complete"),
-                            primary: LookToolbarPrimary(title: "Clean", enabled: false, help: "Nothing is ticked") {}) {}
-            LookPageToolbar(title: "Applications", status: LookPageStatus(.symbol("arrow.down.circle"), "3 updates available"),
-                            primary: LookToolbarPrimary(title: "Update All…") {}) {}
-            LookPageToolbar(title: "Large Files", status: LookPageStatus(.critical, "The scan couldn't finish"), menu: menu,
-                            primary: LookToolbarPrimary(title: "Move to Trash…", symbol: "trash") {}) {}
-            LookPageToolbar(title: "Agents", status: nil) {}
-            LookPageToolbar(title: "Storage Explorer",
-                            status: LookPageStatus(.warning, "Getting full: 12.4 GB left on Macintosh HD, under 5% of 494.38 GB, and dropping"),
-                            menu: menu, primary: LookToolbarPrimary(title: "Find Large Files") {}) {}
-                .frame(width: 560)
-        }
-    }
-
-    // MARK: Notice
 
     /// The notice over a page's cards: Large Files' move with its second line and two buttons, a run in progress, a problem with its
     /// way out, `ActionToast` in look v2 with a long outcome, and a worst-case line that truncates.
@@ -106,20 +60,15 @@ private struct LookBlocksGallery: View {
 
     // MARK: Surfaces
 
-    /// A card on the page and a card holding controls (solid in both looks, LV-G2), beside a toolbar's controls (glass on Liquid
-    /// Glass); the filled button's steps; the focus tint on each surface; the tick box; an information and a warning callout.
+    /// A card on the page and a card holding controls (solid in both looks, LV-G2);
+    /// the filled button's steps; the focus tint on each surface; the tick box; an information and a warning callout.
     private var surfaces: some View {
         VStack(alignment: .leading, spacing: LookFrame.gap) {
-            LookPageToolbar(title: "Toolbar", status: LookPageStatus(.ok, "Controls here are glass on Liquid Glass"),
-                            menu: [LookMenuItem(title: "More") {}], primary: LookToolbarPrimary(title: "Primary") {}) {
-                LookRangeControl(range: $range, covered: 86_400)
-            }
             HStack(alignment: .top, spacing: LookFrame.gap) {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     Text("Card").font(.scaled(.label, .title))
                     Text("One step above the page, no edge").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
                     HStack(spacing: Theme.Space.s2) {
-                        LookRangeControl(range: $range, covered: 86_400)
                         LookButton(title: "Quiet") {}
                         LookIconButton(symbol: "ellipsis", label: "More", boxed: true) {}
                     }

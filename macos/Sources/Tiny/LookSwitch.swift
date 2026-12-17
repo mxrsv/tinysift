@@ -1,11 +1,5 @@
-import SwiftUI
 
-/// The new look's slim switch (SW5): a 32 × 18 capsule. OFF is `track` with an `ink3` knob at the leading end; ON is `ink` with a
-/// `page` knob at the trailing end; a switch that cannot be changed is the same picture dimmed as one group. VoiceOver is given the
-/// system's switch, with the row's title and value. `SettingsSwitchStyle` is this style.
-struct LookSwitchStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View { LookSwitchFace(configuration: configuration) }
-}
+import SwiftUI
 
 struct LookSwitchFace: View {
     let configuration: ToggleStyleConfiguration

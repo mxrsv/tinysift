@@ -86,31 +86,3 @@ enum ListCheck: Sendable {
     case on, off, mixed
 }
 
-/// The words of the list kit. Pure functions: no view, no file access.
-enum ListText {
-    /// "Deleted for good · ~/Library/Logs": a section's shared route and folder, once.
-    static func detail(route: String?, folder: String?) -> String {
-        [route, folder].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    /// "16 items · about 46.95 GB" or, when only some are ticked, "3 of 41 · 312 MB".
-    static func footer(selected: Int, of total: Int, bytes: UInt64, approximate: Bool = false) -> String {
-        let count = selected == total ? "\(selected) \(selected == 1 ? "item" : "items")" : "\(selected) of \(total)"
-        return "\(count) · \((approximate ? CleanSizeMark.both : .exact).write(ResourceFormat.fileBytes(bytes)))"
-    }
-
-    /// What VoiceOver reads for a row, in one go: name, the muted line, value, kept and checked state.
-    static func spoken(name: String, note: String?, value: String?, kept: Bool, check: ListCheck?) -> String {
-        var parts = [name]
-        if let note, !note.isEmpty { parts.append(note) }
-        if let value, !value.isEmpty { parts.append(value) }
-        if kept { parts.append("kept, never moved") }
-        switch check {
-        case .on?: parts.append("checked")
-        case .mixed?: parts.append("partly checked")
-        case .off?: parts.append("not checked")
-        case nil: break
-        }
-        return parts.joined(separator: ", ")
-    }
-}

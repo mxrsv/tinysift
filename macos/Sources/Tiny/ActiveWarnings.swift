@@ -1,10 +1,5 @@
-import Foundation
 
-/// The development switch for the one alert count (UG-P2, UG-PO3, FU69; plan task 03). Off, Overview's sidebar row carries nothing.
-enum AlertCountSwitch {
-    /// On in every build since 2026-11-26: the owner turned every development switch on for release.
-    static let built = true
-}
+import Foundation
 
 /// A run-out episode that has fired and not ended (UG-A3, FU71). The run-out rule starts and ends an episode; this only names its window.
 struct AttentionRunOut: Equatable, Sendable {

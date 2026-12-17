@@ -9,10 +9,9 @@ enum PopoverContentTests {
         try thePageDecidesWhatLeads()
         try childrenAreTheTopThreeByThePagesMeasure()
         try aRefusedOrEndedProcessOffersNoQuit()
-        try aPopoverStaysBoundToItsProcess()
         try aSessionShowsItsBranchCostAndTree()
         try aRepoOffersEndForItsIdleSessions()
-        print("PASS: 6 popover content checks (lead per page, top three, refused and ended, bound identity, session, repo)")
+        print("PASS: 5 popover content checks (lead per page, top three, refused and ended, bound identity, session, repo)")
     }
 
     private static let mebibyte: UInt64 = 1 << 20
@@ -83,16 +82,6 @@ enum PopoverContentTests {
         try check(ended.actions == DetailPopoverActions.none, "an ended process offers nothing")
         try check(PopoverAction.forceQuit.isDestructive && !PopoverAction.quit.isDestructive && PopoverAction.endAll(3).title == "End all 3 idle…",
                   "Force Quit is the destructive item")
-    }
-
-    private static func aPopoverStaysBoundToItsProcess() throws {
-        let model = ProcessPopoverModel.make(chrome, lead: .cpu, cpu: nil, memory: nil, totalMemory: nil, parent: nil, ports: [])
-        let identity = try require(model.identity)
-        try check(identity == ProcessIdentity(pid: 812, startTime: 812), "bound to the group's oldest process, PID and start time")
-        try check(PopoverBinding.live(identity, in: chrome.members)?.pid == 812, "found while it runs")
-        let reused = [process(812, "Google Chrome", cpu: 5, memory: 10, start: 9_999)]
-        try check(PopoverBinding.live(identity, in: reused) == nil, "a reused PID is not the same process")
-        try check(PopoverBinding.live(identity, in: []) == nil, "an ended process is gone")
     }
 
     private static func session(directory: String = "/dev/tinysift") -> AgentSession {

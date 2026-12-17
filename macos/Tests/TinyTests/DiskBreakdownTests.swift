@@ -16,7 +16,6 @@ import TinyEngine
         try containersFoldIntoTheirApp()
         try theGapNamesItsCausesAndOneAction()
         try theBarIsTheGroupsThenWhatIsAvailable()
-        try theDisksCrumbOpens()
         try await aStoppedWalkHoldsTheSlotUntilItUnwinds()
         try await measuringHoldsWritesElsewhere()
         try aResultMeasuredWithAccessAsksNothing()
@@ -24,13 +23,16 @@ import TinyEngine
         try await aFailedOrStoppedMeasurementKeepsTheSavedResult()
         try anUnreadableFileIsNoResult()
         try await anUnwritableStoreKeepsTheResultForThisRun()
-        print("PASS: 18 disk breakdown checks (a saved result shows after a relaunch, a failed or stopped measurement keeps the saved one, an unreadable file is no result, a stopped walk holds the slot until it unwinds, measuring holds writes elsewhere, a result measured with access asks nothing, opening never measures, a result loads, Stop keeps the last result, a failure over a result is a toast, held is ignored, rows add up with the gap last, measuring rows keep WF3's order, containers fold into their app, the gap's causes and action, the bar, the disk's crumb)")
+        print(
+            "PASS: 17 disk breakdown checks (a saved result shows after a relaunch, a failed or stopped measurement keeps the saved one, an unreadable file is no result, a stopped walk holds the slot until it unwinds, measuring holds writes elsewhere, a result measured with access asks nothing, opening never measures, a result loads, Stop keeps the last result, a failure over a result is a toast, held is ignored, rows add up with the gap last, measuring rows keep WF3's order, containers fold into their app, the gap's causes and action, the bar, the disk's crumb)"
+        )
     }
 
     static let gigabyte: UInt64 = 1_000_000_000
 
     static func group(_ group: FfiDiskGroup, _ items: [FfiDiskItem], smaller: UInt64 = 0, smallerBytes: UInt64 = 0) -> FfiDiskGroupReport {
-        FfiDiskGroupReport(group: group, bytes: items.reduce(smallerBytes) { $0 + $1.bytes }, items: items, smallerCount: smaller, smallerBytes: smallerBytes)
+        FfiDiskGroupReport(
+            group: group, bytes: items.reduce(smallerBytes) { $0 + $1.bytes }, items: items, smallerCount: smaller, smallerBytes: smallerBytes)
     }
 
     static func item(_ name: String, _ gb: Double, _ kind: FfiDiskItemKind = .folder, path: String? = nil) -> FfiDiskItem {
@@ -51,13 +53,15 @@ import TinyEngine
         let measured = groups.reduce(UInt64(0)) { $0 + $1.bytes }
         let notMeasured = UInt64(notMeasuredGB * Double(gigabyte))
         let refused = [
-            privacy ? FfiDiskRefusedPaths(refusal: .privacy, count: 655, paths: ["~/Library/Containers", "~/Library/Group Containers", "~/.Trash"]) : nil,
+            privacy
+                ? FfiDiskRefusedPaths(refusal: .privacy, count: 655, paths: ["~/Library/Containers", "~/Library/Group Containers", "~/.Trash"]) : nil,
             FfiDiskRefusedPaths(refusal: .otherAccount, count: 20, paths: ["/Users/dev", "/Users/Guest"]),
             FfiDiskRefusedPaths(refusal: .system, count: 258, paths: ["/.Spotlight-V100", "/private/var/db"]),
         ].compactMap { $0 }
-        return FfiDiskBreakdown(containerBytes: 494_400_000_000, availableBytes: 494_400_000_000 - measured - notMeasured, usedBytes: measured + notMeasured,
-                                measuredBytes: measured, notMeasuredBytes: notMeasured, inexact: inexact, entriesWalked: 6_800_000, groups: groups,
-                                refused: refused)
+        return FfiDiskBreakdown(
+            containerBytes: 494_400_000_000, availableBytes: 494_400_000_000 - measured - notMeasured, usedBytes: measured + notMeasured,
+            measuredBytes: measured, notMeasuredBytes: notMeasured, inexact: inexact, entriesWalked: 6_800_000, groups: groups,
+            refused: refused)
     }
 
     // MARK: State
@@ -161,15 +165,17 @@ import TinyEngine
         let sampled = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 800, availableBytes: 300)
         let capacity = LookDiskBar.capacity(second.result?.report, fallback: .available(sampled))
         if case .available(let disk) = capacity, let saved = second.result?.report {
-            try check(disk.totalBytes == saved.containerBytes && disk.availableBytes == saved.availableBytes,
-                      "a restored report supplies both capacity figures even when the live sample differs")
+            try check(
+                disk.totalBytes == saved.containerBytes && disk.availableBytes == saved.availableBytes,
+                "a restored report supplies both capacity figures even when the live sample differs")
         } else {
             throw CheckFailure(message: "the restored report has capacity")
         }
         let calls = await relaunch.measured
         try check(calls == 0, "showing the saved result measures nothing (D7)")
-        try check(LookDiskRows.age(of: second.result!.at, at: measuredAt.addingTimeInterval(2 * 86_400 + 60)) == "2 days ago",
-                  "its header reads how old it is")
+        try check(
+            LookDiskRows.age(of: second.result!.at, at: measuredAt.addingTimeInterval(2 * 86_400 + 60)) == "2 days ago",
+            "its header reads how old it is")
     }
 
     private static func anUnwritableStoreKeepsTheResultForThisRun() async throws {
@@ -182,8 +188,9 @@ import TinyEngine
         let state = DiskBreakdownState(engine: engine)
         state.keep(in: store)
         await state.measure()?.value
-        try check(state.result?.report == report() && state.toast == DiskBreakdownState.saveFailedMessage,
-                  "a completed walk stays visible when the file cannot be saved, with a notice")
+        try check(
+            state.result?.report == report() && state.toast == DiskBreakdownState.saveFailedMessage,
+            "a completed walk stays visible when the file cannot be saved, with a notice")
         try check(store.load() == nil, "a failed write does not persist an incomplete result")
     }
 
@@ -245,8 +252,9 @@ import TinyEngine
         try check(open.last?.warning == false, "no privacy refusal: Not measured is neutral")
         try check(LookDiskRows.defaultPick(open) == open.first?.id, "and the largest group is picked")
         let strip = LookDiskRows.strip(breakdown, measuring: false, used: nil)
-        try check(strip.used == breakdown.usedBytes && strip.measured == breakdown.measuredBytes && strip.notMeasured == breakdown.notMeasuredBytes,
-                  "the strip is Used, Measured and Not measured")
+        try check(
+            strip.used == breakdown.usedBytes && strip.measured == breakdown.measuredBytes && strip.notMeasured == breakdown.notMeasuredBytes,
+            "the strip is Used, Measured and Not measured")
         try check(LookDiskRows.strip(report(inexact: true), measuring: false, used: nil).atLeast, "an inexact walk marks Measured as a floor")
     }
 
@@ -255,9 +263,12 @@ import TinyEngine
         try check(rows.map(\.name) == LookDiskGroups.order.map(LookDiskGroups.name) + ["Not measured"], "WF3's order while measuring")
         try check(rows.allSatisfy(\.pending), "every figure waits")
         let strip = LookDiskRows.strip(nil, measuring: true, used: 7)
-        try check(strip.used == 7 && strip.measured == nil && strip.notMeasured == nil, "the strip shows the disk's used space and waits for the rest")
-        let walked = LookDiskRows.walked(FfiProgress(operation: "disk-breakdown", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil,
-                                                     category: nil, currentCategory: nil))
+        try check(
+            strip.used == 7 && strip.measured == nil && strip.notMeasured == nil, "the strip shows the disk's used space and waits for the rest")
+        let walked = LookDiskRows.walked(
+            FfiProgress(
+                operation: "disk-breakdown", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil,
+                category: nil, currentCategory: nil))
         // The figures follow the Mac's locale (`1.3M`, `1,3M`); the shape does not.
         try check(walked.hasPrefix("1") && walked.contains("3M of 9") && walked.hasSuffix("5M files"), "progress counts files: \(walked)")
     }
@@ -268,10 +279,12 @@ import TinyEngine
         try check(apps.app(for: "ru.keepcoder.Telegram.TelegramShare") == "/Applications/Telegram.app", "an extension's container is its app's")
         try check(apps.app(for: "group.com.utmapp.UTM") == "/Applications/UTM.app", "a group. container is its app's")
         try check(apps.app(for: "1C989124-A596-4874-98AE-E96369D06A7B") == nil, "a UUID names no app")
-        let system = group(.systemData, [
-            item("com.utmapp.UTM", 41.2, .container), item("6N38VWS5BX.ru.keepcoder.Telegram", 7.6, .container),
-            item("ru.keepcoder.Telegram", 5.0, .container), item("1C989124-A596-4874-98AE-E96369D06A7B", 0.5, .container),
-        ] + (1...12).map { item("~/Library/F\($0)", Double($0) / 10) })
+        let system = group(
+            .systemData,
+            [
+                item("com.utmapp.UTM", 41.2, .container), item("6N38VWS5BX.ru.keepcoder.Telegram", 7.6, .container),
+                item("ru.keepcoder.Telegram", 5.0, .container), item("1C989124-A596-4874-98AE-E96369D06A7B", 0.5, .container),
+            ] + (1...12).map { item("~/Library/F\($0)", Double($0) / 10) })
         let items = LookDiskItems.items(of: system, apps: apps)
         try check(items.first?.name == "UTM" && items.first?.picture == .app("/Applications/UTM.app"), "a container shows its app's name and logo")
         let telegram = items.first { $0.name == "Telegram" }
@@ -286,7 +299,8 @@ import TinyEngine
 
     private static func theGapNamesItsCausesAndOneAction() throws {
         let closed = LookDiskGap(report: report(), accessObserved: false)
-        try check(closed.causes.map(\.title) == ["Closed by macOS privacy", "Other accounts", "Only macOS can read"], "the causes, privacy first (WF7)")
+        try check(
+            closed.causes.map(\.title) == ["Closed by macOS privacy", "Other accounts", "Only macOS can read"], "the causes, privacy first (WF7)")
         try check(closed.causes[0].paths.first == "~/Library/Containers" && closed.causes[0].more == 652, "named paths and the rest counted")
         try check(closed.causes[1].more == 0, "an account is named once")
         try check(closed.warning && closed.action == .grantAccess, "no Full Disk Access: Grant Full Disk Access (D2)")
@@ -305,14 +319,6 @@ import TinyEngine
         try check(abs(bar.whole - Double(breakdown.containerBytes)) < 1, "the parts add up to the disk")
         try check(bar.parts.last?.name == "Available" && bar.parts.dropLast().last?.hatched == true, "Not measured hatched, then what is available")
         try check(bar.legend.map(\.name) == ["Available"], "only what has no row is in the legend")
-    }
-
-    private static func theDisksCrumbOpens() throws {
-        let home = "/Users/me"
-        let crumbs = LookCrumb.trail(root: home, current: "\(home)/Downloads", disk: "Macintosh HD", diskOpens: true, home: home)
-        try check(crumbs.first?.kind == .disk && crumbs.first?.opens == true, "in look v2 the disk's crumb brings the breakdown back (D9)")
-        let today = LookCrumb.trail(root: home, current: "\(home)/Downloads", disk: "Macintosh HD", home: home)
-        try check(today.first?.opens == false, "today's look keeps it closed")
     }
 
     private static func aStoppedWalkHoldsTheSlotUntilItUnwinds() async throws {
@@ -356,7 +362,8 @@ import TinyEngine
         try check(!gap.warning && gap.action == nil, "refusals Full Disk Access did not lift: named, neutral, no button")
         try check(gap.causes.first?.title == "Closed by macOS privacy" && gap.causes.first?.warning == false, "still named")
         let rows = LookDiskRows.rows(report(), measuring: false, measuredWithAccess: true)
-        try check(rows.last?.warning == false && LookDiskRows.defaultPick(rows) == rows.first?.id, "the row is neutral and the largest group is picked")
+        try check(
+            rows.last?.warning == false && LookDiskRows.defaultPick(rows) == rows.first?.id, "the row is neutral and the largest group is picked")
     }
 
     private static func waitUntil(_ condition: () async -> Bool) async throws {

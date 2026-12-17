@@ -5,7 +5,7 @@ import TinyEngine
 
 /// Scenes for the search modal (R5), on the mock's sample Mac (`SearchSampleData`) fed to the
 /// same index the window uses: results for `tiny`, ⌘K open, a Force Quit confirmation over it, and no results. Each renders dark and
-/// light at the mock's window size, over the real sidebar and a plain placeholder page (the mock's grey tiles, not a design).
+/// light at the mock's window size, over a plain placeholder window (the mock's grey tiles, not a design).
 /// Nothing reads the Mac.
 extension Main {
     static let searchScenes: Set<SnapshotScene> = [.searchResults, .searchActions, .searchConfirm, .searchNone]
@@ -43,10 +43,9 @@ private struct SearchSceneView: View {
         }
     }
 
-    /// The sidebar beside the panel, which is plain placeholder tiles.
+    /// The window behind the modal: plain placeholder tiles.
     private var window: some View {
         HStack(spacing: 0) {
-            LookSidebar(state: state)
             VStack(alignment: .leading, spacing: ResourceLayout.gap) {
                 bar(width: 150, height: 22)
                 HStack(spacing: Theme.Space.s3) {
@@ -64,7 +63,7 @@ private struct SearchSceneView: View {
             .padding(Theme.Space.s6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Theme.Look.page)
             .clipShape(RoundedRectangle(cornerRadius: WindowLayout.panelRadius))
-            .padding([.top, .trailing, .bottom], WindowLayout.panelInset)
+            .padding(WindowLayout.panelInset)
         }
         .background { WindowShell().ignoresSafeArea() }
     }
