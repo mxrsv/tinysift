@@ -810,3 +810,21 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   and as a row's VoiceOver action; OpenCode's logo is LobeHub's frame, without the lower half drawn here. Not in it: the design
   session's items (failed tiles' popovers, Unavailable and disabled reasons, scanning looks, moving between sheets, the header
   symbol's size).
+- 2026-12-17, polish round group A built on `feat/board-polish-errors` (D150 to D153, behind `WidgetBoardSwitch`): a failed or
+  `Unavailable` tile (Smart Clean, Large Files, Duplicates, Projects, Browsers, Docker, Applications, Login Items, an unreadable
+  limit) targets `BoardTarget.reason` and opens `BoardReasonPopoverView` under it, never D68's toast; its sentence is the state's own
+  message (`AppState.boardReason(for:)`), and `Scan Again` or `Try Again` runs that tile's own scan or read in place
+  (`AppState.boardRetry`), opening nothing and starting no Clean. Smart Clean's adds `Review Last Scan` while its last figures stay
+  dimmed; its arrow stays and VoiceOver names the click `Show why`. The menu bar popover's unreadable limit keeps its Agents page
+  (`MenuBarBoard.agentTiles`). The bug found in the design session is fixed: a Large Files scan the person stops is
+  `PageFound.stopped`, no failure on the board (its tile reads as before a scan), while the sidebar still blanks the row
+  (sidebar-figures S2). D152: the Review footer's words are Clean's hold, then Scan Again's lock, else the split or `Nothing selected`
+  (`BoardReview.footerWords`); the Startup disk sheet's status line adds a held Measure's reason. D153: a TOOLS tile's caption is its
+  scan's words and count (`Scanning · 41,203 checked`, the count alone in a 1x tile), no bar and no Stop; the Review sheet's scanning
+  body and the disk sheet's measuring body show the words, count and a 320 pt white bar where the total is known. Build line (9) is
+  applied to the Review header's subtitle (no rounded numerals). Inferred, agent: an unreadable limit's sentence, new copy
+  (`<tool> wrote its limits in a form this version of TinySift can't read.`); a 1x tile's count turns compact from 100,000
+  (`1.3M checked`), since `999,999 checked` takes the whole 84 pt; the reason popover keeps no Turn off Claude limits, which comes with
+  D136's limit popover (track C item 4). Checks: `BoardReasonTests` (9) and the updated measuring check in `BoardDiskSheetTests`; scenes
+  `board-scan-failed`, `board-reason-worst`, `board-review-held`, `board-review-scanning`, `board-disk-held` (renders, not the running
+  app). Group B (D154 to D159) is next, on its own branch.

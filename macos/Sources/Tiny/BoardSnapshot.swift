@@ -15,10 +15,13 @@ import TinyEngine
 /// each width class and each state, in strips. `board-cpu` and `board-memory` (step 3, D27): the busy board with CPU's or Memory's popover
 /// open under its tile, one row under the pointer with its Quit; drawn in place, since an in-process render draws no popover window.
 /// `board-memory-worst`: Memory's popover opened from Pressure (D22) on a Mac in critical pressure with swap in use, no split of the
-/// used figure, and long app names.
+/// used figure, and long app names. `board-scan-failed` (D150, D151, D153; render "TinySift — Board — Scan Failed"): Smart Clean's rescan
+/// failed with its last figures dimmed and its reason open under it (Review Last Scan, Scan Again), Large Files scanning with its count
+/// under its dimmed figure, Browsers failed with no earlier figure, Applications unavailable. `board-reason-worst`: the worst board with
+/// Applications' reason open, a long message and Try Again, beside an unreadable Codex limit, at the minimum width.
 extension Main {
     static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardCleaning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
-                                                  .boardMemoryWorst]
+                                                  .boardMemoryWorst, .boardScanFailed, .boardReasonWorst]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
         switch scene {
@@ -26,9 +29,11 @@ extension Main {
             try await render(BoardTilesSpecimen().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),
                              size: NSSize(width: 1200, height: 780), to: url)
         default:
-            let worst = scene == .boardWorst
+            let worst = scene == .boardWorst || scene == .boardReasonWorst
             let content: BoardContent = switch scene {
             case .boardWorst: BoardFixture.worst()
+            case .boardScanFailed: BoardFixture.scanFailed()
+            case .boardReasonWorst: BoardFixture.reasonWorst()
             case .boardFirstScan: BoardFixture.firstScan()
             case .boardFirstScanAsk: BoardFixture.firstScanAsk()
             case .boardScanning: BoardFixture.scanning()
@@ -201,6 +206,43 @@ extension BoardFixture {
                                          BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)],
                                 sessions: [BoardAgents.Session(id: "long", tool: .claudeCode, label: "an-agent-project-with-a-very-long-folder-name", cpu: 1234)]),
             chip: BoardChip.diskFull(used: StorageState.usedBytes(worstDisk), total: worstDisk.totalBytes, alertOn: true, level: nil))
+    }
+}
+
+/// The polish round's error scenes (D150, D151, D153), on the code's own failure messages.
+extension BoardFixture {
+    /// Large Files 12.1 GB found yesterday, rescanning 41,203 entries in (render "TinySift — Board — Scan Failed").
+    static let largeFilesScanning = BoardTools.Found(page: .scanning, kept: kept(12_100_000_000, at: now.addingTimeInterval(-86_400)),
+                                                     checked: 41_203)
+
+    /// `board-scan-failed`: Smart Clean's rescan failed and its reason is open under its tile.
+    static func scanFailed() -> BoardContent {
+        var content = busy()
+        content.clean = BoardClean(phase: .results, cards: cards(cleanBytes), lastScan: lastScan(cleanBytes, at: twoDaysAgo), pills: pills,
+                                   failed: true, now: now)
+        content.tools = BoardTools(listed: listed, found: [.largeFiles: largeFilesScanning, .duplicates: found(3_400_000_000),
+                                                          .projects: found(8_400_000_000), .browsers: BoardTools.Found(page: .lost, kept: nil)],
+                                   docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now)
+        content.apps = BoardApps(installed: .failed, updates: nil, loginItemsOn: .count(9))
+        let smart = content.clean.tiles[0]
+        let failure = CleanCopy.error(FfiError.Unsupported(detail: "Could not read ~/Library/Group Containers: Operation not permitted"),
+                                      during: .scan).message
+        content.shown = BoardShownPopover(tile: smart.id, content: .reason(BoardReason(tile: smart.id, glyph: smart.glyph, title: smart.label,
+                                                                                      sentence: failure, retry: .smartClean,
+                                                                                      reviewsLastScan: true)))
+        return content
+    }
+
+    /// `board-reason-worst`: the worst board with Applications' reason open, its longest message, and Try Again.
+    static func reasonWorst() -> BoardContent {
+        var content = worst()
+        let applications = content.apps.tiles[0]
+        let failure = UninstallCopy.listError(FfiError.Unsupported(
+            detail: "The folder /Applications/Utilities/Some Vendor's Very Long Helper Folder Name could not be read because it changed during the read"))
+        content.shown = BoardShownPopover(tile: applications.id, content: .reason(BoardReason(tile: applications.id, glyph: applications.glyph,
+                                                                                             title: applications.label, sentence: failure,
+                                                                                             retry: .applications)))
+        return content
     }
 }
 

@@ -122,6 +122,18 @@ extension AppState {
         }
     }
 
+    /// TOOLS' standing per scan-backed page: its phase, its kept total and, while it scans, its count so far (D153).
+    var boardToolsFound: [Screen: BoardTools.Found] {
+        Dictionary(uniqueKeysWithValues: Self.foundScreens.map { screen in
+            let checked: UInt64? = switch screen {
+            case .largeFiles: largeFiles.checked
+            case .duplicates: duplicates.progress.checked
+            default: nil
+            }
+            return (screen, BoardTools.Found(page: pageFound(screen), kept: foundTotals[screen.rawValue], checked: checked))
+        })
+    }
+
     /// AGENTS' live sessions: the tool, the folder's name and the CPU as a percent of one core.
     var boardSessions: [BoardAgents.Session] {
         agentSessions.map { BoardAgents.Session(id: $0.id, tool: $0.tool, label: $0.label, cpu: $0.usage.cpuPercent) }
@@ -343,6 +355,7 @@ extension AppState {
         return BoardDiskSheet.Inputs(diskName: capacity.map(StorageState.diskTitle) ?? "Startup disk", report: breakdown.result?.report,
                                      measuredAt: breakdown.result?.at, measuredWithAccess: breakdown.result?.measuredWithAccess ?? false,
                                      measuring: breakdown.isMeasuring, progress: breakdown.progress, failure: failure, capacity: capacity,
-                                     record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed, now: now)
+                                     record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
+                                     measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, now: now)
     }
 }

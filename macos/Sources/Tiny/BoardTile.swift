@@ -286,8 +286,9 @@ private struct BoardTileGraphic: View {
     }
 }
 
-/// A limit's bar: the share left in white over a 10% white track, across the tile, round ends.
-private struct BoardBar: View {
+/// A white bar over a 10% white track, round ends: a limit's share left across its tile, a running scan's share done along its tile's
+/// foot (D34), and the same scan in its sheet's body (D153).
+struct BoardBar: View {
     let share: Double
 
     var body: some View {

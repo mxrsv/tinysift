@@ -17,14 +17,18 @@ import TinyEngine
 /// `board-review-items-worst`: the same group at the window's minimum width with long
 /// names, after `Show 40 more`, ending in `Show fewer`. `board-review-items-models`: AI Models open, each line naming its tool first (the
 /// group spans three), and Ollama's report-only model with no tick and why.
+/// `board-review-held` (D152; render "TinySift — Review Sheet — Held"): Large Files' scan holds Clean up, so the footer says why in place of
+/// the split and Clean is off; the board behind shows that scan with its count. `board-review-scanning` (D153; render "— Scanning"): the
+/// first scan 21 places in with nothing to list yet, the body showing the tile's words, count and bar, the footer saying to wait.
 extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
-                                                        .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewNever, .boardReviewNothing]
+                                                        .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewNever, .boardReviewNothing,
+                                                        .boardReviewHeld, .boardReviewScanning]
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
         let kept = scene == .boardReviewKept
-        let never = scene == .boardReviewNever
+        let never = scene == .boardReviewNever || scene == .boardReviewScanning
         let opened: String? = switch scene {
         case .boardReviewItems, .boardReviewItemsWorst: "user-caches"
         case .boardReviewItemsModels: "models"
@@ -47,12 +51,29 @@ extension Main {
         case .boardEmptyTrash: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
         default: break
         }
-        let review = BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent)
+        // Large Files' scan holds core's gate, so Clean waits for it (parallel-scans PR10): the board's own path to the footer's reason.
+        if scene == .boardReviewHeld { clean.scanElsewhere = { RunningScan.largeFiles.holdsUp } }
+        var review = BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent)
+        if scene == .boardReviewScanning {
+            // An offscreen render cannot hold core's scan open: the sheet's model as `make` builds it 21 places into a first scan.
+            review = BoardReview(body: .scanning, subtitle: BoardTileContent.scanning, rows: [])
+            review.scanning = true
+            review.scan = BoardFixture.scanLine
+        }
         var board = BoardFixture.busy()
-        if !kept {
+        if scene == .boardReviewScanning {
+            board.clean = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: BoardFixture.pills, scan: BoardFixture.scanLine,
+                                     now: BoardFixture.now)
+        } else if !kept {
             let source = OverviewCleanLists.source(clean: clean, now: BoardFixture.now)
             board.clean = BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan, pills: BoardFixture.pills,
                                      now: BoardFixture.now)
+        }
+        if scene == .boardReviewHeld {
+            board.tools = BoardTools(listed: NavigationSections.listed,
+                                     found: [.largeFiles: BoardFixture.largeFilesScanning, .duplicates: BoardFixture.found(3_400_000_000),
+                                             .projects: BoardFixture.found(8_400_000_000), .browsers: BoardFixture.found(2_600_000_000)],
+                                     docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: BoardFixture.now)
         }
         var confirmation: ConfirmationCopy?
         if scene == .boardEmptyTrash {
@@ -89,7 +110,7 @@ extension Main {
             // The sheet's list scrolls inside the sheet by design, as a table's does in its card.
             size: size, to: url, pageScrolls: true)
         let items = opened.flatMap { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }
-        print("Rendered \(scene.rawValue) (\(review.rows.count) groups, \(review.footer ?? "nothing ticked")"
+        print("Rendered \(scene.rawValue) (\(review.rows.count) groups, \(review.footerWords)"
               + "\(items.map { "; \($0.items.count) items open, \($0.more ?? "no more line")" } ?? "")"
               + "\(confirmation.map { "; confirming “\($0.title) \($0.message)”" } ?? "")) to \(url.path)")
     }

@@ -247,10 +247,12 @@ struct BoardTools: Equatable {
 
     static let label = "Tools"
 
-    /// One scan-backed page's standing: its live phase and the total kept with its finish time.
+    /// One scan-backed page's standing: its live phase, the total kept with its finish time, and while it scans the entries its scan has
+    /// checked so far (Large Files, Duplicates; nil for a scan that reports no count, or before its first).
     struct Found: Equatable {
         let page: PageFound
         let kept: CleanLastScan?
+        var checked: UInt64? = nil
     }
 
     /// Docker's own standing (`DockerState.Phase`), reduced to what the tile shows.
@@ -274,9 +276,13 @@ struct BoardTools: Equatable {
             let freshKept = found[screen]?.kept.flatMap { $0.bytes > 0 && $0.standing(at: now) != .stale ? $0 : nil }
             switch found[screen]?.page ?? .notScanned {
             case .scanning:
+                // D153: the scan's words and count as the caption, under the dimmed last figure (D35); no bar, since the code knows no
+                // total, and no Stop, which the tool's sheet holds. A 1x tile falls back to the count alone (build line (1)).
+                let count = found[screen]?.checked.flatMap { $0 > 0 ? $0 : nil }
+                tile.caption = Self.scanningCaption(count.map(LargeFilesCopy.checked))
+                tile.shortCaption = count.map(Self.checkedShort)
                 if let kept = freshKept {
                     tile.state = .rescanning(kept.words ?? CleanFigure.sizeText(kept.bytes))
-                    tile.caption = BoardTileContent.scanning
                 } else {
                     tile.state = .scanning
                 }
@@ -314,6 +320,18 @@ struct BoardTools: Equatable {
             tiles.append(tile)
         }
         self.tiles = tiles
+    }
+
+    /// A 1x tile's scan caption (build line (1)): the count alone, `41,203 checked`, and from 100,000 on in the compact form the disk
+    /// sheet's walk uses (`1.3M checked`), so a home's millions of entries still fit 84 pt (`999,999 checked` takes all of it).
+    static func checkedShort(_ count: UInt64) -> String {
+        guard count >= 100_000 else { return LargeFilesCopy.checked(count) }
+        return "\(count.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))) checked"
+    }
+
+    /// `Scanning · 41,203 checked` (D153), or `Scanning…` for a scan that reports no count, or before its first.
+    static func scanningCaption(_ checked: String?) -> String {
+        checked.map { "Scanning · \($0)" } ?? BoardTileContent.scanning
     }
 
     /// `over 100 MB · 2 days ago` (D47): the tile's words, then how old the figure is.

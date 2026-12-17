@@ -988,6 +988,14 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   A running clean looks the same (owner 2026-12-16, spec D78): the value is what the run has processed so far, in white, the
   caption the page's `Cleaning… N of M · P%` (`SmartCleanRefreshRun.caption`), the bar the run's meter, and the whole tile is Stop,
   held while macOS's password dialog waits (built; scene `board-cleaning`).
+- A TOOLS tile's scan reads as Smart Clean's does, in its caption only (spec D153): `Scanning · 41,203 checked` under the
+  dimmed last figure, the words alone for a scan that reports no count; no bar, since the code knows no total, and no Stop,
+  which the tool's sheet holds. A 1x tile falls back to the count alone (`41,203 checked`; from 100,000 on `1.3M checked`,
+  inferred, agent, so millions still fit 84 pt). A stopped scan is no failure: the tile reads as before a scan (built;
+  scene `board-scan-failed`).
+- A failed or `Unavailable` tile opens a reason popover under it, never a toast (spec D150, D151): Smart Clean, the TOOLS,
+  Applications, Login Items and an unreadable limit. Smart Clean's arrow stays and opens it; VoiceOver names the click
+  `Show why`.
 - A tile is one button for VoiceOver, named by its label, value and caption ("Startup disk, 69.5 GB free of 494.4 GB");
   its graphic is named by what it shows, not by its form.
 
@@ -1025,6 +1033,12 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   The first-scan Full Disk Access popover (D32) hangs under Smart Clean's tile the same way: its title, the draft's one
   sentence, then `Scan Without It` (10% white) and `Allow Full Disk Access` (System Blue) at their own widths at the trailing
   edge, neither the default key (`BoardScanAskView`).
+  The reason popover (spec D150, D151; render "TinySift — Board — Scan Failed") hangs under a failed or unavailable tile the same
+  way: the tile's glyph at `.icon(.medium)` and its name at `lead` with the round close, no quiet `Scan failed` word (the tile says
+  it); the state's own failure message in body text at the label ink, wrapping, never cut; then, at their own widths at the
+  trailing edge, Smart Clean's gray `Review Last Scan` while its last figures stay on the board and the blue `Scan Again` (a scan)
+  or `Try Again` (Applications' list, Login Items), the first-scan popover's buttons (`BoardPopoverButton`). A limit's has no
+  button: its source is read on its own schedule (`BoardReasonPopoverView`; scenes `board-scan-failed`, `board-reason-worst`).
 - **Sheet** (long lists, file previews): 85% of the window's height (the Result sheet hugs its content up to that; owner
   2026-12-16, spec D75), 760 pt wide, 30 pt top radius, a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A sheet's title carries no symbol
@@ -1041,7 +1055,14 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with the
   confirmation's split in its words (D55) and the blue `Clean <figure>…` (`Clean…` for a selection that adds up to nothing,
   `Clean` while nothing is ticked and it is off; owner, 2026-12-17). After a relaunch the last scan's rows have no tick
-  and the footer's button is Scan Again.
+  and the footer's button is Scan Again. A held control says why in the footer's words, in the split's place (spec D152):
+  Clean's hold (`Large Files is scanning. Wait for it to finish.`), then Scan Again's lock; its tooltip stays. While a scan
+  runs with nothing to list, the body is the tile's picture (spec D153): its words and count over the white bar of places
+  checked, 320 pt wide (`BoardLayout.sheetScanBar`), and the footer reads `Wait for the scan to finish.` with no button
+  (scenes `board-review-held`, `board-review-scanning`). The Startup disk sheet's status line adds a held Measure's reason
+  after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
+  count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
+  `board-disk-held`, `board-disk-measuring`).
   A group's items open inside its row (track A, D79 to D81, D85; render "TinySift — Review Sheet — App Caches"), one group at a
   time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 36 pt items whose tick sits
   under the group's symbol and whose size ends where the group's figure does; the name in body white (gray when unticked), one

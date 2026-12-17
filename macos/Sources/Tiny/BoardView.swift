@@ -212,10 +212,7 @@ private struct BoardToolsAndAppsHost: View {
         BoardToolsAndAppsRow {
             if hasTools {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
-                    let found = Dictionary(uniqueKeysWithValues: AppState.foundScreens.map {
-                        ($0, BoardTools.Found(page: state.pageFound($0), kept: state.foundTotals[$0.rawValue]))
-                    })
-                    let model = BoardTools(listed: listed, found: found, docker: docker,
+                    let model = BoardTools(listed: listed, found: state.boardToolsFound, docker: docker,
                                            largeFilesFloor: state.largeFiles.filter.floorShort, now: context.date)
                     BoardTilesStrip(label: BoardTools.label, tiles: model.tiles, open: open) { tile, close in
                         BoardReasonHost(state: state, tile: tile, close: close)

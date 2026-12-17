@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import TinyEngine
 
@@ -11,10 +12,15 @@ import TinyEngine
         try await smartCleansReasonScansAgainOnTheBoard()
         try await aListsReasonTriesAgain()
         try aLimitsReasonHasNoButton()
-        print("PASS: 6 board reason checks (a stopped Large Files scan is no failure on its tile; every failed or unavailable tile opens its "
+        try aHeldControlSaysWhyOnItsSheet()
+        try aToolsScanShowsItsWordsAndCount()
+        try await theReviewSheetScansAsTheTileDoes()
+        print("PASS: 9 board reason checks (a stopped Large Files scan is no failure on its tile; every failed or unavailable tile opens its "
               + "reason, never a page or a toast, and is named Show why; a tool's reason is its own failure and Scan Again scans it in place; "
               + "Smart Clean's reason is its error, Scan Again scans on the board and Review Last Scan shows only with kept figures; "
-              + "Applications' and Login Items' Try Again read again; a limit's reason has no button)")
+              + "Applications' and Login Items' Try Again read again; a limit's reason has no button; a held control's reason in the Review "
+              + "footer and the disk sheet's status; a tool's scan shows its words and count, its 1x tile the count alone; the Review sheet "
+              + "scans with the tile's words, count and bar)")
     }
 
     private static let gigabyte: UInt64 = 1_000_000_000
@@ -36,6 +42,14 @@ import TinyEngine
             UserDefaults.standard.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: directory)
         })
+    }
+
+    private static func until(_ condition: () async -> Bool) async throws {
+        for _ in 0..<400 {
+            if await condition() { return }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        throw CheckFailure(message: "the flow never reached the state the check waits for")
     }
 
     private static func file(_ index: Int, bytes: UInt64) -> FfiLargeFile {
@@ -200,5 +214,81 @@ import TinyEngine
         let reason = state.boardReason(for: tile)
         try check(reason?.sentence == BoardReason.unreadableLimit(.codex) && reason?.retry == nil && reason?.reviewsLastScan == false
                   && reason?.title == "Codex", "the limit's reason: \(String(describing: reason))")
+    }
+
+    /// D152: a disabled control's reason is in words on its sheet. The Review footer's words become Clean's hold, then Scan Again's lock,
+    /// else the split or `Nothing selected`; while Smart Clean scans with nothing to list they say the scan must finish. The disk sheet's
+    /// status line adds a held Measure's reason after its own words.
+    private static func aHeldControlSaysWhyOnItsSheet() throws {
+        var review = BoardReview(body: .groups, subtitle: "18.3 GB selected of 39.92 GB found", rows: [])
+        review.footer = "12.1 GB to the Trash"
+        try check(review.footerWords == "12.1 GB to the Trash", "nothing held: the split")
+        review.locked = CleanReviewPanelModel.lockedReason
+        try check(review.footerWords == CleanReviewPanelModel.lockedReason, "Scan Again's lock: \(review.footerWords)")
+        review.cleanHeld = "Large Files is scanning. \(CleanCopy.waitForIt)"
+        try check(review.footerWords == review.cleanHeld, "Clean's hold comes first: \(review.footerWords)")
+        let empty = BoardReview(body: .groups, subtitle: "", rows: [])
+        try check(empty.footerWords == BoardReview.nothingSelected, "nothing held, nothing ticked: Nothing selected")
+        var scanning = BoardReview(body: .scanning, subtitle: BoardTileContent.scanning, rows: [])
+        scanning.locked = CleanReviewPanelModel.lockedReason
+        try check(scanning.footerWords == CleanCopy.waitForScan, "a scan with nothing to list: \(scanning.footerWords)")
+
+        let measured = BoardDiskSheet.Inputs(diskName: "Macintosh HD", report: DiskBreakdownTests.report(),
+                                             measuredAt: now.addingTimeInterval(-2 * 86_400), now: now)
+        let plain = BoardDiskSheet(inputs: measured, apps: LookDiskApps { _ in nil })
+        var heldInputs = measured
+        heldInputs.measureHeld = RunningScan.waitFor("the uninstall")
+        let held = BoardDiskSheet(inputs: heldInputs, apps: LookDiskApps { _ in nil })
+        try check(held.status == "\(plain.status) · \(RunningScan.waitFor("the uninstall"))" && held.measure == .again,
+                  "the status line adds the held reason after its own words: \(held.status)")
+        var never = BoardDiskSheet.Inputs(diskName: "Macintosh HD", now: now)
+        never.measureHeld = RunningScan.waitFor("the uninstall")
+        try check(BoardDiskSheet(inputs: never, apps: LookDiskApps { _ in nil }).status == "Not measured yet · \(RunningScan.waitFor("the uninstall"))",
+                  "before any measurement too")
+    }
+
+    /// D153: a tool's scan shows its words and count as its caption, under its dimmed last figure, with no bar (the code knows no total)
+    /// and no Stop; a 1x tile falls back to the count alone (build line (1)); a scan that reports no count says its words alone.
+    private static func aToolsScanShowsItsWordsAndCount() throws {
+        let kept = CleanLastScan(bytes: 12_100_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-86_400))
+        let tools = BoardTools(listed: [.largeFiles, .duplicates, .projects],
+                               found: [.largeFiles: BoardTools.Found(page: .scanning, kept: kept, checked: 41_203),
+                                       .duplicates: BoardTools.Found(page: .scanning, kept: nil, checked: 0),
+                                       .projects: BoardTools.Found(page: .scanning, kept: nil)],
+                               docker: nil, largeFilesFloor: "100 MB", now: now).tiles
+        let checked = LargeFilesCopy.checked(41_203)
+        try check(tools[0].dimmed && tools[0].captionText == "Scanning · \(checked)" && tools[0].shortCaption == checked,
+                  "the dimmed figure over its words and count, the count alone as the short form: \(tools[0])")
+        try check(tools.allSatisfy { $0.progress == nil && $0.graphic != .stop }, "no bar and no Stop on a tool's tile")
+        try check(tools[1].state == .scanning && tools[1].captionText == BoardTileContent.scanning && tools[1].shortCaption == nil,
+                  "before its first count, its words alone")
+        try check(tools[2].captionText == BoardTileContent.scanning, "a scan that reports no count says its words alone")
+        let micro = NSFont.systemFont(ofSize: TypeScale.size(.micro))
+        func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: micro]).width }
+        let room = BoardLayout.valueRoom(.one)
+        let widest = [99_999, 999_999, 1_999_999, 99_999_999, 999_999_999].map { BoardTools.checkedShort($0) }
+        try check(BoardLayout.toolWidth(for: .largeFiles) == .one && widest.allSatisfy { width($0) < room },
+                  "the count alone fits a 1x tile: \(widest.map { "\($0) \(Int(width($0)))" }) of \(Int(room)) pt")
+        try check(BoardTools.checkedShort(41_203) == checked, "under a million, the count as the page writes it")
+    }
+
+    /// D153: the Review sheet's body while Smart Clean scans with nothing to list is its tile's picture: the same words and count, and the
+    /// bar at the same share, never a bare spinner.
+    private static func theReviewSheetScansAsTheTileDoes() async throws {
+        let engine = FakeCleanEngine()
+        let (state, cleanup) = make(clean: engine)
+        defer { cleanup() }
+        await engine.holdDiscovery()
+        let scan = state.boardScanSmartClean()
+        try await until { state.clean.phase == .scanning }
+        let review = BoardReview.make(clean: state.clean, busy: false, now: now)
+        let tile = state.boardClean(now: now).tiles[0]
+        try check(review.body == .scanning && review.scanning, "the first scan has nothing to list: \(review.body)")
+        try check(review.scanWords == tile.captionText && review.scanShare == tile.progress,
+                  "the sheet's words and bar are the tile's: \(review.scanWords) \(review.scanShare), \(String(describing: tile.captionText)) "
+                  + "\(String(describing: tile.progress))")
+        try check(review.footerWords == CleanCopy.waitForScan, "the footer says the scan must finish")
+        await engine.releaseDiscovery()
+        await scan?.value
     }
 }
