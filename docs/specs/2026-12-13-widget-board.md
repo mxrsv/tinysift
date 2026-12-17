@@ -667,3 +667,10 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   acceptance and AC3's real-window screenshots remain.
 - 2026-12-17: Duplicates' renders reviewed and approved with their findings as build lines (D110 to D113); D111 makes every board
   sheet say `selected`. Track B renders: 2 of 9 approved; Projects next.
+- 2026-12-17, on `fix/board-open-built-sheets`: D68 read as written, "a page the board has no sheet for yet stays shut". Since step 4
+  (2026-12-14) every way to Smart Clean from outside the board (a notification, Search, a toast's Review, the menu, the Disk map's
+  card) still got the toast though the Review sheet was built; the check even asserted it. Now a page the board draws its own way
+  opens that (`AppState.openOnBoard`): Smart Clean the Review sheet at its top, a card its own row with its items (D79, D80, Browser
+  Caches included), Storage the Startup disk sheet, and CPU's and Memory's alerts their popovers, as the menu bar's tiles open them.
+  The toast stays for a page with no board drawing yet: CPU's and Memory's full process list, Large Files and the other track B
+  pages, Applications, a folder's Smart Clean.
