@@ -157,6 +157,12 @@ import TinyEngine
         let sheet = BoardDiskSheet(inputs: measuring, level: .group(.developer), apps: apps)
         try check(sheet.measure == .stop && sheet.level == .disk, "Stop, at the disk")
         try check(sheet.status == "Measuring · \(LookDiskRows.walked(measuring.progress!))", "the walk's count: \(sheet.status)")
-        try check(sheet.body == .measuring(LookDiskRows.walked(measuring.progress!)), "the list waits for the walk")
+        try check(sheet.body == .measuring(sheet.status, share: 1_300_000.0 / 9_500_000.0),
+                  "the list waits for the walk, its words and the share walked (D153): \(sheet.body)")
+        measuring.progress = FfiProgress(operation: "disk", completed: 1_284_551, total: nil, message: "", foundBytes: nil, category: nil,
+                                         currentCategory: nil)
+        let counting = BoardDiskSheet(inputs: measuring, apps: apps)
+        try check(counting.body == .measuring("Measuring · \(LookDiskRows.walked(measuring.progress!))", share: nil),
+                  "before the volume's count is known there is no share, so no bar: \(counting.body)")
     }
 }

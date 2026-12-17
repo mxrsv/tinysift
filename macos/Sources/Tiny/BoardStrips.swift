@@ -32,6 +32,8 @@ enum BoardTarget: Equatable, Sendable {
     case popover(BoardPopoverKind)
     /// The Startup disk sheet (D31): the Startup disk tile and the disk chip.
     case diskSheet
+    /// A failed or unavailable tile's reason popover, under the tile (D150, D151; `AppState.boardReason(for:)`): never D68's toast.
+    case reason
 }
 
 // MARK: CLEAN
@@ -117,6 +119,8 @@ struct BoardClean: Equatable {
         }
         if failed {
             // D38: a failed scan shows on its own tile, keeping the last figure dimmed if any, with the orange triangle and "Scan failed".
+            // Its arrow stays and opens the reason popover, with Scan Again and, while figures are kept, Review Last Scan (D151).
+            smart.target = .reason
             let previous = cards.isEmpty ? Self.keptGroups(from: lastScan, activeIDs: pills)
                 : Self.ordered(cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) })
             if !previous.isEmpty {
@@ -243,10 +247,12 @@ struct BoardTools: Equatable {
 
     static let label = "Tools"
 
-    /// One scan-backed page's standing: its live phase and the total kept with its finish time.
+    /// One scan-backed page's standing: its live phase, the total kept with its finish time, and while it scans the entries its scan has
+    /// checked so far (Large Files, Duplicates; nil for a scan that reports no count, or before its first).
     struct Found: Equatable {
         let page: PageFound
         let kept: CleanLastScan?
+        var checked: UInt64? = nil
     }
 
     /// Docker's own standing (`DockerState.Phase`), reduced to what the tile shows.
@@ -270,15 +276,24 @@ struct BoardTools: Equatable {
             let freshKept = found[screen]?.kept.flatMap { $0.bytes > 0 && $0.standing(at: now) != .stale ? $0 : nil }
             switch found[screen]?.page ?? .notScanned {
             case .scanning:
+                // D153: the scan's words and count as the caption, under the dimmed last figure (D35); no bar, since the code knows no
+                // total, and no Stop, which the tool's sheet holds. A 1x tile falls back to the count alone (build line (1)).
+                let count = found[screen]?.checked.flatMap { $0 > 0 ? $0 : nil }
+                tile.caption = Self.scanningCaption(count.map(LargeFilesCopy.checked))
+                tile.shortCaption = count.map(Self.checkedShort)
                 if let kept = freshKept {
                     tile.state = .rescanning(kept.words ?? CleanFigure.sizeText(kept.bytes))
-                    tile.caption = BoardTileContent.scanning
                 } else {
                     tile.state = .scanning
                 }
             case .lost:
                 // D38: a failed scan keeps the last fresh figure dimmed, if any, with the orange triangle and "Scan failed".
                 tile.state = .failed(freshKept.map { $0.words ?? CleanFigure.sizeText($0.bytes) })
+                // D150: a click says why, with Scan Again, in a popover under the tile.
+                tile.target = .reason
+            case .stopped:
+                // A scan the person stopped is no failure (D150): it keeps no result, so the tile reads as before a scan.
+                tile.caption = words
             case .found(let total):
                 let age = found[screen]?.kept.map { $0.age(at: now) }
                 if let total, total.bytes > 0 || total.mark == .atLeast || total.mark == .both {
@@ -307,6 +322,18 @@ struct BoardTools: Equatable {
         self.tiles = tiles
     }
 
+    /// A 1x tile's scan caption (build line (1)): the count alone, `41,203 checked`, and from 100,000 on in the compact form the disk
+    /// sheet's walk uses (`1.3M checked`), so a home's millions of entries still fit 84 pt (`999,999 checked` takes all of it).
+    static func checkedShort(_ count: UInt64) -> String {
+        guard count >= 100_000 else { return LargeFilesCopy.checked(count) }
+        return "\(count.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))) checked"
+    }
+
+    /// `Scanning · 41,203 checked` (D153), or `Scanning…` for a scan that reports no count, or before its first.
+    static func scanningCaption(_ checked: String?) -> String {
+        checked.map { "Scanning · \($0)" } ?? BoardTileContent.scanning
+    }
+
     /// `over 100 MB · 2 days ago` (D47): the tile's words, then how old the figure is.
     static func caption(_ words: String?, age: String?) -> String? {
         let parts = [words, age].compactMap { $0 }
@@ -320,7 +347,9 @@ struct BoardTools: Equatable {
         switch docker {
         case .idle: break
         case .scanning: tile.state = .scanning
-        case .failed: tile.state = .failed(nil)
+        case .failed:
+            tile.state = .failed(nil)
+            tile.target = .reason
         case .found(let bytes, let runtime):
             tile.state = .value(CleanFigure.sizeText(bytes))
             tile.caption = runtime
@@ -350,7 +379,10 @@ struct BoardApps: Equatable {
                                             state: .warming, target: .screen(.apps))
         switch installed {
         case .reading: break
-        case .failed: applications.state = .unavailable
+        case .failed:
+            // D150: `Unavailable` opens the list's own failure with Try Again.
+            applications.state = .unavailable
+            applications.target = .reason
         case .count(let count):
             applications.state = .value("\(count)")
             let noun = count == 1 ? "app" : "apps"
@@ -361,7 +393,9 @@ struct BoardApps: Equatable {
                                      target: .screen(.loginItems))
         switch loginItemsOn {
         case .reading: break
-        case .failed: items.state = .unavailable
+        case .failed:
+            items.state = .unavailable
+            items.target = .reason
         case .count(let count):
             items.state = .value("\(count)")
             items.caption = LoginItemsCopy.openAtLogin.lowercased()
@@ -427,11 +461,13 @@ struct BoardAgents: Equatable {
             seenLimitIDs[baseID] = count + 1
             let id = count == 0 ? baseID : "\(baseID)-\(count)"
             let label = limit.account.map { "\(limit.tool.displayName) (\($0))" } ?? limit.tool.displayName
+            // An unreadable limit opens its reason (D150); the menu bar popover keeps its Agents page (`MenuBarBoard.agentTiles`).
             var tile = BoardTileContent(id: id, label: label, glyph: .tool(limit.tool), width: .two,
-                                        state: limit.waiting ? .warming : .unavailable, target: .screen(.agents))
+                                        state: limit.waiting ? .warming : .unavailable, target: limit.waiting ? .screen(.agents) : .reason)
             tile.labelMayCut = limit.account != nil
             if limit.window != nil {
                 tile.state = .value("\(limit.percentLeft)%")
+                tile.target = .screen(.agents)
                 // Beside the value, in the released popover, only the window's words fit.
                 if BoardLayout.limitCaptionUnder {
                     tile.caption = limit.caption

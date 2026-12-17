@@ -26,7 +26,7 @@ struct BoardScanAskView: View {
             // Natural widths at the trailing edge, as a macOS popover sets its buttons: two equal halves of the 360 pt panel would cut
             // `Allow Full Disk Access` at larger text sizes.
             HStack(spacing: Theme.Space.s2) {
-                BoardScanAskButton(title: PermissionCopy.scanWithoutIt, filled: false) {
+                BoardPopoverButton(title: PermissionCopy.scanWithoutIt, filled: false) {
                     close()
                     ask?.scanWithout()
                 }
@@ -34,7 +34,7 @@ struct BoardScanAskView: View {
                 .help(blockedReason ?? "")
                 .accessibilityLabel(PermissionCopy.scanWithoutIt)
                 .accessibilityHint(blockedReason ?? PermissionCopy.scanWithoutItHint)
-                BoardScanAskButton(title: PermissionCopy.allowFullDisk, filled: true) {
+                BoardPopoverButton(title: PermissionCopy.allowFullDisk, filled: true) {
                     close()
                     ask?.allow()
                 }
@@ -49,8 +49,8 @@ struct BoardScanAskView: View {
 }
 
 /// A popover button: the sheet's quiet 10% white capsule, or System Blue with a white label. Neither is the default key: the person
-/// picks one (R7).
-private struct BoardScanAskButton: View {
+/// picks one (R7). The reason popover's buttons take the same face (D150, build line (2)).
+struct BoardPopoverButton: View {
     let title: String
     let filled: Bool
     let action: () -> Void
@@ -60,7 +60,7 @@ private struct BoardScanAskButton: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(.scaled(.body, .value))
-                .foregroundStyle(filled ? Theme.Look.onFill : enabled ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
+                .foregroundStyle(filled && enabled ? Theme.Look.onFill : enabled ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, Theme.Space.s3)
                 .frame(height: BoardLayout.sheetButton)
@@ -72,7 +72,9 @@ private struct BoardScanAskButton: View {
     }
 
     private var fill: Color {
-        if filled { return Theme.Look.Board.action }
+        // An off blue button takes the quiet face: blue reads as a press that runs (the reason popover's held retry).
+        if filled && enabled { return Theme.Look.Board.action }
+        if filled { return Theme.Look.Board.button }
         return hovering && enabled ? Theme.Look.Board.buttonHover : Theme.Look.Board.button
     }
 }

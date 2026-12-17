@@ -128,7 +128,8 @@ struct BoardDiskSheetView: View {
                     Text(sheet.title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
                         .accessibilityAddTraits(.isHeader)
                 }
-                Text(sheet.status).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                // A held Measure's reason follows the status (D152): it wraps, never cuts.
+                Text(sheet.status).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Theme.Space.s4)
             HStack(spacing: Theme.Space.s2) {
@@ -290,14 +291,20 @@ struct BoardDiskSheetView: View {
             .frame(maxWidth: LookMessageCard<EmptyView>.textWidth)
             .frame(maxWidth: .infinity)
             .padding(.vertical, Theme.Space.s6)
-        case .measuring(let walked):
-            VStack(spacing: Theme.Space.s3) {
-                ProgressView().progressViewStyle(.circular).controlSize(.small)
-                Text(["Measuring", walked].compactMap { $0 }.joined(separator: " · ")).font(.scaled(.label))
-                    .foregroundStyle(Theme.Look.Board.label)
+        case .measuring(let words, let share):
+            // D153: the walk's words and count, then its white bar where core knows the volume's count; a small spinner beside the words
+            // where it does not, never a bar the code cannot fill.
+            VStack(spacing: Theme.Space.s2) {
+                HStack(spacing: Theme.Space.s2) {
+                    if share == nil { ProgressView().progressViewStyle(.circular).controlSize(.small) }
+                    Text(words).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label).lineLimit(1)
+                }
+                if let share { BoardBar(share: share).frame(width: BoardLayout.sheetScanBar) }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, Theme.Space.s6)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(words)
         case .failed(let detail):
             VStack(spacing: Theme.Space.s2) {
                 Text("The measurement couldn’t finish").font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)

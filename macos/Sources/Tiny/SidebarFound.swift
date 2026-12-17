@@ -7,10 +7,11 @@ struct FoundTotal: Equatable {
     let mark: CleanSizeMark
 }
 
-/// Where a page stands for the sidebar's figure: never scanned, scanning now, a scan that failed or was stopped, or a finished scan with
-/// its total (`nil` when it found nothing).
+/// Where a page stands for the sidebar's figure: never scanned, scanning now, a scan that failed, one the person stopped, or a finished
+/// scan with its total (`nil` when it found nothing). The sidebar treats a stop as a failure (a blank row, the kept total forgotten); the
+/// board does not, so a stopped scan's tile never reads `Scan failed` (widget-board D150).
 enum PageFound: Equatable {
-    case notScanned, scanning, lost
+    case notScanned, scanning, lost, stopped
     case found(FoundTotal?)
 }
 
@@ -40,7 +41,8 @@ extension AppState {
             switch largeFiles.phase {
             case .idle: return .notScanned
             case .scanning: return .scanning
-            case .failed, .cancelled: return .lost
+            case .failed: return .lost
+            case .cancelled: return .stopped
             case .found: return .found(Self.total(LargeFilesFigure(files: largeFiles.found)))
             }
         case .duplicates:
@@ -84,7 +86,7 @@ extension AppState {
         switch pageFound(screen) {
         case .found(let total):
             return total.map { SmartCleanBand.sidebarFigure(bytes: $0.bytes, mark: $0.mark) }
-        case .scanning, .lost:
+        case .scanning, .lost, .stopped:
             return nil
         case .notScanned:
             guard let kept = foundTotals[screen.rawValue], kept.bytes > 0, kept.standing(at: folderClock()) != .stale else { return nil }
@@ -102,7 +104,7 @@ extension AppState {
             switch pageFound(screen) {
             case .scanning:
                 foundRescanned.insert(key)
-            case .lost:
+            case .lost, .stopped:
                 next[key] = nil
                 foundSeen.remove(key)
             case .notScanned:
