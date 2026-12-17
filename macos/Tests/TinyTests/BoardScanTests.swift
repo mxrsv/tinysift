@@ -119,7 +119,8 @@ import TinyEngine
                   "the guide says where it returns")
     }
 
-    /// D68: with the board on, no page opens; the window stays on the board, an open sheet stays open, and a toast names the page.
+    /// D68: with the board on, no page opens; a page the board draws its own way opens that, and a page with no board drawing yet
+    /// leaves the board and its sheet as they were, with a toast that names the page.
     private static func noPageOpensOnTheBoard() throws {
         let previous = WidgetBoardSwitch.override
         defer { WidgetBoardSwitch.override = previous }
@@ -134,8 +135,27 @@ import TinyEngine
         state.screen = .apps
         try check(state.screen == .overview && state.actions.notice?.text == "Applications isn't on the board yet.",
                   "Applications, which the sidebar window draws inside Storage, is named as itself")
+        // A page the board draws its own way opens that, never the toast: every way to Smart Clean (a notification, Search, a toast's
+        // Review, the menu) opens the Review sheet, a card its own row, Storage the Startup disk sheet, CPU's and Memory's alerts their
+        // popovers. Only a page with no board drawing yet keeps the toast.
+        let shown = state.actions.notice
         state.openCleanReview()
-        try check(state.screen == .overview && state.actions.notice == BoardNotYet.notice(.smartClean), "Smart Clean's page stays shut too")
+        try check(state.screen == .overview && state.boardSheet == .review(.top) && state.actions.notice == shown,
+                  "Smart Clean opens the Review sheet with no toast: \(String(describing: state.boardSheet)) \(String(describing: state.actions.notice))")
+        state.boardSheet = nil
+        state.openAlertPage(.smartClean)
+        try check(state.boardSheet == .review(.top) && state.actions.notice == shown, "a Smart Clean notification opens the Review sheet")
+        state.openCleanReview(card: "browser-caches")
+        try check(state.screen == .overview && state.boardSheet == .review(.group("browser-caches")) && state.actions.notice == shown,
+                  "a card opens its own Review row, Browser Caches too (D80): \(String(describing: state.boardSheet))")
+        state.screen = .storage
+        try check(state.screen == .overview && state.boardSheet == .disk && state.actions.notice == shown,
+                  "Storage opens the Startup disk sheet: \(String(describing: state.boardSheet))")
+        state.openAlertPage(.cpu)
+        try check(state.screen == .overview && state.boardPopoverAsked == .cpu && state.actions.notice == shown, "a CPU alert opens CPU's popover")
+        state.screen = .cpu
+        try check(state.screen == .overview && state.actions.notice == BoardNotYet.notice(.cpu),
+                  "CPU's page, the full process list, has no sheet yet: the toast")
         WidgetBoardSwitch.override = false
         state.screen = .largeFiles
         try check(state.screen == .largeFiles, "without the board the page opens as before")

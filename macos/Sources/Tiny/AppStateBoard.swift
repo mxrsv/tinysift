@@ -5,6 +5,7 @@ import Foundation
 //
 // Public API
 //   BoardNotYet.notice(_:)           the toast for a page the board has no sheet for yet, which stays shut (D68)
+//   AppState.openOnBoard(_:)         a page the board draws its own way: Smart Clean's Review sheet, Storage's Startup disk sheet
 //   AppState.boardClean(now:)        the CLEAN strip: Smart Clean, its four largest groups and More
 //   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
@@ -178,6 +179,23 @@ extension AppState {
     /// Opens the Startup disk sheet over the board. It reads the last measurement and starts none: only its Measure button does (AC11).
     func openDiskSheet() {
         boardSheet = .disk
+    }
+
+    /// A page the board draws its own way, opened in place of the page (D68: only a page with no board drawing yet stays shut with its
+    /// toast): Smart Clean is the Review sheet at its top, Storage the Startup disk sheet. A folder's Smart Clean has none (the Review
+    /// sheet is the whole home's), nor has any other page yet. Returns whether it opened something.
+    @discardableResult
+    func openOnBoard(_ page: Screen) -> Bool {
+        switch page {
+        case .smartClean where smartCleanFolder == nil:
+            openReviewSheet(.top)
+            return true
+        case .storage:
+            openDiskSheet()
+            return true
+        default:
+            return false
+        }
     }
 
     /// Opens the Smart Clean Review sheet over the board. It scans nothing and ticks nothing: it lists what the selection already holds.

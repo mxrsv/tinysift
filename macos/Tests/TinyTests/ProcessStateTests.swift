@@ -125,6 +125,7 @@ import TinyEngine
             try MenuBarItemImageTests.run()
             try await AlertsTests.run()
             try await MenuBarToastTests.run()
+            try await MenuBarToastPopoverTests.run()
             try await GlobalShortcutTests.run()
             try AlertLevelEntryTests.run()
             try await AppQuitControlTests.run()

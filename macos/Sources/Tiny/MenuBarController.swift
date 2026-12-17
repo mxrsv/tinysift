@@ -61,8 +61,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
             closeNotice?.appearance = appearance
         }
     }
-    /// The toast is dark on either menu bar (T5), as the board's popovers are.
-    private static let toastAppearance = NSAppearance(named: .darkAqua)
     /// The status item's own window, which the Appearance choice must leave alone.
     var statusItemWindow: NSWindow? { item.button?.window }
     private var observers: [any NSObjectProtocol] = []
@@ -344,17 +342,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         // The warning wins the slot over the first close's line (T5).
         dismissCloseNotice()
         let place = toastPlace(toast.kind)
-        let view = MenuBarToastView(toast: toast, place: place, open: { [weak self] in self?.openToast(toast) },
-                                    hover: { [weak self] inside in self?.toastHover(inside) })
-        let content = NSHostingController(rootView: view)
-        content.sizingOptions = .preferredContentSize
-        let notice = NSPopover()
-        notice.behavior = .applicationDefined
-        notice.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        notice.appearance = Self.toastAppearance
-        // The fill runs on into the arrow, as the popover's strip does.
-        notice.hasFullSizeContent = true
-        notice.contentViewController = content
+        let notice = MenuBarToastPopover.make(MenuBarToastView(toast: toast, place: place, open: { [weak self] in self?.openToast(toast) },
+                                                              hover: { [weak self] inside in self?.toastHover(inside) }))
         notice.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         guard notice.isShown else {
             // AppKit refused (the item still settling into the menu bar): the toast keeps its place and is tried again shortly.
