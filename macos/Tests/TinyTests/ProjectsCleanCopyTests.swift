@@ -37,7 +37,7 @@ import TinyEngine
         let copy = ProjectsCleanCopy.confirmation(output: nil, worktrees: .init(paths: ["/Users/alice/conductor/workspaces/deck/oslo"],
                                                                                 bytes: 310 * mb), home: home)
         try check(copy.title == "Move \(amount(310 * mb)) to Trash?", "the title is the worktree's size: \(copy.title)")
-        try check(copy.message == "1 worktree, \(amount(310 * mb)). Git forgets it, so Put Back restores the files only.",
+        try check(copy.message == "1 worktree, \(amount(310 * mb)). Git forgets it.",
                   "one sentence for the worktree, singular: \(copy.message)")
         try check(!copy.message.contains("build output"), "no build-output sentence")
         try check(copy.paths == ["~/conductor/workspaces/deck/oslo"] && copy.pathsMore == nil, "the worktree's folder is listed: \(copy.paths)")
@@ -50,7 +50,7 @@ import TinyEngine
                                                   home: home)
         try check(copy.title == "Move \(amount(1500 * mb)) to Trash?", "the title is both parts: \(copy.title)")
         try check(copy.message == "\(amount(900 * mb)) of build output from 2 projects. Apps and tools make these again. "
-                  + "6 worktrees, \(amount(600 * mb)). Git forgets them, so Put Back restores the files only.",
+                  + "6 worktrees, \(amount(600 * mb)). Git forgets them.",
                   "build output first, then the worktrees: \(copy.message)")
         try check(copy.paths == ["~/wt/w1", "~/wt/w2", "~/wt/w3", "~/wt/w4"] && copy.pathsMore == "and 2 more",
                   "four worktree folders, then the rest counted: \(copy.paths) \(copy.pathsMore ?? "nil")")
@@ -76,7 +76,7 @@ import TinyEngine
         try check(both.title == "Clean \(amount(900 * mb))?" && both.isDestructive && both.confirmLabel == "Clean",
                   "the title names only what is removed for good, red: \(both.title)")
         try check(both.message == "\(amount(900 * mb)) of build output from 2 projects can’t be put back. Apps and tools make these again. "
-                  + "2 worktrees, \(amount(100 * mb)), go to the Trash. Git forgets them, so Put Back restores the files only.",
+                  + "2 worktrees, \(amount(100 * mb)), go to the Trash. Git forgets them.",
                   "the build output can't come back; the worktrees go to the Trash: \(both.message)")
         try check(both.note == ProjectsCleanCopy.worktreeNote, "the note speaks of the worktrees only: \(both.note ?? "nil")")
         try check(both.paths == ["/w1", "/w2"], "the worktrees are listed")
@@ -84,6 +84,6 @@ import TinyEngine
         try check(alone.note == nil && alone.paths.isEmpty && alone.title == "Clean \(amount(900 * mb))?",
                   "no worktrees: no Trash note at all: \(alone.note ?? "nil")")
         let one = ProjectsCleanCopy.confirmation(output: output, worktrees: .init(paths: ["/w1"], bytes: 5 * mb), home: home)
-        try check(one.message.contains("1 worktree, \(amount(5 * mb)), goes to the Trash. Git forgets it,"), "one worktree reads singular: \(one.message)")
+        try check(one.message.contains("1 worktree, \(amount(5 * mb)), goes to the Trash. Git forgets it."), "one worktree reads singular: \(one.message)")
     }
 }

@@ -73,8 +73,7 @@ import TinyEngine
         let model = AgentWorktreesModel(list: Base.list, home: "/Users/me")
         let copy = AgentWorktreesMoveCopy.confirmation(model.selectedByRepo, bytes: try require(model.selectedBytes))
         try check(copy.title == "Move 2 worktrees to the Trash?", "UG-W10's title: \(copy.title)")
-        try check(copy.message == "deck · m1, deck · m2. Space frees when you empty the Trash. Git forgets these worktrees, so Put Back "
-            + "restores the files only.", "UG-W10's body lists repo · branch for each: \(copy.message)")
+        try check(copy.message == "deck · m1, deck · m2. Space frees when you empty the Trash. Git forgets these worktrees.", "UG-W10's body lists repo · branch for each: \(copy.message)")
         try check(copy.confirmLabel == "Move to Trash \(ResourceFormat.fileBytes(500))" && copy.cancelLabel == "Cancel",
                   "Cancel and Move to Trash <size>: \(copy.confirmLabel)")
         let one = AgentWorktreesMoveCopy.confirmation(Array(model.selectedByRepo.prefix(1)), bytes: 300)

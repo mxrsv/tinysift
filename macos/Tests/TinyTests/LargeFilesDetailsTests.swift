@@ -119,7 +119,7 @@ import TinyEngine
         let only = LargeFilesDetails(file: video, modified: nil)
         try check(only.ifRemoved.hasPrefix("It is the only copy on this Mac. It goes to the Trash") && only.confirmation.message == only.ifRemoved,
                   "an only copy says so in the panel and in its own confirmation (TR1): \(only.ifRemoved)")
-        try check(installer.ifRemoved == "Cap keeps working. It goes to the Trash; Undo or Put Back brings it back until you empty the Trash.",
+        try check(installer.ifRemoved == "Cap keeps working. It goes to the Trash. Undo restores the last move only.",
                   "if you remove it: \(installer.ifRemoved)")
         try check(installer.confirmationTitle == "Move “Cap 0 installer” (612\u{00A0}MB) to the Trash?", installer.confirmationTitle)
         let inexact = LargeFilesDetails(file: file(1, 1200, exact: false), modified: nil, now: now)

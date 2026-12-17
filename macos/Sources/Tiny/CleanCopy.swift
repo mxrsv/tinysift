@@ -574,7 +574,7 @@ enum CleanCopy {
     }
 
     /// Clean moves with `NSFileManager`, not Finder, so Finder's Put Back does not apply (RM3).
-    static let restoreFromTrash = "The copy you move stays in the Trash until it is emptied; drag it out of the Trash to keep it."
+    static let restoreFromTrash = "The copy you move stays in the Trash until it is emptied."
 
     static func sizeExplanation(_ size: ReviewSize) -> String? {
         switch size {
