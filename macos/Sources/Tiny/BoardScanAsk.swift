@@ -11,6 +11,8 @@ import SwiftUI
 struct BoardScanAskView: View {
     /// Nil in a scene, whose buttons do nothing.
     var ask: ScanAccessAsk?
+    /// Why the scan cannot start now (another operation holds it): `Scan Without It` waits, the guide does not.
+    var blockedReason: String?
     var close: () -> Void = {}
 
     var body: some View {
@@ -28,7 +30,10 @@ struct BoardScanAskView: View {
                     close()
                     ask?.scanWithout()
                 }
-                .accessibilityHint(PermissionCopy.scanWithoutItHint)
+                .disabled(blockedReason != nil)
+                .help(blockedReason ?? "")
+                .accessibilityLabel(PermissionCopy.scanWithoutIt)
+                .accessibilityHint(blockedReason ?? PermissionCopy.scanWithoutItHint)
                 BoardScanAskButton(title: PermissionCopy.allowFullDisk, filled: true) {
                     close()
                     ask?.allow()
@@ -50,10 +55,12 @@ private struct BoardScanAskButton: View {
     let filled: Bool
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: action) {
-            Text(title).font(.scaled(.body, .value)).foregroundStyle(filled ? Theme.Look.onFill : Theme.Look.Board.value).lineLimit(1)
+            Text(title).font(.scaled(.body, .value))
+                .foregroundStyle(filled ? Theme.Look.onFill : enabled ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, Theme.Space.s3)
                 .frame(height: BoardLayout.sheetButton)
@@ -66,6 +73,6 @@ private struct BoardScanAskButton: View {
 
     private var fill: Color {
         if filled { return Theme.Look.Board.action }
-        return hovering ? Theme.Look.Board.buttonHover : Theme.Look.Board.button
+        return hovering && enabled ? Theme.Look.Board.buttonHover : Theme.Look.Board.button
     }
 }

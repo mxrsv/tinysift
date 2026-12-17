@@ -67,6 +67,8 @@ struct BoardWindow: View {
             }
             .animation(BoardSheetMotion.exit, value: state.boardSheet?.kind)
         }
+        // ⌘R scans Smart Clean again once it has results (D67, Kept); an open sheet's own ⌘R takes the key while it shows.
+        .background(BoardRescanKey(state: state))
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
     }
@@ -90,6 +92,15 @@ struct BoardWindow: View {
     }
 }
 
+/// ⌘R on the board, in its own view: only it redraws when Smart Clean's status changes, not the board's root.
+private struct BoardRescanKey: View {
+    let state: AppState
+
+    var body: some View {
+        MenuShortcut(key: "r", disabled: !state.boardRescans, action: { state.boardScanSmartClean() })
+    }
+}
+
 private struct BoardTopBarHost: View {
     let state: AppState
     let openChip: () -> Void
@@ -101,7 +112,9 @@ private struct BoardTopBarHost: View {
         let chip = BoardChip.diskFull(used: capacity.flatMap(StorageState.usedBytes), total: capacity?.totalBytes,
                                       alertOn: state.alertsOn && state.settings.alertsNotifying.contains(.diskFull),
                                       level: state.settings.alertLevels[.diskFull])
-        BoardTopBar(chip: chip, searchable: state.shows(.search), openChip: openChip, openSearch: openSearch, openSettings: openSettings)
+        // Search waits while a sheet covers the board, in the menu as on ⌘K: it would open over the sheet.
+        BoardTopBar(chip: chip, searchable: state.shows(.search) && state.boardSheet == nil, openChip: openChip, openSearch: openSearch,
+                    openSettings: openSettings)
     }
 }
 
@@ -118,7 +131,11 @@ private struct BoardSystemHost: View {
                 close: close,
                 showAll: {
                     close()
-                    open(.screen(kind.page))
+                    state.actions.post(BoardNotYet.processList)
+                },
+                activityMonitor: {
+                    close()
+                    LookActivityMonitor.open()
                 },
                 quit: { row in
                     close()
@@ -173,7 +190,7 @@ private struct BoardCleanHost: View {
         TimelineView(.periodic(from: .now, by: state.clean.phase == .executing ? 0.25 : 60)) { context in
             BoardCleanStrip(tiles: state.boardClean(now: context.date).tiles, asking: Bindable(state).boardScanAsking, open: open) { close in
                 BoardScanAskView(ask: ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { state.boardScanSmartClean() },
-                                 close: close)
+                                 blockedReason: SmartCleanRefreshScreen.scanBlockedReason(state.clean), close: close)
             }
         }
     }

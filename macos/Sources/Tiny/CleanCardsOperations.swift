@@ -149,6 +149,12 @@ struct CleanConfirmed {
             // nothing, and the ticks go back as for a cancel.
             let held = clean.scanElsewhere() != nil
             let run = clean.finishConfirmation(confirmed, previewId: answered.previewID ?? "")
+            // A confirmed Clean that started no run (a scan elsewhere, the rules being read or saved, the guard held): told first,
+            // while Clean's error still says why, since putting the ticks back clears it. An error that asks for a rescan stays on
+            // its own and needs no toast.
+            if confirmed, run == nil, let error = clean.error, !error.needsRescan {
+                clean.actions.post(ActionNotice(tone: .warning, text: error.message))
+            }
             if confirmed, !held {
                 hooks.cleanConfirmed(CleanConfirmed(screen: screen, rowID: rowID, scope: scope, run: run))
                 if run == nil, hooks.restoresTicksWithoutRun {

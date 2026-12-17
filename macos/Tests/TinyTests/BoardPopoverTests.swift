@@ -71,6 +71,9 @@ import TinyEngine
         try check(warming.tile.figure == nil && warming.tile.captionText == LookRegionStatus.collecting && warming.caption == nil,
                   "warming up: the tile's words, no caption")
         try check(warming.chip == nil && warming.load == nil && warming.axis.isEmpty, "nothing read, nothing written")
+        try check(warming.chartNote == LookRegionStatus.collecting && cpu.chartNote == nil, "the empty chart collects; a line has no words")
+        let failed = BoardCPUPopover(usage: nil, sampling: false, line: .empty, span: 0, rows: [], waiting: nil)
+        try check(failed.chartNote == LookRegionStatus.unavailable, "readings that failed say Unavailable, as the tile does (D38): \(failed.chartNote ?? "nil")")
     }
 
     private static func row(_ id: String, _ category: StatsCategory, figure: String? = "1.0%") -> LookTableRow {
