@@ -253,7 +253,7 @@ private struct LookDuplicatesRow: View {
         if page.phase == .done {
             if page.skippedGroups.contains(group.id) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.icon(.small)).foregroundStyle(Theme.Look.warning)
-                    .help(page.lastRun?.skipped.first { $0.groupID == group.id }?.line ?? "")
+                    .help(page.skippedNow.first { $0.groupID == group.id }?.line ?? "")
             }
         } else {
             LookTickBox(mark: LookDuplicatesChips.mark(group.tick)).disabled(!page.canEdit || group.tickable.isEmpty)

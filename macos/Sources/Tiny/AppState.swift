@@ -591,6 +591,7 @@ final class AppState {
             self?.runningScan(besides: .largeFiles)?.holdsUp ?? (self?.largeFilesFolderScanning == true ? RunningScan.largeFiles.holdsUp : nil)
         }
         // A folder's Duplicates scan shares the home's scan slot in core: each waits for the other.
+        duplicates.editsAfterMove = { WidgetBoardSwitch.isOn }
         duplicates.writeElsewhere = { [weak self] in self?.runningWrite(besides: .duplicates) != nil || self?.duplicatesFolderBusy == true }
         duplicates.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicatesFolderScanning == true ? RunningScan.duplicates.holdsUp : nil)

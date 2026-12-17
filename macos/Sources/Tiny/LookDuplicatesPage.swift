@@ -125,13 +125,7 @@ struct LookDuplicatesPage: View {
 
     private static let space = "duplicates-page"
 
-    private func requestMove() {
-        page.requestMove { copy, previewID in
-            ConfirmDialog.confirmMove(copy, unavailable: { page.finishConfirmation(false, previewId: previewID) }) { confirmed in
-                page.finishConfirmation(confirmed, previewId: previewID)
-            }
-        }
-    }
+    private func requestMove() { DuplicatesPageActions.requestMove(page) }
 
     // MARK: The group's modal
 
@@ -149,7 +143,7 @@ struct LookDuplicatesPage: View {
                                actions: [LookNoticeAction(title: DuplicatesCopy.stop, enabled: !page.stopping) { page.stopMove() }])
         } else if let notice = page.notice {
             // The result names what stayed in the hero's lines, so the notice's mark warns when a group was skipped.
-            LookFloatingNotice(mark: page.lastRun.map { $0.skipped.isEmpty ? .ok : .warning } ?? .info, title: notice,
+            LookFloatingNotice(mark: page.lastRun != nil ? (page.skippedNow.isEmpty ? .ok : .warning) : .info, title: notice,
                                actions: page.canUndo ? [LookNoticeAction(title: DuplicatesCopy.undo) { page.undo() }] : [], wraps: true,
                                dismiss: page.isWorking ? nil : { page.dismissNotice() })
         } else if page.phase != .done, let problem = page.problem {
@@ -164,6 +158,18 @@ struct LookDuplicatesPage: View {
         let share = page.moved.total > 0 ? Double(page.moved.done) / Double(page.moved.total) : 0
         let freed = LargeFilesFigure(bytes: UInt64(Double(total.bytes) * share), isExact: total.isExact)
         return DuplicatesCopy.moving(page.moved.done, of: page.moved.total, freed: freed.text, of: total.text)
+    }
+}
+
+/// Duplicates' one move, for the page and the board's sheet: a fresh preview of the ticked copies, the confirmation naming the keepers,
+/// then the move.
+@MainActor enum DuplicatesPageActions {
+    static func requestMove(_ page: DuplicatesState) {
+        page.requestMove { copy, previewID in
+            ConfirmDialog.confirmMove(copy, unavailable: { page.finishConfirmation(false, previewId: previewID) }) { confirmed in
+                page.finishConfirmation(confirmed, previewId: previewID)
+            }
+        }
     }
 }
 

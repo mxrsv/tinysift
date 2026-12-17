@@ -896,3 +896,15 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   Large Files Here (D103, with the folder level). Outstanding runtime checks: a real-window screenshot against the renders (AC3), the
   chips at the narrowest window, Esc while the preview is building (the confirmation may then show over the bare board), Finder
   Automation refused, Full Disk Access missing. Scenes `board-large-files*` (renders, not the running app).
+- 2026-12-18, track B build: the Duplicates sheet on `feat/board-duplicates-sheet` (D92, D95, D110 to D113), behind `WidgetBoardSwitch`,
+  on the shared tool-sheet blocks of build 1. The tile, Search and the menu bar open the sheet; D68's toast is gone for this tile. Moving
+  goes through the page's own calls (`DuplicatesPageActions.requestMove`, `ConfirmDialog`), Empty Trash through D28's dialog, no new route.
+  With the switch on the list stays editable after a move (D110) and Undo puts back the last move that left files in the Trash; a kept copy
+  chosen since is asked of core again, and the result line says so if that fails. Switch off, the page is as before. Where a spec line and
+  the render differ the line won: `2 of 5 selected`, `· N selected` on a chip, per-copy Quick Look and Reveal in Finder with no foot
+  buttons. Inferred, agent: Esc closes the sheet and a scan keeps running (D94, as build 1); the group list is uncapped and the cap of ten
+  applies to a group's copies; the last group moved leaves the empty body with Scan Again, which after Empty Trash still says nothing is left and never that the scan found nothing; a copy any of whose links reached the Trash leaves the list at once, as in core; Empty Trash ends the line and its Undo only when the Trash was emptied (Large Files' line follows the same rule); the result line is hidden while scanning. Not
+  built: the tile's 2 pt ring while its sheet is open, Find Duplicates Here on the board (with the folder level). Outstanding runtime
+  checks: a real-window screenshot against the renders (AC3), hover and keyboard focus on a copy line, Quick Look, Empty Trash through
+  Finder and with Automation refused, Full Disk Access missing, scrolling a list of thousands of groups, Esc while the preview is building.
+  Scenes `board-duplicates*` (renders, not the running app).

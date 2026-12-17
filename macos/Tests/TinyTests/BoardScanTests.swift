@@ -144,10 +144,15 @@ import TinyEngine
         state.openLargeFiles()
         try check(state.boardSheet == .largeFiles && state.boardTrail.isEmpty, "a tile, Search or the menu bar starts a new trail (D154)")
         state.boardSheet = nil
-        // A page with no board drawing yet leaves the board as it was, with a toast that names the page.
+        // So has Duplicates.
         state.screen = .duplicates
-        try check(state.screen == .overview && state.boardSheet == nil && state.actions.notice == BoardNotYet.notice(.duplicates)
-                  && state.actions.notice?.text == "Duplicates isn’t on the board yet.",
+        try check(state.screen == .overview && state.boardSheet == .duplicates && state.boardTrail.isEmpty && state.actions.notice == nil
+                  && state.duplicates.phase == .notScanned, "Duplicates opens its sheet, with no toast and no scan: \(String(describing: state.boardSheet))")
+        state.boardSheet = nil
+        // A page with no board drawing yet leaves the board as it was, with a toast that names the page.
+        state.screen = .loginItems
+        try check(state.screen == .overview && state.boardSheet == nil && state.actions.notice == BoardNotYet.notice(.loginItems)
+                  && state.actions.notice?.text == "Login Items isn’t on the board yet.",
                   "a page with no sheet yet gets the toast: \(String(describing: state.actions.notice))")
         state.screen = .apps
         try check(state.screen == .overview && state.actions.notice?.text == "Applications isn’t on the board yet.",

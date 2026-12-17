@@ -27,3 +27,10 @@ enum BoardToolMark: Equatable {
     case warning
 }
 
+/// One count of a scan that runs in stages (Duplicates' Checked, Candidates, Read); not `shown` until its stage has a figure.
+struct BoardToolCount: Identifiable, Equatable {
+    let label: String
+    let value: String
+    var shown = true
+    var id: String { label }
+}
