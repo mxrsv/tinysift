@@ -6,7 +6,7 @@ import TinyEngine
 enum AgentWorktreesMoveCopy {
     /// Core's progress step sent right after a worktree went to the Trash; its message is the worktree's path.
     static let movedStep = "worktree-moved"
-    static let explanation = "Space frees when you empty the Trash. Git forgets these worktrees, so Put Back restores the files only."
+    static let explanation = "Space frees when you empty the Trash. Git forgets these worktrees."
     static let unknown = "TinySift could not confirm what moved. Check the Trash before moving again."
 
     static func worktrees(_ count: Int) -> String { count == 1 ? "1 worktree" : "\(count) worktrees" }

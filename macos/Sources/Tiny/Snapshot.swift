@@ -216,8 +216,10 @@ extension Main {
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
         case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
              boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
+        case boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
              boardEmptyTrash = "board-empty-trash"
+        case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models"
         case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash",

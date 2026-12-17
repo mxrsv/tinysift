@@ -934,7 +934,7 @@ holds its ceilings.
 | Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps in the children's order; owner 2026-12-14, spec D56), a 6 pt dot before a CLEAN child's caption, and the Result sheet's freed figure when it leads (spec D72, D76) | Any other size (rejected: too much green lost its meaning) |
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph and the popover's usage line | |
 | Purple | `#AF52DE` | Memory: the ring glyph, the Pressure line, and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
-| Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); a tile's "Scan failed" triangle; the Review sheet's held-app triangle and a group's "in use by" line; on the Agents tab a limit at 10% or less and a repo's "N above one core" pill (with a small filled triangle), and a limit bar's run-out tick with a 1 pt gap each side (spec D137) | Errors in the top-bar chip |
+| Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); a tile's "Scan failed" triangle; the held-app triangle of the Review sheet and of any board sheet whose app must quit (the Browsers sheet's `<browser> is open` line; spec D204) and a group's "in use by" line; on the Agents tab a limit at 10% or less and a repo's "N above one core" pill (with a small filled triangle), and a limit bar's run-out tick with a 1 pt gap each side (spec D137) | Errors in the top-bar chip |
 | Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
 
 The Stitch hexes are macOS 26's dark system values; the build takes the system colours so they follow Increase
@@ -1039,7 +1039,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   caption line (the tool first when the group spans several categories, the fact, the folder when the items do not share one),
   orange when an app or a process holds the item; Show in Finder and `Always keep…` as 24 pt round buttons before the size on
   hover or keyboard focus; ten items, then `Show N more · <size>` in white with a chevron (D85), which lists the rest and ends in
-  `Show fewer`. A held or report-only item has no tick, and why follows the items in caption gray. The Trash lists its five
+  `Show fewer`. A group's items slide open below its line, or away, within `base` (at once under Reduce Motion). What was clicked
+  stays under the pointer: opening a group below the open one fades that one's items out in place within `quick`, closes it while
+  the list holds the clicked line where it was on screen, then only the new items open; `Show fewer` holds its line the same way (owner, 2026-12-17). A held or report-only item has no tick, and why follows the items in caption gray. The Trash lists its five
   largest with no tick, then the rest in one line. A child tile opens the sheet with its group open (D79).
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
