@@ -926,3 +926,19 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   scope. Outstanding runtime checks: a real-window screenshot against the renders (AC3), a real Clean with a worktree move, Stop
   during a Clean, Empty Trash with Finder Automation refused, the lock's reason from keyboard focus. Scenes `board-projects*`, `board-projects-freed` the
   for-good line (renders, not the running app).
+- 2026-12-18, track B build: the Docker sheet on `feat/board-docker-sheet` (D90, D94, D106, D108, D111, D117 to D119, D200), behind
+  `WidgetBoardSwitch` and, as its tile is, `DockerPageSwitch`, on the shared tool-sheet blocks. The tile, Search and the menu bar open it
+  as a new trail, a sheet's link follows with the crumb, and with the page's switch off D68's toast stays. Removal goes through the
+  page's own calls (`DockerState.requestClean`, `ConfirmDialog`), no new route. Inferred, agent: after a removal the card's figure is the
+  sum of the rows still listed, since the scan's total counts what is gone; the header has no Scan Again then, the footer's holds ⌘R;
+  Scan Again in a sheet with no list is gray with ⌘R and only the first Scan is blue; `Show N more` counts a kind's images, containers
+  or volumes, so `Shared layers` and the cache rows always show, and `Untagged images` is the sheet's first Images row (the page keeps
+  its order); the tile reads the card's figure (`BoardDockerSheet.held`: the scan's total, then the rows still listed after a removal);
+  turning the Docker page's switch off closes an open Docker sheet and drops it from the trail, and a sheet's link to it refuses; a
+  Scan or Scan Again that is held says why in a quiet line under the buttons of a sheet with no list; a tick's spoken label joins name
+  and detail as the row's does; the result line has no × and no Undo, since Docker keeps the line until the next scan (no `dismissNotice`); the header has no caption when Docker is not
+  installed, remote or errors, since the body's title says it; only Docker Desktop (and a runtime not read yet) takes the app's icon,
+  and `Open <runtime>` shows only for Docker Desktop, OrbStack or Rancher Desktop when that app is found. Rows have no hover controls
+  and no arrow-key focus: each tick is its own Tab stop. Not built: the tile's 2 pt ring while its sheet is open, `Show fewer`.
+  Outstanding runtime checks: a real-window screenshot against the renders (AC3), a removal on a real engine from the sheet, Open on a
+  stopped Docker Desktop, the app icon on a Mac with Docker Desktop, VoiceOver. Scenes `board-docker*` (renders, not the running app).

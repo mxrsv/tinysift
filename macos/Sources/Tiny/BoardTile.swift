@@ -225,6 +225,12 @@ private struct BoardGlyph: View {
             ToolLogo(tool: tool, size: BoardLayout.glyph)
         case .broom:
             BroomGlyph(icon: .small, weight: TypeScale.weight(.value)).foregroundStyle(Theme.Look.Board.value)
+        case .app(let bundleID, let fallback):
+            if let image = BoardAppIcon.image(bundleID) {
+                Image(nsImage: image).resizable().interpolation(.high).frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+            } else {
+                Image(systemName: fallback).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+            }
         }
     }
 }

@@ -56,8 +56,11 @@ struct BoardToolHeader<Extras: View>: View {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 Text(title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
-                // A caption, not a figure: SF Pro, never rounded numerals (Review sheet, build line (9)).
-                Text(caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                // A caption, not a figure: SF Pro, never rounded numerals (Review sheet, build line (9)). Empty where the body's title
+                // already says all there is (Docker not installed).
+                if !caption.isEmpty {
+                    Text(caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                }
             }
             Spacer(minLength: Theme.Space.s4)
             HStack(spacing: Theme.Space.s2) {
@@ -94,6 +97,10 @@ struct BoardToolSummary: View {
     let legend: String
     /// The selection's share of the figure, 0 to 1.
     let share: Double
+    /// False once a run has changed what the figure counted, so a share of it would mean nothing.
+    var showsBar = true
+    /// One quiet line under the bar (Docker's disk on this Mac).
+    var note: String?
     /// The whole card for VoiceOver, since its pieces are one reading.
     let spoken: String
 
@@ -110,7 +117,10 @@ struct BoardToolSummary: View {
                 Text(legend).font(.scaled(.body, .value)).foregroundStyle(share > 0 ? Theme.Look.Board.value : Theme.Look.Board.caption)
                     .numerals().lineLimit(1)
             }
-            bar
+            if showsBar { bar }
+            if let note {
+                Text(note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(Theme.Space.s4)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
@@ -280,8 +290,56 @@ struct BoardToolGroupHeader: View {
     /// Nil for a group with no figure (`Remove these elsewhere`).
     var figure: String?
     var tick: BoardToolTick?
+    /// A group of one kind of thing (Docker): its symbol in the rows' picture column, its count after the name, and a line under the
+    /// name, with a symbol of its own where the line warns. Nil keeps the plain one-line header.
+    var kind: Kind?
+
+    struct Kind {
+        let symbol: String
+        var count: String?
+        let caption: String
+        var captionSymbol: String?
+        let pictureWidth: CGFloat
+    }
 
     var body: some View {
+        if let kind { kindBody(kind) } else { plainBody }
+    }
+
+    private func kindBody(_ kind: Kind) -> some View {
+        HStack(alignment: .top, spacing: Theme.Space.s3) {
+            if let tick { BoardToolTickView(tick: tick) } else { Color.clear.frame(width: LookTickBox.side, height: 1) }
+            Image(systemName: kind.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+                .frame(width: kind.pictureWidth, height: LookTickBox.side).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Text(name).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                    if let count = kind.count {
+                        Text(count).font(Theme.number(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                    }
+                    Spacer(minLength: Theme.Space.s3)
+                    if let figure {
+                        Text(figure).font(Theme.number(.label)).foregroundStyle(Theme.Look.Board.label).lineLimit(1).fixedSize()
+                    }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
+                    if let symbol = kind.captionSymbol {
+                        Image(systemName: symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.value).accessibilityHidden(true)
+                    }
+                    Text(kind.caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            // The row's chevron column, so the figure ends where every size does.
+            Color.clear.frame(width: BoardLayout.rowButton, height: 1)
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.top, Theme.Space.s2)
+        .frame(minHeight: BoardLayout.sheetItemMore)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var plainBody: some View {
         HStack(spacing: Theme.Space.s3) {
             if let tick { BoardToolTickView(tick: tick) } else { Color.clear.frame(width: LookTickBox.side, height: 1) }
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
@@ -313,6 +371,8 @@ struct BoardToolTick {
     var mark: SmartCleanCard.Mark
     let label: String
     var locked = false
+    /// Why a locked box cannot change; nil says the Review sheet's words.
+    var lockedReason: String?
     let action: () -> Void
 }
 
@@ -321,7 +381,7 @@ struct BoardToolTickView: View {
 
     var body: some View {
         SmartCleanRefreshTick(check: tick.mark == .on ? .on : tick.mark == .off ? .off : .mixed, label: tick.label, locked: tick.locked,
-                              action: tick.action)
+                              lockedReason: tick.lockedReason ?? CleanReviewPanelModel.lockedReason, action: tick.action)
             .frame(width: LookTickBox.side)
     }
 }
@@ -333,6 +393,23 @@ struct BoardToolRowColumns {
     var sizeWidth: CGFloat?
     /// The details' leading inset; nil starts them under the name.
     var detailsLeading: CGFloat?
+}
+
+private struct BoardToolRowMarkView: View {
+    let mark: BoardToolRowMark
+
+    var body: some View {
+        Group {
+            switch mark {
+            case .running: ProgressView().progressViewStyle(.circular).controlSize(.small)
+            case .locked: Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.Board.label)
+            case .done: Image(systemName: "checkmark").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+            case .warning: Image(systemName: Severity.warning.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.warning)
+            }
+        }
+        .frame(width: LookTickBox.side, height: LookTickBox.side)
+        .accessibilityHidden(true)
+    }
 }
 
 /// One named action of a row for VoiceOver and the context menu (a control that shows on hover is also an accessibility action).
@@ -348,6 +425,8 @@ struct BoardToolRowAction: Identifiable {
 struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     let id: String
     let name: String
+    /// A quieter tail after the name (`:20-alpine`), which cuts before the name does.
+    var detail: String?
     var reason: String?
     /// The end of the reason's line that is never cut (Duplicates' ` · oldest copy`): only `reason` gives way.
     var reasonTail: String?
@@ -362,6 +441,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     /// A size that frees nothing from here, or an unticked row: gray.
     var sizeQuiet = false
     var tick: BoardToolTick?
+    /// What stands in the tick's place when there is no box.
+    var mark: BoardToolRowMark?
     /// The room a tick takes when the row has none (group 5), so every name starts on one edge.
     var reservesTick = true
     /// Why the row can never be ticked: a lock in the tick's place, the reason on its hover, in place of the reason line while the row
@@ -379,8 +460,9 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     var onSpace: (() -> Void)?
     /// What else a hover offers, also as accessibility actions.
     var actions: [BoardToolRowAction] = []
-    /// Locked while a move runs: the names stay, nothing opens or ticks.
-    let disclose: () -> Void
+    /// Opens or closes the row's details. Nil for a row with nothing to open: no chevron (its column stays, so sizes keep one edge)
+    /// and the name is not a button.
+    let disclose: (() -> Void)?
     @ViewBuilder var picture: () -> Picture
     @ViewBuilder var hover: () -> Hover
     @ViewBuilder var details: () -> Details
@@ -425,44 +507,29 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.Board.value)
                     .frame(width: LookTickBox.side, height: LookTickBox.side).contentShape(Rectangle())
                     .help(lockReason).accessibilityHidden(true)
+            } else if let mark {
+                BoardToolRowMarkView(mark: mark)
             } else if reservesTick {
                 Color.clear.frame(width: LookTickBox.side, height: 1)
             }
-            HStack(spacing: Theme.Space.s3) {
-                picture().frame(width: pictureWidth, height: BoardLayout.sheetPicture).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
-                        .lineLimit(1).truncationMode(.middle).mayCutOff()
-                    if let shown = showsHover ? lockReason ?? reason : reason {
-                        HStack(spacing: 0) {
-                            Text(verbatim: shown).truncationMode(.middle).mayCutOff()
-                            if shown == reason, let reasonTail { Text(verbatim: reasonTail).fixedSize() }
-                        }
-                        .font(.scaled(.caption))
-                        .foregroundStyle(reasonWarns ? Theme.Look.Board.warning : Theme.Look.Board.caption)
-                        .lineLimit(1)
+            if let disclose {
+                label
+                    // Focus is `statsActivatable`'s tint, never a ring; Space is Quick Look (or the tool's own), Return and a click open the details.
+                    .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id,
+                                      focusShown: { focused = $0 }, onSpace: quickLook ?? onSpace, action: disclose)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken)
+                    .accessibilityValue(open ? "expanded" : "collapsed")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(open ? "Hides its details" : "Shows its details")
+                    .accessibilityActions {
+                        if let quickLook { Button("Quick Look", action: quickLook) }
+                        ForEach(actions) { action in Button(action.title, action: action.run) }
                     }
-                }
-                Spacer(minLength: Theme.Space.s2)
-                if let state = columns.state {
-                    Text(verbatim: state).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                        .lineLimit(1).truncationMode(.tail).mayCutOff().help(state)
-                        .frame(width: BoardLayout.sheetStateColumn, alignment: .leading)
-                }
-            }
-            .contentShape(Rectangle())
-            // Focus is `statsActivatable`'s tint, never a ring; Space is Quick Look (or the tool's own), Return and a click open the details.
-            .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id,
-                              focusShown: { focused = $0 }, onSpace: quickLook ?? onSpace, action: disclose)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel([name, reason.map { $0 + (reasonTail ?? "") }, columns.state, lockReason, warning, meta, sizeSpoken ?? size]
-                .compactMap { $0 }.joined(separator: ", "))
-            .accessibilityValue(open ? "expanded" : "collapsed")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(open ? "Hides its details" : "Shows its details")
-            .accessibilityActions {
-                if let quickLook { Button("Quick Look", action: quickLook) }
-                ForEach(actions) { action in Button(action.title, action: action.run) }
+            } else {
+                label
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken)
             }
             if showsHover { hover() }
             if let warning {
@@ -477,13 +544,60 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 .foregroundStyle(sizeQuiet ? Theme.Look.Board.caption : Theme.Look.Board.value)
                 .frame(minWidth: columns.sizeWidth, alignment: .trailing)
                 .accessibilityHidden(true)
-            BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: Self.discloseLabel(open: open, name: name),
-                             size: BoardLayout.rowButton, action: disclose)
-                .help(Self.discloseLabel(open: open, name: name))
-                .accessibilityValue(open ? "expanded" : "collapsed")
+            if let disclose {
+                BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: Self.discloseLabel(open: open, name: name),
+                                 size: BoardLayout.rowButton, action: disclose)
+                    .help(Self.discloseLabel(open: open, name: name))
+                    .accessibilityValue(open ? "expanded" : "collapsed")
+            } else {
+                Color.clear.frame(width: BoardLayout.rowButton, height: 1)
+            }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
+    }
+
+    private var spoken: String {
+        [name + (detail.map { Self.joiner(detail: $0) + $0 } ?? ""), mark?.spoken, reason.map { $0 + (reasonTail ?? "") }, columns.state, lockReason,
+         warning, meta, sizeSpoken ?? size].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// A tag joins its name (`node:20-alpine`); any other detail stands a space after it.
+    static func joiner(detail: String) -> String { detail.hasPrefix(":") ? "" : " " }
+
+    private var label: some View {
+        HStack(spacing: Theme.Space.s3) {
+            picture().frame(width: pictureWidth, height: BoardLayout.sheetPicture).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                if let detail, !detail.isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: detail.hasPrefix(":") ? 0 : Theme.Space.s1) {
+                        Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                            .lineLimit(1).truncationMode(.middle).mayCutOff().layoutPriority(1)
+                        Text(verbatim: detail).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption)
+                            .lineLimit(1).truncationMode(.middle).mayCutOff()
+                    }
+                } else {
+                    Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                        .lineLimit(1).truncationMode(.middle).mayCutOff()
+                }
+                if let shown = showsHover ? lockReason ?? reason : reason {
+                    HStack(spacing: 0) {
+                        Text(verbatim: shown).truncationMode(.middle).mayCutOff().help(shown == reason ? shown : "")
+                        if shown == reason, let reasonTail { Text(verbatim: reasonTail).fixedSize() }
+                    }
+                    .font(.scaled(.caption))
+                    .foregroundStyle(reasonWarns ? Theme.Look.Board.warning : Theme.Look.Board.caption)
+                    .lineLimit(1)
+                }
+            }
+            Spacer(minLength: Theme.Space.s2)
+            if let state = columns.state {
+                Text(verbatim: state).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                    .lineLimit(1).truncationMode(.tail).mayCutOff().help(state)
+                    .frame(width: BoardLayout.sheetStateColumn, alignment: .leading)
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     /// `Show details of clip.mov` closed, `Hide details of clip.mov` open.
@@ -494,6 +608,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
 struct BoardToolMoreLine: View {
     let title: String
     var selected: String?
+    /// The rows' picture width, so the line starts where their names do.
+    var pictureWidth: CGFloat = BoardLayout.sheetPicture
     let action: () -> Void
 
     var body: some View {
@@ -515,7 +631,7 @@ struct BoardToolMoreLine: View {
             Spacer(minLength: 0)
         }
         // Under the names, where the rows' text starts.
-        .padding(.leading, BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge - Theme.Space.s1)
+        .padding(.leading, BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge - BoardLayout.sheetPicture + pictureWidth - Theme.Space.s1)
         .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
     }
 }
@@ -606,6 +722,8 @@ struct BoardToolFooter<Accessories: View>: View {
     var enabled = true
     /// The button's tooltip: why it waits, or what it takes.
     var help: String?
+    /// A key that presses the button (Docker's Scan Again after a removal, ⌘R); nil for none.
+    var shortcut: KeyboardShortcut?
     let action: () -> Void
     @ViewBuilder var accessories: Accessories
 
@@ -614,7 +732,7 @@ struct BoardToolFooter<Accessories: View>: View {
             Text(words).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals().fixedSize(horizontal: false, vertical: true)
             accessories
             Spacer(minLength: Theme.Space.s4)
-            BoardActionButton(title: actionTitle, action: action).disabled(!enabled).help(help ?? "")
+            BoardActionButton(title: actionTitle, action: action).keyboardShortcut(shortcut).disabled(!enabled).help(help ?? "")
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.vertical, Theme.Space.s4)
@@ -636,10 +754,13 @@ struct BoardToolMessage<Actions: View>: View {
     var spinning = false
     /// One quiet line under the actions (`Home folder · read-only scan`).
     var quiet: String?
+    /// A picture over the title (Docker's app icon while its runtime is off).
+    var picture: AnyView?
     @ViewBuilder var actions: Actions
 
     var body: some View {
         VStack(spacing: Theme.Space.s3) {
+            if let picture { picture.accessibilityHidden(true) }
             HStack(spacing: Theme.Space.s2) {
                 if spinning { ProgressView().progressViewStyle(.circular).controlSize(.small) }
                 Text(title).font(.scaled(.heading, .title)).foregroundStyle(Theme.Look.Board.value).multilineTextAlignment(.center)

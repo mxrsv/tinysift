@@ -243,6 +243,9 @@ extension Main {
              boardProjectsWorktree = "board-projects-worktree", boardProjectsWorktreesOff = "board-projects-worktrees-off",
              boardProjectsNever = "board-projects-never", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
              boardProjectsFailed = "board-projects-failed", boardProjectsMore = "board-projects-more"
+        case boardDocker = "board-docker", boardDockerRemoving = "board-docker-removing", boardDockerDone = "board-docker-done",
+             boardDockerNotRunning = "board-docker-not-running", boardDockerFirst = "board-docker-first", boardDockerEmpty = "board-docker-empty",
+             boardDockerFailed = "board-docker-failed", boardDockerMore = "board-docker-more"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -299,7 +302,7 @@ extension Main {
         // The board stays behind its switch: every other scene draws the window the released app draws.
         WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene) || boardReviewScenes.contains(scene)
             || boardResultScenes.contains(scene) || boardLargeFilesScenes.contains(scene) || boardDuplicatesScenes.contains(scene)
-            || boardProjectsScenes.contains(scene)
+            || boardProjectsScenes.contains(scene) || boardDockerScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
@@ -322,6 +325,10 @@ extension Main {
         }
         if boardProjectsScenes.contains(scene) {
             try await renderBoardProjects(scene, markers: markers, to: url)
+            return
+        }
+        if boardDockerScenes.contains(scene) {
+            try await renderBoardDocker(scene, markers: markers, to: url)
             return
         }
         if boardResultScenes.contains(scene) {

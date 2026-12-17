@@ -1089,6 +1089,10 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   over a 1 pt rim with `N of M selected` and the blue button naming its size (scenes `board-large-files*`). Rows that belong to a
   row (a project's worktrees, [`BoardProjectsSheetView.swift`](macos/Sources/Tiny/BoardProjectsSheetView.swift)) sit indented under it, their ticks in one column under its symbol; a row that
   cannot be ticked has a lock in the tick's place and says why on hover and keyboard focus; a row's state is gray words, no dot (D114; scenes `board-projects*`).
+  A tool sheet whose rows have nothing to open draws no chevron and keeps its column; a row that cannot be ticked shows a lock, or
+  nothing where it only informs, in the tick's place. A group of one kind of thing carries its symbol in the rows' picture column and
+  what removing it means under its name. Once a removal that ends the list's use has run, the footer's one button is Scan Again
+  (Docker, D117; [`BoardDockerSheet.swift`](macos/Sources/Tiny/BoardDockerSheet.swift); scenes `board-docker*`).
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
   the lead at `figure` and the rest at `title`, 1 pt rules between them, freed green only when it leads, `moved to the Trash` with a

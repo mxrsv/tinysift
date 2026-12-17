@@ -1,0 +1,220 @@
+import AppKit
+import SwiftUI
+import TinyEngine
+
+// The board's Docker sheet (spec 2026-12-13-widget-board, track B; D90 to D94, D117 to D119, D200; renders "TinySift — Docker Sheet",
+// "— Done" and "— Not running"), drawn over the dimmed board while `WidgetBoardSwitch` and `DockerPageSwitch` are on, on the shared
+// tool-sheet blocks (`BoardToolSheet.swift`). `BoardDockerSheet` (logic) says what it shows. Objects are removed only through
+// `DockerState.requestClean`, the page's one flow: a tool command behind the page's confirmation, with no Trash. Opening the sheet scans
+// nothing (D94); a Docker scan cannot be stopped, so Stop is the removal's only.
+//
+// Public API
+//   BoardDockerSheetView(docker:...)   the header, then the card, the four kinds and the footer, or the page's words where there is no list
+//   BoardDockerSheetHost(state:)       the sheet on the window's live state
+//   BoardAppIcon                       an installed app's icon by bundle id, read once per run
+
+struct BoardDockerSheetView: View {
+    struct Actions {
+        var close: () -> Void = {}
+        /// Back to the sheet `steps` back in the trail (D154).
+        var trailBack: (Int) -> Void = { _ in }
+        var clean: () -> Void = {}
+        /// Opens the runtime's app and nothing else (D119); nil where the runtime has no app on this Mac.
+        var open: (FfiDockerRuntime) -> (() -> Void)? = { _ in nil }
+    }
+
+    let docker: DockerState
+    var now = Date()
+    /// The sheets this one was opened from (D154): the crumb under the header names them.
+    var trail: [BoardCrumbStep] = []
+    var actions = Actions()
+    /// The kinds whose `Show N more` was opened.
+    @State private var expanded: Set<DockerModel.Kind> = []
+    @FocusState private var focus: String?
+
+    /// The width of the kind's symbol and of the empty column under it in the rows, so names start where the kind's name does.
+    static let symbolColumn = BoardLayout.glyph
+
+    var body: some View {
+        let sheet = BoardDockerSheet.make(docker: docker, now: now)
+        VStack(alignment: .leading, spacing: 0) {
+            BoardToolHeader(title: BoardDockerSheet.title, caption: sheet.caption, offersScan: headerScans(sheet), scanHeld: docker.scanHeld,
+                            scanAgain: scan, stop: {}, close: actions.close, trail: trail, trailBack: actions.trailBack) { EmptyView() }
+            switch sheet.body {
+            case .list(let list):
+                if let result = list.result { resultLine(result) }
+                if let problem = list.problem {
+                    BoardToolNotice(text: problem) { EmptyView() }
+                }
+                BoardToolSummary(lead: list.summary.lead, figure: list.summary.figure, legend: list.summary.legend, share: list.summary.share,
+                                 showsBar: list.summary.showsBar, note: list.summary.disk, spoken: list.summary.spoken)
+                    .padding(.horizontal, BoardLayout.sheetInset)
+                    .padding(.bottom, Theme.Space.s3)
+                groups(list.groups)
+                footer(list.footer)
+            case .message(let message):
+                body(message)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    /// The header's Scan Again: beside a list that can still be cleaned. A sheet with no list holds its own button, and after a removal
+    /// the footer's one button is Scan Again (D117).
+    private func headerScans(_ sheet: BoardDockerSheet) -> Bool {
+        guard case .list(let list) = sheet.body else { return false }
+        return !list.footer.scansAgain
+    }
+
+    private func scan() { docker.scan() }
+
+    private func resultLine(_ result: BoardDockerSheet.Result) -> some View {
+        let stop = result.stopping.map { stopping in
+            [BoardToolResult.Action(title: stopping ? "Stopping…" : "Stop", enabled: !stopping, help: "Stop before the next item", run: docker.stop)]
+        } ?? []
+        return BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, actions: stop)
+    }
+
+    // MARK: List
+
+    private func groups(_ groups: [BoardDockerSheet.Group]) -> some View {
+        let count = groups.reduce(0) { $0 + shown($1).count + 1 }
+        return BoardToolList(ids: [], rows: count, focus: $focus, path: { _ in nil }, content: {
+            ForEach(groups) { group in groupView(group) }
+        })
+    }
+
+    private func shown(_ group: BoardDockerSheet.Group) -> [BoardDockerSheet.Row] {
+        let hidden = Set(hidden(group).map(\.id))
+        return group.rows.filter { !hidden.contains($0.id) }
+    }
+
+    private func hidden(_ group: BoardDockerSheet.Group) -> [BoardDockerSheet.Row] {
+        guard !expanded.contains(group.kind) else { return [] }
+        return Array(group.rows.filter(\.counted).dropFirst(BoardDockerSheet.rowLimit))
+    }
+
+    private func groupView(_ group: BoardDockerSheet.Group) -> some View {
+        let folded = hidden(group)
+        let rows = shown(group)
+        let counted = rows.filter(\.counted)
+        return VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+            BoardToolGroupHeader(name: group.kind.title, figure: group.figure,
+                                 tick: group.tick.map { mark in
+                                     BoardToolTick(mark: mark, label: "All \(group.kind.title)") { docker.toggle(kind: group.kind) }
+                                 },
+                                 kind: .init(symbol: group.kind.symbol, count: group.count, caption: group.kind.comesBack,
+                                             captionSymbol: group.warns ? Severity.warning.symbol : nil, pictureWidth: Self.symbolColumn))
+            ForEach(rows.filter { $0.id == DockerModel.untaggedID }) { row in rowView(row) }
+            ForEach(counted) { row in rowView(row) }
+            if !folded.isEmpty {
+                let picked = folded.filter(\.ticked).count
+                BoardToolMoreLine(title: "Show \(folded.count) more · \(size(folded))", selected: picked > 0 ? "\(picked) selected" : nil,
+                                  pictureWidth: Self.symbolColumn) { expanded.insert(group.kind) }
+                    .accessibilityHint("Shows the rest of \(group.kind.title)")
+            }
+            ForEach(rows.filter { !$0.counted && $0.id != DockerModel.untaggedID }) { row in rowView(row) }
+        }
+    }
+
+    private func size(_ rows: [BoardDockerSheet.Row]) -> String {
+        CleanSizeMark.floor(rows.contains { !$0.sized }).write(CleanFigure.sizeText(rows.reduce(0) { $0 + $1.bytes }))
+    }
+
+    private func rowView(_ row: BoardDockerSheet.Row) -> some View {
+        var tick: BoardToolTick?
+        var mark: BoardToolRowMark?
+        switch row.control {
+        case .tick(let on, let locked):
+            let label: String = row.detail.isEmpty ? row.name : row.name + BoardToolRow<EmptyView, EmptyView, EmptyView>.joiner(detail: row.detail) + row.detail
+            tick = BoardToolTick(mark: on ? .on : .off, label: label, locked: locked,
+                                 lockedReason: docker.cleanHeld ?? docker.scanHeld) { docker.toggle(row.id) }
+        case .mark(let shown): mark = shown
+        case .none: break
+        }
+        return BoardToolRow(id: row.id, name: row.name, detail: row.detail, reason: row.words, size: row.size, sizeQuiet: !row.ticked,
+                            tick: tick, mark: mark, pictureWidth: Self.symbolColumn, focus: $focus, disclose: nil,
+                            picture: { Color.clear }, hover: { EmptyView() }, details: { EmptyView() })
+    }
+
+    // MARK: Footer
+
+    private func footer(_ footer: BoardDockerSheet.Footer) -> some View {
+        BoardToolFooter(words: footer.words, actionTitle: footer.title, enabled: footer.enabled, help: footer.help,
+                        shortcut: footer.scansAgain ? KeyboardShortcut("r", modifiers: .command) : nil,
+                        action: footer.scansAgain ? scan : actions.clean) { EmptyView() }
+    }
+
+    // MARK: No list
+
+    private func body(_ message: BoardDockerSheet.Message) -> some View {
+        let picture = message.runtime.flatMap { BoardDockerSheet.iconBundleID($0) }.flatMap(BoardAppIcon.image).map { image in
+            AnyView(Image(nsImage: image).resizable().interpolation(.high).frame(width: BoardLayout.sheetMessagePicture, height: BoardLayout.sheetMessagePicture))
+        }
+        return BoardToolMessage(title: message.title, text: message.text, spinning: message.spinning,
+                              quiet: message.button == nil ? nil : docker.scanHeld, picture: picture) {
+            if let runtime = message.runtime, let open = actions.open(runtime) {
+                BoardSheetButton(title: "Open \(DockerModel.runtimeName(runtime))", action: open)
+            }
+            switch message.button {
+            case .scan:
+                BoardActionButton(title: "Scan", action: scan).disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "")
+            case .scanAgain:
+                BoardSheetButton(title: BoardDockerSheet.scanAgain, action: scan)
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "Scan again")
+            case nil:
+                EmptyView()
+            }
+        }
+    }
+}
+
+/// An installed app's own icon by its bundle id, read once per run; nil when the app is not on this Mac.
+@MainActor enum BoardAppIcon {
+    private static var icons: [String: NSImage] = [:]
+
+    static func image(_ bundleID: String) -> NSImage? {
+        if let kept = icons[bundleID] { return kept }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        let image = NSWorkspace.shared.icon(forFile: url.path)
+        icons[bundleID] = image
+        return image
+    }
+}
+
+/// The sheet on the window's state. Opening it scans nothing (D94); Scan, the ticks, Clean with its confirmation and Stop are the Docker
+/// page's own calls.
+struct BoardDockerSheetHost: View {
+    let state: AppState
+
+    var body: some View {
+        let docker = state.docker
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            BoardSheetFrame(close: close) {
+                BoardDockerSheetView(docker: docker, now: context.date, trail: state.boardCrumb(now: context.date), actions: actions)
+                    // Each scan draws its own list: an opened `Show N more` never carries to the next one.
+                    .id(docker.scannedAt)
+            }
+        }
+    }
+
+    private func close() { state.boardSheet = nil }
+
+    private var actions: BoardDockerSheetView.Actions {
+        let docker = state.docker
+        return BoardDockerSheetView.Actions(
+            close: close,
+            trailBack: { state.boardBack(steps: $0) },
+            clean: {
+                docker.requestClean { copy, decide in
+                    ConfirmDialog.confirmMove(copy, unavailable: { docker.confirmationUnavailable(); decide(false) }, finish: decide)
+                }
+            },
+            open: { runtime in
+                guard let id = BoardDockerSheet.openableBundleID(runtime),
+                      let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+                return { NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) }
+            })
+    }
+}

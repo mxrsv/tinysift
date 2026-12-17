@@ -6,6 +6,7 @@ import Foundation
 // Public API
 //   BoardToolChip   one chip of the filter row: its title, count, note and whether it is the selected one
 //   BoardToolMark   what a result line's leading mark is
+//   BoardToolRowMark   what stands in a row's tick column when there is no box
 
 /// One chip: a kind (or `All`) with its count and a note, or any other filter a tool has.
 struct BoardToolChip: Identifiable, Equatable {
@@ -33,4 +34,18 @@ struct BoardToolCount: Identifiable, Equatable {
     let value: String
     var shown = true
     var id: String { label }
+}
+
+/// What stands in a row's tick column when the row has no box to press: a lock, work under way, a removal done, or one that failed.
+enum BoardToolRowMark: Equatable {
+    case locked, running, done, warning
+
+    var spoken: String {
+        switch self {
+        case .locked: "Locked"
+        case .running: "In progress"
+        case .done: "Done"
+        case .warning: "Warning"
+        }
+    }
 }
