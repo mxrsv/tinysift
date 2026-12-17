@@ -124,10 +124,13 @@ Review for a scan that found space. The menu bar item itself never grows to say 
   still waiting (fixed), and smaller gaps (lock with a toast up, one retry loop, the scan episode with the toasts off, the popover
   from a limit just after launch; fixed). Left: a `boardPopoverAsked` set while the board is not drawn opens the popover when it
   next is (low).
-- Remaining: a screenshot of a real toast and a click with another app in front (AC4): the agent's terminal has no Screen Recording
-  permission, so the owner looks at the canary; owner acceptance; the release question is answered (T17), so the PR ships behind
-  the flag.
-- Checkout / branch / PR: `tinysift-core`, `feat/disk-full-toast`, PR to be opened.
+- 2026-12-17: #170's toasts drew in the corner of a popover 26 pt too wide and too tall, with grey strips above and to the right
+  (owner's screenshot): the popover took its size from content that already held the arrow's room. Fixed on
+  `fix/toast-popover-size`: `MenuBarToastPopover` sizes it before it shows, and `MenuBarToastPopoverTests` shows it and compares the
+  two sizes. Measured on the canary's disk toast: 251 x 105 before, 226 x 79 after, each with a screenshot of the real toast (the
+  2026-12-16 reading that the agent's terminal cannot capture the screen was wrong).
+- Remaining: one click on a toast with another app in front (AC4); owner acceptance.
+- Checkout / branch / PR: `tinysift-core`; built in #170 (merged 2026-12-16), the sizing fix on `fix/toast-popover-size`.
 - Checks run: see the PR.
 - Blockers: Stitch generation fails from the agent's tools on this project; the owner renders the prompts in the web app.
 

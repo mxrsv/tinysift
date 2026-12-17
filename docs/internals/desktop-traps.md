@@ -100,6 +100,11 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
   moves in the background, after an enter without its exit (seen 2026-11-27 with two displays, each with a menu bar). Each move
   then resets the cursor, which costs ~15 ms with an Accessibility pointer colour or size. [`BackgroundMouseMoves`](../../macos/Sources/Tiny/BackgroundMouseMoves.swift)
   drops window-less moves while the app is in the background, away from its windows; keep its local monitor when changing the item.
+- **A full-size popover is sized before it shows.** With `NSPopover.hasFullSizeContent` (the fill in the arrow) AppKit hands the
+  arrow's room back to the content as safe area, so a size taken from the content (`sizingOptions = .preferredContentSize`) counts
+  that room twice: the content sits in the corner of a popover 26 pt too wide and too tall. Set `contentSize` from a measurement, as
+  the menu bar popover and [`MenuBarToastPopover`](../../macos/Sources/Tiny/MenuBarToastPopover.swift) do. It has shipped twice
+  (#43, then #170), and a scene cannot see it: a scene draws the content without its popover.
 - **A scheduled scan selects nothing.** [`ScheduledScan`](../../macos/Sources/Tiny/ScheduledScan.swift) starts only
   `AppState.startScheduledCleanScan`, which passes `selecting: false` to the Clean scan. Do not give it an engine, a preview
   or a clean request, and do not let it tick items: a scan nobody asked for must remove nothing, and an automatic tick would put
