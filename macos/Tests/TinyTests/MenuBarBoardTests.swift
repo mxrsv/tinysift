@@ -13,7 +13,8 @@ import TinyEngine
         try aWarningMarksItsOwnTile()
         try theSizeFollowsTheList()
         try aTileOpensWhatItsBoardTileOpens()
-        print("PASS: 7 board popover checks (board figures, five apps, no scan, one AGENTS row, own-tile warnings, size, tile targets)")
+        try theSlotBesideASessionGoesToTheLowestLimit()
+        print("PASS: 8 board popover checks (board figures, five apps, no scan, one AGENTS row, own-tile warnings, size, tile targets, the lowest limit beside a session)")
     }
 
     private static let gibibyte = Double(1 << 30)
@@ -38,6 +39,20 @@ import TinyEngine
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
     private static let codex = BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)
+
+    /// One slot beside a running session: the limit with a figure and the least left takes it, whichever tool is listed first.
+    private static func theSlotBesideASessionGoesToTheLowestLimit() throws {
+        let session = [BoardAgents.Session(id: "s", tool: .codex, label: "s", cpu: 10)]
+        func first(_ limits: [BoardAgents.Limit]) -> String? {
+            MenuBarBoard.agentTiles(limits: limits, sessions: session, warnings: ActiveWarnings(AttentionInputs())).first?.id
+        }
+        let roomy = BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 90, share: 0.9)
+        let waiting = BoardAgents.Limit(tool: .claudeCode, window: nil, percentLeft: 0, share: 0, waiting: true)
+        let low = BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 6, share: 0.06)
+        try check(first([roomy, low]) == "limit-codex", "Codex's low limit is not hidden behind Claude's")
+        try check(first([waiting, codex]) == "limit-codex", "a figure comes before a tile with none")
+        try check(first([roomy]) == "limit-claudeCode", "alone, Claude's takes it")
+    }
 
     private static func session(_ id: String, cpu: Double?) -> BoardAgents.Session {
         BoardAgents.Session(id: id, tool: .claudeCode, label: id, cpu: cpu)

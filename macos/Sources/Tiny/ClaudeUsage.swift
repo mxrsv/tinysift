@@ -103,7 +103,7 @@ actor ClaudeUsageClient {
     /// `asks` is the user's `Ask Anthropic for Claude Code limits` (Settings spec S11). Off, the client reads no token, sends nothing
     /// and forgets its last answer, so Claude's limit comes from the status-line step alone; the interval keeps counting, so turning
     /// the switch off and on never asks more than once per `interval`.
-    func reading(at now: Date, asks: Bool = true) async -> AgentLimitReading? {
+    func reading(at now: Date, asks: Bool) async -> AgentLimitReading? {
         guard asks else {
             last = nil
             return nil

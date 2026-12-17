@@ -8,7 +8,7 @@ import Foundation
 //   BoardClean(phase:cards:lastScan:pills:now:)      Smart Clean 3x, the four largest groups and More, adding up to the found total
 //   BoardTools(...)                                  Large files, Duplicates, Projects, Docker, Browsers: each its own scan
 //   BoardApps(installed:updates:loginItemsOn:)       Applications 2x, Login Items 1x
-//   BoardAgents(limits:sessions:)                    each tool account's limit 2x (Claude's waits, D48), then the sessions
+//   BoardAgents(limits:sessions:)                    each tool account's limit 2x, then the sessions
 //   BoardChip.diskFull(...)                          the chip's words while the `diskFull` alert would fire (D45)
 
 /// What a tile opens. Until each sheet is designed, a tile opens the page that holds the same thing (step 2).

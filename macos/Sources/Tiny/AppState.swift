@@ -446,6 +446,8 @@ final class AppState {
     @ObservationIgnored private let limitReader: @Sendable (Set<AgentTool>) -> AgentLimitReads
     /// Asks Anthropic's server for Claude Code's limits; only the app passes one, so no check ever goes online.
     @ObservationIgnored private let claudeServer: ClaudeUsageClient?
+    /// The server's figures were shown, so Claude's limit history may hold them; cleared when they are dropped with the switch.
+    @ObservationIgnored private var claudeServerShown = false
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var pendingRefresh = false
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
@@ -1119,7 +1121,16 @@ final class AppState {
             // Read again: the switch may have gone off while the request was out, and its answer is not shown then.
             reads.claudeServer = settings.asksClaudeServer ? answer : nil
         }
-        guard !Task.isCancelled, reads != limitReads else { return }
+        guard !Task.isCancelled else { return }
+        if reads.claudeServer != nil {
+            claudeServerShown = true
+        } else if claudeServerShown, !settings.asksClaudeServer {
+            // The history does not say where a reading came from: it starts over, and the status-line step's reading joins it again below.
+            claudeServerShown = false
+            statsFacts.limits.forget(.claudeCode)
+            observeLimits(reads)
+        }
+        guard reads != limitReads else { return }
         limitReads = reads
         observeLimits(reads)
     }
