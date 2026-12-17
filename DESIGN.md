@@ -1009,7 +1009,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Popover** (quick look, six or fewer items): opens from its tile with an arrow, does not dim the board, Esc or a
   click outside closes it. CPU and Memory open below their tile; Pressure opens Memory's.
   Built (step 3, inferred from the renders): 360 pt wide on the sheet's fill at 96%, 16 pt inset and 12 pt between parts; a
-  header with the reading's glyph, its name, a quiet word (the chip, the pressure) and a round close button; the figure and
+  header with the reading's glyph at `.icon(.medium)`, the size of its `lead` name (Type's `large` row means a
+  title at `title` size; spec D157), its name, a quiet word (the chip, the pressure) and a round close button; the figure and
   its caption; one graphic (CPU's last hour as the cyan line with its two ends, then the load; Memory's three-part bar and its
   legend two to a line); `Top apps` in 32 pt rows (icon, name, Quit on hover, figure); "Show all processes" in System Blue.
   It hangs centred under the tile pressed, which shows the selected ring meanwhile.
@@ -1018,7 +1019,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   edge, neither the default key (`BoardScanAskView`).
 - **Sheet** (long lists, file previews): 85% of the window's height (the Result sheet hugs its content up to that; owner
   2026-12-16, spec D75), 760 pt wide, 30 pt top radius, a grab handle, the board
-  dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A level opens in place with a
+  dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A sheet's title carries no symbol
+  (spec D157). A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse.
   It enters as a panel (D74, `BoardSheetMotion`): the dim fades in while the card fades in and rises `distance` (16 pt), within
   `slow`; it leaves, or gives way to another sheet, as one fade within `base`. Reduced motion keeps only the fades, within `base`;
