@@ -37,8 +37,13 @@ struct BoardReviewSheetView: View {
     @State private var open: String?
     /// `Show N more` pressed on the open group (D81); opening another group starts at its ten again.
     @State private var expanded = false
-    /// The row the list brings to its top once a change that shrinks the list above it lays out (`keepInView(_:)`); nil otherwise.
-    @State private var toTop: String?
+    /// The line held under the pointer while the list above it shrinks (`BoardReviewPlaces`); nil once the scroll is set.
+    @State private var pin: String?
+    /// The group whose items open once the group above it has closed and its row is held in place.
+    @State private var pendingOpen: String?
+    /// Where each line sits in the list's viewport, read without redrawing.
+    @State private var places = BoardReviewPlaces()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(review: BoardReview, focus: BoardReviewFocus = .top, lastClean: String? = nil, items: @escaping (String) -> BoardReviewItems? = { _ in nil },
          ticked: Set<String> = [], expanded: Bool = false, actions: Actions = Actions()) {
@@ -160,10 +165,11 @@ struct BoardReviewSheetView: View {
     private var groups: some View {
         ScrollViewReader { proxy in
             groupRows
-                .onChange(of: toTop) { _, id in
+                // In the same update as the change that shrinks the list above it: the line goes back to where it was on screen.
+                .onChange(of: pin) { _, id in
                     guard let id else { return }
-                    proxy.scrollTo(id, anchor: .top)
-                    toTop = nil
+                    if let anchor = places.anchor(for: id) { proxy.scrollTo(id, anchor: anchor) }
+                    pin = nil
                 }
         }
     }
@@ -176,11 +182,12 @@ struct BoardReviewSheetView: View {
                 }
                 // Only the open group's items are built: the model walks every candidate of the group.
                 let opened = open == row.id ? items(row.id) : nil
-                BoardReviewRowView(row: row, locked: review.locked, open: opened != nil, tick: { actions.tick(row.id) },
+                BoardReviewRowView(row: row, locked: review.locked, open: opened != nil, places: places, tick: { actions.tick(row.id) },
                                    disclose: row.discloses ? { disclose(row.id) } : nil) {
                     if let opened {
                         BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem,
-                                             showFewer: { toTop = row.id })
+                                             places: places, motion: motion,
+                                             showFewer: { pin = BoardReviewPlaces.moreID(row.id) })
                     }
                 }
                 .id(row.id)
@@ -189,17 +196,40 @@ struct BoardReviewSheetView: View {
     }
 
     /// One group open at a time (D80): opening another closes the one open, and a group opens at its ten largest again (D81).
+    /// Opening or closing a group: its items slide open below its line, or away, within `base`; at once under Reduce Motion.
     private func disclose(_ id: String) {
         let before = open
-        expanded = false
-        open = open == id ? nil : id
-        // The group that closes above the one opening takes its items with it, and the list would slide up under the pointer, leaving
-        // the person far below the row they clicked: the opened row comes to the list's top instead.
-        if open == id, let before, let above = review.rows.firstIndex(where: { $0.id == before }),
+        pendingOpen = nil
+        // A group open above the one opening takes its items with it as it closes, which would slide the list up under the pointer.
+        // It closes at once with the clicked line held where it is on screen, then only the new items open, below the line: one motion,
+        // where the person looks (owner, 2026-12-17).
+        if before != id, let before, let above = review.rows.firstIndex(where: { $0.id == before }),
            let here = review.rows.firstIndex(where: { $0.id == id }), above < here {
-            toTop = id
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                expanded = false
+                open = nil
+                pin = BoardReviewPlaces.lineID(id)
+            }
+            pendingOpen = id
+            Task { @MainActor in
+                // A frame later, so the close and the held scroll are drawn before the items start to open.
+                try? await Task.sleep(for: .milliseconds(30))
+                guard pendingOpen == id, open == nil else { return }
+                pendingOpen = nil
+                withAnimation(motion) { open = id }
+            }
+            return
+        }
+        withAnimation(motion) {
+            expanded = false
+            open = before == id ? nil : id
         }
     }
+
+    /// The items' motion: `base`, none under Reduce Motion.
+    private var motion: Animation? { reduceMotion ? nil : Theme.Motion.base }
 
     /// What TinySift cannot remove (report-only, beside the groups), then the groups a scan found nothing to clean in.
     @ViewBuilder private var leftovers: some View {
@@ -274,6 +304,7 @@ private struct BoardReviewRowView<Items: View>: View {
     let row: BoardReview.Row
     let locked: String?
     let open: Bool
+    let places: BoardReviewPlaces
     let tick: () -> Void
     /// Opens or closes the items; nil when the row has none to show.
     let disclose: (() -> Void)?
@@ -281,12 +312,16 @@ private struct BoardReviewRowView<Items: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            line
+            line.boardReviewPlace(BoardReviewPlaces.lineID(row.id), in: places)
             if open {
-                Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
-                items()
+                VStack(alignment: .leading, spacing: 0) {
+                    Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
+                    items()
+                }
+                .transition(.opacity)
             }
         }
+        .clipped()
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .accessibilityElement(children: .contain)
         .accessibilityLabel([row.name, row.pill].joined(separator: ", "))
@@ -446,5 +481,43 @@ struct BoardReviewSheetHost: View {
             },
             showResult: { state.boardSheet = .result }
         )
+    }
+}
+
+/// Where each line of the Review list that a click can shrink the list above sits in the list's viewport: a group's line and its
+/// `Show N more`. Read on every layout and scroll into a plain box, so reading it redraws nothing; a change that shrinks the list above
+/// a clicked line scrolls the line back to where it was on screen (owner, 2026-12-17).
+@MainActor final class BoardReviewPlaces {
+    struct Place: Equatable, Sendable {
+        /// The line's top, from the viewport's top.
+        var y: CGFloat
+        var height: CGFloat
+        var viewport: CGFloat
+    }
+
+    private var places: [String: Place] = [:]
+
+    static func lineID(_ group: String) -> String { "\(group)#line" }
+    static func moreID(_ group: String) -> String { "\(group)#more" }
+
+    func record(_ id: String, _ place: Place) { places[id] = place }
+
+    /// The anchor that puts `id`'s top back where it was read: `scrollTo` lines up the same unit point of the line and of the viewport, so
+    /// a top at `y` is the point `y / (viewport - height)` of both. Nil when the line was never read or is taller than the viewport.
+    func anchor(for id: String) -> UnitPoint? {
+        guard let place = places[id], place.viewport > place.height else { return nil }
+        return UnitPoint(x: 0.5, y: min(max(place.y / (place.viewport - place.height), 0), 1))
+    }
+}
+
+extension View {
+    /// A line the list can hold in place: its scroll ID, and where it sits in the viewport, kept in `places`.
+    func boardReviewPlace(_ id: String, in places: BoardReviewPlaces) -> some View {
+        self.id(id).onGeometryChange(for: BoardReviewPlaces.Place.self) { geometry in
+            BoardReviewPlaces.Place(y: geometry.frame(in: .scrollView).minY, height: geometry.size.height,
+                                    viewport: geometry.bounds(of: .scrollView)?.height ?? 0)
+        } action: { place in
+            places.record(id, place)
+        }
     }
 }

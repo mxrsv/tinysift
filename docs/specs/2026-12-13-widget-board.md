@@ -675,6 +675,8 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   The toast stays for a page with no board drawing yet: CPU's and Memory's full process list, Large Files and the other track B
   pages, Applications, a folder's Smart Clean.
 - 2026-12-17, on `fix/board-review-keep-row-in-view` (owner, testing the canary): opening a group below an open one closed the one
-  above, the list slid up under the pointer and left the person at the sheet's bottom, far from the row they clicked. Now the opened
-  row comes to the list's top when a group above it closes, and `Show fewer` brings its group's row back to the top. Inferred: the
-  top, not the row's earlier place on screen. No native check drives a scroll: the owner checks it on the canary.
+  above, the list slid up under the pointer and left the person at the sheet's bottom, far from the row they clicked. A first fix brought the opened row to
+  the list's top; the owner found it still jumped and chose to hold the clicked line still (owner, 2026-12-17): the group above
+  closes at once while the list scrolls the line back to where it was on screen (`BoardReviewPlaces`), then only the new items slide
+  open below it within `base` (at once under Reduce Motion); `Show fewer` holds its line the same way. No native check drives a
+  scroll: the owner checks it on the canary.
