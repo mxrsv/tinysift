@@ -852,3 +852,7 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   `BoardArrangement` and `BoardEditor` (`BoardArrangement.swift`) hold the order, the hidden tiles and the edit session, saved on every
   change under `board.arrangement`; `BoardEditView.swift` draws the editing strips, the HIDDEN tray and the top bar. Logic checks in
   `BoardEditTests` (AC7); scenes `board-edit` and `board-edit-reset`.
+  `build-review` (read-only, xhigh, on `a127bf6`) found no path from Edit Board to a scan, a clean or a quit; its confirmed defects are
+  fixed (a drop outside the strip moved the tile; a popover asked for hidden tiles led to a false toast). Runtime checks: a mouse drag
+  and Esc during it, Return on a keyboard-focused edit control, VoiceOver actions, closing the window while editing; no screenshot of
+  Edit Board in the real window yet; the owner's acceptance remains.
