@@ -98,6 +98,7 @@ struct BoardWindow: View {
         case .review(let focus): BoardReviewSheetHost(state: state, focus: focus)
         case .result: BoardResultSheetHost(state: state)
         case .largeFiles: BoardLargeFilesSheetHost(state: state)
+        case .duplicates: BoardDuplicatesSheetHost(state: state)
         }
     }
 

@@ -310,7 +310,7 @@ struct BoardToolTick {
     let action: () -> Void
 }
 
-private struct BoardToolTickView: View {
+struct BoardToolTickView: View {
     let tick: BoardToolTick
 
     var body: some View {
@@ -334,7 +334,13 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     let id: String
     let name: String
     var reason: String?
+    /// The end of the reason's line that is never cut (Duplicates' ` · oldest copy`): only `reason` gives way.
+    var reasonTail: String?
     var reasonWarns = false
+    /// A quiet count before the size (`3 files`).
+    var meta: String?
+    /// Why the orange triangle before `meta` is there (a group whose copies stayed), its tooltip and part of the row's name.
+    var warning: String?
     let size: String
     /// The size in words for VoiceOver (`up to 1.2 GB`); defaults to `size`.
     var sizeSpoken: String?
@@ -344,6 +350,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     /// The room a tick takes when the row has none (group 5), so every name starts on one edge.
     var reservesTick = true
     var open = false
+    /// False for details that lay out their own columns under the row's (a Duplicates group's copies); they then get the row's full width.
+    var insetsDetails = true
     var pictureWidth: CGFloat = BoardLayout.sheetPicture
     var focus: FocusState<String?>.Binding
     /// Space on the row; nil where the row has nothing to look at.
@@ -370,7 +378,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                     details()
-                        .padding(.leading, Self.textEdge).padding(.trailing, BoardLayout.sheetRowInset)
+                        .padding(.leading, insetsDetails ? Self.textEdge : 0).padding(.trailing, insetsDetails ? BoardLayout.sheetRowInset : 0)
                         .padding(.vertical, Theme.Space.s3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -400,9 +408,13 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                     Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
                         .lineLimit(1).truncationMode(.middle).mayCutOff()
                     if let reason {
-                        Text(verbatim: reason).font(.scaled(.caption))
-                            .foregroundStyle(reasonWarns ? Theme.Look.Board.warning : Theme.Look.Board.caption)
-                            .lineLimit(1).truncationMode(.middle).mayCutOff()
+                        HStack(spacing: 0) {
+                            Text(verbatim: reason).truncationMode(.middle).mayCutOff()
+                            if let reasonTail { Text(verbatim: reasonTail).fixedSize() }
+                        }
+                        .font(.scaled(.caption))
+                        .foregroundStyle(reasonWarns ? Theme.Look.Board.warning : Theme.Look.Board.caption)
+                        .lineLimit(1)
                     }
                 }
                 Spacer(minLength: Theme.Space.s2)
@@ -412,7 +424,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
             .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id,
                               focusShown: { focused = $0 }, onSpace: quickLook, action: disclose)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([name, reason, sizeSpoken ?? size].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([name, reason.map { $0 + (reasonTail ?? "") }, warning, meta, sizeSpoken ?? size].compactMap { $0 }.joined(separator: ", "))
             .accessibilityValue(open ? "expanded" : "collapsed")
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(open ? "Hides its details" : "Shows its details")
@@ -421,6 +433,14 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 ForEach(actions) { action in Button(action.title, action: action.run) }
             }
             if showsHover { hover() }
+            if let warning {
+                Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+                    .help(warning).accessibilityHidden(true)
+            }
+            if let meta {
+                Text(verbatim: meta).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
+                    .accessibilityHidden(true)
+            }
             Text(verbatim: size).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(sizeQuiet ? Theme.Look.Board.caption : Theme.Look.Board.value)
                 .accessibilityHidden(true)
@@ -495,7 +515,8 @@ struct BoardToolResult: View {
                 }
             }
             .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
-            .frame(minHeight: BoardLayout.sheetButton)
+            // One line is centred on the buttons; with a second line the mark stays on the first.
+            .frame(minHeight: detail == nil ? BoardLayout.sheetButton : BoardLayout.glyph)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 Text(title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals().fixedSize(horizontal: false, vertical: true)
@@ -503,7 +524,7 @@ struct BoardToolResult: View {
                     Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(minHeight: BoardLayout.sheetButton, alignment: .leading)
+            .frame(minHeight: detail == nil ? BoardLayout.sheetButton : BoardLayout.glyph, alignment: .leading)
             Spacer(minLength: Theme.Space.s2)
             HStack(spacing: Theme.Space.s2) {
                 ForEach(actions) { action in
@@ -567,8 +588,12 @@ struct BoardToolFooter<Accessories: View>: View {
 struct BoardToolMessage<Actions: View>: View {
     let title: String
     var text: String?
+    /// Sentences after `text`, each on its own lines.
+    var more: [String] = []
     /// A scan's count and its label (`18,420` over `Checked`); nil outside a scan.
     var count: (value: String, label: String)?
+    /// A scan in stages: its counts side by side. One not shown yet keeps its room, so nothing moves when it comes.
+    var counts: [BoardToolCount] = []
     /// A scan runs: a small spinner, since the code knows no total (D153).
     var spinning = false
     /// One quiet line under the actions (`Home folder · read-only scan`).
@@ -583,16 +608,16 @@ struct BoardToolMessage<Actions: View>: View {
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             }
             if let text {
-                Text(text).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label).multilineTextAlignment(.center)
-                    .lineLimit(3).fixedSize(horizontal: false, vertical: true).help(text)
+                sentence(text)
             }
-            if let count {
-                VStack(spacing: 0) {
-                    Text(count.value).font(Theme.number(.subfigure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
-                    Text(count.label).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+            ForEach(more, id: \.self) { sentence($0) }
+            if let count { figure(count.value, count.label) }
+            if !counts.isEmpty {
+                HStack(spacing: Theme.Space.s6) {
+                    ForEach(counts) { count in
+                        figure(count.value, count.label).opacity(count.shown ? 1 : 0).accessibilityHidden(!count.shown)
+                    }
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(count.value) \(count.label.lowercased())")
             }
             HStack(spacing: Theme.Space.s2) { actions }.padding(.top, Theme.Space.s1)
             if let quiet {
@@ -602,6 +627,20 @@ struct BoardToolMessage<Actions: View>: View {
         .frame(maxWidth: LookMessageCard<EmptyView>.textWidth)
         .frame(maxWidth: .infinity)
         .padding(.vertical, Theme.Space.s6)
+    }
+
+    private func sentence(_ text: String) -> some View {
+        Text(text).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label).multilineTextAlignment(.center)
+            .lineLimit(3).fixedSize(horizontal: false, vertical: true).help(text)
+    }
+
+    private func figure(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 0) {
+            Text(value).font(Theme.number(.subfigure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+            Text(label).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(value) \(label.lowercased())")
     }
 }
 
@@ -634,19 +673,29 @@ struct BoardRowButton: View {
 struct BoardToolList<Content: View>: View {
     let ids: [String]
     let rows: Int
+    /// Rows are built as they scroll into view, for a list whose length the app does not cap (Duplicates' groups).
+    var lazy = false
     var focus: FocusState<String?>.Binding
     /// The path Quick Look follows for the focused row.
     var path: (String) -> String?
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { content() }
+        stack
             .padding(.horizontal, BoardLayout.sheetInset)
             .padding(.bottom, Theme.Space.s4)
             .onKeyPress(.downArrow) { move(1) }
             .onKeyPress(.upArrow) { move(-1) }
             .onChange(of: focus.wrappedValue) { _, id in QuickLookPanel.shared.follow(id.flatMap(path)) }
             .lookTableScroll(rows: rows)
+    }
+
+    @ViewBuilder private var stack: some View {
+        if lazy {
+            LazyVStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { content() }
+        } else {
+            VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { content() }
+        }
     }
 
     private func move(_ step: Int) -> KeyPress.Result {

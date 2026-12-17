@@ -368,6 +368,7 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
     private var scanError: FfiError?
     private var stalls = false
     private var keeperChangedGroups: Set<String> = []
+    private var evaluateError: FfiError?
     private var previews: [String: FfiDuplicatesPreview] = [:]
     private var previewCount = 0
     private var lastMove: [FfiDuplicatePreviewItem] = []
@@ -380,6 +381,7 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
     func use(_ specs: [DuplicatesTests.Spec]) { self.specs = specs }
     func shareGroups(_ count: UInt64) { shared = count }
     func failScan(_ error: FfiError) { scanError = error }
+    func failEvaluate(_ error: FfiError) { evaluateError = error }
     /// The next scans wait for Stop.
     func stallScans() { stalls = true }
     func resumeScans() { stalls = false }
@@ -442,6 +444,7 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
 
     func duplicatesEvaluate(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesEvaluation {
         calls.append("evaluate")
+        if let evaluateError { throw evaluateError }
         evaluations.append(contentsOf: selections)
         var groups: [FfiDuplicateGroupEvaluation] = []
         for selection in selections {
@@ -502,7 +505,8 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
                                                       trashedPath: "/Users/alice/.Trash/\(item.memberId)"))
             }
         }
-        lastMove = moved
+        // Core replaces its Undo only with a move that left something in the Trash.
+        if !moved.isEmpty { lastMove = moved }
         let skipped = UInt64(results.count - moved.count)
         return FfiDuplicatesMoveReport(moveId: moved.isEmpty ? nil : "dm1", results: results, bytesMovedToTrash: bytes,
                                        bytesMovedIsUpperBound: false, movedCount: UInt64(moved.count), failedCount: 0, skippedCount: skipped,

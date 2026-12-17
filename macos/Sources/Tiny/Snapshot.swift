@@ -232,7 +232,11 @@ extension Main {
              boardLargeFiles = "board-large-files", boardLargeFilesMoved = "board-large-files-moved", boardLargeFilesNever = "board-large-files-never",
              boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesNone = "board-large-files-none",
              boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more",
-             boardLargeFilesFromDisk = "board-large-files-from-disk"
+             boardLargeFilesFromDisk = "board-large-files-from-disk",
+             boardDuplicates = "board-duplicates", boardDuplicatesMoved = "board-duplicates-moved", boardDuplicatesSkipped = "board-duplicates-skipped",
+             boardDuplicatesFamily = "board-duplicates-family", boardDuplicatesMore = "board-duplicates-more", boardDuplicatesNever = "board-duplicates-never",
+             boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",
+             boardDuplicatesBlocked = "board-duplicates-blocked", boardDuplicatesFailed = "board-duplicates-failed"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -288,7 +292,7 @@ extension Main {
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
         // The board stays behind its switch: every other scene draws the window the released app draws.
         WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene) || boardReviewScenes.contains(scene)
-            || boardResultScenes.contains(scene) || boardLargeFilesScenes.contains(scene)
+            || boardResultScenes.contains(scene) || boardLargeFilesScenes.contains(scene) || boardDuplicatesScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
@@ -303,6 +307,10 @@ extension Main {
         }
         if boardLargeFilesScenes.contains(scene) {
             try await renderBoardLargeFiles(scene, markers: markers, to: url)
+            return
+        }
+        if boardDuplicatesScenes.contains(scene) {
+            try await renderBoardDuplicates(scene, markers: markers, to: url)
             return
         }
         if boardResultScenes.contains(scene) {

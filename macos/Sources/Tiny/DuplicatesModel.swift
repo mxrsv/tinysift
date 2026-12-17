@@ -313,6 +313,9 @@ enum DuplicatesCopy {
         }
     }
 
+    /// After Undo, a group whose copy chosen to stay could not be set again.
+    static func keepLost(name: String) -> String { "\(name): the copy you picked to keep could not be set again. Check which copy stays before moving." }
+
     static func undone(_ restored: Int, stayed: Int) -> String {
         stayed == 0 ? "\(copies(restored)) put back." : "\(copies(restored)) put back; \(count(stayed)) stayed in the Trash."
     }

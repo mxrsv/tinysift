@@ -6,7 +6,7 @@ import Foundation
 // Public API
 //   BoardNotYet.notice(_:)           the toast for a page the board has no sheet for yet, which stays shut (D68)
 //   AppState.openOnBoard(_:)         a page the board draws its own way: Smart Clean's Review sheet, Storage's Startup disk sheet,
-//                                    Large Files' sheet, CPU's and Memory's popovers
+//                                    Large Files' and Duplicates' sheets, CPU's and Memory's popovers
 //   AppState.boardClean(now:)        the CLEAN strip: Smart Clean, its four largest groups and More
 //   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
@@ -73,9 +73,11 @@ enum BoardSheet: Equatable, Sendable {
     case result
     /// The Large Files sheet (track B, D90 to D94, D109): the first tool sheet, on the shared blocks of `BoardToolSheet.swift`.
     case largeFiles
+    /// The Duplicates sheet (track B, D95, D110 to D113).
+    case duplicates
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates }
 
     var kind: Kind {
         switch self {
@@ -83,6 +85,7 @@ enum BoardSheet: Equatable, Sendable {
         case .review: .review
         case .result: .result
         case .largeFiles: .largeFiles
+        case .duplicates: .duplicates
         }
     }
 }
@@ -290,6 +293,7 @@ extension AppState {
             case .review: BoardReview.title
             case .result: boardResult(now: now)?.title ?? BoardResult.completeTitle
             case .largeFiles: BoardLargeFilesSheet.title
+            case .duplicates: BoardDuplicatesSheet.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
         }
@@ -330,6 +334,12 @@ extension AppState {
             boardAfterDisk = nil
             boardTrail = []
             boardSheet = .largeFiles
+            return true
+        // As Large Files: the tile, Search and the menu bar, over the whole home's list or the folder's. It scans nothing (D94).
+        case .duplicates:
+            boardAfterDisk = nil
+            boardTrail = []
+            boardSheet = .duplicates
             return true
         // Search's Open and the menu bar's app rows land on the tile's popover (D67, Kept: "Open lands on the tile's popover or
         // sheet"). The popover lists the top five apps, so a searched app may not be among them; a request for its row is dropped.

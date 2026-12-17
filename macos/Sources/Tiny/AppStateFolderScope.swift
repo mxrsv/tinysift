@@ -155,6 +155,7 @@ extension AppState {
         }
         let engine = FolderDuplicatesEngine(base: duplicatesFolderEngine, root: path, after: folderDiscard)
         let state = DuplicatesState(engine: engine, actions: actions, now: folderClock)
+        state.editsAfterMove = { WidgetBoardSwitch.isOn }
         state.writeElsewhere = { [weak self] in self?.runningWrite(besides: .duplicates) != nil || self?.duplicates.isBusy == true }
         state.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicates.isScanning == true ? RunningScan.duplicates.holdsUp : nil)
