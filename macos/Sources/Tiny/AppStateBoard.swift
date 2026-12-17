@@ -23,7 +23,7 @@ import Foundation
 /// The toast a page with no board sheet yet gets in place of the page (widget-board D68): the window stays on the board.
 enum BoardNotYet {
     static func text(_ page: AppState.Screen) -> String {
-        "\(name(page)) isn't on the board yet."
+        "\(name(page)) isn’t on the board yet."
     }
 
     /// A page as the board names it: `Applications`, which the sidebar window draws inside Storage, and `Memory`, the SYSTEM tile's word
@@ -38,7 +38,7 @@ enum BoardNotYet {
 
     /// The CPU and Memory popovers' `Show all processes`: the full process list has no sheet yet (track B), while CPU and Memory
     /// themselves open their popovers (`openOnBoard`).
-    static let processList = ActionNotice(tone: .info, text: "The full process list isn't on the board yet.")
+    static let processList = ActionNotice(tone: .info, text: "The full process list isn’t on the board yet.")
 
     static func notice(_ page: AppState.Screen) -> ActionNotice { ActionNotice(tone: .info, text: text(page)) }
 

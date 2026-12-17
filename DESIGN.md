@@ -906,7 +906,7 @@ they become app-wide at cut-over is an open question in the spec.
 - Details open in a popover or a sheet from a tile, never inside the tile. Sheets are designed anew in the board's
   style; they do not port the old pages' layouts.
 - The board is the whole window: nothing on it opens a sidebar page. A page with no sheet yet stays shut and a toast says
-  `<Page> isn't on the board yet.` (owner 2026-12-14, spec D68).
+  `<Page> isn’t on the board yet.` (owner 2026-12-14, spec D68).
 - Dark appearance first. The light appearance is designed later, and the board stays behind the switch until then.
 
 ### Layers
