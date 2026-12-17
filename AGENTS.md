@@ -170,10 +170,13 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   kept compiling with green scenes for weeks and were read as the app (spec 2026-12-05-snapshot-scenes-follow-app). The scene check
   catches a scene left behind; the dead view itself is caught only by review.
 - Before opening a pull request that adds or changes a feature under `macos/`, ask the maintainer whether the feature is on
-  for release and state the answer in the PR body with the switch's name. Without a yes it ships behind a switch that is on in
-  development and canary builds only (`#if TINY_SNAPSHOTS || TINY_UNRELEASED`); a yes is the cut-over, one PR that deletes the switch and the drawing it replaced. A fix to a
+  for release and state the answer in the PR body with the switch's name. Without a yes it ships behind a switch: a `DevFlag` case
+  ([`DevFlags.swift`](macos/Sources/Tiny/DevFlags.swift)) that the feature reads through its own `<Feature>Switch.isOn`, as `DockerPageSwitch` does.
+  The Develop menu of a development or canary build then turns it off and on with no rebuild, and a distribution build compiles it off
+  ([Develop menu](docs/operations/development.md#building-the-native-app-locally)). Never gate a feature on a bare `#if TINY_SNAPSHOTS || TINY_UNRELEASED`: the menu
+  cannot reach it. A yes is the cut-over, one PR that deletes the case, the switch and the drawing it replaced. A fix to a
   released feature needs no question. Why: several features land at once, and nothing else tells the maintainer which of
-  them a release shows. Doc only: nothing checks this.
+  them a release shows; a feature behind a bare `#if` takes a rebuild to see turned off. Doc only: nothing checks this.
 - When `CleanCatalog.swift` or `AgentSessions.swift` changes, run `node scripts/export-site-metadata.mjs` to update `docs/app-metadata.json`.
 
 ## Commits and docs
