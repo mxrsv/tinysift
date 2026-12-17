@@ -21,13 +21,32 @@ import TinyEngine
 /// Applications' reason open, a long message and Try Again, beside an unreadable Codex limit, at the minimum width.
 extension Main {
     static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardCleaning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
-                                                  .boardMemoryWorst, .boardScanFailed, .boardReasonWorst]
+                                                  .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
         switch scene {
         case .boardTiles:
             try await render(BoardTilesSpecimen().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),
                              size: NSSize(width: 1200, height: 780), to: url)
+        case .boardEdit, .boardEditReset:
+            let suite = "tiny-snapshot-\(scene.rawValue)-\(UUID().uuidString)"
+            guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileWriteUnknown) }
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let editor = BoardEditor(defaults: defaults)
+            editor.begin()
+            if scene == .boardEdit {
+                editor.change { $0.hide(keys: [BoardArrangement.key(of: .docker), BoardArrangement.key(of: .browsers)]) }
+            } else {
+                // After a reset, with every APPS tile hidden since: Undo Reset in the bar, APPS as its label and an empty slot.
+                editor.change { $0.hide(keys: ["cpu"]) }
+                editor.reset()
+                editor.change { $0.hide(keys: ["applications", "login-items"]) }
+            }
+            let listed = NavigationSections.listed
+            let width = BoardLayout.defaultWindow(listed: listed).width
+            try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), editor: editor, openSearch: {}, openSettings: {})
+                                                .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
+                                           size: NSSize(width: width, height: BoardLayout.height(rows: 6)), to: url)
         default:
             let worst = scene == .boardWorst || scene == .boardReasonWorst
             let content: BoardContent = switch scene {

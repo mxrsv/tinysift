@@ -100,6 +100,7 @@ import TinyEngine
             try BoardTests.run()
             try DevFlagsTests.run()
             try BoardStripsTests.run()
+            try BoardEditTests.run()
             try await BoardPopoverTests.run()
             try await BoardDiskSheetTests.run()
             try await BoardScanTests.run()

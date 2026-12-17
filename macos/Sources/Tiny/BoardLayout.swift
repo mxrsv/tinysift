@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// The widget board's geometry (spec 2026-12-13-widget-board, D9, D10; DESIGN.md "Board › Geometry"). A tile is always 100 pt tall
 /// and one of four widths; the widths include the 10 pt gaps they span, so tiles of any class line up in a strip. The 10 pt strip
@@ -68,6 +69,18 @@ enum BoardLayout {
     static let halfDotGap: CGFloat = 2
     /// A tile whose popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
     static let selectedRing: CGFloat = 2
+
+    /// Edit Board (D24, D120): the `−`, `+` and row arrows' 20 pt hit area, how far a badge overhangs its tile's corner, the 2 pt
+    /// insertion line, the lifted tile's scale, and the HIDDEN tray's dashed rim and line width before it wraps.
+    enum Edit {
+        static let hit: CGFloat = 20
+        static let badgeOut: CGFloat = 6
+        static let line: CGFloat = 2
+        static let lift: CGFloat = 1.03
+        static let dragStart: CGFloat = 4
+        static let dash = StrokeStyle(lineWidth: 1, dash: [4, 4])
+        static let trayRoom = Width.four.points + gap + Width.two.points
+    }
 
     /// The CPU and Memory popovers (D27, the Stitch renders): 360 pt wide, a 16 pt inset and 12 pt between parts (`Theme.Space`), the
     /// header's 16 pt glyph and 28 pt close button, a 56 pt line chart, Memory's 8 pt bar with 8 pt legend swatches, 32 pt rows with
