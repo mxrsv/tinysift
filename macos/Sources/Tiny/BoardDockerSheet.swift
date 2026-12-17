@@ -50,6 +50,23 @@ import TinyEngine
         }
     }
 
+    /// What Docker holds now: the scan's total, and after a removal what the list still shows. The tile and the card read this one figure.
+    static func held(_ docker: DockerState, report: FfiDockerReport) -> UInt64 {
+        guard docker.done != nil else { return DockerModel.total(report) }
+        return DockerModel.bytes(docker.rows.filter { !DockerModel.isGone($0, removed: docker.removed) })
+    }
+
+    /// The Docker tile's standing: the sheet's words and its card's figure (`held`).
+    static func tile(_ docker: DockerState) -> BoardTools.Docker {
+        switch docker.phase {
+        case .idle: .idle
+        case .scanning: .scanning
+        case .failed: .failed
+        case .ready(let report): .found(held(docker, report: report), runtime: DockerModel.runtimeName(report.runtime))
+        case .unavailable(let scan): .unavailable(words(of: scan))
+        }
+    }
+
     // MARK: No list
 
     /// The body of a sheet with no list: the page's hub words.
@@ -178,7 +195,9 @@ import TinyEngine
         // After a removal the rows that went leave the list (D117); while it runs they say `Removed` in place.
         let listed = docker.done == nil ? rows : rows.filter { !DockerModel.isGone($0, removed: removed) }
         let groups = DockerModel.Kind.allCases.compactMap { kind -> Group? in
-            let own = listed.filter { $0.kind == kind }
+            // Untagged images lead the sheet's Images (D200); the page keeps its own order.
+            let ofKind = listed.filter { $0.kind == kind }
+            let own = ofKind.filter { $0.id == DockerModel.untaggedID } + ofKind.filter { $0.id != DockerModel.untaggedID }
             guard !own.isEmpty else { return nil }
             let open = own.filter { $0.lock == nil }
             let ticked = open.filter { docker.ticks.contains($0.id) }.count
@@ -219,7 +238,7 @@ import TinyEngine
         guard docker.done == nil else {
             // The scan's total counts what is gone now: the card holds what the list still shows, with no bar and no disk line.
             let floor = CleanSizeMark.floor(listed.contains { !$0.sized })
-            return Summary(lead: "Docker holds", figure: floor.write(CleanFigure.sizeText(DockerModel.bytes(listed))), legend: legend,
+            return Summary(lead: "Docker holds", figure: floor.write(CleanFigure.sizeText(held(docker, report: report))), legend: legend,
                            share: 0, showsBar: false, disk: nil)
         }
         let total = DockerModel.total(report)

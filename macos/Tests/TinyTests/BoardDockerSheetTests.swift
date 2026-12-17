@@ -16,7 +16,10 @@ import TinyEngine
         try await theStatesWithNoListSayThePagesWords()
         try theRuntimeAppAndIcon()
         try await theTileOpensTheSheetOnlyWhileThePageIsOn()
-        print("PASS: 9 board Docker sheet checks (the card's total, disk line and the footer's count over tickable rows, kind ticks with none on Volumes and lock reasons, `up to` with build cache, a removal's result line with the rows gone and Scan Again in the footer, Stop while removing, a failed removal spending the scan, the words with no list and nothing scanned on opening, the runtime's app for Open and the icon, the tile opening the sheet behind the page's switch)")
+        try await theSheetFollowsThePagesSwitch()
+        try await theTileReadsTheCardsFigure()
+        try await untaggedImagesLeadTheSheetAndNotThePage()
+        print("PASS: 12 board Docker sheet checks (the card's total, disk line and the footer's count over tickable rows, kind ticks with none on Volumes and lock reasons, `up to` with build cache, a removal's result line with the rows gone and Scan Again in the footer, Stop while removing, a failed removal spending the scan, the words with no list and nothing scanned on opening, the runtime's app for Open and the icon, the tile opening the sheet behind the page's switch, the sheet closing with that switch, the tile reading the card's figure, Untagged images first on the sheet only)")
     }
 
     private static func make(_ engine: DockerFixture = DockerFixture(), scanned: Bool = true) async -> (DockerState, URL) {
@@ -213,6 +216,71 @@ import TinyEngine
         DockerPageSwitch.override = false
         state.screen = .docker
         try check(state.boardSheet == nil && state.actions.notice == BoardNotYet.notice(.docker), "with the page off there is no sheet")
+    }
+
+    private static func theSheetFollowsThePagesSwitch() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-board-docker-\(UUID().uuidString)")
+        let suite = "tinysift-board-docker-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let board = WidgetBoardSwitch.override, page = DockerPageSwitch.override
+        defer {
+            WidgetBoardSwitch.override = board
+            DockerPageSwitch.override = page
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        WidgetBoardSwitch.override = true
+        DockerPageSwitch.override = true
+        let state = AppState(dockerEngine: DockerFixture(), markerDirectory: folder, cleanDefaults: defaults)
+        state.boardSheet = .docker
+        DockerPageSwitch.override = false
+        state.devFlagsChanged()
+        try check(state.boardSheet == nil, "an open Docker sheet closes when the switch goes off")
+        state.boardSheet = .disk
+        state.boardFollow(.docker)
+        try check(state.boardSheet == .disk && state.boardTrail.isEmpty, "a link to Docker refuses while the switch is off")
+        DockerPageSwitch.override = true
+        state.boardSheet = .disk
+        state.boardFollow(.docker)
+        state.boardFollow(.largeFiles)
+        try check(state.boardTrail.contains { $0.kind == .docker }, "Docker waits in the trail")
+        DockerPageSwitch.override = false
+        state.devFlagsChanged()
+        try check(!state.boardTrail.contains { $0.kind == .docker } && state.boardSheet == .largeFiles, "it leaves the trail and the open sheet stays")
+    }
+
+    private static func theTileReadsTheCardsFigure() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-board-docker-\(UUID().uuidString)")
+        let suite = "tinysift-board-docker-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let page = DockerPageSwitch.override
+        defer {
+            DockerPageSwitch.override = page
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        DockerPageSwitch.override = true
+        let state = AppState(dockerEngine: DockerFixture(), markerDirectory: folder, cleanDefaults: defaults)
+        await state.docker.scan()?.value
+        let report = try unwrap(state.docker.report, "a report")
+        guard case .found(let before, _) = BoardDockerSheet.tile(state.docker) else { throw CheckFailure(message: "no tile figure") }
+        try check(before == DockerModel.total(report), "before a removal the tile holds the scan's total")
+        state.docker.toggle("i:sha256:python")
+        state.docker.toggle("v:es-data")
+        await state.docker.remove(state.docker.picked, generation: 1)?.value
+        guard case .found(let after, _) = BoardDockerSheet.tile(state.docker) else { throw CheckFailure(message: "no tile figure") }
+        let left = state.docker.rows.filter { !DockerModel.isGone($0, removed: state.docker.removed) }
+        try check(after == DockerModel.bytes(left) && after < before, "after a removal the tile holds the remaining rows: \(after) of \(before)")
+        let card = try list(state.docker).summary.figure
+        try check(card == CleanFigure.sizeText(after), "and it is the card's figure")
+    }
+
+    private static func untaggedImagesLeadTheSheetAndNotThePage() async throws {
+        let (docker, folder) = await make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let images = try unwrap(try list(docker).groups.first { $0.kind == .images }, "images")
+        try check(images.rows.first?.id == DockerModel.untaggedID, "the sheet lists Untagged images first: \(images.rows.map(\.id))")
+        try check(docker.rows.filter { $0.kind == .images }.first?.id != DockerModel.untaggedID, "the page's order is unchanged")
     }
 
     private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {

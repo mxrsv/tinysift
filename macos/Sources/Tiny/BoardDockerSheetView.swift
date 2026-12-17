@@ -105,6 +105,7 @@ struct BoardDockerSheetView: View {
                                  },
                                  kind: .init(symbol: group.kind.symbol, count: group.count, caption: group.kind.comesBack,
                                              captionSymbol: group.warns ? Severity.warning.symbol : nil, pictureWidth: Self.symbolColumn))
+            ForEach(rows.filter { $0.id == DockerModel.untaggedID }) { row in rowView(row) }
             ForEach(counted) { row in rowView(row) }
             if !folded.isEmpty {
                 let picked = folded.filter(\.ticked).count
@@ -112,7 +113,7 @@ struct BoardDockerSheetView: View {
                                   pictureWidth: Self.symbolColumn) { expanded.insert(group.kind) }
                     .accessibilityHint("Shows the rest of \(group.kind.title)")
             }
-            ForEach(rows.filter { !$0.counted }) { row in rowView(row) }
+            ForEach(rows.filter { !$0.counted && $0.id != DockerModel.untaggedID }) { row in rowView(row) }
         }
     }
 
@@ -125,7 +126,8 @@ struct BoardDockerSheetView: View {
         var mark: BoardToolRowMark?
         switch row.control {
         case .tick(let on, let locked):
-            tick = BoardToolTick(mark: on ? .on : .off, label: row.name + row.detail, locked: locked,
+            let label: String = row.detail.isEmpty ? row.name : row.name + BoardToolRow<EmptyView, EmptyView, EmptyView>.joiner(detail: row.detail) + row.detail
+            tick = BoardToolTick(mark: on ? .on : .off, label: label, locked: locked,
                                  lockedReason: docker.cleanHeld ?? docker.scanHeld) { docker.toggle(row.id) }
         case .mark(let shown): mark = shown
         case .none: break
@@ -149,7 +151,8 @@ struct BoardDockerSheetView: View {
         let picture = message.runtime.flatMap { BoardDockerSheet.iconBundleID($0) }.flatMap(BoardAppIcon.image).map { image in
             AnyView(Image(nsImage: image).resizable().interpolation(.high).frame(width: BoardLayout.sheetMessagePicture, height: BoardLayout.sheetMessagePicture))
         }
-        return BoardToolMessage(title: message.title, text: message.text, spinning: message.spinning, picture: picture) {
+        return BoardToolMessage(title: message.title, text: message.text, spinning: message.spinning,
+                              quiet: message.button == nil ? nil : docker.scanHeld, picture: picture) {
             if let runtime = message.runtime, let open = actions.open(runtime) {
                 BoardSheetButton(title: "Open \(DockerModel.runtimeName(runtime))", action: open)
             }

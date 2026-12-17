@@ -932,7 +932,11 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   page's own calls (`DockerState.requestClean`, `ConfirmDialog`), no new route. Inferred, agent: after a removal the card's figure is the
   sum of the rows still listed, since the scan's total counts what is gone; the header has no Scan Again then, the footer's holds ⌘R;
   Scan Again in a sheet with no list is gray with ⌘R and only the first Scan is blue; `Show N more` counts a kind's images, containers
-  or volumes, so `Untagged images`, `Shared layers` and the cache rows always show; the header has no caption when Docker is not
+  or volumes, so `Shared layers` and the cache rows always show, and `Untagged images` is the sheet's first Images row (the page keeps
+  its order); the tile reads the card's figure (`BoardDockerSheet.held`: the scan's total, then the rows still listed after a removal);
+  turning the Docker page's switch off closes an open Docker sheet and drops it from the trail, and a sheet's link to it refuses; a
+  Scan or Scan Again that is held says why in a quiet line under the buttons of a sheet with no list; a tick's spoken label joins name
+  and detail as the row's does; the result line has no × and no Undo, since Docker keeps the line until the next scan (no `dismissNotice`); the header has no caption when Docker is not
   installed, remote or errors, since the body's title says it; only Docker Desktop (and a runtime not read yet) takes the app's icon,
   and `Open <runtime>` shows only for Docker Desktop, OrbStack or Rancher Desktop when that app is found. Rows have no hover controls
   and no arrow-key focus: each tick is its own Tab stop. Not built: the tile's 2 pt ring while its sheet is open, `Show fewer`.

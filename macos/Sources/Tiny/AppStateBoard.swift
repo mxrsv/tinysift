@@ -262,6 +262,8 @@ extension AppState {
     /// link to a sheet already in the trail goes back to it, so the trail never loops: it holds each kind of sheet at most once. Opens
     /// nothing new, measures nothing and scans nothing (AC11).
     func boardFollow(_ next: BoardSheet) {
+        // With the Docker page's switch off the sheet is not reachable from another sheet either.
+        if next.kind == .docker, !DockerPageSwitch.isOn { return }
         // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84), as `openReviewSheet` does.
         // So does Find Large Files, which asks for something else and keeps a waiting result on the Review sheet's line (D84).
         if next.kind == .review || next.kind == .largeFiles { boardAfterDisk = nil }

@@ -314,13 +314,7 @@ extension AppState {
 
     fileprivate var boardDocker: BoardTools.Docker? {
         guard DockerPageSwitch.isOn else { return nil }
-        switch docker.phase {
-        case .idle: return .idle
-        case .scanning: return .scanning
-        case .failed: return .failed
-        case .ready(let report): return .found(DockerModel.total(report), runtime: DockerModel.runtimeName(report.runtime))
-        case .unavailable(let scan): return .unavailable(LookDockerPage.title(scan))
-        }
+        return BoardDockerSheet.tile(docker)
     }
 
     fileprivate var boardAppTiles: [BoardTileContent] {
