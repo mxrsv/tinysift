@@ -68,7 +68,7 @@ struct BoardWindow: View {
             .animation(BoardSheetMotion.exit, value: state.boardSheet?.kind)
         }
         // ⌘R scans Smart Clean again once it has results (D67, Kept); an open sheet's own ⌘R takes the key while it shows.
-        .background(MenuShortcut(key: "r", disabled: !state.boardRescans, action: { state.boardScanSmartClean() }))
+        .background(BoardRescanKey(state: state))
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
     }
@@ -89,6 +89,15 @@ struct BoardWindow: View {
         // SYSTEM's strip opens its popovers itself, under their tiles.
         case .popover: break
         }
+    }
+}
+
+/// ⌘R on the board, in its own view: only it redraws when Smart Clean's status changes, not the board's root.
+private struct BoardRescanKey: View {
+    let state: AppState
+
+    var body: some View {
+        MenuShortcut(key: "r", disabled: !state.boardRescans, action: { state.boardScanSmartClean() })
     }
 }
 

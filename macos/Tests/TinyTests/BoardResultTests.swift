@@ -12,12 +12,15 @@ import TinyEngine
         try await aConfirmedRunOpensTheResultByItself()
         try await aRunThatThrewOpensTheReviewSheet()
         try await anotherOpenSheetStays()
+        try await aWaitingResultIsForgottenElsewhere()
+        try await aRunThatThrewUnderTheDiskSheetOpensReviewAfter()
+        try await aRefusedCleanSaysWhy()
         try await aReviewSheetOpenedMidRunTurnsIntoTheResult()
         try await theNextScanDropsTheResult()
         try await theLeadFigureFollowsWhatTheRunDid()
         try await stayedHasOneRowPerCauseAndTheInviteWaits()
-        print("PASS: 7 board Result sheet checks (a confirmed run opens it by itself while the tile shows the run with its Stop, a run that "
-              + "threw opens the Review sheet, the Startup disk sheet stays and the result follows it, a Review sheet opened mid-run turns into the result, the next scan drops it, the lead figure and its colour, one Stayed row per cause and the GitHub invite's rule)")
+        print("PASS: 10 board Result sheet checks (a confirmed run opens it by itself while the tile shows the run with its Stop, a run that "
+              + "threw opens the Review sheet, the Startup disk sheet stays and the result follows it, a popover or Find Large Files forgets it, a run that threw under the disk sheet opens the Review sheet after it, a refused Clean says why, a Review sheet opened mid-run turns into the result, the next scan drops it, the lead figure and its colour, one Stayed row per cause and the GitHub invite's rule)")
     }
 
     private typealias T = CleanTests
@@ -149,6 +152,7 @@ import TinyEngine
         await engine.holdRemoval()
         pressClean(state)
         try await until { await engine.removalHeld }
+        try check(!state.boardRescans, "⌘R waits while the run goes")
         state.openDiskSheet()
         await engine.releaseRemoval()
         try await until { state.clean.phase != .executing && state.boardCleanRun == nil }
@@ -162,6 +166,67 @@ import TinyEngine
         state.openDiskSheet()
         state.closeDiskSheet()
         try check(state.boardSheet == nil, "only once: the next close of the disk sheet just closes it")
+    }
+
+    /// A run that ended under the disk sheet, then the person went elsewhere (a CPU popover from the menu bar, Find Large Files): the
+    /// result does not pop up late on a later close of the disk sheet; the Review sheet's `Last clean` line still opens it (D84).
+    private static func aWaitingResultIsForgottenElsewhere() async throws {
+        let previous = WidgetBoardSwitch.override
+        defer { WidgetBoardSwitch.override = previous }
+        WidgetBoardSwitch.override = true
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.answerRemoval(with: report(mixed))
+        await engine.holdRemoval()
+        pressClean(state)
+        try await until { await engine.removalHeld }
+        state.openDiskSheet()
+        await engine.releaseRemoval()
+        try await until { state.boardCleanRun == nil }
+        state.screen = .cpu
+        try check(state.boardPopoverAsked == .cpu && state.boardSheet == nil, "an app row opens CPU's popover and closes the sheet")
+        state.boardPopoverAsked = nil
+        state.openDiskSheet()
+        state.closeDiskSheet()
+        try check(state.boardSheet == nil, "the result does not open late: \(String(describing: state.boardSheet))")
+        try check(state.boardResult(now: Date())?.lastClean != nil, "the Review sheet's line still opens it")
+    }
+
+    /// D70 for a run that threw under the disk sheet: the Review sheet that says why opens when the disk sheet closes.
+    private static func aRunThatThrewUnderTheDiskSheetOpensReviewAfter() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.failExecute(with: .Io(detail: "disk went away"))
+        await engine.holdRemoval()
+        pressClean(state)
+        try await until { await engine.removalHeld }
+        state.openDiskSheet()
+        await engine.releaseRemoval()
+        try await until { state.boardCleanRun == nil }
+        try check(state.boardSheet == .disk, "the disk sheet stays")
+        state.closeDiskSheet()
+        try check(state.boardSheet == .review(.top) && state.clean.error != nil,
+                  "closing it opens the Review sheet with the reason: \(String(describing: state.boardSheet))")
+    }
+
+    /// A confirmed Clean the rules stop (they are being read when the dialog is answered) runs nothing and says why in a toast, before
+    /// the ticks go back and clear Clean's error (widget-board Status 2026-12-16: it left the sheet with no word).
+    private static func aRefusedCleanSaysWhy() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        state.clean.setTicks(in: Set(state.clean.categories.map(\.id)), to: [])
+        state.clean.toggle(card: "user-caches")
+        state.openReviewSheet()
+        BoardReviewClean.request(clean: state.clean, busy: false, started: { state.boardCleanStarted($0) },
+                                 present: { clean, _, _, decide in
+                                     _ = clean.protection.begin(.loading)
+                                     decide(true)
+                                 })
+        try await until { state.actions.notice != nil }
+        try check(state.actions.notice?.tone == .warning && state.actions.notice?.text == CleanCopy.protectionWorking,
+                  "the toast says why: \(String(describing: state.actions.notice))")
+        let executed = await engine.executed
+        try check(executed.isEmpty && state.boardSheet == .review(.top), "nothing ran, and the Review sheet stays")
     }
 
     /// The Review sheet opened while the run went (its ticks locked) is where the person waits: the result takes its place (D70).

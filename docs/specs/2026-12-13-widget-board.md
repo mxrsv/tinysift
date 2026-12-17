@@ -219,7 +219,7 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | Step 2: the board window's minimum height is its four rows (D49), so the board never clips when wide; at the minimum width APPS wraps below TOOLS and the board needs five rows (about 860 pt), which scroll (D52). | Agent, step 2 |
 | Board scenes are named by screen: `board`, `board-first-scan`, `board-scanning`, `board-edit`, `board-menu`, `board-cpu`, `board-memory`, `board-empty-trash`, `board-review`. | Agent, scene naming rule in AGENTS.md |
 | Step 3: a popover's top five are the CPU or Memory page's rows of the Apps and Agents kinds (`BoardPopoverRow.top`); macOS's own processes and background tools stay in the full list. An agent session's row has no Quit: its processes are quit one by one in the list. | Agent, step 3 (D27 says "the top five apps") |
-| Step 3: a row's Quit shows on hover or keyboard focus and is the row's VoiceOver action; a press closes the popover and asks the window's own Quit question (`ActionCopy.request(app:)`, `AppQuitControl`). "Show all processes" closes it and opens the CPU or Memory page until the process list's sheet is designed (D60). | Agent, step 3 |
+| Step 3: a row's Quit shows on hover or keyboard focus and is the row's VoiceOver action; a press closes the popover and asks the window's own Quit question (`ActionCopy.request(app:)`, `AppQuitControl`). "Show all processes" closes it and says `The full process list isn't on the board yet.` until the process list's sheet is built (D60, D68). | Agent, step 3 |
 | Step 3: CPU's caption adds the hour's peak from the line it draws (`4.3 of 12 cores · peak 82% in the last hour`, or `in the last 12 min` while the record is younger) and its title the chip's name (`cpuBrand`); Memory's caption adds the swap (`1.2 GB swap`, `no swap`) and its title the pressure word (`Pressure: Normal`). The load reads `Load 3.2 / 2.8 / 2.5`. | Agent, step 3, from the renders |
 | Step 3: Memory's three parts draw in the Memory purple and two lighter tints of it (`#CB8FEA`, `#E3C2F3`), each over 3:1 on the popover; the render's 70% and 45% shades read 2.8:1 and 1.8:1, under DESIGN.md's 3:1 for a bar part. | Agent, step 3 (DESIGN.md › Board › Contrast) |
 | Step 3: a popover hangs from the tile pressed (Pressure's from Pressure, D22), centred under it as macOS centres a popover; the render drew it flush with the tile's left edge. The tile shows the selected ring while its popover is open, and the popover keeps the render's round close button beside Esc and a click outside. | Agent, step 3 |
@@ -727,11 +727,21 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   spec already decides, and silent states. CPU and Memory, from Search's Open and the menu bar's app rows, open their popovers (D67's
   Kept line for Search), and a request for a row the popover may not list is dropped; the popovers' `Show all processes` keeps the
   toast and names the list (`The full process list isn't on the board yet.`), and a toast names Memory, never RAM. The popovers' footer
-  carries `Open in Activity Monitor` (D67, Kept). ⌘R on the board scans Smart Clean again once it has results and no sheet is open
-  (D67, Kept); `…` › Search waits while a sheet is open, as ⌘K did. A run that ends under the Startup disk sheet opens its Result
-  sheet when that sheet closes (D70), once. Silent states: a Clean refused after its confirmation because the rules stopped
-  permitting cleanup now says why in the Review sheet (`CleanState.execute`, as `requestMove` does), which closes the open item from
-  the 2026-12-16 line for that cause; CPU's empty chart says `Unavailable` when the readings failed, as its tile does (D38); `Scan
+  carries `Open in Activity Monitor` (D67, Kept). ⌘R on the board scans Smart Clean again once it has results, with no sheet or
+  Search open and Clean not busy (a run, a Kept rule being saved) (D67, Kept); `…` › Search waits while a sheet is open, as ⌘K did.
+  A run that ends under the Startup disk sheet opens, when that sheet closes, what it would have opened (D70): its Result sheet, or
+  the Review sheet for a run that threw; a popover opened meanwhile or Find Large Files forgets it, and the Review sheet's `Last
+  clean` line still opens the result (D84). Silent states: a Clean confirmed but refused (a scan elsewhere, the rules being read or
+  saved, the guard held) says why in a warning toast before the ticks go back, which clears Clean's error; this closes the open item
+  of the 2026-12-16 line, on the board and on Smart Clean's page alike (`CleanCardsOperations`), and `CleanState.execute` now sets the
+  reason when the rules stop it, as `requestMove` does. CPU's empty chart says `Unavailable` when the readings failed, as its tile does (D38); `Scan
   Without It` waits, with its reason, while another operation holds the scan, as the page's pair does. Kept as is: a popover row's
   `—` means not measured yet, not unreadable, so D38's `Unavailable` does not apply. The seven items that need a design (errors with
   reasons, disabled reasons, one scanning look, moving between sheets, the header symbol's size) went to their own design session.
+  `build-review` (read-only, xhigh, on `626122d`) found no change to consent, the preview's single use or the ticks; its five
+  confirmed findings are fixed (the refusal's reason was cleared in the same turn by the ticks going back; ⌘R was on during a run and
+  a Kept rule's save; an app row left a waiting result to open late; Find Large Files opened the result; a run that threw under the
+  disk sheet opened nothing). Runtime checks outstanding: ⌘R with Search open on a development build; an app row from the menu bar
+  with the main window closed; the popover footer's two links at the largest text size; `.help` on the disabled `Scan Without It`;
+  Activity Monitor missing (the popover closes and nothing opens). An app row or a Search Open now closes an open Review sheet, even
+  under its Clean confirmation, as a CPU alert already did; the dialog still decides, so consent holds.
