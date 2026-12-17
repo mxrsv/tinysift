@@ -43,11 +43,16 @@ import TinyEngine
         defer { cleanup() }
         try check(!state.boardScanAsks, "with access observed nothing asks")
         state.screen = .overview
+        try check(!state.boardRescans, "before any scan ⌘R does nothing: the first scan is the tile's own press")
         let scan = state.boardScanSmartClean()
+        try check(!state.boardRescans, "nor while the scan runs")
         try check(state.screen == .overview && state.clean.phase == .scanning, "Scan this Mac scans and the window stays on the board")
         await scan?.value
         let log = await engine.callLog
         try check(log.filter { $0 == "discover" }.count == 1 && state.screen == .overview, "one scan, still on the board")
+        try check(state.boardRescans, "with results, ⌘R on the board scans again (D67, Kept)")
+        state.openDiskSheet()
+        try check(!state.boardRescans, "an open sheet takes the key")
     }
 
     private static func theFirstScanAsksOnTheTile() async throws {
@@ -130,10 +135,10 @@ import TinyEngine
         state.openDiskSheet()
         state.openLargeFiles()
         try check(state.screen == .overview && state.boardSheet == .disk, "Find Large Files leaves the board and its sheet as they were: \(state.screen) \(String(describing: state.boardSheet))")
-        try check(state.actions.notice == BoardNotYet.notice(.largeFiles) && state.actions.notice?.text == "Large Files isn't on the board yet.",
+        try check(state.actions.notice == BoardNotYet.notice(.largeFiles) && state.actions.notice?.text == "Large Files isn’t on the board yet.",
                   "and the toast names the page: \(String(describing: state.actions.notice))")
         state.screen = .apps
-        try check(state.screen == .overview && state.actions.notice?.text == "Applications isn't on the board yet.",
+        try check(state.screen == .overview && state.actions.notice?.text == "Applications isn’t on the board yet.",
                   "Applications, which the sidebar window draws inside Storage, is named as itself")
         // A page the board draws its own way opens that, never the toast: every way to Smart Clean (a notification, Search, a toast's
         // Review, the menu) opens the Review sheet, a card its own row, Storage the Startup disk sheet, CPU's and Memory's alerts their
@@ -153,9 +158,17 @@ import TinyEngine
                   "Storage opens the Startup disk sheet: \(String(describing: state.boardSheet))")
         state.openAlertPage(.cpu)
         try check(state.screen == .overview && state.boardPopoverAsked == .cpu && state.actions.notice == shown, "a CPU alert opens CPU's popover")
+        state.boardPopoverAsked = nil
+        state.openDiskSheet()
         state.screen = .cpu
-        try check(state.screen == .overview && state.actions.notice == BoardNotYet.notice(.cpu),
-                  "CPU's page, the full process list, has no sheet yet: the toast")
+        try check(state.screen == .overview && state.boardPopoverAsked == .cpu && state.boardSheet == nil && state.actions.notice == shown,
+                  "Search's Open and the menu bar's app rows land on CPU's popover, not a toast (D67, Kept)")
+        state.statsOpenRequest = StatsOpenRequest(screen: .memory, item: .group("com.example", process: nil))
+        state.screen = .memory
+        try check(state.boardPopoverAsked == .memory && state.statsOpenRequest == nil && state.actions.notice == shown,
+                  "Memory too, and a request for a row the popover may not list is dropped")
+        try check(BoardNotYet.text(.memory) == "Memory isn’t on the board yet." && BoardNotYet.processList.text.contains("full process list"),
+                  "a toast names Memory as the board does, never RAM, and Show all processes names the list")
         WidgetBoardSwitch.override = false
         state.screen = .largeFiles
         try check(state.screen == .largeFiles, "without the board the page opens as before")

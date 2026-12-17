@@ -149,8 +149,9 @@ struct SmartCleanBand: Equatable {
 
     /// "up to 19.0 GB"; "0 KB" when nothing is ticked.
     var figureText: String { CleanFigure.amount(bytes, mark: figure.mark) }
-    /// "Clean up to 19.0 GB"; "Clean" alone when nothing is ticked or the selection adds up to nothing.
-    var cleanTitle: String { bytes > 0 ? "Clean \(figureText)" : "Clean" }
+    /// "Clean up to 19.0 GB…": D30's verb and figure, then "…" since the press opens the confirmation; "Clean…" when the ticks add up
+    /// to nothing yet still clean (empty folders); "Clean" alone, with no "…", only while nothing is ticked and the button is off.
+    var cleanTitle: String { bytes > 0 ? "Clean \(figureText)…" : canClean ? "Clean…" : "Clean" }
     /// The sidebar item on Results (SC-U05); nil when there is nothing to say. Rounded so it fits beside the name (UR-S2); the page keeps
     /// the exact `figureText`.
     var sidebarWords: String? { bytes > 0 ? Self.sidebarFigure(bytes: bytes, mark: figure.mark) : nil }

@@ -41,6 +41,7 @@ struct MenuBarToastView: View {
         switch toast.icon {
         case .symbol(let name): Image(systemName: name).font(.icon(.medium)).foregroundStyle(tint).accessibilityHidden(true)
         case .tool(let tool): ToolMark(tool: tool, size: MenuBarToastLayout.logo).foregroundStyle(tint)
+        case .broom: BroomGlyph(icon: .medium).foregroundStyle(tint).accessibilityHidden(true)
         }
     }
 

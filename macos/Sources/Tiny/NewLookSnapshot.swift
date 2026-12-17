@@ -45,8 +45,8 @@ private struct NewLookGallery: View {
         let banners: [ActionState.Banner] = [
             .running(RunningAction(id: UUID(), summary: "Quitting Google Chrome")),
             .notice(ActionNotice(tone: .success, text: "Google Chrome quit.")),
-            .notice(ActionNotice(tone: .info, text: "Slack had already quit. Nothing was sent.")),
-            .notice(ActionNotice(tone: .failure, text: "macOS refused to quit WindowServer. Nothing was sent.")),
+            .notice(ActionNotice(tone: .info, text: "Slack had already quit.")),
+            .notice(ActionNotice(tone: .failure, text: "macOS refused to quit WindowServer. Nothing was quit.")),
             .notice(ActionNotice(tone: .unknown, text: "Tiny stopped during: Quit Xcode. Its result is unknown. Check the target before trying again.")),
         ]
         // Over a card, as a toast sits over a page's cards: the right half shows it against the page.

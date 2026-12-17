@@ -118,7 +118,7 @@ private struct LookSmartCleanRunRowView: View {
     }
 }
 
-/// One item TinySift can't remove (MN1, mock `.cant`): its name and size, why, and its one action; Copy command turns into Scan again once
+/// One item TinySift can't remove (MN1, mock `.cant`): its name and size, why, and its one action; Copy Command turns into Scan Again once
 /// the command is on the pasteboard, as on today's page.
 private struct LookSmartCleanByHandRow: View {
     let line: SmartCleanManualLine

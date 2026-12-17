@@ -44,13 +44,13 @@ import TinyEngine
         defer { cleanup() }
         let lines = results(clean).manual
         try check(lines.map(\.id) == ["simulator-runtime-images", "system-simulator-caches"], "one line each, never docker-volumes (SC1): \(lines.map(\.id))")
-        try check(lines[0].sentence == "Xcode isn't installed, and only Xcode can remove them." && lines[0].action == .getXcode
+        try check(lines[0].sentence == "Xcode isn’t installed, and only Xcode can remove them." && lines[0].action == .getXcode
                   && lines[0].actionTitle == "Get Xcode…", "no Xcode: its sentence and Get Xcode…")
         try check(SmartCleanManual.xcodeStoreURL.absoluteString == "macappstore://apps.apple.com/app/xcode/id497799835", "Get Xcode opens the Mac App Store page")
-        try check(lines[1].sentence == "Needs an administrator. Paste the command in Terminal, then scan again." && lines[1].actionTitle == "Copy command",
+        try check(lines[1].sentence == "Needs an administrator. Paste the command in Terminal, then scan again." && lines[1].actionTitle == "Copy Command",
                   "dyld: its sentence and Copy command")
         try check(lines[1].lead == "Simulator system cache · \(CleanCopy.bytes(12_000)).", "name and size lead the line: \(lines[1].lead)")
-        try check(SmartCleanManual.title == "TinySift can't remove these for you", "the section's one heading")
+        try check(SmartCleanManual.title == "TinySift can’t remove these for you", "the section's one heading")
     }
 
     private static func copyCommandPutsTheExactCommandOnThePasteboard() async throws {
@@ -63,7 +63,7 @@ import TinyEngine
         SmartCleanManual.copy(command, to: pasteboard)
         try check(pasteboard.string(forType: .string) == command, "Copy command puts exactly that on the pasteboard")
         try check(SmartCleanManual.adminCommand(paths: ["/a/it's here"]) == "sudo rm -rf '/a/it'\\''s here'", "a quote in a path cannot end the shell word")
-        try check(SmartCleanManual.scanAgainTitle == "Scan again", "after copying the button reads Scan again")
+        try check(SmartCleanManual.scanAgainTitle == "Scan Again", "after copying the button reads Scan Again")
     }
 
     private static func neitherIsInAnyFigure() async throws {

@@ -247,7 +247,7 @@ struct SmartCleanRefreshRun: Equatable {
     var ofTotal: String { "of \(CleanFigure.amount(totalBytes, mark: totalMark))" }
     /// `Cleaning… 3 of 12`.
     var line: String { "Cleaning… \(itemsDone) of \(itemsTotal)" }
-    /// The line under the band's figure: `Cleaning… 3 of 12 · 25%`, or `Waiting for authentication…` while the run waits behind macOS's
+    /// The line under the band's figure: `Cleaning… 3 of 12 · 25%`, or `Waiting for your password…` while the run waits behind macOS's
     /// password dialog (the administrator items go first), where a count and a percent would sit still with no reason given.
     static func caption(_ run: SmartCleanRefreshRun?, waitingForAuthentication: Bool) -> String {
         if waitingForAuthentication { return CleanCopy.waitingForAuthentication }

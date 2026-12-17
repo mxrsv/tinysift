@@ -9,7 +9,7 @@ import TinyEngine
 // Public API
 //   BoardDiskSheet(inputs:level:)   the sheet at one level: the header's words, the summary, the crumb and the list
 //   BoardDiskSheet.Level            the disk, one group, or `Not measured` (drill-down in place, D31)
-//   BoardDiskSheet.change(_:)       `Last 24 h: 3.2 GB more used`, from the samples kept across Quit (`DiskRecord`)
+//   BoardDiskSheet.change(_:)       `Last 24 hours: 3.2 GB more used`, from the samples kept across Quit (`DiskRecord`)
 //   BoardDiskSheet.fullIn(_:)       `Full in about 21 days`, only while free space is falling and under a month
 
 struct BoardDiskSheet: Equatable {
@@ -40,6 +40,8 @@ struct BoardDiskSheet: Equatable {
         var smartCleanFound: String?
         /// Full Disk Access is observed now: `Not measured`'s action is Measure Again rather than the permission guide.
         var accessObserved = false
+        /// Why Measure is held now (`DiskBreakdownState.heldReason`): the status line says it after its own words (D152).
+        var measureHeld: String?
         var now = Date()
     }
 
@@ -82,7 +84,7 @@ struct BoardDiskSheet: Equatable {
         let quietSize: Bool
         /// The level a click opens; nil for a row that does not open.
         let opens: Level?
-        /// Reveal in Finder on hover; nil when the row is not one place.
+        /// Show in Finder on hover or keyboard focus; nil when the row is not one place.
         let reveal: String?
         /// The name and place come from the disk, whose length the app does not choose.
         let mayCut: Bool
@@ -95,8 +97,10 @@ struct BoardDiskSheet: Equatable {
         case rows([Row])
         /// Never measured: the intro and the one filled Measure Disk (A17).
         case intro(title: String, text: String)
-        /// Measuring: the walk's count. An earlier result waits until the walk ends or stops, as Storage's rows wait.
-        case measuring(String?)
+        /// Measuring: the walk's words and count (`Measuring · 1.3M of 9.5M files`) and, once core knows the volume's count, the share
+        /// walked for the white bar (D153); nil keeps a small spinner beside the words. An earlier result waits until the walk ends or
+        /// stops, as Storage's rows wait.
+        case measuring(String, share: Double?)
         /// The measurement failed with no earlier result.
         case failed(String)
     }
@@ -120,7 +124,7 @@ struct BoardDiskSheet: Equatable {
 
         var title: String {
             switch self {
-            case .grantAccess: "Grant Full Disk Access"
+            case .grantAccess: PermissionCopy.allowFullDisk
             case .measureAgain: "Measure Again"
             }
         }
@@ -128,7 +132,8 @@ struct BoardDiskSheet: Equatable {
 
     let level: Level
     let title: String
-    /// `Measured 2 days ago`, `Not measured yet`, `Measuring · 1.3M of 9.5M files`.
+    /// `Measured 2 days ago`, `Not measured yet`, `Measuring · 1.3M of 9.5M files`; while Measure is held, its reason after them
+    /// (`Measured 2 days ago · Wait for Large Files to finish.`, D152).
     let status: String
     let measure: Measure
     /// `69.5 GB free` over `of 494.4 GB`; nil while the disk has not been read.
@@ -195,7 +200,10 @@ struct BoardDiskSheet: Equatable {
             action = nil
             footnote = nil
             if inputs.measuring {
-                body = .measuring(inputs.progress.map(LookDiskRows.walked))
+                let share = inputs.progress.flatMap { progress in
+                    progress.total.flatMap { $0 > 0 ? min(1, Double(progress.completed) / Double($0)) : nil }
+                }
+                body = .measuring(Self.measuringWords(inputs.progress), share: share)
             } else if let failure = inputs.failure {
                 body = .failed(DiskBreakdownState.failureDetail(failure))
             } else {
@@ -230,11 +238,19 @@ struct BoardDiskSheet: Equatable {
     }
 
     private static func status(_ inputs: Inputs) -> String {
-        if inputs.measuring {
-            return ["Measuring", inputs.progress.map(LookDiskRows.walked)].compactMap { $0 }.joined(separator: " · ")
+        if inputs.measuring { return measuringWords(inputs.progress) }
+        let words: String = if let at = inputs.measuredAt, inputs.report != nil {
+            "Measured \(LookDiskRows.age(of: at, at: inputs.now))"
+        } else {
+            "Not measured yet"
         }
-        guard let at = inputs.measuredAt, inputs.report != nil else { return "Not measured yet" }
-        return "Measured \(LookDiskRows.age(of: at, at: inputs.now))"
+        // D152: a held Measure says why on the sheet, in the line it already has.
+        return [words, inputs.measureHeld].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// `Measuring · 1.3M of 9.5M files`, or `Measuring` before core's first count.
+    static func measuringWords(_ progress: FfiProgress?) -> String {
+        ["Measuring", progress.map(LookDiskRows.walked)].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The groups largest first, each in its shade, `Not measured` hatched, then what is free (WF10's bar in the board's grays).
@@ -294,14 +310,15 @@ struct BoardDiskSheet: Equatable {
                    picture: .symbol(cause.symbol), quietSize: false, opens: nil, reveal: nil, mayCut: true, warning: cause.warning)
     }
 
-    /// `Last 24 h: 3.2 GB more used`, `Last 7 h: 1.1 GB freed`, `Last 24 h: no change`; nil with under an hour of samples. The span is
-    /// the record's real one, so a shorter record is never scaled up to a day (Overview's rule, SP103).
+    /// `Last 24 hours: 3.2 GB more used`, `Last 7 hours: 1.1 GB freed`, `Last hour: no change`; nil with under an hour of samples. The
+    /// span is the record's real one, so a shorter record is never scaled up to a day (Overview's rule, SP103). Words, not `h`
+    /// (owner, 2026-12-17).
     static func change(_ record: DiskRecord) -> String? {
         guard let change = record.change else { return nil }
         let hours = change.coversFullDay ? 24 : max(1, Int((change.span / 3_600).rounded()))
         let amount = BoardSystem.size(UInt64(change.delta.magnitude))
         let what = change.delta == 0 ? "no change" : change.delta < 0 ? "\(amount) more used" : "\(amount) freed"
-        return "Last \(hours) h: \(what)"
+        return "\(hours == 1 ? "Last hour" : "Last \(hours) hours"): \(what)"
     }
 
     /// `Full in about 21 days`: only while free space is falling and the answer is under a month (`DiskRecord.daysToFull`).

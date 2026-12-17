@@ -205,6 +205,8 @@ enum BoardLayout {
     static let handleTop: CGFloat = 10
     /// The header's round buttons and the close button: 32 pt tall.
     static let sheetButton: CGFloat = 32
+    /// A sheet's scanning bar (D153): as wide as Smart Clean's 3x tile, whose bar it repeats.
+    static let sheetScanBar = Width.three.points
     /// A list row: 52 pt tall, 6 pt apart, 14 pt inside; its swatch 8 pt; a hover button 24 pt.
     static let sheetRow: CGFloat = 52
     static let sheetRowGap: CGFloat = 6

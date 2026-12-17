@@ -6,12 +6,14 @@ import SwiftUI
 // Public API
 //   BoardCPUPopoverView(model:...)      CPU's popover: header, figure, the last hour's line, the load, the top five apps
 //   BoardMemoryPopoverView(model:...)   Memory's: header with the pressure, figure, "Where it went", the top five apps
-//   BoardPopoverActions                 what a popover's controls do: close, Show all processes, a row's Quit
+//   BoardPopoverActions                 what a popover's controls do: close, Show all processes, Open in Activity Monitor, a row's Quit
 
 /// What a popover's controls do. The window closes the popover before it opens a page or asks to quit.
 struct BoardPopoverActions {
     var close: () -> Void = {}
     var showAll: () -> Void = {}
+    /// The page `⋯`'s Open in Activity Monitor, kept in the popovers' footer (D67, Kept).
+    var activityMonitor: () -> Void = {}
     var quit: (BoardPopoverRow) -> Void = { _ in }
 }
 
@@ -27,8 +29,8 @@ struct BoardCPUPopoverView: View {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 ZStack {
                     LookLineChart(line: model.line, color: Theme.Look.Board.cpu, format: { ResourceFormat.percent($0) })
-                    if model.line.isEmpty {
-                        Text(LookRegionStatus.collecting).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
+                    if let note = model.chartNote {
+                        Text(note).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
                     }
                 }
                 .frame(height: BoardLayout.Popover.chart)
@@ -42,7 +44,7 @@ struct BoardCPUPopoverView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(model.line.isEmpty ? "CPU usage over the last hour, \(LookRegionStatus.collecting)" : "CPU usage over the last hour")
+            .accessibilityLabel(model.chartNote.map { "CPU usage over the last hour, \($0)" } ?? "CPU usage over the last hour")
             if let load = model.load {
                 Text(load).font(.scaled(.body)).monospacedDigit().foregroundStyle(Theme.Look.Board.caption)
                     .accessibilityLabel("Load average over 1, 5 and 15 minutes: \(load.dropFirst(5))")
@@ -93,6 +95,7 @@ private struct BoardPopoverPanel<Graphic: View>: View {
     static var whereItWent: String { "Where it went" }
     static var topApps: String { "Top apps" }
     static var showAll: String { "Show all processes" }
+    static var activityMonitor: String { "Open in Activity Monitor" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: BoardLayout.Popover.gap) {
@@ -101,10 +104,11 @@ private struct BoardPopoverPanel<Graphic: View>: View {
             graphic()
             topApps
             // Controls take focus through `statsActivatable`: keyboard focus is a tint, never a ring (DESIGN.md).
-            Text(Self.showAll).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.action)
-                .statsActivatable(cornerRadius: Theme.Radius.control, action: actions.showAll)
-                .handCursor()
-                .accessibilityAddTraits(.isButton)
+            HStack(spacing: Theme.Space.s3) {
+                footerLink(Self.showAll, action: actions.showAll)
+                Spacer(minLength: 0)
+                footerLink(Self.activityMonitor, action: actions.activityMonitor)
+            }
         }
         .padding(BoardLayout.Popover.inset)
         .frame(width: BoardLayout.Popover.width, alignment: .leading)
@@ -113,6 +117,13 @@ private struct BoardPopoverPanel<Graphic: View>: View {
     }
 
     private var title: String { kind == .cpu ? "CPU" : "Memory" }
+
+    private func footerLink(_ title: String, action: @escaping () -> Void) -> some View {
+        Text(title).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.action).lineLimit(1)
+            .statsActivatable(cornerRadius: Theme.Radius.control, action: action)
+            .handCursor()
+            .accessibilityAddTraits(.isButton)
+    }
 
     private var header: some View {
         HStack(spacing: Theme.Space.s2) {
@@ -131,6 +142,7 @@ private struct BoardPopoverPanel<Graphic: View>: View {
                 .contentShape(Circle())
                 .statsActivatable(cornerRadius: BoardLayout.Popover.close / 2, action: actions.close)
                 .handCursor()
+                .help("Close")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Close \(title) details")
                 .accessibilityAddTraits(.isButton)

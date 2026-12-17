@@ -250,7 +250,7 @@ private final class OwnLoginItem: LoginItem {
                                refusal: nil, detail: nil, recordError: nil)
         }
         await state.toggle("gui:alt")?.value
-        try check(row(state, "gui:alt")?.on == false && state.notice?.text == "Couldn't turn on AltTab. Nothing changed.",
+        try check(row(state, "gui:alt")?.on == false && state.notice?.text == "Couldn’t turn on AltTab. Nothing changed.",
                   "a turn on that failed leaves the switch off with an orange toast")
         engine.answer { id, _ in
             FfiLoginItemChange(id: id, outcome: .unconfirmed, succeeded: false, enabled: false, loaded: false, pid: nil,

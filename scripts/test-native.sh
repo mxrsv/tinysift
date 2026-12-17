@@ -109,6 +109,14 @@ echo "PASS: three weights only, and the new look names each text weight by role"
 SPARKLES_SITES="$(grep -rnE '"sparkles"' "$ROOT"/macos/Sources/Tiny || true)"
 [ -z "$SPARKLES_SITES" ] || { echo "$SPARKLES_SITES" >&2; echo "FAIL: a source names the sparkles symbol; pick a symbol for the action, and take AppState.Screen.glyph for Smart Clean (LV-I3)" >&2; exit 1; }
 echo "PASS: no source names the sparkles symbol"
+# A warning is the line triangle and critical the filled octagon (DESIGN.md, App colour): the board, its sheets, the menu bar's board and
+# toasts, and the floating notice take them from `Severity.symbol`. Smart Clean's symbol there is the broom (`BoardTileContent.Glyph.broom`,
+# `MenuBarToast.Icon.broom`), never the paintbrush that stood in for it (owner, 2026-12-17). The Agents tab's small filled triangle
+# (widget-board D137) is the one exception; name its file here when it is built.
+BOARD_SYMBOLS="$(grep -nE '"exclamationmark\.(triangle\.fill|circle)"|"paintbrush|Screen\.smartClean\.icon' "$ROOT"/macos/Sources/Tiny/Board*.swift \
+  "$ROOT"/macos/Sources/Tiny/MenuBar*.swift "$ROOT"/macos/Sources/Tiny/LookFloatingNotice.swift || true)"
+[ -z "$BOARD_SYMBOLS" ] || { echo "$BOARD_SYMBOLS" >&2; echo "FAIL: a board surface names a warning symbol or the paintbrush itself; take Severity.symbol (the line triangle, the filled octagon) and the broom" >&2; exit 1; }
+echo "PASS: board surfaces take the severity symbols and Smart Clean's broom"
 # `Font.fitted` is the one door for a size that follows a frame (a glyph inside a ring or an icon tile, a key that shrinks to fit).
 # Each file that uses it is listed here and in DESIGN.md; a new one needs a frame to follow, not a number it prefers.
 FITTED_FONT_FILES='CaskIcon|ItemIcon|StorageStage'
@@ -566,6 +574,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardReviewItems.swift"
   "$ROOT/macos/Sources/Tiny/BoardResultModel.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBoard.swift"
+  "$ROOT/macos/Sources/Tiny/BoardReason.swift"
   # The menu bar popover as a small board (spec 2026-12-14-menubar-board)
   "$ROOT/macos/Sources/Tiny/MenuBarBoardModel.swift"
   "$ROOT/macos/Sources/Tiny/DockerModel.swift"
@@ -688,6 +697,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewItemsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardResultTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardReasonTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MenuBarBoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \

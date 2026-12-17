@@ -245,11 +245,11 @@ import TinyEngine
         let added = shown.layout.cards.reduce(UInt64(0)) { $0 + $1.selectedBytes }
         try check(shown.band.bytes == 300 + 300 + 50 && shown.band.bytes == added && shown.band.bytes == shown.layout.sumBytes,
                   "FG4/HC32: the band is the selected groups' figures added up: \(shown.band.bytes)")
-        try check(shown.band.figureText == CleanFigure.amount(650, mark: .exact) && shown.band.cleanTitle == "Clean \(shown.band.figureText)"
+        try check(shown.band.figureText == CleanFigure.amount(650, mark: .exact) && shown.band.cleanTitle == "Clean \(shown.band.figureText)…"
                   && shown.band.canClean && SmartCleanBand.label == "Ready to clean", "the band reads the figure, its label and Clean <figure>")
         clean.toggle(card: "android-sdk")
         let prune = results(clean).band
-        try check(prune.figure.mark == .upTo && prune.figureText.hasPrefix("up to ") && prune.cleanTitle == "Clean \(prune.figureText)"
+        try check(prune.figure.mark == .upTo && prune.figureText.hasPrefix("up to ") && prune.cleanTitle == "Clean \(prune.figureText)…"
                   && prune.bytes == 650 + 5_000, "FG5: a ticked prune makes the band and Clean read up to: \(prune.cleanTitle)")
         for row in results(clean).rows where row.check != .off { clean.toggle(card: row.id) }
         let none = results(clean).band
@@ -284,7 +284,7 @@ import TinyEngine
         let trash = try row(shown, "trash"), packages = try row(shown, "pkg")
         try check(trash.itemCount == 10 && packages.items == "1 item",
                   "the Trash counts its top-level items, as Review lists them; a folder group its folders")
-        try check(trash.outcome == "Can't undo" && trash.outcomeWarns && trash.found == nil && trash.foundLine == "10 items",
+        try check(trash.outcome == "Can’t undo" && trash.outcomeWarns && trash.found == nil && trash.foundLine == "10 items",
                   "the Trash warns and names nothing: its line is its count")
         try check(packages.found?.text == "cargo" && packages.outcome == "Downloads again",
                   "one item alone is named without its size, which is the row's figure: \(packages.foundLine)")

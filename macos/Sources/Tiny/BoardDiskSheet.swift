@@ -128,7 +128,8 @@ struct BoardDiskSheetView: View {
                     Text(sheet.title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
                         .accessibilityAddTraits(.isHeader)
                 }
-                Text(sheet.status).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                // A held Measure's reason follows the status (D152): it wraps, never cuts.
+                Text(sheet.status).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Theme.Space.s4)
             HStack(spacing: Theme.Space.s2) {
@@ -143,6 +144,7 @@ struct BoardDiskSheetView: View {
                 }
                 BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
                     .keyboardShortcut(.cancelAction)
+                    .help("Close")
             }
         }
         .padding(.horizontal, BoardLayout.sheetInset)
@@ -152,11 +154,12 @@ struct BoardDiskSheetView: View {
 
     private func noticeLine(_ text: String) -> some View {
         HStack(spacing: Theme.Space.s2) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+            Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
                 .accessibilityHidden(true)
             Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Theme.Space.s2)
             BoardSheetButton(symbol: "xmark", label: "Dismiss", size: BoardLayout.rowButton, action: actions.dismissNotice)
+                .help("Dismiss")
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.bottom, Theme.Space.s3)
@@ -233,6 +236,7 @@ struct BoardDiskSheetView: View {
                         .background(Theme.Look.Board.button, in: Circle())
                 }
                 .buttonStyle(.handPlain)
+                .help("Back")
                 .accessibilityLabel("Back")
                 ForEach(Array(sheet.crumbs.enumerated()), id: \.offset) { index, step in
                     if index > 0 {
@@ -287,14 +291,20 @@ struct BoardDiskSheetView: View {
             .frame(maxWidth: LookMessageCard<EmptyView>.textWidth)
             .frame(maxWidth: .infinity)
             .padding(.vertical, Theme.Space.s6)
-        case .measuring(let walked):
-            VStack(spacing: Theme.Space.s3) {
-                ProgressView().progressViewStyle(.circular).controlSize(.small)
-                Text(["Measuring", walked].compactMap { $0 }.joined(separator: " · ")).font(.scaled(.label))
-                    .foregroundStyle(Theme.Look.Board.label)
+        case .measuring(let words, let share):
+            // D153: the walk's words and count, then its white bar where core knows the volume's count; a small spinner beside the words
+            // where it does not, never a bar the code cannot fill.
+            VStack(spacing: Theme.Space.s2) {
+                HStack(spacing: Theme.Space.s2) {
+                    if share == nil { ProgressView().progressViewStyle(.circular).controlSize(.small) }
+                    Text(words).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label).lineLimit(1)
+                }
+                if let share { BoardBar(share: share).frame(width: BoardLayout.sheetScanBar) }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, Theme.Space.s6)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(words)
         case .failed(let detail):
             VStack(spacing: Theme.Space.s2) {
                 Text("The measurement couldn’t finish").font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)
@@ -309,12 +319,15 @@ struct BoardDiskSheetView: View {
 }
 
 /// One row of the sheet's list (render "Sift — Startup Disk Sheet"): the swatch of its bar part, its symbol or picture, the name over
-/// one line of detail, Reveal in Finder on hover, the size, and `›` on a row that opens a level.
+/// one line of detail, Show in Finder on hover or keyboard focus, the size, and `›` on a row that opens a level.
 private struct BoardDiskRowView: View {
     let row: BoardDiskSheet.Row
     @Binding var lit: String?
     let open: (BoardDiskSheet.Level) -> Void
     @State private var hovering = false
+    /// The row that opens a level has the keyboard's focus tint (`statsActivatable`): Show in Finder shows then too, as an item's does in
+    /// the Review sheet (DESIGN.md, Board: a control that appears on hover also appears on keyboard focus).
+    @State private var focused = false
 
     var body: some View {
         let lights = hovering || (row.part != nil && lit == row.part)
@@ -335,9 +348,9 @@ private struct BoardDiskRowView: View {
                         .background(Theme.Look.Board.button, in: Circle())
                 }
                 .buttonStyle(.handPlain)
-                .opacity(hovering ? 1 : 0)
-                .help("Reveal in Finder")
-                .accessibilityLabel("Reveal in Finder")
+                .opacity(hovering || focused ? 1 : 0)
+                .help(Self.showInFinder)
+                .accessibilityLabel(Self.showInFinder)
             }
             if let size = row.size {
                 Text(size).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
@@ -356,24 +369,31 @@ private struct BoardDiskRowView: View {
         }
         .contextMenu {
             if let path = row.reveal {
-                Button("Reveal in Finder") { Finder.existing(path).map(Finder.reveal) }
+                Button(Self.showInFinder) { Finder.existing(path).map(Finder.reveal) }
                 Button("Copy Path") { Finder.copy(path) }
             }
         }
         if let level = row.opens {
-            face.statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { open(level) }
+            // One element for VoiceOver, so its Show in Finder is an action of the row rather than a button inside it.
+            face.statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusShown: { focused = $0 }) { open(level) }
                 .handCursor()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel([row.name, row.size].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Opens \(row.name)")
+                .accessibilityActions {
+                    if let path = row.reveal { Button(Self.showInFinder) { Finder.existing(path).map(Finder.reveal) } }
+                }
         } else {
             face.accessibilityElement(children: .combine)
                 .accessibilityActions {
-                    if let path = row.reveal { Button("Reveal in Finder") { Finder.existing(path).map(Finder.reveal) } }
+                    if let path = row.reveal { Button(Self.showInFinder) { Finder.existing(path).map(Finder.reveal) } }
                 }
         }
     }
+
+    /// The board's one word for Finder's action (owner, 2026-12-17), as the Review sheet's items say it.
+    static let showInFinder = "Show in Finder"
 
     @ViewBuilder private var name: some View {
         let text = Text(row.name).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
@@ -506,7 +526,7 @@ struct BoardDiskSheetHost: View {
         }
     }
 
-    private func close() { state.boardSheet = nil }
+    private func close() { state.closeDiskSheet() }
 
     private var actions: BoardDiskSheetView.Actions {
         let breakdown = state.breakdown
@@ -518,7 +538,8 @@ struct BoardDiskSheetHost: View {
             },
             stop: { breakdown.cancel() },
             findLargeFiles: {
-                close()
+                // The person asked for Large Files: a result that waited behind the sheet stays on the Review sheet's line (D84).
+                state.closeDiskSheet(openingWaiting: false)
                 state.openLargeFiles()
             },
             // The summary's Review opens the board's Review sheet in this one's place (D31, D30).

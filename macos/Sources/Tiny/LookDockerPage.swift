@@ -53,8 +53,8 @@ struct LookDockerPage: View {
     static func title(_ scan: FfiDockerScan) -> String {
         switch scan {
         case .ready: ""
-        case .notInstalled: "Docker isn't on this Mac"
-        case .notRunning(let runtime, _): "\(DockerModel.runtimeName(runtime)) isn't running"
+        case .notInstalled: "Docker isn’t on this Mac"
+        case .notRunning(let runtime, _): "\(DockerModel.runtimeName(runtime)) isn’t running"
         case .remote(let host): "Docker points at \(host), not this Mac"
         case .error: "Docker could not be read"
         }

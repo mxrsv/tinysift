@@ -234,13 +234,8 @@ struct SmartCleanRefreshScreen: View {
                           open: { NSWorkspace.shared.open($0) }, copy: { SmartCleanManual.copy($0, to: .general) })
     }
 
-    /// Why a scan cannot start now: core's gate is held by a write on another screen or a Kept-rule write, which end on no signal this page
-    /// hears, so a queued press could wait for ever. Another feature's scan does not hold it up (PR8).
-    @MainActor static func scanBlockedReason(_ clean: CleanState) -> String? {
-        guard clean.phase != .scanning, clean.phase != .executing else { return nil }
-        if clean.protection.isWriting { return "A Kept rule is being saved" }
-        return clean.writeElsewhere() ? "Another operation is running" : nil
-    }
+    /// Why a scan cannot start now (`CleanState.scanBlockedReason`).
+    @MainActor static func scanBlockedReason(_ clean: CleanState) -> String? { clean.scanBlockedReason }
 
     /// Core's scan as `CleanState` folds it. `scanTracker` is not observed; reading `progress` first makes the view that calls this redraw
     /// on each update, so a progress tick redraws what shows it, not this page.

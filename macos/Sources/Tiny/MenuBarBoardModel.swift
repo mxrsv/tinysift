@@ -58,7 +58,7 @@ struct MenuBarBoard: Equatable {
     /// nothing: before a scan it reads `No cleanup scan yet` with no caption, and while a scan runs it keeps its progress with the arrow.
     static func smartClean(_ clean: BoardClean) -> BoardTileContent {
         let board = clean.tiles.first
-            ?? BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .symbol(AppState.Screen.smartClean.icon), width: .three,
+            ?? BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .broom, width: .three,
                                 state: .neverScanned)
         var tile = BoardTileContent(id: board.id, label: board.label, glyph: board.glyph, width: .four, state: board.state, target: .smartClean)
         tile.caption = board.caption
@@ -101,7 +101,12 @@ struct MenuBarBoard: Equatable {
                 return left < (b.element.window == nil ? 1 : 0, b.element.percentLeft, b.offset)
             }.map(\.element)
         }
-        let limitTiles = BoardAgents(limits: boardLimits, sessions: []).tiles.filter { $0.id.hasPrefix("limit-") }
+        // The board's unreadable limit opens its reason popover (D150); the popover opens the Agents page for it, as it always did.
+        let limitTiles = BoardAgents(limits: boardLimits, sessions: []).tiles.filter { $0.id.hasPrefix("limit-") }.map { tile in
+            var tile = tile
+            if tile.target == .reason { tile.target = .screen(.agents) }
+            return tile
+        }
         var shown = Array(limitTiles.prefix(slots))
         // A tile shows one window (its tool's first), so only that window's warning marks it: a weekly window running low leaves a
         // 5-hour tile with room unmarked; the footer still names it.

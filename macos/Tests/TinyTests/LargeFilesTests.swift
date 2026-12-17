@@ -465,7 +465,8 @@ actor FakeLargeFilesEngine: LargeFilesEngine {
     func movesOneThenWaitsForStop() { stoppable = true }
     func use(_ files: [FfiLargeFile]) { self.files = files }
     func hold(_ ids: Set<String>) { held = ids }
-    func failScan(_ error: FfiError) { scanError = error }
+    /// The next scans fail with `error`; nil lets them find their files again.
+    func failScan(_ error: FfiError?) { scanError = error }
     func refusePreview(_ error: FfiError) { previewError = error }
     func answerMove(_ report: FfiLargeFilesMoveReport) { moveReport = report }
     func whenUndoing(_ hook: @escaping @Sendable () async -> Void) { undoHook = hook }

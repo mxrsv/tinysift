@@ -14,19 +14,19 @@ struct BoardResultSheetView: View {
     struct Actions {
         var close: () -> Void = {}
         var emptyTrash: () -> Void = {}
-        /// A Stayed row's action (`CleanFailureActionRunner`), Scan again included.
+        /// A Stayed row's action (`CleanFailureActionRunner`), Scan Again included.
         var perform: (CleanFailureGroup.Action) -> Void = { _ in }
         var scanAgain: () -> Void = {}
         var review: () -> Void = {}
     }
 
     let result: BoardResult
-    /// Why Empty Trash and Scan again wait (another scan or a write runs); nil when they can act.
+    /// Why Empty Trash and Scan Again wait (another scan or a write runs); nil when they can act.
     var blocked: String?
     /// The one-time GitHub invite's model; nil draws none (checks and scenes that do not show it).
     var star: GitHubStar?
     var actions = Actions()
-    /// Causes whose command was copied: their action now reads Scan again, as Done's does.
+    /// Causes whose command was copied: their action now reads Scan Again, as Done's does.
     @State private var copied: Set<CleanFailureGroup.Kind> = []
 
     var body: some View {
@@ -52,6 +52,7 @@ struct BoardResultSheetView: View {
             Spacer(minLength: Theme.Space.s4)
             BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
                 .keyboardShortcut(.cancelAction)
+                .help("Close")
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.top, BoardLayout.sheetInset - BoardLayout.handleTop - BoardLayout.handleHeight)
@@ -106,7 +107,7 @@ struct BoardResultSheetView: View {
             ForEach(result.notes, id: \.self) { note in
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                     if note.warns {
-                        Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+                        Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
                             .accessibilityHidden(true)
                     }
                     Text(note.text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
@@ -124,7 +125,7 @@ struct BoardResultSheetView: View {
                 .accessibilityAddTraits(.isHeader)
             ForEach(result.stayed) { row in
                 HStack(spacing: Theme.Space.s3) {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+                    Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
                         .accessibilityHidden(true)
                     Text(row.sentence).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals()
                         .fixedSize(horizontal: false, vertical: true)
@@ -186,12 +187,13 @@ struct BoardStarInvite: View {
             HStack(spacing: Theme.Space.s3) {
                 Image(systemName: model.state == .starred ? "star.fill" : "star").font(.icon(.small)).foregroundStyle(Theme.Look.Board.value)
                     .accessibilityHidden(true)
-                Text(model.state == .starred ? "Starred. Thank you." : model.tool == nil ? "Star TinySift on GitHub" : "Star TinySift on GitHub through gh")
+                Text(model.state == .starred ? "Starred. Thank you." : GitHubStar.invite)
                     .font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                 Spacer(minLength: Theme.Space.s3)
                 if model.state != .starred {
                     BoardSheetButton(title: model.state == .starring ? "Starring…" : "Star") { answeredHere = true; model.star() }
                         .disabled(model.state == .starring)
+                        .help(GitHubStar.starHelp(tool: model.tool != nil))
                     if model.state == .idle {
                         BoardSheetButton(symbol: "xmark", label: "Don’t ask again", size: BoardLayout.rowButton) { model.dismiss() }
                             .help("Don’t ask again")

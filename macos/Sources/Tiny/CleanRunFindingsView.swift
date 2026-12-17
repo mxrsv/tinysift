@@ -3,7 +3,7 @@ import SwiftUI
 
 /// After a run, on Smart Clean's done view and the release Clean screen's result (FG3, RM2,
 /// SL8, CV3): what moved to the Trash, apart from what was freed, with Empty Trash; then one line per cause the run left, its size in
-/// the sentence and one neutral action. Never core's raw error text. Copy command turns into Scan again once the command is copied.
+/// the sentence and one neutral action. Never core's raw error text. Copy Command turns into Scan Again once the command is copied.
 struct CleanRunFindings: View {
     let trashBytes: UInt64
     var requestedLine: String?
@@ -13,7 +13,7 @@ struct CleanRunFindings: View {
     let perform: (CleanFailureGroup.Action) -> Void
     var alignment: HorizontalAlignment = .center
 
-    /// Groups whose command was copied: their button now reads Scan again.
+    /// Groups whose command was copied: their button now reads Scan Again.
     @State private var copied: Set<CleanFailureGroup.Kind> = []
 
     var body: some View {
@@ -44,7 +44,7 @@ struct CleanRunFindings: View {
     }
 }
 
-/// Runs a cause's action. Scan again is the surface's own (Smart Clean scans its categories, the release screen everything).
+/// Runs a cause's action. Scan Again is the surface's own (Smart Clean scans its categories, the release screen everything).
 @MainActor struct CleanFailureActionRunner {
     let permissions: PermissionsState?
     let scanAgain: @MainActor () -> Void

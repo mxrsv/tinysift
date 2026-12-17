@@ -85,7 +85,8 @@ struct BoardReviewSheetView: View {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 Text(BoardReview.title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
-                Text(review.subtitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+                // A caption, not a figure: SF Pro, never rounded numerals (build line (9)).
+                Text(review.subtitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             }
             Spacer(minLength: Theme.Space.s4)
             HStack(spacing: Theme.Space.s2) {
@@ -100,6 +101,7 @@ struct BoardReviewSheetView: View {
                 }
                 BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
                     .keyboardShortcut(.cancelAction)
+                    .help("Close")
             }
         }
         .padding(.horizontal, BoardLayout.sheetInset)
@@ -107,10 +109,10 @@ struct BoardReviewSheetView: View {
         .padding(.bottom, Theme.Space.s4)
     }
 
-    /// The held line stays (spec "Running and busy"): `Quit Slack to scan Chat & Streaming.`, its Quit when every app is one, Scan again.
+    /// The held line stays (spec "Running and busy"): `Quit Slack to scan Chat & Streaming.`, its Quit when every app is one, Scan Again.
     private func heldLine(_ text: String) -> some View {
         HStack(spacing: Theme.Space.s2) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+            Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
                 .accessibilityHidden(true)
             Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Theme.Space.s2)
@@ -137,7 +139,7 @@ struct BoardReviewSheetView: View {
     /// Why the last scan, preview or Clean failed, in the app's words, as Smart Clean's page says it.
     private func noticeLine(_ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+            Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
                 .accessibilityHidden(true)
             Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -155,7 +157,7 @@ struct BoardReviewSheetView: View {
             groups
             leftovers
         case .scanning:
-            message(BoardTileContent.scanning, spinning: true)
+            scanningBody
         case .nothing:
             message(BoardClean.nothing)
             leftovers
@@ -266,13 +268,22 @@ struct BoardReviewSheetView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func message(_ text: String, spinning: Bool = false) -> some View {
-        VStack(spacing: Theme.Space.s3) {
-            if spinning { ProgressView().progressViewStyle(.circular).controlSize(.small) }
-            Text(text).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label)
+    private func message(_ text: String) -> some View {
+        Text(text).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Theme.Space.s6)
+    }
+
+    /// The scan as Smart Clean's tile draws it (D153): its words and count, then its white bar of places checked, in place of a spinner.
+    private var scanningBody: some View {
+        VStack(spacing: Theme.Space.s2) {
+            Text(review.scanWords).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label).lineLimit(1).mayCutOff()
+            BoardBar(share: review.scanShare).frame(width: BoardLayout.sheetScanBar)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Theme.Space.s6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(review.scanWords)
     }
 
     // MARK: Footer
@@ -280,7 +291,9 @@ struct BoardReviewSheetView: View {
     /// The selection's parts in the confirmation's words (D55), then Clean, which opens the confirmation and never cleans by itself.
     private var footer: some View {
         HStack(spacing: Theme.Space.s4) {
-            Text(review.footer ?? BoardReview.nothingSelected).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals()
+            // A held control's reason in words, in the split's place (D152); its tooltip stays.
+            // Plain digits: the words are a sentence (`Wait for Large Files to finish.`) as often as a split (build line (9)).
+            Text(review.footerWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Theme.Space.s4)
             switch review.body {
@@ -383,7 +396,7 @@ private struct BoardReviewRowView<Items: View>: View {
     static func discloseLabel(open: Bool, name: String) -> String { "\(open ? "Hide" : "Show") items in \(name)" }
 }
 
-/// What TinySift found and cannot remove: a size, no tick, its one action (`Get Xcode…`, `Copy command`).
+/// What TinySift found and cannot remove: a size, no tick, its one action (`Get Xcode…`, `Copy Command`).
 private struct BoardReviewManualRow: View {
     let line: SmartCleanManualLine
     let action: () -> Void

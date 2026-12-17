@@ -60,11 +60,12 @@ enum ActionCopy {
     static func waitsForScan(_ scan: String) -> String { "\(scan). Nothing was sent; try again when it finishes." }
 
     static let confirmationUnavailable = ActionNotice(tone: .failure,
-        text: "Couldn't show the confirmation; nothing was sent.")
+        text: "Couldn’t show the confirmation; nothing was sent.")
 
-    /// A Quit asked for while another confirmation waits for its answer: one question at a time, so nothing opens.
+    /// A Quit asked for while another confirmation waits for its answer: one question at a time, so nothing opens. A Quit notice says
+    /// `Nothing was quit` where no quit request went out (owner, 2026-12-17): `sent` is the signal's word, not the person's.
     static let questionOpen = ActionNotice(tone: .warning,
-        text: "Another confirmation is waiting for an answer. Nothing was sent; answer it first.")
+        text: "Another confirmation is waiting for an answer. Nothing was quit; answer it first.")
 
     static func label(_ process: FfiProcessInfo) -> String { "“\(process.name)” (PID \(process.pid))" }
 
@@ -160,11 +161,11 @@ enum ActionCopy {
         case .stillRunning:
             return ActionNotice(tone: .warning, text: "\(target) is still running after Force Quit. The list updates \(ResourceSeries.everyInterval).")
         case .alreadyExited:
-            return ActionNotice(tone: .info, text: "\(target) had already exited. Nothing was sent.")
+            return ActionNotice(tone: .info, text: "\(target) had already exited. Nothing was quit.")
         case .permissionDenied:
             return ActionNotice(tone: .failure, text: "macOS denied \(verb) for \(target). TinySift does not request elevated rights.")
         case .identityChanged:
-            return ActionNotice(tone: .warning, text: "PID \(process.pid) now belongs to a different process, so nothing was sent. Select the current process and try again.")
+            return ActionNotice(tone: .warning, text: "PID \(process.pid) now belongs to a different process, so nothing was quit. Select the current process and try again.")
         case .refused(let reason):
             return ActionNotice(tone: .failure, text: "TinySift did not \(verb.lowercased()) \(target). \(refusal(reason))")
         }
@@ -178,11 +179,11 @@ enum ActionCopy {
         case .stillRunning:
             return ActionNotice(tone: .warning, text: "\(name) is still open after \(AppQuit.settleSeconds) seconds. It may be showing a save dialog or declined to quit. TinySift never force quits an app automatically.")
         case .alreadyExited:
-            return ActionNotice(tone: .info, text: "\(name) had already quit. Nothing was sent.")
+            return ActionNotice(tone: .info, text: "\(name) had already quit.")
         case .identityChanged:
-            return ActionNotice(tone: .warning, text: "\(name) was relaunched or replaced, so nothing was sent. Select it again and retry.")
+            return ActionNotice(tone: .warning, text: "\(name) was relaunched or replaced, so nothing was quit. Select it again and retry.")
         case .notSent:
-            return ActionNotice(tone: .failure, text: "macOS did not accept the quit request for \(name). Nothing was sent.")
+            return ActionNotice(tone: .failure, text: "macOS did not accept the quit request for \(name). Nothing was quit.")
         }
     }
 
@@ -223,14 +224,14 @@ enum ActionCopy {
         case .PreviewInvalid(let detail): return "The preview is no longer valid. \(detail)"
         // Smart Clean's folder scan refused a folder that holds apps' or tools' own files (FS15).
         case .NotProjectFolder: return FolderScopeCopy.toolFolder
-        case .UntrustedHome(let detail): return "TinySift's HOME folder cannot be trusted (\(detail))."
+        case .UntrustedHome(let detail): return "TinySift’s HOME folder cannot be trusted (\(detail))."
         case .ProtectionUnavailable(let detail): return "TinySift cannot read its list of kept paths. \(detail)"
         case .ProtectionChanged: return "The list of kept paths changed. Reload it and decide again."
         case .ProtectionNotSaved(let detail): return "The change to the kept paths was not saved; the earlier list is intact. \(detail)"
         case .ProtectionSaveUncertain(let detail): return "TinySift could not confirm the change to the kept paths. Reload the list before trusting it; nothing is repeated automatically. \(detail)"
         case .UninstallRefused(let refusal): return "Uninstall was refused before anything moved. \(UninstallCopy.refusal(refusal)) Review the app again."
-        case .BrowserPrivacyRefused: return "The browser's cookies were not cleaned; nothing changed."
-        case .BrowserPrivacyFailed(let detail, _): return "Cleaning the browser's cookies stopped partway. \(detail)"
+        case .BrowserPrivacyRefused: return "The browser’s cookies were not cleaned; nothing changed."
+        case .BrowserPrivacyFailed(let detail, _): return "Cleaning the browser’s cookies stopped partway. \(detail)"
         }
     }
 }

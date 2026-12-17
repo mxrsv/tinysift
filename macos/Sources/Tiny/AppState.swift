@@ -200,6 +200,8 @@ final class AppState {
     @ObservationIgnored var boardCleanRun: UUID?
     /// What that run was confirmed with, read as it started (its ticks are cleared when the report arrives): the tile's `of` (D78).
     @ObservationIgnored var boardCleanPlan: SmartCleanRefreshRunPlan?
+    /// That run ended while the Startup disk sheet was open: what opens when the disk sheet closes (D70).
+    @ObservationIgnored var boardAfterDisk: BoardAfterDisk?
     /// Search asked a page to open one item's popover (`StatsOpenRequest`); the page takes it and clears it. Nothing sets it while search is off.
     var statsOpenRequest: StatsOpenRequest?
     /// Where each card screen is open (its cards, a group or a category); one for the app, so a screen reopens where it was left.

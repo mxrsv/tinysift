@@ -82,7 +82,7 @@ struct BoardReview: Equatable {
     var heldProcesses: [String] = []
     /// The selection's parts in the confirmation's words (`CleanCopy.splitLine`, D55); nil when nothing is ticked.
     var footer: String?
-    /// "Clean 23.4 GB", the round button's figure (`SmartCleanBand.cleanTitle`).
+    /// "Clean 23.4 GB…", the round button's figure (`SmartCleanBand.cleanTitle`); its "…" opens the confirmation.
     var cleanTitle: String = "Clean"
     var canClean = false
     /// Why Clean is off now (`CleanCardsOperations.blocker`); nil when it can act or nothing is ticked.
@@ -93,6 +93,22 @@ struct BoardReview: Equatable {
     var locked: String?
     /// A scan runs: the header's Scan Again reads Stop.
     var scanning = false
+    /// While a scan runs with nothing to list yet, its place and count, as Smart Clean's tile draws them (D153); nil before core's first
+    /// count, when the body says `Scanning…` over an empty bar.
+    var scan: SmartCleanScanLine?
+
+    /// The footer's words (D152): while a control is held, why (Clean's hold, then Scan Again's lock), never only in a tooltip; while
+    /// Smart Clean scans with nothing to list, that the scan must finish, with no button (build line (5)); else the selection's split in the
+    /// confirmation's words, or `Nothing selected`. They take the split's place, so the footer gains no line.
+    var footerWords: String {
+        if body == .scanning { return CleanCopy.waitForScan }
+        return cleanHeld ?? locked ?? footer ?? Self.nothingSelected
+    }
+
+    /// The scanning body's words: Smart Clean's tile's caption for the same scan (`Scanning · Xcode · 21 of 54 places`).
+    var scanWords: String { BoardClean.scanningCaption(scan) }
+    /// The scanning body's bar: places checked of the places the scan names (D34, D153); 0 before core's first count.
+    var scanShare: Double { scan.map { $0.total > 0 ? min(1, Double($0.completed) / Double($0.total)) : 0 } ?? 0 }
 
     /// The four groups the board shows as CLEAN's children; the rest sit under the divider (D29, D30).
     var onBoard: Int { min(BoardClean.childCount, rows.count) }
@@ -143,6 +159,8 @@ struct BoardReview: Equatable {
                 var review = BoardReview(body: scanning ? .scanning : .nothing, subtitle: scanning ? BoardTileContent.scanning : [BoardClean.nothing, age]
                     .compactMap { $0 }.joined(separator: " · "), rows: [])
                 review.scanning = scanning
+                // `scanTracker` is not observed; the sheet's host reads `progress` so each of core's updates redraws it.
+                review.scan = scanning && clean.progress != nil ? clean.scanTracker.line : nil
                 review.empty = scanning ? [] : results.empty
                 review.manual = scanning ? [] : SmartCleanManual.lines(clean: clean, xcode: xcode)
                 return review
