@@ -1090,7 +1090,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Measure Again, D159) and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
   orange line triangle, the sentence wrapping, its action, a round disclosure that opens the cause's paths inside the row: a 1 pt
   rule, then 36 pt lines largest first with the name, the folder as one caption line cut in the middle and the size, Show in Finder
-  on hover or keyboard focus, no tick, and after ten `Show N more · <size>`; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
+  on hover or keyboard focus, no tick, `Gone · <folder>` and no Show in Finder for a path gone since the run, a hovered line in
+  `rowHover` in place of the row's 5%, and after ten `Show N more · <size>`; the parts between the header and Left to clean scroll once
+  they pass the sheet's share; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
   the blue Review over a 1 pt rim. The Review sheet carries `Last clean: …` with Show Result while the run's report stands.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.

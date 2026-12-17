@@ -57,13 +57,13 @@ struct BoardAfterDisk: Equatable {
     let sheet: BoardSheet
 }
 
-/// A sheet over the board. One at a time.
 /// One step of a sheet's crumb (D158): the sheet's name and how many steps back it is.
 struct BoardCrumbStep: Equatable {
     let name: String
     let steps: Int
 }
 
+/// A sheet over the board: one shows at a time, the ones it was opened from wait behind it (`AppState.boardTrail`, D154).
 enum BoardSheet: Equatable, Sendable {
     /// The Startup disk sheet (D31).
     case disk

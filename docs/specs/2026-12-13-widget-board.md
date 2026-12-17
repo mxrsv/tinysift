@@ -868,5 +868,11 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   their sizes from the report (`CleanFailureGroup.sizes`, Swift only), largest first, ten then `Show N more · <size>`. Inferred,
   agent: D103's Clean Inside and Find Large Files Here are not built yet, so they have no crumb; the disclosure's VoiceOver words
   (`Show the items that stayed`); a Result sheet dropped by the next scan while it waits in the trail leaves only the trail
-  (`boardDrop`). Checks: `BoardResultTests` (12, with the trail and Stayed paths), `BoardDiskSheetTests` (9, with D159); scenes
+  (`boardDrop`). The agent's lines are built too: with a Stayed row open the parts between the header and Left to clean scroll
+  (`ViewThatFits`, the shared `lookTableScroll`), a path gone since the run says `Gone · <folder>` and offers no Show in Finder, and a
+  hovered path paints `rowHover` in place of its row's 5% (D160 build line (6)). Build review (`read-only-reviewer`, xhigh): the
+  missing scroll, the `Gone` item, the stacked hover and two stale comments are fixed; the Review sheet's item lines still stack their
+  hover on the row (track A code, outside this round). Runtime checks outstanding: a hidden sheet in the trail keeps no keyboard focus
+  and takes no Return, Space, Esc, ⌘[ or ⌘R (it is `.disabled`); where focus and VoiceOver land after Back; the dim while one sheet
+  fades into another. Checks: `BoardResultTests` (12, with the trail and Stayed paths), `BoardDiskSheetTests` (9, with D159); scenes
   `board-review-from-disk`, `board-disk-after-clean`, `board-result-stayed-open` (renders, not the running app).

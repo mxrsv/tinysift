@@ -11,7 +11,8 @@ import TinyEngine
 /// `board-result-trash`: App Caches alone with rebuilt items going to the Trash, so nothing was freed and what moved leads in white (D76).
 /// `board-result-worst`: every group ticked, every cause, at the window's minimum width.
 /// `board-review-after-clean`: the Review sheet after that run, with `Last clean` and Show Result (D84).
-/// `board-result-stayed-open`: `board-result` with its largest cause's paths open inside its row (D156; render "— Stayed Open").
+/// `board-result-stayed-open`: `board-result` with its largest cause's twelve paths open inside its row, one gone since the run, the parts
+/// scrolling under a fixed header (D156; render "— Stayed Open").
 extension Main {
     static let boardResultScenes: Set<SnapshotScene> = [.boardResult, .boardResultClean, .boardResultTrash, .boardResultWorst,
                                                        .boardReviewAfterClean, .boardResultStayedOpen]
@@ -43,8 +44,13 @@ extension Main {
         for _ in 0..<300 where clean.report == nil || clean.phase == .executing { try await Task.sleep(for: .milliseconds(20)) }
         guard let done = SmartCleanRefreshDone.make(clean: clean) else { throw CocoaError(.fileNoSuchFile) }
         let free = LookSmartCleanFreeSpace(before: LookSmartCleanScene.freeBefore, now: after, capacity: nil)
-        let result = BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
+        var result = BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
                                       finishedAt: clean.runRecorder.current?.finishedAt, now: BoardFixture.now, home: ReviewFixture.home)
+        // The fixture run leaves one path per cause; the opened cause here held twelve caches, which add up to its figure, and one of
+        // them is gone since the run.
+        if scene == .boardResultStayedOpen, let first = result.stayed.first {
+            result.stayed[0].items = stayedPaths(adding: first.items.reduce(UInt64(0)) { $0 + $1.bytes })
+        }
         // The board behind follows the same run: the disk's free space after it, and CLEAN's groups as the scan lists them now.
         var board = BoardFixture.busy()
         board.system = BoardFixture.system(free: Double(after) / 1_000_000_000)
@@ -64,7 +70,8 @@ extension Main {
             // `board-result-stayed-open`: the largest cause opened inside its row, as a click on its disclosure leaves it (D156).
             AnyView(BoardSheetFrame(close: {}, hugsContent: true) {
                 BoardResultSheetView(result: result, star: star,
-                                     opening: scene == .boardResultStayedOpen ? Set(result.stayed.prefix(1).map(\.id)) : [])
+                                     opening: scene == .boardResultStayedOpen ? Set(result.stayed.prefix(1).map(\.id)) : [],
+                                     exists: { !$0.hasSuffix(goneName) })
             })
         }
         let listed = NavigationSections.listed
@@ -76,6 +83,24 @@ extension Main {
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             size: size, to: url, pageScrolls: scene == .boardReviewAfterClean)
         print("Rendered \(scene.rawValue) (\(result.lastClean); \(result.stayed.count) stayed; left \(result.left?.line ?? "nothing")) to \(url.path)")
+    }
+
+    /// The scene's one path gone since the run.
+    private static let goneName = "com.apple.Safari.SafeBrowsing"
+
+    /// Twelve caches under the fixture's home, largest first, whose sizes add up to `total`.
+    private static func stayedPaths(adding total: UInt64) -> [BoardResult.StayedItem] {
+        let names = ["Google", "com.spotify.client", "com.tinyspeck.slackmacgap", "Homebrew", "com.microsoft.VSCode", goneName,
+                     "com.figma.Desktop", "JetBrains", "com.apple.Music", "Yarn", "pip", "com.docker.docker"]
+        let weights: [UInt64] = (1...UInt64(names.count)).reversed().map { $0 * $0 }
+        let sum = weights.reduce(0, +)
+        var left = total
+        return names.enumerated().map { index, name in
+            let bytes = index == names.count - 1 ? left : total / sum * weights[index]
+            left -= bytes
+            return BoardResult.StayedItem(id: index, path: "\(ReviewFixture.home)/Library/Caches/\(name)", name: name, folder: "~/Library/Caches",
+                                          bytes: bytes, size: CleanCopy.bytes(bytes))
+        }
     }
 }
 #endif

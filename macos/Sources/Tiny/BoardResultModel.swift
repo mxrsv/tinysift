@@ -99,6 +99,8 @@ struct BoardResult: Equatable {
     static let showResult = "Show Result"
     /// Free now's button: the Startup disk sheet in this one's place (D155).
     static let showDisk = "Show Disk"
+    /// A Stayed path gone since the run: its caption begins with it.
+    static let gone = "Gone"
 
     /// A Stayed row's disclosure, for VoiceOver and its tooltip (D156).
     static func discloseLabel(open: Bool) -> String { "\(open ? "Hide" : "Show") the items that stayed" }
@@ -123,7 +125,8 @@ struct BoardResult: Equatable {
 
     /// The facts under it, in Done's words and order: why core stopped the run, a removal a tool finishes later, macOS holding space.
     let notes: [Note]
-    let stayed: [Stayed]
+    /// `var` so a scene can give a cause more paths than its fixture run leaves.
+    var stayed: [Stayed]
     /// The one-time GitHub invite: a run that freed something, was not stopped and left nothing (Kept → where: under Done's rule).
     let asksStar: Bool
     let left: Left?

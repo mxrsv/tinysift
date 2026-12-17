@@ -37,9 +37,14 @@ struct BoardResultSheetView: View {
     /// Causes whose paths are open inside their row (D156); a scene opens one through `opening`.
     @State private var opened: Set<CleanFailureGroup.Kind>
 
+    /// Whether a Stayed path is still there: one gone since the run says `Gone` and offers no Show in Finder. Scenes pass their own.
+    var exists: (String) -> Bool = { Finder.existing($0) != nil }
+
     init(result: BoardResult, trail: [BoardCrumbStep] = [], blocked: String? = nil, star: GitHubStar? = nil,
-         opening: Set<CleanFailureGroup.Kind> = [], actions: Actions = Actions()) {
+         opening: Set<CleanFailureGroup.Kind> = [], exists: @escaping (String) -> Bool = { Finder.existing($0) != nil },
+         actions: Actions = Actions()) {
         self.result = result
+        self.exists = exists
         self.trail = trail
         self.blocked = blocked
         self.star = star
@@ -55,9 +60,12 @@ struct BoardResultSheetView: View {
                 BoardSheetCrumb(steps: BoardSheetCrumb.trail(trail, back: actions.trailBack), back: { actions.trailBack(1) })
                     .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
             }
-            // No scroll: a run leaves at most eight causes, one row each, so the sheet fits the window's least height but for the
-            // rare run that leaves all eight, where it grows past its share of the height rather than cutting a row (D75).
-            parts
+            // Closed rows fit (a run leaves at most eight causes); a Stayed row opened on its paths can pass D75's 85%, and then the
+            // parts between the header and Left to clean scroll, the header fixed (agent's line, "Polish round, group B").
+            ViewThatFits(in: .vertical) {
+                parts
+                parts.lookTableScroll(rows: scrollRows)
+            }
             if let left = result.left { leftRow(left) }
         }
         .accessibilityElement(children: .contain)
@@ -83,6 +91,11 @@ struct BoardResultSheetView: View {
     }
 
     // MARK: Parts
+
+    /// The lines the parts hold when they scroll: each cause's row and the paths it shows open.
+    private var scrollRows: Int {
+        result.stayed.reduce(0) { $0 + 1 + (opened.contains($1.id) ? $1.shown(expanded: false).count : 0) }
+    }
 
     private var parts: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s4) {
@@ -151,7 +164,7 @@ struct BoardResultSheetView: View {
                 .padding(.leading, BoardLayout.sheetRowInset).padding(.bottom, Theme.Space.s1)
                 .accessibilityAddTraits(.isHeader)
             ForEach(result.stayed) { row in
-                BoardStayedRowView(row: row, open: opened.contains(row.id), disclose: { toggle(row.id) }) {
+                BoardStayedRowView(row: row, open: opened.contains(row.id), exists: exists, disclose: { toggle(row.id) }) {
                     if let action = row.action {
                         let title = copied.contains(row.id) ? CleanFailureGroup.Action.scanAgain.title : action.title
                         let scans = copied.contains(row.id) || action == .scanAgain
@@ -277,6 +290,7 @@ struct BoardResultSheetHost: View {
 private struct BoardStayedRowView<Action: View>: View {
     let row: BoardResult.Stayed
     let open: Bool
+    let exists: (String) -> Bool
     let disclose: () -> Void
     @ViewBuilder let action: () -> Action
     @State private var expanded = false
@@ -288,20 +302,21 @@ private struct BoardStayedRowView<Action: View>: View {
     static var trail: CGFloat { BoardLayout.sheetRowInset + BoardLayout.rowButton + Theme.Space.s3 }
 
     var body: some View {
+        // Each part paints the row's 5% itself, so a hovered path replaces it with `rowHover` rather than stacking on it (D160 build
+        // line (6)); the row's corners clip them all.
         VStack(alignment: .leading, spacing: 0) {
-            line
+            line.background(Theme.Look.Board.row, in: Rectangle())
             if open, !row.items.isEmpty {
                 Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(row.shown(expanded: expanded)) { item in
-                        BoardStayedItemRow(item: item, focus: $focused)
-                    }
-                    moreLine
+                Theme.Look.Board.row.frame(height: Theme.Space.s1).accessibilityHidden(true)
+                ForEach(row.shown(expanded: expanded)) { item in
+                    BoardStayedItemRow(item: item, gone: !exists(item.path), focus: $focused)
                 }
-                .padding(.vertical, Theme.Space.s1)
+                moreLine.frame(maxWidth: .infinity, alignment: .leading).background(Theme.Look.Board.row, in: Rectangle())
+                Theme.Look.Board.row.frame(height: Theme.Space.s1).accessibilityHidden(true)
             }
         }
-        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .accessibilityElement(children: .contain)
     }
 
@@ -351,6 +366,8 @@ private struct BoardStayedRowView<Action: View>: View {
 /// keyboard focus, and as a VoiceOver action. Read-only: no tick and no Quick Look of a path that may be gone.
 private struct BoardStayedItemRow: View {
     let item: BoardResult.StayedItem
+    /// Gone since the run: its caption says so and it offers no Show in Finder (agent's line, "Polish round, group B").
+    let gone: Bool
     var focus: FocusState<Int?>.Binding
     @State private var hovering = false
 
@@ -360,11 +377,11 @@ private struct BoardStayedItemRow: View {
         HStack(spacing: Theme.Space.s3) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
-                Text(verbatim: item.folder).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
                     .truncationMode(.middle).mayCutOff()
             }
             Spacer(minLength: Theme.Space.s2)
-            if hovering || focused, Finder.existing(item.path) != nil {
+            if hovering || focused, !gone {
                 BoardSheetButton(symbol: "folder", label: CleanFailureGroup.Action.reveal(item.path).title, size: BoardLayout.rowButton,
                                  action: reveal)
                     .help(CleanFailureGroup.Action.reveal(item.path).title).accessibilityHidden(true)
@@ -375,16 +392,33 @@ private struct BoardStayedItemRow: View {
         }
         .padding(.leading, BoardStayedRowView<EmptyView>.lead).padding(.trailing, BoardStayedRowView<EmptyView>.trail)
         .frame(minHeight: BoardLayout.sheetItemRow)
-        .background(hovering && !focused ? Theme.Look.Board.rowHover : .clear)
+        .background(hovering && !focused ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: Rectangle())
         .onHover { hovering = $0 }
         .statsActivatable(cornerRadius: 0, focusTint: Theme.Look.Board.rowHover, focus: focus, id: item.id) {
             focus.wrappedValue = item.id
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([item.name, item.folder, item.size].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAction(named: CleanFailureGroup.Action.reveal(item.path).title, reveal)
-        .contextMenu { Button(CleanFailureGroup.Action.reveal(item.path).title, action: reveal) }
+        .accessibilityLabel([item.name, caption, item.size].compactMap { $0 }.joined(separator: ", "))
+        .modifier(BoardRevealAction(title: CleanFailureGroup.Action.reveal(item.path).title, shown: !gone, reveal: reveal))
     }
 
+    /// `Gone · ~/Library/Caches` for a path gone since the run, else its folder.
+    private var caption: String { gone ? "\(BoardResult.gone) · \(item.folder)" : item.folder }
+
     private func reveal() { if let path = Finder.existing(item.path) { Finder.reveal(path) } }
+}
+
+/// Show in Finder as a VoiceOver action and in the context menu, only for a path that is still there.
+private struct BoardRevealAction: ViewModifier {
+    let title: String
+    let shown: Bool
+    let reveal: () -> Void
+
+    func body(content: Content) -> some View {
+        if shown {
+            content.accessibilityAction(named: title, reveal).contextMenu { Button(title, action: reveal) }
+        } else {
+            content
+        }
+    }
 }
