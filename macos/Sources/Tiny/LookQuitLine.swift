@@ -53,7 +53,7 @@ struct LookQuitLine: View {
 
     static func title(browser: String) -> String { "\(browser) is open" }
 
-    static func detail(browser: String) -> String { "Quit \(browser) to clean it." }
+    static func detail(browser: String) -> String { BrowsersCopy.quitToClean(browser) }
 
     static func button(browser: String) -> String { "Quit \(browser)…" }
 }

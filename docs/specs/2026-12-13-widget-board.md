@@ -942,3 +942,15 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   and no arrow-key focus: each tick is its own Tab stop. Not built: the tile's 2 pt ring while its sheet is open, `Show fewer`.
   Outstanding runtime checks: a real-window screenshot against the renders (AC3), a removal on a real engine from the sheet, Open on a
   stopped Docker Desktop, the app icon on a Mac with Docker Desktop, VoiceOver. Scenes `board-docker*` (renders, not the running app).
+- 2026-12-18, track B build: the Browsers sheet on `feat/board-browsers-sheet` (D92, D96, D202 to D206): the Browsers tile, Search and
+  the menu bar open [`BoardBrowsersSheetView`](../../macos/Sources/Tiny/BoardBrowsersSheetView.swift) as a new trail, with segments
+  Clean, Extensions and Open tabs; with the switch off the page is unchanged. Every write is the page's own: `BrowsersState.requestClean`
+  with its confirmation and quit, its Undo, its extension removal, `BrowserTabsState`'s close and Undo, and Large Files' Empty Trash
+  route. Choices no line settled: core keeps a privacy clean's backup in the Trash, so Empty Trash ends Undo and its tooltip says so
+  first; an Undo that failed and can be tried again holds Scan Again; a Clean that would quit a browser waits while an Undo stands
+  (the scan after the quit would end it); the Clean's result line stays across closing the sheet and the tabs line ends with it; an
+  open row keeps the page's per-profile `Clean profile…` (B28); the segments use the board's neutral `LookSegmented`, not the render's
+  blue. Build lines won over the render: a running browser's offline site data has no tick, and the tabs line names the last close
+  alone (D203). Not built: favicons (D205), profile avatars, `Show fewer`. Outstanding runtime checks: a real-window screenshot against
+  the renders (AC3), a real quit and Clean, the Automation prompt, Finder Automation refused, an Undo that keeps failing (it keeps
+  Scan Again held). Scenes `board-browsers*` (renders, not the running app).

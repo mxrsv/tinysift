@@ -1,0 +1,238 @@
+import Foundation
+import TinyEngine
+
+/// The board's Browsers sheet (spec 2026-12-13-widget-board, track B; D92, D96, D104, D106, D202 to D204; `BoardBrowsersSheet`): what the
+/// caption, the card, the footer and its button say, what a row's size counts, when Scan Again and Clean are held by an Undo, what the
+/// result lines offer, and a running browser's line. Fakes answer: no browser is read or scripted and nothing is removed.
+@MainActor enum BoardBrowsersSheetTests {
+    private typealias T = CleanTests
+    private typealias P = BrowsersPageTests
+    private static let work = BrowserProfileKey(kind: .chrome, profileID: "Default")
+    private static let brave = BrowserProfileKey(kind: .brave, profileID: "Default")
+    private static let mb: UInt64 = 1_000_000
+
+    static func run() async throws {
+        try await theCaptionHoldsTheScopeAndTheAgeAndTheCardTheFigure()
+        try await theButtonNamesWhatItTakes()
+        try await aRowsSizeIsWhatItsTickTakes()
+        try await aRunningBrowsersOfflineDataHasNoTick()
+        try await anUndoDoesNotHoldScanAgain()
+        try await anUndoThatFailedHoldsScanAgain()
+        try await anEmptiedTrashEndsUndo()
+        try await anUndoHoldsACleanThatQuitsABrowser()
+        try theHeldLineSaysWhatCanBeDone()
+        try await theTabsLineIsTheLastCloseAndEndsWithTheSheet()
+        print("PASS: 10 board Browsers sheet checks (caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
+              + "a running browser's offline data has no tick, Scan Again ends a standing Undo, a failed Undo holds it, Empty Trash ends Undo, "
+              + "a Clean that quits a browser waits for Undo, the held line, the tabs line is the last close)")
+    }
+
+    // MARK: Fixtures
+
+    private static func make(_ report: FfiBrowsersReport = P.report())
+        async -> (BrowsersState, FakeBrowsersEngine, () -> Void) {
+        let (clean, engine, _, cleanup) = T.make()
+        await engine.useCategories(P.categories())
+        await engine.streamRemoval()
+        let browsers = FakeBrowsersEngine(report: report)
+        let state = BrowsersState(engine: browsers, clean: clean, actions: clean.actions)
+        state.safariData = { .observed("readable") }
+        await state.scan()?.value
+        return (state, browsers, cleanup)
+    }
+
+    private static func sheet(_ state: BrowsersState) -> BoardBrowsersSheet {
+        BoardBrowsersSheet.make(browsers: state, page: state.page, now: Date()) { _ in nil }
+    }
+
+    private static func clean(_ state: BrowsersState) async throws {
+        state.requestClean { _, decide in decide(true) }
+        for _ in 0..<400 where state.notice == nil { try await Task.sleep(for: .milliseconds(5)) }
+        await state.running?.value
+        _ = try unwrap(state.notice, "the Clean's notice")
+    }
+
+    private static func untickSpace(_ state: BrowsersState) {
+        for profile in state.page.profiles where state.isTicked(.space, of: profile) { state.toggle(.space, of: profile.key) }
+    }
+
+    // MARK: Checks
+
+    private static func theCaptionHoldsTheScopeAndTheAgeAndTheCardTheFigure() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        let drawn = sheet(state)
+        try check(drawn.caption == "2 browsers · scanned just now", "the scope and the age, no figure: \(drawn.caption)")
+        try check(drawn.figure == BrowsersCopy.bytes(275 * mb), "the card counts Space and offline site data: \(drawn.figure)")
+        try check(drawn.counts == "in 4 profiles", "what the figure counts: \(drawn.counts)")
+        try check(drawn.legend == "\(BrowsersCopy.bytes(205 * mb)) selected", "the legend is the selection: \(drawn.legend)")
+        try check(abs(drawn.share - 205.0 / 275.0) < 0.001, "the bar is the selection's share: \(drawn.share)")
+        try check(drawn.footerWords == "4 of 4 profiles selected", "the footer counts profiles and names no size: \(drawn.footerWords)")
+    }
+
+    private static func theButtonNamesWhatItTakes() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        var drawn = sheet(state)
+        try check(drawn.cleanEnabled && drawn.cleanTitle == "Clean \(BrowsersCopy.bytes(205 * mb))…", "Space alone: \(drawn.cleanTitle)")
+        state.toggle(.privacy, of: work)
+        drawn = sheet(state)
+        let figure = try unwrap(BrowsersCopy.cleanFigure(state.page.plan), "a figure")
+        try check(drawn.cleanTitle == "Clean \(figure)…" && figure.contains("420"), "cookies join the button: \(drawn.cleanTitle)")
+        state.toggle(.privacy, of: work)
+        untickSpace(state)
+        drawn = sheet(state)
+        try check(!drawn.cleanEnabled && drawn.cleanTitle == "Clean…" && drawn.cleanHelp == BoardBrowsersSheet.tickFirst
+                  && drawn.footerWords == BoardBrowsersSheet.nothingSelected, "nothing ticked: \(drawn.cleanTitle) / \(drawn.footerWords)")
+    }
+
+    private static func aRowsSizeIsWhatItsTickTakes() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        var profile = try unwrap(state.page.profile(work), "Work")
+        let part = BrowsersCopy.figure(150 * mb, floor: false), whole = BrowsersCopy.figure(220 * mb, floor: false)
+        let beside = BoardBrowsersSheet.size(of: profile, ticks: state.ticks)
+        try check(beside == "\(part.number) of \(whole.number) \(whole.unit)", "offline site data is counted and not taken: \(beside)")
+        state.toggle(.offline, of: work)
+        profile = try unwrap(state.page.profile(work), "Work")
+        let all = BoardBrowsersSheet.size(of: profile, ticks: state.ticks)
+        try check(all == BrowsersCopy.bytes(220 * mb), "ticked too, the row takes the whole: \(all)")
+    }
+
+    private static func aRunningBrowsersOfflineDataHasNoTick() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        var profile = try unwrap(state.page.profile(work), "Work")
+        var offline = try unwrap(BoardBrowsersSheet.parts(of: profile).first { $0.part == .offline }, "offline")
+        try check(offline.tickable && offline.lines == [BrowsersCopy.offlineNote], "a closed browser's offline data can be ticked")
+        var running = P.profile("Default", "Work", privacy: P.privacy(kept: 10))
+        running.space.offlineBytes = 70 * mb
+        let (open, _, openCleanup) = await make(FfiBrowsersReport(generation: 7, browsers: [
+            FfiBrowser(kind: .chrome, name: "Google Chrome", bundleId: "com.google.Chrome", running: true, profiles: [running], issue: nil),
+        ]))
+        defer { openCleanup() }
+        profile = try unwrap(open.page.profile(work), "Work while Chrome runs")
+        try check(!profile.canTick(.offline), "no tick while Chrome runs")
+        offline = try unwrap(BoardBrowsersSheet.parts(of: profile).first { $0.part == .offline }, "offline")
+        try check(offline.lines == [BrowsersCopy.offlineNote, BrowsersCopy.quitToClean("Chrome")], "a running one's says why: \(offline.lines)")
+    }
+
+    /// D202: Scan Again stays live while a privacy clean's Undo stands, the line says what it ends, and the scan ends it.
+    private static func anUndoDoesNotHoldScanAgain() async throws {
+        let (state, browsers, cleanup) = await make()
+        defer { cleanup() }
+        untickSpace(state)
+        state.toggle(.privacy, of: work)
+        try await clean(state)
+        let result = try unwrap(BoardBrowsersSheet.Result.of(state, finderOff: false), "the Clean's line")
+        try check(result.actions.contains(.undo(title: "Undo", enabled: true)) && !result.dismissable, "Undo, and no ×: \(result.actions)")
+        try check(result.detail?.hasSuffix(BoardBrowsersSheet.scanEndsUndo) == true, "the line says a scan ends Undo: \(String(describing: result.detail))")
+        try check(BoardBrowsersSheet.scanHeld(state) == nil, "Scan Again is not held")
+        let before = await browsers.scans
+        try check(state.scan() == nil, "the page's own scan still waits for Undo")
+        let scan = state.scan(endingUndo: true)
+        await scan?.value
+        let after = await browsers.scans
+        try check(scan != nil && after == before + 1, "the sheet's Scan Again scans")
+        try check(!state.offersUndo && state.notice == nil, "and the Undo is over")
+    }
+
+    private static func anUndoThatFailedHoldsScanAgain() async throws {
+        let (state, browsers, cleanup) = await make()
+        defer { cleanup() }
+        untickSpace(state)
+        state.toggle(.privacy, of: work)
+        try await clean(state)
+        await browsers.refuseUndo(with: .BrowserPrivacyRefused(refusal: .running(kind: .chrome)))
+        await state.undo()?.value
+        let result = try unwrap(BoardBrowsersSheet.Result.of(state, finderOff: false), "the failed Undo's line")
+        try check(result.actions.contains(.undo(title: "Try Undo again", enabled: true)), "it can be tried again: \(result.actions)")
+        try check(result.detail?.contains(BoardBrowsersSheet.scanEndsUndo) != true, "no promise that a scan can run")
+        try check(BoardBrowsersSheet.scanHeld(state) == BoardBrowsersSheet.retryHoldsScan, "Scan Again says why it waits")
+        try check(state.scan(endingUndo: true) == nil, "and does not scan")
+    }
+
+    /// Core keeps a privacy clean's backup in the Trash, so Empty Trash takes Undo with it, and the button says so first.
+    private static func anEmptiedTrashEndsUndo() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        state.clean.setTrashesRebuilt(true)
+        state.toggle(.privacy, of: work)
+        try await clean(state)
+        let result = try unwrap(BoardBrowsersSheet.Result.of(state, finderOff: false), "the Clean's line")
+        try check(result.actions.contains(.emptyTrash(enabled: true, endsUndo: true)), "Empty Trash beside Undo: \(result.actions)")
+        let off = try unwrap(BoardBrowsersSheet.Result.of(state, finderOff: true), "the line with Finder off")
+        try check(off.actions.contains(.openAutomation), "Finder refused: the way to allow it: \(off.actions)")
+        state.trashEmptied()
+        let after = try unwrap(BoardBrowsersSheet.Result.of(state, finderOff: false), "the line after Empty Trash")
+        try check(after.actions.isEmpty && after.dismissable && !state.offersUndo, "no Undo, no Empty Trash, a ×: \(after.actions)")
+    }
+
+    private static func anUndoHoldsACleanThatQuitsABrowser() async throws {
+        let privacy = P.privacy(trackers: 5, kept: 10)
+        let report = FfiBrowsersReport(generation: 7, browsers: [
+            FfiBrowser(kind: .chrome, name: "Google Chrome", bundleId: "com.google.Chrome", running: true,
+                       profiles: [P.profile("Default", "Work", privacy: privacy)], issue: nil),
+            FfiBrowser(kind: .brave, name: "Brave Browser", bundleId: "com.brave.Browser", running: false,
+                       profiles: [P.profile("Default", "Brave", privacy: privacy)], issue: nil),
+        ])
+        let (state, _, cleanup) = await make(report)
+        defer { cleanup() }
+        untickSpace(state)
+        state.toggle(.privacy, of: brave)
+        try await clean(state)
+        try check(state.offersUndo, "Brave's Clean left an Undo")
+        state.toggle(.privacy, of: work)
+        let plan = state.page.plan(work)
+        let name = try unwrap(plan.quitFirst.first, "Chrome is quit first").shortName
+        let held = BoardBrowsersSheet.cleanHeld(browsers: state, page: state.page, profile: work) { _ in nil }
+        try check(held == BoardBrowsersSheet.undoHoldsQuit(name, retry: false), "the Clean names Scan Again: \(String(describing: held))")
+    }
+
+    private static func theHeldLineSaysWhatCanBeDone() throws {
+        let chrome = BrowserIdentity(kind: .chrome, name: "Google Chrome", bundleID: "com.google.Chrome", running: true)
+        let name = chrome.shortName
+        func line(cleanable: Bool = true, refusal: String? = nil, reason: String? = nil, quitting: Bool = false) -> BoardBrowsersSheet.HeldLine {
+            BoardBrowsersSheet.heldLine(chrome, cleanable: cleanable, refusal: refusal, quitReason: reason, quitting: quitting)
+        }
+        try check(line() == .init(text: "\(name) is open · Clean quits it first.", button: "Quit \(name)…", enabled: true, help: "Quit \(name)…"), "quittable")
+        try check(line(cleanable: false).text == "\(name) is open", "nothing for a Clean to take: no promise to quit")
+        try check(line(reason: "Wait for Clean to finish.") == .init(text: "\(name) is open · Clean quits it first.", button: "Quit \(name)…",
+                                                                  enabled: false, help: "Wait for Clean to finish."), "held for now")
+        try check(line(refusal: "Cannot quit it from here.").button == nil, "a lasting refusal is the line, with no button")
+        try check(line(quitting: true).button == "Quitting…" && !line(quitting: true).enabled, "while it quits")
+    }
+
+    /// D203: the line is the last close, its Undo reopens that tab alone, and leaving the sheet ends it.
+    private static func theTabsLineIsTheLastCloseAndEndsWithTheSheet() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-board-tabs-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: InFlightMarker(directory: directory))
+        let first = BrowserTab(address: .id("101"), title: "First", url: "https://example.com/1")
+        let second = BrowserTab(address: .id("102"), title: "Second", url: "https://example.com/2")
+        let third = BrowserTab(address: .id("103"), title: "Third", url: "https://example.com/3")
+        let source = FakeBrowserTabSource(access: .granted, tabs: [first, second, third])
+        let tabs = BrowserTabsState(source: source, actions: actions, deadline: .after(.seconds(5)), settle: .zero)
+        let chrome = BrowserTabsTarget(kind: .chrome, bundleID: "com.google.Chrome", name: "Chrome")
+        await tabs.open(chrome)?.value
+        try check(BoardBrowsersSheet.TabsResult.of(tabs) == nil, "no close, no line")
+        await tabs.close(first, in: chrome, replacing: true)?.value
+        await tabs.close(second, in: chrome, replacing: true)?.value
+        let line = try unwrap(BoardBrowsersSheet.TabsResult.of(tabs), "the close's line")
+        try check(line.title.contains("Second") && !line.title.contains("First") && line.undoEnabled, "the last close alone: \(line.title)")
+        await tabs.undo()?.value
+        let reopened = await source.reopened
+        try check(reopened.count == 1 && reopened.first?.contains("example.com/2") == true, "Undo reopens that tab alone: \(reopened)")
+        try check(BoardBrowsersSheet.TabsResult.of(tabs) == nil, "and the line goes")
+        await tabs.open(chrome)?.value
+        await tabs.close(third, in: chrome, replacing: true)?.value
+        _ = try unwrap(BoardBrowsersSheet.TabsResult.of(tabs), "another close's line")
+        tabs.endNotice()
+        try check(BoardBrowsersSheet.TabsResult.of(tabs) == nil, "leaving the sheet ends the line")
+    }
+
+    private static func unwrap<Value>(_ value: Value?, _ what: String) throws -> Value {
+        guard let value else { throw CheckFailure(message: "missing \(what)") }
+        return value
+    }
+}

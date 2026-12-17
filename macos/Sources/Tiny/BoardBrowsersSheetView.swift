@@ -1,0 +1,692 @@
+import AppKit
+import SwiftUI
+import TinyEngine
+
+// The board's Browsers sheet (spec 2026-12-13-widget-board, track B; D90 to D96, D104 to D111, D202 to D206; renders "TinySift — Browsers
+// Sheet", "— Extensions" and "— Open tabs"), drawn over the dimmed board while `WidgetBoardSwitch` is on, on the shared tool-sheet blocks
+// (`BoardToolSheet.swift`). `BoardBrowsersSheet` (logic) says what it shows. A Clean goes through `BrowsersState.requestClean` and its
+// confirmation, a quit through `BrowsersQuit`, an extension opens in its browser, a tab closes through `BrowserTabsState`: the Browsers
+// page's own calls. Opening the sheet scans nothing (D94).
+//
+// Public API
+//   BoardBrowsersSheetView(browsers:...)   the header, the segments, each segment's list, the footer and the result lines
+//   BoardBrowsersSheetHost(state:)         the sheet on the window's live state
+
+struct BoardBrowsersSheetView: View {
+    struct Actions {
+        var close: () -> Void = {}
+        /// Back to the sheet `steps` back in the trail (D154).
+        var trailBack: (Int) -> Void = { _ in }
+        /// A Clean: one profile's own, or of every ticked part (nil).
+        var clean: (BrowserProfileKey?) -> Void = { _ in }
+        var emptyTrash: () -> Void = {}
+        var openAutomation: () -> Void = {}
+        var reviewAccess: () -> Void = {}
+        var openSafari: (String) -> Void = { _ in }
+        var removeExtension: (FfiBrowserExtension, BrowserProfileModel) -> Void = { _, _ in }
+        /// A running browser's Quit button, as `BrowsersQuit` answers for it.
+        var quit: (BrowserIdentity) -> LookQuitLine.Quit? = { _ in nil }
+        /// Why a running browser cannot be quit from here.
+        var refusal: (BrowserIdentity) -> String? = { _ in nil }
+    }
+
+    let browsers: BrowsersState
+    var now = Date()
+    /// Finder Automation reads refused: Empty Trash gives way to its Settings button (R4).
+    var finderOff = false
+    /// The sheets this one was opened from (D154): the crumb under the header names them.
+    var trail: [BoardCrumbStep] = []
+    /// The last finished scan kept across launches (what the tile shows).
+    var saved: CleanLastScan?
+    var actions = Actions()
+    @State private var segment: BoardBrowsersSegment
+    /// The lists whose `N more` was opened, by their id.
+    @State private var expanded: Set<String> = []
+    /// When this sheet last started a scan (`systemUptime`): Scan Again turns into Stop in its slot, so the second click of a double-click
+    /// must not stop it.
+    @State private var startedAt: TimeInterval?
+    @FocusState private var focus: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The widths of the profile rows' two figure columns, which the first group's line names.
+    static let cookiesColumn: CGFloat = 60
+    static let sizeColumn: CGFloat = 112
+
+    init(browsers: BrowsersState, now: Date = Date(), finderOff: Bool = false, trail: [BoardCrumbStep] = [], saved: CleanLastScan? = nil,
+         segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
+        self.browsers = browsers
+        self.now = now
+        self.finderOff = finderOff
+        self.trail = trail
+        self.saved = saved
+        self.actions = actions
+        _segment = State(initialValue: segment)
+    }
+
+    var body: some View {
+        let page = browsers.page
+        let listed = !LookBrowsersChrome.of(hasReport: browsers.report != nil, hasBrowsers: !page.groups.isEmpty).hub
+        let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, refusal: actions.refusal)
+        VStack(alignment: .leading, spacing: 0) {
+            BoardToolHeader(title: BoardBrowsersSheet.title, caption: sheet.caption, scanning: browsers.ownScanRunning || browsers.phase == .scanning,
+                            offersScan: browsers.phase != .idle || browsers.report != nil, scanHeld: BoardBrowsersSheet.scanHeld(browsers),
+                            scanAgain: scan, stop: stopClicked, close: actions.close, trail: trail, trailBack: actions.trailBack) {}
+            if listed {
+                segments
+                switch segment {
+                case .clean: cleanSegment(page, sheet)
+                case .extensions: extensionsSegment(page)
+                case .tabs: tabsSegment(page)
+                }
+            } else {
+                hub
+                Spacer(minLength: 0)
+            }
+        }
+        .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.detail)
+    }
+
+    private var segments: some View {
+        LookSegmented(items: BoardBrowsersSegment.allCases.map { LookSegmented<BoardBrowsersSegment>.Item(id: $0, title: $0.title) },
+                      picked: segment, label: "Browsers sections", compact: true) { segment = $0 }
+            .fixedSize()
+            .padding(.horizontal, BoardLayout.sheetInset)
+            .padding(.bottom, Theme.Space.s3)
+    }
+
+    // MARK: Scan
+
+    /// Starts a scan, noting when, for the double-click guard on Stop. It ends a standing Undo (D202).
+    private func scan() {
+        if browsers.scan(endingUndo: true) != nil { startedAt = ProcessInfo.processInfo.systemUptime }
+    }
+
+    private func stopClicked() {
+        let since = startedAt.map { ProcessInfo.processInfo.systemUptime - $0 }
+        guard LookLargeFilesHubModel.takesStopClick(sinceStart: since, interval: NSEvent.doubleClickInterval) else { return }
+        browsers.cancel()
+    }
+
+    /// Never scanned (what it looks at, read-only, with Scan: D94), scanning with the browser core reads, no browsers and a failed scan,
+    /// in the words of the page's hub.
+    private var hub: some View {
+        let held = BoardBrowsersSheet.scanHeld(browsers)
+        let model = LookBrowsersHubModel.of(browsers, held: held)
+        return BoardToolMessage(title: model.title, text: model.sentence,
+                                count: model.figure.flatMap { $0.shown ? ($0.value, $0.label) : nil },
+                                spinning: browsers.phase == .scanning && model.figure?.shown != true,
+                                quiet: browsers.phase == .idle ? LookLargeFilesHubModel.readOnly : nil) {
+            ForEach(model.actions.filter { $0 != .stop }, id: \.self) { action in
+                BoardActionButton(title: action == .start ? "Scan" : action.title, action: scan)
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(!model.enabled(action)).help(held ?? "")
+            }
+        }
+    }
+
+    // MARK: Clean
+
+    @ViewBuilder private func cleanSegment(_ page: BrowsersPageModel, _ sheet: BoardBrowsersSheet) -> some View {
+        if let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff) { resultLine(result) }
+        if case .failed(let message) = browsers.phase {
+            BoardToolNotice(text: "\(BrowsersCopy.scanFailed). \(message)") {}
+        }
+        ForEach(page.groups.filter(\.browser.isRunning)) { group in heldLine(group) }
+        BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken)
+            .padding(.horizontal, BoardLayout.sheetInset)
+            .padding(.bottom, Theme.Space.s3)
+        let ids = page.profiles.map { Self.rowID($0.key) }
+        BoardToolList(ids: ids, rows: ids.count + page.groups.count, focus: $focus, path: Self.noPath) {
+            ForEach(Array(page.groups.enumerated()), id: \.element.id) { index, group in
+                VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+                    groupLine(group.browser, title: group.browser.shortName, columns: index == 0)
+                    ForEach(group.profiles) { profile in row(profile, page: page) }
+                }
+                .padding(.bottom, Theme.Space.s2)
+            }
+        }
+        BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.cleanTitle, enabled: sheet.cleanEnabled, help: sheet.cleanHelp,
+                        action: { actions.clean(nil) }, accessories: { EmptyView() })
+    }
+
+    /// No row of this sheet is a file Quick Look could show.
+    private static func noPath(_: String) -> String? { nil }
+
+    private func resultLine(_ result: BoardBrowsersSheet.Result) -> some View {
+        BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, actions: result.actions.map { action in
+            switch action {
+            case .stop(let title, let enabled, let help): BoardToolResult.Action(title: title, enabled: enabled, help: help) { browsers.stopClean() }
+            case .undo(let title, let enabled): BoardToolResult.Action(title: title, enabled: enabled) { browsers.undo() }
+            case .emptyTrash(let enabled, let endsUndo):
+                BoardToolResult.Action(title: "Empty Trash", enabled: enabled,
+                                       help: endsUndo ? BoardBrowsersSheet.emptyTrashEndsUndo : BoardBrowsersSheet.emptyTrashHelp, run: actions.emptyTrash)
+            case .openAutomation: BoardToolResult.Action(title: PermissionCopy.openAutomationSettings, run: actions.openAutomation)
+            }
+        }, dismiss: result.dismissable ? { browsers.dismissNotice() } : nil)
+    }
+
+    /// A running browser's line (D204): the orange triangle, what Clean does, and Quit.
+    private func heldLine(_ group: BrowserGroupModel) -> some View {
+        let quit = actions.quit(group.browser)
+        let line = BoardBrowsersSheet.heldLine(group.browser, cleanable: group.profiles.contains(where: \.rowTickable),
+                                               refusal: actions.refusal(group.browser), quitReason: quit?.reason, quitting: quit?.quitting == true)
+        return BoardToolNotice(text: line.text) {
+            if let title = line.button, let quit {
+                BoardSheetButton(title: title, action: quit.action).disabled(!line.enabled).help(line.help)
+            }
+        }
+    }
+
+    /// A group's line: the browser's own icon and name, and over the first group the names of the two figure columns.
+    private func groupLine(_ browser: BrowserIdentity, title: String, note: String? = nil, columns: Bool = false) -> some View {
+        HStack(spacing: Theme.Space.s3) {
+            HStack(spacing: Theme.Space.s2) {
+                Image(nsImage: BrowserPictures.icon(browser.bundleID)).resizable().interpolation(.high).scaledToFit()
+                    .frame(width: BoardLayout.sheetGroupIcon, height: BoardLayout.sheetGroupIcon).accessibilityHidden(true)
+                Text(verbatim: title).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff()
+                if let note {
+                    Text(verbatim: note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
+                }
+            }
+            Spacer(minLength: Theme.Space.s3)
+            if columns {
+                Group {
+                    Text("Cookies").frame(width: Self.cookiesColumn, alignment: .trailing)
+                    Text("Size").frame(width: Self.sizeColumn, alignment: .trailing)
+                    Color.clear.frame(width: BoardLayout.rowButton, height: 1)
+                }
+                .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .frame(minHeight: BoardLayout.rowButton)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    static func rowID(_ key: BrowserProfileKey) -> String { "profile-\(key.kind.order)-\(key.profileID)" }
+
+    private func row(_ profile: BrowserProfileModel, page: BrowsersPageModel) -> some View {
+        let open = browsers.detail == profile.key
+        let name = profile.solo ? profile.browser.shortName : profile.name
+        let mark: SmartCleanCard.Mark = profile.rowTickable ? browsers.rowMark(of: profile) : .off
+        let busy = browsers.isScanning || browsers.isWorking
+        let untickable = BoardBrowsersSheet.untickable(profile)
+        let tick = BoardToolTick(mark: mark, label: "\(mark == .off ? "Include" : "Leave out") \(name)", locked: busy || untickable != nil,
+                                 lockedReason: busy ? nil : untickable) { browsers.toggleRow(profile.key) }
+        return BoardToolRow(id: Self.rowID(profile.key), name: name,
+                            reason: profile.locked ? BrowsersCopy.accessTitle : profile.account ?? BrowsersCopy.notSignedIn,
+                            reasonWarns: profile.locked, size: BoardBrowsersSheet.size(of: profile, ticks: browsers.ticks), sizeWidth: Self.sizeColumn,
+                            column: (BoardBrowsersSheet.cookies(of: profile), Self.cookiesColumn), sizeQuiet: mark == .off, tick: tick, open: open,
+                            pictureWidth: 0, detailsInset: BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3, focus: $focus,
+                            disclose: { if open { browsers.closeDetail() } else { browsers.openDetail(profile.key) } },
+                            picture: { EmptyView() }, hover: { EmptyView() },
+                            details: { details(profile, page: page) })
+    }
+
+    /// An open row (D91): the profile's three parts, each with its own tick where it can be taken, Privacy's sentences after them, and
+    /// this profile's own Clean (B28).
+    private func details(_ profile: BrowserProfileModel, page: BrowsersPageModel) -> some View {
+        let notes = BoardBrowsersSheet.privacyNotes(of: profile)
+        let plan = page.plan(profile.key)
+        let held = BoardBrowsersSheet.cleanHeld(browsers: browsers, page: page, profile: profile.key, refusal: actions.refusal)
+        let off = browsers.isScanning || browsers.isWorking || plan.isEmpty || held != nil
+        let help = browsers.isWorking ? "Cleaning" : browsers.isScanning ? CleanCopy.waitForScan : plan.isEmpty ? BoardBrowsersSheet.tickFirst : held ?? ""
+        return VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            ForEach(BoardBrowsersSheet.parts(of: profile)) { part in partLine(part, of: profile) }
+            if !notes.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(notes, id: \.self) { note in caption(note) }
+                }
+                .padding(.leading, LookTickBox.side + Theme.Space.s3)
+            }
+            HStack(spacing: Theme.Space.s2) {
+                if profile.locked {
+                    BoardRowButton(title: BrowsersCopy.accessAction, action: actions.reviewAccess).help(BrowsersCopy.accessDetail)
+                }
+                if profile.browser.kind == .safari, !profile.locked {
+                    BoardRowButton(title: "Open Safari") { actions.openSafari(profile.browser.bundleID) }
+                }
+                BoardRowButton(title: browsers.isWorking && browsers.cleanStartedFrom == profile.key ? "Cleaning…" : "Clean profile…") {
+                    actions.clean(profile.key)
+                }
+                .disabled(off).opacity(off ? Theme.Look.Board.dimmed : 1).help(help)
+            }
+            .padding(.leading, LookTickBox.side + Theme.Space.s3)
+            .padding(.top, Theme.Space.s1)
+        }
+    }
+
+    private func partLine(_ part: BoardBrowsersSheet.Part, of profile: BrowserProfileModel) -> some View {
+        let ticked = browsers.isTicked(part.part, of: profile)
+        return HStack(alignment: .top, spacing: Theme.Space.s3) {
+            if part.tickable {
+                BoardToolTickView(tick: BoardToolTick(mark: ticked ? .on : .off, label: part.title,
+                                                      locked: browsers.isScanning || browsers.isWorking) { browsers.toggle(part.part, of: profile.key) })
+            } else {
+                Color.clear.frame(width: LookTickBox.side, height: 1)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(part.title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
+                ForEach(part.lines, id: \.self) { line in caption(line) }
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: Theme.Space.s3)
+            if let figure = part.figure {
+                Text(verbatim: figure).font(.scaled(.body, .value)).numerals().multilineTextAlignment(.trailing)
+                    .foregroundStyle(ticked ? Theme.Look.Board.value : Theme.Look.Board.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // The row's chevron column, so the figure ends where the row's size does.
+                    .padding(.trailing, BoardLayout.rowButton + Theme.Space.s3)
+            }
+        }
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(verbatim: text).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: Extensions
+
+    private func extensionsSegment(_ page: BrowsersPageModel) -> some View {
+        let groups = BoardBrowsersSheet.extensionGroups(page)
+        let limit = BoardBrowsersSheet.listLimit
+        let shown: (BoardBrowsersSheet.ExtensionGroup) -> [FfiBrowserExtension] = { group in
+            expanded.contains(Self.rowID(group.id)) ? group.extensions : Array(group.extensions.prefix(limit))
+        }
+        let ids = groups.flatMap { group in shown(group).map { Self.extensionID($0, in: group.profile) } }
+        return BoardToolList(ids: ids, rows: ids.count + groups.count, focus: $focus, path: Self.noPath) {
+            ForEach(groups) { group in
+                VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+                    groupLine(group.profile.browser, title: group.title)
+                    if let note = group.note { quietLine(note) }
+                    ForEach(shown(group), id: \.id) { item in extensionRow(item, in: group.profile) }
+                    let hidden = group.extensions.count - shown(group).count
+                    if hidden > 0 {
+                        moreLine("Show \(hidden) more") { expanded.insert(Self.rowID(group.id)) }
+                    }
+                }
+                .padding(.bottom, Theme.Space.s2)
+            }
+        }
+    }
+
+    private static func extensionID(_ item: FfiBrowserExtension, in profile: BrowserProfileModel) -> String {
+        "extension-\(rowID(profile.key))-\(item.id)"
+    }
+
+    private func extensionRow(_ item: FfiBrowserExtension, in profile: BrowserProfileModel) -> some View {
+        let browser = profile.browser.shortName
+        let flag = BrowsersCopy.extensionFlag(item)
+        return BoardBrowsersItemRow(
+            id: Self.extensionID(item, in: profile), name: item.name, caption: flag.isEmpty ? nil : flag, warns: item.stale && !item.disabled,
+            figure: BrowsersCopy.bytes(item.sizeBytes), focus: $focus,
+            control: .init(title: BrowsersCopy.removeIn(browser), icon: BrowserPictures.icon(profile.browser.bundleID),
+                           label: "Remove \(item.name) in \(browser)", help: "\(BrowsersCopy.removeIn(browser)). \(BrowsersCopy.removeHelp(browser))",
+                           enabled: BrowserExtensionPage.url(for: item.id) != nil, width: BoardLayout.sheetExtensionControl) {
+                actions.removeExtension(item, profile)
+            }) {
+            if let image = BrowserPictures.picture(item.iconPath) {
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+            } else {
+                Image(systemName: "puzzlepiece.extension.fill").font(.icon(.medium)).foregroundStyle(Theme.Look.Board.label)
+            }
+        }
+    }
+
+    // MARK: Open tabs
+
+    @ViewBuilder private func tabsSegment(_ page: BrowsersPageModel) -> some View {
+        let tabs = browsers.tabs
+        if let result = BoardBrowsersSheet.TabsResult.of(tabs) {
+            BoardToolResult(mark: result.mark, title: result.title, detail: result.detail,
+                            actions: [BoardToolResult.Action(title: result.undoTitle, enabled: result.undoEnabled, help: result.undoHelp) { tabs.undo() }])
+        }
+        let list = BoardBrowsersSheet.tabBrowsers(page)
+        let ids = list.flatMap { browser in shownTabs(browser).map { Self.tabID($0, in: browser) } }
+        BoardToolList(ids: ids, rows: ids.count + list.count, focus: $focus, path: Self.noPath) {
+            ForEach(list, id: \.kind) { browser in
+                VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+                    groupLine(browser, title: browser.shortName, note: tabsCount(browser))
+                    tabsContent(browser)
+                }
+                .padding(.bottom, Theme.Space.s2)
+                // Reading what macOS would answer asks nothing; the list follows only when it already allows it (B22).
+                .task(id: browser.isRunning) {
+                    if browser.isRunning { await tabs.open(Self.target(browser))?.value }
+                }
+            }
+        }
+        // Back from System Settings: look again, still without asking.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            for browser in list where browser.isRunning {
+                switch tabs.phase(browser.kind) {
+                case .denied?, .needsAccess?, .notRunning?: tabs.open(Self.target(browser))
+                default: break
+                }
+            }
+        }
+    }
+
+    private static func target(_ browser: BrowserIdentity) -> BrowserTabsTarget {
+        BrowserTabsTarget(kind: browser.kind, bundleID: browser.bundleID, name: browser.shortName)
+    }
+
+    private static func tabID(_ tab: BrowserTab, in browser: BrowserIdentity) -> String { "tab-\(browser.kind.order)-\(tab.address)" }
+
+    private static func tabsID(_ browser: BrowserIdentity) -> String { "tabs-\(browser.kind.order)" }
+
+    private func loadedTabs(_ browser: BrowserIdentity) -> [BrowserTab]? {
+        guard browser.isRunning, case .loaded(let list)? = browsers.tabs.phase(browser.kind) else { return nil }
+        return list
+    }
+
+    private func shownTabs(_ browser: BrowserIdentity) -> [BrowserTab] {
+        let list = loadedTabs(browser) ?? []
+        return expanded.contains(Self.tabsID(browser)) ? list : Array(list.prefix(BoardBrowsersSheet.listLimit))
+    }
+
+    private func tabsCount(_ browser: BrowserIdentity) -> String? {
+        loadedTabs(browser).map { BrowsersCopy.tabsCount($0.count, in: browser.shortName) }
+    }
+
+    @ViewBuilder private func tabsContent(_ browser: BrowserIdentity) -> some View {
+        let tabs = browsers.tabs
+        let name = browser.shortName
+        if browser.kind.tabSupport == .firefox {
+            quietLine(BrowsersCopy.firefoxTabs)
+        } else if !browser.isRunning {
+            quietLine(BrowsersCopy.notOpen(name))
+        } else {
+            switch tabs.phase(browser.kind) {
+            case nil, .checking?, .loading?:
+                quietLine(BrowsersCopy.readingTabs)
+            case .needsAccess?, .asking?:
+                gate(title: BrowsersCopy.allowTitle(name), detail: BrowsersCopy.allowDetail, action: BrowsersCopy.allowAction,
+                     pending: tabs.phase(browser.kind) == .asking) { tabs.allow(Self.target(browser)) }
+            case .denied?:
+                gate(title: BrowsersCopy.deniedTitle(name), detail: BrowsersCopy.deniedDetail(name), action: BrowsersCopy.accessAction,
+                     pending: false, perform: actions.openAutomation)
+            case .notRunning?:
+                quietLine(BrowsersCopy.notOpen(name))
+            case .failed(let message)?:
+                problem(message, action: BrowsersCopy.tryAgain) { tabs.open(Self.target(browser)) }
+            case .loaded(let list)?:
+                if list.isEmpty { quietLine(BrowsersCopy.noTabs) }
+                ForEach(shownTabs(browser)) { tab in tabRow(tab, in: browser) }
+                if list.count > BoardBrowsersSheet.listLimit {
+                    let open = expanded.contains(Self.tabsID(browser))
+                    moreLine(open ? BrowsersCopy.fewer : BrowsersCopy.moreTabs(list.count - BoardBrowsersSheet.listLimit), open: open) {
+                        if open { expanded.remove(Self.tabsID(browser)) } else { expanded.insert(Self.tabsID(browser)) }
+                    }
+                }
+                if let line = tabs.problems[browser.kind] {
+                    problem(line.text, action: line.refresh ? BrowsersCopy.refresh : nil) { tabs.open(Self.target(browser)) }
+                }
+            }
+        }
+    }
+
+    private func tabRow(_ tab: BrowserTab, in browser: BrowserIdentity) -> some View {
+        let tabs = browsers.tabs
+        let enabled = tabs.canClose(browser.kind)
+        // A stand-in for the site's icon: TinySift reads no favicon (D205).
+        return BoardBrowsersItemRow(
+            id: Self.tabID(tab, in: browser), name: tab.name, caption: tab.host, focus: $focus,
+            control: .init(symbol: "xmark", label: BrowsersCopy.closeLabel(tab.name), help: enabled ? BrowsersCopy.closeTab : CleanCopy.waitForAction,
+                           enabled: enabled, working: tabs.closing.contains(tab.address), width: BoardLayout.rowButton) {
+                tabs.close(tab, in: Self.target(browser), replacing: true)
+            }) {
+            Image(systemName: "globe").font(.icon(.medium)).foregroundStyle(Theme.Look.Board.caption)
+        }
+    }
+
+    // MARK: Lines
+
+    /// A gray line with no fill: a group that lists nothing says why.
+    private func quietLine(_ text: String) -> some View {
+        caption(text)
+            .padding(.horizontal, BoardLayout.sheetRowInset)
+            .frame(maxWidth: .infinity, minHeight: BoardLayout.rowButton, alignment: .leading)
+    }
+
+    /// The row that asks for Automation or points to Settings, at the list's row height.
+    private func gate(title: String, detail: String, action: String, pending: Bool, perform: @escaping () -> Void) -> some View {
+        HStack(spacing: Theme.Space.s3) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).fixedSize(horizontal: false, vertical: true)
+                caption(detail)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            ZStack {
+                // The button keeps its place while macOS asks, so nothing beside it moves.
+                BoardRowButton(title: action, action: perform).opacity(pending ? 0 : 1).disabled(pending)
+                if pending { ProgressView().controlSize(.small).accessibilityLabel("Waiting for macOS") }
+            }
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s2)
+        .frame(minHeight: BoardLayout.sheetRow)
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+    }
+
+    private func problem(_ text: String, action: String?, perform: @escaping () -> Void) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+            Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning).accessibilityHidden(true)
+            Text(verbatim: text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Theme.Space.s2)
+            if let action { BoardRowButton(title: action, action: perform) }
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .frame(minHeight: BoardLayout.sheetItemMore)
+    }
+
+    /// `9 more` and `Show fewer` in white with a chevron, never System Blue (D85).
+    private func moreLine(_ title: String, open: Bool = false, action: @escaping () -> Void) -> some View {
+        HStack(spacing: Theme.Space.s1) {
+            Text(title).font(.scaled(.body, .value)).numerals()
+            Image(systemName: open ? "chevron.up" : "chevron.down").font(.icon(.micro, .value)).accessibilityHidden(true)
+        }
+        .foregroundStyle(Theme.Look.Board.value)
+        .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
+        .contentShape(Rectangle())
+        .statsActivatable(cornerRadius: Theme.Radius.small, action: action)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+        .padding(.leading, BoardLayout.sheetRowInset - Theme.Space.s1)
+        .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
+    }
+}
+
+/// One row of the Extensions and Open tabs lists (D96: no tick): a 28 pt picture, the name over one gray line, a figure where the list
+/// has one, and the row's one control in a slot of a fixed width, so figures end on one edge. The control shows on hover and on
+/// keyboard focus and is the row's accessibility action.
+struct BoardBrowsersItemRow<Picture: View>: View {
+    struct Control {
+        var title: String?
+        var icon: NSImage?
+        var symbol: String?
+        let label: String
+        let help: String
+        var enabled = true
+        /// The control's call is under way: a spinner holds its place.
+        var working = false
+        let width: CGFloat
+        let run: () -> Void
+    }
+
+    let id: String
+    let name: String
+    var caption: String?
+    /// The caption carries a white triangle (an extension not updated in a year).
+    var warns = false
+    var figure: String?
+    var focus: FocusState<String?>.Binding
+    let control: Control
+    @ViewBuilder var picture: () -> Picture
+    @State private var hovering = false
+    @State private var focused = false
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            HStack(spacing: Theme.Space.s3) {
+                picture().frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                        .lineLimit(1).truncationMode(.middle).mayCutOff()
+                    if let caption {
+                        HStack(spacing: Theme.Space.s1) {
+                            if warns {
+                                Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.value)
+                                    .accessibilityHidden(true)
+                            }
+                            Text(verbatim: caption).lineLimit(1).truncationMode(.middle).mayCutOff()
+                        }
+                        .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                    }
+                }
+                Spacer(minLength: Theme.Space.s2)
+                if let figure {
+                    Text(verbatim: figure).font(Theme.number(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([name, caption, figure].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityActions {
+                if control.enabled, !control.working { Button(control.label, action: control.run) }
+            }
+            slot.frame(width: control.width, alignment: .trailing)
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .frame(minHeight: BoardLayout.sheetRow)
+        .background(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .onHover { hovering = $0 }
+        .help(name)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var slot: some View {
+        if control.working {
+            ProgressView().controlSize(.small).accessibilityLabel("Closing")
+        } else {
+            face
+                .opacity(control.enabled ? 1 : Theme.Look.Board.dimmed)
+                .statsActivatable(cornerRadius: BoardLayout.rowButton / 2, focusTint: Theme.Look.Board.buttonHover, focus: focus, id: id,
+                                  focusShown: { focused = $0 }) { if control.enabled { control.run() } }
+                // Drawn only on hover and keyboard focus; still there for Tab to reach.
+                .opacity(hovering || focused ? 1 : 0)
+                .help(control.help)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(control.label)
+                .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    private var face: some View {
+        HStack(spacing: Theme.Space.s1) {
+            if let icon = control.icon {
+                Image(nsImage: icon).resizable().interpolation(.high).scaledToFit()
+                    .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
+            }
+            if let symbol = control.symbol {
+                Image(systemName: symbol).font(.icon(.micro, .value)).frame(width: BoardLayout.rowButton)
+            }
+            if let title = control.title {
+                Text(title).font(.scaled(.caption, .value)).lineLimit(1).truncationMode(.middle).mayCutOff()
+            }
+        }
+        .foregroundStyle(Theme.Look.Board.value)
+        .padding(.horizontal, control.title == nil ? 0 : Theme.Space.s3)
+        .frame(height: BoardLayout.rowButton)
+        .background(Theme.Look.Board.button, in: Capsule())
+        .contentShape(Capsule())
+    }
+}
+
+/// The sheet on the window's state. Opening it scans nothing (D94); once a browser shown as running quits it scans again, as the page
+/// does (B12). Scan, Clean, Undo, Quit and the tabs' calls are the page's own.
+struct BoardBrowsersSheetHost: View {
+    let state: AppState
+    @Environment(\.permissions) private var permissions
+    @Environment(\.windowVisible) private var windowVisible
+
+    var body: some View {
+        let browsers = state.browsers
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            BoardSheetFrame(close: close) {
+                BoardBrowsersSheetView(browsers: browsers, now: context.date, finderOff: finderOff, trail: state.boardCrumb(now: context.date),
+                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue], actions: actions)
+            }
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
+            guard windowVisible,
+                  let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier else { return }
+            Task { await browsers.browserQuit(id, stillRunning: BrowsersQuit.listed) }
+        }
+        .onChange(of: windowVisible, initial: true) { _, visible in
+            if visible { browsers.scanIfQuit(stillRunning: BrowsersQuit.listed) }
+        }
+        // A quit seen while a scan, a Clean or Undo held scanning scans once the hold ends.
+        .onChange(of: scanFree) { _, free in
+            if free, windowVisible { browsers.scanIfQuit(stillRunning: BrowsersQuit.listed) }
+        }
+        // With no list, core's discovery names the browsers a scan counts through; it opens no profile and scans nothing.
+        .onChange(of: browsers.report == nil && windowVisible, initial: true) { _, shows in
+            if shows { browsers.discover() }
+        }
+        // The Open tabs line lasts while the sheet is open (D203); a close that answered after the sheet went leaves none behind.
+        .onAppear { browsers.tabs.endNotice() }
+        .onDisappear {
+            browsers.tabs.endNotice()
+            browsers.closeDetail()
+        }
+        // The Finder probe runs when a line with Empty Trash appears, so a switched-off Finder shows before it is pressed (R9).
+        .task(id: browsers.notice?.trashed) { if (browsers.notice?.trashed ?? 0) > 0 { _ = permissions?.refresh([.finderAutomation]) } }
+    }
+
+    private var scanFree: Bool {
+        let browsers = state.browsers
+        return !browsers.ownScanRunning && !browsers.isWorking && !browsers.offersUndo && browsers.writeElsewhere() == nil
+    }
+
+    private var finderOff: Bool {
+        if case .blocked? = permissions?.observation(.finderAutomation) { return true }
+        return false
+    }
+
+    private func close() { state.boardSheet = nil }
+
+    private var actions: BoardBrowsersSheetView.Actions {
+        let state = state
+        let permissions = permissions
+        return BoardBrowsersSheetView.Actions(
+            close: close,
+            trailBack: { state.boardBack(steps: $0) },
+            clean: { profile in
+                _ = state.browsers.requestClean(profile: profile, quit: { await BrowsersQuit.forClean($0, state: state) }) { copy, decide in
+                    ConfirmDialog.confirmMove(copy, unavailable: { decide(false) }, finish: decide)
+                }
+            },
+            emptyTrash: {
+                // The Trash row's own preview and red confirmation (D28). Core keeps a privacy clean's backup in the Trash, so a run
+                // that emptied it ends the Undo.
+                let earlier = state.clean.reportRun
+                state.emptyTrashAfterLargeFilesMove {
+                    if state.clean.reportRun != earlier { state.browsers.trashEmptied() }
+                }
+            },
+            openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
+            reviewAccess: { permissions?.showGuide(.fullDiskAccess) },
+            openSafari: { bundleID in
+                if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                    NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+                }
+            },
+            removeExtension: { item, profile in BrowserExtensionPage.open(item.id, in: profile) },
+            quit: { BrowsersQuit.line($0, state: state) },
+            refusal: { $0.isRunning ? BrowsersQuit.refusal($0, state: state) : nil })
+    }
+}
