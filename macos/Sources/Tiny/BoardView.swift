@@ -99,6 +99,7 @@ struct BoardWindow: View {
         case .result: BoardResultSheetHost(state: state)
         case .largeFiles: BoardLargeFilesSheetHost(state: state)
         case .duplicates: BoardDuplicatesSheetHost(state: state)
+        case .projects: BoardProjectsSheetHost(state: state)
         }
     }
 

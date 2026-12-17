@@ -1,0 +1,87 @@
+#if TINY_SNAPSHOTS
+import AppKit
+import SwiftUI
+import TinyEngine
+
+/// The board's Projects sheet scenes (spec 2026-12-13-widget-board, track B, D114 to D116, D124; renders "TinySift — Projects Sheet" and
+/// "— Confirm") over the `board` scene's board, through a real `ProjectsState` on `DisplayProjectsEngine` and `ProjectsFixture`: invented
+/// projects, nothing is read or moved. Each is a render, not the running app.
+/// `board-projects`: a scan from 3 days ago, three sleeping projects and one worktree selected, tinysift-core open and partly ticked.
+/// `board-projects-confirm`: the page's confirmation over it; `-confirm-for-good`: the same with the build output removed for good.
+/// `board-projects-cleaned` (D115): the result line with Empty Trash and what stayed. `board-projects-sleeping`: the Sleeping chip, a
+/// ticked worktree hidden by it, Show and Clear. `board-projects-worktree`: the locked worktree's row open on its reason.
+/// `board-projects-worktrees-off` (D124): the same scan with `AgentWorktreesSwitch` off.
+/// `board-projects-never` (D94), `-scanning` (D153), `-empty`, `-failed`: the sheet with no list.
+/// `board-projects-more`: 1,208 projects at the window's minimum width, ten rows and `Show N more`, a 100-character name.
+extension Main {
+    static let boardProjectsScenes: Set<SnapshotScene> = [.boardProjects, .boardProjectsConfirm, .boardProjectsConfirmForGood, .boardProjectsCleaned,
+                                                          .boardProjectsSleeping, .boardProjectsWorktree, .boardProjectsWorktreesOff,
+                                                          .boardProjectsNever, .boardProjectsScanning, .boardProjectsEmpty, .boardProjectsFailed,
+                                                          .boardProjectsMore]
+
+    @MainActor static func renderBoardProjects(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
+        AgentWorktreesSwitch.override = scene != .boardProjectsWorktreesOff
+        let data: ProjectsFixture.Data = scene == .boardProjectsMore ? .worst : .board
+        let engine = DisplayProjectsEngine(data: data, empty: scene == .boardProjectsEmpty, stallsScan: scene == .boardProjectsScanning,
+                                           failsGrouping: scene == .boardProjectsFailed)
+        let state = AppState(cleanEngine: engine, worktreeEngine: engine, markerDirectory: markers, cleanDefaults: cleanDefaults)
+        let projects = state.projects
+        // Settings' Trash switch for rebuilt items: on, as the render's confirmation moves everything to the Trash.
+        projects.clean.setTrashesRebuilt(scene != .boardProjectsConfirmForGood)
+        var running: Task<Void, Never>?
+        switch scene {
+        case .boardProjectsNever: break
+        case .boardProjectsScanning:
+            running = projects.scan()
+            try await Task.sleep(for: .milliseconds(300))
+        default: await projects.scan()?.value
+        }
+        let fixRing = ProjectsFixture.worktreePath("b1", .board)
+        switch scene {
+        case .boardProjects, .boardProjectsConfirm, .boardProjectsConfirmForGood, .boardProjectsSleeping, .boardProjectsWorktree,
+             .boardProjectsCleaned:
+            fixRing.map { projects.toggle(worktree: $0) }
+        default: break
+        }
+        var confirmation: ConfirmationCopy?
+        switch scene {
+        case .boardProjects: projects.select(ProjectsFixture.root("tiny", .board))
+        case .boardProjectsWorktree: projects.openWorktree(ProjectsFixture.worktreePath("b2", .board))
+        case .boardProjectsSleeping: projects.setFilter(.sleeping)
+        case .boardProjectsCleaned:
+            projects.showResultForScene(cleaned: 10_500_000_000, toTrash: 10_500_000_000,
+                                        problem: "“fix-scan-ring” changed since the list was read, so it stays where it is.")
+        case .boardProjectsConfirm, .boardProjectsConfirmForGood:
+            projects.requestClean { copy, _ in confirmation = copy }
+            for _ in 0..<100 where confirmation == nil { try await Task.sleep(for: .milliseconds(50)) }
+        default: break
+        }
+        let worst = scene == .boardProjectsMore
+        let listed = NavigationSections.listed
+        let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
+            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
+        var shown = AnyView(BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            .overlay {
+                BoardSheetFrame(close: {}) {
+                    // Three days after the scan, as the render says.
+                    BoardProjectsSheetView(projects: projects, now: Date().addingTimeInterval(3 * 86_400 + 60), finder: .observed("read"))
+                }
+            })
+        if let confirmation {
+            // The dialog is its own window over the app's (`ConfirmDialog.present`), which no offscreen render captures: the scene draws
+            // its card over the sheet on the scrim.
+            shown = AnyView(ZStack {
+                shown
+                Theme.scrim
+                ConfirmDialogCard(copy: confirmation, respond: { _ in })
+            })
+        }
+        try await renderInTitledWindow(shown.ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
+                                       size: size, to: url, pageScrolls: true)
+        projects.cancel()
+        running?.cancel()
+        AgentWorktreesSwitch.override = nil
+        print("Rendered \(scene.rawValue) (\(projects.rows.count) projects, \(projects.ticked.count) folders and \(projects.tickedWorktrees.count) worktrees ticked, phase \(projects.phase), confirmation \(confirmation?.title ?? "none")) to \(url.path)")
+    }
+}
+#endif

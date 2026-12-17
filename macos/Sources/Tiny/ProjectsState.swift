@@ -48,6 +48,11 @@ final class ProjectsState {
     private(set) var movingWorktrees = false
     /// What the last Clean took, until the next scan.
     private(set) var cleanedBytes: UInt64?
+    /// The part of `cleanedBytes` that went to the Trash (build output the run moved, and worktrees); the rest was removed for good.
+    private(set) var cleanedToTrash: UInt64 = 0
+    /// What became of the Empty Trash offered after that Clean (the board sheet's result line).
+    enum TrashFollowUp: Equatable { case offered, emptied, refused }
+    private(set) var trashFollowUp = TrashFollowUp.offered
     /// The ticked worktrees' folders with the commit each was ticked on: a path git reuses for another worktree is not ticked.
     @ObservationIgnored private var worktreeTickHeads: [String: String] = [:]
     /// Stands for `worktreeTickHeads` in observation.
@@ -148,6 +153,8 @@ final class ProjectsState {
         let mine = generation
         phase = .scanning
         cleanedBytes = nil
+        cleanedToTrash = 0
+        trashFollowUp = .offered
         problem = nil
         let listing = open()
         return Task {
@@ -164,6 +171,19 @@ final class ProjectsState {
             await listing?.value
         }
     }
+
+    #if TINY_SNAPSHOTS
+    /// A scene's ended Clean: the figures a run would have left. No scene runs a Clean.
+    func showResultForScene(cleaned: UInt64, toTrash: UInt64, problem line: String?) {
+        cleanedBytes = cleaned
+        cleanedToTrash = toTrash
+        problem = line
+    }
+    #endif
+
+    /// Empty Trash from the result line ran, or ended on macOS refusing Finder Automation.
+    func noteTrashEmptied() { trashFollowUp = .emptied }
+    func noteEmptyTrashRefused() { trashFollowUp = .refused }
 
     /// Stop: the page's own scan or its grouping (git reads), never Smart Clean's scan.
     func cancel() {
@@ -388,13 +408,17 @@ final class ProjectsState {
         cleaning = true
         stopping = false
         cleanedBytes = nil
+        cleanedToTrash = 0
+        trashFollowUp = .offered
         Task {
             var cleaned: UInt64 = 0
+            var trashed: UInt64 = 0
             var lines: [String] = []
             if let build {
                 await build.value
                 if clean.reportRun != nil, let report = clean.report {
                     cleaned = report.bytesFreed.saturatingAdd(report.bytesMovedToTrash)
+                    trashed = report.bytesMovedToTrash
                     // What the run left, by cause: the hero's `Cleaned` alone read as if everything ticked had gone.
                     lines += ProjectsCleanCopy.left(report)
                 } else if let error = clean.error {
@@ -408,11 +432,13 @@ final class ProjectsState {
                 } else {
                     let moved = await moveWorktrees(pressed)
                     cleaned = cleaned.saturatingAdd(moved.bytes)
+                    trashed = trashed.saturatingAdd(moved.bytes)
                     if let line = moved.line { lines.append(line) }
                 }
             }
             problem = lines.isEmpty ? nil : lines.joined(separator: " ")
             cleanedBytes = cleaned
+            cleanedToTrash = trashed
             cleaning = false
             stopping = false
             // A run that threw left no report: what moved is unknown, so the page reads the disk again rather than guess.

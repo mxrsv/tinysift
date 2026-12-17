@@ -22,7 +22,7 @@ struct LookProjectsFilter: View {
             if projects.hiddenPicks > 0 || projects.hiddenWorktreePicks > 0 {
                 hiddenLine
             } else {
-                Text("Sleeping: untouched for 90 days or more").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
+                Text(ProjectsModel.Hub.filterNote).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
             }
         }
     }
@@ -61,7 +61,7 @@ struct LookProjectsList: View {
         let statuses = projects.worktreeStatuses
         LazyVStack(spacing: Theme.Space.s1) {
             if rows.isEmpty {
-                Text("No sleeping projects").font(.scaled(.base)).foregroundStyle(Theme.Look.ink3).frame(maxWidth: .infinity).padding(.top, Theme.Space.s4)
+                Text(ProjectsModel.Hub.noneSleeping).font(.scaled(.base)).foregroundStyle(Theme.Look.ink3).frame(maxWidth: .infinity).padding(.top, Theme.Space.s4)
             }
             ForEach(rows) { row in
                 LookProjectRow(row: row, share: Double(row.bytes) / Double(largest), eco: eco(row), toggle: { projects.toggle(row: row) },
@@ -258,9 +258,10 @@ struct LookProjectsModal: View {
         } content: {
             // The Smart Clean Review modal's spacing (RM7): the reason in a sunk box, then rows on the modal's row height with their own hover.
             VStack(alignment: .leading, spacing: Theme.Space.s2) {
-                CleanReviewLookFacts(facts: [CleanReviewFact(symbol: "clock", text: lastActivity)]).environment(\.cleanReviewStyle, .modal)
+                CleanReviewLookFacts(facts: [CleanReviewFact(symbol: "clock", text: ProjectsModel.lastActivity(project, now: projects.currentDate))])
+                    .environment(\.cleanReviewStyle, .modal)
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(folders) { folder in LookProjectFolderRow(folder: folder, line: line(of: folder)) {
+                    ForEach(folders) { folder in LookProjectFolderRow(folder: folder, line: ProjectsModel.folderLine(folder, in: project)) {
                         if let id = folder.candidateID { projects.toggle(folder: id) }
                     } }
                 }
@@ -274,18 +275,6 @@ struct LookProjectsModal: View {
                 LookButton(title: "Done", action: close)
             }
         }
-    }
-
-    /// What brings the folder back, after its place in the project when that is not just its name (`packages/web/node_modules`): the
-    /// header already names the project, so its full path is not repeated.
-    private func line(of folder: ProjectsModel.Folder) -> String {
-        let inside = folder.id.hasPrefix(project.root + "/") ? String(folder.id.dropFirst(project.root.count + 1)) : folder.path
-        return [inside == folder.kind ? nil : inside, folder.note].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private var lastActivity: String {
-        ProjectsModel.whenText(project, now: projects.currentDate) == "Uncommitted" ? "Has uncommitted changes, so it counts as active."
-            : project.lastActivityAt == nil ? "No activity could be read." : "Last touched \(ProjectsModel.whenText(project, now: projects.currentDate).lowercased())."
     }
 }
 

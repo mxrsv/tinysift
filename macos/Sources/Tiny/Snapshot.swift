@@ -236,7 +236,12 @@ extension Main {
              boardDuplicates = "board-duplicates", boardDuplicatesMoved = "board-duplicates-moved", boardDuplicatesSkipped = "board-duplicates-skipped",
              boardDuplicatesFamily = "board-duplicates-family", boardDuplicatesMore = "board-duplicates-more", boardDuplicatesNever = "board-duplicates-never",
              boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",
-             boardDuplicatesBlocked = "board-duplicates-blocked", boardDuplicatesFailed = "board-duplicates-failed"
+             boardDuplicatesBlocked = "board-duplicates-blocked", boardDuplicatesFailed = "board-duplicates-failed",
+             boardProjects = "board-projects", boardProjectsConfirm = "board-projects-confirm", boardProjectsConfirmForGood = "board-projects-confirm-for-good",
+             boardProjectsCleaned = "board-projects-cleaned", boardProjectsSleeping = "board-projects-sleeping",
+             boardProjectsWorktree = "board-projects-worktree", boardProjectsWorktreesOff = "board-projects-worktrees-off",
+             boardProjectsNever = "board-projects-never", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
+             boardProjectsFailed = "board-projects-failed", boardProjectsMore = "board-projects-more"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -293,6 +298,7 @@ extension Main {
         // The board stays behind its switch: every other scene draws the window the released app draws.
         WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene) || boardReviewScenes.contains(scene)
             || boardResultScenes.contains(scene) || boardLargeFilesScenes.contains(scene) || boardDuplicatesScenes.contains(scene)
+            || boardProjectsScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
@@ -311,6 +317,10 @@ extension Main {
         }
         if boardDuplicatesScenes.contains(scene) {
             try await renderBoardDuplicates(scene, markers: markers, to: url)
+            return
+        }
+        if boardProjectsScenes.contains(scene) {
+            try await renderBoardProjects(scene, markers: markers, to: url)
             return
         }
         if boardResultScenes.contains(scene) {

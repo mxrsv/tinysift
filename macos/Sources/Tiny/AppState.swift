@@ -450,6 +450,9 @@ final class AppState {
     /// Agent worktrees on the Agents page (§3.2) and their Move to Trash: development builds only
     /// until the owner approves it (W17). A property so the checks can run both.
     var agentWorktreesOn = AgentWorktreesSwitch.built
+    /// The Projects state reads the agent worktree list: with the Agents page's card, or for the board's Projects sheet while its
+    /// own switch is on (widget-board D124). Without the board the Projects page reads none.
+    var projectsReadWorktrees: Bool { agentWorktreesOn || (WidgetBoardSwitch.isOn && AgentWorktreesSwitch.isOn) }
     /// The worktrees card's list, ticks, sizes and move; core runs git and moves, this only asks.
     let worktrees: AgentWorktreesState
     @ObservationIgnored private let catalog = AppCatalog()
@@ -605,7 +608,7 @@ final class AppState {
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
-        projects.readsWorktrees = { [weak self] in self?.agentWorktreesOn == true }
+        projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.
@@ -1321,7 +1324,7 @@ final class AppState {
         guard !Task.isCancelled, interval == visibleInterval else { return }
         sampledSessions = AgentSessions.make(rows, workingDirectories: folders, tools: tools)
         // Core remembers the repos these sessions work in, only when the set of sessions changes and without running git (FU39).
-        if agentWorktreesOn { worktrees.remember(sampledSessions) }
+        if projectsReadWorktrees { worktrees.remember(sampledSessions) }
         // `apply` read the panel's members before these sessions replaced the last ones: a session's panel reads this list's processes.
         refreshDetailMembers()
         if ranksAfterSessions { advanceOverviewRanking() }

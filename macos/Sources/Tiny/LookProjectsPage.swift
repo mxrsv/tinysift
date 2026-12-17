@@ -102,18 +102,17 @@ struct LookProjectsPage: View {
             LookRingHub(phase: scanning ? .counting : failure != nil ? .flagged(.critical) : empty ? .done(freed: false) : .idle,
                         spoken: "Projects", symbol: AppState.Screen.projects.icon)
                 .padding(.bottom, Theme.Space.s1)
-            Text(failure != nil ? "Could not read your projects" : scanning ? "Scanning your projects…" : empty ? "No projects found"
-                 : "Find your projects' build output and agent worktrees")
+            Text(failure != nil ? ProjectsModel.Hub.failedTitle : scanning ? ProjectsModel.Hub.scanningTitle
+                 : empty ? ProjectsModel.Hub.emptyTitle : ProjectsModel.Hub.idleTitle)
                 .font(.scaled(LookScanHeroLayout.titleStep, .title)).lineLimit(1).accessibilityAddTraits(.isHeader)
-            Text(failure ?? (empty ? "Nothing in node_modules, target, .next, Pods, build folders, virtualenvs or agent worktrees was found."
-                 : "Checks your project folders for node_modules, target, .next, Pods, build folders, virtualenvs and agent worktrees. Nothing is removed until you clean."))
+            Text(failure ?? (empty ? ProjectsModel.Hub.emptyText : ProjectsModel.Hub.idleText))
                 .font(.scaled(.base)).foregroundStyle(Theme.Look.ink2)
                 .lineLimit(LookLargeFilesHub.sentenceLines).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: LookMessageCard<EmptyView>.textWidth)
             if scanning {
                 LookButton(title: "Stop", leading: "stop.fill") { projects.cancel() }
             } else {
-                LookButton(title: empty ? "Scan Again" : "Start Scan", kind: .filled, leading: "magnifyingglass") { projects.scan() }
+                LookButton(title: empty ? ProjectsModel.Hub.scanAgain : ProjectsModel.Hub.startScan, kind: .filled, leading: "magnifyingglass") { projects.scan() }
                     .disabled(scanHeld != nil).help(scanHeld ?? "")
             }
         }
