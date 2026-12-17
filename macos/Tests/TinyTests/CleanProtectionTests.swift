@@ -140,7 +140,8 @@ extension FakeCleanEngine {
         try await unavailableDiagnosticsStayActionable()
         try await refusedRescanKeepsRulesReadable()
         try await absentRuleCanBeRemovedBeforeScanning()
-        print("PASS: 17 protection checks (projection in selection, Rust-order totals, writes and removal, failed and uncertain writes, external change, marker failure, busy guard, late load, model identity, scan ordering, unavailable and recovered, preview-time reread, relaunch, copy, unavailable diagnostics, refused rescan, absent rule before scan)")
+        try await aRunTheRulesHoldSaysWhy()
+        print("PASS: 18 protection checks (projection in selection, Rust-order totals, writes and removal, failed and uncertain writes, external change, marker failure, busy guard, late load, model identity, scan ordering, unavailable and recovered, preview-time reread, relaunch, copy, unavailable diagnostics, refused rescan, absent rule before scan, a confirmed run the rules hold says why)")
     }
 
     private static func absentRuleCanBeRemovedBeforeScanning() async throws {
@@ -238,6 +239,22 @@ extension FakeCleanEngine {
         try check(protected == ["p", "keepdir", "keep-f"], "Rust excludes the held items with a typed reason")
         try check(ids(clean.effectiveSelection) == ["other", "free"] && clean.selectedBytes == preview.bytesSelected && preview.bytesSelected == 200,
                   "protected exclusions go before the overlap merge: the child still counts, as in Rust")
+    }
+
+    /// The rules stop permitting cleanup while the confirmation is open: nothing runs, and the sheet says why instead of nothing
+    /// (widget-board Status, 2026-12-16: a Clean refused after its confirmation left the Review sheet with no word).
+    private static func aRunTheRulesHoldSaysWhy() async throws {
+        let (clean, engine, _, cleanup) = await make()
+        defer { cleanup() }
+        await clean.scan()?.value
+        clean.openReview()
+        await waitUntilIdle(clean)
+        guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "preview and confirmation") }
+        _ = clean.protection.begin(.loading)
+        try check(clean.finishConfirmation(true, previewId: preview.previewId) == nil, "nothing runs while the rules are being read")
+        try check(clean.error?.message == CleanCopy.protectionWorking, "and the sheet says why: \(String(describing: clean.error?.message))")
+        let executed = await engine.executed
+        try check(executed.isEmpty, "nothing was sent")
     }
 
     // MARK: Writes

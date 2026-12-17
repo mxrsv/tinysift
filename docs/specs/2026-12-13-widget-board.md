@@ -723,3 +723,15 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
 - 2026-12-17: Browsers' renders reviewed and approved with their findings as build lines (D202 to D206); DESIGN.md's orange role now
   covers any board sheet's held-app line (D204). Track B renders: 5 approved, Applications and the Processes sheet to draw, 2 with
   none (D201); Applications next.
+- 2026-12-17, on `fix/board-links-and-states`, from a read-only polish audit of the board (links, states, copy, icons): links the
+  spec already decides, and silent states. CPU and Memory, from Search's Open and the menu bar's app rows, open their popovers (D67's
+  Kept line for Search), and a request for a row the popover may not list is dropped; the popovers' `Show all processes` keeps the
+  toast and names the list (`The full process list isn't on the board yet.`), and a toast names Memory, never RAM. The popovers' footer
+  carries `Open in Activity Monitor` (D67, Kept). ⌘R on the board scans Smart Clean again once it has results and no sheet is open
+  (D67, Kept); `…` › Search waits while a sheet is open, as ⌘K did. A run that ends under the Startup disk sheet opens its Result
+  sheet when that sheet closes (D70), once. Silent states: a Clean refused after its confirmation because the rules stopped
+  permitting cleanup now says why in the Review sheet (`CleanState.execute`, as `requestMove` does), which closes the open item from
+  the 2026-12-16 line for that cause; CPU's empty chart says `Unavailable` when the readings failed, as its tile does (D38); `Scan
+  Without It` waits, with its reason, while another operation holds the scan, as the page's pair does. Kept as is: a popover row's
+  `—` means not measured yet, not unreadable, so D38's `Unavailable` does not apply. The seven items that need a design (errors with
+  reasons, disabled reasons, one scanning look, moving between sheets, the header symbol's size) went to their own design session.

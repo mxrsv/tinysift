@@ -44,6 +44,7 @@ extension AppState {
     /// closes, and the SYSTEM strip opens the popover when it sees the request.
     func openBoardPopover(_ kind: BoardPopoverKind) {
         screen = .overview
+        boardResultAfterDisk = nil
         boardSheet = nil
         boardPopoverAsked = kind
     }

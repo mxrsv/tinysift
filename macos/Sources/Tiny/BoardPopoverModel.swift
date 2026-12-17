@@ -94,6 +94,14 @@ struct BoardCPUPopover: Equatable {
         caption = [tile.caption, peak.map { "peak \($0) \(Self.within(span))" }].compactMap { $0 }.joined(separator: " · ").nonEmpty
     }
 
+    /// What the empty chart says: `Collecting…` while the first readings come in, `Unavailable` when they could not be read, as the
+    /// tile says (D38); nil once the line has a sample.
+    var chartNote: String? {
+        guard line.isEmpty else { return nil }
+        if case .unavailable = tile.state { return LookRegionStatus.unavailable }
+        return LookRegionStatus.collecting
+    }
+
     /// `in the last hour`, or the minutes the record holds while it is younger than an hour.
     static func within(_ span: TimeInterval) -> String {
         let minutes = Int((span / 60).rounded())

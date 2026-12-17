@@ -506,7 +506,7 @@ struct BoardDiskSheetHost: View {
         }
     }
 
-    private func close() { state.boardSheet = nil }
+    private func close() { state.closeDiskSheet() }
 
     private var actions: BoardDiskSheetView.Actions {
         let breakdown = state.breakdown

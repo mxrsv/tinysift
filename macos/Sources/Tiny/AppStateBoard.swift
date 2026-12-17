@@ -5,7 +5,8 @@ import Foundation
 //
 // Public API
 //   BoardNotYet.notice(_:)           the toast for a page the board has no sheet for yet, which stays shut (D68)
-//   AppState.openOnBoard(_:)         a page the board draws its own way: Smart Clean's Review sheet, Storage's Startup disk sheet
+//   AppState.openOnBoard(_:)         a page the board draws its own way: Smart Clean's Review sheet, Storage's Startup disk sheet,
+//                                    CPU's and Memory's popovers
 //   AppState.boardClean(now:)        the CLEAN strip: Smart Clean, its four largest groups and More
 //   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
@@ -22,8 +23,22 @@ import Foundation
 /// The toast a page with no board sheet yet gets in place of the page (widget-board D68): the window stays on the board.
 enum BoardNotYet {
     static func text(_ page: AppState.Screen) -> String {
-        "\(page == .apps ? "Applications" : page.title) isn't on the board yet."
+        "\(name(page)) isn't on the board yet."
     }
+
+    /// A page as the board names it: `Applications`, which the sidebar window draws inside Storage, and `Memory`, the SYSTEM tile's word
+    /// for what the sidebar called RAM.
+    static func name(_ page: AppState.Screen) -> String {
+        switch page {
+        case .apps: "Applications"
+        case .memory: "Memory"
+        default: page.title
+        }
+    }
+
+    /// The CPU and Memory popovers' `Show all processes`: the full process list has no sheet yet (track B), while CPU and Memory
+    /// themselves open their popovers (`openOnBoard`).
+    static let processList = ActionNotice(tone: .info, text: "The full process list isn't on the board yet.")
 
     static func notice(_ page: AppState.Screen) -> ActionNotice { ActionNotice(tone: .info, text: text(page)) }
 
@@ -175,6 +190,17 @@ extension AppState {
         return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
     }
 
+    /// ⌘R on the board with no sheet open: Smart Clean's Scan Again once results exist, as in the Review sheet's header (D67, Kept:
+    /// "⌘R on the board"). Never a first scan, which is the tile's own press, and never while Clean scans or cleans.
+    var boardRescans: Bool {
+        guard boardSheet == nil, smartCleanFolder == nil else { return false }
+        switch SmartCleanStatus.of(clean).mode {
+        case .results: return true
+        case .idle: return clean.lastScan?.freshCards(at: Date()) != nil
+        case .scanning: return false
+        }
+    }
+
     /// The scanning tile's Stop: the Smart Clean page's own Stop, which also forgets a press waiting behind the scan (SN6). Read-only.
     func boardStopSmartClean() {
         // Behind macOS's password dialog Stop cannot reach a run: only the dialog's Cancel ends it (the page's rule, `stopHeld`).
@@ -185,6 +211,15 @@ extension AppState {
     /// Opens the Startup disk sheet over the board. It reads the last measurement and starts none: only its Measure button does (AC11).
     func openDiskSheet() {
         boardSheet = .disk
+    }
+
+    /// The Startup disk sheet's Close (its button, Esc, a click on the dimmed board): a run that ended while it was open opens its
+    /// Result sheet now, as it would have with no sheet open (D70).
+    func closeDiskSheet() {
+        let waiting = boardResultAfterDisk
+        boardResultAfterDisk = nil
+        boardSheet = nil
+        if let waiting, clean.reportRun == waiting, boardResult(now: Date()) != nil { boardSheet = .result }
     }
 
     /// A page the board draws its own way, opened in place of the page (D68: only a page with no board drawing yet stays shut with its
@@ -199,6 +234,13 @@ extension AppState {
         case .storage:
             openDiskSheet()
             return true
+        // Search's Open and the menu bar's app rows land on the tile's popover (D67, Kept: "Open lands on the tile's popover or
+        // sheet"). The popover lists the top five apps, so a searched app may not be among them; a request for its row is dropped.
+        case .cpu, .memory:
+            statsOpenRequest = nil
+            boardSheet = nil
+            boardPopoverAsked = page == .cpu ? .cpu : .memory
+            return true
         default:
             return false
         }
@@ -206,6 +248,8 @@ extension AppState {
 
     /// Opens the Smart Clean Review sheet over the board. It scans nothing and ticks nothing: it lists what the selection already holds.
     func openReviewSheet(_ focus: BoardReviewFocus = .top) {
+        // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84).
+        boardResultAfterDisk = nil
         boardSheet = .review(focus)
     }
 
@@ -217,6 +261,7 @@ extension AppState {
         guard let run = confirmed.run, let mark = clean.smartCleanRun else { return nil }
         boardCleanRun = mark
         boardCleanPlan = SmartCleanRefreshRunPlan(clean: clean)
+        boardResultAfterDisk = nil
         // Only the sheet the Clean came from closes (the Review sheet, or the Result sheet's Empty Trash); one opened meanwhile stays.
         if boardSheet?.kind != .disk { boardSheet = nil }
         return Task { @MainActor [weak self] in
@@ -226,13 +271,18 @@ extension AppState {
     }
 
     /// The run `mark` ended. With its report, the Result sheet opens (D70), in place of the Review sheet if the person opened it meanwhile
-    /// (its ticks were locked for the run); the Startup disk sheet stays, and the Review sheet's `Last clean` line opens the result (D84).
+    /// (its ticks were locked for the run); the Startup disk sheet stays, and the result opens when it closes (`closeDiskSheet`), or
+    /// from the Review sheet's `Last clean` line (D84).
     /// A run that threw has no report of its own: the Review sheet opens and says why, as Smart Clean's page did.
     func boardCleanEnded(_ mark: UUID) {
         guard boardCleanRun == mark else { return }
         boardCleanRun = nil
         boardCleanPlan = nil
         _ = storage.refreshCapacity()
+        if boardSheet?.kind == .disk, clean.reportRun == mark, SmartCleanRefreshDone.make(clean: clean) != nil {
+            boardResultAfterDisk = mark
+            return
+        }
         guard boardSheet == nil || boardSheet?.kind == .review else { return }
         if clean.reportRun == mark, SmartCleanRefreshDone.make(clean: clean) != nil {
             boardSheet = .result

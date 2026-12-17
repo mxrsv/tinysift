@@ -747,7 +747,11 @@ final class CleanState {
     private func execute(_ preview: FfiPreview) -> Task<Void, Never>? {
         // A scan that started elsewhere while the confirmation was open: core would answer busy, and that answer costs the review.
         guard !refusesWhileScanElsewhere() else { return nil }
-        guard protection.permitsCleanup else { return nil }
+        // The rules stopped permitting cleanup while the confirmation was open: say why, as `requestMove` does, or the sheet is silent.
+        guard protection.permitsCleanup else {
+            error = CleanError(message: protection.blockedReason ?? CleanCopy.protectionNotLoaded, needsRescan: false)
+            return nil
+        }
         let summary = CleanCopy.runSummary(preview, uncertainty: selectionSplit.uncertainty)
         let marker = UUID()
         guard actions.beginTracked(marker, summary: summary) else {

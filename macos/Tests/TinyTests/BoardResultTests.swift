@@ -17,7 +17,7 @@ import TinyEngine
         try await theLeadFigureFollowsWhatTheRunDid()
         try await stayedHasOneRowPerCauseAndTheInviteWaits()
         print("PASS: 7 board Result sheet checks (a confirmed run opens it by itself while the tile shows the run with its Stop, a run that "
-              + "threw opens the Review sheet, the Startup disk sheet stays, a Review sheet opened mid-run turns into the result, the next scan drops it, the lead figure and its colour, one Stayed row per cause and the GitHub invite's rule)")
+              + "threw opens the Review sheet, the Startup disk sheet stays and the result follows it, a Review sheet opened mid-run turns into the result, the next scan drops it, the lead figure and its colour, one Stayed row per cause and the GitHub invite's rule)")
     }
 
     private typealias T = CleanTests
@@ -156,6 +156,12 @@ import TinyEngine
         let line = try require(state.boardResult(now: Date())?.lastClean, "the Review sheet can open the result")
         try check(line.hasPrefix("Last clean: ") && line.contains(" freed · ") && line.contains(" moved to the Trash · ")
                   && line.hasSuffix(" stayed"), "the line names the run's three figures: \(line)")
+        state.closeDiskSheet()
+        try check(state.boardSheet == .result, "closing the disk sheet opens the result the run left (D70): \(String(describing: state.boardSheet))")
+        state.boardSheet = nil
+        state.openDiskSheet()
+        state.closeDiskSheet()
+        try check(state.boardSheet == nil, "only once: the next close of the disk sheet just closes it")
     }
 
     /// The Review sheet opened while the run went (its ticks locked) is where the person waits: the result takes its place (D70).
