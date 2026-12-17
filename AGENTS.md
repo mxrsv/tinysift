@@ -157,7 +157,8 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   Settings section or view the app does not reach.
 - An agent tool's logo is the tool's own: the brand's vector from the LobeHub icon set, named in `AgentTool.logoSource`
   ([`StatsGlyphs.swift`](macos/Sources/Tiny/StatsGlyphs.swift)), or the icon of the tool's own installed app. Never draw a
-  mark for a tool, and never show another product's icon for it (Claude's desktop app is not Claude Code). Why: the drawn
+  mark for a tool, and never show another product's icon for it (Claude's desktop app is not Claude Code). One exception: Codex
+  shows ChatGPT's logo, LobeHub's `openai.svg`, and reads no app icon (owner, 2026-12-17). Why: the drawn
   Claude Code mark read as a typed asterisk in the menu bar (owner, 2026-12-15). `StatsBlocksTests` fails a tool with no
   source or a stroked mark; whether the artwork is the real logo is the reviewer's call.
 - A text that may end in "…" says so: `.mayCutOff()` ([`CutText.swift`](macos/Sources/Tiny/CutText.swift)) on a name, a path or a list
