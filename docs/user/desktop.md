@@ -390,7 +390,7 @@ A scan ticks only proven sleeping projects' build output and never a worktree; e
 all of its folders and every unlocked worktree under it; a click anywhere else on the row, **›** or Return opens them one by one. The hero figure, the bar, the sidebar mark and the
 one **Clean** button in the summary banner all add up the same ticked folders and worktrees. One confirmation, `Move <size> to Trash?`,
 names both kinds; build output moves to the Trash only while the Settings switch for rebuilt items is on, otherwise it is deleted for
-good and the dialog reads `Clean <size>?`. A worktree always goes to the Trash, and git forgets it, so Put Back restores the files only.
+good and the dialog reads `Clean <size>?`. A worktree always goes to the Trash, and git forgets it.
 While the Clean runs, a notice at the foot counts the folders with **Stop**, which ends the build output's run where it is; the worktrees
 confirmed with it then stay. What the run could not remove stands under the summary banner, one sentence per cause.
 After the Clean the page does not scan again: the folders and worktrees the run removed leave their rows and every figure, and the
@@ -552,7 +552,7 @@ same modal with one head per ticked category.
 
 At the top are the card's name and size, what a click on the card takes, and how many items that is (Kept, private-looking,
 report-only items and those an open app or a running process holds are not counted). A box says in two or three lines what removing them does, such
-as `Moves to the Trash. It stays there until the Trash is emptied; drag it out to keep it.` or, for something that cannot be
+as `Moves to the Trash. It stays there until the Trash is emptied.` or, for something that cannot be
 made again, a bold line with an orange warning icon. When Clean deletes the card's items for good, with no Trash in between, the box says so
 first: `Clean deletes these for good. There is no Undo.` A cache no app claims goes to the Trash all the same, and the box then
 adds `Caches no app claims go to the Trash.`
@@ -617,7 +617,7 @@ or cannot be read mid-run.
 Freed space is measured on disk: what each deleted item, the emptied Trash and each tool's prune gave back, a block shared between
 them once. Deleted items are not in the Trash and cannot be put back; a tool or app builds a new copy when it needs one. Clean
 moves items to the Trash from TinySift itself, not through Finder, so macOS asks nothing for a move and Finder's **Put Back** does
-not apply to them: drag an item out of the Trash to keep it. Items in the Trash still use their space until you empty it.
+not apply to them. Items in the Trash still use their space until you empty it.
 Requested runtimes are removed by macOS in the background, so their space is not counted as freed.
 
 Only emptying the Trash asks whether TinySift (TinySift Dev for a local build) may control Finder. If you deny it, the done view
@@ -841,7 +841,7 @@ app, so it is not a complete picture.
   again before moving anything.
 - In the review, Escape cancels. **Move N items to Trash…** asks once more, and that
   confirmation defaults to Cancel. A review expires after 15 minutes.
-- Items go to the Trash only, where **Put Back** restores them. Emptying the Trash usually
+- Items go to the Trash only, where they stay until you empty it. Emptying the Trash usually
   frees the space; local snapshots can keep some of it in use for a while. Uninstalling does
   not cancel a subscription or remove anything the app stored outside your Library.
 - **Stop** finishes the current item and leaves the rest. If TinySift refuses the run (the app

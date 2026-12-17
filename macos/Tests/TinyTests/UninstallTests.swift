@@ -154,8 +154,9 @@ import TinyEngine
         state.toggle("data")
         guard let copy = state.requestMove(), let id = state.pendingConfirmation else { throw failure("confirmation") }
         try check(copy.title.hasPrefix("Move “") && copy.title.hasSuffix("” to the Trash?") && copy.message.hasPrefix("3 items, ")
-                  && copy.message.contains("Put Back") && copy.message.contains("your data")
-                  && copy.confirmLabel == "Move to Trash", "the confirmation names the items, the data and Put Back")
+                  && copy.message.hasSuffix("They stay in the Trash until you empty it.") && !copy.message.contains("Put Back")
+                  && copy.message.contains("your data") && copy.confirmLabel == "Move to Trash",
+                  "the confirmation names the items, the data and where they stay, with no restore promise")
         try check(state.finishConfirmation(false, previewId: id) == nil && state.phase == .reviewing, "Cancel runs nothing")
         try check(state.finishConfirmation(true, previewId: id) == nil, "a dismissed confirmation cannot run later")
         _ = state.requestMove()

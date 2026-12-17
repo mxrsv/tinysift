@@ -116,8 +116,7 @@ enum ProjectsCleanCopy {
     static func worktreeSentence(_ worktrees: Worktrees, toTrash: Bool) -> String {
         let n = worktrees.paths.count
         let goes = toTrash ? (n == 1 ? ", goes to the Trash" : ", go to the Trash") : ""
-        return "\(count(n, "worktree", "worktrees")), \(amount(worktrees.bytes))\(goes). Git forgets \(n == 1 ? "it" : "them"), "
-            + "so Put Back restores the files only."
+        return "\(count(n, "worktree", "worktrees")), \(amount(worktrees.bytes))\(goes). Git forgets \(n == 1 ? "it" : "them")."
     }
 
     /// An amount as Clean's dialogs write it, with its marks and no break between the number and its unit.

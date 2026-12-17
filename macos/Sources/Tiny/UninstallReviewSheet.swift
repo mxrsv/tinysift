@@ -39,7 +39,7 @@ struct UninstallReviewSheet: View {
 
     @ViewBuilder private var review: some View {
         UninstallSheetHeader(path: uninstall.app?.path, title: "Uninstall \(appName)",
-                             text: "Choose what moves to the Trash. Everything stays recoverable until you empty the Trash; nothing is deleted here.")
+                             text: "Choose what moves to the Trash. It stays there until you empty the Trash; nothing is deleted here.")
         banners
         if uninstall.previewLoading {
             HStack(spacing: 10) {
