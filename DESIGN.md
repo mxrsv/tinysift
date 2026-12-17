@@ -1045,7 +1045,14 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   2026-12-16, spec D75), 760 pt wide, 30 pt top radius, a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A sheet's title carries no symbol
   (spec D157). A level opens in place with a
-  crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse.
+  crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse. A sheet opened
+  from another sheet takes its place the same way (spec D154, D158; `AppState.boardFollow`): the one it came from waits behind it,
+  drawn and hidden, so Back finds it at its level, open group and scroll. One crumb line per sheet (`BoardSheetCrumb`), under the
+  disk sheet's summary or under the header of a sheet with no summary: the round Back (⌘[), then where the person came from in
+  caption gray, each a link, and the current level in white only where it is not the title (`‹ Macintosh HD`); a sheet opened
+  from a tile has none, and the disk sheet at its own level with no trail draws none. Back goes one step: a level first, then
+  the sheet. A link to a sheet already in the trail goes back to it, so the trail never loops; Esc and the dimmed board close it
+  all (scenes `board-review-from-disk`, `board-disk-after-clean`).
   It enters as a panel (D74, `BoardSheetMotion`): the dim fades in while the card fades in and rises `distance` (16 pt), within
   `slow`; it leaves, or gives way to another sheet, as one fade within `base`. Reduced motion keeps only the fades, within `base`;
   a scene render shows it settled. A new focus inside the open Review sheet moves no sheet. It still needs the Motion review.
@@ -1078,8 +1085,12 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
   the lead at `figure` and the rest at `title`, 1 pt rules between them, freed green only when it leads, `moved to the Trash` with a
-  quiet Empty Trash; `Free now <x> · was <y>` and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
-  orange line triangle, the sentence wrapping, its action); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
+  quiet Empty Trash; `Free now <x> · was <y>` in plain digits with a quiet `Show Disk` in Empty Trash's face (spec D155; the disk
+  sheet takes its place, measures nothing, and while its measurement predates the clean reads `Measured before this clean` over
+  Measure Again, D159) and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
+  orange line triangle, the sentence wrapping, its action, a round disclosure that opens the cause's paths inside the row: a 1 pt
+  rule, then 36 pt lines largest first with the name, the folder as one caption line cut in the middle and the size, Show in Finder
+  on hover or keyboard focus, no tick, and after ten `Show N more · <size>`; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
   the blue Review over a 1 pt rim. The Review sheet carries `Last clean: …` with Show Result while the run's report stands.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.

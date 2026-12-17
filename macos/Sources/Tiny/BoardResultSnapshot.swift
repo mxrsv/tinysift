@@ -11,9 +11,10 @@ import TinyEngine
 /// `board-result-trash`: App Caches alone with rebuilt items going to the Trash, so nothing was freed and what moved leads in white (D76).
 /// `board-result-worst`: every group ticked, every cause, at the window's minimum width.
 /// `board-review-after-clean`: the Review sheet after that run, with `Last clean` and Show Result (D84).
+/// `board-result-stayed-open`: `board-result` with its largest cause's paths open inside its row (D156; render "— Stayed Open").
 extension Main {
     static let boardResultScenes: Set<SnapshotScene> = [.boardResult, .boardResultClean, .boardResultTrash, .boardResultWorst,
-                                                       .boardReviewAfterClean]
+                                                       .boardReviewAfterClean, .boardResultStayedOpen]
 
     @MainActor static func renderBoardResult(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let worst = scene == .boardResultWorst
@@ -43,7 +44,7 @@ extension Main {
         guard let done = SmartCleanRefreshDone.make(clean: clean) else { throw CocoaError(.fileNoSuchFile) }
         let free = LookSmartCleanFreeSpace(before: LookSmartCleanScene.freeBefore, now: after, capacity: nil)
         let result = BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
-                                      finishedAt: clean.runRecorder.current?.finishedAt, now: BoardFixture.now)
+                                      finishedAt: clean.runRecorder.current?.finishedAt, now: BoardFixture.now, home: ReviewFixture.home)
         // The board behind follows the same run: the disk's free space after it, and CLEAN's groups as the scan lists them now.
         var board = BoardFixture.busy()
         board.system = BoardFixture.system(free: Double(after) / 1_000_000_000)
@@ -60,7 +61,11 @@ extension Main {
                                      lastClean: result.lastClean)
             })
         } else {
-            AnyView(BoardSheetFrame(close: {}, hugsContent: true) { BoardResultSheetView(result: result, star: star) })
+            // `board-result-stayed-open`: the largest cause opened inside its row, as a click on its disclosure leaves it (D156).
+            AnyView(BoardSheetFrame(close: {}, hugsContent: true) {
+                BoardResultSheetView(result: result, star: star,
+                                     opening: scene == .boardResultStayedOpen ? Set(result.stayed.prefix(1).map(\.id)) : [])
+            })
         }
         let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 5))

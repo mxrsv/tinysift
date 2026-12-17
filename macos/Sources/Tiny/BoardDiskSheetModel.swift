@@ -42,8 +42,11 @@ struct BoardDiskSheet: Equatable {
         var accessObserved = false
         /// Why Measure is held now (`DiskBreakdownState.heldReason`): the status line says it after its own words (D152).
         var measureHeld: String?
+        /// When the last clean whose report stands ended (`AppState.boardLastCleanAt`): a measurement from before it says so (D159).
+        var cleanedAt: Date?
         var now = Date()
     }
+    static let measuredBeforeClean = "Measured before this clean"
 
     /// A part of the summary bar: a group in its shade, `Not measured` hatched, then what is free.
     struct Part: Equatable, Identifiable {
@@ -240,7 +243,9 @@ struct BoardDiskSheet: Equatable {
     private static func status(_ inputs: Inputs) -> String {
         if inputs.measuring { return measuringWords(inputs.progress) }
         let words: String = if let at = inputs.measuredAt, inputs.report != nil {
-            "Measured \(LookDiskRows.age(of: at, at: inputs.now))"
+            // D159: a measurement from before the clean the Result sheet speaks for says so in place of its age; Measure Again is the
+            // button, so the person sees why the free figure and the groups differ from that sheet's `Free now`.
+            inputs.cleanedAt.map { at < $0 } == true ? measuredBeforeClean : "Measured \(LookDiskRows.age(of: at, at: inputs.now))"
         } else {
             "Not measured yet"
         }

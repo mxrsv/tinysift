@@ -59,14 +59,18 @@ struct BoardWindow: View {
             tray: { BoardTrayHost(state: state) }
         )
         // A sheet covers the board, dimmed behind it (D31). It enters on its own (`BoardSheetFrame`) and fades out as it closes, or as
-        // another sheet takes its place (D74).
+        // another sheet takes its place (D74). The sheets it was opened from stay drawn behind it, hidden and inert, so Back finds each
+        // where it was: its level, its open group, its scroll (D154).
         .overlay {
             ZStack {
-                switch state.boardSheet {
-                case .disk?: BoardDiskSheetHost(state: state).transition(BoardSheetMotion.transition)
-                case .review(let focus)?: BoardReviewSheetHost(state: state, focus: focus).transition(BoardSheetMotion.transition)
-                case .result?: BoardResultSheetHost(state: state).transition(BoardSheetMotion.transition)
-                case nil: EmptyView()
+                ForEach(state.boardTrail + (state.boardSheet.map { [$0] } ?? []), id: \.kind) { sheet in
+                    let shown = sheet.kind == state.boardSheet?.kind
+                    sheetHost(sheet)
+                        .opacity(shown ? 1 : 0)
+                        .allowsHitTesting(shown)
+                        .disabled(!shown)
+                        .accessibilityHidden(!shown)
+                        .transition(BoardSheetMotion.transition)
                 }
             }
             .animation(BoardSheetMotion.exit, value: state.boardSheet?.kind)
@@ -85,6 +89,14 @@ struct BoardWindow: View {
             guard let kind, kind.tileKeys.allSatisfy(state.boardEditor.arrangement.hidden.contains) else { return }
             state.boardPopoverAsked = nil
             state.actions.post(kind.hiddenNotice)
+        }
+    }
+
+    @ViewBuilder private func sheetHost(_ sheet: BoardSheet) -> some View {
+        switch sheet {
+        case .disk: BoardDiskSheetHost(state: state)
+        case .review(let focus): BoardReviewSheetHost(state: state, focus: focus)
+        case .result: BoardResultSheetHost(state: state)
         }
     }
 

@@ -172,12 +172,15 @@ enum SceneSurface: Equatable {
         (.view("BoardMemoryPopoverView"), ["board-memory", "board-memory-worst"]),
         (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),
         (.view("BoardDiskSheetView"), ["board-disk", "board-disk-never", "board-disk-group", "board-disk-not-measured", "board-disk-worst",
-                                       "board-disk-measuring", "board-disk-failed", "board-disk-held"]),
+                                       "board-disk-measuring", "board-disk-failed", "board-disk-held",
+                                       "board-disk-after-clean"]),
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",
-                                         "board-review-items-models", "board-review-held", "board-review-scanning"]),
+                                         "board-review-items-models", "board-review-held", "board-review-scanning",
+                                         "board-review-from-disk"]),
         (.view("BoardEditTopBar"), ["board-edit", "board-edit-reset"]),
-        (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-worst"]),
+        (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-worst",
+                                          "board-result-stayed-open"]),
     ])
 
     private static func table(_ rows: [(SceneSurface, [String])]) -> [String: SceneSurface] {

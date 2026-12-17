@@ -23,7 +23,7 @@ import TinyEngine
 extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewNever, .boardReviewNothing,
-                                                        .boardReviewHeld, .boardReviewScanning]
+                                                        .boardReviewHeld, .boardReviewScanning, .boardReviewFromDisk]
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
@@ -90,6 +90,7 @@ extension Main {
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         BoardReviewSheetView(review: review, focus: opened.map(BoardReviewFocus.group) ?? .top,
+                                             trail: scene == .boardReviewFromDisk ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [],
                                              items: { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }, ticked: clean.selection,
                                              expanded: scene == .boardReviewItemsWorst)
                     }

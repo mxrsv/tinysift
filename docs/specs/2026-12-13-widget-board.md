@@ -845,7 +845,7 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   reason gives way to the question without a flicker, VoiceOver reads `Show why`, a wrapped disk header line at the largest text
   size. Checks: `BoardReasonTests` (9) and the updated measuring check in `BoardDiskSheetTests`; scenes
   `board-scan-failed`, `board-reason-worst`, `board-review-held`, `board-review-scanning`, `board-disk-held` (renders, not the running
-  app). Group B (D154 to D159) is next, on its own branch.
+  app). Merged as #193 (`0cac301`). Group B (D154 to D159) is next, on its own branch.
 - 2026-12-17: the Processes sheet's renders reviewed and approved with their findings as build lines (D218 to D227). Track B
   renders: 7 approved, 2 with none (D201); track B's design is done. Next: the builds, each its own task behind `WidgetBoardSwitch`.
 - 2026-12-17, track C item 2 of 5 on `feat/board-edit`: Edit Board (D4, D24 to D26, D57, D58, D120 to D123), behind `WidgetBoardSwitch`.
@@ -856,3 +856,17 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   fixed (a drop outside the strip moved the tile; a popover asked for hidden tiles led to a false toast). Runtime checks: a mouse drag
   and Esc during it, Return on a keyboard-focused edit control, VoiceOver actions, closing the window while editing; no screenshot of
   Edit Board in the real window yet; the owner's acceptance remains.
+- 2026-12-17, polish round group B built on `feat/board-polish-sheets` (D154 to D159, behind `WidgetBoardSwitch`): a sheet opened
+  from another (the disk sheet's Review, the Result sheet's Review and Show Disk, the Review sheet's Show Result) takes its place
+  through `AppState.boardFollow`; the sheets behind it stay drawn, hidden and inert (`boardTrail`), so Back (⌘[) and each crumb
+  step return to one where it was; a link to a sheet already in the trail goes back to it, so the trail holds each kind at most once;
+  closing the open sheet closes the trail, and a sheet from a tile, the chip, a toast, Search or the menu bar or the run's own Result
+  sheet starts with none. `BoardSheetCrumb` is the one crumb line: under the disk sheet's summary (which no longer repeats its title
+  at its own level) and under the Review and Result headers. Show Disk sits after `Free now`, which drops rounded numerals (build line
+  (9)); the disk sheet opened after a clean whose report stands reads `Measured before this clean` (`Inputs.cleanedAt`,
+  `AppState.boardLastCleanAt`) and keeps Measure Again; it drops `internaldrive`. A Stayed row opens its paths inside itself with
+  their sizes from the report (`CleanFailureGroup.sizes`, Swift only), largest first, ten then `Show N more · <size>`. Inferred,
+  agent: D103's Clean Inside and Find Large Files Here are not built yet, so they have no crumb; the disclosure's VoiceOver words
+  (`Show the items that stayed`); a Result sheet dropped by the next scan while it waits in the trail leaves only the trail
+  (`boardDrop`). Checks: `BoardResultTests` (12, with the trail and Stayed paths), `BoardDiskSheetTests` (9, with D159); scenes
+  `board-review-from-disk`, `board-disk-after-clean`, `board-result-stayed-open` (renders, not the running app).

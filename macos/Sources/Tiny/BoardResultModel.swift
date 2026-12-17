@@ -8,7 +8,8 @@ import Foundation
 // Public API
 //   BoardResult.make(done:freeSpace:left:finishedAt:now:)   the sheet for a run's report
 //   BoardResult.Figure                                      freed, moved to the Trash or stayed, the one that leads first (D72, D76)
-//   BoardResult.Stayed                                      one row per cause the run left, its sentence and its one action (D73)
+//   BoardResult.Stayed                                      one row per cause the run left, its sentence and its one action (D73),
+//                                                           and its paths largest first, which the row opens (D156)
 //   BoardResult.Left                                        what the scan still lists after the run, opening the Review sheet (D71)
 //   BoardResult.left(clean:)                                what is left after the run (D71)
 //   BoardResult.lastClean                                   the Review sheet's line that opens a closed Result sheet again (D84)
@@ -37,6 +38,43 @@ struct BoardResult: Equatable {
         let id: CleanFailureGroup.Kind
         let sentence: String
         let action: CleanFailureGroup.Action?
+        /// The cause's paths, largest first, which the row opens inside itself (D156); read-only, no tick.
+        var items: [StayedItem] = []
+
+        /// How many paths show before `Show N more`: a Review group's ten (D81).
+        static let limit = 10
+
+        /// The ten largest, or every path once `Show N more` was pressed (D156, as a Review group's D81).
+        func shown(expanded: Bool) -> [StayedItem] { expanded ? items : Array(items.prefix(Self.limit)) }
+
+        /// `Show 38 more · 590 MB`: the paths after the ten and what they hold; nil with ten or fewer.
+        var more: String? {
+            let rest = items.dropFirst(Self.limit)
+            guard !rest.isEmpty else { return nil }
+            return "Show \(rest.count) more · \(CleanCopy.bytes(rest.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }))"
+        }
+    }
+
+    /// One path a cause left: its name, its folder as one caption line (`~` for the home), its size from the run's report.
+    struct StayedItem: Equatable, Identifiable {
+        let id: Int
+        let path: String
+        let name: String
+        let folder: String
+        let bytes: UInt64
+        /// Nil where the group kept no size for it (a group built without the report).
+        let size: String?
+
+        /// The group's paths with their sizes, largest first, then by name.
+        static func of(_ group: CleanFailureGroup, home: String) -> [StayedItem] {
+            group.paths.enumerated().map { index, path in
+                let bytes = index < group.sizes.count ? group.sizes[index] : nil
+                return StayedItem(id: index, path: path, name: (path as NSString).lastPathComponent,
+                                  folder: CleanReviewPresentation.abbreviate((path as NSString).deletingLastPathComponent, home: home),
+                                  bytes: bytes ?? 0, size: bytes.map(CleanCopy.bytes))
+            }
+            .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.name < $1.name }
+        }
     }
 
     /// `Left to clean`, `17.6 GB in 15 groups`: the groups the scan still lists, whose Review opens the Review sheet.
@@ -59,6 +97,11 @@ struct BoardResult: Equatable {
     static let review = "Review"
     static let emptyTrash = SmartCleanRefreshDoneLine.emptyTrashTitle
     static let showResult = "Show Result"
+    /// Free now's button: the Startup disk sheet in this one's place (D155).
+    static let showDisk = "Show Disk"
+
+    /// A Stayed row's disclosure, for VoiceOver and its tooltip (D156).
+    static func discloseLabel(open: Bool) -> String { "\(open ? "Hide" : "Show") the items that stayed" }
 
     let title: String
     /// `Smart Clean · just now`.
@@ -87,9 +130,13 @@ struct BoardResult: Equatable {
 
     /// The sheet for a run's report. `freeSpace`: the reading before the run and the disk now. `left`: the groups the scan still lists.
     /// `finishedAt`: when the report arrived (`CleanRunReport.finishedAt`).
-    static func make(done: SmartCleanRefreshDone, freeSpace: LookSmartCleanFreeSpace?, left: Left?, finishedAt: Date?, now: Date) -> BoardResult {
+    /// `home` abbreviates a Stayed path's folder to `~` (scenes pass the fixture's).
+    static func make(done: SmartCleanRefreshDone, freeSpace: LookSmartCleanFreeSpace?, left: Left?, finishedAt: Date?, now: Date,
+                     home: String = NSHomeDirectory()) -> BoardResult {
         let summary = done.summary
-        let stayed = (summary?.failures ?? []).filter(\.isFailure).map { Stayed(id: $0.kind, sentence: $0.sentence, action: $0.action) }
+        let stayed = (summary?.failures ?? []).filter(\.isFailure).map {
+            Stayed(id: $0.kind, sentence: $0.sentence, action: $0.action, items: StayedItem.of($0, home: home))
+        }
         let stayedBytes = summary?.couldntBytes ?? 0
         let trashBytes = summary?.trashBytes ?? 0
         var figures: [Figure] = []

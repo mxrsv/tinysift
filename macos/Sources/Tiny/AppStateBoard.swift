@@ -12,6 +12,9 @@ import Foundation
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
 //   AppState.openDiskSheet()         the Startup disk tile's and the disk chip's click: the sheet, and no measurement (D31, AC11)
 //   AppState.openReviewSheet(_:)     CLEAN's arrow, children and More: the Smart Clean Review sheet at its top, a group or the rest (D29, D30)
+//   AppState.boardFollow(_:)         a sheet opened from the open one, which waits behind it for Back (D154)
+//   AppState.boardBack(steps:)       Back, ⌘[ or a crumb step: the sheet it came from, where it was (D154, D158)
+//   AppState.boardCrumb(now:)        the open sheet's crumb: where the person came from, oldest first (D158)
 //   AppState.boardCleanStarted(_:)   a Clean confirmed on the board started: its sheet closes, and the Result sheet opens when it ends (D70)
 //   AppState.boardResult(now:)       the Result sheet for Smart Clean's last run, while its report stands (D39, D71 to D77, D83, D84)
 //   AppState.boardEmptyTrash()       the Result sheet's Empty Trash: the Trash row's own scan, preview and red confirmation (D28)
@@ -55,6 +58,12 @@ struct BoardAfterDisk: Equatable {
 }
 
 /// A sheet over the board. One at a time.
+/// One step of a sheet's crumb (D158): the sheet's name and how many steps back it is.
+struct BoardCrumbStep: Equatable {
+    let name: String
+    let steps: Int
+}
+
 enum BoardSheet: Equatable, Sendable {
     /// The Startup disk sheet (D31).
     case disk
@@ -231,9 +240,58 @@ extension AppState {
     }
 
     /// Opens the Startup disk sheet over the board. It reads the last measurement and starts none: only its Measure button does (AC11).
+    /// Opened from a tile or the chip, it starts a new trail (D154).
     func openDiskSheet() {
+        boardTrail = []
         boardSheet = .disk
     }
+
+    /// A sheet opened from the open one (D154): it takes that one's place, which waits behind it, drawn and hidden, for Back. Following a
+    /// link to a sheet already in the trail goes back to it, so the trail never loops: it holds each kind of sheet at most once. Opens
+    /// nothing new, measures nothing and scans nothing (AC11).
+    func boardFollow(_ next: BoardSheet) {
+        // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84), as `openReviewSheet` does.
+        if next.kind == .review { boardAfterDisk = nil }
+        guard let current = boardSheet, current.kind != next.kind else {
+            boardSheet = next
+            return
+        }
+        if let index = boardTrail.firstIndex(where: { $0.kind == next.kind }) {
+            boardTrail.removeSubrange(index...)
+        } else {
+            boardTrail.append(current)
+        }
+        boardSheet = next
+    }
+
+    /// A sheet that has nothing left to show (the Result sheet once the next scan drops its report): open, it closes with its trail, as it
+    /// did alone; waiting in the trail, it leaves the trail and the open sheet stays.
+    func boardDrop(_ kind: BoardSheet.Kind) {
+        if boardSheet?.kind == kind { boardSheet = nil } else { boardTrail.removeAll { $0.kind == kind } }
+    }
+
+    /// Back (⌘[, the crumb's chevron) or a crumb step: the sheet `steps` back in the trail, where it was. Does nothing with no trail.
+    func boardBack(steps: Int = 1) {
+        guard steps > 0, boardTrail.count >= steps else { return }
+        let target = boardTrail[boardTrail.count - steps]
+        boardTrail.removeLast(steps)
+        boardSheet = target
+    }
+
+    /// The crumb of the open sheet (D158): where the person came from, oldest first, each step a link `steps` back. Empty with no trail.
+    func boardCrumb(now: Date) -> [BoardCrumbStep] {
+        boardTrail.enumerated().map { index, sheet in
+            let name = switch sheet.kind {
+            case .disk: boardDiskName
+            case .review: BoardReview.title
+            case .result: boardResult(now: now)?.title ?? BoardResult.completeTitle
+            }
+            return BoardCrumbStep(name: name, steps: boardTrail.count - index)
+        }
+    }
+
+    /// The startup disk's name as the disk sheet titles it (`Macintosh HD`).
+    var boardDiskName: String { (storage.diskCapacity ?? machine?.disk).map(StorageState.diskTitle) ?? "Startup disk" }
 
     /// The Startup disk sheet's Close (its button, Esc, a click on the dimmed board): a run that ended while it was open opens what it
     /// would have opened with no sheet open (D70), its Result sheet, or the Review sheet that says why it threw. `openingWaiting` false
@@ -276,6 +334,8 @@ extension AppState {
     func openReviewSheet(_ focus: BoardReviewFocus = .top) {
         // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84).
         boardAfterDisk = nil
+        // From a tile, the chip, a toast, Search or the menu bar: a new trail (D154). A sheet's own Review follows (`boardFollow`).
+        boardTrail = []
         boardSheet = .review(focus)
     }
 
@@ -314,9 +374,12 @@ extension AppState {
             return
         }
         guard boardSheet == nil || boardSheet?.kind == .review else { return }
+        // Opened by the run, not by a link: no crumb back to the sheets from before it (D154).
         if clean.reportRun == mark, SmartCleanRefreshDone.make(clean: clean) != nil {
+            boardTrail = []
             boardSheet = .result
         } else if clean.error != nil {
+            boardTrail = []
             boardSheet = .review(.top)
         }
     }
@@ -352,10 +415,17 @@ extension AppState {
             return figure
         }()
         let observed: Bool = if case .observed = permissions.observation(.fullDiskAccess) { true } else { false }
-        return BoardDiskSheet.Inputs(diskName: capacity.map(StorageState.diskTitle) ?? "Startup disk", report: breakdown.result?.report,
+        return BoardDiskSheet.Inputs(diskName: boardDiskName, report: breakdown.result?.report,
                                      measuredAt: breakdown.result?.at, measuredWithAccess: breakdown.result?.measuredWithAccess ?? false,
                                      measuring: breakdown.isMeasuring, progress: breakdown.progress, failure: failure, capacity: capacity,
                                      record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
-                                     measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, now: now)
+                                     measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt, now: now)
+    }
+
+    /// When Smart Clean's last run ended, while its report stands (the Result sheet's run): a measurement from before it is out of date
+    /// (D159). Nil with no such report.
+    var boardLastCleanAt: Date? {
+        guard clean.phase != .executing, SmartCleanRefreshState.ranHere(clean), SmartCleanRefreshDone.make(clean: clean) != nil else { return nil }
+        return clean.runRecorder.current?.finishedAt
     }
 }

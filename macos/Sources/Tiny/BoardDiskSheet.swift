@@ -82,11 +82,15 @@ struct BoardDiskSheetView: View {
         var findLargeFiles: () -> Void = {}
         var review: () -> Void = {}
         var open: (BoardDiskSheet.Level) -> Void = { _ in }
+        /// Back to the sheet `steps` back in the trail (D154).
+        var trailBack: (Int) -> Void = { _ in }
         var grantAccess: () -> Void = {}
         var dismissNotice: () -> Void = {}
     }
 
     let sheet: BoardDiskSheet
+    /// The sheets this one was opened from (D154): its crumb names them first.
+    var trail: [BoardCrumbStep] = []
     /// What holds the measure button (another scan or a write); nil when it can act.
     var measureHeld: String?
     /// A Measure Again that failed over an earlier result: the result stays, this line says why (WF13).
@@ -101,8 +105,13 @@ struct BoardDiskSheetView: View {
             // The summary scrolls away with the list, on the shared scroll of a list of rows (`LookTable.swift`).
             VStack(alignment: .leading, spacing: 0) {
                 summary
-                // The crumb names the list; the intro, the walk and a failure have none.
-                if case .rows = sheet.body { crumb.padding(.top, Theme.Space.s4).padding(.bottom, Theme.Space.s2) }
+                // The one crumb line, under the summary (D158): where the person came from and the level shown, never the title alone.
+                if !crumbSteps.isEmpty {
+                    BoardSheetCrumb(steps: crumbSteps, back: back).padding(.top, Theme.Space.s4).padding(.bottom, Theme.Space.s2)
+                } else {
+                    // The summary's gap to the list, where the crumb would stand.
+                    Color.clear.frame(height: Theme.Space.s4).accessibilityHidden(true)
+                }
                 content
             }
             .padding(.horizontal, BoardLayout.sheetInset)
@@ -122,12 +131,9 @@ struct BoardDiskSheetView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: Theme.Space.s4) {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                HStack(spacing: Theme.Space.s2) {
-                    Image(systemName: "internaldrive").font(.icon(.medium, .value)).foregroundStyle(Theme.Look.Board.value)
-                        .accessibilityHidden(true)
-                    Text(sheet.title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
-                        .accessibilityAddTraits(.isHeader)
-                }
+                // No symbol beside a sheet's title (D157).
+                Text(sheet.title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+                    .accessibilityAddTraits(.isHeader)
                 // A held Measure's reason follows the status (D152): it wraps, never cuts.
                 Text(sheet.status).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
             }
@@ -223,38 +229,20 @@ struct BoardDiskSheetView: View {
 
     // MARK: Crumb and list
 
-    /// Hidden at the disk's level, where it would only repeat the title; below it, Back and each step, the last one not a button.
-    @ViewBuilder private var crumb: some View {
-        if sheet.crumbs.isEmpty {
-            Text(sheet.title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
-                .accessibilityHidden(true)
-        } else {
-            HStack(spacing: Theme.Space.s2) {
-                Button { actions.open(.disk) } label: {
-                    Image(systemName: "chevron.left").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.value)
-                        .frame(width: BoardLayout.rowButton, height: BoardLayout.rowButton)
-                        .background(Theme.Look.Board.button, in: Circle())
-                }
-                .buttonStyle(.handPlain)
-                .help("Back")
-                .accessibilityLabel("Back")
-                ForEach(Array(sheet.crumbs.enumerated()), id: \.offset) { index, step in
-                    if index > 0 {
-                        Image(systemName: "chevron.right").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.caption).accessibilityHidden(true)
-                    }
-                    // The disk's name is the user's; a group's is the app's and fits.
-                    if index == sheet.crumbs.count - 1 {
-                        Text(step.name).foregroundStyle(Theme.Look.Board.value).lineLimit(1).layoutPriority(1)
-                    } else {
-                        Button { actions.open(step.level) } label: {
-                            Text(step.name).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).truncationMode(.middle).mayCutOff()
-                        }
-                        .buttonStyle(.handPlain)
-                    }
-                }
-            }
-            .font(.scaled(.body))
+    /// The sheets it came from, then, below the disk's level, the disk and the level shown. Nothing at the disk's level with no trail:
+    /// it would only repeat the title (D158).
+    private var crumbSteps: [BoardSheetCrumb.Step] {
+        var steps = BoardSheetCrumb.trail(trail, back: actions.trailBack)
+        for (name, level) in sheet.crumbs {
+            let current = level == sheet.level
+            steps.append(BoardSheetCrumb.Step(id: steps.count, name: name, open: current ? nil : { actions.open(level) }))
         }
+        return steps
+    }
+
+    /// One step back: the disk's level first, then the sheet it came from (D158).
+    private func back() {
+        if sheet.level != .disk { actions.open(.disk) } else { actions.trailBack(1) }
     }
 
     @ViewBuilder private var content: some View {
@@ -521,7 +509,8 @@ struct BoardDiskSheetHost: View {
             let breakdown = state.breakdown
             let sheet = BoardDiskSheet(inputs: state.boardDiskInputs(now: context.date), level: level)
             BoardSheetFrame(close: close) {
-                BoardDiskSheetView(sheet: sheet, measureHeld: breakdown.heldReason, notice: breakdown.toast, actions: actions)
+                BoardDiskSheetView(sheet: sheet, trail: state.boardCrumb(now: context.date), measureHeld: breakdown.heldReason,
+                                   notice: breakdown.toast, actions: actions)
             }
         }
     }
@@ -542,9 +531,10 @@ struct BoardDiskSheetHost: View {
                 state.closeDiskSheet(openingWaiting: false)
                 state.openLargeFiles()
             },
-            // The summary's Review opens the board's Review sheet in this one's place (D31, D30).
-            review: { state.openReviewSheet(.top) },
+            // The summary's Review opens the board's Review sheet in this one's place, which waits behind it for Back (D31, D30, D154).
+            review: { state.boardFollow(.review(.top)) },
             open: { level = $0 },
+            trailBack: { state.boardBack(steps: $0) },
             grantAccess: { state.permissions.showGuide(.fullDiskAccess) },
             dismissNotice: { breakdown.dismissToast() }
         )
