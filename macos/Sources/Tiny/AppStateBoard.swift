@@ -367,6 +367,7 @@ extension AppState {
             boardAfterDisk = nil
             boardTrail = []
             boardSheet = .docker
+            return true
         // As Large Files: the tile, Search and the menu bar open the sheet as a new trail, and it scans nothing (D94, D96).
         case .browsers:
             boardAfterDisk = nil
