@@ -171,7 +171,8 @@ enum SceneSurface: Equatable {
         (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),
         (.view("BoardDiskSheetView"), ["board-disk", "board-disk-never", "board-disk-group", "board-disk-not-measured", "board-disk-worst"]),
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-empty-trash",
-                                         "board-review-after-clean"]),
+                                         "board-review-after-clean", "board-review-items", "board-review-items-worst",
+                                         "board-review-items-models"]),
         (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-worst"]),
     ])
 

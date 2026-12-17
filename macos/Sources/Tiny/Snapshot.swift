@@ -218,6 +218,8 @@ extension Main {
              boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
              boardEmptyTrash = "board-empty-trash"
+        case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
+             boardReviewItemsModels = "board-review-items-models"
         case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash",
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
     }

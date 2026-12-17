@@ -137,7 +137,7 @@ import TinyEngine
 
         let kept = BoardReview.kept([CleanLastScan.Card(id: "xc", found: 12_100_000_000, ticked: 0),
                                      CleanLastScan.Card(id: "user-caches", found: 5_300_000_000, ticked: 5_300_000_000)], age: "scanned 2 days ago")
-        try check(kept.body == .kept && kept.rows.allSatisfy { $0.check == nil && $0.opens == nil }, "a kept scan's rows have no tick: \(kept.rows)")
+        try check(kept.body == .kept && kept.rows.allSatisfy { $0.check == nil && !$0.discloses }, "a kept scan's rows have no tick: \(kept.rows)")
         try check(kept.rows.map(\.id) == ["xc", "user-caches"] && kept.footer == BoardReview.keptNote, "largest first, and Scan Again to clean")
     }
 

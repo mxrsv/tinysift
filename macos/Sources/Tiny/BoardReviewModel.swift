@@ -9,7 +9,8 @@ import TinyEngine
 // Public API
 //   BoardReviewFocus                    where the sheet opens: its top, the groups after the board's four (More, D29), or one group
 //   BoardReview.make(clean:busy:now:)   the sheet on a live `CleanState`
-//   BoardReview.Row                     one group: tick (nil when there is nothing to tick), symbol, name, pill, figure, `of`
+//   BoardReview.Row                     one group: tick (nil when there is nothing to tick), symbol, name, pill, figure, `of`; its items
+//                                       open inside it (`BoardReviewItems`, D80)
 //   BoardReviewClean                    the scope Clean confirms and the operations that ask for it (D28: Trash alone reads "the Trash")
 
 /// Where the Review sheet opens (D29): the Smart Clean tile's arrow at the top, More at the groups after the board's four, a child at its
@@ -36,13 +37,13 @@ struct BoardReview: Equatable {
         let of: String?
         /// Nil on a kept scan's row: the figures are from before this launch, and nothing can be ticked until a scan.
         let check: ListCheck?
-        /// The `›`: the group's own page or its Review (`SmartCleanResultRow.click`); nil on a kept scan's row.
-        let opens: SmartCleanRowIntent?
         /// Partly held back by an open app: `14 MB in use by Slack`.
         let inUse: String?
 
         /// Nothing of it is ticked: its figure is gray.
         var quiet: Bool { check == .off || check == nil }
+        /// Its items open inside the row (D80); a kept scan's row has none to show.
+        var discloses: Bool { check != nil }
     }
 
     enum Body: Equatable {
@@ -110,6 +111,12 @@ struct BoardReview: Equatable {
         }
     }
 
+    /// The group a focus opens with its items (D79): a child tile's own, when its row can show items; none at the top or for More.
+    func opened(by focus: BoardReviewFocus) -> String? {
+        guard case .group(let id) = focus, rows.first(where: { $0.id == id })?.discloses == true else { return nil }
+        return id
+    }
+
     // MARK: From the window's state
 
     /// The sheet on `clean`, the whole home's state (never a folder's). `busy`: another action holds the app's guard (`ActionState`).
@@ -160,7 +167,7 @@ struct BoardReview: Equatable {
         let rows = ordered.map { row in
             let inUse: String? = if case .inUse(let text) = row.line { text } else { nil }
             return Row(id: row.id, name: row.name, symbol: SmartCleanGroupSymbol.of(row.id), pill: row.outcome, pillWarns: row.outcomeWarns,
-                       figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, opens: row.click, inUse: inUse)
+                       figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse)
         }
         let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.availableBytes) }
         let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.available.mark))
@@ -188,7 +195,7 @@ struct BoardReview: Equatable {
             let figure = CleanFigure.amount(group.bytes, mark: group.mark)
             let spoken = [group.mark.spokenLead, CleanCopy.bytes(group.bytes)].filter { !$0.isEmpty }.joined(separator: " ")
             return Row(id: group.id, name: CleanCatalog.cardNames[group.id] ?? entry.title, symbol: SmartCleanGroupSymbol.of(group.id),
-                       pill: entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil, opens: nil,
+                       pill: entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil,
                        inUse: nil)
         }
         let found = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }

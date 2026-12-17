@@ -5,8 +5,8 @@ import SwiftUI
 // dimmed board while `WidgetBoardSwitch` is on. `BoardReview` (logic) says what it shows; this file draws it and wires its one Clean.
 //
 // Public API
-//   BoardReviewSheetView(review:focus:actions:)   the header, the held line, the groups with the board's divider, what TinySift
-//                                                 cannot remove, and the footer's split and Clean
+//   BoardReviewSheetView(review:focus:actions:)   the header, the held line, the groups with the board's divider (one open with its
+//                                                 items, D80), what TinySift cannot remove, and the footer's split and Clean
 //   BoardReviewSheetHost(state:focus:)            the sheet on the window's live state: ticks are the selection, Clean confirms first
 
 struct BoardReviewSheetView: View {
@@ -15,7 +15,8 @@ struct BoardReviewSheetView: View {
         var scanAgain: () -> Void = {}
         var stop: () -> Void = {}
         var tick: (String) -> Void = { _ in }
-        var open: (SmartCleanRowIntent) -> Void = { _ in }
+        /// One item's tick inside an open group (D80), as the Review panel's.
+        var tickItem: (BoardReviewItems.Item) -> Void = { _ in }
         var clean: () -> Void = {}
         var manual: (SmartCleanManualLine) -> Void = { _ in }
         /// Opens the Result sheet of Smart Clean's last run again (D84).
@@ -26,8 +27,28 @@ struct BoardReviewSheetView: View {
     var focus: BoardReviewFocus = .top
     /// `Last clean: 17.1 GB freed · 1.1 GB stayed` while the last run's report stands (D84); nil otherwise.
     var lastClean: String?
+    /// The items of a group, read only for the one open row (D80); nil for a group the Review panel does not know.
+    var items: (String) -> BoardReviewItems? = { _ in nil }
+    /// The selection, for the items' ticks.
+    var ticked: Set<String> = []
     var actions = Actions()
     @State private var target: String?
+    /// The one group open at a time (D80): a child tile opens the sheet with its group open (D79).
+    @State private var open: String?
+    /// `Show N more` pressed on the open group (D81); opening another group starts at its ten again.
+    @State private var expanded = false
+
+    init(review: BoardReview, focus: BoardReviewFocus = .top, lastClean: String? = nil, items: @escaping (String) -> BoardReviewItems? = { _ in nil },
+         ticked: Set<String> = [], expanded: Bool = false, actions: Actions = Actions()) {
+        self.review = review
+        self.focus = focus
+        self.lastClean = lastClean
+        self.items = items
+        self.ticked = ticked
+        self.actions = actions
+        _open = State(initialValue: review.opened(by: focus))
+        _expanded = State(initialValue: expanded)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -42,7 +63,10 @@ struct BoardReviewSheetView: View {
             footer
         }
         // The list lays out first, then scrolls to where the sheet was opened (More: the groups after the board's four, D29).
-        .task { target = review.row(for: focus) }
+        .task(id: focus) {
+            target = review.row(for: focus)
+            if let id = review.opened(by: focus), id != open { disclose(id) }
+        }
     }
 
     // MARK: Header
@@ -137,10 +161,23 @@ struct BoardReviewSheetView: View {
                 if index == review.onBoard, let divider = review.divider {
                     sectionLabel(divider)
                 }
-                BoardReviewRowView(row: row, locked: review.locked, tick: { actions.tick(row.id) }, open: actions.open)
-                    .id(row.id)
+                // Only the open group's items are built: the model walks every candidate of the group.
+                let opened = open == row.id ? items(row.id) : nil
+                BoardReviewRowView(row: row, locked: review.locked, open: opened != nil, tick: { actions.tick(row.id) },
+                                   disclose: row.discloses ? { disclose(row.id) } : nil) {
+                    if let opened {
+                        BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem)
+                    }
+                }
+                .id(row.id)
             }
         }
+    }
+
+    /// One group open at a time (D80): opening another closes the one open, and a group opens at its ten largest again (D81).
+    private func disclose(_ id: String) {
+        expanded = false
+        open = open == id ? nil : id
     }
 
     /// What TinySift cannot remove (report-only, beside the groups), then the groups a scan found nothing to clean in.
@@ -210,14 +247,31 @@ struct BoardReviewSheetView: View {
 }
 
 /// One group (render "Sift — Review Sheet"): its tick, symbol, name and safety pill, the figure its tick takes (`7.3 of 12.1 GB` when
-/// partly ticked), and `›` to its items. A kept scan's row has no tick and no `›`.
-private struct BoardReviewRowView: View {
+/// partly ticked), and the button that opens its items inside the row (D80; render "TinySift — Review Sheet — App Caches"). A kept scan's
+/// row has no tick and nothing to open.
+private struct BoardReviewRowView<Items: View>: View {
     let row: BoardReview.Row
     let locked: String?
+    let open: Bool
     let tick: () -> Void
-    let open: (SmartCleanRowIntent) -> Void
+    /// Opens or closes the items; nil when the row has none to show.
+    let disclose: (() -> Void)?
+    @ViewBuilder let items: () -> Items
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            line
+            if open {
+                Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
+                items()
+            }
+        }
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel([row.name, row.pill].joined(separator: ", "))
+    }
+
+    private var line: some View {
         HStack(spacing: Theme.Space.s3) {
             if let check = row.check {
                 SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil, action: tick)
@@ -243,23 +297,23 @@ private struct BoardReviewRowView: View {
             .numerals().lineLimit(1).fixedSize()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel([row.figureSpoken, row.of].compactMap { $0 }.joined(separator: " "))
-            if let intent = row.opens {
-                BoardSheetButton(symbol: "chevron.right", label: Self.openLabel(intent, name: row.name), size: BoardLayout.rowButton) { open(intent) }
-                    .help(Self.openLabel(intent, name: row.name))
+            if let disclose {
+                // A button with the group's name and its state for VoiceOver, never a drawn glyph alone (build line (3)).
+                BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: Self.discloseLabel(open: open, name: row.name),
+                                 size: BoardLayout.rowButton, action: disclose)
+                    .help(Self.discloseLabel(open: open, name: row.name))
+                    .accessibilityValue(open ? "expanded" : "collapsed")
+            } else {
+                // Keeps the figures' right edge where the items' sizes end.
+                Color.clear.frame(width: BoardLayout.rowButton, height: 1)
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
-        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel([row.name, row.pill].joined(separator: ", "))
     }
 
-    /// The `›`'s words: `Open Browsers` for a group with a page of its own, else `Show items in Xcode`.
-    static func openLabel(_ intent: SmartCleanRowIntent, name: String) -> String {
-        if case .open(let page) = intent { return "Open \(page.rawValue)" }
-        return "Show items in \(name)"
-    }
+    /// `Show items in App Caches` closed, `Hide items in App Caches` open.
+    static func discloseLabel(open: Bool, name: String) -> String { "\(open ? "Hide" : "Show") items in \(name)" }
 }
 
 /// What TinySift found and cannot remove: a size, no tick, its one action (`Get Xcode…`, `Copy command`).
@@ -309,16 +363,38 @@ private struct BoardReviewEmptyRow: View {
 struct BoardReviewSheetHost: View {
     let state: AppState
     let focus: BoardReviewFocus
+    /// The open group's Review panel model, kept between renders while that group stays open and the scan, Kept rules and what a
+    /// run removed stay the same (building it walks every candidate).
+    @State private var panels = CleanReviewPanelCache()
+    /// UR-M1: the `Always keep this path?` dialog an item's `Always keep…` opens, over the board as Smart Clean's page hosts it.
+    @State private var protectionPanel = ProtectionPanel.none
+    @FocusState private var protectionFocus: ProtectionFocus?
+    /// How often that dialog has closed: the item that opened it takes the keys back each time (`keepDialogClosures`).
+    @State private var keepDialogClosures = 0
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let review = BoardReview.make(clean: state.clean, busy: state.actions.isRunning, now: context.date)
             BoardSheetFrame(close: close) {
-                BoardReviewSheetView(review: review, focus: focus, lastClean: state.boardResult(now: context.date)?.lastClean, actions: actions)
+                BoardReviewSheetView(review: review, focus: focus, lastClean: state.boardResult(now: context.date)?.lastClean,
+                                     items: items, ticked: state.clean.selection, actions: actions)
             }
             // The held line's Quit asks about the apps running now, through the app's one confirmation (UR-M3).
             .environment(\.smartCleanHeldQuit, SmartCleanHeldQuit(groups: { state.groups }, actions: state.actions))
+            .environment(\.openKeepPath) { protectionPanel = .keep(candidateID: $0) }
+            .environment(\.keepDialogClosures, keepDialogClosures)
+            .onChange(of: protectionPanel) { _, now in
+                // After the sheet is enabled again (`ProtectionPanelHost`), or the focus request lands on a disabled list.
+                if now == .none { Task { @MainActor in keepDialogClosures += 1 } }
+            }
+            .protectionPanels(clean: state.clean, panel: $protectionPanel, focus: $protectionFocus)
         }
+    }
+
+    /// A group's items from the panel's model, kept until the scan, the Kept rules or what a run removed changes.
+    private func items(_ cardID: String) -> BoardReviewItems? {
+        guard let panel = panels.model(for: state.clean, cardID: cardID) else { return nil }
+        return BoardReviewItems(clean: state.clean, cardID: cardID, panel: panel)
     }
 
     private func close() { state.boardSheet = nil }
@@ -336,15 +412,7 @@ struct BoardReviewSheetHost: View {
             },
             stop: { SmartCleanRefreshPageRules.stop(clean) },
             tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0), in: clean, openReview: { _ in }) },
-            open: { intent in
-                // A group's items open on its Review (or its own page) until the sheet shows them inside the row (D67).
-                close()
-                switch intent {
-                case .open(let page): state.screen = page
-                case .review(let id): state.openCleanReview(card: id)
-                case .tick: break
-                }
-            },
+            tickItem: { BoardReviewItems.toggle($0, in: clean) },
             clean: {
                 BoardReviewClean.request(clean: clean, busy: state.actions.isRunning, navigation: state.cleanNavigation,
                                          permissions: state.permissions, started: { state.boardCleanStarted($0) })
