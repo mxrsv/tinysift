@@ -99,7 +99,7 @@ struct BoardProjectsSheetView: View {
                                        run: actions.emptyTrash)
             case .openAutomation: BoardToolResult.Action(title: PermissionCopy.openAutomationSettings, run: actions.openAutomation)
             }
-        })
+        }, dismiss: result.dismissable ? { projects.dismissNotice() } : nil)
     }
 
     // MARK: List
@@ -108,7 +108,7 @@ struct BoardProjectsSheetView: View {
         let rows = projects.rows
         let open = projects.selectedProject?.root ?? projects.openedWorktree
         let split = BoardProjectsSheet.shown(rows, expanded: expanded, open: open)
-        let ids = split.shown.flatMap { [$0.id] + $0.worktrees.map(\.id) }
+        let ids = BoardProjectsSheet.focusIDs(split.shown)
         let logos = Dictionary(projects.attached.values.joined().compactMap { item in item.row.tool.map { (item.row.id, $0) } },
                                uniquingKeysWith: { first, _ in first })
         return BoardToolList(ids: ids, rows: ids.count, focus: $focus, path: { _ in nil }, content: {
@@ -235,7 +235,7 @@ struct BoardProjectsSheetView: View {
             rowActions = [BoardToolRowAction(title: worktree.ticked ? "Leave out" : "Include") { projects.toggle(worktree: worktree.id) }]
         }
         let lock = worktree.locked ? worktree.lockReason : nil
-        return BoardToolRow(id: worktree.id, name: worktree.title, reason: BoardProjectsSheet.caption(worktree),
+        return BoardToolRow(id: BoardProjectsSheet.focusID(worktree), name: worktree.title, reason: BoardProjectsSheet.caption(worktree),
                             size: BoardProjectsSheet.size(worktree), sizeQuiet: !worktree.ticked, tick: tick, lockReason: lock, open: open,
                             columns: columns(state: worktree.status), focus: $focus,
                             onSpace: worktree.locked ? nil : { projects.toggle(worktree: worktree.id) }, actions: rowActions,
@@ -254,7 +254,7 @@ struct BoardProjectsSheetView: View {
                             },
                             hover: { EmptyView() },
                             details: { worktreeDetails(worktree) })
-            .id(worktree.id)
+            .id(BoardProjectsSheet.focusID(worktree))
     }
 
     /// An open worktree: what moving it does (no restore promise), or why it cannot move; its status and its folder.
@@ -341,7 +341,7 @@ struct BoardProjectsSheetHost: View {
                                        actions: actions)
             }
         }
-        .onAppear { _ = state.projects.open() }
+        .onAppear { _ = state.projects.openSheet() }
         // R9: the Finder probe runs when a Clean moved something to the Trash, so a switched-off Finder shows before Empty Trash is pressed.
         .task(id: state.projects.cleanedToTrash) { if state.projects.cleanedToTrash > 0 { _ = permissions?.refresh([.finderAutomation]) } }
     }

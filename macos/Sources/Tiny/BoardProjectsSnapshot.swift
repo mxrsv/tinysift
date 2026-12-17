@@ -10,11 +10,12 @@ import TinyEngine
 /// `board-projects-confirm`: the page's confirmation over it; `-confirm-for-good`: the same with the build output removed for good.
 /// `board-projects-cleaned` (D115): the result line with Empty Trash and what stayed. `board-projects-sleeping`: the Sleeping chip, a
 /// ticked worktree hidden by it, Show and Clear. `board-projects-worktree`: the locked worktree's row open on its reason.
+/// `board-projects-freed`: a Clean that removed build output for good, `up to` an upper estimate, beside what went to the Trash.
 /// `board-projects-worktrees-off` (D124): the same scan with `AgentWorktreesSwitch` off.
 /// `board-projects-never` (D94), `-scanning` (D153), `-empty`, `-failed`: the sheet with no list.
 /// `board-projects-more`: 1,208 projects at the window's minimum width, ten rows and `Show N more`, a 100-character name.
 extension Main {
-    static let boardProjectsScenes: Set<SnapshotScene> = [.boardProjects, .boardProjectsConfirm, .boardProjectsConfirmForGood, .boardProjectsCleaned,
+    static let boardProjectsScenes: Set<SnapshotScene> = [.boardProjects, .boardProjectsConfirm, .boardProjectsConfirmForGood, .boardProjectsCleaned, .boardProjectsFreed,
                                                           .boardProjectsSleeping, .boardProjectsWorktree, .boardProjectsWorktreesOff,
                                                           .boardProjectsNever, .boardProjectsScanning, .boardProjectsEmpty, .boardProjectsFailed,
                                                           .boardProjectsMore]
@@ -39,7 +40,7 @@ extension Main {
         let fixRing = ProjectsFixture.worktreePath("b1", .board)
         switch scene {
         case .boardProjects, .boardProjectsConfirm, .boardProjectsConfirmForGood, .boardProjectsSleeping, .boardProjectsWorktree,
-             .boardProjectsCleaned:
+             .boardProjectsCleaned, .boardProjectsFreed:
             fixRing.map { projects.toggle(worktree: $0) }
         default: break
         }
@@ -48,6 +49,9 @@ extension Main {
         case .boardProjects: projects.select(ProjectsFixture.root("tiny", .board))
         case .boardProjectsWorktree: projects.openWorktree(ProjectsFixture.worktreePath("b2", .board))
         case .boardProjectsSleeping: projects.setFilter(.sleeping)
+        case .boardProjectsFreed:
+            // Something removed for good, and core's figure for it an upper estimate: `up to <size> freed`, then the Trash part.
+            projects.showResultForScene(cleaned: 4_300_000_000, toTrash: 1_200_000_000, problem: nil, upperBound: true)
         case .boardProjectsCleaned:
             projects.showResultForScene(cleaned: 10_500_000_000, toTrash: 10_500_000_000,
                                         problem: "“fix-scan-ring” changed since the list was read, so it stays where it is.")

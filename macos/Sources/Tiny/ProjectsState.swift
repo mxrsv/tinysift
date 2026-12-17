@@ -50,6 +50,8 @@ final class ProjectsState {
     private(set) var cleanedBytes: UInt64?
     /// The part of `cleanedBytes` that went to the Trash (build output the run moved, and worktrees); the rest was removed for good.
     private(set) var cleanedToTrash: UInt64 = 0
+    /// The removed-for-good part of `cleanedBytes` is core's upper estimate (`bytesFreedIsUpperBound`): the line says `up to`.
+    private(set) var cleanedIsUpperBound = false
     /// What became of the Empty Trash offered after that Clean (the board sheet's result line).
     enum TrashFollowUp: Equatable { case offered, emptied, refused }
     private(set) var trashFollowUp = TrashFollowUp.offered
@@ -154,6 +156,7 @@ final class ProjectsState {
         phase = .scanning
         cleanedBytes = nil
         cleanedToTrash = 0
+        cleanedIsUpperBound = false
         trashFollowUp = .offered
         problem = nil
         let listing = open()
@@ -174,9 +177,10 @@ final class ProjectsState {
 
     #if TINY_SNAPSHOTS
     /// A scene's ended Clean: the figures a run would have left. No scene runs a Clean.
-    func showResultForScene(cleaned: UInt64, toTrash: UInt64, problem line: String?) {
+    func showResultForScene(cleaned: UInt64, toTrash: UInt64, problem line: String?, upperBound: Bool = false) {
         cleanedBytes = cleaned
         cleanedToTrash = toTrash
+        cleanedIsUpperBound = upperBound
         problem = line
     }
     #endif
@@ -184,6 +188,16 @@ final class ProjectsState {
     /// Empty Trash from the result line ran, or ended on macOS refusing Finder Automation.
     func noteTrashEmptied() { trashFollowUp = .emptied }
     func noteEmptyTrashRefused() { trashFollowUp = .refused }
+
+    /// The result line's ×: the ended Clean's line and its problem go together. Nothing runs, and nothing while a Clean does.
+    func dismissNotice() {
+        guard !cleaning else { return }
+        cleanedBytes = nil
+        cleanedToTrash = 0
+        cleanedIsUpperBound = false
+        trashFollowUp = .offered
+        problem = nil
+    }
 
     /// Stop: the page's own scan or its grouping (git reads), never Smart Clean's scan.
     func cancel() {
@@ -210,6 +224,13 @@ final class ProjectsState {
     func open() -> Task<Void, Never>? {
         guard let worktrees, readsWorktrees(), !worktrees.isMoving else { return nil }
         return worktrees.open(sessions: sessions())
+    }
+
+    /// The board sheet opened (D94): the worktree list is read only once the sheet holds a list; a never-scanned one reads nothing
+    /// (a scan reads it itself).
+    @discardableResult
+    func openSheet() -> Task<Void, Never>? {
+        phase == .ready ? open() : nil
     }
 
     private func group(generation mine: Int) async {
@@ -409,16 +430,19 @@ final class ProjectsState {
         stopping = false
         cleanedBytes = nil
         cleanedToTrash = 0
+        cleanedIsUpperBound = false
         trashFollowUp = .offered
         Task {
             var cleaned: UInt64 = 0
             var trashed: UInt64 = 0
+            var upperBound = false
             var lines: [String] = []
             if let build {
                 await build.value
                 if clean.reportRun != nil, let report = clean.report {
                     cleaned = report.bytesFreed.saturatingAdd(report.bytesMovedToTrash)
                     trashed = report.bytesMovedToTrash
+                    upperBound = report.bytesFreedIsUpperBound
                     // What the run left, by cause: the hero's `Cleaned` alone read as if everything ticked had gone.
                     lines += ProjectsCleanCopy.left(report)
                 } else if let error = clean.error {
@@ -439,6 +463,7 @@ final class ProjectsState {
             problem = lines.isEmpty ? nil : lines.joined(separator: " ")
             cleanedBytes = cleaned
             cleanedToTrash = trashed
+            cleanedIsUpperBound = upperBound
             cleaning = false
             stopping = false
             // A run that threw left no report: what moved is unknown, so the page reads the disk again rather than guess.

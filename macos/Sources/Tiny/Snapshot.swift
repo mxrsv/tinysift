@@ -238,7 +238,8 @@ extension Main {
              boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",
              boardDuplicatesBlocked = "board-duplicates-blocked", boardDuplicatesFailed = "board-duplicates-failed",
              boardProjects = "board-projects", boardProjectsConfirm = "board-projects-confirm", boardProjectsConfirmForGood = "board-projects-confirm-for-good",
-             boardProjectsCleaned = "board-projects-cleaned", boardProjectsSleeping = "board-projects-sleeping",
+             boardProjectsCleaned = "board-projects-cleaned", boardProjectsFreed = "board-projects-freed",
+             boardProjectsSleeping = "board-projects-sleeping",
              boardProjectsWorktree = "board-projects-worktree", boardProjectsWorktreesOff = "board-projects-worktrees-off",
              boardProjectsNever = "board-projects-never", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
              boardProjectsFailed = "board-projects-failed", boardProjectsMore = "board-projects-more"

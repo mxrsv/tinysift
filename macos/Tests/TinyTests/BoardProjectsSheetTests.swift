@@ -23,7 +23,9 @@ import TinyEngine
         try await aRealCleanLeavesItsLineUntilTheNextScan()
         try await theTileOpensTheSheetAndScansNothing()
         try theSheetReadsWorktreesBehindItsSwitch()
-        print("PASS: 11 board Projects sheet checks (caption scope and age with no figure, the card's figure and the selection's size, the footer's project and worktree count with the size on the button, hidden picks said, a held Clean says why, state words with no dot and a part tick's share, All with no count and Sleeping with one, ten rows then Show more with a ticked worktree kept, the result line's Trash and for-good parts with Empty Trash and a refusal, a Clean's line until the next scan, the tile opens the sheet without scanning, worktrees read behind the sheet's switch)")
+        try await aLockedLinkedWorktreeListedTwiceKeepsUniqueIDs()
+        try await openingTheSheetReadsWorktreesOnlyOnceItHoldsAList()
+        print("PASS: 14 board Projects sheet checks (caption scope and age with no figure, the card's figure and the selection's size, the footer's project and worktree count with the size on the button, hidden picks said, a held Clean says why, state words with no dot and a part tick's share, All with no count and Sleeping with one, ten rows then Show more with a ticked worktree kept, the result line's Trash and for-good parts with Empty Trash and a refusal, a Clean's line until the next scan and its ×, a ticked row never behind Show more, freed with up to, an emptied Trash ending the Trash part, unique focus ids for a locked linked worktree, worktrees read only once the sheet holds a list, the tile opens the sheet without scanning, worktrees read behind the sheet's switch)")
     }
 
     // MARK: Fixtures
@@ -201,7 +203,10 @@ import TinyEngine
         try check(Sheet.rowLimit == 10 && split.shown.count == 10 && split.hidden.count == 3, "ten rows, three behind Show more")
         try check(Sheet.moreTitle(split.hidden) == "Show 3 more · \(size(1_500))", "Show more counts what it brings: \(Sheet.moreTitle(split.hidden))")
         try check(Sheet.shown(plain, expanded: true, open: nil).hidden.isEmpty, "expanded shows all")
-        try check(Sheet.shown(plain + [sleeper], expanded: false, open: nil).hidden.count == 4, "an unticked worktree may be behind the fold")
+        try check(busy.tick == .off && sleeper.tick == .mixed, "the fixture: busy starts unticked, sleeping starts ticked (its worktrees do not)")
+        try check(Sheet.shown(plain + [busy], expanded: false, open: nil).hidden.count == 4, "an unticked row may be behind the fold")
+        let keptTick = Sheet.shown(plain + [sleeper], expanded: false, open: nil)
+        try check(keptTick.shown.last?.id == sleeper.id && keptTick.hidden.count == 3, "a ticked row is never behind the fold (sleeping starts ticked)")
         try check(Sheet.shown(plain + [sleeper], expanded: false, open: sleeper.id).shown.last?.id == sleeper.id, "an open project is never behind the fold")
         state.toggle(worktree: "/wt/s-merged")
         let ticked = Sheet.shown(plain + [row(state, "sleeper")], expanded: false, open: nil)
@@ -215,19 +220,29 @@ import TinyEngine
             Sheet.Result.ended(cleaned: cleaned * mb, trashed: trashed * mb, problem: problem, followUp: followUp, finder: finder)
         }
         try check(line(0, 0) == nil, "no line before a Clean")
-        try check(line(900, 0) == Sheet.Result(mark: .symbol("checkmark"), title: "Cleaned \(size(900))", detail: nil, actions: []),
+        try check(line(900, 0) == Sheet.Result(mark: .symbol("checkmark"), title: "\(size(900)) freed", detail: nil, actions: [], dismissable: true),
                   "all removed for good: no Empty Trash, no Undo: \(String(describing: line(900, 0)))")
-        try check(line(1_300, 400) == Sheet.Result(mark: .symbol("trash"), title: "Cleaned \(size(900)) · \(size(400)) moved to the Trash", detail: nil, actions: [.emptyTrash]),
+        try check(line(1_300, 400) == Sheet.Result(mark: .symbol("trash"), title: "\(size(900)) freed · \(size(400)) moved to the Trash", detail: nil, actions: [.emptyTrash], dismissable: true),
                   "both parts, with Empty Trash: \(String(describing: line(1_300, 400)))")
         let stayed = "1 worktree stayed."
-        try check(line(400, 400, stayed) == Sheet.Result(mark: .warning, title: "\(size(400)) moved to the Trash", detail: stayed, actions: [.emptyTrash]),
+        try check(line(400, 400, stayed) == Sheet.Result(mark: .warning, title: "\(size(400)) moved to the Trash", detail: stayed, actions: [.emptyTrash], dismissable: true),
                   "what stayed is said in the same line: \(String(describing: line(400, 400, stayed)))")
         let refused = line(400, 400, stayed, .refused, finder: blocked)
         try check(refused?.actions == [.openAutomation] && refused?.detail == "\(stayed) \(PermissionCopy.trashNotEmptied)",
                   "a refused Empty Trash offers the way to allow it: \(String(describing: refused))")
         try check(line(400, 400, stayed, .refused, finder: seen)?.actions == [.emptyTrash], "allowed again, Empty Trash is back")
-        try check(line(400, 400, nil, .emptied)?.actions == [], "once emptied there is nothing to press, and no dismiss (D104, D115)")
-        try check(line(0, 0, "Nothing was moved.") == Sheet.Result(mark: .warning, title: "Nothing was moved.", detail: nil, actions: []),
+        try check(Sheet.Result.ended(cleaned: 900 * mb, trashed: 0, problem: nil, followUp: .offered, finder: seen, upperBound: true)?.title
+                  == "up to \(size(900)) freed", "an upper estimate says `up to`")
+        try check(Sheet.Result.ended(cleaned: 1_300 * mb, trashed: 400 * mb, problem: nil, followUp: .offered, finder: seen, upperBound: true)?.title
+                  == "up to \(size(900)) freed · \(size(400)) moved to the Trash", "`up to` belongs to the freed part")
+        try check(line(400, 400, nil, .emptied) == nil, "an emptied Trash ends a line that held only the Trash part")
+        let emptied = line(1_300, 400, nil, .emptied)
+        try check(emptied == Sheet.Result(mark: .symbol("checkmark"), title: "\(size(900)) freed", detail: nil, actions: [], dismissable: true),
+                  "an emptied Trash drops the Trash part and its mark; the for-good part stays: \(String(describing: emptied))")
+        let emptiedProblem = line(400, 400, stayed, .emptied)
+        try check(emptiedProblem == Sheet.Result(mark: .warning, title: stayed, detail: nil, actions: [], dismissable: true),
+                  "what stayed outlives the emptied Trash: \(String(describing: emptiedProblem))")
+        try check(line(0, 0, "Nothing was moved.") == Sheet.Result(mark: .warning, title: "Nothing was moved.", detail: nil, actions: [], dismissable: true),
                   "a Clean that took nothing says why: \(String(describing: line(0, 0, "Nothing was moved.")))")
     }
 
@@ -249,6 +264,14 @@ import TinyEngine
         let result = Sheet.Result.of(state, finder: .observed("allowed"))
         try check(result?.title == "\(size(400)) moved to the Trash" && result?.actions == [.emptyTrash],
                   "a moved worktree counts as moved to the Trash, never as freed: \(String(describing: result))")
+        try check(result?.dismissable == true, "the ended line has no Undo, so it carries a ×")
+        state.noteTrashEmptied()
+        try check(Sheet.Result.of(state, finder: .observed("allowed")) == nil, "Empty Trash ends the line")
+        state.noteEmptyTrashRefused()
+        try check(Sheet.Result.of(state, finder: .observed("allowed"))?.actions == [.emptyTrash], "and a later refusal puts the line back")
+        state.dismissNotice()
+        try check(Sheet.Result.of(state, finder: .observed("allowed")) == nil && state.cleanedBytes == nil && state.problem == nil
+                  && state.trashFollowUp == .offered, "the × clears the line and its problem")
         await state.scan()?.value
         try check(Sheet.Result.of(state, finder: .observed("allowed")) == nil, "the next scan ends the line")
     }
@@ -301,6 +324,47 @@ import TinyEngine
         WidgetBoardSwitch.override = true
         AgentWorktreesSwitch.override = false
         try check(state.projectsReadWorktrees == state.agentWorktreesOn, "with the switch off, nothing new is read")
+    }
+
+    /// Core can list a locked linked worktree as a project too: the project row and the worktree row then share a path, and the arrow
+    /// keys walk one id list.
+    private static func aLockedLinkedWorktreeListedTwiceKeepsUniqueIDs() async throws {
+        let linked = "/wt/s-locked"
+        let output = FfiProjectOutput(candidateId: "l-target", path: "\(linked)/target", kind: "target", sizeBytes: 300 * mb,
+                                      keptReason: nil, inUseBy: nil)
+        let twin = FfiProject(root: linked, name: "s-locked", gitRoot: linked, outputs: [output], totalBytes: output.sizeBytes,
+                              lastActivityAt: Int64(now.timeIntervalSince1970) - 3 * day, activitySource: .commit, sleeping: false,
+                              activityProven: true, linkedWorktree: true)
+        let (clean, engine, _, cleanup) = T.make(now: { now })
+        defer { cleanup() }
+        await engine.useCategories(categories + [T.category("rust-targets-2", risk: .review,
+                                                            candidates: [T.candidate("l-target", risk: .review, size: 300 * mb, path: "\(linked)/target")])])
+        await engine.useProjects(projects + [twin])
+        var withLocked = list()
+        withLocked.repos[0].worktrees.append(W.worktree(linked, .lockedByGit(reason: "tool x"), bytes: 300 * mb))
+        let state = ProjectsState(engine: engine, clean: clean, actions: clean.actions,
+                                  worktrees: AgentWorktreesState(engine: FakeWorktreeEngine(list: withLocked, sizes: []), actions: clean.actions), now: { now })
+        state.readsWorktrees = { true }
+        await state.scan()?.value
+        let rows = state.rows
+        let raw = rows.flatMap { [$0.id] + $0.worktrees.map(\.id) }
+        try check(Set(raw).count < raw.count, "the fixture lists \(linked) as a project and as a worktree: \(raw)")
+        let ids = Sheet.focusIDs(rows)
+        try check(Set(ids).count == ids.count && ids.count == raw.count, "every id the list walks is unique: \(ids)")
+    }
+
+    private static func openingTheSheetReadsWorktreesOnlyOnceItHoldsAList() async throws {
+        let fixture = await make(scanned: false)
+        defer { fixture.cleanup() }
+        let state = fixture.state
+        let before = fixture.worktrees.counts.list
+        await state.openSheet()?.value
+        try check(state.phase == .idle && fixture.worktrees.counts.list == before, "a never-scanned sheet lists no worktree and sizes none (D94)")
+        await state.scan()?.value
+        let scanned = fixture.worktrees.counts.list
+        try check(scanned > before, "the scan reads the list itself")
+        await state.openSheet()?.value
+        try check(fixture.worktrees.counts.list > scanned, "a sheet with a list reads it when it opens")
     }
 
     private static func unwrap<V>(_ value: V?, _ what: String) throws -> V {

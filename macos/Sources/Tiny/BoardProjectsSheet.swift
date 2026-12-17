@@ -150,16 +150,26 @@ import TinyEngine
         return ProjectsModel.lastActivity(project, now: now)
     }
 
-    /// The first ten project rows, plus any later one that is open or holds a ticked worktree (a ticked worktree is never behind the
-    /// fold), in the list's order; `hidden` is what `Show N more` brings.
+    /// The first ten project rows, plus any later one that is open or holds a tick (a folder's or a worktree's: a tick is never behind
+    /// the fold), in the list's order; `hidden` is what `Show N more` brings.
     static func shown(_ rows: [ProjectsModel.Row], expanded: Bool, open: String?) -> (shown: [ProjectsModel.Row], hidden: [ProjectsModel.Row]) {
         guard !expanded, rows.count > rowLimit else { return (rows, []) }
         var shown: [ProjectsModel.Row] = [], hidden: [ProjectsModel.Row] = []
         for (index, row) in rows.enumerated() {
-            let keeps = index < rowLimit || row.worktrees.contains { $0.ticked || $0.id == open } || row.id == open
+            let keeps = index < rowLimit || row.id == open || row.tick == .on || row.tick == .mixed
+                || row.worktrees.contains { $0.ticked || $0.id == open }
             if keeps { shown.append(row) } else { hidden.append(row) }
         }
         return (shown, hidden)
+    }
+
+    /// A worktree row's focus and scroll id. Core can list a locked linked worktree as a project too, under the same path, so the
+    /// worktree's id carries a prefix and no two rows of the list share one (arrow keys walk `focusIDs`).
+    static func focusID(_ worktree: ProjectsModel.WorktreeRow) -> String { "worktree:" + worktree.id }
+
+    /// The shown rows' ids in drawing order: each project, then its worktrees.
+    static func focusIDs(_ rows: [ProjectsModel.Row]) -> [String] {
+        rows.flatMap { [$0.id] + $0.worktrees.map(focusID) }
     }
 
     static func moreTitle(_ hidden: [ProjectsModel.Row]) -> String {
@@ -169,8 +179,8 @@ import TinyEngine
     // MARK: The result line
 
     /// The result line (D92, D104, D115): while the Clean runs, its count with Stop; after it, what was removed for good and what went
-    /// to the Trash, with Empty Trash where something did, and a refusal or a stop in the code's words. No Undo and no ×: it stays
-    /// until the next scan.
+    /// to the Trash, with Empty Trash where something did, and a refusal or a stop in the code's words. No Undo, so a × (D104) ends it;
+    /// so does the next scan. Removed for good reads `<size> freed`, `up to` when core says it is an upper bound.
     struct Result: Equatable {
         enum Action: Equatable { case stop(enabled: Bool, help: String), emptyTrash, openAutomation }
 
@@ -178,6 +188,8 @@ import TinyEngine
         let title: String
         let detail: String?
         let actions: [Action]
+        /// The ended line carries a × (D104): it has no Undo. The running line has Stop instead.
+        var dismissable = false
 
         @MainActor static func of(_ projects: ProjectsState, finder: PermissionObservation) -> Result? {
             if projects.cleaning {
@@ -185,17 +197,19 @@ import TinyEngine
                 return Result(mark: .running, title: notice.title, detail: nil, actions: [.stop(enabled: notice.canStop, help: notice.stopHelp ?? "")])
             }
             return ended(cleaned: projects.cleanedBytes ?? 0, trashed: projects.cleanedToTrash, problem: projects.problem,
-                         followUp: projects.trashFollowUp, finder: finder)
+                         followUp: projects.trashFollowUp, finder: finder, upperBound: projects.cleanedIsUpperBound)
         }
 
-        static func ended(cleaned: UInt64, trashed: UInt64, problem: String?, followUp: ProjectsState.TrashFollowUp,
-                          finder: PermissionObservation) -> Result? {
-            let freed = cleaned - min(trashed, cleaned)
+        /// An emptied Trash ends the Trash part of the line (as Large Files' does): what was removed for good stays.
+        static func ended(cleaned: UInt64, trashed moved: UInt64, problem: String?, followUp: ProjectsState.TrashFollowUp,
+                          finder: PermissionObservation, upperBound: Bool = false) -> Result? {
+            let freed = cleaned - min(moved, cleaned)
+            let trashed = followUp == .emptied ? 0 : moved
             var parts: [String] = []
-            if freed > 0 { parts.append("Cleaned \(CleanFigure.sizeText(freed))") }
-            if trashed > 0 { parts.append("\(CleanFigure.sizeText(trashed)) moved to the Trash") }
+            if freed > 0 { parts.append("\(upperBound ? "up to " : "")\(CleanFigure.sizeText(freed)) \(BoardResult.freedWord)") }
+            if trashed > 0 { parts.append("\(CleanFigure.sizeText(trashed)) \(BoardResult.movedWord)") }
             guard !parts.isEmpty else {
-                return problem.map { Result(mark: .warning, title: $0, detail: nil, actions: []) }
+                return problem.map { Result(mark: .warning, title: $0, detail: nil, actions: [], dismissable: true) }
             }
             var actions: [Action] = []
             var detail = problem
@@ -214,7 +228,7 @@ import TinyEngine
                 }
             }
             let mark: BoardToolMark = detail != nil ? .warning : .symbol(trashed > 0 ? "trash" : "checkmark")
-            return Result(mark: mark, title: parts.joined(separator: " · "), detail: detail, actions: actions)
+            return Result(mark: mark, title: parts.joined(separator: " · "), detail: detail, actions: actions, dismissable: true)
         }
     }
 }
