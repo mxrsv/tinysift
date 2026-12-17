@@ -124,7 +124,7 @@ import Foundation
         settings.asksClaudeServer = true
         await state.refreshLimits()
         try check(appCalls.count == 1 && state.agentLimits.claudeServer != nil, "switched on, the app asks")
-        // D48, D128: the board's Claude limit tile shows only while the switch shows in Settings, so the released popover has none.
+        // D128, D141: the Settings row is in every build, and Claude's limit tile only with the board on, so the released popover has none.
         let previous = WidgetBoardSwitch.override
         defer { WidgetBoardSwitch.override = previous }
         WidgetBoardSwitch.override = true

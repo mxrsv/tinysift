@@ -365,7 +365,7 @@ struct BoardApps: Equatable {
 // MARK: AGENTS
 
 /// The AGENTS strip (D13, D48): one 2x limit tile per tool account with a limit source, then one 1x tile per live session, most CPU
-/// first, the rest in a More. Claude's limit comes only while its switch shows (D48, D128): `AppState.boardLimits` leaves it out
+/// first, the rest in a More. Claude's limit comes only while the board is on (D128, D141): `AppState.boardLimits` leaves it out
 /// otherwise. A tool with no limit source shows its sessions only.
 struct BoardAgents: Equatable {
     let tiles: [BoardTileContent]

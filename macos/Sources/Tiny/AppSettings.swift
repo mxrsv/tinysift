@@ -372,16 +372,15 @@ final class AppSettings {
     }
 
     /// SW4: Reset's question, what returns to its default and what stays. Nothing resets before the user confirms. The look is named
-    /// only where the page has its row (macOS 26 or later, I3); `namesServerAsk`: the Agents page shows `Ask Anthropic for Claude Code
-    /// limits`, which a reset leaves as set (Settings spec S21).
-    nonisolated static func resetCopy(namesLook: Bool, namesServerAsk: Bool = false) -> ConfirmationCopy {
+    /// only where the page has its row (macOS 26 or later, I3). Asking Anthropic for Claude Code's limits stays as set (Settings spec S21).
+    nonisolated static func resetCopy(namesLook: Bool) -> ConfirmationCopy {
         ConfirmationCopy(
             title: "Reset all settings?",
             message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
                 + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days and automatic scans return to "
                 + "their defaults. Kept paths, permissions, Open at login, "
                 + (namesLook ? "the look, " : "") + "the Trash switch, Claude Code limits"
-                + (namesServerAsk ? ", asking Anthropic for them" : "") + " and update checks stay as they are.",
+                + ", asking Anthropic for them and update checks stay as they are.",
             confirmLabel: "Reset", isDestructive: false)
     }
 

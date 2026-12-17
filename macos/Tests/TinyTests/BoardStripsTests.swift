@@ -128,7 +128,7 @@ import TinyEngine
         try check(BoardChip.diskFull(used: nil, total: total, alertOn: true, level: nil) == nil, "no reading, no chip")
     }
 
-    /// D48, D128: Claude's limit is a tile like Codex's (`AppState.boardLimits` leaves it out while its switch does not show); limits are
+    /// D48, D128: Claude's limit is a tile like Codex's (`AppState.boardLimits` leaves it out while the board is off); limits are
     /// 2x; D136: the caption names the window in lower case and the reset, or the run-out when one is projected, falling back to the
     /// window alone; the released popover keeps the window alone beside the value. Sessions rank by CPU and More takes the rest.
     private static func agentsShowEveryLimit() throws {
