@@ -506,7 +506,7 @@ struct BoardDiskSheetHost: View {
         }
     }
 
-    private func close() { state.boardSheet = nil }
+    private func close() { state.closeDiskSheet() }
 
     private var actions: BoardDiskSheetView.Actions {
         let breakdown = state.breakdown
@@ -518,7 +518,8 @@ struct BoardDiskSheetHost: View {
             },
             stop: { breakdown.cancel() },
             findLargeFiles: {
-                close()
+                // The person asked for Large Files: a result that waited behind the sheet stays on the Review sheet's line (D84).
+                state.closeDiskSheet(openingWaiting: false)
                 state.openLargeFiles()
             },
             // The summary's Review opens the board's Review sheet in this one's place (D31, D30).

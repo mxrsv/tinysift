@@ -43,11 +43,16 @@ import TinyEngine
         defer { cleanup() }
         try check(!state.boardScanAsks, "with access observed nothing asks")
         state.screen = .overview
+        try check(!state.boardRescans, "before any scan ⌘R does nothing: the first scan is the tile's own press")
         let scan = state.boardScanSmartClean()
+        try check(!state.boardRescans, "nor while the scan runs")
         try check(state.screen == .overview && state.clean.phase == .scanning, "Scan this Mac scans and the window stays on the board")
         await scan?.value
         let log = await engine.callLog
         try check(log.filter { $0 == "discover" }.count == 1 && state.screen == .overview, "one scan, still on the board")
+        try check(state.boardRescans, "with results, ⌘R on the board scans again (D67, Kept)")
+        state.openDiskSheet()
+        try check(!state.boardRescans, "an open sheet takes the key")
     }
 
     private static func theFirstScanAsksOnTheTile() async throws {
@@ -153,9 +158,17 @@ import TinyEngine
                   "Storage opens the Startup disk sheet: \(String(describing: state.boardSheet))")
         state.openAlertPage(.cpu)
         try check(state.screen == .overview && state.boardPopoverAsked == .cpu && state.actions.notice == shown, "a CPU alert opens CPU's popover")
+        state.boardPopoverAsked = nil
+        state.openDiskSheet()
         state.screen = .cpu
-        try check(state.screen == .overview && state.actions.notice == BoardNotYet.notice(.cpu),
-                  "CPU's page, the full process list, has no sheet yet: the toast")
+        try check(state.screen == .overview && state.boardPopoverAsked == .cpu && state.boardSheet == nil && state.actions.notice == shown,
+                  "Search's Open and the menu bar's app rows land on CPU's popover, not a toast (D67, Kept)")
+        state.statsOpenRequest = StatsOpenRequest(screen: .memory, item: .group("com.example", process: nil))
+        state.screen = .memory
+        try check(state.boardPopoverAsked == .memory && state.statsOpenRequest == nil && state.actions.notice == shown,
+                  "Memory too, and a request for a row the popover may not list is dropped")
+        try check(BoardNotYet.text(.memory) == "Memory isn't on the board yet." && BoardNotYet.processList.text.contains("full process list"),
+                  "a toast names Memory as the board does, never RAM, and Show all processes names the list")
         WidgetBoardSwitch.override = false
         state.screen = .largeFiles
         try check(state.screen == .largeFiles, "without the board the page opens as before")
