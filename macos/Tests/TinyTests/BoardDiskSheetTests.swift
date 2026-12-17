@@ -14,7 +14,8 @@ import TinyEngine
         try aLevelReplacesTheList()
         try theChangeAndTheDaysToFull()
         try measuringShowsTheWalkAndKeepsNoLevel()
-        print("PASS: 8 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, the change and days to full, measuring)")
+        try aMeasurementFromBeforeTheCleanSaysSo()
+        print("PASS: 9 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, the change and days to full, measuring, a measurement from before the clean)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -164,5 +165,22 @@ import TinyEngine
         let counting = BoardDiskSheet(inputs: measuring, apps: apps)
         try check(counting.body == .measuring("Measuring · \(LookDiskRows.walked(measuring.progress!))", share: nil),
                   "before the volume's count is known there is no share, so no bar: \(counting.body)")
+    }
+
+    /// D159: opened after a clean whose report stands, the sheet measures nothing; a measurement from before that clean says so in place of
+    /// its age, with Measure Again as its button. One taken after it, or no clean, keeps its age.
+    private static func aMeasurementFromBeforeTheCleanSaysSo() throws {
+        var before = inputs()
+        before.cleanedAt = now.addingTimeInterval(-3_600)
+        let sheet = BoardDiskSheet(inputs: before, apps: apps)
+        try check(sheet.status == BoardDiskSheet.measuredBeforeClean && sheet.measure == .again,
+                  "a measurement two days before the clean: \(sheet.status), \(sheet.measure)")
+        var after = inputs()
+        after.cleanedAt = now.addingTimeInterval(-3 * 86_400)
+        try check(BoardDiskSheet(inputs: after, apps: apps).status == "Measured 2 days ago", "a measurement after the clean keeps its age")
+        try check(BoardDiskSheet(inputs: inputs(), apps: apps).status == "Measured 2 days ago", "no clean: its age")
+        before.measureHeld = "Wait for Large Files to finish."
+        try check(BoardDiskSheet(inputs: before, apps: apps).status == "\(BoardDiskSheet.measuredBeforeClean) · Wait for Large Files to finish.",
+                  "a held Measure's reason still follows (D152)")
     }
 }

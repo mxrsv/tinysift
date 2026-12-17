@@ -227,6 +227,8 @@ extension Main {
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
         case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",
              boardReviewScanning = "board-review-scanning", boardDiskHeld = "board-disk-held"
+        case boardReviewFromDisk = "board-review-from-disk", boardDiskAfterClean = "board-disk-after-clean",
+             boardResultStayedOpen = "board-result-stayed-open"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.

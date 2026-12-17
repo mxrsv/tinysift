@@ -194,8 +194,14 @@ final class AppState {
     let lookStorage: LookStorageSplitState
     /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
     var statsSearchOpen = false
-    /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open.
-    var boardSheet: BoardSheet?
+    /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open. Closing it closes
+    /// the whole trail behind it (D154: Esc and a click on the dimmed board close every sheet).
+    var boardSheet: BoardSheet? {
+        didSet { if boardSheet == nil { boardTrail = [] } }
+    }
+    /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.
+    /// Empty for a sheet opened from a tile, the chip, a toast, Search or the menu bar.
+    var boardTrail: [BoardSheet] = []
     /// The board's saved layout and its Edit Board session.
     @ObservationIgnored lazy var boardEditor: BoardEditor = {
         let editor = BoardEditor(defaults: defaults)

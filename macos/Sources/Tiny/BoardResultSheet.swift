@@ -6,7 +6,7 @@ import SwiftUI
 // file draws it and wires its actions. It hugs its content (D75) and has no ticks: what is left goes back to the Review sheet (D71).
 //
 // Public API
-//   BoardResultSheetView(result:blocked:star:actions:)   the header, the run's figures, Free now and Done's facts, Stayed, the GitHub
+//   BoardResultSheetView(result:trail:blocked:star:opening:actions:)   the header, the run's figures, Free now and Done's facts, Stayed, the GitHub
 //                                                        invite and Left to clean
 //   BoardResultSheetHost(state:)                         the sheet on the window's live state
 
@@ -18,9 +18,15 @@ struct BoardResultSheetView: View {
         var perform: (CleanFailureGroup.Action) -> Void = { _ in }
         var scanAgain: () -> Void = {}
         var review: () -> Void = {}
+        /// Free now's Show Disk: the Startup disk sheet in this one's place (D155).
+        var showDisk: () -> Void = {}
+        /// Back to the sheet `steps` back in the trail (D154).
+        var trailBack: (Int) -> Void = { _ in }
     }
 
     let result: BoardResult
+    /// The sheets this one was opened from (D154): the crumb under the header names them.
+    var trail: [BoardCrumbStep] = []
     /// Why Empty Trash and Scan Again wait (another scan or a write runs); nil when they can act.
     var blocked: String?
     /// The one-time GitHub invite's model; nil draws none (checks and scenes that do not show it).
@@ -28,13 +34,38 @@ struct BoardResultSheetView: View {
     var actions = Actions()
     /// Causes whose command was copied: their action now reads Scan Again, as Done's does.
     @State private var copied: Set<CleanFailureGroup.Kind> = []
+    /// Causes whose paths are open inside their row (D156); a scene opens one through `opening`.
+    @State private var opened: Set<CleanFailureGroup.Kind>
+
+    /// Whether a Stayed path is still there: one gone since the run says `Gone` and offers no Show in Finder. Scenes pass their own.
+    var exists: (String) -> Bool = { Finder.existing($0) != nil }
+
+    init(result: BoardResult, trail: [BoardCrumbStep] = [], blocked: String? = nil, star: GitHubStar? = nil,
+         opening: Set<CleanFailureGroup.Kind> = [], exists: @escaping (String) -> Bool = { Finder.existing($0) != nil },
+         actions: Actions = Actions()) {
+        self.result = result
+        self.exists = exists
+        self.trail = trail
+        self.blocked = blocked
+        self.star = star
+        self.actions = actions
+        _opened = State(initialValue: opening)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            // No scroll: a run leaves at most eight causes, one row each, so the sheet fits the window's least height but for the
-            // rare run that leaves all eight, where it grows past its share of the height rather than cutting a row (D75).
-            parts
+            // The one crumb line, under the header of a sheet with no summary (D158).
+            if !trail.isEmpty {
+                BoardSheetCrumb(steps: BoardSheetCrumb.trail(trail, back: actions.trailBack), back: { actions.trailBack(1) })
+                    .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+            }
+            // Closed rows fit (a run leaves at most eight causes); a Stayed row opened on its paths can pass D75's 85%, and then the
+            // parts between the header and Left to clean scroll, the header fixed (agent's line, "Polish round, group B").
+            ViewThatFits(in: .vertical) {
+                parts
+                parts.lookTableScroll(rows: scrollRows)
+            }
             if let left = result.left { leftRow(left) }
         }
         .accessibilityElement(children: .contain)
@@ -60,6 +91,11 @@ struct BoardResultSheetView: View {
     }
 
     // MARK: Parts
+
+    /// The lines the parts hold when they scroll: each cause's row and the paths it shows open.
+    private var scrollRows: Int {
+        result.stayed.reduce(0) { $0 + 1 + (opened.contains($1.id) ? $1.shown(expanded: false).count : 0) }
+    }
 
     private var parts: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s4) {
@@ -102,7 +138,11 @@ struct BoardResultSheetView: View {
     private var facts: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             if let free = result.freeLine {
-                Text(free).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals()
+                // A caption in plain digits (build line (9)), then Show Disk in Empty Trash's face (D155, build line (8)).
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
+                    Text(free).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+                    BoardSheetButton(title: BoardResult.showDisk, action: actions.showDisk).help("Open the Startup disk sheet")
+                }
             }
             ForEach(result.notes, id: \.self) { note in
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
@@ -117,19 +157,14 @@ struct BoardResultSheetView: View {
     }
 
     /// One row per cause, always open (D73): the app's sentence, which wraps and is never cut (the administrator's "deletes it for good"
-    /// must stay readable), and its one action.
+    /// must stay readable), its one action, and the disclosure that lists its paths inside the row (D156).
     private var stayed: some View {
         VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
             Text(BoardResult.stayedTitle).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
                 .padding(.leading, BoardLayout.sheetRowInset).padding(.bottom, Theme.Space.s1)
                 .accessibilityAddTraits(.isHeader)
             ForEach(result.stayed) { row in
-                HStack(spacing: Theme.Space.s3) {
-                    Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
-                        .accessibilityHidden(true)
-                    Text(row.sentence).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals()
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: Theme.Space.s3)
+                BoardStayedRowView(row: row, open: opened.contains(row.id), exists: exists, disclose: { toggle(row.id) }) {
                     if let action = row.action {
                         let title = copied.contains(row.id) ? CleanFailureGroup.Action.scanAgain.title : action.title
                         let scans = copied.contains(row.id) || action == .scanAgain
@@ -137,13 +172,12 @@ struct BoardResultSheetView: View {
                             .disabled(scans && blocked != nil).help(scans ? blocked ?? "" : "")
                     }
                 }
-                .padding(.horizontal, BoardLayout.sheetRowInset)
-                .padding(.vertical, Theme.Space.s3)
-                .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(row.sentence)
             }
         }
+    }
+
+    private func toggle(_ id: CleanFailureGroup.Kind) {
+        if opened.contains(id) { opened.remove(id) } else { opened.insert(id) }
     }
 
     private func act(_ row: BoardResult.Stayed, _ action: CleanFailureGroup.Action) {
@@ -216,11 +250,11 @@ struct BoardResultSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             if let result = state.boardResult(now: context.date) {
                 BoardSheetFrame(close: close, hugsContent: true) {
-                    BoardResultSheetView(result: result, blocked: SmartCleanRefreshScreen.scanBlockedReason(state.clean), star: .shared,
-                                         actions: actions)
+                    BoardResultSheetView(result: result, trail: state.boardCrumb(now: context.date),
+                                         blocked: SmartCleanRefreshScreen.scanBlockedReason(state.clean), star: .shared, actions: actions)
                 }
             } else {
-                Color.clear.onAppear(perform: close)
+                Color.clear.onAppear { state.boardDrop(.result) }
             }
         }
     }
@@ -242,7 +276,149 @@ struct BoardResultSheetHost: View {
                 CleanFailureActionRunner(permissions: state.permissions, scanAgain: scanAgain)(action)
             },
             scanAgain: scanAgain,
-            review: { state.openReviewSheet(.top) }
+            // Review and Show Disk open their sheet in this one's place, which waits behind it for Back (D154, D155).
+            review: { state.boardFollow(.review(.top)) },
+            showDisk: { state.boardFollow(.disk) },
+            trailBack: { state.boardBack(steps: $0) }
         )
+    }
+}
+
+/// One Stayed cause (D156): the warning, the app's sentence, its one action and the disclosure; open, a 1 pt rule and the cause's paths
+/// largest first, each a 36 pt line with its name, its folder and its size, Show in Finder on hover or keyboard focus, no tick; after the
+/// ten largest, `Show N more · <size>` and then `Show fewer`.
+private struct BoardStayedRowView<Action: View>: View {
+    let row: BoardResult.Stayed
+    let open: Bool
+    let exists: (String) -> Bool
+    let disclose: () -> Void
+    @ViewBuilder let action: () -> Action
+    @State private var expanded = false
+    @FocusState private var focused: Int?
+
+    /// Where a path's name starts: under the sentence, after the warning's column and its gap.
+    static var lead: CGFloat { BoardLayout.sheetRowInset + BoardLayout.glyph + Theme.Space.s3 }
+    /// Where a path's size ends: before the disclosure and its gap.
+    static var trail: CGFloat { BoardLayout.sheetRowInset + BoardLayout.rowButton + Theme.Space.s3 }
+
+    var body: some View {
+        // Each part paints the row's 5% itself, so a hovered path replaces it with `rowHover` rather than stacking on it (D160 build
+        // line (6)); the row's corners clip them all.
+        VStack(alignment: .leading, spacing: 0) {
+            line.background(Theme.Look.Board.row, in: Rectangle())
+            if open, !row.items.isEmpty {
+                Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
+                Theme.Look.Board.row.frame(height: Theme.Space.s1).accessibilityHidden(true)
+                ForEach(row.shown(expanded: expanded)) { item in
+                    BoardStayedItemRow(item: item, gone: !exists(item.path), focus: $focused)
+                }
+                moreLine.frame(maxWidth: .infinity, alignment: .leading).background(Theme.Look.Board.row, in: Rectangle())
+                Theme.Look.Board.row.frame(height: Theme.Space.s1).accessibilityHidden(true)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var line: some View {
+        HStack(spacing: Theme.Space.s3) {
+            Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+                .frame(width: BoardLayout.glyph).accessibilityHidden(true)
+            // A whole sentence in plain digits: only figures take rounded numerals (build line (9)).
+            Text(row.sentence).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Theme.Space.s3)
+            action()
+            if row.items.isEmpty {
+                Color.clear.frame(width: BoardLayout.rowButton, height: 1)
+            } else {
+                // A button with the cause's state for VoiceOver, never a drawn glyph alone (track A build line (3)).
+                BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: BoardResult.discloseLabel(open: open),
+                                 size: BoardLayout.rowButton, action: disclose)
+                    .help(BoardResult.discloseLabel(open: open))
+                    .accessibilityValue(open ? "expanded" : "collapsed")
+            }
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.vertical, Theme.Space.s3)
+    }
+
+    @ViewBuilder private var moreLine: some View {
+        if let more = row.more {
+            let title = expanded ? BoardReviewItems.lessTitle : more
+            HStack(spacing: Theme.Space.s1) {
+                Text(title).font(.scaled(.body, .value))
+                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.icon(.micro, .value)).accessibilityHidden(true)
+            }
+            .foregroundStyle(Theme.Look.Board.value)
+            .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
+            .contentShape(Rectangle())
+            .statsActivatable(cornerRadius: Theme.Radius.small) { expanded.toggle() }
+            .padding(.leading, Self.lead - Theme.Space.s1)
+            .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.isButton)
+        }
+    }
+}
+
+/// One path a cause left: its name cut at its end, its folder cut in the middle as one caption line, its size; Show in Finder on hover or
+/// keyboard focus, and as a VoiceOver action. Read-only: no tick and no Quick Look of a path that may be gone.
+private struct BoardStayedItemRow: View {
+    let item: BoardResult.StayedItem
+    /// Gone since the run: its caption says so and it offers no Show in Finder (agent's line, "Polish round, group B").
+    let gone: Bool
+    var focus: FocusState<Int?>.Binding
+    @State private var hovering = false
+
+    private var focused: Bool { focus.wrappedValue == item.id }
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+                Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                    .truncationMode(.middle).mayCutOff()
+            }
+            Spacer(minLength: Theme.Space.s2)
+            if hovering || focused, !gone {
+                BoardSheetButton(symbol: "folder", label: CleanFailureGroup.Action.reveal(item.path).title, size: BoardLayout.rowButton,
+                                 action: reveal)
+                    .help(CleanFailureGroup.Action.reveal(item.path).title).accessibilityHidden(true)
+            }
+            if let size = item.size {
+                Text(verbatim: size).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).numerals().lineLimit(1).fixedSize()
+            }
+        }
+        .padding(.leading, BoardStayedRowView<EmptyView>.lead).padding(.trailing, BoardStayedRowView<EmptyView>.trail)
+        .frame(minHeight: BoardLayout.sheetItemRow)
+        .background(hovering && !focused ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: Rectangle())
+        .onHover { hovering = $0 }
+        .statsActivatable(cornerRadius: 0, focusTint: Theme.Look.Board.rowHover, focus: focus, id: item.id) {
+            focus.wrappedValue = item.id
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([item.name, caption, item.size].compactMap { $0 }.joined(separator: ", "))
+        .modifier(BoardRevealAction(title: CleanFailureGroup.Action.reveal(item.path).title, shown: !gone, reveal: reveal))
+    }
+
+    /// `Gone · ~/Library/Caches` for a path gone since the run, else its folder.
+    private var caption: String { gone ? "\(BoardResult.gone) · \(item.folder)" : item.folder }
+
+    private func reveal() { if let path = Finder.existing(item.path) { Finder.reveal(path) } }
+}
+
+/// Show in Finder as a VoiceOver action and in the context menu, only for a path that is still there.
+private struct BoardRevealAction: ViewModifier {
+    let title: String
+    let shown: Bool
+    let reveal: () -> Void
+
+    func body(content: Content) -> some View {
+        if shown {
+            content.accessibilityAction(named: title, reveal).contextMenu { Button(title, action: reveal) }
+        } else {
+            content
+        }
     }
 }
