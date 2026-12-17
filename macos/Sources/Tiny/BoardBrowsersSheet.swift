@@ -9,7 +9,7 @@ import TinyEngine
 //   BoardBrowsersSheet.make(browsers:page:now:saved:refusal:)   the header's caption, the card, and the footer with its Clean button
 //   BoardBrowsersSheet.scanHeld(_:)          why Scan Again cannot act now
 //   BoardBrowsersSheet.cleanHeld(...)        why a Clean (all, or one profile's) cannot start now
-//   BoardBrowsersSheet.size(of:ticks:)       a profile row's size: what its tick takes, of what the card counts
+//   BoardBrowsersSheet.size(of:ticks:)       a profile row's size: what its ticked parts take, of what the card counts
 //   BoardBrowsersSheet.parts(of:)            an open row's parts; `privacyNotes(of:)` the sentences after them
 //   BoardBrowsersSheet.heldLine(...)         a running browser's line with the orange triangle (D204)
 //   BoardBrowsersSheet.Result                the Clean segment's result line (D92, D202); `TabsResult` the Open tabs one (D203)
@@ -53,6 +53,8 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
     static let scanEndsUndo = "Scanning again ends Undo."
     /// Empty Trash's tooltip while Undo stands: core keeps a privacy clean's backup in the Trash.
     static let emptyTrashEndsUndo = "Emptying the Trash ends Undo: the backup of the cookies and history is in it."
+    /// The result line after an Undo found its backup gone (core's `backup` refusal): trying again cannot help.
+    static let undoGone = "Undo is no longer possible: its backup is missing."
     static let emptyTrashHelp = "Empty Trash. TinySift asks first."
 
     /// A Clean whose plan holds a running browser while an Undo stands: its quit is followed by a scan, which would end the Undo.
@@ -146,14 +148,14 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
                           refusal: (BrowserIdentity) -> String?) -> String? {
         let plan = page.plan(profile)
         guard !browsers.isScanning, !browsers.isWorking, !plan.isEmpty else { return nil }
-        if let browser = plan.quitFirst.first, browsers.offersUndo { return undoHoldsQuit(browser.shortName, retry: browsers.offersUndoRetry) }
+        if let browser = plan.quitFirst.first, browsers.undoStands { return undoHoldsQuit(browser.shortName, retry: browsers.offersUndoRetry) }
         return browsers.cleanHeld(profile) ?? plan.quitFirst.lazy.compactMap(refusal).first
     }
 
     // MARK: A profile's row and its parts
 
-    /// What the row's tick takes of the profile's bytes (`1.4 of 1.8 GB` beside offline site data the card counts and the tick does not
-    /// take), or the whole figure where nothing is left over.
+    /// What the row's ticked parts take of the profile's bytes: the whole figure where they take all of it, else `1.4 of 1.8 GB` (Space
+    /// ticked, offline site data counted beside it and not taken; or the reverse; or nothing ticked: `0 MB of 1.8 GB`).
     static func size(of profile: BrowserProfileModel, ticks: BrowserTicks) -> String {
         guard !profile.locked else { return BrowsersCopy.unread }
         switch profile.space {
@@ -163,11 +165,20 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
             let offline = profile.offline.bytes ?? BrowserBytes()
             let total = space.bytes.saturatingAdd(offline.bytes)
             let floor = space.isFloor || offline.isFloor
-            let takesOffline = profile.canTick(.offline) && ticks.isTicked(.offline, of: profile.key)
-            guard offline.bytes > 0, !takesOffline else { return BrowsersCopy.bytes(total, floor: floor) }
-            let taken = BrowsersCopy.figure(space.bytes, floor: space.isFloor), whole = BrowsersCopy.figure(total, floor: floor)
-            if taken.unit == whole.unit { return "\(taken.number) of \(whole.number) \(whole.unit)" }
-            return "\(BrowsersCopy.bytes(space.bytes, floor: space.isFloor)) of \(BrowsersCopy.bytes(total, floor: floor))"
+            var taken: UInt64 = 0
+            var takenFloor = false
+            if profile.canTick(.space), ticks.isTicked(.space, of: profile.key) {
+                taken = taken.saturatingAdd(space.bytes)
+                takenFloor = takenFloor || space.isFloor
+            }
+            if profile.canTick(.offline), ticks.isTicked(.offline, of: profile.key) {
+                taken = taken.saturatingAdd(offline.bytes)
+                takenFloor = takenFloor || offline.isFloor
+            }
+            guard taken != total else { return BrowsersCopy.bytes(total, floor: floor) }
+            let part = BrowsersCopy.figure(taken, floor: takenFloor), whole = BrowsersCopy.figure(total, floor: floor)
+            if part.unit == whole.unit { return "\(part.number) of \(whole.number) \(whole.unit)" }
+            return "\(BrowsersCopy.bytes(taken, floor: takenFloor)) of \(BrowsersCopy.bytes(total, floor: floor))"
         }
     }
 
@@ -261,13 +272,17 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         let help: String
     }
 
-    /// `quitReason`: why Quit is off now (another action, a Clean, a copy it cannot name); `refusal`: the part of that which lasts.
-    static func heldLine(_ browser: BrowserIdentity, cleanable: Bool, refusal: String?, quitReason: String?, quitting: Bool) -> HeldLine {
+    /// `quitReason`: why Quit is off now (another action, a Clean, a copy it cannot name); `refusal`: the part of that which lasts;
+    /// `undoHold`: the reason a standing Undo holds the Clean that would quit it (`undoHoldsQuit`), which replaces the promise that
+    /// Clean quits it first.
+    static func heldLine(_ browser: BrowserIdentity, cleanable: Bool, refusal: String?, quitReason: String?, quitting: Bool,
+                         undoHold: String? = nil) -> HeldLine {
         let name = browser.shortName
         let open = "\(name) is open"
         if quitting { return HeldLine(text: "\(open) · Clean quits it first.", button: "Quitting…", enabled: false, help: "Quitting \(name)…") }
         if let refusal { return HeldLine(text: "\(open) · \(refusal)", button: nil, enabled: false, help: refusal) }
         let button = "Quit \(name)…"
+        if let undoHold { return HeldLine(text: "\(open) · \(undoHold)", button: button, enabled: quitReason == nil, help: quitReason ?? button) }
         return HeldLine(text: cleanable ? "\(open) · Clean quits it first." : open, button: button, enabled: quitReason == nil,
                         help: quitReason ?? button)
     }
@@ -297,15 +312,18 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
             }
             guard let notice = browsers.notice else { return nil }
             let free = !browsers.isWorking && !browsers.actions.isRunning
+            // A backup that is gone ends the Undo: the line says so and offers none (D104: so it has its ×).
+            let undoes = browsers.undoStands
             var actions: [Action] = []
-            if !notice.undo.isEmpty { actions.append(.undo(title: notice.retry ? "Try Undo again" : "Undo", enabled: free)) }
+            if undoes { actions.append(.undo(title: notice.retry ? "Try Undo again" : "Undo", enabled: free)) }
             if notice.trashed > 0 {
-                actions.append(finderOff ? .openAutomation : .emptyTrash(enabled: free && !browsers.isScanning, endsUndo: !notice.undo.isEmpty))
+                actions.append(finderOff ? .openAutomation : .emptyTrash(enabled: free && !browsers.isScanning, endsUndo: undoes))
             }
-            let ends = !notice.undo.isEmpty && !notice.retry ? scanEndsUndo : nil
-            let detail = [notice.detail, ends].compactMap { $0 }.joined(separator: "\n")
+            let lines: [String?] = notice.backupGone ? [undoGone]
+                : [notice.detail, undoes && !notice.retry ? scanEndsUndo : nil, undoes && notice.trashed > 0 ? emptyTrashEndsUndo : nil]
+            let detail = lines.compactMap { $0 }.joined(separator: "\n")
             return Result(mark: notice.mark == .ok ? .symbol("checkmark") : .warning, title: notice.title,
-                          detail: detail.isEmpty ? nil : detail, actions: actions, dismissable: notice.undo.isEmpty && !browsers.cleaning)
+                          detail: detail.isEmpty ? nil : detail, actions: actions, dismissable: !undoes && !browsers.cleaning)
         }
     }
 
@@ -355,6 +373,15 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
     /// The browsers the Open tabs segment names: Opera has no tab list yet (B26).
     static func tabBrowsers(_ page: BrowsersPageModel) -> [BrowserIdentity] {
         page.groups.map(\.browser).filter { $0.kind.tabSupport != .none }
+    }
+
+    /// The header shows Scan Again (and owns ⌘R) once a scan has run or a list is kept; before then only the hub's Scan does.
+    static func headerScans(_ browsers: BrowsersState) -> Bool { browsers.phase != .idle || browsers.report != nil }
+
+    /// `Show 3 more · 1.2 MB`: the rest of a list behind its tenth row, with what it holds (D85, D108).
+    static func moreTitle(hidden: [FfiBrowserExtension]) -> String {
+        let size = hidden.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }
+        return "Show \(hidden.count) more · \(BrowsersCopy.bytes(size))"
     }
 
     /// A list shows ten rows, then the rest behind its last line (D108).

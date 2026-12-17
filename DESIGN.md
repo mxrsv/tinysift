@@ -1093,7 +1093,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   nothing where it only informs, in the tick's place. A group of one kind of thing carries its symbol in the rows' picture column and
   what removing it means under its name. Once a removal that ends the list's use has run, the footer's one button is Scan Again
   (Docker, D117; [`BoardDockerSheet.swift`](macos/Sources/Tiny/BoardDockerSheet.swift); scenes `board-docker*`).
-  A tool sheet with several lists puts a neutral compact segmented control under its header, and ticks exist only under the segment that
+  A tool sheet with several lists puts a compact segmented control, its selected segment System Blue, under its header, and ticks exist only under the segment that
   cleans; a running app's line carries the orange triangle and its Quit; a result line with no Undo has a × (Browsers,
   [`BoardBrowsersSheetView.swift`](macos/Sources/Tiny/BoardBrowsersSheetView.swift), scenes `board-browsers*`).
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and

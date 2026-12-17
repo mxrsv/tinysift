@@ -69,7 +69,7 @@ struct BoardBrowsersSheetView: View {
         let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, refusal: actions.refusal)
         VStack(alignment: .leading, spacing: 0) {
             BoardToolHeader(title: BoardBrowsersSheet.title, caption: sheet.caption, scanning: browsers.ownScanRunning || browsers.phase == .scanning,
-                            offersScan: browsers.phase != .idle || browsers.report != nil, scanHeld: BoardBrowsersSheet.scanHeld(browsers),
+                            offersScan: BoardBrowsersSheet.headerScans(browsers), scanHeld: BoardBrowsersSheet.scanHeld(browsers),
                             scanAgain: scan, stop: stopClicked, close: actions.close, trail: trail, trailBack: actions.trailBack) {}
             if listed {
                 segments
@@ -88,7 +88,7 @@ struct BoardBrowsersSheetView: View {
 
     private var segments: some View {
         LookSegmented(items: BoardBrowsersSegment.allCases.map { LookSegmented<BoardBrowsersSegment>.Item(id: $0, title: $0.title) },
-                      picked: segment, label: "Browsers sections", compact: true) { segment = $0 }
+                      picked: segment, label: "Browsers sections", compact: true, pickedFill: Theme.Look.Board.action) { segment = $0 }
             .fixedSize()
             .padding(.horizontal, BoardLayout.sheetInset)
             .padding(.bottom, Theme.Space.s3)
@@ -117,9 +117,15 @@ struct BoardBrowsersSheetView: View {
                                 spinning: browsers.phase == .scanning && model.figure?.shown != true,
                                 quiet: browsers.phase == .idle ? LookLargeFilesHubModel.readOnly : nil) {
             ForEach(model.actions.filter { $0 != .stop }, id: \.self) { action in
-                BoardActionButton(title: action == .start ? "Scan" : action.title, action: scan)
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(!model.enabled(action)).help(held ?? "")
+                // ⌘R is the header's Scan Again once it shows; this button takes it only before then.
+                if BoardBrowsersSheet.headerScans(browsers) {
+                    BoardActionButton(title: action == .start ? "Scan" : action.title, action: scan)
+                        .disabled(!model.enabled(action)).help(held ?? "")
+                } else {
+                    BoardActionButton(title: action == .start ? "Scan" : action.title, action: scan)
+                        .keyboardShortcut("r", modifiers: .command)
+                        .disabled(!model.enabled(action)).help(held ?? "")
+                }
             }
         }
     }
@@ -168,8 +174,10 @@ struct BoardBrowsersSheetView: View {
     /// A running browser's line (D204): the orange triangle, what Clean does, and Quit.
     private func heldLine(_ group: BrowserGroupModel) -> some View {
         let quit = actions.quit(group.browser)
+        let held = browsers.undoStands && browsers.page.plan.quitFirst.contains { $0.kind == group.browser.kind }
         let line = BoardBrowsersSheet.heldLine(group.browser, cleanable: group.profiles.contains(where: \.rowTickable),
-                                               refusal: actions.refusal(group.browser), quitReason: quit?.reason, quitting: quit?.quitting == true)
+                                               refusal: actions.refusal(group.browser), quitReason: quit?.reason, quitting: quit?.quitting == true,
+                                               undoHold: held ? BoardBrowsersSheet.undoHoldsQuit(group.browser.shortName, retry: browsers.offersUndoRetry) : nil)
         return BoardToolNotice(text: line.text) {
             if let title = line.button, let quit {
                 BoardSheetButton(title: title, action: quit.action).disabled(!line.enabled).help(line.help)
@@ -219,7 +227,7 @@ struct BoardBrowsersSheetView: View {
         return BoardToolRow(id: Self.rowID(profile.key), name: name,
                             reason: profile.locked ? BrowsersCopy.accessTitle : profile.account ?? BrowsersCopy.notSignedIn,
                             reasonWarns: profile.locked, size: BoardBrowsersSheet.size(of: profile, ticks: browsers.ticks), sizeWidth: Self.sizeColumn,
-                            column: (BoardBrowsersSheet.cookies(of: profile), Self.cookiesColumn), sizeQuiet: mark == .off, tick: tick, open: open,
+                            column: (BoardBrowsersSheet.cookies(of: profile), Self.cookiesColumn), sizeQuiet: page.plan(profile.key).isEmpty, tick: tick, open: open,
                             pictureWidth: 0, detailsInset: BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3, focus: $focus,
                             disclose: { if open { browsers.closeDetail() } else { browsers.openDetail(profile.key) } },
                             picture: { EmptyView() }, hover: { EmptyView() },
@@ -303,9 +311,11 @@ struct BoardBrowsersSheetView: View {
                     groupLine(group.profile.browser, title: group.title)
                     if let note = group.note { quietLine(note) }
                     ForEach(shown(group), id: \.id) { item in extensionRow(item, in: group.profile) }
-                    let hidden = group.extensions.count - shown(group).count
-                    if hidden > 0 {
-                        moreLine("Show \(hidden) more") { expanded.insert(Self.rowID(group.id)) }
+                    let open = expanded.contains(Self.rowID(group.id))
+                    if group.extensions.count > limit {
+                        moreLine(open ? BrowsersCopy.fewer : BoardBrowsersSheet.moreTitle(hidden: Array(group.extensions.dropFirst(limit))), open: open) {
+                            if open { expanded.remove(Self.rowID(group.id)) } else { expanded.insert(Self.rowID(group.id)) }
+                        }
                     }
                 }
                 .padding(.bottom, Theme.Space.s2)
@@ -626,7 +636,8 @@ struct BoardBrowsersSheetHost: View {
                   let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier else { return }
             Task { await browsers.browserQuit(id, stillRunning: BrowsersQuit.listed) }
         }
-        .onChange(of: windowVisible, initial: true) { _, visible in
+        // Showing the window again catches up on a quit it missed; opening the sheet scans nothing (D94, AC11).
+        .onChange(of: windowVisible) { _, visible in
             if visible { browsers.scanIfQuit(stillRunning: BrowsersQuit.listed) }
         }
         // A quit seen while a scan, a Clean or Undo held scanning scans once the hold ends.
@@ -637,6 +648,8 @@ struct BoardBrowsersSheetHost: View {
         .onChange(of: browsers.report == nil && windowVisible, initial: true) { _, shows in
             if shows { browsers.discover() }
         }
+        // Another screen's run emptied the Trash (Smart Clean's Trash row): the backup Undo restores from went with it.
+        .onChange(of: state.clean.reportRun) { _, _ in state.noteTrashEmptied() }
         // The Open tabs line lasts while the sheet is open (D203); a close that answered after the sheet went leaves none behind.
         .onAppear { browsers.tabs.endNotice() }
         .onDisappear {
@@ -649,7 +662,7 @@ struct BoardBrowsersSheetHost: View {
 
     private var scanFree: Bool {
         let browsers = state.browsers
-        return !browsers.ownScanRunning && !browsers.isWorking && !browsers.offersUndo && browsers.writeElsewhere() == nil
+        return !browsers.ownScanRunning && !browsers.isWorking && !browsers.undoStands && browsers.writeElsewhere() == nil
     }
 
     private var finderOff: Bool {
@@ -670,14 +683,8 @@ struct BoardBrowsersSheetHost: View {
                     ConfirmDialog.confirmMove(copy, unavailable: { decide(false) }, finish: decide)
                 }
             },
-            emptyTrash: {
-                // The Trash row's own preview and red confirmation (D28). Core keeps a privacy clean's backup in the Trash, so a run
-                // that emptied it ends the Undo.
-                let earlier = state.clean.reportRun
-                state.emptyTrashAfterLargeFilesMove {
-                    if state.clean.reportRun != earlier { state.browsers.trashEmptied() }
-                }
-            },
+            // The Trash row's own preview and red confirmation (D28). The shared route ends Browsers' Undo when a run emptied the Trash.
+            emptyTrash: { state.emptyTrashAfterLargeFilesMove {} },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
             reviewAccess: { permissions?.showGuide(.fullDiskAccess) },
             openSafari: { bundleID in
