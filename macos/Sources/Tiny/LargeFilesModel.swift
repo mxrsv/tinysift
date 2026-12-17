@@ -60,9 +60,11 @@ struct LargeFilesSection: Equatable, Identifiable {
     var allPicked: Bool { !files.isEmpty && files.allSatisfy { picked.contains($0.id) } }
 
     /// The rows drawn: all of them, or the first `LargeFilesCopy.sectionLimit` until the "N more" row is opened (GR2).
-    func shown(expanded: Bool) -> [FfiLargeFile] { expanded ? files : Array(files.prefix(LargeFilesCopy.sectionLimit)) }
+    /// `limit` is ten on a board sheet (D108); the page keeps its five.
+    func shown(expanded: Bool, limit: Int = LargeFilesCopy.sectionLimit) -> [FfiLargeFile] { expanded ? files : Array(files.prefix(limit)) }
     /// What the "N more" row stands for; empty while the group fits its limit.
-    var hidden: [FfiLargeFile] { Array(files.dropFirst(LargeFilesCopy.sectionLimit)) }
+    func hidden(limit: Int = LargeFilesCopy.sectionLimit) -> [FfiLargeFile] { Array(files.dropFirst(limit)) }
+    var hidden: [FfiLargeFile] { hidden() }
 
     /// The sections of `files` in group order; an empty group is not drawn (GR1).
     static func sections(of files: [FfiLargeFile], picked: Set<String>) -> [LargeFilesSection] {

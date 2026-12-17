@@ -228,7 +228,10 @@ extension Main {
         case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",
              boardReviewScanning = "board-review-scanning", boardDiskHeld = "board-disk-held"
         case boardReviewFromDisk = "board-review-from-disk", boardDiskAfterClean = "board-disk-after-clean",
-             boardResultStayedOpen = "board-result-stayed-open"
+             boardResultStayedOpen = "board-result-stayed-open",
+             boardLargeFiles = "board-large-files", boardLargeFilesMoved = "board-large-files-moved", boardLargeFilesNever = "board-large-files-never",
+             boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesNone = "board-large-files-none",
+             boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -284,7 +287,7 @@ extension Main {
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
         // The board stays behind its switch: every other scene draws the window the released app draws.
         WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene) || boardReviewScenes.contains(scene)
-            || boardResultScenes.contains(scene)
+            || boardResultScenes.contains(scene) || boardLargeFilesScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
@@ -295,6 +298,10 @@ extension Main {
         }
         if boardReviewScenes.contains(scene) {
             try await renderBoardReview(scene, markers: markers, to: url)
+            return
+        }
+        if boardLargeFilesScenes.contains(scene) {
+            try await renderBoardLargeFiles(scene, markers: markers, to: url)
             return
         }
         if boardResultScenes.contains(scene) {

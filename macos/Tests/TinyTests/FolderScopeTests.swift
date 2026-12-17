@@ -23,7 +23,8 @@ import TinyEngine
         try await wholeHomeEntriesLeaveTheFolder()
         try await aFolderRunIsRecordedAndKeepsItsPage()
         try await aPreviewOrConfirmationKeepsTheFolder()
-        print("PASS: 17 folder-scope checks (a folder's preview or open confirmation keeps it on the page, Library and hidden folders are Large Files' only, the chip's ~/ path, Storage's block in and outside the home, the confirmation names the folder, a Smart Clean folder scan keeps the whole home's results and Last scan, ✕ during a scan stops it and holds the slot until core ends it, a folder outside the home scans nothing, a Large Files folder scan keeps the whole home's list, picks and Undo, Back to Storage Explorer rescans and picks the folder, a folder state refuses a Trash scan, unread folders warn, a busy Large Files is never replaced, a folder follows the Trash switch and idle days and holds them while busy, whole-home entries leave the folder, a folder's run writes its report and adds to the cleaned total)")
+        try await theBoardSheetKeepsAFolderScan()
+        print("PASS: 18 folder-scope checks (the board's Large Files sheet keeps a folder's scan, list and ticks from every way in, a folder's preview or open confirmation keeps it on the page, Library and hidden folders are Large Files' only, the chip's ~/ path, Storage's block in and outside the home, the confirmation names the folder, a Smart Clean folder scan keeps the whole home's results and Last scan, ✕ during a scan stops it and holds the slot until core ends it, a folder outside the home scans nothing, a Large Files folder scan keeps the whole home's list, picks and Undo, Back to Storage Explorer rescans and picks the folder, a folder state refuses a Trash scan, unread folders warn, a busy Large Files is never replaced, a folder follows the Trash switch and idle days and holds them while busy, whole-home entries leave the folder, a folder's run writes its report and adds to the cleaned total)")
     }
 
     typealias T = CleanTests
@@ -535,6 +536,32 @@ import TinyEngine
         try check(files.finishConfirmation(false, previewId: moveId) == nil && !files.holdsFolderPage, "Cancel answers it")
         state.openLargeFiles()
         try check(state.largeFilesFolder == nil, "then Find Large Files shows the whole home's list")
+    }
+
+    /// Spec D94: with the board on, the tile and the menu bar open the sheet over the folder, as Search does; only the sheet's own
+    /// `Whole Home` leaves it. With the board off, the page's ✕ rule is unchanged (above).
+    private static func theBoardSheetKeepsAFolderScan() async throws {
+        let previous = WidgetBoardSwitch.override
+        defer { WidgetBoardSwitch.override = previous }
+        WidgetBoardSwitch.override = true
+        let rig = try await makeApp()
+        defer { rig.cleanup() }
+        let state = rig.state
+        let file = FfiLargeFile(id: "f-cap", path: "\(folderPath)/Cap.dmg", name: "Cap installer", group: "installers",
+                                reason: "Cap is installed in Applications", freesBytes: 900_000_000, freesIsExact: true, matchedAppPath: nil)
+        await rig.files.use([file])
+        await state.openLargeFiles(folder: folderPath, fromStorage: false)?.value
+        let files = try unwrap(state.largeFilesFolder).files
+        files.toggle("f-cap")
+        let ways: [(String, () -> Void)] = [("the tile", { state.openLargeFiles() }), ("the menu bar", { state.openFromPopoverBoard(.screen(.largeFiles)) })]
+        for (way, open) in ways {
+            state.boardSheet = nil
+            open()
+            try check(state.boardSheet == .largeFiles && state.largeFilesFolder?.files === files && files.phase == .found && files.isPicked("f-cap"),
+                      "\(way) opens the sheet over the folder, its list and ticks kept: \(String(describing: state.boardSheet))")
+        }
+        state.leaveLargeFilesFolder()
+        try check(state.largeFilesFolder == nil, "the sheet's Whole Home leaves the folder")
     }
 
     private static func nothingReplacesABusyLargeFilesFolder() async throws {

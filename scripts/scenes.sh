@@ -123,7 +123,9 @@ BOARD_SCENES=(board board-first-scan board-first-scan-ask board-scanning board-c
   board-review-items board-review-items-worst board-review-items-models
   board-result board-result-clean board-result-trash board-result-worst board-review-after-clean
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-disk-held board-edit board-edit-reset
-  board-review-from-disk board-disk-after-clean board-result-stayed-open)
+  board-review-from-disk board-disk-after-clean board-result-stayed-open
+  board-large-files board-large-files-moved board-large-files-never board-large-files-scanning board-large-files-none board-large-files-failed
+  board-large-files-more)
 SCENE_GROUPS=(overview cpu memory agents storage large-files smart-clean browsers login-items duplicates projects docker folder search process-detail scan-auto-card settings popover blocks board)
 ALL_SCENES=("${OVERVIEW_SCENES[@]}" "${CPU_SCENES[@]}" "${MEMORY_SCENES[@]}" "${AGENTS_SCENES[@]}" "${STORAGE_SCENES[@]}"
   "${LARGE_FILES_SCENES[@]}" "${SMART_CLEAN_SCENES[@]}" "${BROWSERS_SCENES[@]}" "${LOGIN_ITEMS_SCENES[@]}" "${DUPLICATES_SCENES[@]}" "${PROJECTS_SCENES[@]}" "${DOCKER_SCENES[@]}" "${FOLDER_SCENES[@]}" "${SEARCH_SCENES[@]}"

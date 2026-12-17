@@ -132,11 +132,17 @@ import TinyEngine
         WidgetBoardSwitch.override = true
         let (state, _, cleanup) = make(fullDisk: .observed("read"))
         defer { cleanup() }
+        // Large Files has its sheet: every way in opens it with no toast and no scan (D68, D94).
         state.openDiskSheet()
         state.openLargeFiles()
-        try check(state.screen == .overview && state.boardSheet == .disk, "Find Large Files leaves the board and its sheet as they were: \(state.screen) \(String(describing: state.boardSheet))")
-        try check(state.actions.notice == BoardNotYet.notice(.largeFiles) && state.actions.notice?.text == "Large Files isn’t on the board yet.",
-                  "and the toast names the page: \(String(describing: state.actions.notice))")
+        try check(state.screen == .overview && state.boardSheet == .largeFiles && state.actions.notice == nil && state.largeFiles.phase == .idle,
+                  "Find Large Files opens the Large Files sheet in the disk sheet's place and scans nothing: \(state.screen) \(String(describing: state.boardSheet))")
+        state.boardSheet = nil
+        // A page with no board drawing yet leaves the board as it was, with a toast that names the page.
+        state.screen = .duplicates
+        try check(state.screen == .overview && state.boardSheet == nil && state.actions.notice == BoardNotYet.notice(.duplicates)
+                  && state.actions.notice?.text == "Duplicates isn’t on the board yet.",
+                  "a page with no sheet yet gets the toast: \(String(describing: state.actions.notice))")
         state.screen = .apps
         try check(state.screen == .overview && state.actions.notice?.text == "Applications isn’t on the board yet.",
                   "Applications, which the sidebar window draws inside Storage, is named as itself")
@@ -175,7 +181,7 @@ import TinyEngine
     }
 
     /// D68: with the board on, every way to Smart Clean's scan (Find space, the menu bar, the Review sheet) scans on the board, or opens
-    /// the first-scan popover while the question stands; a relaunch's Storage or Large Files scan starts nothing it could not show.
+    /// the first-scan popover while the question stands; a relaunch's Storage scan starts nothing it could not show, and Large Files' opens its sheet.
     private static func everyScanWayStaysOnTheBoard() async throws {
         let previous = WidgetBoardSwitch.override
         defer { WidgetBoardSwitch.override = previous }
@@ -195,8 +201,12 @@ import TinyEngine
             try check(state.screen == .overview && state.clean.phase == .scanning && state.actions.notice == nil && !state.boardScanAsking,
                       "Find space scans on the board, with no toast")
             await scan?.value
-            try check(state.resumeScan(.storageHome) == nil && state.resumeScan(.largeFilesHome) == nil && state.screen == .overview
-                      && state.storage.phase == .idle, "a relaunch's Storage or Large Files scan starts nothing the board cannot show")
+            try check(state.resumeScan(.storageHome) == nil && state.screen == .overview && state.storage.phase == .idle,
+                      "a relaunch's Storage scan starts nothing the board cannot show")
+            let large = state.resumeScan(.largeFilesHome)
+            try check(state.screen == .overview && state.boardSheet == .largeFiles && state.largeFiles.isScanning,
+                      "a relaunch's Large Files scan opens its sheet, which shows it")
+            large?.cancel()
         }
     }
 

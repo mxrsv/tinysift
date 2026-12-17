@@ -882,3 +882,16 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   `swapLine` draws it from the first reading to the newest. Logic checks in `BoardKeysTests`; scenes `board` and `board-worst` show the
   line. The keys were driven in an off-screen window of a development build (focus moves, Return opens the tile); Tab order with the
   strips' own focus stop and VoiceOver were not.
+- 2026-12-17, track B build 1 of 7 on `feat/board-track-b-build`: the Large Files sheet (D90 to D94, D104 to D112, renders D109),
+  behind `WidgetBoardSwitch`, on the shared tool-sheet blocks in `BoardToolSheet.swift` that the next sheets reuse. The tile, Search,
+  the menu bar, the disk sheet's Find Large Files and a relaunch's resumed scan open the sheet; D68's toast is gone for this tile.
+  Moving goes through the page's own calls (`LargeFilesPageActions.requestMove`, `ConfirmDialog`), no new route. Build review
+  (`read-only-reviewer`, xhigh) found no file at risk; fixed: reopening from the tile or the menu bar dropped a folder scan (D94),
+  the caption read `not scanned yet` after a relaunch while the tile showed the saved total, Stop took a double click on Scan Again,
+  a held Move gave no reason, a notice with no Undo could not be closed. Inferred, agent: the chips wrap onto a second line rather
+  than scroll (a new `ScrollView` needs the owner's yes, `scroll-view-sites.txt`); Esc closes the sheet and a scan keeps running (D94),
+  where the page's Esc stopped it; Scan Folder… and Whole Home sit in the header; the disk sheet's Find Large Files opens the sheet in
+  its place with no crumb. Not built: `Show fewer`, the tile's 2 pt ring while its sheet is open, the disk sheet's per-folder Find
+  Large Files Here (D103, with the folder level). Outstanding runtime checks: a real-window screenshot against the renders (AC3), the
+  chips at the narrowest window, Esc while the preview is building (the confirmation may then show over the bare board), Finder
+  Automation refused, Full Disk Access missing. Scenes `board-large-files*` (renders, not the running app).

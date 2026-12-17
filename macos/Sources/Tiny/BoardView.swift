@@ -97,6 +97,7 @@ struct BoardWindow: View {
         case .disk: BoardDiskSheetHost(state: state)
         case .review(let focus): BoardReviewSheetHost(state: state, focus: focus)
         case .result: BoardResultSheetHost(state: state)
+        case .largeFiles: BoardLargeFilesSheetHost(state: state)
         }
     }
 
