@@ -8,14 +8,16 @@ import TinyEngine
 /// last day's change and the days to full, Smart Clean's found figure (the other scenes' 2-day-old one shows neither). `board-disk-never`: nothing measured yet, the intro and Measure Disk
 /// over the live reading. `board-disk-group`: Developer's largest items, the crumb and Back. `board-disk-not-measured`: what the walk
 /// could not read, its causes and Grant Full Disk Access. `board-disk-worst`: a 4,000 GB disk almost full with names that run past every
-/// column, opened on Documents, a failed Measure Again's notice, at the window's minimum width.
+/// column, opened on Documents, a failed Measure Again's notice, at the window's minimum width. `board-disk-measuring`: the first
+/// measurement walking the disk, with its file count. `board-disk-failed`: a first measurement that could not finish, and why.
 extension Main {
-    static let boardDiskScenes: Set<SnapshotScene> = [.boardDisk, .boardDiskNever, .boardDiskGroup, .boardDiskNotMeasured, .boardDiskWorst]
+    static let boardDiskScenes: Set<SnapshotScene> = [.boardDisk, .boardDiskNever, .boardDiskGroup, .boardDiskNotMeasured, .boardDiskWorst,
+                                                      .boardDiskMeasuring, .boardDiskFailed]
 
     @MainActor static func renderBoardDisk(_ scene: SnapshotScene, to url: URL) async throws {
         let worst = scene == .boardDiskWorst
         let report: FfiDiskBreakdown? = switch scene {
-        case .boardDiskNever: nil
+        case .boardDiskNever, .boardDiskMeasuring, .boardDiskFailed: nil
         case .boardDiskWorst: DisplayDiskEngine.worst
         default: DisplayDiskEngine.report(access: false)
         }
@@ -29,7 +31,11 @@ extension Main {
         let found: String? = if case .value(let figure) = board.clean.tiles.first?.state { figure } else { nil }
         let inputs = BoardDiskSheet.Inputs(
             diskName: worst ? "A Startup Disk Someone Named At Great Length For No Reason" : "Macintosh HD", report: report,
-            measuredAt: report == nil ? nil : (scene == .boardDisk ? BoardFixture.now.addingTimeInterval(-600) : BoardFixture.twoDaysAgo), capacity: BoardFixture.disk(freeGB: 69.5),
+            measuredAt: report == nil ? nil : (scene == .boardDisk ? BoardFixture.now.addingTimeInterval(-600) : BoardFixture.twoDaysAgo),
+            measuring: scene == .boardDiskMeasuring,
+            progress: scene == .boardDiskMeasuring ? FfiProgress(operation: "disk-breakdown", completed: 1_284_312, total: nil, message: "Library") : nil,
+            failure: scene == .boardDiskFailed ? "The disk could not be read." : nil,
+            capacity: BoardFixture.disk(freeGB: 69.5),
             record: BoardDiskFixture.record(freeGB: 69.5, usedInDayGB: 3.2), smartCleanFound: found, now: BoardFixture.now)
         let sheet = BoardDiskSheet(inputs: inputs, level: level)
         let listed = NavigationSections.listed

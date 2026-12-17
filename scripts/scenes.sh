@@ -118,7 +118,8 @@ BLOCKS_SCENES=(blocks-logos blocks-sidebar blocks-logos-light blocks-sidebar-lig
   blocks-large-files-worst blocks-avatar blocks-quit-line blocks-board-tiles)
 # The widget board (development builds only, WidgetBoardSwitch).
 BOARD_SCENES=(board board-first-scan board-first-scan-ask board-scanning board-cleaning board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
-  board-disk-group board-disk-not-measured board-disk-worst board-review board-review-kept board-review-worst board-empty-trash
+  board-disk-group board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
+  board-review-never board-review-nothing board-empty-trash
   board-review-items board-review-items-worst board-review-items-models
   board-result board-result-clean board-result-trash board-result-worst board-review-after-clean)
 SCENE_GROUPS=(overview cpu memory agents storage large-files smart-clean browsers login-items duplicates projects docker folder search process-detail scan-auto-card settings popover blocks board)
