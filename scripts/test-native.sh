@@ -568,6 +568,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
+  "$ROOT/macos/Sources/Tiny/BoardArrangement.swift"
   "$ROOT/macos/Sources/Tiny/BoardPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardDiskSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewModel.swift"
@@ -691,6 +692,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DevFlagsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardPopoverTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \

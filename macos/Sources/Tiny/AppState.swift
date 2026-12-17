@@ -196,6 +196,8 @@ final class AppState {
     var statsSearchOpen = false
     /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open.
     var boardSheet: BoardSheet?
+    /// The board's saved layout and its Edit Board session.
+    @ObservationIgnored lazy var boardEditor = BoardEditor(defaults: defaults)
     /// Smart Clean's run a Clean confirmed on the board started, until its report arrives and the Result sheet opens (widget-board D70).
     @ObservationIgnored var boardCleanRun: UUID?
     /// What that run was confirmed with, read as it started (its ticks are cleared when the report arrives): the tile's `of` (D78).
