@@ -177,14 +177,18 @@ import Foundation
         try check(BoardDragMath.line(widths: widths, from: 0, target: 1) == 215, "the line stands in the gap before Pressure")
         try check(BoardDragMath.line(widths: widths, from: 0, target: 3) == 875, "and half a gap after the last tile")
         try check(BoardDragMath.line(widths: widths, from: 3, target: 0) == -5, "and half a gap before the first")
-        try check(BoardDragMath.target(widths: widths, from: 0, translation: CGSize(width: 120, height: 140)) == nil, "outside the strip, no drop")
+        let classes: [BoardLayout.Width] = [.one, .one, .two, .four]
+        try check(BoardDragMath.isInside(CGPoint(x: 50, y: 105), widths: classes), "the strip's padding is the strip")
+        for outside in [CGPoint(x: 50, y: 150), CGPoint(x: 50, y: -30), CGPoint(x: -40, y: 50), CGPoint(x: 1400, y: 50)] {
+            try check(!BoardDragMath.isInside(outside, widths: classes), "\(outside) is outside the strip")
+        }
 
         let editor = BoardEditor(defaults: defaults())
         editor.begin()
-        editor.dragged("cpu", by: CGSize(width: 120, height: 0))
+        editor.dragged("cpu", by: CGSize(width: 120, height: 0), at: CGPoint(x: 170, y: 50))
         editor.dropped("cpu", in: .system, tiles: system)
         try check(shown(editor.arrangement, system) == ["memory", "cpu", "pressure", "disk"] && editor.drag == nil, "a drop moves the tile")
-        editor.dragged("cpu", by: CGSize(width: 0, height: 400))
+        editor.dragged("cpu", by: CGSize(width: 120, height: 99), at: CGPoint(x: 280, y: 190))
         editor.dropped("cpu", in: .system, tiles: system)
         try check(shown(editor.arrangement, system) == ["memory", "cpu", "pressure", "disk"], "a drop outside the strip puts it back")
     }
@@ -192,10 +196,10 @@ import Foundation
     private static func escapePutsADragBack() throws {
         let editor = BoardEditor(defaults: defaults())
         editor.begin()
-        editor.dragged("cpu", by: CGSize(width: 120, height: 0))
+        editor.dragged("cpu", by: CGSize(width: 120, height: 0), at: CGPoint(x: 170, y: 50))
         editor.escape()
         try check(editor.editing && editor.dropTarget(in: .system, tiles: system) == nil, "Esc cancels the drag, Edit Board stays")
-        editor.dragged("cpu", by: CGSize(width: 130, height: 0))
+        editor.dragged("cpu", by: CGSize(width: 130, height: 0), at: CGPoint(x: 180, y: 50))
         editor.dropped("cpu", in: .system, tiles: system)
         try check(editor.arrangement == .standard, "the rest of that gesture moves nothing")
         editor.escape()

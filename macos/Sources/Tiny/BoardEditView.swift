@@ -63,6 +63,7 @@ private struct BoardEditStrip: View {
                         .zIndex(editor.drag?.tileID == tile.id ? 1 : 0)
                 }
             }
+            .coordinateSpace(name: BoardEditTile.space)
             // The insertion line stands in a gap and takes no room: the strip reflows on the drop.
             .overlay(alignment: .topLeading) { insertionLine(shown) }
             .padding(BoardLayout.stripPadding)
@@ -114,7 +115,8 @@ private struct BoardEditStrip: View {
             .opacity(enabled ? 1 : Theme.Look.Board.dimmed)
             .frame(width: BoardLayout.Edit.hit, height: BoardLayout.Edit.hit)
         if enabled {
-            face.statsActivatable(cornerRadius: BoardLayout.Edit.hit / 2) { move(step) }
+            face.statsActivatable(cornerRadius: BoardLayout.Edit.hit / 2, focusShown: { editor.keyboardFocus(words, $0) }) { move(step) }
+                .onDisappear { editor.keyboardFocus(words, false) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(words)
                 .accessibilityAddTraits(.isButton)
@@ -151,9 +153,13 @@ private struct BoardEditTile: View {
     let editor: BoardEditor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The strip's tiles: where a drag's pointer is read.
+    static let space = "board-edit-strip"
+
     var body: some View {
         let face = BoardTile(content: tile, selected: editor.selected == tile.id)
             .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius) { editor.selected = tile.id }
+            .accessibilityAddTraits(editor.selected == tile.id ? .isSelected : [])
         if BoardArrangement.isLocked(tile.id) {
             face
         } else {
@@ -170,11 +176,11 @@ private struct BoardEditTile: View {
                     Divider()
                     Button("Hide") { hide() }
                 }
-                .gesture(DragGesture(minimumDistance: BoardLayout.Edit.dragStart, coordinateSpace: .global)
-                    .onChanged { editor.dragged(tile.id, by: $0.translation) }
+                .gesture(DragGesture(minimumDistance: BoardLayout.Edit.dragStart, coordinateSpace: .named(Self.space))
+                    .onChanged { editor.dragged(tile.id, by: $0.translation, at: $0.location) }
                     .onEnded { _ in editor.dropped(tile.id, in: strip, tiles: tiles) })
                 .overlay(alignment: .topTrailing) {
-                    BoardEditBadge(symbol: "minus", fill: Theme.Look.Board.sheet, label: "Hide \(tile.label)", act: hide)
+                    BoardEditBadge(symbol: "minus", fill: Theme.Look.Board.sheet, label: "Hide \(tile.label)", editor: editor, act: hide)
                         // Hide is the tile's own accessibility action.
                         .accessibilityHidden(true)
                         .offset(x: BoardLayout.Edit.badgeOut, y: -BoardLayout.Edit.badgeOut)
@@ -203,6 +209,7 @@ private struct BoardEditBadge: View {
     let symbol: String
     let fill: Color
     let label: String
+    let editor: BoardEditor
     let act: () -> Void
 
     var body: some View {
@@ -210,7 +217,8 @@ private struct BoardEditBadge: View {
             .frame(width: BoardLayout.Edit.hit, height: BoardLayout.Edit.hit)
             .background(fill, in: Circle())
             .overlay { Circle().strokeBorder(Theme.Look.Board.tileRimHover, lineWidth: 1) }
-            .statsActivatable(cornerRadius: BoardLayout.Edit.hit / 2) { act() }
+            .statsActivatable(cornerRadius: BoardLayout.Edit.hit / 2, focusShown: { editor.keyboardFocus(label, $0) }) { act() }
+            .onDisappear { editor.keyboardFocus(label, false) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)
@@ -264,7 +272,7 @@ private struct BoardTrayTile: View {
         BoardTile(content: tile)
             .accessibilityAction(named: "Show") { show() }
             .overlay(alignment: .topLeading) {
-                BoardEditBadge(symbol: "plus", fill: Theme.Look.Board.action, label: "Show \(tile.label)", act: show)
+                BoardEditBadge(symbol: "plus", fill: Theme.Look.Board.action, label: "Show \(tile.label)", editor: editor, act: show)
                     .accessibilityHidden(true)
                     .offset(x: -BoardLayout.Edit.badgeOut, y: -BoardLayout.Edit.badgeOut)
             }
@@ -299,7 +307,8 @@ struct BoardEditTopBar: View {
         }
         .frame(height: BoardLayout.topBar)
         .background(MenuShortcut(key: .escape, modifiers: [], disabled: false) { editor.escape() })
-        .background(MenuShortcut(key: .return, modifiers: [], disabled: false) { editor.done() })
+        // Off while a control holds keyboard focus: a key equivalent would take that control's Return.
+        .background(MenuShortcut(key: .return, modifiers: [], disabled: !editor.keyboardFocus.isEmpty) { editor.done() })
     }
 
     private func button(_ title: String, ink: Color, fill: Color?, act: @escaping () -> Void) -> some View {
@@ -307,7 +316,8 @@ struct BoardEditTopBar: View {
             .padding(.horizontal, Theme.Space.s4)
             .frame(height: LookToolbarLayout.control)
             .background(fill ?? .clear, in: Capsule())
-            .statsActivatable(cornerRadius: LookToolbarLayout.control / 2) { act() }
+            .statsActivatable(cornerRadius: LookToolbarLayout.control / 2, focusShown: { editor.keyboardFocus(title, $0) }) { act() }
+            .onDisappear { editor.keyboardFocus(title, false) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
             .accessibilityAddTraits(.isButton)

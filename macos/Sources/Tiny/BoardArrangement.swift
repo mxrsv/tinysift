@@ -202,10 +202,14 @@ final class BoardEditor {
     var selected: String?
     /// The tile under the pointer's drag and how far it has gone; nil when nothing is dragged.
     private(set) var drag: Drag?
+    /// The edit controls that hold keyboard focus: while there is one, Return is that control's and not Done.
+    private(set) var keyboardFocus: Set<String> = []
 
     struct Drag: Equatable {
         let tileID: String
         var translation: CGSize
+        /// The pointer, from the leading top corner of the strip's first tile.
+        var location: CGPoint
         /// Esc ended this drag: the rest of the gesture moves nothing.
         var cancelled = false
     }
@@ -229,6 +233,13 @@ final class BoardEditor {
 
     func begin() {
         editing = true
+        selected = nil
+        drag = nil
+        keyboardFocus = []
+    }
+
+    func keyboardFocus(_ control: String, _ focused: Bool) {
+        if focused { keyboardFocus.insert(control) } else { keyboardFocus.remove(control) }
     }
 
     func done() {
@@ -237,6 +248,7 @@ final class BoardEditor {
         beforeReset = nil
         selected = nil
         drag = nil
+        keyboardFocus = []
     }
 
     /// Esc: a drag under way is put back; otherwise Edit Board closes.
@@ -270,11 +282,12 @@ final class BoardEditor {
         save()
     }
 
-    func dragged(_ tileID: String, by translation: CGSize) {
+    func dragged(_ tileID: String, by translation: CGSize, at location: CGPoint) {
         if drag?.tileID == tileID {
             drag?.translation = translation
+            drag?.location = location
         } else {
-            drag = Drag(tileID: tileID, translation: translation)
+            drag = Drag(tileID: tileID, translation: translation, location: location)
             selected = tileID
         }
     }
@@ -291,6 +304,8 @@ final class BoardEditor {
         guard let drag, !drag.cancelled else { return nil }
         let visible = arrangement.arranged(tiles, in: strip).shown.filter { !BoardArrangement.isLocked($0.id) }
         guard let from = visible.firstIndex(where: { $0.id == drag.tileID }) else { return nil }
+        let widths = arrangement.arranged(tiles, in: strip).shown.map(\.width)
+        guard BoardDragMath.isInside(drag.location, widths: widths) else { return nil }
         return BoardDragMath.target(widths: visible.map(\.width.points), from: from, translation: drag.translation)
     }
 
@@ -302,10 +317,16 @@ final class BoardEditor {
 
 /// Where a dragged tile drops among its strip's tiles that can move, which lead the strip with `BoardLayout.gap` between them.
 enum BoardDragMath {
-    /// The index among the other tiles: how many of them have their middle left of the dragged tile's. Nil once the pointer has left
-    /// the strip's height, where a drop puts the tile back.
+    /// Whether `point`, from the leading top corner of the strip's first tile, is on the strip, its padding included. A drop anywhere
+    /// else puts the tile back.
+    static func isInside(_ point: CGPoint, widths: [BoardLayout.Width]) -> Bool {
+        let pad = BoardLayout.stripPadding
+        return CGRect(x: -pad, y: -pad, width: BoardLayout.stripWidth(widths), height: BoardLayout.stripHeight).contains(point)
+    }
+
+    /// The index among the other tiles: how many of them have their middle left of the dragged tile's.
     static func target(widths: [CGFloat], from: Int, translation: CGSize) -> Int? {
-        guard widths.indices.contains(from), abs(translation.height) <= BoardLayout.tileHeight else { return nil }
+        guard widths.indices.contains(from) else { return nil }
         let middle = left(of: from, widths: widths) + widths[from] / 2 + translation.width
         return widths.indices.filter { $0 != from && left(of: $0, widths: widths) + widths[$0] / 2 < middle }.count
     }

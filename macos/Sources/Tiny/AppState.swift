@@ -197,7 +197,12 @@ final class AppState {
     /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open.
     var boardSheet: BoardSheet?
     /// The board's saved layout and its Edit Board session.
-    @ObservationIgnored lazy var boardEditor = BoardEditor(defaults: defaults)
+    @ObservationIgnored lazy var boardEditor: BoardEditor = {
+        let editor = BoardEditor(defaults: defaults)
+        // Before the board's first frame, so no hidden page's tile is drawn first (D123).
+        editor.seed(hiddenPages: settings.hiddenSidebarPages)
+        return editor
+    }()
     /// Smart Clean's run a Clean confirmed on the board started, until its report arrives and the Result sheet opens (widget-board D70).
     @ObservationIgnored var boardCleanRun: UUID?
     /// What that run was confirmed with, read as it started (its ticks are cleared when the report arrives): the tile's `of` (D78).

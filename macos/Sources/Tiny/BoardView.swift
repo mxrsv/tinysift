@@ -74,20 +74,17 @@ struct BoardWindow: View {
         // ⌘R scans Smart Clean again once it has results (D67, Kept); an open sheet's own ⌘R takes the key while it shows.
         .background(BoardRescanKey(state: state))
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
-        .onAppear {
-            state.boardEditor.seed(hiddenPages: state.settings.hiddenSidebarPages)
-            state.loginItems.readIfNeeded()
-        }
+        .onAppear { state.loginItems.readIfNeeded() }
         // Edit Board closes when the window goes elsewhere: another page, a sheet, the first-scan question or a popover asked from outside.
         .onDisappear { state.boardEditor.done() }
         .onChange(of: state.boardSheet != nil || state.boardScanAsking || state.boardPopoverAsked != nil) { _, away in
             if away { state.boardEditor.done() }
         }
-        // A popover asked from outside (a notification) whose tiles are all hidden has nothing to hang from: its page opens instead.
+        // A popover asked from outside (a notification) whose tiles are all hidden has nothing to hang from: a toast says where they are.
         .onChange(of: state.boardPopoverAsked, initial: true) { _, kind in
             guard let kind, kind.tileKeys.allSatisfy(state.boardEditor.arrangement.hidden.contains) else { return }
             state.boardPopoverAsked = nil
-            state.screen = kind.page
+            state.actions.post(kind.hiddenNotice)
         }
     }
 
@@ -267,6 +264,11 @@ private struct BoardTrayHost: View {
 }
 
 extension BoardPopoverKind {
+    var hiddenNotice: ActionNotice {
+        let tiles = self == .cpu ? "CPU is" : "Memory and Pressure are"
+        return ActionNotice(tone: .info, text: "\(tiles) hidden on the board. Show them again in Edit Board.")
+    }
+
     /// The saved keys of the tiles this popover hangs from (D22: Pressure opens Memory's).
     var tileKeys: [String] {
         switch self {
@@ -320,7 +322,8 @@ extension AppState {
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {
-        let now = Date()
+        // Reading the sample's time redraws AGENTS with each sample: a limit's figures follow the clock.
+        let now = sampledAt.map { _ in Date() } ?? Date()
         return BoardAgents(limits: readsAgents ? boardLimits(now: now) : [], sessions: readsAgents ? boardSessions : []).tiles
     }
 }
