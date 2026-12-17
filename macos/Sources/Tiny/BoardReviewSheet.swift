@@ -37,6 +37,8 @@ struct BoardReviewSheetView: View {
     @State private var open: String?
     /// `Show N more` pressed on the open group (D81); opening another group starts at its ten again.
     @State private var expanded = false
+    /// The row the list brings to its top once a change that shrinks the list above it lays out (`keepInView(_:)`); nil otherwise.
+    @State private var toTop: String?
 
     init(review: BoardReview, focus: BoardReviewFocus = .top, lastClean: String? = nil, items: @escaping (String) -> BoardReviewItems? = { _ in nil },
          ticked: Set<String> = [], expanded: Bool = false, actions: Actions = Actions()) {
@@ -156,6 +158,17 @@ struct BoardReviewSheetView: View {
     }
 
     private var groups: some View {
+        ScrollViewReader { proxy in
+            groupRows
+                .onChange(of: toTop) { _, id in
+                    guard let id else { return }
+                    proxy.scrollTo(id, anchor: .top)
+                    toTop = nil
+                }
+        }
+    }
+
+    private var groupRows: some View {
         VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
             ForEach(Array(review.rows.enumerated()), id: \.element.id) { index, row in
                 if index == review.onBoard, let divider = review.divider {
@@ -166,7 +179,8 @@ struct BoardReviewSheetView: View {
                 BoardReviewRowView(row: row, locked: review.locked, open: opened != nil, tick: { actions.tick(row.id) },
                                    disclose: row.discloses ? { disclose(row.id) } : nil) {
                     if let opened {
-                        BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem)
+                        BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem,
+                                             showFewer: { toTop = row.id })
                     }
                 }
                 .id(row.id)
@@ -176,8 +190,15 @@ struct BoardReviewSheetView: View {
 
     /// One group open at a time (D80): opening another closes the one open, and a group opens at its ten largest again (D81).
     private func disclose(_ id: String) {
+        let before = open
         expanded = false
         open = open == id ? nil : id
+        // The group that closes above the one opening takes its items with it, and the list would slide up under the pointer, leaving
+        // the person far below the row they clicked: the opened row comes to the list's top instead.
+        if open == id, let before, let above = review.rows.firstIndex(where: { $0.id == before }),
+           let here = review.rows.firstIndex(where: { $0.id == id }), above < here {
+            toTop = id
+        }
     }
 
     /// What TinySift cannot remove (report-only, beside the groups), then the groups a scan found nothing to clean in.

@@ -15,6 +15,8 @@ struct BoardReviewItemsList: View {
     let locked: String?
     @Binding var expanded: Bool
     let tick: (BoardReviewItems.Item) -> Void
+    /// `Show fewer` pressed: the sheet brings the group's row back to the list's top, since the rest it drops was above the pointer.
+    var showFewer: () -> Void = {}
     @FocusState private var focused: String?
     /// The item whose `Always keep…` opened the dialog: the keys come back to it when the dialog closes.
     @State private var keepOrigin: String?
@@ -71,7 +73,10 @@ struct BoardReviewItemsList: View {
             .foregroundStyle(Theme.Look.Board.value)
             .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
             .contentShape(Rectangle())
-            .statsActivatable(cornerRadius: Theme.Radius.small) { expanded.toggle() }
+            .statsActivatable(cornerRadius: Theme.Radius.small) {
+                if expanded { showFewer() }
+                expanded.toggle()
+            }
             .padding(.leading, Self.lead - Theme.Space.s1)
             .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
             .accessibilityElement(children: .ignore)

@@ -674,3 +674,7 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   Caches included), Storage the Startup disk sheet, and CPU's and Memory's alerts their popovers, as the menu bar's tiles open them.
   The toast stays for a page with no board drawing yet: CPU's and Memory's full process list, Large Files and the other track B
   pages, Applications, a folder's Smart Clean.
+- 2026-12-17, on `fix/board-review-keep-row-in-view` (owner, testing the canary): opening a group below an open one closed the one
+  above, the list slid up under the pointer and left the person at the sheet's bottom, far from the row they clicked. Now the opened
+  row comes to the list's top when a group above it closes, and `Show fewer` brings its group's row back to the top. Inferred: the
+  top, not the row's earlier place on screen. No native check drives a scroll: the owner checks it on the canary.

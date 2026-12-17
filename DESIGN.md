@@ -1037,7 +1037,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   caption line (the tool first when the group spans several categories, the fact, the folder when the items do not share one),
   orange when an app or a process holds the item; Show in Finder and `Always keep…` as 24 pt round buttons before the size on
   hover or keyboard focus; ten items, then `Show N more · <size>` in white with a chevron (D85), which lists the rest and ends in
-  `Show fewer`. A held or report-only item has no tick, and why follows the items in caption gray. The Trash lists its five
+  `Show fewer`. Opening a group below the open one, or `Show fewer`, brings that group's row to the list's top, so the
+  list never slides away from the row just clicked. A held or report-only item has no tick, and why follows the items in caption gray. The Trash lists its five
   largest with no tick, then the rest in one line. A child tile opens the sheet with its group open (D79).
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
