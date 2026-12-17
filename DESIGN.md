@@ -992,7 +992,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   dimmed last figure, the words alone for a scan that reports no count; no bar, since the code knows no total, and no Stop,
   which the tool's sheet holds. A 1x tile falls back to the count alone (`41,203 checked`; from 100,000 on `1.3M checked`,
   inferred, agent, so millions still fit 84 pt). A stopped scan is no failure: the tile reads as before a scan (built;
-  scene `board-scan-failed`).
+  scene `board-scan-failed`); a stopped rescan drops its earlier total, as the sidebar blanks the row (built, inferred).
 - A failed or `Unavailable` tile opens a reason popover under it, never a toast (spec D150, D151): Smart Clean, the TOOLS,
   Applications, Login Items and an unreadable limit. Smart Clean's arrow stays and opens it; VoiceOver names the click
   `Show why`.
@@ -1037,7 +1037,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   way: the tile's glyph at `.icon(.medium)` and its name at `lead` with the round close, no quiet `Scan failed` word (the tile says
   it); the state's own failure message in body text at the label ink, wrapping, never cut; then, at their own widths at the
   trailing edge, Smart Clean's gray `Review Last Scan` while its last figures stay on the board and the blue `Scan Again` (a scan)
-  or `Try Again` (Applications' list, Login Items), the first-scan popover's buttons (`BoardPopoverButton`). A limit's has no
+  or `Try Again` (Applications' list, Login Items), the first-scan popover's buttons (`BoardPopoverButton`). A retry another
+  operation holds (`AppState.boardRetryHeld`) is off, in the quiet gray face, and its reason sits above it in `caption` words
+  (`Wait for Clean to finish.`), never a press that closes the popover and changes nothing. A limit's has no
   button: its source is read on its own schedule (`BoardReasonPopoverView`; scenes `board-scan-failed`, `board-reason-worst`).
 - **Sheet** (long lists, file previews): 85% of the window's height (the Result sheet hugs its content up to that; owner
   2026-12-16, spec D75), 760 pt wide, 30 pt top radius, a grab handle, the board

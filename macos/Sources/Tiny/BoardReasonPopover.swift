@@ -4,8 +4,8 @@ import SwiftUI
 // the tile with the board not dimmed (D27). `BoardReason` (logic) says what it shows.
 //
 // Public API
-//   BoardReasonPopoverView(reason:actions:)   the tile's glyph and name with the round close, the sentence, then Review Last Scan and the
-//                                             blue Scan Again or Try Again at the trailing edge
+//   BoardReasonPopoverView(reason:actions:)   the tile's glyph and name with the round close, the sentence, a held retry's reason, then
+//                                             Review Last Scan and the blue Scan Again or Try Again at the trailing edge
 
 struct BoardReasonPopoverView: View {
     struct Actions {
@@ -22,6 +22,10 @@ struct BoardReasonPopoverView: View {
             header
             // The state's own words; a long message wraps and never cuts.
             Text(reason.sentence).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
+            // A held retry says why in words above its button, as a held control does on its sheet (D152); it wraps, never cuts.
+            if let held = reason.held, reason.retry != nil {
+                Text(held).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+            }
             if reason.retry != nil || reason.reviewsLastScan {
                 // At their own widths at the trailing edge, as the first-scan popover sets its pair; neither is the default key.
                 HStack(spacing: Theme.Space.s2) {
@@ -36,6 +40,8 @@ struct BoardReasonPopoverView: View {
                             actions.close()
                             actions.retry(retry)
                         }
+                        .disabled(reason.held != nil)
+                        .accessibilityHint(reason.held ?? "")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -75,6 +81,8 @@ struct BoardReasonPopoverView: View {
             ToolLogo(tool: tool, size: TypeScale.Icon.medium.rawValue * TypeScale.factor)
         case .ring(let tone, let level):
             BoardRingGlyph(tone: tone, level: level).frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+        case .broom:
+            BroomGlyph(icon: .medium).foregroundStyle(Theme.Look.Board.label)
         }
     }
 }

@@ -17,8 +17,8 @@ import TinyEngine
         try await theReviewSheetScansAsTheTileDoes()
         print("PASS: 9 board reason checks (a stopped Large Files scan is no failure on its tile; every failed or unavailable tile opens its "
               + "reason, never a page or a toast, and is named Show why; a tool's reason is its own failure and Scan Again scans it in place; "
-              + "Smart Clean's reason is its error, Scan Again scans on the board and Review Last Scan shows only with kept figures; "
-              + "Applications' and Login Items' Try Again read again; a limit's reason has no button; a held control's reason in the Review "
+              + "Smart Clean's reason is its scan's own error, Scan Again scans on the board and Review Last Scan shows only with kept figures; "
+              + "Applications' and Login Items' Try Again read again, through Busy; a held Scan Again says why; a limit's reason has no button; a held control's reason in the Review "
               + "footer and the disk sheet's status; a tool's scan shows its words and count, its 1x tile the count alone; the Review sheet "
               + "scans with the tile's words, count and bar)")
     }
@@ -133,8 +133,17 @@ import TinyEngine
         let reason = state.boardReason(for: tile)
         try check(reason?.sentence == message && reason?.title == "Large Files" && reason?.glyph == tile.glyph,
                   "the sentence is the state's own failure: \(String(describing: reason))")
-        try check(reason?.retry == .scan(.largeFiles) && reason?.retry?.title == BoardReason.scanAgain && reason?.reviewsLastScan == false,
-                  "its one button is Scan Again")
+        try check(reason?.retry == .scan(.largeFiles) && reason?.retry?.title == BoardReason.scanAgain && reason?.reviewsLastScan == false
+                  && reason?.held == nil, "its one button is Scan Again, free to press")
+        // A held Scan Again says why and stays off, never a press that closes the popover and changes nothing.
+        let action = UUID()
+        guard state.actions.beginTracked(action, summary: "Quit Safari") else { throw CheckFailure(message: "the action never started") }
+        let held = state.boardReason(for: tile)
+        let pressed = state.boardRetry(.scan(.largeFiles))
+        state.actions.endTracked(action)
+        try check(held?.held == CleanCopy.waitForAction && pressed == nil && state.largeFiles.phase == .failed(message: message),
+                  "a running action holds Scan Again, in words: \(String(describing: held?.held))")
+        try check(state.boardReason(for: tile)?.held == nil, "the hold ends with the action")
         await engine.failScan(nil)
         await engine.use([file(1, bytes: 2 * gigabyte)])
         let before = await engine.calls.filter { $0 == "scan" }.count
@@ -175,6 +184,14 @@ import TinyEngine
         let rescan = state.boardClean(now: now).tiles[0]
         try check(rescan.dimmed && rescan.figure != nil, "a failed rescan keeps the last figures dimmed: \(rescan)")
         try check(state.boardReason(for: rescan)?.reviewsLastScan == true, "Review Last Scan shows with the kept figures")
+        // A later refusal replaces Clean's shared error; the popover still says why the scan failed, never the refusal.
+        let scanWords = state.clean.error?.message
+        let wired = state.clean.scanElsewhere
+        state.clean.scanElsewhere = { RunningScan.largeFiles.holdsUp }
+        _ = state.clean.requestMove()
+        state.clean.scanElsewhere = wired
+        try check(state.clean.error?.message != scanWords && state.boardReason(for: rescan)?.sentence == scanWords,
+                  "the reason is the scan's own failure, not a later refusal: \(String(describing: state.boardReason(for: rescan)?.sentence))")
     }
 
     /// Applications and Login Items read `Unavailable` when their list could not be read: the reason is the list's own failure and Try
@@ -197,6 +214,17 @@ import TinyEngine
         try check(applications?.sentence == listed && applications?.retry == .applications && applications?.retry?.title == BoardReason.tryAgain,
                   "Applications says its list's failure, with Try Again: \(String(describing: applications))")
         try check(items?.sentence == read && items?.retry == .loginItems, "Login Items says its read's failure: \(String(describing: items))")
+        // Core answers Busy: the list waits, and Try Again keeps reading until it lists, as the launch read does.
+        await uninstall.failList(with: FfiError.Busy)
+        let retry = state.boardRetry(.applications)
+        try await until { state.uninstall.isWaitingToList }
+        await uninstall.failList(with: nil)
+        await retry?.value
+        guard case .loaded = state.uninstall.listing else {
+            throw CheckFailure(message: "a Busy read is read again until it lists: \(state.uninstall.listing)")
+        }
+        await uninstall.failList(with: FfiError.Unsupported(detail: "The Applications folder could not be read"))
+        await state.uninstall.list()?.value
         await uninstall.failList(with: nil)
         login.readError = nil
         await state.boardRetry(.applications)?.value
@@ -269,7 +297,7 @@ import TinyEngine
         let widest = [99_999, 999_999, 1_999_999, 99_999_999, 999_999_999].map { BoardTools.checkedShort($0) }
         try check(BoardLayout.toolWidth(for: .largeFiles) == .one && widest.allSatisfy { width($0) < room },
                   "the count alone fits a 1x tile: \(widest.map { "\($0) \(Int(width($0)))" }) of \(Int(room)) pt")
-        try check(BoardTools.checkedShort(41_203) == checked, "under a million, the count as the page writes it")
+        try check(BoardTools.checkedShort(41_203) == checked, "under 100,000, the count as the page writes it")
     }
 
     /// D153: the Review sheet's body while Smart Clean scans with nothing to list is its tile's picture: the same words and count, and the

@@ -60,7 +60,7 @@ struct BoardPopoverButton: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(.scaled(.body, .value))
-                .foregroundStyle(filled ? Theme.Look.onFill : enabled ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
+                .foregroundStyle(filled && enabled ? Theme.Look.onFill : enabled ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, Theme.Space.s3)
                 .frame(height: BoardLayout.sheetButton)
@@ -72,7 +72,9 @@ struct BoardPopoverButton: View {
     }
 
     private var fill: Color {
-        if filled { return Theme.Look.Board.action }
+        // An off blue button takes the quiet face: blue reads as a press that runs (the reason popover's held retry).
+        if filled && enabled { return Theme.Look.Board.action }
+        if filled { return Theme.Look.Board.button }
         return hovering && enabled ? Theme.Look.Board.buttonHover : Theme.Look.Board.button
     }
 }

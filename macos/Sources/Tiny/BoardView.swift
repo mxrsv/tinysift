@@ -443,7 +443,11 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
                     BoardTile(content: tile, open: opens, selected: asking || explaining || inline == tile.id)
                         .popover(isPresented: presented(tile), arrowEdge: .bottom) {
                             if asking {
-                                popover { asking = false }
+                                // The question replaced the reason (Scan Again asked it): closing it closes both, never the reason again.
+                                popover {
+                                    asking = false
+                                    explaining = false
+                                }
                             } else {
                                 reason(tile) { explaining = false }
                             }

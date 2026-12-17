@@ -133,7 +133,7 @@ struct BoardDiskSheet: Equatable {
     let level: Level
     let title: String
     /// `Measured 2 days ago`, `Not measured yet`, `Measuring · 1.3M of 9.5M files`; while Measure is held, its reason after them
-    /// (`Measured 2 days ago · Large Files is scanning. Wait for it to finish.`, D152).
+    /// (`Measured 2 days ago · Wait for Large Files to finish.`, D152).
     let status: String
     let measure: Measure
     /// `69.5 GB free` over `of 494.4 GB`; nil while the disk has not been read.

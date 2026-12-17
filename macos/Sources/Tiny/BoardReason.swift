@@ -7,6 +7,7 @@ import Foundation
 //   BoardReason                       the popover: the tile's glyph and name, one sentence of why, and the way to try again in place
 //   AppState.boardReason(for:)        a tile's reason from the window's live state; nil once the tile no longer fails
 //   AppState.boardRetry(_:)           the popover's blue button: the tile's own scan or read again, never a Clean
+//   AppState.boardRetryHeld(_:)       why that button waits, in the page's own words; nil when a press runs
 
 /// A failed or unavailable tile's popover (D150): the tile's glyph and name, the state's own failure message, and one System Blue button
 /// that tries again in place. Smart Clean's adds `Review Last Scan` while its last figures stay on the board (D151); a limit has no
@@ -38,6 +39,9 @@ struct BoardReason: Equatable {
     /// One sentence of why, in the code's words: the state's own failure message.
     let sentence: String
     var retry: Retry?
+    /// Why the blue button waits (another operation holds the scan or read): it is off and these words show above it, as a held control
+    /// says why on its sheet (D152). A held press once closed the popover and changed nothing.
+    var held: String?
     /// Smart Clean failed with its last figures kept dimmed on the board: a gray `Review Last Scan` opens the Review sheet (D151).
     var reviewsLastScan = false
 
@@ -46,13 +50,11 @@ struct BoardReason: Equatable {
     static let reviewLastScan = "Review Last Scan"
     /// What VoiceOver calls a tile whose click opens this popover (build line (3)): never `Run`.
     static let showWhy = "Show why"
-    /// A failed scan whose state kept no message: the tile's own words, said as a sentence.
-    static let scanFailedSentence = "The scan couldn't finish. Nothing was changed."
 
     /// A limit the board shows as `Unavailable`: its source held limit fields in a shape this build does not read (`.unrecognised`).
     /// The code has no sentence for it (D150), so this is new copy.
     static func unreadableLimit(_ tool: AgentTool) -> String {
-        "\(tool.displayName) wrote its limits in a form this version of TinySift can't read."
+        "\(tool.displayName) wrote its limits in a form this version of TinySift can’t read."
     }
 }
 
@@ -63,12 +65,14 @@ extension AppState {
         guard tile.target == .reason else { return nil }
         func reason(_ sentence: String?, retry: BoardReason.Retry?) -> BoardReason? {
             guard let sentence else { return nil }
-            return BoardReason(tile: tile.id, glyph: tile.glyph, title: tile.spokenLabel ?? tile.label, sentence: sentence, retry: retry)
+            return BoardReason(tile: tile.id, glyph: tile.glyph, title: tile.spokenLabel ?? tile.label, sentence: sentence, retry: retry,
+                               held: retry.flatMap(boardRetryHeld))
         }
         switch tile.id {
         case "smart-clean":
-            guard clean.scanFailed else { return nil }
-            var smart = reason(clean.error?.message ?? BoardReason.scanFailedSentence, retry: .smartClean)
+            // The scan's own words, kept apart from a later preview's or run's error, which is not why the scan failed.
+            guard let failure = clean.scanFailure else { return nil }
+            var smart = reason(failure, retry: .smartClean)
             smart?.reviewsLastScan = tile.figure != nil
             return smart
         case "applications":
@@ -99,7 +103,31 @@ extension AppState {
         return nil
     }
 
+    /// Why the popover's blue button waits: the guard the tile's own scan or read checks, in the words the page's Scan control uses
+    /// (`RunningScan.waitFor`). Nil when a press runs. Login Items queues a read behind a change, so it never waits.
+    func boardRetryHeld(_ retry: BoardReason.Retry) -> String? {
+        func held(_ blocked: Bool, besides own: RunningScan) -> String? {
+            guard blocked else { return nil }
+            return runningWrite(besides: own).map(RunningScan.waitFor) ?? CleanCopy.waitForAction
+        }
+        switch retry {
+        case .smartClean:
+            return clean.scanBlockedReason ?? held(smartCleanFolder != nil || clean.reviewing, besides: .clean)
+        case .scan(.largeFiles): return held(largeFiles.scanBlocked, besides: .largeFiles)
+        case .scan(.duplicates): return held(duplicates.scanBlocked, besides: .duplicates)
+        case .scan(.projects): return held(projects.cleaning || projects.clean.scanBlocked || projects.clean.reviewing, besides: .projects)
+        case .scan(.browsers):
+            return held(browsers.ownScanRunning || browsers.cleaning || browsers.offersUndo || browsers.writeElsewhere() != nil, besides: .browsers)
+        case .scan(.docker): return docker.scanHeld
+        case .scan: return nil
+        case .applications: return held(uninstall.phase != .closed || uninstall.isReplacingListing, besides: .appList)
+        case .loginItems: return nil
+        }
+    }
+
     /// The reason popover's blue button: the tile's own scan or read again, in place on the board. It opens no page and starts no Clean.
+    /// Applications' read that core answers Busy keeps trying, as the launch read does (`loadAutomatically`): the board has no other
+    /// press that would read it again.
     @discardableResult
     func boardRetry(_ retry: BoardReason.Retry) -> Task<Void, Never>? {
         switch retry {
@@ -110,7 +138,13 @@ extension AppState {
         case .scan(.browsers): return browsers.scan()
         case .scan(.docker): return docker.scan()
         case .scan: return nil
-        case .applications: return uninstall.list()
+        case .applications:
+            guard let read = uninstall.list() else { return nil }
+            return Task { [weak self] in
+                await read.value
+                guard let self, uninstall.isWaitingToList else { return }
+                await uninstall.loadAutomatically().value
+            }
         case .loginItems: return loginItems.refresh()
         }
     }

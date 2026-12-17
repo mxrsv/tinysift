@@ -292,7 +292,8 @@ struct BoardReviewSheetView: View {
     private var footer: some View {
         HStack(spacing: Theme.Space.s4) {
             // A held control's reason in words, in the split's place (D152); its tooltip stays.
-            Text(review.footerWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals()
+            // Plain digits: the words are a sentence (`Wait for Large Files to finish.`) as often as a split (build line (9)).
+            Text(review.footerWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Theme.Space.s4)
             switch review.body {
