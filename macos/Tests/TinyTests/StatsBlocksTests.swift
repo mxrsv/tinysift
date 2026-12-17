@@ -2,7 +2,7 @@ import AppKit
 import TinyEngine
 
 /// The shared blocks' rules: filtering, grouping, order, the bar's colour and the tool tokens.
-enum StatsBlocksTests {
+@MainActor enum StatsBlocksTests {
     static func run() throws {
         try searchCoversNamePidRepoAndTool()
         try groupsKeepTheirOrderAndCountWhatIsLeft()
