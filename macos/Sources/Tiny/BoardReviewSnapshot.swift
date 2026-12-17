@@ -9,7 +9,8 @@ import TinyEngine
 /// Clean. `board-review-kept`: after a relaunch, the last scan's figures from 2 days ago with no ticks and Scan Again. `board-review-worst`:
 /// the owner's Mac with an open app holding a group back, what TinySift cannot remove, and every group ticked, at the window's minimum
 /// width. `board-empty-trash`: the Trash alone ticked and Clean pressed: "Empty the Trash?" over the sheet (D28); the dialog is its own
-/// window in the app, so the scene draws its card over the scrim.
+/// window in the app, so the scene draws its card over the scrim. `board-review-never`: the sheet reached before any scan, with the
+/// tile's own start in its footer. `board-review-nothing`: a scan that found nothing to clean.
 /// `board-review-items` (track A, D79 to D81, D85): a child tile opened the sheet at App Caches, its 50 items open inside the row, the ten
 /// largest with Slack's in use and 1Password's looking private, the second under the pointer with its buttons, then `Show 40 more` (the
 /// render "TinySift — Review Sheet — App Caches" has 38: the busy Mac's two Electron caches are App Caches too).
@@ -18,11 +19,12 @@ import TinyEngine
 /// group spans three), and Ollama's report-only model with no tick and why.
 extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
-                                                        .boardReviewItemsWorst, .boardReviewItemsModels]
+                                                        .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewNever, .boardReviewNothing]
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
         let kept = scene == .boardReviewKept
+        let never = scene == .boardReviewNever
         let opened: String? = switch scene {
         case .boardReviewItems, .boardReviewItemsWorst: "user-caches"
         case .boardReviewItemsModels: "models"
@@ -34,11 +36,12 @@ extension Main {
         case .boardReviewItems: BoardFixture.manyCaches(long: false)
         case .boardReviewItemsWorst: BoardFixture.manyCaches(long: true)
         case .boardReviewWorst: SmartCleanFixture.mine
+        case .boardReviewNothing: []
         default: SmartCleanFixture.busy
         }
         let engine = CleanCardsLiveEngine(found: found)
         let clean = CleanState(engine: engine, actions: actions, defaults: cleanDefaults, now: { BoardFixture.now })
-        if !kept { await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value }
+        if !kept, !never { await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value }
         switch scene {
         case .boardReviewWorst: LookSmartCleanScene.tick(.all, in: clean)
         case .boardEmptyTrash: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
