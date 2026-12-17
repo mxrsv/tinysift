@@ -53,8 +53,19 @@ extension AppState {
         switch page {
         case .smartClean: openCleanReview()
         case .agents: openAgents(.limits)
-        case .cpu: screen = .cpu
-        case .ram: screen = .memory
+        // On the board CPU and Memory are their popovers under their tiles, as the menu bar's tiles open them: the full process list
+        // has no sheet yet (D60).
+        case .cpu: openProcessAlert(.cpu)
+        case .ram: openProcessAlert(.memory)
+        }
+    }
+
+    /// A CPU or Memory alert: on the board, its popover under its tile; otherwise its page.
+    private func openProcessAlert(_ kind: BoardPopoverKind) {
+        if WidgetBoardSwitch.isOn {
+            openBoardPopover(kind)
+        } else {
+            screen = kind.page
         }
     }
 }

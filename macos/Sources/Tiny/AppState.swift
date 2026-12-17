@@ -146,8 +146,9 @@ final class AppState {
     @ObservationIgnored private var bouncingToBoard = false
     var screen: Screen = .overview {
         didSet {
-            // Widget board D68 (owner, 2026-12-14): the board is the whole window and never hands it to a sidebar page. A page with no
-            // board sheet yet (a tile, a sheet's link, the menu bar, Search, a notification) stays shut, and a toast names it.
+            // Widget board D68 (owner, 2026-12-14): the board is the whole window and never hands it to a sidebar page. A page the board
+            // draws its own way opens that (`openOnBoard`: Smart Clean's Review sheet, Storage's Startup disk sheet); a page with no board
+            // drawing yet (a tile, a sheet's link, the menu bar, Search, a notification) stays shut, and a toast names it.
             // Setting `screen` here runs this observer again (Observation); the flag keeps that pass from acting as a page change, which
             // would close the board's open sheet.
             if bouncingToBoard { return }
@@ -156,7 +157,7 @@ final class AppState {
                 bouncingToBoard = true
                 screen = .overview
                 bouncingToBoard = false
-                actions.post(BoardNotYet.notice(page))
+                if !openOnBoard(page) { actions.post(BoardNotYet.notice(page)) }
                 return
             }
             // Overview, the menu bar and Search use the same Applications destination.
@@ -763,6 +764,13 @@ final class AppState {
     /// The Disk map's click on a card: Smart Clean with that card's Review open, or the card's own page (`Browser Caches` opens Browsers),
     /// as a click on its Smart Clean row does. Ticks nothing.
     func openCleanReview(card id: String) {
+        // On the board the card's Review row opens with its items (D79, D80), its own page's groups (Browser Caches) included.
+        if WidgetBoardSwitch.isOn {
+            // A folder on Smart Clean goes first, as `openCleanReview` takes it; one that holds its page keeps the board's toast.
+            leaveSmartCleanFolder()
+            guard smartCleanFolder == nil else { return actions.post(BoardNotYet.notice(.smartClean)) }
+            return openReviewSheet(.group(id))
+        }
         if let page = SmartCleanRowPage.of(id) {
             screen = page
             return
