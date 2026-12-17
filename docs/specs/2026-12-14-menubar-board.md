@@ -101,7 +101,7 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
 | SYSTEM · Memory | `62%`, "14.8 of 24 GB" | `LookMemoryModel.reading` |
 | SYSTEM · Startup disk | free of total | `OverviewReadings` disk reading, one measurement for every number (AGENTS.md) |
 | CLEAN · Smart Clean | found total, scan age | `SmartCleanScanFigures`, `CleanLastScan` (`freshFor` 7 days); "No cleanup scan yet" before a scan |
-| AGENTS · limit | "N% of 5-hour limit left" | `CodexLimits`, and Claude's (`ClaudeUsage`, the status-line tap) while master D128's switch shows, that is with the board on; there the caption is master D136's, under the value |
+| AGENTS · limit | "N% of 5-hour limit left" | `CodexLimits`, and Claude's (`ClaudeUsage`, the status-line tap) while the board is on (master D141); there the caption is master D136's, under the value |
 | AGENTS · sessions | logo, project folder, cores | `AgentSessions`, `OverviewAgentsModel.coresText`, `ToolLogo` |
 | Top apps | name, CPU, memory | `PopoverReadings.processes` (`MenuBarPopover.swift`), as today's Top Processes |
 | Search | matches, CPU, memory, Quit | `PopoverSearchPage` (`MenuBarPopoverSearch.swift`), prompt "Search apps" |

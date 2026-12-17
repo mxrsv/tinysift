@@ -78,7 +78,7 @@ smaller window sizes.
   login**, the menu bar item's style and readings, the sidebar pages, the global shortcut, the update
   rate, the network unit, the alerts, the agent switches, Clean's idle days and **Scan automatically** to their defaults. Your
   Kept paths, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Add to the total cleaned on
-  tinysift.app**, **Claude Code limits**, **Ask Anthropic for Claude Code limits** (development and canary builds) and update checks
+  tinysift.app**, **Claude Code limits**, **Ask Anthropic for Claude Code limits** and update checks
   stay as they are.
 - [**Menu Bar**](../../macos/Sources/Tiny/MenuBarSettingsView.swift) is one column, with a **Preview** pinned under the title that
   draws the menu bar item as the menu bar will show it, live, and follows every change below at once.
@@ -115,10 +115,10 @@ smaller window sizes.
   The status line runs only while Claude Code is open in a terminal, so the app also asks Anthropic for the same figures
   Claude Code's `/usage` shows, with Claude Code's own sign-in, at most every 3 minutes
   ([client](../../macos/Sources/Tiny/ClaudeUsage.swift)); the newer of the two is shown, and with the server's figures the tile
-  needs no **Show Claude limits**. In development and canary builds, where the widget board is on, **Ask Anthropic for Claude Code
-  limits** (on by default) turns that request off: off, the app reads no token and sends nothing, and Claude's limit comes from the
-  status-line step alone ([setting](../../macos/Sources/Tiny/AgentsSettingsView.swift)). The board's and the popover's Claude limit
-  tile show only in those builds. Codex's limits come from the end of its newest session log, archived ones included.
+  needs no **Show Claude limits**. **Ask Anthropic for Claude Code limits** (on by default) turns that request off: off, the app
+  reads no token and sends nothing, and Claude's limit comes from the status-line step alone
+  ([setting](../../macos/Sources/Tiny/AgentsSettingsView.swift)). Claude's limit tile on the widget board, and in the popover while
+  the board is on, shows in development and canary builds only. Codex's limits come from the end of its newest session log, archived ones included.
 - [**Clean**](../../macos/Sources/Tiny/CleanSettingsView.swift) has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and [**Kept paths**](#kept-paths). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that

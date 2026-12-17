@@ -131,11 +131,9 @@ import SwiftUI
         try check(settings.agentToolsOn == Set(AgentTool.allCases) && settings.buildOutputIdleDays == 7, "Agents and Clean are back")
         try check(!settings.asksClaudeServer && !AppSettings(defaults: defaults).asksClaudeServer,
                   "S21: asking Anthropic for Claude Code limits stays off, so a reset never sends the token again")
-        try check(AppSettings.resetCopy(namesLook: false, namesServerAsk: true).message
+        try check(AppSettings.resetCopy(namesLook: false).message
                     .hasSuffix("Claude Code limits, asking Anthropic for them and update checks stay as they are."),
                   "S21: Reset's note names it")
-        try check(AppSettings.resetCopy(namesLook: false).message.hasSuffix("Claude Code limits and update checks stay as they are."),
-                  "without the switch on screen, Reset's note is as before")
         for (key, value) in foreign {
             try check((defaults.object(forKey: key) as? NSObject) == (value as? NSObject), "reset left \(key) alone")
         }

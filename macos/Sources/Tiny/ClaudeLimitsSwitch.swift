@@ -15,13 +15,11 @@ struct ClaudeLimitsSwitch: Equatable {
 }
 
 /// Settings › Agents' `Ask Anthropic for Claude Code limits` (Settings spec S11, master D128): whether `ClaudeUsageClient` sends Claude
-/// Code's sign-in token to Anthropic. It ships with the board: the row shows while `WidgetBoardSwitch` is on, and the board's and the
-/// popover's Claude limit tile show only then, since that tile waits for a switch the user can see (master D48).
+/// Code's sign-in token to Anthropic. The row is in every build (master D141); Claude's limit tile on the board and in the popover
+/// stays behind `WidgetBoardSwitch`.
 enum ClaudeServerAsk {
     static let title = "Ask Anthropic for Claude Code limits"
     /// The minutes follow `ClaudeUsageClient.interval` (`ClaudeUsageTests`).
     static let note = "Sends your Claude Code sign-in token to api.anthropic.com, at most every 3 minutes, for the figures /usage shows. "
         + "Off: limits come only from the status-line step above."
-
-    static var isShown: Bool { WidgetBoardSwitch.isOn }
 }
