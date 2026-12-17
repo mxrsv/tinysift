@@ -15,6 +15,12 @@ struct BoardReviewItemsList: View {
     let locked: String?
     @Binding var expanded: Bool
     let tick: (BoardReviewItems.Item) -> Void
+    /// Where `Show N more` sits on screen, so `Show fewer` can hold it under the pointer as the rest above it goes.
+    var places = BoardReviewPlaces()
+    /// `Show N more`'s motion (`base`, none under Reduce Motion).
+    var motion: Animation?
+    /// `Show fewer` pressed: the sheet holds the line under the pointer while the items above it go.
+    var showFewer: () -> Void = {}
     @FocusState private var focused: String?
     /// The item whose `Always keep…` opened the dialog: the keys come back to it when the dialog closes.
     @State private var keepOrigin: String?
@@ -71,9 +77,17 @@ struct BoardReviewItemsList: View {
             .foregroundStyle(Theme.Look.Board.value)
             .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
             .contentShape(Rectangle())
-            .statsActivatable(cornerRadius: Theme.Radius.small) { expanded.toggle() }
+            .statsActivatable(cornerRadius: Theme.Radius.small) {
+                if expanded {
+                    showFewer()
+                    expanded = false
+                } else {
+                    withAnimation(motion) { expanded = true }
+                }
+            }
             .padding(.leading, Self.lead - Theme.Space.s1)
             .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
+            .boardReviewPlace(BoardReviewPlaces.moreID(items.cardID), in: places)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
             .accessibilityAddTraits(.isButton)
