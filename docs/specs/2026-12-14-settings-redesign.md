@@ -18,7 +18,7 @@ keeps the board, the switch and the cut-over; this spec owns Settings. Where the
 - New options listed in [Decisions](#decisions) S3 to S8 and S11, and where each lives.
 - Search in Settings, export and import.
 - Three core options (S8), with their FFI parameters and core tests.
-- The Stitch renders of every Settings page before its build (S13).
+- The Stitch renders of the Settings pages before their build (S13; nine renders set the design, S19, S20).
 
 ## Out of scope
 
@@ -52,6 +52,11 @@ All decisions are the owner's, 2026-12-14, in chat, unless dated otherwise. S14 
 | S16 | Q3, recommended answer taken: Monitor › Sidebar pages is dropped with the board; Edit Board's hide replaces it (master D64). | While `WidgetBoardSwitch` is on, Settings › Monitor has no Sidebar pages row. | AC1 |
 | S17 | Q4 (master Q14), recommended answer taken: a scheduled scan does not run until the first-scan Full Disk Access question has been answered; Settings › Clean says so under the schedule. | `ScheduledScanRule` returns a waiting verdict while `asksBeforeScan` holds. | AC4 |
 | S18 | Q5, recommended answer taken: an alert during quiet hours is dropped and its episode counts as fired, so nothing arrives in a burst when quiet hours end. | No notification is posted for an episode that fired in quiet hours. | AC7 |
+| S19 | Permissions, Updates, About & Support and the Import sheet get no render: they are built from the design the nine renders set (S20), as the other pages' rows are (owner, 2026-12-17). This narrows S13. | Those pages are reviewed on scenes and the real window instead of a render. | AC3 |
+| S20 | The nine renders (General, Search, Search Empty, Menu Bar, Monitor, Alerts, Agents, Clean, Clean (Scrolled)) are approved as Settings' visual system: colours, layers, sidebar, row card, switch, stepper, segmented control, button, group heading. Which rows a page has and their words come from today's code plus S3 to S11; a format the spec or DESIGN.md sets wins over a render (disk levels in percent, the menu bar item as one line of icon and value). The render review's departures are build lines in [Render review](#render-review-2026-12-17), not redraws (owner, 2026-12-17). | Every row of today's Settings stays unless a decision drops it; no render's invented copy is built. | AC3 |
+| S21 | Reset all settings leaves S11's switch as the user set it, beside Kept paths, permissions and Open at login, so a reset never starts sending the Claude Code token again; Reset's note names it (owner, 2026-12-17). | After Reset, S11 keeps its value. | AC7 |
+| S22 | An Alerts card holds one alert's controls together (Notify, its level, how long it holds) on a second line, an exception to DESIGN.md's one trailing control per row; with Notify off the card's other controls dim (owner, 2026-12-17). | DESIGN.md's Settings rule names the exception. | AC3 |
+| S23 | Pause all alerts stops notifications and the toasts under the menu bar item; the board's disk chip (master D45) still shows, since it is a state on screen, not an interruption; the Alerts cards do not dim (owner, 2026-12-17). | Paused: no notification, no toast; the chip follows `diskFull` as before. | AC7 |
 
 ## Inferred, not decided
 
@@ -62,6 +67,8 @@ All decisions are the owner's, 2026-12-14, in chat, unless dated otherwise. S14 
 | The Look row (Default or Liquid Glass) stays in Settings › General. | Master D65 |
 | Settings › Permissions stays; it is one of the two places that asks for Full Disk Access. | Master D33 |
 | A Settings page is a scrolling column of board tiles used as cards (`#2A2A2C` on `#1C1C1E`), rows 6 pt apart as today. | Agent, from DESIGN.md's Settings rules (2026-11-20) and the Board section |
+| From the render review (2026-12-17): an alert level's stepper stops one step above its warning level, as the warning's stops one below; Search's found row takes the board's selected ring (master D59), a state, not focus; a long folder path cuts in the middle (`.mayCutOff()`); a default project folder that does not exist reads Missing; the Large Files and Duplicates exclusion list says only Kept paths keep a path from every clean; the Import preview takes the Review sheet's list recipe. | Agent, shown to the owner beside S20 to S23 |
+| S11's note: "Sends your Claude Code sign-in token to api.anthropic.com, at most every 3 minutes, for the figures /usage shows. Off: limits come only from the status-line step above." (`ClaudeUsage.swift`: `GET /api/oauth/usage`, 180 s floor, 900 s after a 429). | Agent, 2026-12-17 (the render's note named "/usage" like an endpoint and promised status-line limits even when that step is off) |
 
 ## Pages
 
@@ -190,7 +197,35 @@ Each step is one or more pull requests behind `WidgetBoardSwitch`, with scenes a
 - Swift owns presentation; S8's rules live in core. Fonts name `TypeScale` steps; colours, radii and opacities name tokens;
   no focus ring; `.mayCutOff()` on folder paths in S8's lists.
 - An update never changes a value the user set (desktop guide); new options start at today's behavior.
-- Reset all settings returns the new options to their defaults too, except the S8 folder lists (like Kept paths).
+- Reset all settings returns the new options to their defaults too, except the S8 folder lists (like Kept paths) and S11's switch (S21).
+
+## Render review (2026-12-17)
+
+The nine renders were reviewed by `mock-review` and `kyant-ui-rules`, each by a fresh read-only agent (HTML read as source and
+rendered headless; the mock gates do not apply to Stitch renders). By S20 these are build lines, not redraws:
+
+- **Rows the renders miss, kept from today's code:** General's Record Shortcut with the empty `None`, and the Login Items approval
+  and failure rows; Scan automatically's Notify switch, its Last scan, Next scan, Missed and waits-for-power lines, and its note
+  "Scans only read. Nothing is removed until you clean."; Alerts' "Show alerts under the menu bar item" and the line shown while
+  macOS has TinySift's notifications off, with Open System Settings; Kept paths' `N rules` and its note from `CleanSettingsView`.
+- **Copy from the code, not the renders:** Smart Clean group names from `CleanCatalog` (`Xcode & Simulators`, `Homebrew Cleanup`…);
+  `Time` and `Any time`, `Notify at`, `7 days · 14 days · 30 days`; the Sharing and Use Trash notes as written in code, Use Trash in
+  its own group; the warning rows named `CPU warning at` and `Disk warning at` (AC6 searches "disk"); General's shortcut note
+  "Shows or hides the popover from any app".
+- **Formats the spec sets:** Search's results sit over the real Alerts page (disk levels in percent, not "turns amber at 25 GB");
+  the Menu Bar page's preview and picture cards draw the item as one line of icon and value (DESIGN.md › Menu Bar page, M11 to M27).
+- **Look:** no `#5B5B5B` text (Search's section names take the note gray, every sidebar foot `#A9AEB8`); agent tools' logos are
+  `ToolLogo`'s, never drawn marks; one row height per row kind and rows 6 pt apart on every page (Clean drew 5, Menu Bar 7);
+  segmented labels at `caption`; the OFF switch's dot and a dimmed row's values reach 3:1; Search's clear button has a 20 pt hit
+  area; the search field's focus is a tint, not a blue border; SF Symbols replace the renders' Material Symbols. The 22 pt page
+  heading is DESIGN.md's existing Settings rule.
+- **States to build without a render:** Claude Code not set up (both Agents switches disabled, with the reason); Pause all alerts on
+  (S23); the quiet-hours time editor; the schedule Off (its controls hide); no battery (no "Only on power"); hiding the last Smart
+  Clean group refused; an empty exclusion list; Add Folder refusing a symlink or a folder off the home volume.
+
+Renders and their HTML: Stitch project "Sift macOS Design System" (`14019794208131369945`), "TinySift — Settings — …"; copies in
+`~/scratch/2026-12-17-settings-renders/` (private scratch); General's HTML was patched by script (no Welcome page row, D65; foot
+`#A9AEB8`).
 
 ## Open questions
 
@@ -202,7 +237,10 @@ None. Q1 to Q5 became S14 to S18 on 2026-12-14.
 - 2026-12-14: Q1 to Q5 settled as S14 to S18.
 - 2026-12-16: S11 moves ahead into the board's track C (master D128): its switch is built first in today's Settings › Agents while
   `WidgetBoardSwitch` is on, and this redesign redraws it. The renders (step 1) are drawn now, in their own session (master D131).
-- Remaining: step 1 (Stitch renders) onward.
+- 2026-12-17: step 1 done. The owner drew nine renders from the agent's prompts and approved them as Settings' visual system (S20)
+  after both reviews; Permissions, Updates, About & Support and Import get no render (S19); S21 to S23 settled. Next: step 2 (the
+  shell), with S11's switch first in the board's track C (master D128).
+- Remaining: step 2 onward.
 - Checkout / branch / PR: `.claude/worktrees/settings-redesign`, branch `docs/settings-redesign`, #132 merged; S14 to S18 in a follow-up pull request.
 - Checks run: see the pull request.
 - Blockers: none for step 1.
