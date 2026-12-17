@@ -134,7 +134,11 @@ BOARD_SCENES=(board board-first-scan board-first-scan-ask board-scanning board-c
   board-docker-more
   board-browsers board-browsers-held board-browsers-cleaned board-browsers-perm board-browsers-first board-browsers-scanning
   board-browsers-empty board-browsers-none board-browsers-failed board-browsers-worst board-browsers-extensions board-browsers-tabs
-  board-browsers-tabs-ask)
+  board-browsers-tabs-ask
+  board-applications board-applications-blocked board-applications-many board-applications-calculating board-applications-first
+  board-applications-empty board-applications-failed board-applications-waiting board-applications-no-match board-applications-no-homebrew
+  board-applications-quit-refused board-applications-updating board-applications-updates board-applications-uninstall
+  board-applications-uninstall-running board-applications-uninstalled board-applications-report)
 SCENE_GROUPS=(overview cpu memory agents storage large-files smart-clean browsers login-items duplicates projects docker folder search process-detail scan-auto-card settings popover blocks board)
 ALL_SCENES=("${OVERVIEW_SCENES[@]}" "${CPU_SCENES[@]}" "${MEMORY_SCENES[@]}" "${AGENTS_SCENES[@]}" "${STORAGE_SCENES[@]}"
   "${LARGE_FILES_SCENES[@]}" "${SMART_CLEAN_SCENES[@]}" "${BROWSERS_SCENES[@]}" "${LOGIN_ITEMS_SCENES[@]}" "${DUPLICATES_SCENES[@]}" "${PROJECTS_SCENES[@]}" "${DOCKER_SCENES[@]}" "${FOLDER_SCENES[@]}" "${SEARCH_SCENES[@]}"

@@ -243,6 +243,13 @@ enum BoardLayout {
     /// The Browsers sheet: a browser's icon on its group line, and the slot an extension row keeps for `Remove in <browser>`.
     static let sheetGroupIcon: CGFloat = 16
     static let sheetExtensionControl: CGFloat = 196
+    /// The Applications sheet's fixed columns (render "TinySift — Applications Sheet"): Kind, Last Used, Size, and the slot its row
+    /// actions keep whether they show or not; the uninstall review's tag column.
+    static let appsKind: CGFloat = 84
+    static let appsLastUsed: CGFloat = 58
+    static let appsSize: CGFloat = 72
+    static let appsActions: CGFloat = 148
+    static let appsTag: CGFloat = 48
     /// The summary's bar: 10 pt tall, its parts 1 pt apart.
     static let sheetBar: CGFloat = 10
     static let sheetBarGap: CGFloat = 1

@@ -155,8 +155,10 @@ import TinyEngine
                   && state.actions.notice?.text == "Login Items isn’t on the board yet.",
                   "a page with no sheet yet gets the toast: \(String(describing: state.actions.notice))")
         state.screen = .apps
-        try check(state.screen == .overview && state.actions.notice?.text == "Applications isn’t on the board yet.",
-                  "Applications, which the sidebar window draws inside Storage, is named as itself")
+        try check(state.screen == .overview && state.boardSheet == .applications && state.actions.notice == BoardNotYet.notice(.duplicates),
+                  "Applications, which the sidebar window draws inside Storage, opens its own sheet with no toast (track B)")
+        state.boardSheet = nil
+        try check(BoardNotYet.text(.apps) == "Applications isn’t on the board yet.", "Applications is still named as itself")
         // A page the board draws its own way opens that, never the toast: every way to Smart Clean (a notification, Search, a toast's
         // Review, the menu) opens the Review sheet, a card its own row, Storage the Startup disk sheet, CPU's and Memory's alerts their
         // popovers. Only a page with no board drawing yet keeps the toast.

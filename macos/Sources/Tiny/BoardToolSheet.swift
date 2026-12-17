@@ -853,6 +853,8 @@ struct BoardToolList<Content: View>: View {
     var focus: FocusState<String?>.Binding
     /// The path Quick Look follows for the focused row.
     var path: (String) -> String?
+    /// Rows are built as they scroll into view: a list that shows every item with no `Show N more` (Applications, D215).
+    var lazy = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {

@@ -961,3 +961,15 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   alone (D203). Not built: favicons (D205), profile avatars. Outstanding runtime checks: a real-window screenshot against
   the renders (AC3), a real quit and Clean, the Automation prompt, Finder Automation refused, an Undo that keeps failing, an Empty Trash
   in Finder (the app sees none: Undo then fails with its backup missing and ends). Scenes `board-browsers*` (renders, not the running app).
+- 2026-12-18, track B build: the Applications sheet on `feat/board-applications-sheet` (D97, D207 to D217), behind `WidgetBoardSwitch`,
+  on the shared blocks in `BoardToolSheet.swift` (`BoardToolList` gained a lazy stack). The tile, Search and the menu bar open it on a
+  new trail; D68's toast is gone for this tile. The uninstall review, the update review and the uninstall report take the sheet's place
+  in the same frame. Uninstall goes through `UninstallState` and `ConfirmDialog.confirmMove`, Quit through `AppQuitControl` and
+  `ActionState`, Homebrew updates through `CaskState`; no new route. Inferred, agent: `Running` and a blocked app's reason share a caption
+  line under the name, the reason on hover or keyboard focus; the update run, the uninstall payoff, a refused quit and a held press
+  share the result line under the header; Refresh Apps and Check for Updates sit in the header's `⋯`, with no Scan button and no ⌘R; Esc
+  is Back in a review or the report and Stop during a move; Close and the dimmed board are refused while a move runs; closing the sheet
+  drops an open review, and a quit that lands after the sheet left opens none. Not built: the Homebrew install flow, the sidebar's seen
+  mark for Applications. Logic checks in `BoardApplicationsSheetTests`. Outstanding runtime checks: a real-window screenshot against the
+  renders (AC3), a real quit through the D210 dialog, Finder Automation refused, the columns at the narrowest window, VoiceOver and Tab
+  through the row actions. Scenes `board-applications*` (renders, not the running app).
