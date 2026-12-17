@@ -11,7 +11,8 @@ extension EnvironmentValues {
     }
 }
 
-/// The Agents page of Settings (AT1, AT2): a switch for each tool, and Claude Code's limits.
+/// The Agents page of Settings (AT1, AT2): a switch for each tool, and Claude Code's limits: the status-line step and, with the board,
+/// whether the app asks Anthropic for them (Settings spec S11).
 struct AgentsSettingsView: View {
     @Environment(\.appSettings) private var settings
     @Environment(\.agentLimitsControl) private var app
@@ -31,6 +32,13 @@ struct AgentsSettingsView: View {
                 if let failure = app?.claudeLimitsError {
                     // The switch's failure appears under it without moving VoiceOver: say it once.
                     SettingsNote(failure).padding(.horizontal, Theme.Space.s1).task(id: failure) { AccessibilityNotification.Announcement(failure).post() }
+                }
+                if ClaudeServerAsk.isShown {
+                    SettingsSwitchRow(title: ClaudeServerAsk.title, isOn: Binding(get: { settings.asksClaudeServer }, set: { on in
+                        settings.asksClaudeServer = on
+                        // Off drops the server's figures from the tiles at once; on asks within the client's interval.
+                        Task { await app?.refreshLimits() }
+                    }), icon: .symbol("network"), note: ClaudeServerAsk.note)
                 }
             }
         }

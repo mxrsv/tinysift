@@ -75,15 +75,21 @@ extension AppState {
                                    waitingForAuthentication: clean.waitingForAuthentication)
     }
 
-    /// AGENTS' limits as the board and the menu bar popover read them: each tool's first window, a waiting or unreadable source as
-    /// such; an offer to show Claude's limits is no tile.
-    func boardLimits(now: Date) -> [BoardAgents.Limit] {
-        agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError).compactMap { tile in
+    /// AGENTS' limits as the board and the menu bar popover read them: each tool's first window with its reset or projected run-out
+    /// (D136), a waiting or unreadable source as such; an offer to show Claude's limits is no tile. Claude's limit shows only while
+    /// `Ask Anthropic for Claude Code limits` shows in Settings (D48, D128), so the released popover keeps none.
+    func boardLimits(now: Date, locale: Locale = .autoupdatingCurrent) -> [BoardAgents.Limit] {
+        let history = statsFacts.limits.history
+        return agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError).compactMap { tile in
+            if tile.tool == .claudeCode, !ClaudeServerAsk.isShown { return nil }
             switch tile.content {
             case .windows(let windows):
                 guard let first = windows.first else { return nil }
-                let limit = OverviewLimit(tool: tile.tool, window: first, now: now)
-                return BoardAgents.Limit(tool: tile.tool, window: limit.window, percentLeft: limit.percentLeft, share: limit.share)
+                let limit = OverviewLimit(tool: tile.tool, window: first, now: now, locale: locale)
+                let runOut = LimitWindowID(tool: tile.tool, label: first.label).flatMap { history.runOut($0, at: now) }
+                return BoardAgents.Limit(tool: tile.tool, window: limit.window, percentLeft: limit.percentLeft, share: limit.share,
+                                         resets: first.resetsAt.map { OverviewLimit.clock($0, now: now, locale: locale) },
+                                         runsOut: runOut.map { OverviewLimit.clock($0.runsOutAt, now: now, locale: locale) })
             case .unavailable:
                 return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0)
             case .waiting:

@@ -7,9 +7,10 @@ import Foundation
         try serverAnswerReadsTheTwoWindows()
         try tokenIsUsedOnlyWhileValid()
         try await clientAsksAtMostOncePerInterval()
+        try await theSwitchOffSendsNothing()
         try serverFiguresReplaceTheOfferAndAStaleTap()
         try codexArchivedLogIsRead()
-        print("PASS: 5 Claude server limit checks (answer, token, client interval, tiles, Codex archive)")
+        print("PASS: 6 Claude server limit checks (answer, token, client interval, switch off sends nothing, tiles, Codex archive)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_796_550_000)
@@ -81,6 +82,72 @@ import Foundation
         let signedOut = ClaudeUsageClient(token: { _ in nil }, fetch: { _ in calls.add(); throw URLError(.badURL) })
         let none = await signedOut.reading(at: now)
         try check(none == nil && calls.count == 3, "without a token nothing is sent")
+    }
+
+    /// Settings spec S11, AC10: with `Ask Anthropic for Claude Code limits` off, no token is read and no request is sent, from the client
+    /// and from the app's own limit read; the last answer is dropped, so Claude's limit comes from the status-line step alone.
+    private static func theSwitchOffSendsNothing() async throws {
+        let calls = Calls(), tokens = Calls()
+        let fetch: ClaudeUsageClient.Fetch = { request in
+            calls.add()
+            return (Data(answer.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        let client = ClaudeUsageClient(token: { _ in tokens.add(); return "t0k" }, fetch: fetch)
+        let off = await client.reading(at: now, asks: false)
+        try check(off == nil && calls.count == 0 && tokens.count == 0, "off: no token is read and nothing is sent")
+        let on = await client.reading(at: now)
+        try check(on != nil && calls.count == 1, "on: it asks")
+        let offAgain = await client.reading(at: now.addingTimeInterval(1), asks: false)
+        try check(offAgain == nil && calls.count == 1, "off again: the last answer is dropped and nothing is sent")
+        let back = await client.reading(at: now.addingTimeInterval(2))
+        try check(back == nil && calls.count == 1, "on again inside the interval: still one request per interval")
+        try check(ClaudeUsageClient.interval == 180 && ClaudeServerAsk.note.contains("at most every 3 minutes"),
+                  "the note's minutes are the client's interval")
+
+        let name = "tinysift-claude-ask-check-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = AppSettings(defaults: defaults)
+        try check(settings.asksClaudeServer, "S11 starts on")
+        settings.asksClaudeServer = false
+        let appCalls = Calls()
+        // The app reads on the real clock, so this answer's window resets long after it.
+        let live = #"{"five_hour":{"utilization":50.0,"resets_at":"2099-01-01T15:30:00+00:00"}}"#
+        let appClient = ClaudeUsageClient(token: { _ in "t0k" }, fetch: { request in
+            appCalls.add()
+            return (Data(live.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        let state = AppState(cleanDefaults: defaults, limitReader: { AgentLimitReads(claudeSetup: .available(statusLine: true), tools: $0) },
+                             claudeServer: appClient, settings: settings)
+        await state.refreshLimits()
+        try check(appCalls.count == 0 && state.agentLimits.claudeServer == nil, "the app sends nothing while the switch is off")
+        settings.asksClaudeServer = true
+        await state.refreshLimits()
+        try check(appCalls.count == 1 && state.agentLimits.claudeServer != nil, "switched on, the app asks")
+        // D48, D128: the board's Claude limit tile shows only while the switch shows in Settings, so the released popover has none.
+        let previous = WidgetBoardSwitch.override
+        defer { WidgetBoardSwitch.override = previous }
+        WidgetBoardSwitch.override = true
+        let shown = state.boardLimits(now: Date(), locale: Locale(identifier: "en_GB"))
+        try check(shown.first?.tool == .claudeCode && shown.first?.window == "5-hour" && shown.first?.percentLeft == 50
+                    && shown.first?.resets != nil, "with the board on, Claude's limit is a tile with its reset: \(shown)")
+        WidgetBoardSwitch.override = false
+        try check(!state.boardLimits(now: Date()).contains { $0.tool == .claudeCode }, "with the board off, no Claude limit tile")
+        settings.asksClaudeServer = false
+        await state.refreshLimits()
+        try check(appCalls.count == 1 && state.agentLimits.claudeServer == nil, "switched off, the server's figures leave the tiles")
+
+        settings.asksClaudeServer = true
+        let flipped = Calls()
+        let slowClient = ClaudeUsageClient(token: { _ in "t0k" }, fetch: { request in
+            flipped.add()
+            await MainActor.run { settings.asksClaudeServer = false }
+            return (Data(live.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        let slow = AppState(cleanDefaults: defaults, limitReader: { AgentLimitReads(claudeSetup: .available(statusLine: true), tools: $0) },
+                            claudeServer: slowClient, settings: settings)
+        await slow.refreshLimits()
+        try check(flipped.count == 1 && slow.agentLimits.claudeServer == nil, "switched off while the request was out, its answer is not shown")
     }
 
     private static func serverFiguresReplaceTheOfferAndAStaleTap() throws {

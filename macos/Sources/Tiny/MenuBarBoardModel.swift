@@ -93,7 +93,7 @@ struct MenuBarBoard: Equatable {
     /// `0` over `No agents running`. A limit in warning carries its tone (M14).
     static func agentTiles(limits: [BoardAgents.Limit], sessions: [BoardAgents.Session], warnings: ActiveWarnings) -> [BoardTileContent] {
         let limitTiles = BoardAgents(limits: limits, sessions: []).tiles.filter { $0.id.hasPrefix("limit-") }
-        let boardLimits = limits.filter { $0.tool != .claudeCode }
+        let boardLimits = limits
         var shown = Array(limitTiles.prefix(sessions.isEmpty ? rowUnits / 2 : 1))
         // A tile shows one window (its tool's first), so only that window's warning marks it: a weekly window running low leaves a
         // 5-hour tile with room unmarked; the footer still names it.

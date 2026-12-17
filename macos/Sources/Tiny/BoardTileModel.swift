@@ -81,7 +81,8 @@ struct BoardTileContent: Equatable, Identifiable {
     /// the label. Only the menu bar popover sets it; the board's tiles stay normal.
     var severity = Severity.normal
 
-    /// A limit's share left while it has a figure; its bar replaces the caption's line.
+    /// A limit's share left while it has a figure; its bar takes the tile's bottom inset on the board, the caption's line in the released
+    /// popover (`BoardLayout.limitCaptionUnder`).
     var barShare: Double? {
         guard figure != nil, case .bar(let share) = graphic else { return nil }
         return share

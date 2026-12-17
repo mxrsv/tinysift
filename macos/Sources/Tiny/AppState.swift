@@ -1114,7 +1114,11 @@ final class AppState {
         let read = limitReader, tools = settings.agentToolsOn
         var reads = await Task.detached(priority: .utility) { read(tools) }.value
         reads.tools = tools
-        if tools.contains(.claudeCode), let claudeServer { reads.claudeServer = await claudeServer.reading(at: Date()) }
+        if tools.contains(.claudeCode), let claudeServer {
+            let answer = await claudeServer.reading(at: Date(), asks: settings.asksClaudeServer)
+            // Read again: the switch may have gone off while the request was out, and its answer is not shown then.
+            reads.claudeServer = settings.asksClaudeServer ? answer : nil
+        }
         guard !Task.isCancelled, reads != limitReads else { return }
         limitReads = reads
         observeLimits(reads)

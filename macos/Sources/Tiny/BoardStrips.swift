@@ -365,7 +365,8 @@ struct BoardApps: Equatable {
 // MARK: AGENTS
 
 /// The AGENTS strip (D13, D48): one 2x limit tile per tool account with a limit source, then one 1x tile per live session, most CPU
-/// first, the rest in a More. Claude's limit waits for a switch the user can see (D48); a tool with no limit source shows its sessions only.
+/// first, the rest in a More. Claude's limit comes only while its switch shows (D48, D128): `AppState.boardLimits` leaves it out
+/// otherwise. A tool with no limit source shows its sessions only.
 struct BoardAgents: Equatable {
     let tiles: [BoardTileContent]
 
@@ -384,6 +385,22 @@ struct BoardAgents: Equatable {
         let share: Double
         /// True while the limit source is waiting for its first reading, rather than unavailable.
         var waiting = false
+        /// The reset's clock time (`15:30`, `Mon 09:00`); nil when only the time left is known.
+        var resets: String? = nil
+        /// The projected run-out's clock time when it comes before the reset (`LimitHistory.runOut`); nil without a projection.
+        var runsOut: String? = nil
+
+        /// D136: the window in lower case and the time, `of 5-hour limit left · resets 15:30` or `· out ~13:50`.
+        var caption: String? {
+            guard let window else { return nil }
+            let time = runsOut.map { " · out ~\($0)" } ?? resets.map { " · resets \($0)" } ?? ""
+            return windowWords(window) + time
+        }
+
+        /// What the caption falls back to where the time does not fit: the window alone.
+        var shortCaption: String? { window.map(windowWords) }
+
+        private func windowWords(_ window: String) -> String { "of \(window.lowercased()) limit left" }
     }
 
     /// A live session: its tool, its folder's name and its CPU as a percent of one core (nil while unmeasured).
@@ -396,7 +413,7 @@ struct BoardAgents: Equatable {
 
     init(limits: [Limit], sessions: [Session]) {
         var seenLimitIDs: [String: Int] = [:]
-        var tiles = limits.filter { $0.tool != .claudeCode }.map { limit -> BoardTileContent in
+        var tiles = limits.map { limit -> BoardTileContent in
             let baseID = "limit-\(limit.tool.rawValue)" + (limit.account.map { "-\($0)" } ?? "")
             let count = seenLimitIDs[baseID, default: 0]
             seenLimitIDs[baseID] = count + 1
@@ -405,9 +422,15 @@ struct BoardAgents: Equatable {
             var tile = BoardTileContent(id: id, label: label, glyph: .tool(limit.tool), width: .two,
                                         state: limit.waiting ? .warming : .unavailable, target: .screen(.agents))
             tile.labelMayCut = limit.account != nil
-            if let window = limit.window {
+            if limit.window != nil {
                 tile.state = .value("\(limit.percentLeft)%")
-                tile.caption = "of \(window) limit left"
+                // Beside the value, in the released popover, only the window's words fit.
+                if BoardLayout.limitCaptionUnder {
+                    tile.caption = limit.caption
+                    tile.shortCaption = limit.shortCaption
+                } else if let window = limit.window {
+                    tile.caption = "of \(window) limit left"
+                }
                 tile.graphic = .bar(limit.share)
             }
             return tile
