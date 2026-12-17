@@ -238,6 +238,8 @@ enum BoardLayout {
     /// A tool sheet's state column (Projects: the page's own 130 pt) and its size column, wide enough for `640 MB of 3.2 GB`.
     static let sheetStateColumn: CGFloat = 130
     static let sheetSizeColumn: CGFloat = 104
+    /// The app icon over a tool sheet's message (40 pt; render "TinySift — Docker Sheet — Not running").
+    static let sheetMessagePicture: CGFloat = 40
     /// The summary's bar: 10 pt tall, its parts 1 pt apart.
     static let sheetBar: CGFloat = 10
     static let sheetBarGap: CGFloat = 1

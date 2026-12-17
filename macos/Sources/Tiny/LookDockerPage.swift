@@ -217,20 +217,11 @@ private struct LookDockerList: View {
                     header(kind, group)
                     ForEach(group) { row in
                         LookDockerRow(row: row, ticked: docker.ticks.contains(row.id), share: Double(row.bytes) / Double(largest),
-                                      mark: mark(row), frozen: docker.frozen) { docker.toggle(row.id) }
+                                      mark: docker.mark(of: row), frozen: docker.frozen) { docker.toggle(row.id) }
                     }
                 }
             }
         }
-    }
-
-    /// A row of many objects shows the worst of them, then what is still going.
-    private func mark(_ row: DockerModel.Row) -> DockerState.Mark? {
-        let marks = row.objects.compactMap { docker.marks[$0] }
-        if let kept = marks.first(where: { if case .kept = $0 { true } else { false } }) { return kept }
-        if marks.contains(.removing) { return .removing }
-        if marks.contains(.waiting) { return .waiting }
-        return marks.first
     }
 
     private func header(_ kind: DockerModel.Kind, _ group: [DockerModel.Row]) -> some View {
@@ -318,17 +309,7 @@ private struct LookDockerRow: View {
         .accessibilityValue(open ? (ticked ? "Included" : "Left out") : "Cannot be picked")
     }
 
-    private var words: String {
-        switch mark {
-        case .waiting: return "Waiting"
-        case .removing: return "Removing…"
-        case .removed: return "Removed"
-        case .kept(let reason): return "Not removed: \(reason)"
-        case nil:
-            if case .needs(let name) = row.lock { return "Tick \(name) first" }
-            return row.status
-        }
-    }
+    private var words: String { DockerModel.words(row, mark: mark) }
 
     @ViewBuilder private var tick: some View {
         switch mark {

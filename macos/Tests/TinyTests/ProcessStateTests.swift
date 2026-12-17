@@ -111,6 +111,7 @@ import TinyEngine
             try await BoardLargeFilesSheetTests.run()
             try await BoardDuplicatesSheetTests.run()
             try await BoardProjectsSheetTests.run()
+            try await BoardDockerSheetTests.run()
             try await BoardReasonTests.run()
             try MenuBarBoardTests.run()
             try await DuplicatesTests.run()

@@ -187,6 +187,8 @@ enum SceneSurface: Equatable {
         (.view("BoardProjectsSheetView"), ["board-projects", "board-projects-confirm", "board-projects-confirm-for-good", "board-projects-cleaned", "board-projects-freed",
                                            "board-projects-sleeping", "board-projects-worktree", "board-projects-worktrees-off", "board-projects-never",
                                            "board-projects-scanning", "board-projects-empty", "board-projects-failed", "board-projects-more"]),
+        (.view("BoardDockerSheetView"), ["board-docker", "board-docker-removing", "board-docker-done", "board-docker-not-running",
+                                         "board-docker-first", "board-docker-empty", "board-docker-failed", "board-docker-more"]),
         (.view("BoardEditTopBar"), ["board-edit", "board-edit-reset"]),
         (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-worst",
                                           "board-result-stayed-open"]),

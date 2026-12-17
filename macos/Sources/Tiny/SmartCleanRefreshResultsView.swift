@@ -466,6 +466,8 @@ struct SmartCleanRefreshTick: View {
     let check: ListCheck
     let label: String
     let locked: Bool
+    /// Why a locked box cannot change, in the words of whatever holds it.
+    var lockedReason = CleanReviewPanelModel.lockedReason
     let action: () -> Void
 
     var body: some View {
@@ -475,11 +477,11 @@ struct SmartCleanRefreshTick: View {
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Radius.small) { if !locked { action() } }
             .padding(-SmartCleanRefreshTableLayout.tickReach)
-            .help(locked ? CleanReviewPanelModel.lockedReason : "")
+            .help(locked ? lockedReason : "")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityValue(check.spoken)
-            .accessibilityHint(locked ? CleanReviewPanelModel.lockedReason : "")
+            .accessibilityHint(locked ? lockedReason : "")
     }
 }
 

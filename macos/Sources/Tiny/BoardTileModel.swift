@@ -14,6 +14,8 @@ struct BoardTileContent: Equatable, Identifiable {
         case tool(AgentTool)
         /// Smart Clean's broom (`BroomGlyph`): SF Symbols has none, and `paintbrush.pointed` only stood in for it (owner, 2026-12-17).
         case broom
+        /// An installed app's own icon, where the tile is one app (Docker, D12); `fallback` is the SF Symbol while it is not on this Mac.
+        case app(bundleID: String, fallback: String)
     }
 
     /// What the value slot holds. A figure only when the code produced one (D17); otherwise a state.

@@ -100,6 +100,7 @@ struct BoardWindow: View {
         case .largeFiles: BoardLargeFilesSheetHost(state: state)
         case .duplicates: BoardDuplicatesSheetHost(state: state)
         case .projects: BoardProjectsSheetHost(state: state)
+        case .docker: BoardDockerSheetHost(state: state)
         }
     }
 
@@ -306,7 +307,9 @@ extension AppState {
             listed.contains(screen) && (screen != .docker || DockerPageSwitch.isOn)
         }
         guard hasTools else { return [] }
-        return BoardTools(listed: listed, found: boardToolsFound, docker: boardDocker, largeFilesFloor: largeFiles.filter.floorShort, now: now).tiles
+        return BoardTools(listed: listed, found: boardToolsFound, docker: boardDocker,
+                          dockerApp: BoardDockerSheet.iconBundleID(BoardDockerSheet.runtime(of: docker.phase)),
+                          largeFilesFloor: largeFiles.filter.floorShort, now: now).tiles
     }
 
     fileprivate var boardDocker: BoardTools.Docker? {

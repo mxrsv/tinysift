@@ -4,6 +4,10 @@ import TinyEngine
 /// Made-up Docker objects for the scenes and checks.
 final class DockerFixture: DockerEngine {
     private let down: Bool
+    /// The runtime a stopped scan names, and the two answers no list has: nothing in Docker, and a scan that throws.
+    private let runtime: FfiDockerRuntime
+    private let empty: Bool
+    private let fails: Bool
     /// A removal stops answering after this many objects, so a render can catch it mid-run.
     private let stallsAfter: Int?
     /// Objects a removal leaves, as Docker refusing them.
@@ -12,15 +16,24 @@ final class DockerFixture: DockerEngine {
     /// Extra unused images, so the list outgrows its card.
     private let many: Int
 
-    init(many: Int = 0, down: Bool = false, stallsAfter: Int? = nil, refuses: [FfiDockerObject] = [.volume(name: "es-data")]) {
+    init(many: Int = 0, down: Bool = false, runtime: FfiDockerRuntime = .orbStack, empty: Bool = false, fails: Bool = false,
+         stallsAfter: Int? = nil, refuses: [FfiDockerObject] = [.volume(name: "es-data")]) {
         self.many = many
         self.down = down
+        self.runtime = runtime
+        self.empty = empty
+        self.fails = fails
         self.stallsAfter = stallsAfter
         self.refuses = refuses
     }
 
     func dockerScan() async throws -> FfiDockerScan {
-        down ? .notRunning(runtime: .orbStack, diskBytes: 21_000_000_000) : .ready(report: Self.report(many: many))
+        if fails { throw FfiError.Operation(detail: "The Docker engine did not answer.") }
+        if down { return .notRunning(runtime: runtime, diskBytes: 21_000_000_000) }
+        guard empty else { return .ready(report: Self.report(many: many)) }
+        return .ready(report: FfiDockerReport(generation: 1, runtime: .orbStack, images: [], containers: [], volumes: [],
+                                              cache: FfiDockerBuildCache(staleRecords: 0, staleBytes: 0, recentRecords: 0, recentBytes: 0),
+                                              imagesBytes: 0, containersBytes: 0, volumesBytes: 0, buildCacheBytes: 0, diskBytes: nil))
     }
 
     func dockerRemove(generation: UInt64, objects: [FfiDockerObject], token: CancellationToken,
