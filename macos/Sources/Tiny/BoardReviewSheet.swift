@@ -41,6 +41,8 @@ struct BoardReviewSheetView: View {
     @State private var pin: String?
     /// The group whose items open once the group above it has closed and its row is held in place.
     @State private var pendingOpen: String?
+    /// The open group whose items fade out, in place, before it closes for a group below it.
+    @State private var fading: String?
     /// Where each line sits in the list's viewport, read without redrawing.
     @State private var places = BoardReviewPlaces()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -182,7 +184,8 @@ struct BoardReviewSheetView: View {
                 }
                 // Only the open group's items are built: the model walks every candidate of the group.
                 let opened = open == row.id ? items(row.id) : nil
-                BoardReviewRowView(row: row, locked: review.locked, open: opened != nil, places: places, tick: { actions.tick(row.id) },
+                BoardReviewRowView(row: row, locked: review.locked, open: opened != nil, faded: fading == row.id, places: places,
+                                   tick: { actions.tick(row.id) },
                                    disclose: row.discloses ? { disclose(row.id) } : nil) {
                     if let opened {
                         BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem,
@@ -200,20 +203,25 @@ struct BoardReviewSheetView: View {
     private func disclose(_ id: String) {
         let before = open
         pendingOpen = nil
+        fading = nil
         // A group open above the one opening takes its items with it as it closes, which would slide the list up under the pointer.
-        // It closes at once with the clicked line held where it is on screen, then only the new items open, below the line: one motion,
-        // where the person looks (owner, 2026-12-17).
+        // Its items fade out in place within `quick`, nothing moving; then it closes at once with the clicked line held where it is on
+        // screen, and only the new items open, below the line: the clicked line never moves (owner, 2026-12-17).
         if before != id, let before, let above = review.rows.firstIndex(where: { $0.id == before }),
            let here = review.rows.firstIndex(where: { $0.id == id }), above < here {
-            var still = Transaction()
-            still.disablesAnimations = true
-            withTransaction(still) {
-                expanded = false
-                open = nil
-                pin = BoardReviewPlaces.lineID(id)
-            }
             pendingOpen = id
+            withAnimation(Theme.Motion.quick) { fading = before }
             Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(200))
+                guard pendingOpen == id, open == before else { return }
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) {
+                    expanded = false
+                    open = nil
+                    fading = nil
+                    pin = BoardReviewPlaces.lineID(id)
+                }
                 // A frame later, so the close and the held scroll are drawn before the items start to open.
                 try? await Task.sleep(for: .milliseconds(30))
                 guard pendingOpen == id, open == nil else { return }
@@ -304,6 +312,8 @@ private struct BoardReviewRowView<Items: View>: View {
     let row: BoardReview.Row
     let locked: String?
     let open: Bool
+    /// Its items fade out in place before the group closes for one below it.
+    let faded: Bool
     let places: BoardReviewPlaces
     let tick: () -> Void
     /// Opens or closes the items; nil when the row has none to show.
@@ -318,6 +328,7 @@ private struct BoardReviewRowView<Items: View>: View {
                     Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                     items()
                 }
+                .opacity(faded ? 0 : 1)
                 .transition(.opacity)
             }
         }

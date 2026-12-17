@@ -677,6 +677,7 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
 - 2026-12-17, on `fix/board-review-keep-row-in-view` (owner, testing the canary): opening a group below an open one closed the one
   above, the list slid up under the pointer and left the person at the sheet's bottom, far from the row they clicked. A first fix brought the opened row to
   the list's top; the owner found it still jumped and chose to hold the clicked line still (owner, 2026-12-17): the group above
-  closes at once while the list scrolls the line back to where it was on screen (`BoardReviewPlaces`), then only the new items slide
+  fades its items out in place within `quick` (owner, asked for its own transition), then closes at once while the list scrolls the
+  line back to where it was on screen (`BoardReviewPlaces`), then only the new items slide
   open below it within `base` (at once under Reduce Motion); `Show fewer` holds its line the same way. No native check drives a
-  scroll: the owner checks it on the canary.
+  scroll or a motion: the owner checked both on the canary and accepted them (2026-12-17). The cut-over stays for later (owner).
