@@ -254,7 +254,8 @@ extension AppState {
     /// nothing new, measures nothing and scans nothing (AC11).
     func boardFollow(_ next: BoardSheet) {
         // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84), as `openReviewSheet` does.
-        if next.kind == .review { boardAfterDisk = nil }
+        // So does Find Large Files, which asks for something else and keeps a waiting result on the Review sheet's line (D84).
+        if next.kind == .review || next.kind == .largeFiles { boardAfterDisk = nil }
         guard let current = boardSheet, current.kind != next.kind else {
             boardSheet = next
             return
@@ -288,6 +289,7 @@ extension AppState {
             case .disk: boardDiskName
             case .review: BoardReview.title
             case .result: boardResult(now: now)?.title ?? BoardResult.completeTitle
+            case .largeFiles: BoardLargeFilesSheet.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
         }
@@ -322,10 +324,11 @@ extension AppState {
         case .storage:
             openDiskSheet()
             return true
-        // The tile, Search, the menu bar and the disk sheet's Find Large Files land on the sheet, which scans nothing (D94). A folder's
-        // list stays where the page keeps it (`openLargeFiles`).
+        // The tile, Search and the menu bar land on the sheet, which scans nothing (D94), as a new trail (D154); the disk sheet's Find Large
+        // Files follows (`boardFollow`). A folder's list stays where the page keeps it (`openLargeFiles`).
         case .largeFiles:
             boardAfterDisk = nil
+            boardTrail = []
             boardSheet = .largeFiles
             return true
         // Search's Open and the menu bar's app rows land on the tile's popover (D67, Kept: "Open lands on the tile's popover or

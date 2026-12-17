@@ -10,10 +10,12 @@ import TinyEngine
 /// `board-large-files-moved`: right after the move: the result line with Undo and Empty Trash, nothing ticked, no group of Copies left.
 /// `board-large-files-never` (D94): the sheet before any scan, what it looks at and Scan. `board-large-files-scanning`: a scan with its
 /// count. `board-large-files-none`: a scan that found nothing to move. `board-large-files-failed`: a scan that could not finish.
+/// `board-large-files-from-disk` (D154, D158): the sheet opened from the Startup disk sheet, the crumb and Back above the list.
 /// `board-large-files-more`: the same list at the window's minimum width with a size floor raised, one group past its ten, `Show N more`.
 extension Main {
     static let boardLargeFilesScenes: Set<SnapshotScene> = [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesNever, .boardLargeFilesScanning,
-                                                            .boardLargeFilesNone, .boardLargeFilesFailed, .boardLargeFilesMore]
+                                                            .boardLargeFilesNone, .boardLargeFilesFailed, .boardLargeFilesMore,
+                                                            .boardLargeFilesFromDisk]
 
     @MainActor static func renderBoardLargeFiles(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let engine = DisplayLargeFilesEngine(empty: scene == .boardLargeFilesNone, held: scene == .boardLargeFilesScanning,
@@ -34,7 +36,7 @@ extension Main {
             _ = await ItemIconLoader.shared.load(.thumbnail(file.path), points: BoardLargeFilesPicture.frame, scale: 2)
             if file.isCopy { _ = await ItemIconLoader.shared.load(file.frameSource, points: BoardLargeFilesPicture.frame, scale: 2) }
         }
-        if [.boardLargeFiles, .boardLargeFilesMoved].contains(scene) {
+        if [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesFromDisk].contains(scene) {
             for file in files.found.filter({ !$0.isElsewhere }).prefix(3) { files.toggle(file.id) }
         }
         if scene == .boardLargeFiles, let first = files.sections.first?.files.first { files.openDetails(first.id) }
@@ -54,7 +56,8 @@ extension Main {
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         // Two days after the scan, as the render says.
-                        BoardLargeFilesSheetView(files: files, now: Date().addingTimeInterval(2 * 86_400 + 60), finder: .observed("read"))
+                        BoardLargeFilesSheetView(files: files, now: Date().addingTimeInterval(2 * 86_400 + 60), finder: .observed("read"),
+                                                 trail: scene == .boardLargeFilesFromDisk ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [])
                     }
                 }
                 .environment(\.fileModifiedAt, { _ in modified })

@@ -34,9 +34,24 @@ struct BoardToolHeader<Extras: View>: View {
     let scanAgain: () -> Void
     let stop: () -> Void
     let close: () -> Void
+    /// The sheets this one was opened from (D154): the crumb under the header names them, as the other sheets' do (D158).
+    var trail: [BoardCrumbStep] = []
+    /// Back to the sheet `steps` back in the trail.
+    var trailBack: (Int) -> Void = { _ in }
     @ViewBuilder var extras: Extras
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            titleLine
+            // The one crumb line, under the header (D158).
+            if !trail.isEmpty {
+                BoardSheetCrumb(steps: BoardSheetCrumb.trail(trail, back: trailBack), back: { trailBack(1) })
+                    .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+            }
+        }
+    }
+
+    private var titleLine: some View {
         HStack(alignment: .top, spacing: Theme.Space.s4) {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 Text(title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)

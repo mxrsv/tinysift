@@ -134,9 +134,15 @@ import TinyEngine
         defer { cleanup() }
         // Large Files has its sheet: every way in opens it with no toast and no scan (D68, D94).
         state.openDiskSheet()
+        state.boardFollow(.largeFiles)
+        try check(state.screen == .overview && state.boardSheet == .largeFiles && state.boardTrail == [.disk] && state.actions.notice == nil
+                  && state.largeFiles.phase == .idle && state.boardCrumb(now: Date()).map(\.steps) == [1],
+                  "Find Large Files follows to the Large Files sheet, the disk sheet behind it for Back, and scans nothing: \(state.screen) \(String(describing: state.boardSheet))")
+        state.boardBack()
+        try check(state.boardSheet == .disk && state.boardTrail.isEmpty, "Back from Large Files returns to the disk sheet")
+        state.boardFollow(.largeFiles)
         state.openLargeFiles()
-        try check(state.screen == .overview && state.boardSheet == .largeFiles && state.actions.notice == nil && state.largeFiles.phase == .idle,
-                  "Find Large Files opens the Large Files sheet in the disk sheet's place and scans nothing: \(state.screen) \(String(describing: state.boardSheet))")
+        try check(state.boardSheet == .largeFiles && state.boardTrail.isEmpty, "a tile, Search or the menu bar starts a new trail (D154)")
         state.boardSheet = nil
         // A page with no board drawing yet leaves the board as it was, with a toast that names the page.
         state.screen = .duplicates

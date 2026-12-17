@@ -890,8 +890,9 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   the caption read `not scanned yet` after a relaunch while the tile showed the saved total, Stop took a double click on Scan Again,
   a held Move gave no reason, a notice with no Undo could not be closed. Inferred, agent: the chips wrap onto a second line rather
   than scroll (a new `ScrollView` needs the owner's yes, `scroll-view-sites.txt`); Esc closes the sheet and a scan keeps running (D94),
-  where the page's Esc stopped it; Scan Folder… and Whole Home sit in the header; the disk sheet's Find Large Files opens the sheet in
-  its place with no crumb. Not built: `Show fewer`, the tile's 2 pt ring while its sheet is open, the disk sheet's per-folder Find
+  where the page's Esc stopped it; Scan Folder… and Whole Home sit in the header; the disk sheet's Find Large Files follows to the sheet
+  (`boardFollow`, D154) with the crumb and Back to the disk sheet in the shared tool header (`board-large-files-from-disk`), while a tile,
+  Search or the menu bar starts a new trail; Esc and Close close the whole trail, and a folder scan survives reopening. Not built: `Show fewer`, the tile's 2 pt ring while its sheet is open, the disk sheet's per-folder Find
   Large Files Here (D103, with the folder level). Outstanding runtime checks: a real-window screenshot against the renders (AC3), the
   chips at the narrowest window, Esc while the preview is building (the confirmation may then show over the bare board), Finder
   Automation refused, Full Disk Access missing. Scenes `board-large-files*` (renders, not the running app).

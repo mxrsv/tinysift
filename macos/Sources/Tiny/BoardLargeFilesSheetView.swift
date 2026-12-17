@@ -13,6 +13,8 @@ import TinyEngine
 struct BoardLargeFilesSheetView: View {
     struct Actions {
         var close: () -> Void = {}
+        /// Back to the sheet `steps` back in the trail (D154).
+        var trailBack: (Int) -> Void = { _ in }
         var scanFolder: () -> Void = {}
         var wholeHome: () -> Void = {}
         var move: () -> Void = {}
@@ -33,6 +35,8 @@ struct BoardLargeFilesSheetView: View {
     var asksAccess = false
     /// Why a folder scan cannot start now (`AppState.largeFilesFolderHeldReason`).
     var folderHeld: String?
+    /// The sheets this one was opened from (D154): the crumb under the header names them.
+    var trail: [BoardCrumbStep] = []
     /// The whole home's last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
     var actions = Actions()
@@ -55,7 +59,7 @@ struct BoardLargeFilesSheetView: View {
         VStack(alignment: .leading, spacing: 0) {
             BoardToolHeader(title: BoardLargeFilesSheet.title, caption: sheet.caption, scanning: files.isScanning,
                             offersScan: files.phase != .idle, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
-                            close: actions.close) {
+                            close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 BoardSheetButton(title: FolderScopeCopy.scanFolder, action: actions.scanFolder)
                     .disabled(folderHeld != nil).help(folderHeld ?? FolderScopeCopy.largeFilesPickHelp)
                 if folder != nil {
@@ -369,7 +373,7 @@ struct BoardLargeFilesSheetHost: View {
                 BoardLargeFilesSheetView(files: files, folder: folder?.display, now: context.date,
                                          finder: permissions?.observation(.finderAutomation) ?? .checking,
                                          asksAccess: permissions?.asksBeforeScan == true && files.root == nil,
-                                         folderHeld: state.largeFilesFolderHeldReason,
+                                         folderHeld: state.largeFilesFolderHeldReason, trail: state.boardCrumb(now: context.date),
                                          saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.largeFiles.rawValue], now: context.date),
                                          actions: actions(files))
                     // Each state draws its own sheet: opened groups and the list's focus never carry between the whole home and a folder.
@@ -385,6 +389,7 @@ struct BoardLargeFilesSheetHost: View {
     private func actions(_ files: LargeFilesState) -> BoardLargeFilesSheetView.Actions {
         BoardLargeFilesSheetView.Actions(
             close: close,
+            trailBack: { state.boardBack(steps: $0) },
             scanFolder: { state.pickFolder(for: .largeFiles) },
             wholeHome: { state.leaveLargeFilesFolder() },
             move: { LargeFilesPageActions.requestMove(files) },

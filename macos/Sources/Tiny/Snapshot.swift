@@ -231,7 +231,8 @@ extension Main {
              boardResultStayedOpen = "board-result-stayed-open",
              boardLargeFiles = "board-large-files", boardLargeFilesMoved = "board-large-files-moved", boardLargeFilesNever = "board-large-files-never",
              boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesNone = "board-large-files-none",
-             boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more"
+             boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more",
+             boardLargeFilesFromDisk = "board-large-files-from-disk"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
