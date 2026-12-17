@@ -12,6 +12,8 @@ struct BoardTileContent: Equatable, Identifiable {
         case ring(BoardRingTone, level: Double?)
         /// The tool's own mark (`ToolLogo`), where the tile is one agent tool or session (D12).
         case tool(AgentTool)
+        /// Smart Clean's broom (`BroomGlyph`): SF Symbols has none, and `paintbrush.pointed` only stood in for it (owner, 2026-12-17).
+        case broom
     }
 
     /// What the value slot holds. A figure only when the code produced one (D17); otherwise a state.
@@ -30,8 +32,11 @@ struct BoardTileContent: Equatable, Identifiable {
         case rescanning(String)
         /// The scan failed: the last figure dimmed, if any, and a small orange triangle with `Scan failed` (D38).
         case failed(String?)
-        /// The tile's tool is not on this Mac, in the app's words (`Docker isn't on this Mac`, D36).
+        /// The tile's tool is not on this Mac, in the app's words (`Docker isn’t on this Mac`, D36).
         case notInstalled(String)
+        /// A finished scan found nothing: no figure, and Smart Clean's `Nothing to clean` (D37) on the caption's line, as `Unavailable`
+        /// sits there, since the words are wider than a 1x tile's value slot (owner, 2026-12-17: never `0 KB`).
+        case nothing
     }
 
     /// A tile's one graphic beside its value group (D11).
@@ -93,7 +98,7 @@ struct BoardTileContent: Equatable, Identifiable {
         switch state {
         case .value(let text), .rescanning(let text): text
         case .failed(let last): last
-        case .warming, .unavailable, .neverScanned, .scanning, .notInstalled: nil
+        case .warming, .unavailable, .neverScanned, .scanning, .notInstalled, .nothing: nil
         }
     }
 
@@ -114,6 +119,7 @@ struct BoardTileContent: Equatable, Identifiable {
         case .scanning: caption ?? BoardTileContent.scanning
         case .failed: BoardTileContent.scanFailed
         case .notInstalled(let words): words
+        case .nothing: caption ?? BoardClean.nothing
         }
     }
 
@@ -218,14 +224,15 @@ struct BoardSystem: Equatable {
         }
         let share = Double(ram.used) / Double(ram.total)
         tile.state = .value(ResourceFormat.percent(share * 100))
-        tile.caption = "\(LookOverviewModel.gigabytes(Double(ram.used))) of \(LookOverviewModel.gigabytes(Double(ram.total), digits: 0)) GB"
+        tile.caption = ResourceFormat.memoryOf(used: ram.used, total: ram.total)
         tile.glyph = .ring(.memory, level: min(share, 1))
         return tile
     }
 
-    /// macOS's pressure word (`LookMemoryModel.word`) and the swap in use; no pressure history exists, so no line yet.
+    /// macOS's pressure word (`LookMemoryModel.word`) and the swap in use; no pressure history exists, so no line yet. Memory's chip, since
+    /// the tile opens Memory's popover (D22; owner, 2026-12-17).
     static func pressure(_ usage: FfiSystemUsage?, missing: BoardTileContent.State) -> BoardTileContent {
-        var tile = BoardTileContent(id: "pressure", label: "Pressure", glyph: .symbol("gauge.medium"), width: .two, state: missing)
+        var tile = BoardTileContent(id: "pressure", label: "Pressure", glyph: .symbol("memorychip"), width: .two, state: missing)
         guard let usage else { return tile }
         guard let pressure = usage.memoryPressure else {
             tile.state = .unavailable
@@ -253,12 +260,6 @@ struct BoardSystem: Equatable {
         return tile
     }
 
-    /// A disk size with one rounding rule per unit (Visual axes rule 6), so the free figure and the whole match: whole MB under
-    /// 1 GB, one decimal in GB and in TB, decimal units as Finder counts (`69.5 GB free`, `of 494.4 GB`).
-    static func size(_ bytes: UInt64) -> String {
-        let value = Double(bytes)
-        if value >= 999.95e9 { return ResourceFormat.decimal(value / 1e12, digits: 1) + " TB" }
-        if value >= 999.5e6 { return ResourceFormat.decimal(value / 1e9, digits: 1) + " GB" }
-        return ResourceFormat.decimal(value / 1e6, digits: 0) + " MB"
-    }
+    /// A disk size as the board writes it (`ResourceFormat.diskSize`): `69.5 GB free`, `of 494.4 GB`.
+    static func size(_ bytes: UInt64) -> String { ResourceFormat.diskSize(bytes) }
 }

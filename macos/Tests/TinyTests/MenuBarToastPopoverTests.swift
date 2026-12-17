@@ -15,7 +15,7 @@ import SwiftUI
         defer { window.close() }
         guard let anchor = window.contentView else { return try check(false, "the anchor window has a content view") }
         // A short line and a long one, as a full disk's toast and a run-out's.
-        for line in ["53.33 GB free of 494.38 GB", "Claude Code weekly runs out ~Sun 18:00, resets Mon 09:00"] {
+        for line in ["53.3 GB free of 494.4 GB", "Claude Code weekly runs out ~Sun 18:00, resets Mon 09:00"] {
             let toast = VStack(alignment: .leading, spacing: 2) {
                 Text("Startup disk almost full")
                 Text(line)

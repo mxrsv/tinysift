@@ -313,7 +313,7 @@ import TinyEngine
         try check(clean.selection == ["cg-1", "cg-2", "lg-1"], "SR-2: processed items unticked, unreached still ticked: \(clean.selection.sorted())")
         let rows = Dictionary(uniqueKeysWithValues: done.table.rows.map { ($0.id, $0.check) })
         try check(rows["pkg"] == .on && rows["logs"] == .on && rows["downloads-old"] == .off, "the groups Stop left are ticked: \(rows)")
-        try check(done.table.band.canClean && done.table.band.cleanTitle == "Clean \(CleanFigure.amount(1_200, mark: .exact))",
+        try check(done.table.band.canClean && done.table.band.cleanTitle == "Clean \(CleanFigure.amount(1_200, mark: .exact))…",
                   "Clean continues at once with what was left: \(done.table.band.cleanTitle)")
         try check(done.lines.isEmpty, "a Stop names no cause: \(done.lines)")
         // The next Clean: a new preview of only what is ticked, and a new confirmation; Cancel runs nothing.
@@ -424,7 +424,7 @@ import TinyEngine
         clean.toggle(card: "downloads-old")
         guard let ticked = SmartCleanRefreshDone.make(clean: clean, appName: appName) else { throw CheckFailure(message: "no Done after a tick") }
         try check(ticked.table.band.canClean && ticked.table.layout.selection.candidateIDs == ["dl-1"]
-                  && ticked.table.band.cleanTitle == "Clean \(CleanFigure.amount(900, mark: .exact))",
+                  && ticked.table.band.cleanTitle == "Clean \(CleanFigure.amount(900, mark: .exact))…",
                   "Clean takes only what is ticked now, by the same sum as before the run: \(ticked.table.band.cleanTitle)")
     }
 
@@ -494,7 +494,7 @@ import TinyEngine
                   "today's lines in today's order, in-use left out: \(lines.map(\.text))")
         try check(lines.map(\.action) == [.emptyTrash, nil, .cause(.allowAccess), nil, nil] && lines.map(\.warning) == [false, false, true, false, false],
                   "each with today's action; only a cause that failed warns: \(lines)")
-        try check(lines.first?.action?.title == "Empty Trash" && lines[2].action?.title == "Allow access…", "today's action words")
+        try check(lines.first?.action?.title == "Empty Trash" && lines[2].action?.title == "Allow Full Disk Access", "the board's action words")
         try check(SmartCleanRefreshDone.lines(CleanDoneModel(freedBytes: 4_000, freeRise: 3_000)).isEmpty, "free space rose enough: no line")
     }
 

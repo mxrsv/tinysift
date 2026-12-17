@@ -113,7 +113,7 @@ import TinyEngine
         guard case .rows(let causes) = gap.body else { throw CheckFailure(message: "rows expected") }
         try check(causes.map(\.name) == ["Closed by macOS privacy", "Other accounts", "Only macOS can read"], "the causes: \(causes.map(\.name))")
         try check(causes.first?.warning == true && gap.action == .grantAccess && gap.footnote == LookDiskGap.snapshotsLine,
-                  "privacy is the warning and Grant Full Disk Access the action")
+                  "privacy is the warning and Allow Full Disk Access the action")
         var observed = inputs()
         observed.accessObserved = true
         try check(BoardDiskSheet(inputs: observed, level: .notMeasured, apps: apps).action == .measureAgain, "with access, Measure Again")
@@ -135,13 +135,17 @@ import TinyEngine
         var day = DiskRecord()
         day.append(DiskSample(at: now.addingTimeInterval(-86_400), free: 72_700_000_000, total: 494_400_000_000))
         day.append(DiskSample(at: now, free: 69_500_000_000, total: 494_400_000_000))
-        try check(BoardDiskSheet.change(day) == "Last 24 h: \(BoardSystem.size(3_200_000_000)) more used", "a day: \(BoardDiskSheet.change(day) ?? "nil")")
+        try check(BoardDiskSheet.change(day) == "Last 24 hours: \(BoardSystem.size(3_200_000_000)) more used", "a day: \(BoardDiskSheet.change(day) ?? "nil")")
         try check(BoardDiskSheet.fullIn(day) == "Full in about 22 days", "days to full: \(BoardDiskSheet.fullIn(day) ?? "nil")")
         var short = DiskRecord()
         short.append(DiskSample(at: now.addingTimeInterval(-7 * 3_600), free: 60_000_000_000, total: 494_400_000_000))
         short.append(DiskSample(at: now, free: 61_100_000_000, total: 494_400_000_000))
-        try check(BoardDiskSheet.change(short) == "Last 7 h: \(BoardSystem.size(1_100_000_000)) freed" && BoardDiskSheet.fullIn(short) == nil,
+        try check(BoardDiskSheet.change(short) == "Last 7 hours: \(BoardSystem.size(1_100_000_000)) freed" && BoardDiskSheet.fullIn(short) == nil,
                   "a shorter record keeps its span, freeing says no days to full: \(BoardDiskSheet.change(short) ?? "nil")")
+        var hour = DiskRecord()
+        hour.append(DiskSample(at: now.addingTimeInterval(-3_600), free: 61_100_000_000, total: 494_400_000_000))
+        hour.append(DiskSample(at: now, free: 61_100_000_000, total: 494_400_000_000))
+        try check(BoardDiskSheet.change(hour) == "Last hour: no change", "one hour reads in words: \(BoardDiskSheet.change(hour) ?? "nil")")
         try check(BoardDiskSheet.change(DiskRecord()) == nil, "no samples, no line")
     }
 

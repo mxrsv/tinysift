@@ -78,7 +78,7 @@ struct BoardClean: Equatable {
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
          failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, now: Date) {
         let age = lastScan.map { "scanned \($0.age(at: now))" }
-        var smart = BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .symbol(AppState.Screen.smartClean.icon), width: .three,
+        var smart = BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .broom, width: .three,
                                      state: .neverScanned, target: .smartClean)
         smart.graphic = .go
         if let cleaning {
@@ -280,10 +280,18 @@ struct BoardTools: Equatable {
                 // D38: a failed scan keeps the last fresh figure dimmed, if any, with the orange triangle and "Scan failed".
                 tile.state = .failed(freshKept.map { $0.words ?? CleanFigure.sizeText($0.bytes) })
             case .found(let total):
-                let kept = found[screen]?.kept
-                tile.state = .value(total.map { $0.mark.write(CleanFigure.sizeText($0.bytes)) } ?? CleanFigure.sizeText(0))
-                tile.caption = Self.caption(words, age: kept.map { $0.age(at: now) })
-                tile.shortCaption = words
+                let age = found[screen]?.kept.map { $0.age(at: now) }
+                if let total, total.bytes > 0 || total.mark == .atLeast || total.mark == .both {
+                    tile.state = .value(total.mark.write(CleanFigure.sizeText(total.bytes)))
+                    tile.caption = Self.caption(words, age: age)
+                    tile.shortCaption = words
+                } else {
+                    // A finished scan that found nothing says Smart Clean's words (D37), never `0 KB`. A floor (`0 KB+`, part unreadable)
+                    // keeps its figure, since it does not say nothing is there.
+                    tile.state = .nothing
+                    tile.caption = Self.caption(BoardClean.nothing, age: age)
+                    tile.shortCaption = BoardClean.nothing
+                }
             case .notScanned:
                 // Not scanned this session: the kept total while it is fresh, else the gray Scan pill.
                 if let kept = freshKept, let figure = kept.words {

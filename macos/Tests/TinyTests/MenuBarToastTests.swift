@@ -203,8 +203,9 @@ import TinyEngine
         }
         let full = toast(.diskFull, disk(97))
         try check(full.severity == .warning && full.icon == .symbol("internaldrive")
-                  && full.line == "\(ResourceFormat.fileBytes(30_000_000_000)) free of \(ResourceFormat.fileBytes(1_000_000_000_000))",
-                  "the disk: orange, its free space of its size: \(full.line)")
+                  && full.line == "\(ResourceFormat.diskSize(30_000_000_000)) free of \(ResourceFormat.diskSize(1_000_000_000_000))"
+                  && full.line == "\(BoardSystem.size(30_000_000_000)) free of \(BoardSystem.size(1_000_000_000_000))",
+                  "the disk: orange, its free space of its size, as the Startup disk tile writes them (M30): \(full.line)")
         let cpu = toast(.cpuMaxed, AlertReadings(cpu: 97))
         try check(cpu.line == "97% of all cores" && cpu.severity == Severity.cpu(97), "CPU: \(cpu.line)")
         try check(toast(.cpuMaxed, AlertReadings(cpu: 75)).severity == .warning, "CPU under its critical level is orange")

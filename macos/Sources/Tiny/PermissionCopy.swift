@@ -186,8 +186,9 @@ enum PermissionCopy {
     // MARK: The first scan after a skipped step (R7)
 
     static let scanWithoutIt = "Scan Without It"
-    /// What VoiceOver reads for `Scan Without It`, which comes before the button it refers to.
-    static let scanWithoutItSpoken = "Scan without Full Disk Access"
+    /// VoiceOver's hint for `Scan Without It`, which comes before the button that names what "it" is. The button's name stays its
+    /// visible words, so a spoken command finds it (WCAG 2.5.3, label in name).
+    static let scanWithoutItHint = "Scans without Full Disk Access"
     static let allowFullDisk = "Allow Full Disk Access"
     /// The board's first-scan popover under Smart Clean's tile (widget-board D32, the first-scan draft).
     static let boardScanAsk = "Without it, some folders may be left out and scan totals can be incomplete. Scanning only reads."

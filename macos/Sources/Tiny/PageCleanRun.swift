@@ -13,7 +13,7 @@ struct PageCleanRunNotice: Equatable {
     /// Why Stop is off while a part after Clean's run goes: it is short and ends on its own.
     static let endsOnItsOwn = "This part ends on its own."
 
-    /// `Cleaning… 3 of 12`, `Waiting for authentication…`, or the later part's own words.
+    /// `Cleaning… 3 of 12`, `Waiting for your password…`, or the later part's own words.
     let title: String
     /// The Stop button's title: `Stop`, then `Stopping…` once pressed.
     let stopTitle: String

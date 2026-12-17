@@ -211,7 +211,7 @@ private struct SmartCleanFamilyRowView: View {
 }
 
 /// Clean by hand (MN1) in the mock's layout: the item's name, then its size and its one action on a second line. The sentence why is
-/// the action's tooltip and part of the spoken label. Copy command turns into Scan again once the command is on the pasteboard, as
+/// the action's tooltip and part of the spoken label. Copy Command turns into Scan Again once the command is on the pasteboard, as
 /// on today's page (`SmartCleanManualSection`).
 private struct SmartCleanByHandRow: View {
     let line: SmartCleanManualLine

@@ -18,8 +18,9 @@ enum CleanCopy {
     static let waitForIt = "Wait for it to finish."
     /// A page's Clean while it runs (`PageCleanRunNotice`), before its count.
     static let cleaning = "Cleaning…"
-    /// A run's administrator items wait behind macOS's password dialog, which has no timeout and which Stop cannot reach.
-    static let waitingForAuthentication = "Waiting for authentication…"
+    /// A run's administrator items wait behind macOS's password dialog, which has no timeout and which Stop cannot reach. It names what
+    /// macOS asks for, not `authentication` (owner, 2026-12-17).
+    static let waitingForAuthentication = "Waiting for your password…"
     static let authenticationNote = "macOS asks once. Cancel there and nothing changes."
     static let scanFirst = "Scan again first."
 

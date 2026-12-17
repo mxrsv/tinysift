@@ -90,7 +90,7 @@ enum CleanCatalog {
             card("agent-transcripts", "Agent Transcripts", "Your files", .warn, "Claude Code and Codex sessions idle for 14+ days · moves to the Trash"),
             // CE-A8: large downloads Finder and the App Store fetch again, left unticked.
             card("installers", "Updates & Installers", "Downloads again", .warn, "iPhone and iPad updates, macOS installers", ["device-updates", "macos-installers"]),
-            card("trash", "Trash", "Can't undo", .danger, "Emptying it deletes for good"),
+            card("trash", "Trash", "Can’t undo", .danger, "Emptying it deletes for good"),
         ],
     ]
 

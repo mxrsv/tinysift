@@ -82,7 +82,7 @@ struct BoardReview: Equatable {
     var heldProcesses: [String] = []
     /// The selection's parts in the confirmation's words (`CleanCopy.splitLine`, D55); nil when nothing is ticked.
     var footer: String?
-    /// "Clean 23.4 GB", the round button's figure (`SmartCleanBand.cleanTitle`).
+    /// "Clean 23.4 GB…", the round button's figure (`SmartCleanBand.cleanTitle`); its "…" opens the confirmation.
     var cleanTitle: String = "Clean"
     var canClean = false
     /// Why Clean is off now (`CleanCardsOperations.blocker`); nil when it can act or nothing is ticked.

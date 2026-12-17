@@ -94,7 +94,7 @@ private struct LookBlocksGallery: View {
                                actions: [LookNoticeAction(title: "Scan Again") {}], announces: false, dismiss: {})
             ActionToast(banner: .notice(ActionNotice(tone: .unknown,
                 text: "Tiny stopped during: Quit Xcode. Its result is unknown. Check the target before trying again."))) {}
-            ActionToast(banner: .notice(ActionNotice(tone: .info, text: "Slack had already quit. Nothing was sent."))) {}
+            ActionToast(banner: .notice(ActionNotice(tone: .info, text: "Slack had already quit."))) {}
             LookFloatingNotice(mark: .ok, title: "Moved Livestream · Jul 13, 11:57 and 27 other files with very long names to the Trash",
                                detail: "2 stayed where they were: they are open in QuickTime Player and Final Cut Pro",
                                actions: [LookNoticeAction(title: "Undo") {}], announces: false, dismiss: {})

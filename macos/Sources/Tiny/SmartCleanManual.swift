@@ -29,7 +29,7 @@ struct SmartCleanManualLine: Equatable, Identifiable {
     var actionTitle: String {
         switch action {
         case .getXcode: "Get Xcode…"
-        case .copyCommand: "Copy command"
+        case .copyCommand: "Copy Command"
         }
     }
 
@@ -40,8 +40,8 @@ struct SmartCleanManualLine: Equatable, Identifiable {
 
 enum SmartCleanManual {
     static let xcodeStoreURL = URL(string: "macappstore://apps.apple.com/app/xcode/id497799835")!
-    static let title = "TinySift can't remove these for you"
-    static let scanAgainTitle = "Scan again"
+    static let title = "TinySift can’t remove these for you"
+    static let scanAgainTitle = "Scan Again"
 
     /// Order of the section; `docker-volumes` and `time-machine-local` are never shown (SC1).
     static let order = ["simulator-runtime-images", "system-simulator-caches", CleanModelNames.ollama]
@@ -62,7 +62,7 @@ enum SmartCleanManual {
             case "simulator-runtime-images":
                 // With Xcode installed the cleanable `simulator-runtimes` card holds the unused ones; a runtime in use is not offered.
                 guard !xcode.isInstalled() else { return nil }
-                return SmartCleanManualLine(id: id, name: name, size: size, sentence: "Xcode isn't installed, and only Xcode can remove them.", action: .getXcode)
+                return SmartCleanManualLine(id: id, name: name, size: size, sentence: "Xcode isn’t installed, and only Xcode can remove them.", action: .getXcode)
             case CleanModelNames.ollama:
                 // With a model to clean, the AI Models card holds the Ollama rows; without one the card is not drawn, so they are told here (AM6).
                 guard clean.cachedHeadroomBasis.ownClean(in: [CleanModelNames.huggingFace, CleanModelNames.lmStudio]).candidateIDs.isEmpty else { return nil }

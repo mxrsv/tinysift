@@ -28,7 +28,7 @@ struct BoardScanAskView: View {
                     close()
                     ask?.scanWithout()
                 }
-                .accessibilityLabel(PermissionCopy.scanWithoutItSpoken)
+                .accessibilityHint(PermissionCopy.scanWithoutItHint)
                 BoardScanAskButton(title: PermissionCopy.allowFullDisk, filled: true) {
                     close()
                     ask?.allow()

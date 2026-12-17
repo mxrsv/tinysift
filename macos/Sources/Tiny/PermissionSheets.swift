@@ -303,8 +303,8 @@ struct ScanAccessAskButtons: View {
         HStack(spacing: Theme.Space.s3) {
             face(filled: false, title: PermissionCopy.scanWithoutIt, enabled: blockedReason == nil, action: ask.scanWithout)
                 .help(blockedReason ?? "")
-                .accessibilityLabel(PermissionCopy.scanWithoutItSpoken)
-                .accessibilityHint(blockedReason ?? "")
+                .accessibilityLabel(PermissionCopy.scanWithoutIt)
+                .accessibilityHint(blockedReason ?? PermissionCopy.scanWithoutItHint)
             face(filled: true, title: PermissionCopy.allowFullDisk, enabled: true, action: ask.allow)
                 .accessibilityLabel(PermissionCopy.allowFullDisk)
         }

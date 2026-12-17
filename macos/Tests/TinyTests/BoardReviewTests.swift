@@ -121,7 +121,7 @@ import TinyEngine
         try check(sheet.row(for: .more) == sheet.rows[4].id, "More opens at the first group under the divider")
         try check(sheet.row(for: .group("logs")) == "logs" && sheet.row(for: .top) == nil, "a child at its row, the arrow at the top")
         let trash = sheet.rows.first { $0.id == "trash" }
-        try check(trash?.pill == "Can't undo" && trash?.pillWarns == true, "the Trash's pill is red: \(String(describing: trash))")
+        try check(trash?.pill == "Can’t undo" && trash?.pillWarns == true, "the Trash's pill is red: \(String(describing: trash))")
     }
 
     /// AC9, D30: a report-only group is listed with its size and its one action, never with a tick, and is in no figure; after a relaunch
@@ -131,7 +131,7 @@ import TinyEngine
         defer { cleanup() }
         let sheet = review(clean)
         try check(!sheet.rows.contains { $0.id == "system-simulator-caches" }, "report-only is not a tickable group")
-        try check(sheet.manual.map(\.id) == ["system-simulator-caches"] && sheet.manual.first?.actionTitle == "Copy command",
+        try check(sheet.manual.map(\.id) == ["system-simulator-caches"] && sheet.manual.first?.actionTitle == "Copy Command",
                   "it is listed with its size and action: \(sheet.manual.map(\.lead))")
         try check(!SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection.candidateIDs.contains("dyld"), "and in no figure")
 
