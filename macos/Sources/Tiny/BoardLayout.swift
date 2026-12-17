@@ -235,6 +235,9 @@ enum BoardLayout {
     /// A tool sheet's filter chip (28 pt) and the picture in its rows (28 pt; render "TinySift — Large Files Sheet").
     static let sheetChip: CGFloat = 28
     static let sheetPicture: CGFloat = 28
+    /// A tool sheet's state column (Projects: the page's own 130 pt) and its size column, wide enough for `640 MB of 3.2 GB`.
+    static let sheetStateColumn: CGFloat = 130
+    static let sheetSizeColumn: CGFloat = 104
     /// The summary's bar: 10 pt tall, its parts 1 pt apart.
     static let sheetBar: CGFloat = 10
     static let sheetBarGap: CGFloat = 1

@@ -9,7 +9,7 @@ import SwiftUI
 // Public API
 //   BoardToolHeader(title:caption:...)         the title over its scope and age, the tool's own buttons, Scan Again (⌘R) or Stop, and Close
 //   BoardToolSummary(figure:...)               the card: the figure, what the figure counts, the selection's words, and the one bar
-//   BoardToolChips(chips:select:trailing:)     one row of chips, each with its count, the last one a menu pinned at the end
+//   BoardToolChips(chips:select:...)           one row of chips, each with its count; a gray note after them, or a menu pinned at the end
 //   BoardToolGroupHeader(name:note:figure:tick:)   a group's line: its tick-all, name, note and figure, in the rows' columns
 //   BoardToolRow(...)                          one 52 pt row; its details open inside it, one row at a time
 //   BoardToolMoreLine(title:...)               `Show N more · <size>` in white with a chevron (D85)
@@ -147,11 +147,17 @@ struct BoardToolChips: View {
     let select: (String) -> Void
     /// The pinned chip: its label and its menu; nil for a sheet with none.
     var pinned: (label: String, accessibility: String, items: [BoardToolMenuItem])?
+    /// One gray line after the chips, on their line (Projects' `Sleeping: untouched for 90 days or more`).
+    var note: String?
 
     var body: some View {
         BoardToolChipFlow(spacing: Theme.Space.s2) {
             ForEach(chips) { chip in
                 BoardToolChipButton(chip: chip) { select(chip.id) }
+            }
+            if let note {
+                Text(note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
+                    .frame(height: BoardLayout.sheetChip)
             }
             if let pinned {
                 Menu {
@@ -320,6 +326,15 @@ struct BoardToolTickView: View {
     }
 }
 
+/// What a row holds beside its name and size, where a tool has more: a state column of one width before the size, a size column of
+/// one width (so the state words start on one edge), and where the open row's details start.
+struct BoardToolRowColumns {
+    var state: String?
+    var sizeWidth: CGFloat?
+    /// The details' leading inset; nil starts them under the name.
+    var detailsLeading: CGFloat?
+}
+
 /// One named action of a row for VoiceOver and the context menu (a control that shows on hover is also an accessibility action).
 struct BoardToolRowAction: Identifiable {
     let title: String
@@ -349,13 +364,19 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     var tick: BoardToolTick?
     /// The room a tick takes when the row has none (group 5), so every name starts on one edge.
     var reservesTick = true
+    /// Why the row can never be ticked: a lock in the tick's place, the reason on its hover, in place of the reason line while the row
+    /// is hovered or has keyboard focus, and in the row's VoiceOver label.
+    var lockReason: String?
     var open = false
     /// False for details that lay out their own columns under the row's (a Duplicates group's copies); they then get the row's full width.
     var insetsDetails = true
     var pictureWidth: CGFloat = BoardLayout.sheetPicture
+    var columns = BoardToolRowColumns()
     var focus: FocusState<String?>.Binding
     /// Space on the row; nil where the row has nothing to look at.
     var quickLook: (() -> Void)?
+    /// Space on a row with no Quick Look, if the tool gives Space a job (Projects ticks the row).
+    var onSpace: (() -> Void)?
     /// What else a hover offers, also as accessibility actions.
     var actions: [BoardToolRowAction] = []
     /// Locked while a move runs: the names stay, nothing opens or ticks.
@@ -378,7 +399,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                     details()
-                        .padding(.leading, insetsDetails ? Self.textEdge : 0).padding(.trailing, insetsDetails ? BoardLayout.sheetRowInset : 0)
+                        .padding(.leading, columns.detailsLeading ?? (insetsDetails ? Self.textEdge : 0))
+                        .padding(.trailing, insetsDetails ? BoardLayout.sheetRowInset : 0)
                         .padding(.vertical, Theme.Space.s3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -399,6 +421,10 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
         HStack(spacing: Theme.Space.s3) {
             if let tick {
                 BoardToolTickView(tick: tick)
+            } else if let lockReason {
+                Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.Board.value)
+                    .frame(width: LookTickBox.side, height: LookTickBox.side).contentShape(Rectangle())
+                    .help(lockReason).accessibilityHidden(true)
             } else if reservesTick {
                 Color.clear.frame(width: LookTickBox.side, height: 1)
             }
@@ -407,10 +433,10 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
                         .lineLimit(1).truncationMode(.middle).mayCutOff()
-                    if let reason {
+                    if let shown = showsHover ? lockReason ?? reason : reason {
                         HStack(spacing: 0) {
-                            Text(verbatim: reason).truncationMode(.middle).mayCutOff()
-                            if let reasonTail { Text(verbatim: reasonTail).fixedSize() }
+                            Text(verbatim: shown).truncationMode(.middle).mayCutOff()
+                            if shown == reason, let reasonTail { Text(verbatim: reasonTail).fixedSize() }
                         }
                         .font(.scaled(.caption))
                         .foregroundStyle(reasonWarns ? Theme.Look.Board.warning : Theme.Look.Board.caption)
@@ -418,13 +444,19 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                     }
                 }
                 Spacer(minLength: Theme.Space.s2)
+                if let state = columns.state {
+                    Text(verbatim: state).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                        .lineLimit(1).truncationMode(.tail).mayCutOff().help(state)
+                        .frame(width: BoardLayout.sheetStateColumn, alignment: .leading)
+                }
             }
             .contentShape(Rectangle())
-            // Focus is `statsActivatable`'s tint, never a ring; Space is Quick Look, Return and a click open the details.
+            // Focus is `statsActivatable`'s tint, never a ring; Space is Quick Look (or the tool's own), Return and a click open the details.
             .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id,
-                              focusShown: { focused = $0 }, onSpace: quickLook, action: disclose)
+                              focusShown: { focused = $0 }, onSpace: quickLook ?? onSpace, action: disclose)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([name, reason.map { $0 + (reasonTail ?? "") }, warning, meta, sizeSpoken ?? size].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([name, reason.map { $0 + (reasonTail ?? "") }, columns.state, lockReason, warning, meta, sizeSpoken ?? size]
+                .compactMap { $0 }.joined(separator: ", "))
             .accessibilityValue(open ? "expanded" : "collapsed")
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(open ? "Hides its details" : "Shows its details")
@@ -443,6 +475,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
             }
             Text(verbatim: size).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(sizeQuiet ? Theme.Look.Board.caption : Theme.Look.Board.value)
+                .frame(minWidth: columns.sizeWidth, alignment: .trailing)
                 .accessibilityHidden(true)
             BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: Self.discloseLabel(open: open, name: name),
                              size: BoardLayout.rowButton, action: disclose)

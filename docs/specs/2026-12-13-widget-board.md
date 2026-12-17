@@ -908,3 +908,21 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   checks: a real-window screenshot against the renders (AC3), hover and keyboard focus on a copy line, Quick Look, Empty Trash through
   Finder and with Automation refused, Full Disk Access missing, scrolling a list of thousands of groups, Esc while the preview is building.
   Scenes `board-duplicates*` (renders, not the running app).
+- 2026-12-18, track B build: the Projects sheet on `feat/board-projects-sheet` (D90 to D94, D104 to D106, D108, D114 to D116,
+  D124), behind `WidgetBoardSwitch`, on the shared tool-sheet blocks. It lists projects with their agent worktrees indented under them,
+  and one Clean takes the ticked build output and the ticked worktrees. The tile, Search and the menu bar open it on a new trail;
+  no sheet links to Projects yet, so `boardFollow(.projects)` is unused and Back has nothing behind it today. Opening scans nothing
+  and reads no worktree until the sheet holds a list (D94). Clean goes through the page's own
+  `ProjectsState.requestClean` and `ConfirmDialog.confirmMove`, and Empty Trash through the Large Files route
+  (`emptyTrashAfterLargeFilesMove`), no new route. Worktrees are read and moved behind `AgentWorktreesSwitch` (Develop menu:
+  Agent Worktrees), on the board only; the Agents page stays on `built`. Inferred, agent: a project with uncommitted changes reads
+  `Uncommitted` alone; the result line says `<size> freed` (`up to <size> freed` when core's figure is an upper bound, as the Result sheet) for what was
+  removed for good beside `<size> moved to the Trash`, carries a × calling `ProjectsState.dismissNotice` (no Undo, D104), and drops the
+  Trash part once Empty Trash has run (an emptied Trash with nothing else ends the line); a project row past ten stays shown while it
+  is open or holds any tick, a folder's or a worktree's; a worktree row's focus id is prefixed (`worktree:<path>`) because core can list
+  a locked linked worktree as a project too, under the same path;
+  worktree rows are 52 pt (D90, the render drew 44); a lock's reason takes the caption's line on hover or focus; `in N projects` counts the projects with build output to clean; an open worktree
+  says `Git forgets it` and promises no Put Back. Not built: `Show fewer`, the tile's 2 pt ring while its sheet is open, a folder
+  scope. Outstanding runtime checks: a real-window screenshot against the renders (AC3), a real Clean with a worktree move, Stop
+  during a Clean, Empty Trash with Finder Automation refused, the lock's reason from keyboard focus. Scenes `board-projects*`, `board-projects-freed` the
+  for-good line (renders, not the running app).

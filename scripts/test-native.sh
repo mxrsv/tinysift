@@ -553,6 +553,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardToolSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardLargeFilesSheet.swift"
   "$ROOT/macos/Sources/Tiny/BoardDuplicatesSheet.swift"
+  "$ROOT/macos/Sources/Tiny/BoardProjectsSheet.swift"
   "$ROOT/macos/Sources/Tiny/LookKindChipsRows.swift"
   # End of look v2 region large-files
   # Look v2 region browsers: the page's model, ticks, words and Clean
@@ -717,6 +718,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LargeFilesFilterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardLargeFilesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDuplicatesSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardProjectsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SidebarJobsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ListKitTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsBlocksTests.swift" \
