@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// "TinySift can't remove these for you" (MN1): after the cards, one line per item with
-/// its name and size in primary text, one sentence why in secondary, and one neutral action. Copy command turns into Scan again once
+/// its name and size in primary text, one sentence why in secondary, and one neutral action. Copy Command turns into Scan Again once
 /// the command is on the pasteboard.
 struct SmartCleanManualSection: View {
     let lines: [SmartCleanManualLine]
     let actions: SmartCleanActions
-    /// Lines whose command was copied: their button now reads Scan again.
+    /// Lines whose command was copied: their button now reads Scan Again.
     @State private var copied: Set<String> = []
 
     var body: some View {

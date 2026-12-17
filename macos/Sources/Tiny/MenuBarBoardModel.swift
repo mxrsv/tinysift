@@ -58,7 +58,7 @@ struct MenuBarBoard: Equatable {
     /// nothing: before a scan it reads `No cleanup scan yet` with no caption, and while a scan runs it keeps its progress with the arrow.
     static func smartClean(_ clean: BoardClean) -> BoardTileContent {
         let board = clean.tiles.first
-            ?? BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .symbol(AppState.Screen.smartClean.icon), width: .three,
+            ?? BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .broom, width: .three,
                                 state: .neverScanned)
         var tile = BoardTileContent(id: board.id, label: board.label, glyph: board.glyph, width: .four, state: board.state, target: .smartClean)
         tile.caption = board.caption

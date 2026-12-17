@@ -62,7 +62,9 @@ struct LookFloatingNotice: View {
                 LookButton(title: item.title, height: LookToolbarLayout.control, action: item.action).disabled(!item.enabled).fixedSize()
                     .help(item.help ?? "")
             }
-            if let dismiss { LookIconButton(symbol: "xmark", label: "Dismiss", height: LookToolbarLayout.control, action: dismiss) }
+            if let dismiss {
+                LookIconButton(symbol: "xmark", label: "Dismiss", height: LookToolbarLayout.control, action: dismiss).help("Dismiss")
+            }
         }
         .padding(.vertical, Theme.Space.s2).padding(.leading, Theme.Space.s4).padding(.trailing, Theme.Space.s2)
         .frame(minHeight: Self.height)
@@ -86,14 +88,15 @@ struct LookFloatingNotice: View {
 }
 
 extension LookFloatingNotice.Mark {
-    /// The mock's icon table (`page=icons`): `okc`, `info`, `warn`, `crit`.
+    /// The mock's icon table (`page=icons`): `okc`, `info`, `warn`, `crit`; a warning and a critical notice take the app's severity
+    /// symbols (DESIGN.md, App colour: the line triangle and the filled octagon).
     var symbol: String {
         switch self {
         case .none, .running: ""
         case .ok: "checkmark.circle"
         case .info: "info.circle"
-        case .warning: "exclamationmark.circle"
-        case .critical: "exclamationmark.octagon.fill"
+        case .warning: Severity.warning.symbol
+        case .critical: Severity.critical.symbol
         case .unknown: "questionmark.circle"
         }
     }

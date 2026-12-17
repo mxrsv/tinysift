@@ -55,7 +55,7 @@ enum LoginItemsCopy {
     static let unknownOwner = "Unknown owner"
     static let notSignedByApple = "Not signed by Apple"
     static let turnedBackOn = "Turned back on by its app"
-    static let cantRead = "Can't read this item"
+    static let cantRead = "Can’t read this item"
 
     /// An app's own login item, registered with macOS (`SMAppService`), has no path of its own in the list.
     static func addedByItself(_ owner: String) -> String { "Added by \(owner) itself" }
@@ -77,8 +77,8 @@ enum LoginItemsCopy {
         switch lock {
         case .admin: "Runs for all users. Only System Settings can turn it off, with an administrator’s password. System Settings shows its current state."
         case .systemSettings: "Registered by its app with macOS. Only System Settings can turn it off. System Settings shows its current state."
-        case .unreadable(let why): "TinySift can't read this item’s file, so it can't switch it. \(why)"
-        case .listUnavailable: "macOS did not return the Open at Login list, so TinySift can't switch this app here. System Settings can."
+        case .unreadable(let why): "TinySift can’t read this item’s file, so it can’t switch it. \(why)"
+        case .listUnavailable: "macOS did not return the Open at Login list, so TinySift can’t switch this app here. System Settings can."
         case .needsApproval: "macOS is waiting for you to allow TinySift in Login Items. Open System Settings to approve it."
         }
     }
@@ -91,7 +91,7 @@ enum LoginItemsCopy {
                 : "Change \(name) in System Settings. It asks for an administrator."
         case .systemSettings, .listUnavailable:
             on ? "Only System Settings can turn off \(name)." : "Only System Settings can change \(name)."
-        case .unreadable: "TinySift can't read \(name), so it can't switch it."
+        case .unreadable: "TinySift can’t read \(name), so it can’t switch it."
         case .needsApproval: "Allow \(name) in System Settings › Login Items."
         }
     }
@@ -116,7 +116,7 @@ enum LoginItemsCopy {
         case .on: base = (.success, openAtLogin ? "\(name) opens at login again." : "\(name) is on again.")
         case .onButNotLoaded: base = (.warning, "\(name) will start next time, but macOS did not start it now.")
         case .notChanged:
-            base = (.warning, direction == .off ? "Couldn't turn off \(name). Nothing changed." : "Couldn't turn on \(name). Nothing changed.")
+            base = (.warning, direction == .off ? "Couldn’t turn off \(name). Nothing changed." : "Couldn’t turn on \(name). Nothing changed.")
         case .unconfirmed: base = (.unknown, "TinySift could not read back whether \(name) changed. Refresh to see its state.")
         case .refused: base = (.warning, refusal(change.refusal, name: name, direction: direction))
         }
@@ -130,9 +130,9 @@ enum LoginItemsCopy {
         switch refusal {
         case .needsAdmin: "Turn off \(name) in System Settings. It asks for an administrator."
         case .systemSettingsOnly: "Only System Settings can turn off \(name)."
-        case .unreadable: "TinySift can't read \(name), so it can't switch it."
+        case .unreadable: "TinySift can’t read \(name), so it can’t switch it."
         case .apple: "\(name) is part of macOS. TinySift never changes it."
-        case .appGone: "\(name)'s app is gone, so it can't open at login again."
+        case .appGone: "\(name)’s app is gone, so it can’t open at login again."
         case nil: direction == .off ? "TinySift did not turn off \(name)." : "TinySift did not turn on \(name)."
         }
     }
@@ -150,7 +150,7 @@ enum LoginItemsCopy {
     }
 
     static func ownUnavailable(_ name: String) -> String {
-        "Couldn't change \(name) here. Change Open at login in Settings › General."
+        "Couldn’t change \(name) here. Change Open at login in Settings › General."
     }
 
     /// Partial read warnings returned by core (`launchctl` or the turned-off record).
@@ -161,7 +161,7 @@ enum LoginItemsCopy {
     }
 
     /// A read that did not finish.
-    static let readFailedTitle = "Couldn't read what starts on its own"
+    static let readFailedTitle = "Couldn’t read what starts on its own"
 
     // MARK: Empty
 

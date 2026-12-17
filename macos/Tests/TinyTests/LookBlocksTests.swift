@@ -32,6 +32,10 @@ import SwiftUI
                   && LookPageStatus.Mark.critical.color == Theme.Look.critical, "a state icon takes its state colour (FE-C3)")
         try check(LookPageStatus.Mark.none.symbol == nil && LookPageStatus.Mark.symbol("arrow.down.circle").spoken == nil,
                   "a status that is not a state draws no state icon")
+        // DESIGN.md, App colour: a warning is the line triangle, critical the filled octagon. The board's views and the floating notice
+        // take these through `Severity.symbol`; `test-native.sh` fails a board file that names another warning symbol.
+        try check(Severity.warning.symbol == "exclamationmark.triangle" && Severity.critical.symbol == "exclamationmark.octagon.fill",
+                  "a warning draws the line triangle and a critical one the filled octagon")
     }
 
     private static func cardSitsAbovePage() throws {

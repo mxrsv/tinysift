@@ -142,6 +142,7 @@ private struct BoardPopoverPanel<Graphic: View>: View {
                 .contentShape(Circle())
                 .statsActivatable(cornerRadius: BoardLayout.Popover.close / 2, action: actions.close)
                 .handCursor()
+                .help("Close")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Close \(title) details")
                 .accessibilityAddTraits(.isButton)

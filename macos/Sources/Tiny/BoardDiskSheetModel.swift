@@ -9,7 +9,7 @@ import TinyEngine
 // Public API
 //   BoardDiskSheet(inputs:level:)   the sheet at one level: the header's words, the summary, the crumb and the list
 //   BoardDiskSheet.Level            the disk, one group, or `Not measured` (drill-down in place, D31)
-//   BoardDiskSheet.change(_:)       `Last 24 h: 3.2 GB more used`, from the samples kept across Quit (`DiskRecord`)
+//   BoardDiskSheet.change(_:)       `Last 24 hours: 3.2 GB more used`, from the samples kept across Quit (`DiskRecord`)
 //   BoardDiskSheet.fullIn(_:)       `Full in about 21 days`, only while free space is falling and under a month
 
 struct BoardDiskSheet: Equatable {
@@ -82,7 +82,7 @@ struct BoardDiskSheet: Equatable {
         let quietSize: Bool
         /// The level a click opens; nil for a row that does not open.
         let opens: Level?
-        /// Reveal in Finder on hover; nil when the row is not one place.
+        /// Show in Finder on hover or keyboard focus; nil when the row is not one place.
         let reveal: String?
         /// The name and place come from the disk, whose length the app does not choose.
         let mayCut: Bool
@@ -120,7 +120,7 @@ struct BoardDiskSheet: Equatable {
 
         var title: String {
             switch self {
-            case .grantAccess: "Grant Full Disk Access"
+            case .grantAccess: PermissionCopy.allowFullDisk
             case .measureAgain: "Measure Again"
             }
         }
@@ -294,14 +294,15 @@ struct BoardDiskSheet: Equatable {
                    picture: .symbol(cause.symbol), quietSize: false, opens: nil, reveal: nil, mayCut: true, warning: cause.warning)
     }
 
-    /// `Last 24 h: 3.2 GB more used`, `Last 7 h: 1.1 GB freed`, `Last 24 h: no change`; nil with under an hour of samples. The span is
-    /// the record's real one, so a shorter record is never scaled up to a day (Overview's rule, SP103).
+    /// `Last 24 hours: 3.2 GB more used`, `Last 7 hours: 1.1 GB freed`, `Last hour: no change`; nil with under an hour of samples. The
+    /// span is the record's real one, so a shorter record is never scaled up to a day (Overview's rule, SP103). Words, not `h`
+    /// (owner, 2026-12-17).
     static func change(_ record: DiskRecord) -> String? {
         guard let change = record.change else { return nil }
         let hours = change.coversFullDay ? 24 : max(1, Int((change.span / 3_600).rounded()))
         let amount = BoardSystem.size(UInt64(change.delta.magnitude))
         let what = change.delta == 0 ? "no change" : change.delta < 0 ? "\(amount) more used" : "\(amount) freed"
-        return "Last \(hours) h: \(what)"
+        return "\(hours == 1 ? "Last hour" : "Last \(hours) hours"): \(what)"
     }
 
     /// `Full in about 21 days`: only while free space is falling and the answer is under a month (`DiskRecord.daysToFull`).

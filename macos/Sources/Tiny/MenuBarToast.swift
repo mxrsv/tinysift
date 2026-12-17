@@ -22,8 +22,10 @@ enum MenuBarToastSwitch {
 /// One toast (T1, T4, T5): the reading's own icon in the alert's tone, the alert's name, and one line whose figure takes the tone.
 struct MenuBarToast: Equatable, Sendable, Identifiable {
     enum Icon: Equatable, Sendable {
-        /// An SF Symbol: the reading's own (`internaldrive`, `cpu`, `memorychip`, `thermometer.medium`, `paintbrush.pointed`).
+        /// An SF Symbol: the reading's own (`internaldrive`, `cpu`, `memorychip`, `thermometer.medium`).
         case symbol(String)
+        /// Smart Clean's broom (`BroomGlyph`), for a scheduled scan.
+        case broom
         /// The agent's own logo, tinted with the tone (AGENTS.md: never a mark drawn for it).
         case tool(AgentTool)
     }
@@ -64,7 +66,8 @@ enum MenuBarToastCopy {
                 return make(.symbol("internaldrive"), .warning, "", "", "Your startup disk is almost full")
             }
             let free = total > used ? total - used : 0
-            return make(.symbol("internaldrive"), .warning, "", ResourceFormat.fileBytes(free), " free of \(ResourceFormat.fileBytes(total))")
+            // The Startup disk tile's two strings on one line (menubar-board M30): `16.6 GB free of 494.4 GB`.
+            return make(.symbol("internaldrive"), .warning, "", ResourceFormat.diskSize(free), " free of \(ResourceFormat.diskSize(total))")
         case .cpuMaxed:
             let percent = readings.cpu ?? 0
             return make(.symbol("cpu"), max(Severity.cpu(percent), .warning), "", "\(whole(percent))%", " of all cores")
@@ -94,7 +97,7 @@ enum MenuBarToastCopy {
             return make(.tool(limit.tool), .warning, "\(window(limit)) runs out ", "~\(runsOut)", resets,
                         spoken: "\(window(limit)) runs out at about \(runsOut)\(resets)")
         case .scheduledScan:
-            return make(.symbol("paintbrush.pointed"), nil, "", "", kind.title)
+            return make(.broom, nil, "", "", kind.title)
         }
     }
 
@@ -102,7 +105,7 @@ enum MenuBarToastCopy {
     static func scanToast(id: String, bytes: UInt64, isLowerBound: Bool) -> MenuBarToast {
         let uncertainty = CleanSizeUncertainty(unreadable: isLowerBound)
         let after = " you can clean · nothing was removed"
-        return MenuBarToast(id: id, kind: .scheduledScan, icon: .symbol("paintbrush.pointed"), severity: nil, title: AlertKind.scheduledScan.title,
+        return MenuBarToast(id: id, kind: .scheduledScan, icon: .broom, severity: nil, title: AlertKind.scheduledScan.title,
                             before: "", figure: CleanCopy.amount(bytes, uncertainty: uncertainty), after: after,
                             spokenLine: "\(CleanCopy.spokenAmount(bytes, uncertainty: uncertainty)) you can clean, nothing was removed")
     }

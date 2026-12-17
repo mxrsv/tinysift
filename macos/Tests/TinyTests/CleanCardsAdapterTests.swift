@@ -201,7 +201,7 @@ import TinyEngine
         let files = round(.filesTrash)
         try check(files.intent == .review(rowID: "trash") && files.title == "Review" && files.isEnabled, "Files & Trash: nothing in CS1, so Review on the largest row: \(files)")
         let trash = try row("trash", clean, .filesTrash)
-        try check(trash.state == .results && trash.bytes == 900 && trash.canClean && trash.pill == "Can't undo", "the Trash row is cleanable by its own Clean (CS2) and says it cannot be undone")
+        try check(trash.state == .results && trash.bytes == 900 && trash.canClean && trash.pill == "Can’t undo", "the Trash row is cleanable by its own Clean (CS2) and says it cannot be undone")
     }
 
     /// SC3, AC6: no card is a report-only sentence; a report-only category inside a group (System simulator caches, Ollama models) stays

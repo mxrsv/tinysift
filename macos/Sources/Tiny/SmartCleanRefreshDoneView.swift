@@ -83,7 +83,7 @@ struct SmartCleanRefreshDoneView: View {
             .disabled(scanBlockedReason != nil).help(scanBlockedReason ?? "")
     }
 
-    /// `Clean <figure>` for what is ticked now (HC39).
+    /// `Clean <figure>…` for what is ticked now (HC39); the "…" opens the confirmation.
     private var cleanLeft: some View {
         SmartCleanRefreshButton(title: done.table.band.cleanTitle, size: .run) { actions.cleanRoundButton(done.table.layout.selection) }
             .disabled(!done.table.band.canClean || cleanInertReason != nil).help(cleanInertReason ?? "")

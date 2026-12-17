@@ -467,7 +467,7 @@ group of things found ([cards](../../macos/Sources/Tiny/SmartCleanCards.swift)),
 ([row](../../macos/Sources/Tiny/LookSmartCleanResults.swift)): its tile, its name over the two largest things found in it with their
 sizes and how many more there are (`pnpm up to 6.2 GB · Cargo 4.1 GB · 7 more`; a cache its tool prunes reads `up to`, because the row's size leaves it out; the Trash says how many items it holds), what cleaning it
 costs under **If cleaned** (**Rebuilds itself**, **Downloads again**, **Large downloads**, **Review first**, **Your files**, or
-**Can't undo** with a warning triangle for the Trash), a bar, its size and **›**. Only what a tick on the row takes is named, so a
+**Can’t undo** with a warning triangle for the Trash), a bar, its size and **›**. Only what a tick on the row takes is named, so a
 model TinySift only reports is not. In a narrow table the **If cleaned** word sits under the name instead. A scanned group with
 nothing to clean stays in the table, under the groups found and in the catalogue's order: dimmed, with why in place of what was found
 (**Nothing found**, **Cleaned**, **Nothing to clean**, **Needs an administrator**, **Quit Slack to scan**, **Could not be read** or
@@ -488,12 +488,12 @@ updates and macOS installers, Android, Gatekeeper history start unselected. Xcod
 offered only when no simulator on this Mac uses them; those neither installed nor used in the last 90 days start selected, the
 others wait for your tick, and Xcode offers to download one again (**Get**) when you need it. Selecting a card never takes private-looking items or Kept paths, nor an item a running process holds when the scan
 ends (a shell working in that folder, a background helper with a file open): a Clean would skip it, so no figure counts it, and
-**Scan again** does not offer it a second time while the process still runs. When an app that owns a group is open, the scan
+**Scan Again** does not offer it a second time while the process still runs. When an app that owns a group is open, the scan
 skips that group and one line after the cards says so, such as `Quit Google Chrome to scan Browser Caches.`, with **Quit** and **Scan
-again**. **Quit** asks each app on the line to quit, one confirmation each, and scans again once every one has gone; it appears only
-when everything on the line is an app, so a line naming a command-line tool such as `cargo` has **Scan again** alone
-([rule](../../macos/Sources/Tiny/SmartCleanHeldQuit.swift)). After the cards, **TinySift can't remove these for you** lists what TinySift found but cannot remove, each with one
-sentence and one action (**Get Xcode…**, **Copy command**); none of it is in any figure.
+Again**. **Quit** asks each app on the line to quit, one confirmation each, and scans again once every one has gone; it appears only
+when everything on the line is an app, so a line naming a command-line tool such as `cargo` has **Scan Again** alone
+([rule](../../macos/Sources/Tiny/SmartCleanHeldQuit.swift)). After the cards, **TinySift can’t remove these for you** lists what TinySift found but cannot remove, each with one
+sentence and one action (**Get Xcode…**, **Copy Command**, which then reads **Scan Again**); none of it is in any figure.
 
 **AI Models.** One card lists local models one per row ([names](../../macos/Sources/Tiny/CleanModelNames.swift)): each
 Hugging Face download (`org/name`), each LM Studio model folder, and each Ollama model (`llama3:latest`). Nothing on it starts
@@ -537,7 +537,7 @@ figure reads `up to` before it. With nothing selected the button reads **Pick a
 card**, and **Scan** when the scan found nothing. Its ring has one arc per family with a selection. The confirmation says what is
 deleted for good, what moves to the Trash and, with the Trash card selected, that the Trash is emptied. While Clean runs, the ring fills
 with `Cleaning… N of M` under its figure and **Stop** in the toolbar, which ends the run before the next item. Root-owned items go
-first, behind one macOS password dialog: until you answer it the line reads `Waiting for authentication…` and **Stop** stays off,
+first, behind one macOS password dialog: until you answer it the line reads `Waiting for your password…` and **Stop** stays off,
 because only that dialog's Cancel ends the run there.
 
 ### Review
@@ -592,20 +592,20 @@ one line per reason something was left, with its size and one action; the toolba
 warning instead of **Cleanup complete**, and with another page open the sidebar row keeps an orange triangle until you open Smart Clean.
 If the disk's free space rose by less than half of what
 was freed, one sentence says macOS still holds part of it (snapshots or purgeable space); TinySift reads the free space again
-about 30 seconds later and keeps the larger rise. What was not cleaned stays listed under **Left to clean** with its ticks; **Clean N selected…** at the foot of that list cleans what is ticked (dimmed while nothing is), and **Scan again** sits under the figure. **Done** returns to the cards. A card whose items a run
+about 30 seconds later and keeps the larger rise. What was not cleaned stays listed under **Left to clean** with its ticks; **Clean <size>…** at the foot of that list cleans what is ticked (dimmed while nothing is), and **Scan Again** sits under the figure. **Done** returns to the cards. A card whose items a run
 took leaves the grid; one partly cleaned shows what is left.
 
 | Reason | Action |
 | --- | --- |
-| Needs Full Disk Access | **Allow access…** |
+| Needs Full Disk Access | **Allow Full Disk Access** |
 | The Trash wasn't emptied because macOS hasn't let TinySift ask Finder | **Automation settings…** |
-| In use by an open app, or by a running process such as a shell working in that folder | **Scan again** after quitting the app or once the process has ended |
-| Needs an administrator, and the run was deleting it for good | **Copy command** for Terminal, then **Scan again**; the command deletes it for good |
-| Only an administrator can move it (the item was going to the Trash) | **Reveal in Finder**; TinySift offers no command, because one would delete it for good |
-| Protected by macOS | **Reveal in Finder** |
-| Changed since the scan | **Scan again** |
+| In use by an open app, or by a running process such as a shell working in that folder | **Scan Again** after quitting the app or once the process has ended |
+| Needs an administrator, and the run was deleting it for good | **Copy Command** for Terminal, then **Scan Again**; the command deletes it for good |
+| Only an administrator can move it (the item was going to the Trash) | **Show in Finder**; TinySift offers no command, because one would delete it for good |
+| Protected by macOS | **Show in Finder** |
+| Changed since the scan | **Scan Again** |
 | Already gone | none: it is counted as gone |
-| Anything else | **Reveal in Finder** |
+| Anything else | **Show in Finder** |
 
 TinySift re-checks every item just before it acts, including the Kept paths, and skips anything that changed. Deletions come
 first, then each tool's prune and each simulator runtime's removal request, then emptying the Trash, then the moves to the Trash,

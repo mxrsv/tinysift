@@ -492,6 +492,7 @@ private struct BoardTopBar: View {
                 Spacer(minLength: 0)
                 if let chip { BoardChipView(words: chip, open: openChip) }
                 LookMenuButton(items: menu, label: "More", boxed: true, height: LookToolbarLayout.control)
+                    .help("More")
                     .padding(.trailing, Theme.Space.s4)
             }
             LookSegmented(items: [LookSegmented<Tab>.Item(id: .board, title: "Board"),

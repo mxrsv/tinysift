@@ -100,9 +100,10 @@ struct BoardTile: View {
             } else {
                 labelText
             }
-            // A reading in warning (menu bar spec M14): the small triangle a failed scan's caption carries (D38), in the tone.
+            // A reading in warning (menu bar spec M14): the severity's own symbol in the tone, the line triangle for a warning and the
+            // filled octagon for critical (DESIGN.md, App colour).
             if content.severity != .normal {
-                Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(content.severity.lookInk)
+                Image(systemName: content.severity.symbol).font(.icon(.micro)).foregroundStyle(content.severity.lookInk)
                     .accessibilityHidden(true)
             }
         }
@@ -167,7 +168,7 @@ struct BoardTile: View {
     private func captionRow(_ text: String, dot: Bool, naturalWidth: Bool = true) -> some View {
         HStack(spacing: Theme.Space.s1) {
             if case .failed = content.state {
-                Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+                Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
             } else if dot {
                 Circle().fill(Theme.Look.Board.cleanable).frame(width: BoardLayout.captionDot, height: BoardLayout.captionDot)
                     .accessibilityHidden(true)
@@ -210,7 +211,7 @@ struct BoardTile: View {
     }
 }
 
-/// The context row's glyph: a white SF Symbol or the ring (D12, D18).
+/// The context row's glyph: a white SF Symbol, Smart Clean's broom at the same size and weight, or the ring (D12, D18).
 private struct BoardGlyph: View {
     let glyph: BoardTileContent.Glyph
 
@@ -222,6 +223,8 @@ private struct BoardGlyph: View {
             BoardRingGlyph(tone: tone, level: level)
         case .tool(let tool):
             ToolLogo(tool: tool, size: BoardLayout.glyph)
+        case .broom:
+            BroomGlyph(icon: .small, weight: TypeScale.weight(.value)).foregroundStyle(Theme.Look.Board.value)
         }
     }
 }

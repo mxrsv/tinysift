@@ -19,11 +19,21 @@ struct GitHubStarRow: View {
 
     private var note: String {
         switch model.state {
-        case .idle: model.tool == nil ? "Opens the repository in your browser." : "Stars with your GitHub account through gh."
+        case .idle: model.tool == nil ? "Opens the repository in your browser." : "Stars it with the GitHub account signed in on this Mac."
         case .starring: "Starring…"
         case .starred: "Thank you."
-        case .openedPage: "gh couldn’t star it. Star it on the page that opened."
+        case .openedPage: "Couldn’t star it from here. Star it on the page that opened."
         }
+    }
+}
+
+extension GitHubStar {
+    /// The invite's words: what the person does, never the tool it runs (owner, 2026-12-17: no `through gh`).
+    static let invite = "Star TinySift on GitHub"
+
+    /// The Star button's tooltip: where the star goes, with the technical route for who wants it.
+    static func starHelp(tool: Bool) -> String {
+        tool ? "Stars it with your GitHub account, through the GitHub command-line tool (gh)" : "Opens the repository in your browser"
     }
 }
 
@@ -38,11 +48,12 @@ struct GitHubStarInvite: View {
             HStack(spacing: Theme.Space.s2) {
                 Image(systemName: model.state == .starred ? "star.fill" : "star").font(.icon(.small))
                     .foregroundStyle(Theme.Look.warning).accessibilityHidden(true)
-                Text(model.state == .starred ? "Starred. Thank you." : model.tool == nil ? "Star TinySift on GitHub" : "Star TinySift on GitHub through gh")
+                Text(model.state == .starred ? "Starred. Thank you." : GitHubStar.invite)
                     .font(.scaled(.caption)).foregroundStyle(Theme.Look.ink2)
                 if model.state != .starred {
                     LookButton(title: model.state == .starring ? "Starring…" : "Star") { answeredHere = true; model.star() }
                         .disabled(model.state == .starring)
+                        .help(GitHubStar.starHelp(tool: model.tool != nil))
                     if model.state == .idle {
                         LookIconButton(symbol: "xmark", label: "Don’t ask again", height: LookToolbarLayout.control) { model.dismiss() }
                             .help("Don’t ask again")

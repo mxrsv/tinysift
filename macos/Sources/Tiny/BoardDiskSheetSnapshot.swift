@@ -7,7 +7,7 @@ import TinyEngine
 /// measured. Each is a render, not the running app. `board-disk`: a measurement from 10 minutes ago without Full Disk Access, the
 /// last day's change and the days to full, Smart Clean's found figure (the other scenes' 2-day-old one shows neither). `board-disk-never`: nothing measured yet, the intro and Measure Disk
 /// over the live reading. `board-disk-group`: Developer's largest items, the crumb and Back. `board-disk-not-measured`: what the walk
-/// could not read, its causes and Grant Full Disk Access. `board-disk-worst`: a 4,000 GB disk almost full with names that run past every
+/// could not read, its causes and Allow Full Disk Access. `board-disk-worst`: a 4,000 GB disk almost full with names that run past every
 /// column, opened on Documents, a failed Measure Again's notice, at the window's minimum width. `board-disk-measuring`: the first
 /// measurement walking the disk, with its file count. `board-disk-failed`: a first measurement that could not finish, and why.
 extension Main {
@@ -52,7 +52,7 @@ extension Main {
 }
 
 enum BoardDiskFixture {
-    /// Two samples a day apart: `usedInDayGB` more used since, so `Last 24 h` and `Full in about N days` show.
+    /// Two samples a day apart: `usedInDayGB` more used since, so `Last 24 hours` and `Full in about N days` show.
     static func record(freeGB: Double, usedInDayGB: Double) -> DiskRecord {
         var record = DiskRecord()
         let total: UInt64 = 494_400_000_000

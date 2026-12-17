@@ -135,10 +135,10 @@ import TinyEngine
         state.openDiskSheet()
         state.openLargeFiles()
         try check(state.screen == .overview && state.boardSheet == .disk, "Find Large Files leaves the board and its sheet as they were: \(state.screen) \(String(describing: state.boardSheet))")
-        try check(state.actions.notice == BoardNotYet.notice(.largeFiles) && state.actions.notice?.text == "Large Files isn't on the board yet.",
+        try check(state.actions.notice == BoardNotYet.notice(.largeFiles) && state.actions.notice?.text == "Large Files isn’t on the board yet.",
                   "and the toast names the page: \(String(describing: state.actions.notice))")
         state.screen = .apps
-        try check(state.screen == .overview && state.actions.notice?.text == "Applications isn't on the board yet.",
+        try check(state.screen == .overview && state.actions.notice?.text == "Applications isn’t on the board yet.",
                   "Applications, which the sidebar window draws inside Storage, is named as itself")
         // A page the board draws its own way opens that, never the toast: every way to Smart Clean (a notification, Search, a toast's
         // Review, the menu) opens the Review sheet, a card its own row, Storage the Startup disk sheet, CPU's and Memory's alerts their
@@ -167,7 +167,7 @@ import TinyEngine
         state.screen = .memory
         try check(state.boardPopoverAsked == .memory && state.statsOpenRequest == nil && state.actions.notice == shown,
                   "Memory too, and a request for a row the popover may not list is dropped")
-        try check(BoardNotYet.text(.memory) == "Memory isn't on the board yet." && BoardNotYet.processList.text.contains("full process list"),
+        try check(BoardNotYet.text(.memory) == "Memory isn’t on the board yet." && BoardNotYet.processList.text.contains("full process list"),
                   "a toast names Memory as the board does, never RAM, and Show all processes names the list")
         WidgetBoardSwitch.override = false
         state.screen = .largeFiles

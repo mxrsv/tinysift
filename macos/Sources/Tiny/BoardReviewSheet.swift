@@ -100,6 +100,7 @@ struct BoardReviewSheetView: View {
                 }
                 BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
                     .keyboardShortcut(.cancelAction)
+                    .help("Close")
             }
         }
         .padding(.horizontal, BoardLayout.sheetInset)
@@ -107,10 +108,10 @@ struct BoardReviewSheetView: View {
         .padding(.bottom, Theme.Space.s4)
     }
 
-    /// The held line stays (spec "Running and busy"): `Quit Slack to scan Chat & Streaming.`, its Quit when every app is one, Scan again.
+    /// The held line stays (spec "Running and busy"): `Quit Slack to scan Chat & Streaming.`, its Quit when every app is one, Scan Again.
     private func heldLine(_ text: String) -> some View {
         HStack(spacing: Theme.Space.s2) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+            Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
                 .accessibilityHidden(true)
             Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Theme.Space.s2)
@@ -137,7 +138,7 @@ struct BoardReviewSheetView: View {
     /// Why the last scan, preview or Clean failed, in the app's words, as Smart Clean's page says it.
     private func noticeLine(_ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+            Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
                 .accessibilityHidden(true)
             Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -383,7 +384,7 @@ private struct BoardReviewRowView<Items: View>: View {
     static func discloseLabel(open: Bool, name: String) -> String { "\(open ? "Hide" : "Show") items in \(name)" }
 }
 
-/// What TinySift found and cannot remove: a size, no tick, its one action (`Get Xcode…`, `Copy command`).
+/// What TinySift found and cannot remove: a size, no tick, its one action (`Get Xcode…`, `Copy Command`).
 private struct BoardReviewManualRow: View {
     let line: SmartCleanManualLine
     let action: () -> Void

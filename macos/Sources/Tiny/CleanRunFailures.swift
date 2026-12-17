@@ -35,13 +35,15 @@ struct CleanFailureGroup: Equatable, Identifiable {
         case copyCommand(String)
         case reveal(String)
 
+        /// One word per action across the board's surfaces (owner, 2026-12-17): the Full Disk Access guide is `Allow Full Disk Access`
+        /// wherever it opens, a button's words are in title case, and Finder's is `Show in Finder`.
         var title: String {
             switch self {
-            case .allowAccess: "Allow access…"
+            case .allowAccess: PermissionCopy.allowFullDisk
             case .automationSettings: "Automation settings…"
-            case .scanAgain: "Scan again"
-            case .copyCommand: "Copy command"
-            case .reveal: "Reveal in Finder"
+            case .scanAgain: "Scan Again"
+            case .copyCommand: "Copy Command"
+            case .reveal: "Show in Finder"
             }
         }
     }

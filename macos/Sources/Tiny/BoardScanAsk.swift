@@ -32,8 +32,8 @@ struct BoardScanAskView: View {
                 }
                 .disabled(blockedReason != nil)
                 .help(blockedReason ?? "")
-                .accessibilityLabel(PermissionCopy.scanWithoutItSpoken)
-                .accessibilityHint(blockedReason ?? "")
+                .accessibilityLabel(PermissionCopy.scanWithoutIt)
+                .accessibilityHint(blockedReason ?? PermissionCopy.scanWithoutItHint)
                 BoardScanAskButton(title: PermissionCopy.allowFullDisk, filled: true) {
                     close()
                     ask?.allow()

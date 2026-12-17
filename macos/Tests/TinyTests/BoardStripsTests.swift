@@ -100,8 +100,8 @@ import TinyEngine
         let stale = BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .notScanned, kept: kept)], docker: nil,
                                largeFilesFloor: "100 MB", now: now.addingTimeInterval(8 * 24 * 3600))
         try check(stale.tiles[0].state == .neverScanned, "older than 7 days it is not offered")
-        let docker = BoardTools(listed: listed + [.docker], found: [:], docker: .unavailable("Docker isn't on this Mac"), largeFilesFloor: "100 MB", now: now)
-        try check(docker.tiles.contains { $0.state == .notInstalled("Docker isn't on this Mac") }, "a missing tool stays and says so (D36)")
+        let docker = BoardTools(listed: listed + [.docker], found: [:], docker: .unavailable("Docker isn’t on this Mac"), largeFilesFloor: "100 MB", now: now)
+        try check(docker.tiles.contains { $0.state == .notInstalled("Docker isn’t on this Mac") }, "a missing tool stays and says so (D36)")
         // D38: a failed tool scan keeps its fresh last figure dimmed, and drops a stale one.
         let lostFresh = BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .lost, kept: kept)], docker: nil,
                                    largeFilesFloor: "100 MB", now: now)
@@ -111,6 +111,20 @@ import TinyEngine
                                    largeFilesFloor: "100 MB", now: now.addingTimeInterval(8 * 24 * 3600))
         try check(lostStale.tiles[0].state == .failed(nil), "a failed tool scan drops a stale figure: \(lostStale.tiles[0])")
         try check(found.tiles.allSatisfy { !$0.labelMayCut }, "app-chosen TOOLS labels are not marked mayCutOff")
+        // A finished scan that found nothing says Smart Clean's words (D37), never `0 KB`, in every tools tile; a floor keeps its figure.
+        let emptyKept = CleanLastScan(bytes: 0, isLowerBound: false, finishedAt: now.addingTimeInterval(-2 * 24 * 3600))
+        let empty = BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .found(nil), kept: emptyKept),
+                                                       .duplicates: BoardTools.Found(page: .found(FoundTotal(bytes: 0, mark: .exact)), kept: nil),
+                                                       .projects: BoardTools.Found(page: .found(FoundTotal(bytes: 0, mark: .upTo)), kept: nil),
+                                                       .browsers: BoardTools.Found(page: .found(FoundTotal(bytes: 0, mark: .atLeast)), kept: nil)],
+                               docker: nil, largeFilesFloor: "100 MB", now: now)
+        try check(empty.tiles[0].state == .nothing && empty.tiles[0].figure == nil && empty.tiles[0].captionText == "Nothing to clean · 2 days ago"
+                  && empty.tiles[0].shortCaption == BoardClean.nothing, "nothing found: Nothing to clean and its age: \(empty.tiles[0])")
+        try check(empty.tiles[1].state == .nothing && empty.tiles[1].captionText == BoardClean.nothing
+                  && empty.tiles[2].state == .nothing, "nothing found with no age, and a ceiling of nothing: \(empty.tiles[1]), \(empty.tiles[2])")
+        try check(empty.tiles[3].figure == FoundTotal(bytes: 0, mark: .atLeast).mark.write(CleanFigure.sizeText(0)),
+                  "a floor of nothing keeps its figure, since part could not be read: \(empty.tiles[3])")
+        try check(empty.tiles.allSatisfy { $0.figure != "0 KB" }, "no tools tile reads 0 KB")
     }
 
     /// D45: the chip shows exactly when the `diskFull` alert would: at its level (95% by default), and never while it is off.

@@ -195,7 +195,7 @@ extension BoardFixture {
                               now: now),
             tools: BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .lost, kept: nil), .duplicates: found(1_234_567_890_123),
                                                      .projects: BoardTools.Found(page: .found(nil), kept: nil), .browsers: BoardTools.Found(page: .lost, kept: nil)],
-                              docker: .unavailable("Docker isn't on this Mac"), largeFilesFloor: "100 MB", now: now),
+                              docker: .unavailable("Docker isn’t on this Mac"), largeFilesFloor: "100 MB", now: now),
             apps: BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed),
             agents: BoardAgents(limits: [BoardAgents.Limit(tool: .claudeCode, window: "Weekly", percentLeft: 100, share: 1, resets: "Wed 23:45"),
                                          BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)],
@@ -225,7 +225,10 @@ private struct BoardTilesSpecimen: View {
                 BoardTile(content: tile("scan", "Large files", glyph: .symbol("doc"), .scanning))
                 BoardTile(content: tile("again", "Large files", glyph: .symbol("doc"), .rescanning("23"), caption: "over 100 MB"))
                 BoardTile(content: tile("fail", "Browsers", glyph: .symbol("globe"), .failed("4")))
-                BoardTile(content: tile("none", "Docker", glyph: .symbol("shippingbox"), .notInstalled("Docker isn't on this Mac")))
+                BoardTile(content: tile("none", "Docker", glyph: .symbol("shippingbox"), .notInstalled("Docker isn’t on this Mac")))
+                // A finished scan that found nothing: Smart Clean's words on the caption's line, never `0 KB`.
+                BoardTile(content: BoardTools(listed: [.duplicates], found: [.duplicates: BoardTools.Found(page: .found(nil), kept: nil)], docker: nil,
+                                              largeFilesFloor: "100 MB", now: BoardFixture.now).tiles[0])
                 BoardTile(content: tile("long", "Application Support caches of every app", glyph: .symbol("folder"), width: .two,
                                         .value("1,234.5 GB"), caption: "of 2,000.4 GB", labelMayCut: true))
             }
