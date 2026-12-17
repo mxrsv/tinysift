@@ -29,6 +29,8 @@ struct BoardShownPopover: Equatable {
         case memory(BoardMemoryPopover)
         /// Smart Clean's first-scan Full Disk Access question (D32).
         case scanAsk
+        /// A failed or unavailable tile's reason (D150, D151).
+        case reason(BoardReason)
     }
 
     let tile: String
@@ -86,8 +88,8 @@ struct BoardWindow: View {
         case .session(let id):
             state.open(.item(.agents, .session(id, directory: state.agentSessions.first { $0.id == id }?.directory)))
         case .diskSheet: state.openDiskSheet()
-        // SYSTEM's strip opens its popovers itself, under their tiles.
-        case .popover: break
+        // SYSTEM's strip opens its popovers itself, under their tiles, as every strip opens a tile's reason popover (D150).
+        case .popover, .reason: break
         }
     }
 }
@@ -191,6 +193,8 @@ private struct BoardCleanHost: View {
             BoardCleanStrip(tiles: state.boardClean(now: context.date).tiles, asking: Bindable(state).boardScanAsking, open: open) { close in
                 BoardScanAskView(ask: ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { state.boardScanSmartClean() },
                                  blockedReason: SmartCleanRefreshScreen.scanBlockedReason(state.clean), close: close)
+            } reason: { tile, close in
+                BoardReasonHost(state: state, tile: tile, close: close)
             }
         }
     }
@@ -213,10 +217,14 @@ private struct BoardToolsAndAppsHost: View {
                     })
                     let model = BoardTools(listed: listed, found: found, docker: docker,
                                            largeFilesFloor: state.largeFiles.filter.floorShort, now: context.date)
-                    BoardTilesStrip(label: BoardTools.label, tiles: model.tiles, open: open)
+                    BoardTilesStrip(label: BoardTools.label, tiles: model.tiles, open: open) { tile, close in
+                        BoardReasonHost(state: state, tile: tile, close: close)
+                    }
                 }
             }
-            BoardTilesStrip(label: BoardApps.label, tiles: appsModel.tiles, open: open)
+            BoardTilesStrip(label: BoardApps.label, tiles: appsModel.tiles, open: open) { tile, close in
+                BoardReasonHost(state: state, tile: tile, close: close)
+            }
         }
     }
 
@@ -257,7 +265,26 @@ private struct BoardAgentsHost: View {
         let now = state.sampledAt.map { _ in Date() } ?? Date()
         let limits = state.readsAgents ? state.boardLimits(now: now) : []
         let sessions = state.readsAgents ? state.boardSessions : []
-        BoardTilesStrip(label: BoardAgents.label, tiles: BoardAgents(limits: limits, sessions: sessions).tiles, open: open)
+        BoardTilesStrip(label: BoardAgents.label, tiles: BoardAgents(limits: limits, sessions: sessions).tiles, open: open) { tile, close in
+            BoardReasonHost(state: state, tile: tile, close: close)
+        }
+    }
+}
+
+/// A tile's reason popover on the window's live state (D150, D151): it reads the failure as it stands, so a scan started meanwhile leaves
+/// nothing to say. Scan Again and Try Again run the tile's own scan or read in place; Review Last Scan opens the Review sheet.
+private struct BoardReasonHost: View {
+    let state: AppState
+    let tile: BoardTileContent
+    let close: () -> Void
+
+    var body: some View {
+        if let reason = state.boardReason(for: tile) {
+            BoardReasonPopoverView(reason: reason, actions: BoardReasonPopoverView.Actions(
+                close: close,
+                retry: { state.boardRetry($0) },
+                reviewLastScan: { state.openReviewSheet(.top) }))
+        }
     }
 }
 
@@ -318,27 +345,33 @@ extension BoardView where TopBar == AnyView, System == AnyView, Clean == AnyView
         topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.diskSheet) },
                                        openSearch: openSearch, openSettings: openSettings)) }
         system = {
-            AnyView(BoardSystemStrip(tiles: content.system.tiles, open: open,
-                                     inline: content.shown.flatMap { $0.content == .scanAsk ? nil : $0.tile }) { _, _ in EmptyView() })
+            AnyView(BoardSystemStrip(tiles: content.system.tiles, open: open, inline: content.shown?.tile) { _, _ in EmptyView() })
         }
         inlinePopover = content.shown.map { shown in
             switch shown.content {
             case .cpu(let model): AnyView(BoardCPUPopoverView(model: model, pointedRow: shown.pointedRow))
             case .memory(let model): AnyView(BoardMemoryPopoverView(model: model, pointedRow: shown.pointedRow))
             case .scanAsk: AnyView(BoardScanAskView())
+            case .reason(let reason): AnyView(BoardReasonPopoverView(reason: reason))
             }
         }
         clean = {
-            AnyView(BoardCleanStrip(tiles: content.clean.tiles, asking: .constant(false), open: open,
-                                    inline: content.shown.flatMap { $0.content == .scanAsk ? $0.tile : nil }) { _ in EmptyView() })
+            AnyView(BoardCleanStrip(tiles: content.clean.tiles, asking: .constant(false), open: open, inline: content.shown?.tile) { _ in
+                EmptyView()
+            } reason: { _, _ in EmptyView() })
         }
+        let inline = content.shown?.tile
         toolsAndApps = {
             AnyView(BoardToolsAndAppsRow {
-                if !content.tools.tiles.isEmpty { BoardTilesStrip(label: BoardTools.label, tiles: content.tools.tiles, open: open) }
-                BoardTilesStrip(label: BoardApps.label, tiles: content.apps.tiles, open: open)
+                if !content.tools.tiles.isEmpty {
+                    BoardTilesStrip(label: BoardTools.label, tiles: content.tools.tiles, open: open, inline: inline) { _, _ in EmptyView() }
+                }
+                BoardTilesStrip(label: BoardApps.label, tiles: content.apps.tiles, open: open, inline: inline) { _, _ in EmptyView() }
             })
         }
-        agents = { AnyView(BoardTilesStrip(label: BoardAgents.label, tiles: content.agents.tiles, open: open)) }
+        agents = {
+            AnyView(BoardTilesStrip(label: BoardAgents.label, tiles: content.agents.tiles, open: open, inline: inline) { _, _ in EmptyView() })
+        }
     }
 }
 
@@ -353,44 +386,86 @@ private struct BoardToolsAndAppsRow<Content: View>: View {
     }
 }
 
-private struct BoardTilesStrip: View {
+/// TOOLS, APPS and AGENTS: a tile opens what it holds through `open`, and a failed or unavailable tile its reason popover under it, the
+/// board not dimmed, the tile showing the selected ring (D150; D27's recipe).
+private struct BoardTilesStrip<Reason: View>: View {
     let label: String
     let tiles: [BoardTileContent]
     let open: (BoardTarget) -> Void
+    /// A scene's open popover: the tile it hangs from.
+    var inline: String? = nil
+    @ViewBuilder let reason: (BoardTileContent, _ close: @escaping () -> Void) -> Reason
+    @State private var shown: String?
 
     var body: some View {
         BoardStrip(label: label) {
             ForEach(tiles) { tile in
-                BoardTile(content: tile, open: tile.target.map { target in { open(target) } })
+                if tile.target == .reason {
+                    BoardTile(content: tile, open: { shown = shown == tile.id ? nil : tile.id }, selected: shown == tile.id || inline == tile.id)
+                        .popover(isPresented: presented(tile), arrowEdge: .bottom) { reason(tile) { shown = nil } }
+                        .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
+                } else {
+                    BoardTile(content: tile, open: tile.target.map { target in { open(target) } })
+                        .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
+                }
             }
         }
+        // A tile that no longer fails forgets its open reason, so a later failure never reopens it by itself.
+        .onChange(of: tiles) { _, now in
+            if let open = shown, now.first(where: { $0.id == open })?.target != .reason { shown = nil }
+        }
+    }
+
+    /// Open while its tile still fails: a scan or a read started elsewhere closes it.
+    private func presented(_ tile: BoardTileContent) -> Binding<Bool> {
+        Binding(get: { shown == tile.id && tile.target == .reason }, set: { if !$0, shown == tile.id { shown = nil } })
     }
 }
 
-/// CLEAN (D13, D32): Smart Clean's tile carries the first-scan Full Disk Access popover, under it with the board not dimmed (D27), the
-/// tile showing the selected ring. `AppState.boardScanSmartClean` opens it, from the tile's `Scan this Mac` or another way in (the Review
-/// sheet's Scan Again); every tile opens through `open`.
-private struct BoardCleanStrip<Popover: View>: View {
+/// CLEAN (D13, D32, D151): Smart Clean's tile carries one popover, under it with the board not dimmed (D27), the tile showing the selected
+/// ring: the first-scan Full Disk Access question, which `AppState.boardScanSmartClean` opens from the tile's `Scan this Mac` or another way
+/// in (the Review sheet's Scan Again, the reason's Scan Again), or a failed scan's reason, which its click opens. One popover, so the
+/// reason's Scan Again turns into the question in place where it stands. Every other tile opens through `open`.
+private struct BoardCleanStrip<Popover: View, Reason: View>: View {
     let tiles: [BoardTileContent]
-    /// The popover is open (`AppState.boardScanAsking`).
+    /// The question is open (`AppState.boardScanAsking`).
     @Binding var asking: Bool
     let open: (BoardTarget) -> Void
     /// A scene's open popover: the tile it hangs from.
     var inline: String? = nil
     @ViewBuilder let popover: (_ close: @escaping () -> Void) -> Popover
+    @ViewBuilder let reason: (BoardTileContent, _ close: @escaping () -> Void) -> Reason
+    /// The failed scan's reason is open.
+    @State private var explaining = false
 
     var body: some View {
         BoardStrip(label: BoardClean.label) {
             ForEach(tiles) { tile in
                 if tile.id == "smart-clean" {
-                    BoardTile(content: tile, open: tile.target.map { target in { open(target) } }, selected: asking || inline == tile.id)
-                        .popover(isPresented: $asking, arrowEdge: .bottom) { popover { asking = false } }
+                    let opens: (() -> Void)? = tile.target == .reason ? { explaining.toggle() } : tile.target.map { target in { open(target) } }
+                    BoardTile(content: tile, open: opens, selected: asking || explaining || inline == tile.id)
+                        .popover(isPresented: presented(tile), arrowEdge: .bottom) {
+                            if asking {
+                                popover { asking = false }
+                            } else {
+                                reason(tile) { explaining = false }
+                            }
+                        }
                         .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
                 } else {
                     BoardTile(content: tile, open: tile.target.map { target in { open(target) } })
                 }
             }
         }
+        // A scan that no longer fails forgets its open reason, so a later failure never reopens it by itself.
+        .onChange(of: tiles.first?.target) { _, now in
+            if now != .reason { explaining = false }
+        }
+    }
+
+    /// The question, or the reason while the tile still fails.
+    private func presented(_ tile: BoardTileContent) -> Binding<Bool> {
+        Binding(get: { asking || (explaining && tile.target == .reason) }, set: { if !$0 { asking = false; explaining = false } })
     }
 }
 

@@ -32,6 +32,8 @@ enum BoardTarget: Equatable, Sendable {
     case popover(BoardPopoverKind)
     /// The Startup disk sheet (D31): the Startup disk tile and the disk chip.
     case diskSheet
+    /// A failed or unavailable tile's reason popover, under the tile (D150, D151; `AppState.boardReason(for:)`): never D68's toast.
+    case reason
 }
 
 // MARK: CLEAN
@@ -117,6 +119,8 @@ struct BoardClean: Equatable {
         }
         if failed {
             // D38: a failed scan shows on its own tile, keeping the last figure dimmed if any, with the orange triangle and "Scan failed".
+            // Its arrow stays and opens the reason popover, with Scan Again and, while figures are kept, Review Last Scan (D151).
+            smart.target = .reason
             let previous = cards.isEmpty ? Self.keptGroups(from: lastScan, activeIDs: pills)
                 : Self.ordered(cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) })
             if !previous.isEmpty {
@@ -279,6 +283,8 @@ struct BoardTools: Equatable {
             case .lost:
                 // D38: a failed scan keeps the last fresh figure dimmed, if any, with the orange triangle and "Scan failed".
                 tile.state = .failed(freshKept.map { $0.words ?? CleanFigure.sizeText($0.bytes) })
+                // D150: a click says why, with Scan Again, in a popover under the tile.
+                tile.target = .reason
             case .stopped:
                 // A scan the person stopped is no failure (D150): it keeps no result, so the tile reads as before a scan.
                 tile.caption = words
@@ -323,7 +329,9 @@ struct BoardTools: Equatable {
         switch docker {
         case .idle: break
         case .scanning: tile.state = .scanning
-        case .failed: tile.state = .failed(nil)
+        case .failed:
+            tile.state = .failed(nil)
+            tile.target = .reason
         case .found(let bytes, let runtime):
             tile.state = .value(CleanFigure.sizeText(bytes))
             tile.caption = runtime
@@ -353,7 +361,10 @@ struct BoardApps: Equatable {
                                             state: .warming, target: .screen(.apps))
         switch installed {
         case .reading: break
-        case .failed: applications.state = .unavailable
+        case .failed:
+            // D150: `Unavailable` opens the list's own failure with Try Again.
+            applications.state = .unavailable
+            applications.target = .reason
         case .count(let count):
             applications.state = .value("\(count)")
             let noun = count == 1 ? "app" : "apps"
@@ -364,7 +375,9 @@ struct BoardApps: Equatable {
                                      target: .screen(.loginItems))
         switch loginItemsOn {
         case .reading: break
-        case .failed: items.state = .unavailable
+        case .failed:
+            items.state = .unavailable
+            items.target = .reason
         case .count(let count):
             items.state = .value("\(count)")
             items.caption = LoginItemsCopy.openAtLogin.lowercased()
@@ -430,11 +443,13 @@ struct BoardAgents: Equatable {
             seenLimitIDs[baseID] = count + 1
             let id = count == 0 ? baseID : "\(baseID)-\(count)"
             let label = limit.account.map { "\(limit.tool.displayName) (\($0))" } ?? limit.tool.displayName
+            // An unreadable limit opens its reason (D150); the menu bar popover keeps its Agents page (`MenuBarBoard.agentTiles`).
             var tile = BoardTileContent(id: id, label: label, glyph: .tool(limit.tool), width: .two,
-                                        state: limit.waiting ? .warming : .unavailable, target: .screen(.agents))
+                                        state: limit.waiting ? .warming : .unavailable, target: limit.waiting ? .screen(.agents) : .reason)
             tile.labelMayCut = limit.account != nil
             if limit.window != nil {
                 tile.state = .value("\(limit.percentLeft)%")
+                tile.target = .screen(.agents)
                 // Beside the value, in the released popover, only the window's words fit.
                 if BoardLayout.limitCaptionUnder {
                     tile.caption = limit.caption

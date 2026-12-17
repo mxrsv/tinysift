@@ -26,7 +26,7 @@ struct BoardScanAskView: View {
             // Natural widths at the trailing edge, as a macOS popover sets its buttons: two equal halves of the 360 pt panel would cut
             // `Allow Full Disk Access` at larger text sizes.
             HStack(spacing: Theme.Space.s2) {
-                BoardScanAskButton(title: PermissionCopy.scanWithoutIt, filled: false) {
+                BoardPopoverButton(title: PermissionCopy.scanWithoutIt, filled: false) {
                     close()
                     ask?.scanWithout()
                 }
@@ -34,7 +34,7 @@ struct BoardScanAskView: View {
                 .help(blockedReason ?? "")
                 .accessibilityLabel(PermissionCopy.scanWithoutIt)
                 .accessibilityHint(blockedReason ?? PermissionCopy.scanWithoutItHint)
-                BoardScanAskButton(title: PermissionCopy.allowFullDisk, filled: true) {
+                BoardPopoverButton(title: PermissionCopy.allowFullDisk, filled: true) {
                     close()
                     ask?.allow()
                 }
@@ -49,8 +49,8 @@ struct BoardScanAskView: View {
 }
 
 /// A popover button: the sheet's quiet 10% white capsule, or System Blue with a white label. Neither is the default key: the person
-/// picks one (R7).
-private struct BoardScanAskButton: View {
+/// picks one (R7). The reason popover's buttons take the same face (D150, build line (2)).
+struct BoardPopoverButton: View {
     let title: String
     let filled: Bool
     let action: () -> Void

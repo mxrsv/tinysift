@@ -159,6 +159,8 @@ extension AppState {
         // A limit and More open Agents at its limits, as the old popover's Agents column did.
         case .screen(.agents): openAgents(.limits)
         case .screen(let page): screen = page
+        // The popover maps a board tile's reason back to its page (`MenuBarBoard.agentTiles`); a reason itself opens the window's board.
+        case .reason: screen = .overview
         }
     }
 

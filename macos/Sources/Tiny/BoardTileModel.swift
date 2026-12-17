@@ -130,6 +130,8 @@ struct BoardTileContent: Equatable, Identifiable {
         if state == .neverScanned { parts.append(BoardTileContent.scan) }
         if graphic == .stop { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
+        // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
+        if target == .reason { parts.append(BoardReason.showWhy) }
         if severity != .normal { parts.append(severity == .critical ? BoardTileContent.critical : BoardTileContent.warning) }
         return parts.joined(separator: ", ")
     }
