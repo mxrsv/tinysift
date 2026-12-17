@@ -324,7 +324,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   old 3 pt bar, and pointer and keyboard focus only tint a row. Each page is groups on the page: a small semibold heading over
   separate rounded row cards 6 pt apart, no hairline between rows. A row card holds an optional icon (in its category's tone
   where it has one: CPU cyan, Memory purple, Network pink, Storage indigo; quiet elsewhere), a title, an optional quiet note and
-  value, and one control at its trailing end ([`SettingsRows.swift`](macos/Sources/Tiny/SettingsRows.swift)). A page's own layout
+  value, and one control at its trailing end ([`SettingsRows.swift`](macos/Sources/Tiny/SettingsRows.swift)); in the board's Settings an Alerts card is the
+  exception, holding one alert's controls together on a second line (owner, Settings spec S22). A page's own layout
   sets no colour, border or type size. Settings takes the window's dark
   look and its Liquid Glass shell like the main window ([`SettingsView`](macos/Sources/Tiny/SettingsView.swift)), with 22 pt page
   headings, 13 pt controls and 12 pt supporting text. Nine sections in this order, opening on General: General, Menu Bar, Monitor,
