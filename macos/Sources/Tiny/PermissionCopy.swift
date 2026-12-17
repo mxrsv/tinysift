@@ -98,7 +98,7 @@ enum PermissionCopy {
             "It cannot promise every file: ownership, ACLs and unavailable volumes can still block a read."]
         case .finderAutomation: [
             "macOS shows its own prompt when a confirmed operation first needs Finder. TinySift never asks at launch or while scanning.",
-            "Finder's Put Back restores what Uninstall moved until the Trash is emptied. Clean's moves skip Finder, so drag those out of the Trash instead. Permanent deletion, pruning, emptying the Trash and runtime removal cannot be undone.",
+            "Uninstall moves items to the Trash through Finder; Clean's moves skip Finder. Either way, they stay in the Trash until it is emptied. Permanent deletion, pruning, emptying the Trash and runtime removal cannot be undone.",
             "If you decline, remaining Finder work stops. Earlier successful removals are not undone; the report keeps each outcome and nothing is retried.",
             "Turning it on later does not replay anything: scan again and confirm again."]
         }
@@ -157,7 +157,7 @@ enum PermissionCopy {
         let access = blocked ? "macOS reports that controlling Finder is turned off for TinySift."
             : "macOS may ask whether TinySift can control Finder when you confirm."
         let route = emptiesTrash ? "Finder empties the Trash; emptied items cannot be put back."
-            : "Finder moves the reviewed items to the Trash, where Put Back can restore them until it is emptied."
+            : "Finder moves the reviewed items to the Trash, where they stay until it is emptied."
         let stopped = removesForGood ? "If access is denied, remaining Finder work stops; earlier successful removals are not undone."
             : "If access is denied, remaining moves stop. Nothing is retried or deleted permanently."
         return "\(access) \(route) \(stopped)"

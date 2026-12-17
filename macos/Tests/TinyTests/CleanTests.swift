@@ -664,7 +664,7 @@ import TinyEngine
     private static func reportAndSummaryCopy() throws {
         let mixed = FakeCleanEngine.everyOutcome(stopped: nil)
         let recovery = CleanCopy.resultRecovery(mixed)
-        try check(recovery.contains("cannot be put back") && !recovery.contains("Put Back in Finder") && recovery.contains("drag one out of the Trash")
+        try check(recovery.contains("cannot be put back") && !recovery.contains("Put Back in Finder") && !recovery.contains("drag one out of the Trash")
                   && recovery.contains("new copy") && recovery.contains("until it is emptied") && recovery.contains("not counted as freed"),
                   "recovery copy separates freed space, the Trash (no Put Back for Clean's moves, RM3), regeneration and requested runtimes")
         let none = CleanTests.removal([])

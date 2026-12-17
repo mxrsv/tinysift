@@ -2,8 +2,8 @@ import SwiftUI
 import TinyEngine
 
 // The Review modal of one agent worktree on the Projects page (spec 2026-12-04-projects-page D13; mock `clean-action` state `wtmodal`):
-// its title over `<project> · worktree · <size>`, a quiet box with what moving it does (to the Trash; git forgets it, so Put Back
-// restores the files only), its status and its folder, and a foot with its tick and `Done`. It has no Trash button of its own: like the
+// its title over `<project> · worktree · <size>`, a quiet box with what moving it does (to the Trash; git forgets it), its
+// status and its folder, and a foot with its tick and `Done`. It has no Trash button of its own: like the
 // project modal it only ticks and closes, and `Clean` is the one way to the Trash. A locked worktree shows its reason instead of the
 // first two lines and a lock in place of the tick. Esc and a click outside close it (the Review modal shell).
 //
@@ -30,7 +30,7 @@ struct LookProjectsWorktreeModal: View {
                     fact("lock", reason)
                 } else {
                     fact("trash", "Moves to the Trash")
-                    fact("arrow.clockwise", "Git forgets it, so Put Back restores the files only")
+                    fact("arrow.clockwise", "Git forgets it")
                 }
                 fact("clock", worktree.status)
                 fact("folder", ProjectsModel.abbreviate(worktree.id, home: NSHomeDirectory()), middle: true)

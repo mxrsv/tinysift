@@ -240,6 +240,17 @@ import TinyEngine
                   "consequence separates regeneration from restoration")
         try check(!CleanCopy.restoreFromTrash.contains("Put Back") && CleanCopy.restoreFromTrash.contains("until it is emptied"),
                   "restore copy: Clean's moves skip Finder, so it never promises Put Back (RM3)")
+        // AGENTS.md: a move to the Trash is never described as recoverable (Finder may empty it later).
+        let trashCopy = [CleanCopy.restoreFromTrash, CleanCopy.reviewMovesToTrash, AgentWorktreesMoveCopy.explanation,
+                         LargeFilesDetails.trashSentence, ProjectsCleanCopy.worktreeSentence(.init(paths: ["/w1"], bytes: 1), toTrash: true),
+                         PermissionCopy.finderConsent(blocked: false, removesForGood: false, emptiesTrash: false),
+                         PermissionCopy.facts(.finderAutomation).joined(separator: " "),
+                         UninstallCopy.confirmation(app: "Cap", names: ["Cap.app", "Cap prefs"], bytes: 1, dataCount: 1).message]
+        let promises = ["put back can", "put back restores", "put back brings", "restores anything", "recoverable", "drag it out",
+                        "drag one out", "to keep it"]
+        for text in trashCopy {
+            try check(!promises.contains { text.lowercased().contains($0) }, "no restore promise for a move to the Trash: \(text)")
+        }
         try check(CleanCopy.storeUnavailable.contains("never resets") && CleanCopy.keepOutcome.contains("never selects"), "protection copy")
         try check(CleanCopy.sizeExplanation(.measured(1)) == nil && CleanCopy.sizeExplanation(.atLeast(1))?.contains("larger") == true
                   && CleanCopy.sizeExplanation(.unavailable)?.contains("no size") == true, "size explanations")

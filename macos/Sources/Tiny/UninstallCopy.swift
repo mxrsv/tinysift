@@ -171,7 +171,7 @@ enum UninstallCopy {
         let data = dataCount > 0 ? ", including \(dataCount) with your data" : ""
         return ConfirmationCopy(
             title: "Move “\(app)” to the Trash?",
-            message: "\(CleanCopy.items(names.count)), \(CleanCopy.bytes(bytes))\(data). Put Back can restore \(names.count == 1 ? "it" : "them").",
+            message: "\(CleanCopy.items(names.count)), \(CleanCopy.bytes(bytes))\(data). \(names.count == 1 ? "It stays" : "They stay") in the Trash until you empty it.",
             confirmLabel: "Move to Trash", isDestructive: false)
     }
 
@@ -269,7 +269,7 @@ enum UninstallCopy {
 
     /// The payoff's ⓘ after "moved to the Trash".
     static func payoffRecovery(_ report: FfiUninstallReport) -> String {
-        reportLine(report) + " Put Back in the Trash restores anything moved."
+        reportLine(report) + " What moved stays in the Trash until you empty it."
     }
 
     /// The payoff, spoken in one line.

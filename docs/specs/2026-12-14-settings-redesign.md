@@ -240,6 +240,10 @@ None. Q1 to Q5 became S14 to S18 on 2026-12-14.
 - 2026-12-17: step 1 done. The owner drew nine renders from the agent's prompts and approved them as Settings' visual system (S20)
   after both reviews; Permissions, Updates, About & Support and Import get no render (S19); S21 to S23 settled. Next: step 2 (the
   shell), with S11's switch first in the board's track C (master D128).
+- 2026-12-17: S11 built ahead in the board's track C on `feat/claude-usage-switch` (master D128): `AppSettings.asksClaudeServer`, the row in
+  today's Settings › Agents while `WidgetBoardSwitch` is on, Reset leaving it (S21) and naming it; AC10's logic check is in `ClaudeUsageTests`.
+  This redesign redraws the row; its disabled state where Claude Code is not set up (Render review) comes with the redraw.
+- 2026-12-17: S11's row is on for release, without the board's switch (owner; master D141).
 - Remaining: step 2 onward.
 - Checkout / branch / PR: `.claude/worktrees/settings-redesign`, branch `docs/settings-redesign`, #132 merged; S14 to S18 in a follow-up pull request.
 - Checks run: see the pull request.

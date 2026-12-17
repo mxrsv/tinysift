@@ -11,7 +11,7 @@ import TinyEngine
 /// figures dimmed (D35), Smart Clean's caption names the place and the count over its white bar, and its arrow is Stop (D34).
 /// `board-cleaning`: Smart Clean's own Clean a quarter through, its processed figure in white over the bar, the groups dimmed (D78).
 /// `board-worst`: CPU warming up, Memory unreadable, critical pressure with swap, the disk nearly full with the chip (D45), failed and
-/// missing tools (D36, D38), long names, at the minimum width, where APPS wraps below TOOLS (D42). `blocks-board-tiles`: `BoardTile` in
+/// missing tools (D36, D38), long names, a weekly limit with its weekday reset, the longest caption in a 24-hour locale (D136), at the minimum width, where APPS wraps below TOOLS (D42). `blocks-board-tiles`: `BoardTile` in
 /// each width class and each state, in strips. `board-cpu` and `board-memory` (step 3, D27): the busy board with CPU's or Memory's popover
 /// open under its tile, one row under the pointer with its Quit; drawn in place, since an in-process render draws no popover window.
 /// `board-memory-worst`: Memory's popover opened from Pressure (D22) on a Mac in critical pressure with swap in use, no split of the
@@ -120,7 +120,11 @@ extension BoardFixture {
 
     static var listed: [AppState.Screen] { NavigationSections.listed }
 
-    /// `board`: a scan from 2 days ago, every tool scanned, a Codex limit and five sessions.
+    /// The board's two limits (D136): Claude's resetting, Codex's projected to run out before its reset.
+    static let limits = [BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 50, share: 0.5, resets: "15:30"),
+                         BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 28, share: 0.28, resets: "16:10", runsOut: "13:50")]
+
+    /// `board`: a scan from 2 days ago, every tool scanned, Claude's and Codex's limits and five sessions.
     static func busy() -> BoardContent {
         BoardContent(
             system: system(),
@@ -129,7 +133,7 @@ extension BoardFixture {
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                               docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now),
             apps: BoardApps(installed: .count(142), updates: 3, loginItemsOn: .count(9)),
-            agents: BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)], sessions: sessions),
+            agents: BoardAgents(limits: limits, sessions: sessions),
             chip: nil)
     }
 
@@ -193,7 +197,8 @@ extension BoardFixture {
                                                      .projects: BoardTools.Found(page: .found(nil), kept: nil), .browsers: BoardTools.Found(page: .lost, kept: nil)],
                               docker: .unavailable("Docker isn't on this Mac"), largeFilesFloor: "100 MB", now: now),
             apps: BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed),
-            agents: BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)],
+            agents: BoardAgents(limits: [BoardAgents.Limit(tool: .claudeCode, window: "Weekly", percentLeft: 100, share: 1, resets: "Wed 23:45"),
+                                         BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)],
                                 sessions: [BoardAgents.Session(id: "long", tool: .claudeCode, label: "an-agent-project-with-a-very-long-folder-name", cpu: 1234)]),
             chip: BoardChip.diskFull(used: StorageState.usedBytes(worstDisk), total: worstDisk.totalBytes, alertOn: true, level: nil))
     }

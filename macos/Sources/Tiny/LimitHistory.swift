@@ -52,6 +52,11 @@ struct LimitHistory: Equatable, Sendable {
             .sorted { ($0.id.tool.rawValue, $0.id.minutes) < ($1.id.tool.rawValue, $1.id.minutes) }
     }
 
+    /// Drops every reading kept for `tool`'s windows.
+    mutating func forget(_ tool: AgentTool) {
+        windows = windows.filter { $0.key.tool != tool }
+    }
+
     mutating func record(_ readings: [AgentLimitReading]) {
         for reading in readings.sorted(by: { $0.readAt < $1.readAt }) { record(reading) }
     }

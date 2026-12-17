@@ -48,7 +48,7 @@ extension Main {
             : BoardClean(phase: .results, cards: BoardFixture.cards(BoardFixture.cleanBytes),
                          lastScan: BoardFixture.lastScan(BoardFixture.cleanBytes, at: BoardFixture.twoDaysAgo), pills: BoardFixture.pills,
                          now: BoardFixture.now)
-        let limits = firstOpen ? [] : [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)]
+        let limits = firstOpen ? [] : [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72, resets: "15:30")]
         let two = [BoardAgents.Session(id: "a", tool: .claudeCode, label: "website", cpu: 130),
                    BoardAgents.Session(id: "b", tool: .codex, label: "api-server", cpu: 40)]
         let more = [BoardAgents.Session(id: "c", tool: .claudeCode, label: "notes", cpu: 12),

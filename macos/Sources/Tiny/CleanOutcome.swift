@@ -108,7 +108,7 @@ extension CleanCopy {
             lines.append("Deleted items and pruned data are not in the Trash and cannot be put back. Some caches can be rebuilt or downloaded again; that creates a new copy, not a restoration of removed data. Emptied Trash cannot be restored with Put Back.")
         }
         if report.movedCount > 0 {
-            lines.append("Items moved to the Trash still use their space until it is emptied. Until then, drag one out of the Trash to keep it.")
+            lines.append("Items moved to the Trash still use their space until it is emptied.")
         }
         if report.bytesRequested > 0 {
             lines.append("Requested runtimes are removed by macOS in the background, so their space is not counted as freed. They do not enter the Trash; reinstalling downloads a new copy.")

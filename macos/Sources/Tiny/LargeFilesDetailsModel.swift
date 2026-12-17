@@ -34,7 +34,7 @@ struct LargeFilesDetails: Equatable {
     let from: String?
 
     static let ageLabel = "Modified"
-    static let trashSentence = "It goes to the Trash; Undo or Put Back brings it back until you empty the Trash."
+    static let trashSentence = "It goes to the Trash. Undo restores the last move only."
 
     init(file: FfiLargeFile, modified: Date?, now: Date = Date()) {
         self.file = file

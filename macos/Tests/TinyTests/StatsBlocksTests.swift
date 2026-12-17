@@ -2,7 +2,7 @@ import AppKit
 import TinyEngine
 
 /// The shared blocks' rules: filtering, grouping, order, the bar's colour and the tool tokens.
-enum StatsBlocksTests {
+@MainActor enum StatsBlocksTests {
     static func run() throws {
         try searchCoversNamePidRepoAndTool()
         try groupsKeepTheirOrderAndCountWhatIsLeft()
@@ -144,6 +144,8 @@ enum StatsBlocksTests {
             uniqueSVGs.insert(tool.logoSVG)
         }
         try check(uniqueSVGs.count == AgentTool.allCases.count, "each tool has a distinct logo")
+        try check(AgentTool.codex.logoSource == "openai.svg" && InstalledAgentIcon.bundleIDs(for: .codex).isEmpty,
+                  "Codex shows the ChatGPT logo, an installed Codex app or not")
         for tool in AgentTool.allCases {
             try check(tool.logoSource.hasSuffix(".svg") && !tool.logoSource.isEmpty, "\(tool)'s logo names the brand file it comes from")
             try check(!tool.logoSVG.contains("stroke="), "\(tool)'s logo is the brand's filled artwork, not a stroked mark drawn here")

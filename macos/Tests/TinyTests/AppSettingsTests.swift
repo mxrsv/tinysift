@@ -123,11 +123,17 @@ import SwiftUI
         settings.hiddenSidebarPages = [.cpu]
         settings.agentToolsOn = []
         settings.buildOutputIdleDays = 14
+        settings.asksClaudeServer = false
         settings.reset()
         try check(settings.menuBarOnlyAtLogin, "General is back")
         try check(settings.look == .liquidGlass && AppSettings(defaults: defaults).look == .liquidGlass, "I8: Look stays")
         try check(settings.refreshInterval == 2 && settings.networkUnit == .bytes && settings.hiddenSidebarPages.isEmpty, "Monitor is back")
         try check(settings.agentToolsOn == Set(AgentTool.allCases) && settings.buildOutputIdleDays == 7, "Agents and Clean are back")
+        try check(!settings.asksClaudeServer && !AppSettings(defaults: defaults).asksClaudeServer,
+                  "S21: asking Anthropic for Claude Code limits stays off, so a reset never sends the token again")
+        try check(AppSettings.resetCopy(namesLook: false).message
+                    .hasSuffix("Claude Code limits, asking Anthropic for them and update checks stay as they are."),
+                  "S21: Reset's note names it")
         for (key, value) in foreign {
             try check((defaults.object(forKey: key) as? NSObject) == (value as? NSObject), "reset left \(key) alone")
         }

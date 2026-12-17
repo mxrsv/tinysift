@@ -13,3 +13,13 @@ struct ClaudeLimitsSwitch: Equatable {
         isDisabled = setup == .absent
     }
 }
+
+/// Settings › Agents' `Ask Anthropic for Claude Code limits` (Settings spec S11, master D128): whether `ClaudeUsageClient` sends Claude
+/// Code's sign-in token to Anthropic. The row is in every build (master D141); Claude's limit tile on the board and in the popover
+/// stays behind `WidgetBoardSwitch`.
+enum ClaudeServerAsk {
+    static let title = "Ask Anthropic for Claude Code limits"
+    /// The minutes follow `ClaudeUsageClient.interval` (`ClaudeUsageTests`).
+    static let note = "Sends your Claude Code sign-in token to api.anthropic.com, at most every 3 minutes, for the figures /usage shows. "
+        + "Off: limits come only from the status-line step above."
+}

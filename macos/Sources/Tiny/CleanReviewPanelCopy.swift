@@ -24,7 +24,7 @@ struct CleanReviewFact: Hashable, Sendable {
 
 extension CleanCopy {
     /// Your files: the Trash route, in `restoreFromTrash`'s words (no Put Back).
-    static let reviewMovesToTrash = "Moves to the Trash. It stays there until the Trash is emptied; drag it out to keep it."
+    static let reviewMovesToTrash = "Moves to the Trash. It stays there until the Trash is emptied."
     /// SF2: the run re-checks each item and skips one whose size, date or identity changed since the scan.
     static let reviewChangedSkipped = "A file changed since the scan is skipped."
     static let reviewTrashForGood = "Emptying deletes for good. There is no Undo."
