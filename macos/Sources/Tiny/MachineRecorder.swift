@@ -40,6 +40,9 @@ final class MachineRecorder {
     /// The stats pages whose stores this recorder fills: swap for RAM, disk samples for Overview. Empty in a release, which keeps
     /// the record and the files it had before the pages (AC-S11).
     @ObservationIgnored private let regions: Set<StatsRegion>
+    /// The board draws swap since launch (D129), so with the board on every sample carries it, a RAM page open or not.
+    @ObservationIgnored private let recordsSwap: Bool
+    @ObservationIgnored private var cachedSwapLine: (revision: UInt64, line: LookLine)?
     @ObservationIgnored private let diskStore: DiskRecordStore?
     @ObservationIgnored private let dayStore: LookDayRecordStore?
     /// The last write of the day file: the next waits for it, so an older minute never lands after a newer one.
@@ -78,12 +81,13 @@ final class MachineRecorder {
     /// `diskStore` replaces the app's file for a check; it is used only while `regions` holds Overview. `dayStore` is the new look's
     /// file: the app passes `LookDayRecordStore.standard()`; checks and scenes pass their own or none, so they write nothing.
     init(engine: any MachineEngine, now: @escaping () -> Date = Date.init, battery: @escaping () -> BatteryAvailability = BatteryReader.read,
-         regions: Set<StatsRegion> = StatsPagesSwitch.built, diskStore: DiskRecordStore? = nil,
+         regions: Set<StatsRegion> = StatsPagesSwitch.built, recordsSwap: Bool = WidgetBoardSwitch.isOn, diskStore: DiskRecordStore? = nil,
          dayStore: LookDayRecordStore? = nil, daySaveEvery: Int = 1) {
         self.engine = engine
         self.now = now
         readBattery = battery
         self.regions = regions
+        self.recordsSwap = recordsSwap
         self.diskStore = regions.contains(.overview) ? diskStore ?? DiskRecordStore.standard() : nil
         if let store = self.diskStore { diskRecord = store.load(now: now()) }
         self.dayStore = dayStore
@@ -171,6 +175,24 @@ final class MachineRecorder {
         return (cpu, memory, axis)
     }
 
+    /// Pressure's line on the board (D129), rebuilt only when the record advances.
+    func swapLine() -> LookLine {
+        let revision = historyRevision
+        if let cached = cachedSwapLine, cached.revision == revision { return cached.line }
+        let line = Self.swapLine(record)
+        cachedSwapLine = (revision, line)
+        return line
+    }
+
+    /// Swap in use from the record's first reading of it to its newest, over a floor of 0. The top is the highest reading with a
+    /// quarter of room, and never under 256 MB, so a few megabytes moving do not draw as a mountain.
+    nonisolated static func swapLine(_ record: MachineRecord) -> LookLine {
+        let runs = record.runs(last: MachineRecord.window) { $0.swapUsed.map { Double($0) } }
+        guard let first = runs.first?.first?.at, let newest = runs.last?.last?.at, newest > first else { return .empty }
+        let peak = runs.joined().map(\.value).max() ?? 0
+        return LookLine(runs: runs, span: newest.timeIntervalSince(first), newest: newest, ceiling: max(peak * 1.25, 256 * 1024 * 1024))
+    }
+
     /// The read just made is one the menu bar kept (not thrown away after waking): the next tick averages it with the others.
     func keepMenuRead() {
         guard let read = unkeptRead else { return }
@@ -256,7 +278,7 @@ final class MachineRecorder {
         record.append(MachineSample(at: now(), cpu: usage.cpuWarmingUp ? nil : usage.cpuPercent.map(Double.init),
                                     memoryUsed: usage.memoryUsedBytes, batteryPercent: power.percent, onBattery: power.onBattery,
                                     networkReceived: network.map { Double($0.receivedBytesPerSecond) }, networkSent: network.map { Double($0.sentBytesPerSecond) },
-                                    swapUsed: regions.contains(.ram) ? usage.swapUsedBytes : nil))
+                                    swapUsed: regions.contains(.ram) || recordsSwap ? usage.swapUsedBytes : nil))
         recordMinute()
         historyRevision &+= 1
         onSample()

@@ -294,7 +294,7 @@ extension BoardPopoverKind {
 extension AppState {
     fileprivate var boardSystemTiles: [BoardTileContent] {
         BoardSystem(usage: systemUsage, capacity: storage.diskCapacity ?? machine?.disk, sampling: sampledAt == nil && listError == nil,
-                    awaitsDisk: awaitsDiskReading).tiles
+                    awaitsDisk: awaitsDiskReading, swap: machine?.swapLine() ?? .empty).tiles
     }
 
     fileprivate func boardToolTiles(now: Date) -> [BoardTileContent] {
@@ -380,6 +380,7 @@ struct BoardView<TopBar: View, System: View, Clean: View, ToolsAndApps: View, Ag
                     if editor?.editing == true { tray() }
                 }
                 .frame(maxWidth: .infinity)
+                .boardArrowKeys()
                 .overlayPreferenceValue(BoardPopoverAnchor.self, alignment: .topLeading) { anchor in
                     if let anchor, let inlinePopover {
                         GeometryReader { geometry in

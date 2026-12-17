@@ -1,0 +1,94 @@
+import SwiftUI
+
+// Arrow keys between the board's tiles (spec 2026-12-13-widget-board, D129; DESIGN.md "Board › Tiles"). Every tile that opens something
+// takes keyboard focus as one of the board's, shown by the app's tint; the arrows move it where `BoardFocusMove` says, and Return or
+// Space opens the tile as before.
+//
+// Public API
+//   View.boardArrowKeys()        on the board's strips: owns the focus and answers the arrows
+//   View.boardTileFocus(id:open:)  on a tile: one button, focused as the board's where there is a board, on its own elsewhere
+
+private struct BoardFocusKey: EnvironmentKey {
+    nonisolated(unsafe) static let defaultValue: FocusState<String?>.Binding? = nil
+}
+
+extension EnvironmentValues {
+    fileprivate var boardFocus: FocusState<String?>.Binding? {
+        get { self[BoardFocusKey.self] }
+        set { self[BoardFocusKey.self] = newValue }
+    }
+}
+
+private struct BoardTileFrames: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+private enum BoardFocusSpace {
+    static let name = "board-focus"
+    /// The strips' own focus, when no tile has it: an arrow from here lands on the first tile. No tile has this id.
+    static let strips = "board-strips"
+}
+
+private struct BoardArrowKeys: ViewModifier {
+    @FocusState private var focused: String?
+    @State private var frames: [String: CGRect] = [:]
+
+    func body(content: Content) -> some View {
+        content
+            .coordinateSpace(name: BoardFocusSpace.name)
+            .onPreferenceChange(BoardTileFrames.self) { frames = $0 }
+            .environment(\.boardFocus, $focused)
+            .contentShape(Rectangle())
+            .focusable()
+            .focusEffectDisabled()
+            .focused($focused, equals: BoardFocusSpace.strips)
+            .onAppear { focused = BoardFocusSpace.strips }
+            .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+                guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]), let direction = Self.direction(press.key)
+                else { return .ignored }
+                guard let next = BoardFocusMove.target(from: focused, direction, frames: frames) else { return .handled }
+                focused = next
+                return .handled
+            }
+    }
+
+    private static func direction(_ key: KeyEquivalent) -> BoardFocusMove.Direction? {
+        switch key {
+        case .leftArrow: .left
+        case .rightArrow: .right
+        case .upArrow: .up
+        case .downArrow: .down
+        default: nil
+        }
+    }
+}
+
+private struct BoardTileFocus: ViewModifier {
+    let id: String
+    let open: () -> Void
+    @Environment(\.boardFocus) private var focus
+
+    func body(content: Content) -> some View {
+        if let focus {
+            content
+                .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius, focus: focus, id: id) { open() }
+                .background {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: BoardTileFrames.self, value: [id: geometry.frame(in: .named(BoardFocusSpace.name))])
+                    }
+                }
+        } else {
+            content.statsActivatable(cornerRadius: Theme.Look.Board.tileRadius) { open() }
+        }
+    }
+}
+
+extension View {
+    func boardArrowKeys() -> some View { modifier(BoardArrowKeys()) }
+
+    func boardTileFocus(id: String, open: @escaping () -> Void) -> some View { modifier(BoardTileFocus(id: id, open: open)) }
+}
