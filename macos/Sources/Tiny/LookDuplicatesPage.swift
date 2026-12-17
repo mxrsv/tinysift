@@ -143,7 +143,7 @@ struct LookDuplicatesPage: View {
                                actions: [LookNoticeAction(title: DuplicatesCopy.stop, enabled: !page.stopping) { page.stopMove() }])
         } else if let notice = page.notice {
             // The result names what stayed in the hero's lines, so the notice's mark warns when a group was skipped.
-            LookFloatingNotice(mark: page.lastRun.map { $0.skipped.isEmpty ? .ok : .warning } ?? .info, title: notice,
+            LookFloatingNotice(mark: page.lastRun != nil ? (page.skippedNow.isEmpty ? .ok : .warning) : .info, title: notice,
                                actions: page.canUndo ? [LookNoticeAction(title: DuplicatesCopy.undo) { page.undo() }] : [], wraps: true,
                                dismiss: page.isWorking ? nil : { page.dismissNotice() })
         } else if page.phase != .done, let problem = page.problem {

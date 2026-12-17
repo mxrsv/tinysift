@@ -31,6 +31,11 @@ import TinyEngine
     static let counts = "in extra copies"
     static let nothingSelected = "Nothing selected"
     static let waitForOperation = "Wait for the current operation to finish."
+
+    /// Why a tick is locked: a running scan says so; a keeper check, a move or an Undo waits for the current operation.
+    @MainActor static func lockedReason(_ page: DuplicatesState) -> String {
+        page.isScanning ? CleanReviewPanelModel.lockedReason : waitForOperation
+    }
     static let review = "Review what moves before anything does"
     /// Over the radio column of an open group, since the group's sentence names the mark.
     static let keepColumn = "Keep"
@@ -130,7 +135,7 @@ import TinyEngine
     }
 
     static func row(_ group: DuplicatesGroup, page: DuplicatesState, home: String = NSHomeDirectory()) -> Row {
-        let skipped = page.skippedGroups.contains(group.id) ? page.lastRun?.skipped.first { $0.groupID == group.id }?.line : nil
+        let skipped = page.skippedGroups.contains(group.id) ? page.skippedNow.first { $0.groupID == group.id }?.line : nil
         return Row(keeps: DuplicatesCopy.keeps(DuplicatesPaths.folder(group.keeperMember?.path ?? "", home: home)), reason: " · \(group.reason)",
                    files: DuplicatesCopy.files(group.members.count),
                    size: LargeFilesFigure(bytes: group.isTicked ? group.frees : group.extra, isExact: group.isExact).text,
@@ -196,7 +201,7 @@ import TinyEngine
         } else if group.members.contains(where: { $0.id != group.keeper && group.figures.copies[$0.id]?.lock == .sharesBlocksWithKept }) {
             facts.append(DuplicatesCopy.cloneFact(outside: false, count: 1))
         }
-        let keeperChanged = page.lastRun?.skipped.contains { $0.groupID == group.id && $0.reason == .keeperChanged } == true
+        let keeperChanged = page.skippedNow.contains { $0.groupID == group.id && $0.reason == .keeperChanged }
         let copies = shown.map { member -> Copy in
             let isKeeper = member.id == group.keeper
             let tickable = group.figures.tickable(member.id)
@@ -258,14 +263,14 @@ import TinyEngine
             let busy = message == DuplicatesCopy.busyMessage
             return Message(title: busy ? DuplicatesCopy.busyTitle : DuplicatesCopy.failedTitle, sentences: [busy ? DuplicatesCopy.busyLine : message],
                            button: .scanAgain)
-        case .empty where page.lastRun == nil:
+        case .empty where page.lastRun == nil && page.foundGroups == 0:
             let blocked = !page.unreadableFolders.isEmpty || !page.unreadFiles.isEmpty
             return Message(title: blocked ? DuplicatesCopy.emptyBlockedTitle : DuplicatesCopy.emptyTitle,
                            sentences: [DuplicatesCopy.emptyLine(checked: page.filesChecked, folder: page.root, unreadFolders: page.unreadableFolders.count,
                                                                 unreadFiles: page.unreadFiles.count, shared: page.sharedGroups)],
                            button: .scanAgain)
         case .empty, .results, .confirming, .moving, .done:
-            // Every group the scan listed has been moved: the result line says what, this only says nothing is left.
+            // Every group the scan listed has been moved (the line may be gone after Empty Trash): this only says nothing is left.
             return Message(title: DuplicatesCopy.emptyTitle, button: .scanAgain)
         }
     }
@@ -322,7 +327,7 @@ import TinyEngine
             if let notice = page.notice {
                 // A later move that took nothing leaves the earlier move's line and Undo standing (D110).
                 if notice == DuplicatesCopy.nothingMoved, moved, let movedLine { return line(.warning, movedLine, [notice] + lines) }
-                let warns = !lines.isEmpty || run?.stopped == true || run?.skipped.isEmpty == false
+                let warns = !lines.isEmpty || run?.stopped == true || !page.skippedNow.isEmpty
                 return line(warns ? .warning : run != nil ? .symbol("trash") : .symbol("info.circle"), notice, lines)
             }
             if moved, let movedLine { return line(lines.isEmpty ? .symbol("trash") : .warning, movedLine, lines) }

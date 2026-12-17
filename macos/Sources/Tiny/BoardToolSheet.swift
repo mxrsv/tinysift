@@ -501,9 +501,14 @@ struct BoardToolResult: View {
     let mark: BoardToolMark
     let title: String
     var detail: String?
+    /// With a detail line, the mark stays on the title's line (Duplicates); false keeps the mark centred on the buttons whatever the
+    /// detail (Large Files).
+    var markFollowsTitle = false
     var actions: [Action] = []
     /// A × at the line's end, for a line that carries no Undo (D104); nil draws none.
     var dismiss: (() -> Void)?
+
+    private var lineHeight: CGFloat { markFollowsTitle && detail != nil ? BoardLayout.glyph : BoardLayout.sheetButton }
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Space.s3) {
@@ -515,8 +520,8 @@ struct BoardToolResult: View {
                 }
             }
             .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
-            // One line is centred on the buttons; with a second line the mark stays on the first.
-            .frame(minHeight: detail == nil ? BoardLayout.sheetButton : BoardLayout.glyph)
+            // One line is centred on the buttons; with a second line the mark may stay on the first.
+            .frame(minHeight: lineHeight)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 Text(title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals().fixedSize(horizontal: false, vertical: true)
@@ -524,7 +529,7 @@ struct BoardToolResult: View {
                     Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(minHeight: detail == nil ? BoardLayout.sheetButton : BoardLayout.glyph, alignment: .leading)
+            .frame(minHeight: lineHeight, alignment: .leading)
             Spacer(minLength: Theme.Space.s2)
             HStack(spacing: Theme.Space.s2) {
                 ForEach(actions) { action in

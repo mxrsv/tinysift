@@ -204,6 +204,11 @@ final class DuplicatesState {
     private(set) var lastRun: DuplicatesRunSummary?
     /// Groups a run left with a warning mark, drawn first.
     private(set) var skippedGroups: Set<String> = []
+    /// The groups whose copies stayed in the latest move, with why: the source of every row warning, so a later move that moved nothing
+    /// shows its own and not the earlier move's.
+    private(set) var skippedNow: [DuplicatesSkippedGroup] = []
+    /// How many groups the last scan listed: an empty list with some was moved away, an empty list with none is a scan that found nothing.
+    private(set) var foundGroups = 0
     private(set) var notice: String?
     private(set) var problem: String?
     /// The group whose copies the modal shows; nil while it is closed. A row click, › or Return opens it.
@@ -310,6 +315,7 @@ final class DuplicatesState {
     private func take(_ scan: FfiDuplicatesScan) {
         beforeScan = nil
         groups = scan.groups.map(DuplicatesGroup.init).sorted(by: Self.largestFirst)
+        foundGroups = scan.groups.count
         kind = nil
         sharedGroups = Int(clamping: scan.sharedGroupCount)
         unreadableFolders = scan.unreadableFolders
@@ -317,6 +323,7 @@ final class DuplicatesState {
         filesChecked = scan.filesChecked
         lastRun = nil
         skippedGroups = []
+        skippedNow = []
         beforeMove = []
         movedOut = []
         notice = nil
@@ -609,7 +616,8 @@ final class DuplicatesState {
 
     private func apply(_ report: FfiDuplicatesMoveReport) {
         let before = groups
-        // A copy moved once every one of its links did; any link that stayed keeps the copy listed.
+        // Core lists a copy no more once any one of its links reached the Trash and refuses a selection that names it, so a partly moved
+        // copy leaves the list here too; a copy none of whose links moved stays listed.
         var outcomes: [String: [FfiItemOutcome]] = [:]
         for result in report.results { outcomes["\(result.groupId)/\(result.memberId)", default: []].append(result.outcome) }
         var gone: [String: Set<String>] = [:]
@@ -618,7 +626,7 @@ final class DuplicatesState {
         for (key, results) in outcomes {
             let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
             guard parts.count == 2 else { continue }
-            if results.allSatisfy({ $0 == .movedToTrash }) {
+            if results.contains(.movedToTrash) {
                 gone[parts[0], default: []].insert(parts[1])
             } else if results.contains(.notAttempted) {
                 notAttempted += 1
@@ -644,6 +652,7 @@ final class DuplicatesState {
             return group.members.count > 1 ? group : nil
         }
         skippedGroups = Set(skipped.map(\.groupID))
+        skippedNow = skipped
         groups.sort { a, b in
             let sa = skippedGroups.contains(a.id), sb = skippedGroups.contains(b.id)
             return sa != sb ? sa : Self.largestFirst(a, b)
@@ -736,6 +745,7 @@ final class DuplicatesState {
         }
         groups = restored.sorted(by: Self.largestFirst)
         skippedGroups = []
+        skippedNow = []
         freeSpace = readFreeSpace()
         phase = groups.isEmpty ? .empty : .results
         return picks

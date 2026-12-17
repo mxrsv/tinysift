@@ -153,7 +153,7 @@ private struct LookDuplicatesCopyRow: View {
         var parts: [String] = []
         if let created = DuplicatesCopy.created(member.created) { parts.append(created) }
         if isKeeper {
-            let changed = page.lastRun?.skipped.contains { $0.groupID == group.id && $0.reason == .keeperChanged } == true
+            let changed = page.skippedNow.contains { $0.groupID == group.id && $0.reason == .keeperChanged }
             parts.append(changed ? DuplicatesCopy.keeperChanged : DuplicatesCopy.staysTrailing)
         } else if group.figures.together.contains(member.id) {
             parts.append(DuplicatesCopy.cloneTogether)

@@ -26,7 +26,10 @@ import TinyEngine
         try await aKeeperChosenAfterTheMoveSurvivesItsUndo()
         try await aKeeperThatCannotBeSetAgainIsSaid()
         try await withTheSwitchOffAMoveStillLocksTheList()
-        print("PASS: 14 board Duplicates sheet checks (caption scope and age with no figure, the card's size and the footer's count, chips with what is selected behind them, an open group's facts and copies, a clone family's figure once, ten copies then Show more, the bodies with no list, Undo and Empty Trash on the result line with Finder off and Stop while moving, a skipped group with its reason, after a move the list edits and Undo puts back the last move only, a later move that took nothing keeps the earlier Undo, a keeper chosen after the move survives Undo or the line says it could not, the switch off keeps the list read-only)")
+        try await aPartlyMovedCopyLeavesTheListAndTheRestStaysEditable()
+        try await onlyAnEmptiedTrashEndsTheLineAndItsUndo()
+        try await aFullyMovedListSaysNothingIsLeftAfterEmptyTrash()
+        print("PASS: 17 board Duplicates sheet checks (caption scope and age with no figure, the card's size and the footer's count, chips with what is selected behind them, an open group's facts and copies, a clone family's figure once, ten copies then Show more, the bodies with no list, Undo and Empty Trash on the result line with Finder off and Stop while moving, a skipped group with its reason, after a move the list edits and Undo puts back the last move only, a later move that took nothing keeps the earlier Undo, a keeper chosen after the move survives Undo or the line says it could not, the switch off keeps the list read-only, a copy with one link in the Trash leaves the list at once, only an emptied Trash ends the line and its Undo, a fully moved list reads nothing left, the lock says what runs)")
     }
 
     private static func group(_ id: String, _ kind: String, _ megabytes: UInt64, copies: Int = 2) -> Spec {
@@ -279,6 +282,11 @@ import TinyEngine
         let figure = LargeFilesFigure(bytes: 900 * megabyte, isExact: true).text
         try check(line.title == DuplicatesCopy.moved(figure: figure, copies: 1, groups: 1), "the earlier move's line stands: \(line.title)")
         try check(line.detail == "Nothing was moved.\nb.bin: its 1 extra copy stayed, because the copy that stays changed after the scan.", "with what the later one did: \(String(describing: line.detail))")
+        let b = try unwrap(state.group("b"), "b")
+        try check(BoardDuplicatesSheet.row(b, page: state, home: home).warning == "b.bin: its 1 extra copy stayed, because the copy that stays changed after the scan.",
+                  "the row wears the later move's warning, not the earlier move's")
+        try check(BoardDuplicatesSheet.open(b, page: state, expanded: false, home: home).copies.first { $0.isKeeper }?.caption == DuplicatesCopy.keeperChanged,
+                  "and the kept copy says it changed since the scan")
         await state.undo()?.value
         try check(Set(state.groups.map(\.id)) == ["a", "b"] && state.group("a")?.members.count == 2, "and its Undo lists that move's copies again")
     }
@@ -323,6 +331,59 @@ import TinyEngine
         try await move(state)
         state.toggleGroup("b")
         try check(state.phase == .done && !state.canEdit && state.tickedGroups.isEmpty && !state.canMove, "the sidebar page's list stays read-only after a move")
+    }
+
+    /// Core lists a copy no more once any one of its links is in the Trash and refuses a selection that names it.
+    private static func aPartlyMovedCopyLeavesTheListAndTheRestStaysEditable() async throws {
+        let rig = await make([group("a", "video", 900, copies: 3), group("b", "archive", 300)])
+        defer { rig.cleanup() }
+        let state = rig.state
+        await rig.engine.movesOnlyOneLink(in: "a")
+        await state.scan()?.value
+        state.toggleCopy("a-m1", in: "a")
+        try await move(state)
+        try check(state.group("a")?.members.map(\.id) == ["a-m0", "a-m2"], "the copy with a link in the Trash leaves its group: \(String(describing: state.group("a")?.members.map(\.id)))")
+        state.toggleSelectAll()
+        try check(state.canMove && state.tickedGroups.map(\.id) == ["a", "b"], "Select all ticks the rest: \(state.tickedGroups.map(\.id))")
+        try await move(state)
+        try check(state.phase == .done && state.problem == nil && state.canUndo && state.groups.isEmpty,
+                  "the rest moved with no refusal that clears the list: \(String(describing: state.problem))")
+    }
+
+    private static func report(_ outcomes: [FfiRemovalOutcome], stopped: FfiStopReason? = nil) -> FfiRemovalReport {
+        let results = outcomes.enumerated().map {
+            FfiRemovalResult(candidateId: "t\($0.offset)", categoryId: "trash", path: "/Users/alice/.Trash", sizeBytes: 1, outcome: $0.element)
+        }
+        let failed = outcomes.filter { if case .failed = $0 { true } else { false } }.count
+        return FfiRemovalReport(results: results, bytesSelected: 1, bytesFreed: 0, bytesFreedIsUpperBound: false, bytesMovedToTrash: 0,
+                                deletedCount: 0, movedCount: 0, failedCount: UInt64(failed), skippedCount: 0, notAttemptedCount: 0, stopped: stopped,
+                                bytesRequested: 0, authenticationCancelled: false)
+    }
+
+    private static func onlyAnEmptiedTrashEndsTheLineAndItsUndo() async throws {
+        let emptied = report([.trashEmptied])
+        try check(LargeFilesTrash.outcome(ran: true, report: emptied) == .emptied, "an emptied Trash ends the line")
+        try check(LargeFilesTrash.outcome(ran: false, report: emptied) == .notEmptied, "a confirmed run that started none leaves the line, whatever report was left over")
+        try check(LargeFilesTrash.outcome(ran: true, report: nil) == .notEmptied, "a run that threw leaves it")
+        let failed = report([.failed(reason: .deleteFailed, detail: "busy", sourceStillPresent: true)])
+        try check(LargeFilesTrash.outcome(ran: true, report: failed) == .notEmptied, "a run that failed leaves it")
+        try check(LargeFilesTrash.outcome(ran: true, report: report([.trashEmptied], stopped: .cancelled)) == .notEmptied, "a stopped run leaves it")
+        let denied = report([.failed(reason: .automationDenied, detail: "", sourceStillPresent: true)])
+        try check(LargeFilesTrash.outcome(ran: true, report: denied) == .refused, "Finder saying no is its own outcome")
+    }
+
+    private static func aFullyMovedListSaysNothingIsLeftAfterEmptyTrash() async throws {
+        let rig = await make([group("a", "video", 900)])
+        defer { rig.cleanup() }
+        let state = rig.state
+        await state.scan()?.value
+        state.toggleGroup("a")
+        try await move(state)
+        state.dismissNotice()
+        let message = BoardDuplicatesSheet.message(state, folder: nil)
+        try check(message.title == DuplicatesCopy.emptyTitle && message.sentences.isEmpty && message.button == .scanAgain,
+                  "after Empty Trash the body does not claim the scan found nothing: \(message)")
+        try check(BoardDuplicatesSheet.lockedReason(state) == BoardDuplicatesSheet.waitForOperation, "a lock with no scan running says to wait for the operation")
     }
 
     private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {

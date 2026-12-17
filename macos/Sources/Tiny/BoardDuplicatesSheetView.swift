@@ -106,7 +106,7 @@ struct BoardDuplicatesSheetView: View {
     }
 
     private func resultLine(_ result: BoardDuplicatesSheet.Result) -> some View {
-        BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, actions: result.actions.map { action in
+        BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, markFollowsTitle: true, actions: result.actions.map { action in
             switch action {
             case .stop(let enabled):
                 BoardToolResult.Action(title: DuplicatesCopy.stop, enabled: enabled, help: "Stop before the next file", run: page.stopMove)
@@ -132,7 +132,7 @@ struct BoardDuplicatesSheetView: View {
         .contentShape(Rectangle())
         .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { page.toggleSelectAll() }
         .disabled(!page.canEdit)
-        .help(page.canEdit ? "" : CleanReviewPanelModel.lockedReason)
+        .help(page.canEdit ? "" : BoardDuplicatesSheet.lockedReason(page))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(tick == .on ? "ticked" : tick == .mixed ? "partly ticked" : "not ticked")
@@ -214,11 +214,17 @@ struct BoardDuplicatesSheetView: View {
                 Text(BoardDuplicatesSheet.keepColumn).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                     .padding(.leading, edge).accessibilityHidden(true)
                 ForEach(open.copies) { copy in
-                    BoardDuplicatesCopyLine(copy: copy, editable: page.canEdit, waiting: page.isWorking && keeping == copy.id, focus: $focus,
+                    BoardDuplicatesCopyLine(copy: copy, editable: page.canEdit, waiting: page.isWorking && keeping == copy.id,
+                                            lockedReason: BoardDuplicatesSheet.lockedReason(page), focus: $focus,
                                             tick: { page.toggleCopy(copy.id, in: group.id) },
                                             keep: {
                                                 keeping = copy.id
-                                                page.makeKeeper(copy.id, in: group.id)
+                                                let check = page.makeKeeper(copy.id, in: group.id)
+                                                // The wait belongs to this check alone: later work never shows it on this copy.
+                                                Task {
+                                                    await check?.value
+                                                    keeping = nil
+                                                }
                                             })
                 }
             }
@@ -256,6 +262,8 @@ private struct BoardDuplicatesCopyLine: View {
     let copy: BoardDuplicatesSheet.Copy
     let editable: Bool
     let waiting: Bool
+    /// What the lock on the ticks says while the sheet cannot be edited.
+    let lockedReason: String
     var focus: FocusState<String?>.Binding
     let tick: () -> Void
     let keep: () -> Void
@@ -331,7 +339,7 @@ private struct BoardDuplicatesCopyLine: View {
                 .contentShape(Rectangle())
                 .statsActivatable(cornerRadius: Theme.Radius.small) { if enabled { tick() } }
                 .disabled(!enabled)
-                .help(copy.locked ?? (editable ? "" : CleanReviewPanelModel.lockedReason))
+                .help(copy.locked ?? (editable ? "" : lockedReason))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(copy.shown)
                 .accessibilityValue(copy.ticked ? "ticked" : "not ticked")

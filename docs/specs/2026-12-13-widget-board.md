@@ -903,7 +903,7 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   chosen since is asked of core again, and the result line says so if that fails. Switch off, the page is as before. Where a spec line and
   the render differ the line won: `2 of 5 selected`, `· N selected` on a chip, per-copy Quick Look and Reveal in Finder with no foot
   buttons. Inferred, agent: Esc closes the sheet and a scan keeps running (D94, as build 1); the group list is uncapped and the cap of ten
-  applies to a group's copies; the last group moved leaves the empty body with Scan Again; the result line is hidden while scanning. Not
+  applies to a group's copies; the last group moved leaves the empty body with Scan Again, which after Empty Trash still says nothing is left and never that the scan found nothing; a copy any of whose links reached the Trash leaves the list at once, as in core; Empty Trash ends the line and its Undo only when the Trash was emptied (Large Files' line follows the same rule); the result line is hidden while scanning. Not
   built: the tile's 2 pt ring while its sheet is open, Find Duplicates Here on the board (with the folder level). Outstanding runtime
   checks: a real-window screenshot against the renders (AC3), hover and keyboard focus on a copy line, Quick Look, Empty Trash through
   Finder and with Automation refused, Full Disk Access missing, scrolling a list of thousands of groups, Esc while the preview is building.
