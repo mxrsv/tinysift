@@ -876,3 +876,9 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   and takes no Return, Space, Esc, ⌘[ or ⌘R (it is `.disabled`); where focus and VoiceOver land after Back; the dim while one sheet
   fades into another. Checks: `BoardResultTests` (12, with the trail and Stayed paths), `BoardDiskSheetTests` (9, with D159); scenes
   `board-review-from-disk`, `board-disk-after-clean`, `board-result-stayed-open` (renders, not the running app).
+- 2026-12-17, track C item 3 of 5 on `feat/board-keys-swap`: arrow keys between tiles and Pressure's swap line (D129), behind
+  `WidgetBoardSwitch`. `BoardFocusMove` decides where an arrow goes from the frames the tiles report (TOOLS runs into APPS, a wrapped
+  row is its own line) and `boardArrowKeys()` owns the focus. With the board on, `MachineRecorder` records swap at every sample and
+  `swapLine` draws it from the first reading to the newest. Logic checks in `BoardKeysTests`; scenes `board` and `board-worst` show the
+  line. The keys were driven in an off-screen window of a development build (focus moves, Return opens the tile); Tab order with the
+  strips' own focus stop and VoiceOver were not.

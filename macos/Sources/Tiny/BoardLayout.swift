@@ -67,6 +67,9 @@ enum BoardLayout {
     static let halfDotColumns = 10
     static let halfDot: CGFloat = 4
     static let halfDotGap: CGFloat = 2
+    /// Pressure's swap line beside its value group (D129).
+    static let tileLine = CGSize(width: 64, height: 24)
+    static let tileLineWidth: CGFloat = 1.5
     /// A tile whose popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
     static let selectedRing: CGFloat = 2
 
