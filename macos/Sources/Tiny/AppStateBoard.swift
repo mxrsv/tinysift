@@ -6,7 +6,7 @@ import Foundation
 // Public API
 //   BoardNotYet.notice(_:)           the toast for a page the board has no sheet for yet, which stays shut (D68)
 //   AppState.openOnBoard(_:)         a page the board draws its own way: Smart Clean's Review sheet, Storage's Startup disk sheet,
-//                                    CPU's and Memory's popovers
+//                                    Large Files' sheet, CPU's and Memory's popovers
 //   AppState.boardClean(now:)        the CLEAN strip: Smart Clean, its four largest groups and More
 //   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
@@ -71,15 +71,18 @@ enum BoardSheet: Equatable, Sendable {
     case review(BoardReviewFocus)
     /// The Smart Clean Result sheet (D39, D70): what Smart Clean's last run freed, moved and left.
     case result
+    /// The Large Files sheet (track B, D90 to D94, D109): the first tool sheet, on the shared blocks of `BoardToolSheet.swift`.
+    case largeFiles
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result }
+    enum Kind: Sendable { case disk, review, result, largeFiles }
 
     var kind: Kind {
         switch self {
         case .disk: .disk
         case .review: .review
         case .result: .result
+        case .largeFiles: .largeFiles
         }
     }
 }
@@ -251,7 +254,8 @@ extension AppState {
     /// nothing new, measures nothing and scans nothing (AC11).
     func boardFollow(_ next: BoardSheet) {
         // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84), as `openReviewSheet` does.
-        if next.kind == .review { boardAfterDisk = nil }
+        // So does Find Large Files, which asks for something else and keeps a waiting result on the Review sheet's line (D84).
+        if next.kind == .review || next.kind == .largeFiles { boardAfterDisk = nil }
         guard let current = boardSheet, current.kind != next.kind else {
             boardSheet = next
             return
@@ -285,6 +289,7 @@ extension AppState {
             case .disk: boardDiskName
             case .review: BoardReview.title
             case .result: boardResult(now: now)?.title ?? BoardResult.completeTitle
+            case .largeFiles: BoardLargeFilesSheet.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
         }
@@ -318,6 +323,13 @@ extension AppState {
             return true
         case .storage:
             openDiskSheet()
+            return true
+        // The tile, Search and the menu bar land on the sheet, which scans nothing (D94), as a new trail (D154); the disk sheet's Find Large
+        // Files follows (`boardFollow`). A folder's list stays where the page keeps it (`openLargeFiles`).
+        case .largeFiles:
+            boardAfterDisk = nil
+            boardTrail = []
+            boardSheet = .largeFiles
             return true
         // Search's Open and the menu bar's app rows land on the tile's popover (D67, Kept: "Open lands on the tile's popover or
         // sheet"). The popover lists the top five apps, so a searched app may not be among them; a request for its row is dropped.

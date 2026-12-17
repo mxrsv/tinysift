@@ -1082,6 +1082,11 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   stays under the pointer: opening a group below the open one fades that one's items out in place within `quick`, closes it while
   the list holds the clicked line where it was on screen, then only the new items open; `Show fewer` holds its line the same way (owner, 2026-12-17). A held or report-only item has no tick, and why follows the items in caption gray. The Trash lists its five
   largest with no tick, then the rest in one line. A child tile opens the sheet with its group open (D79).
+  The tool sheets (track B, D90 to D94, D104 to D111; first built: Large Files, [`BoardLargeFilesSheet.swift`](macos/Sources/Tiny/BoardLargeFilesSheet.swift) on the shared blocks
+  of [`BoardToolSheet.swift`](macos/Sources/Tiny/BoardToolSheet.swift)): the header's title over `<scope> · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; a summary card with the figure, `<size> selected` and one bar; a row of chips
+  (`All` with no count, only kinds that have files, the size floor's menu pinned last, wrapping rather than scrolling); one flat list of
+  52 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; a footer
+  over a 1 pt rim with `N of M selected` and the blue button naming its size (scenes `board-large-files*`).
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
   the lead at `figure` and the rest at `title`, 1 pt rules between them, freed green only when it leads, `moved to the Trash` with a

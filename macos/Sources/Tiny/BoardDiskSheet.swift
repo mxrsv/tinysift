@@ -527,9 +527,9 @@ struct BoardDiskSheetHost: View {
             },
             stop: { breakdown.cancel() },
             findLargeFiles: {
-                // The person asked for Large Files: a result that waited behind the sheet stays on the Review sheet's line (D84).
-                state.closeDiskSheet(openingWaiting: false)
-                state.openLargeFiles()
+                // The Large Files sheet in this one's place, which waits behind it for Back (D154). A result that waited behind the
+                // sheet stays on the Review sheet's line (D84). Scans nothing (D94).
+                state.boardFollow(.largeFiles)
             },
             // The summary's Review opens the board's Review sheet in this one's place, which waits behind it for Back (D31, D30, D154).
             review: { state.boardFollow(.review(.top)) },

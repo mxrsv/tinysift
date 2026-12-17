@@ -663,9 +663,11 @@ final class AppState {
     /// Opens the Large Files page on the whole home: Storage's `Find Large Files`. Like the sidebar row, it
     /// starts no scan; unlike it, a folder on the page goes first, as its ✕ takes it (folder-scope FS8). A running preview, move or Undo
     /// or an open move confirmation keeps the folder (`holdsFolderPage`), and so does a last move whose Undo is still offered: only the
-    /// chip's ✕ gives that Undo up, so the popover's Large Files then opens the folder's page.
+    /// chip's ✕ gives that Undo up, so the popover's Large Files then opens the folder's page. With the board on, the sheet opens over
+    /// the folder as it is, its scan, list and ticks kept, as Search's route does (D94: a scan runs on when the sheet closes); only the
+    /// sheet's own `Whole Home` leaves it.
     func openLargeFiles() {
-        if largeFilesFolder?.files.lastMove?.moveID == nil { leaveLargeFilesFolder() }
+        if !WidgetBoardSwitch.isOn, largeFilesFolder?.files.lastMove?.moveID == nil { leaveLargeFilesFolder() }
         screen = .largeFiles
     }
 
@@ -754,12 +756,12 @@ final class AppState {
             // With the board on, `findSpaceToClean` scans on the board (widget-board D32, D34, D68); without it, on its page.
             return findSpaceToClean()
         case .storageHome:
-            // The board has no Storage or Large Files sheet yet (D68): a scan nobody could see would hold core's scan slot. None starts.
+            // The board has no Storage page (D68): a scan nobody could see would hold core's scan slot. None starts.
             guard !WidgetBoardSwitch.isOn else { return nil }
             screen = .storage
             return storage.scan(NSHomeDirectory())
         case .largeFilesHome:
-            guard !WidgetBoardSwitch.isOn else { return nil }
+            // With the board on, the Large Files sheet opens and shows the scan.
             openLargeFiles()
             guard largeFilesFolder == nil else { return nil }
             return largeFiles.scan(in: nil)

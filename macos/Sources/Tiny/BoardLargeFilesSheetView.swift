@@ -1,0 +1,407 @@
+import SwiftUI
+import TinyEngine
+
+// The board's Large Files sheet (spec 2026-12-13-widget-board, track B; D90 to D94, D104 to D111; render "TinySift — Large Files
+// Sheet"), drawn over the dimmed board while `WidgetBoardSwitch` is on, on the shared tool-sheet blocks (`BoardToolSheet.swift`).
+// `BoardLargeFilesSheet` (logic) says what it shows. Files move only through `LargeFilesState.requestMove`, the page's one flow: the
+// ticks are the only selection, so one button never acts on a different set than the ticks (D107). Opening the sheet scans nothing (D94).
+//
+// Public API
+//   BoardLargeFilesSheetView(files:...)   the header, the card, the chips, the five groups, the footer and the result line
+//   BoardLargeFilesSheetHost(state:)      the sheet on the window's live state (the whole home's, or a folder's)
+
+struct BoardLargeFilesSheetView: View {
+    struct Actions {
+        var close: () -> Void = {}
+        /// Back to the sheet `steps` back in the trail (D154).
+        var trailBack: (Int) -> Void = { _ in }
+        var scanFolder: () -> Void = {}
+        var wholeHome: () -> Void = {}
+        var move: () -> Void = {}
+        var emptyTrash: () -> Void = {}
+        var openAutomation: () -> Void = {}
+        var reviewPermissions: (() -> Void)?
+        var scanWithoutAccess: () -> Void = {}
+        var allowAccess: () -> Void = {}
+    }
+
+    let files: LargeFilesState
+    /// The folder a folder scan lists, as the page names it; nil on the whole home.
+    var folder: String?
+    var now = Date()
+    /// What the Finder Automation probe last read (R4).
+    var finder: PermissionObservation = .checking
+    /// The first scan asks about Full Disk Access (R7): never-scanned shows the pair in place of Scan.
+    var asksAccess = false
+    /// Why a folder scan cannot start now (`AppState.largeFilesFolderHeldReason`).
+    var folderHeld: String?
+    /// The sheets this one was opened from (D154): the crumb under the header names them.
+    var trail: [BoardCrumbStep] = []
+    /// The whole home's last finished scan, kept across launches (what the tile shows).
+    var saved: CleanLastScan?
+    var actions = Actions()
+    /// The groups whose `Show N more` was opened.
+    @State private var expanded: Set<LargeFilesGroup> = []
+    /// When this sheet last started a scan (`systemUptime`): Scan Again turns into Stop in its slot, so the second click of a double-click
+    /// must not stop it (`LookLargeFilesHubModel.takesStopClick`, as the page does).
+    @State private var startedAt: TimeInterval?
+    @FocusState private var focus: String?
+    @Environment(\.fileModifiedAt) private var modifiedAt
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// A group lists ten files before `Show N more` (D108), not the page's five.
+    static var sectionLimit: Int { BoardLargeFilesSheet.sectionLimit }
+
+    private var listed: Bool { files.phase == .found && !files.found.isEmpty }
+
+    var body: some View {
+        let sheet = BoardLargeFilesSheet.make(files: files, folder: folder, now: now, saved: saved)
+        VStack(alignment: .leading, spacing: 0) {
+            BoardToolHeader(title: BoardLargeFilesSheet.title, caption: sheet.caption, scanning: files.isScanning,
+                            offersScan: files.phase != .idle, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
+                            close: actions.close, trail: trail, trailBack: actions.trailBack) {
+                BoardSheetButton(title: FolderScopeCopy.scanFolder, action: actions.scanFolder)
+                    .disabled(folderHeld != nil).help(folderHeld ?? FolderScopeCopy.largeFilesPickHelp)
+                if folder != nil {
+                    BoardSheetButton(title: FolderScopeCopy.wholeHome, action: actions.wholeHome)
+                        .disabled(files.isWorking).help(FolderScopeCopy.clearHelp)
+                }
+            }
+            if let result = BoardLargeFilesSheet.Result.of(files, finder: finder) { resultLine(result) }
+            if listed, !files.unreadableFolders.isEmpty { unreadNotice }
+            if listed {
+                VStack(alignment: .leading, spacing: Theme.Space.s3) {
+                    BoardToolSummary(lead: sheet.figureLead, figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share,
+                                     spoken: sheet.spoken)
+                    BoardToolChips(chips: sheet.chips, select: selectKind, pinned: (sheet.sizeLabel, "Size, \(sheet.sizeLabel)", sizeItems))
+                }
+                .padding(.horizontal, BoardLayout.sheetInset)
+                .padding(.bottom, Theme.Space.s3)
+                list
+                footer(sheet)
+            } else {
+                body(files)
+                Spacer(minLength: 0)
+            }
+        }
+        .animation(reduceMotion ? nil : Theme.Motion.base, value: files.detailsID)
+        .onChange(of: files.found.count) { _, _ in
+            // A move or an Undo changed the list: a group that fits its ten again has nothing left to open.
+            expanded = expanded.filter { group in files.sections.first { $0.group == group }.map { !$0.hidden(limit: Self.sectionLimit).isEmpty } ?? false }
+        }
+    }
+
+    private var scanHeld: String? {
+        guard files.scanBlocked else { return nil }
+        return files.scanHeldReason ?? BoardLargeFilesSheet.waitForOperation
+    }
+
+    /// Starts a scan, noting when, for the double-click guard on Stop.
+    private func scan() {
+        if files.scan() != nil { startedAt = ProcessInfo.processInfo.systemUptime }
+    }
+
+    /// The Stop button's click: ignored when it is the second click of the double-click that started the scan.
+    private func stopClicked() {
+        let since = startedAt.map { ProcessInfo.processInfo.systemUptime - $0 }
+        guard LookLargeFilesHubModel.takesStopClick(sinceStart: since, interval: NSEvent.doubleClickInterval) else { return }
+        files.cancel()
+    }
+
+    // MARK: Chips
+
+    private func selectKind(_ id: String) { files.showKind(LargeFilesLens(rawValue: id)) }
+
+    private var sizeItems: [BoardToolMenuItem] {
+        files.sizes.choicesBytes.map { bytes in
+            BoardToolMenuItem(id: "\(bytes)", title: LargeFilesFigure(bytes: bytes, isExact: true).text, checked: files.filter.minBytes == bytes) {
+                files.setSizeFilter(bytes)
+            }
+        }
+    }
+
+    // MARK: Result line and notices
+
+    private func resultLine(_ result: BoardLargeFilesSheet.Result) -> some View {
+        BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, actions: result.actions.map { action in
+            switch action {
+            case .stop(let enabled): BoardToolResult.Action(title: "Stop", enabled: enabled, help: "Stop before the next file", run: files.stopMove)
+            case .undo: BoardToolResult.Action(title: "Undo", help: result.undoHelp, run: { files.undo() })
+            case .emptyTrash(let enabled):
+                BoardToolResult.Action(title: "Empty Trash", enabled: enabled, help: LargeFilesCopy.emptyTrashHelp, run: actions.emptyTrash)
+            case .openAutomation: BoardToolResult.Action(title: PermissionCopy.openAutomationSettings, run: actions.openAutomation)
+            }
+        }, dismiss: result.dismissable ? { files.dismissNotice() } : nil)
+    }
+
+    private var unreadNotice: some View {
+        BoardToolNotice(text: "\(LargeFilesCopy.unreadTitle). \(LookLargeFilesHubModel.unreadable(files.unreadableFolders))") {
+            if let review = actions.reviewPermissions { BoardSheetButton(title: PermissionCopy.scanWarningAction, action: review) }
+        }
+    }
+
+    // MARK: List
+
+    private var list: some View {
+        let sections = files.sections
+        let ids = sections.flatMap { $0.shown(expanded: expanded.contains($0.group), limit: Self.sectionLimit).map(\.id) }
+        let path: (String) -> String? = { id in files.found.first { $0.id == id }?.quickLookPath }
+        return BoardToolList(ids: ids, rows: ids.count + sections.count, focus: $focus, path: path, content: {
+            if sections.isEmpty {
+                emptyFilter
+            } else {
+                ForEach(sections) { section in sectionView(section) }
+            }
+        })
+    }
+
+    private func sectionView(_ section: LargeFilesSection) -> some View {
+        let group = section.group
+        let open = expanded.contains(group)
+        let hidden = section.hidden(limit: Self.sectionLimit)
+        return VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+            groupHeader(section)
+            ForEach(section.shown(expanded: open, limit: Self.sectionLimit), id: \.id) { file in row(file) }
+            if !open, !hidden.isEmpty {
+                let picked = hidden.filter { files.isPicked($0.id) }.count
+                BoardToolMoreLine(title: "Show \(hidden.count) more · \(LargeFilesFigure(files: hidden).text)",
+                                  selected: picked > 0 ? "\(picked) selected" : nil) { expanded.insert(group) }
+                    .accessibilityHint("Shows the rest of \(group.title)")
+            }
+        }
+    }
+
+    private func groupHeader(_ section: LargeFilesSection) -> some View {
+        let group = section.group
+        let count = section.pickedFiles.count
+        var tick: BoardToolTick?
+        if group.canPickAll {
+            tick = BoardToolTick(mark: count == 0 ? .off : section.allPicked ? .on : .mixed,
+                                 label: section.allPicked ? "Clear \(group.title)" : "Select all of \(group.title)", locked: files.isWorking) {
+                files.togglePickAll(group)
+            }
+        }
+        return BoardToolGroupHeader(name: group.title, note: note(of: section),
+                                    selected: group.canPick && count > 0 ? "\(section.pickedTotal.text) selected" : nil,
+                                    figure: group.canPick ? section.total.text : nil, tick: tick)
+    }
+
+    /// The group's own line where it has one (Other large files names the size filter it follows, group 5 why it has no tick).
+    private func note(of section: LargeFilesSection) -> String? {
+        switch section.group {
+        case .otherLarge: "\(LargeFilesFigure(bytes: files.filter.minBytes, isExact: true).text) or more, not changed for 90 days"
+        default: section.group.detail.isEmpty ? nil : section.group.detail
+        }
+    }
+
+    /// The filters hide every row (the page's `emptyFilter`): what is missing, and `Show all`.
+    private var emptyFilter: some View {
+        BoardToolMessage(title: "No \(files.filter.kind?.plural ?? "large files") at this size") {
+            BoardSheetButton(title: "Show all") { files.showAll() }
+        }
+    }
+
+    // MARK: A row
+
+    private func row(_ file: FfiLargeFile) -> some View {
+        let picked = files.isPicked(file.id)
+        let figure = LargeFilesFigure(files: [file])
+        let open = files.detailsID == file.id
+        let owner = file.isElsewhere ? LargeFilesElsewhereCopy.openTitle(file) : nil
+        var rowActions = [BoardToolRowAction(title: "Show in Finder") { Finder.reveal(file.path) }]
+        if let owner { rowActions.append(BoardToolRowAction(title: owner) { LargeFilesPageActions.openOwner(file) }) }
+        var tick: BoardToolTick?
+        if !file.isElsewhere {
+            tick = BoardToolTick(mark: picked ? .on : .off, label: file.title, locked: files.isWorking) { files.toggle(file.id) }
+        }
+        return BoardToolRow(id: file.id, name: file.title, reason: reason(file), size: figure.text, sizeSpoken: figure.spoken,
+                            sizeQuiet: !picked, tick: tick, open: open, focus: $focus,
+                            quickLook: { QuickLookPanel.shared.show(file.quickLookPath) }, actions: rowActions,
+                            disclose: { if open { files.closeDetails() } else { files.openDetails(file.id) } },
+                            picture: { BoardLargeFilesPicture(file: file) },
+                            hover: {
+                                // Group 5's app on hover or keyboard focus, as the page's row offers it.
+                                if let owner {
+                                    BoardRowButton(title: owner, symbol: LookLargeFilesCopy.openSymbol) { LargeFilesPageActions.openOwner(file) }
+                                }
+                            },
+                            details: { details(file) })
+            .id(file.id)
+    }
+
+    /// The reason, then a copy's video length, which the row has no other room for.
+    private func reason(_ file: FfiLargeFile) -> String {
+        guard let length = file.slotIcon.caption, file.slotIcon.layout == .timed else { return file.displayReason }
+        return "\(file.displayReason) · \(length)"
+    }
+
+    /// An open row (D91, D107): what it is, what removing it does, where it is and what it takes on disk, then Quick Look and Show in
+    /// Finder. It has no Move to Trash of its own: a file moves by its tick and the footer's button.
+    private func details(_ file: FfiLargeFile) -> some View {
+        let details = LargeFilesDetails(file: file, modified: modifiedAt(file.path), now: now)
+        return VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            Text(details.whatItIs).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).fixedSize(horizontal: false, vertical: true)
+            if !details.ifRemoved.isEmpty {
+                Text(details.ifRemoved).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                if let goes = details.goes, let stays = details.stays {
+                    fact("Goes", goes, mono: true)
+                    fact("Stays", stays, mono: true)
+                }
+                if let onDisk = details.onDisk { fact("On disk", onDisk) }
+                if let from = details.from { fact("From", from) }
+                if let age = details.age { fact(LargeFilesDetails.ageLabel, age) }
+                fact("Where", details.folder, cutsHead: true)
+                if file.isElsewhere, file.appRunning, let app = file.appName { fact("Status", "\(app) is running") }
+            }
+            HStack(spacing: Theme.Space.s2) {
+                BoardRowButton(title: "Quick Look") { QuickLookPanel.shared.show(file.quickLookPath) }
+                BoardRowButton(title: "Show in Finder") { Finder.reveal(file.path) }
+                if let title = details.openTitle {
+                    BoardRowButton(title: title, symbol: LookLargeFilesCopy.openSymbol) { LargeFilesPageActions.openOwner(file) }
+                }
+            }
+            .padding(.top, Theme.Space.s1)
+        }
+    }
+
+    private func fact(_ label: String, _ value: String, mono: Bool = false, cutsHead: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+            Text(label).foregroundStyle(Theme.Look.Board.caption).frame(width: Theme.LookSize.modalFactLabel, alignment: .leading)
+            Group {
+                if mono {
+                    Text(verbatim: value).font(.scaled(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle).mayCutOff()
+                } else if cutsHead {
+                    Text(verbatim: value).lineLimit(1).truncationMode(.head).mayCutOff()
+                } else {
+                    Text(verbatim: value).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .foregroundStyle(Theme.Look.Board.label)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(.scaled(.body))
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Footer
+
+    private func footer(_ sheet: BoardLargeFilesSheet) -> some View {
+        BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.moveTitle, enabled: files.canMove,
+                        help: sheet.moveHeld ?? (files.pickedFiles.isEmpty ? "Select the files to move first" : "Review what moves before anything does"),
+                        action: actions.move) {
+            if sheet.hiddenPicks != nil {
+                BoardSheetButton(title: "Show") { files.showAll() }.help("Show every kind, at a size that shows every selected file")
+            }
+            if sheet.selectedCount > 0 {
+                BoardSheetButton(title: "Clear") { files.clearPicks() }.disabled(files.isWorking)
+            }
+        }
+    }
+
+    // MARK: No list
+
+    /// Never scanned (what it looks at, read-only, with Scan: D94), scanning with its count, stopped, failed, busy, nothing found and
+    /// unreadable folders, in the words of the page's hub (`LookLargeFilesHubModel`).
+    private func body(_ files: LargeFilesState) -> some View {
+        let model = LookLargeFilesHubModel.of(files, reviewsPermissions: actions.reviewPermissions != nil, asksAccess: asksAccess)
+        let idle = files.phase == .idle
+        return BoardToolMessage(
+            title: model.title,
+            text: model.sentence ?? (idle ? "\(LookLargeFilesHubModel.footLabel): \(LookLargeFilesHubModel.footValue())." : nil),
+            count: model.figure.flatMap { $0.shown ? ($0.value, $0.label) : nil }, spinning: files.isScanning && model.figure?.shown != true,
+            quiet: model.quiet?.text) {
+            ForEach(model.actions.filter { $0 != .stop }, id: \.self) { action in messageButton(action, model: model) }
+        }
+    }
+
+    @ViewBuilder private func messageButton(_ action: LookLargeFilesHubModel.Action, model: LookLargeFilesHubModel) -> some View {
+        let held = action.scans ? files.scanHeldReason : nil
+        switch action {
+        case .start:
+            BoardActionButton(title: "Scan", action: scan).disabled(!model.enabled(action)).help(held ?? "")
+        case .scanAgain:
+            BoardActionButton(title: action.title, action: scan).disabled(!model.enabled(action)).help(held ?? "")
+        case .scanWithoutAccess:
+            BoardSheetButton(title: action.title, action: actions.scanWithoutAccess).disabled(!model.enabled(action)).help(held ?? PermissionCopy.scanWithoutItHint)
+        case .allowAccess:
+            BoardActionButton(title: action.title, action: actions.allowAccess)
+        case .reviewPermissions:
+            BoardSheetButton(title: action.title) { actions.reviewPermissions?() }
+        case .stop:
+            EmptyView()
+        }
+    }
+}
+
+/// A file's picture at the row's 28 pt (D90): a video's frame, an installer's app, the system's icon, and for group 5 the owning app at
+/// the picture's corner. The same pictures the page draws (`LookRecognitionSlot.picture(of:)`).
+struct BoardLargeFilesPicture: View {
+    let file: FfiLargeFile
+
+    static var icon: CGSize { CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture) }
+    /// A video's frame keeps the page's 52 by 32 shape in the same square.
+    static var frame: CGSize { CGSize(width: BoardLayout.sheetPicture, height: (BoardLayout.sheetPicture * 32 / 52).rounded()) }
+
+    var body: some View {
+        switch LookRecognitionSlot.picture(of: file.slotIcon) {
+        case .frame(let source, _): ItemIcon(source: source, size: Self.frame)
+        case .app(let source), .system(let source): ItemIcon(source: source, size: Self.icon)
+        case .marked(let source, let owner):
+            ItemIcon(source: source, size: Self.icon).overlay(alignment: .bottomTrailing) {
+                ItemIcon(source: owner, size: CGSize(width: LookLargeFilesMetrics.mark, height: LookLargeFilesMetrics.mark))
+                    .offset(LookLargeFilesMetrics.markOffset)
+            }
+        case .kit: ListIconView(icon: file.slotIcon)
+        case .none: EmptyView()
+        }
+    }
+}
+
+/// The sheet on the window's state: the whole home's list, or the folder's while one is scanned (FS12). Opening it scans nothing (D94);
+/// Scan, Move to Trash…, Undo and Empty Trash are the page's own calls.
+struct BoardLargeFilesSheetHost: View {
+    let state: AppState
+    @Environment(\.permissions) private var permissions
+
+    var body: some View {
+        let folder = state.largeFilesFolder
+        let files = folder?.files ?? state.largeFiles
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            BoardSheetFrame(close: close) {
+                BoardLargeFilesSheetView(files: files, folder: folder?.display, now: context.date,
+                                         finder: permissions?.observation(.finderAutomation) ?? .checking,
+                                         asksAccess: permissions?.asksBeforeScan == true && files.root == nil,
+                                         folderHeld: state.largeFilesFolderHeldReason, trail: state.boardCrumb(now: context.date),
+                                         saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.largeFiles.rawValue], now: context.date),
+                                         actions: actions(files))
+                    // Each state draws its own sheet: opened groups and the list's focus never carry between the whole home and a folder.
+                    .id(ObjectIdentifier(files))
+            }
+        }
+        // R9: the Finder probe runs when a move's line appears, so a switched-off Finder shows before Empty Trash is pressed.
+        .task(id: files.lastMove?.moved) { if files.lastMove != nil { _ = permissions?.refresh([.finderAutomation]) } }
+    }
+
+    private func close() { state.boardSheet = nil }
+
+    private func actions(_ files: LargeFilesState) -> BoardLargeFilesSheetView.Actions {
+        BoardLargeFilesSheetView.Actions(
+            close: close,
+            trailBack: { state.boardBack(steps: $0) },
+            scanFolder: { state.pickFolder(for: .largeFiles) },
+            wholeHome: { state.leaveLargeFilesFolder() },
+            move: { LargeFilesPageActions.requestMove(files) },
+            emptyTrash: { state.emptyTrashAfterLargeFilesMove(refused: { files.noteEmptyTrashRefused() }) { files.dismissMove() } },
+            openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
+            reviewPermissions: permissions.flatMap { permissions in
+                files.unreadableFolders.isEmpty || !UnreadAccess(permissions.observation(.fullDiskAccess)).offersReview ? nil : { permissions.showGuide(.fullDiskAccess) }
+            },
+            scanWithoutAccess: {
+                permissions?.scanWithoutAccess()
+                files.scan()
+            },
+            allowAccess: { permissions?.allowAccess(thenScan: .largeFilesHome) })
+    }
+}
