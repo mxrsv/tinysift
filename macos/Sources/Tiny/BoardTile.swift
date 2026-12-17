@@ -61,6 +61,7 @@ struct BoardTile: View {
             // A running scan's white bar (D34), in the tile's bottom inset so the value stays on the strip's baseline (D14), ending
             // before the Stop.
             // A result's green bar (D56) takes the same place.
+            // A limit's bar takes the same place on the board (D136), across the whole tile, since a limit has no arrow.
             Group {
                 if let progress = content.progress {
                     BoardBar(share: progress)
@@ -71,6 +72,13 @@ struct BoardTile: View {
             .padding(.leading, BoardLayout.tileSideInset)
             .padding(.trailing, BoardLayout.tileSideInset + BoardLayout.goButton + BoardLayout.gap)
             .padding(.bottom, BoardLayout.scanBarDrop)
+        }
+        .overlay(alignment: .bottomLeading) {
+            if let share = content.barShare, BoardLayout.limitCaptionUnder {
+                BoardBar(share: share)
+                    .padding(.horizontal, BoardLayout.tileSideInset)
+                    .padding(.bottom, BoardLayout.scanBarDrop)
+            }
         }
         .background(Theme.Look.Board.tile, in: shape)
         .overlay(alignment: .top) {
@@ -109,7 +117,7 @@ struct BoardTile: View {
     private var valueSlot: some View {
         ZStack(alignment: .bottomLeading) {
             Text(verbatim: "0").font(figureFont).hidden()
-            if let figure = content.figure, content.barShare != nil {
+            if let figure = content.figure, content.barShare != nil, !BoardLayout.limitCaptionUnder {
                 // A limit: the caption follows the value on its baseline, and the bar takes the caption's line.
                 fitting { step in
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
@@ -141,7 +149,7 @@ struct BoardTile: View {
     private var captionLine: some View {
         ZStack(alignment: .leading) {
             Text(verbatim: " ").font(.scaled(.micro)).hidden()
-            if let share = content.barShare {
+            if let share = content.barShare, !BoardLayout.limitCaptionUnder {
                 BoardBar(share: share)
             } else if let text = content.captionText {
                 // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else the words

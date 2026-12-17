@@ -116,6 +116,7 @@ Review for a scan that found space. The menu bar item itself never grows to say 
   popover shows no Claude limit (blocking), the disk's tone split across surfaces and four spec gaps; the owner settled T14 and T15
   as recommended, which accepts the render (AC1) with the disk toast in orange and the item's agent logo left in the bar's ink.
   Render-only faults: panel 6's second line drawn smaller and past the rim; panel 7's icon reads as a pencil.
+- 2026-12-17: T16's gap is closed in development and canary builds: Claude's limit tile shows in the popover with master D128's switch.
 - 2026-12-16: the agent found T14 unbuildable before building; the owner took T16 (board-on agent target back to the popover) and T17 (behind a switch) as recommended.
 - 2026-12-16: built on `feat/disk-full-toast`, rebased on main after #160, so `MenuBarToastSwitch` is the Develop menu's
   `Menu Bar Toasts` flag (`DevFlags`). The canary showed the disk toast on this Mac (97% full) once the item had settled: just after

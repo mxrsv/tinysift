@@ -36,6 +36,11 @@ final class LimitHistoryRecorder {
         if next != history { history = next }
     }
 
+    /// Drops `tool`'s readings, so no menu bar figure, alert or run-out is made from a source the user turned off.
+    func forget(_ tool: AgentTool) {
+        history.forget(tool)
+    }
+
     func readOnce() async {
         let read = readFiles, tools = tools
         observe(await Task.detached(priority: .utility) { read(tools) }.value)

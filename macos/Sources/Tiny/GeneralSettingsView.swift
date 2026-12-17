@@ -22,18 +22,9 @@ struct GeneralSettingsView: View {
     /// Reset can switch agent tools back on; like their switches, it reads the limits again so their tiles have a reading at once.
     @Environment(\.agentLimitsControl) private var app
 
-    /// SW4: what returns to its default and what stays. Nothing resets before the user confirms. The look is named only where the
-    /// page has its row (macOS 26 or later, I3).
-    static var resetCopy: ConfirmationCopy { resetCopy(namesLook: LookMaterial.systemHasGlass) }
-
-    static func resetCopy(namesLook: Bool) -> ConfirmationCopy {
-        ConfirmationCopy(
-            title: "Reset all settings?",
-            message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
-                + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days and automatic scans return to "
-                + "their defaults. Kept paths, permissions, Open at login, "
-                + (namesLook ? "the look, " : "") + "the Trash switch, Claude Code limits and update checks stay as they are.",
-            confirmLabel: "Reset", isDestructive: false)
+    /// SW4: what returns to its default and what stays (`AppSettings.resetCopy`).
+    static var resetCopy: ConfirmationCopy {
+        AppSettings.resetCopy(namesLook: LookMaterial.systemHasGlass, namesServerAsk: ClaudeServerAsk.isShown)
     }
 
     var body: some View {

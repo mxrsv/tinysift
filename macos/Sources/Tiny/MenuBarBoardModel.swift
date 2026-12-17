@@ -90,11 +90,19 @@ struct MenuBarBoard: Equatable {
 
     /// The AGENTS row within four units: limits first (2x each; one while sessions wait for room), then sessions (1x, most CPU first). When
     /// the sessions do not all fit, the last slot is a More `+N` counting the rest, so it never reads `+1`. With neither, the board's 2x
-    /// `0` over `No agents running`. A limit in warning carries its tone (M14).
+    /// `0` over `No agents running`. A limit in warning carries its tone (M14). When there are more limits than slots, a limit with a
+    /// figure comes before a waiting or unreadable one and the least left first, so Claude's tile never hides Codex's low limit.
     static func agentTiles(limits: [BoardAgents.Limit], sessions: [BoardAgents.Session], warnings: ActiveWarnings) -> [BoardTileContent] {
-        let limitTiles = BoardAgents(limits: limits, sessions: []).tiles.filter { $0.id.hasPrefix("limit-") }
-        let boardLimits = limits.filter { $0.tool != .claudeCode }
-        var shown = Array(limitTiles.prefix(sessions.isEmpty ? rowUnits / 2 : 1))
+        let slots = sessions.isEmpty ? rowUnits / 2 : 1
+        var boardLimits = limits
+        if limits.count > slots {
+            boardLimits = limits.enumerated().sorted { a, b in
+                let left = (a.element.window == nil ? 1 : 0, a.element.percentLeft, a.offset)
+                return left < (b.element.window == nil ? 1 : 0, b.element.percentLeft, b.offset)
+            }.map(\.element)
+        }
+        let limitTiles = BoardAgents(limits: boardLimits, sessions: []).tiles.filter { $0.id.hasPrefix("limit-") }
+        var shown = Array(limitTiles.prefix(slots))
         // A tile shows one window (its tool's first), so only that window's warning marks it: a weekly window running low leaves a
         // 5-hour tile with room unmarked; the footer still names it.
         for index in shown.indices where index < boardLimits.count {

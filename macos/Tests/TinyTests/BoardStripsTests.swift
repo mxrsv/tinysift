@@ -1,8 +1,9 @@
+import AppKit
 import Foundation
 import TinyEngine
 
 /// The widget board's step 2 (spec 2026-12-13-widget-board): CLEAN adds up to Smart Clean's found total (AC5, D15), its states (D32, D35,
-/// D37), its captions (D46); TOOLS's ages (D47); the disk chip (D45); AGENTS without Claude's limit (D48); the window's default size (D49).
+/// D37), its captions (D46); TOOLS's ages (D47); the disk chip (D45); AGENTS' limits and their captions (D48, D136); the window's default size (D49).
 @MainActor enum BoardStripsTests {
     static func run() throws {
         try cleanAddsUpToTheFoundTotal()
@@ -10,12 +11,12 @@ import TinyEngine
         try cleanStates()
         try toolsSayHowOldTheirFigureIs()
         try theChipFollowsTheDiskAlert()
-        try agentsWaitForClaudesSwitch()
+        try agentsShowEveryLimit()
         try theWindowHugsTheBoard()
         try everyCleanLabelFits()
         try everySizeFitsAOneTile()
         try theGreenBarFollowsTheChildren()
-        print("PASS: 10 board strip checks (Smart Clean's green bar follows the children and fills its width, CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, no Claude limit, window size, CLEAN labels fit at semibold, sizes fit a 1x tile)")
+        print("PASS: 10 board strip checks (Smart Clean's green bar follows the children and fills its width, CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, CLEAN labels fit at semibold, sizes fit a 1x tile)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -127,17 +128,34 @@ import TinyEngine
         try check(BoardChip.diskFull(used: nil, total: total, alertOn: true, level: nil) == nil, "no reading, no chip")
     }
 
-    /// D48: no Claude limit tile; other tools' limits are 2x; sessions rank by CPU and More takes the rest.
-    private static func agentsWaitForClaudesSwitch() throws {
-        let limits = [BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 50, share: 0.5),
-                      BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)]
+    /// D48, D128: Claude's limit is a tile like Codex's (`AppState.boardLimits` leaves it out while its switch does not show); limits are
+    /// 2x; D136: the caption names the window in lower case and the reset, or the run-out when one is projected, falling back to the
+    /// window alone; the released popover keeps the window alone beside the value. Sessions rank by CPU and More takes the rest.
+    private static func agentsShowEveryLimit() throws {
+        let previous = WidgetBoardSwitch.override
+        defer { WidgetBoardSwitch.override = previous }
+        WidgetBoardSwitch.override = true
+        let limits = [BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 50, share: 0.5, resets: "15:30"),
+                      BoardAgents.Limit(tool: .codex, window: "Weekly", percentLeft: 72, share: 0.72, resets: "Mon 09:00", runsOut: "Sun 13:50")]
         let sessions = (0..<6).map { BoardAgents.Session(id: "\($0)", tool: .claudeCode, label: "p\($0)", cpu: Double($0) * 10) }
-        let agents = BoardAgents(limits: limits, sessions: sessions)
-        try check(!agents.tiles.contains { $0.id == "limit-claudeCode" }, "Claude's limit waits for its switch")
-        try check(agents.tiles.first?.id == "limit-codex" && agents.tiles.first?.width == .two && agents.tiles.first?.graphic == .bar(0.72),
-                  "Codex's limit is 2x with its bar")
-        try check(agents.tiles.first?.caption == "of 5-hour limit left", "in the window's words")
-        try check(agents.tiles.dropFirst().prefix(3).map(\.label) == ["p5", "p4", "p3"], "most CPU first")
+        var agents = BoardAgents(limits: limits, sessions: sessions)
+        try check(agents.tiles.prefix(2).map(\.id) == ["limit-claudeCode", "limit-codex"], "Claude's limit, then Codex's")
+        try check(agents.tiles.prefix(2).allSatisfy { $0.width == .two } && agents.tiles.first?.graphic == .bar(0.5), "limits are 2x with their bar")
+        try check(agents.tiles.first?.label == "Claude Code", "labelled by the tool alone")
+        try check(agents.tiles.first?.caption == "of 5-hour limit left · resets 15:30", "the window and the reset: \(agents.tiles[0].caption ?? "nil")")
+        try check(agents.tiles[1].caption == "of weekly limit left · out ~Sun 13:50" && agents.tiles[1].shortCaption == "of weekly limit left",
+                  "a projected run-out replaces the reset, the window in lower case: \(agents.tiles[1].caption ?? "nil")")
+        let room = BoardLayout.valueRoom(.two)
+        let micro = NSFont.systemFont(ofSize: TypeScale.size(.micro))
+        func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: micro]).width }
+        try check(width("of 5-hour limit left · resets 15:30") < room && width("of 5-hour limit left · out ~13:50") < room,
+                  "a 5-hour caption fits a 2x tile")
+        try check(width("of weekly limit left") < room, "the short form always fits")
+        WidgetBoardSwitch.override = false
+        agents = BoardAgents(limits: limits, sessions: sessions)
+        try check(agents.tiles.prefix(2).map(\.caption) == ["of 5-hour limit left", "of Weekly limit left"],
+                  "beside the value, the released popover keeps its words as they were")
+        try check(agents.tiles.dropFirst(2).prefix(3).map(\.label) == ["p5", "p4", "p3"], "most CPU first")
         try check(agents.tiles.last?.figure == "+3" && agents.tiles.last?.caption == "sessions", "More takes the rest")
         let four = BoardAgents(limits: [], sessions: Array(sessions.prefix(4)))
         try check(four.tiles.count == 4 && !four.tiles.contains { $0.id == "sessions-more" }, "four sessions need no More")

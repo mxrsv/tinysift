@@ -26,7 +26,8 @@ enum AppLook: String, CaseIterable, Sendable {
 /// defaults sees every change. Defaults are today's behaviour, except `menuBarOnlyAtLogin` (SW3).
 @MainActor @Observable
 final class AppSettings {
-    /// One stored key per setting. `reset()` removes exactly these but `look` and `addsToCleanedTotal`, and no other key (SW4).
+    /// One stored key per setting. `reset()` removes exactly these but `look`, `addsToCleanedTotal` and `asksClaudeServer`, and no
+    /// other key (SW4, Settings spec S21).
     enum Key {
         static let menuBarOnlyAtLogin = "settings.menuBarOnlyAtLogin"
         static let look = "settings.look"
@@ -34,6 +35,7 @@ final class AppSettings {
         static let networkUnit = "settings.networkUnit"
         static let hiddenSidebarPages = "settings.hiddenSidebarPages"
         static let agentToolsOff = "settings.agentToolsOff"
+        static let asksClaudeServer = "settings.asksClaudeServer"
         static let buildOutputIdleDays = "settings.buildOutputIdleDays"
         static let addsToCleanedTotal = "settings.addsToCleanedTotal"
         static let alertNotify = "settings.alertNotify"
@@ -56,6 +58,7 @@ final class AppSettings {
         static let networkUnit = NetworkSpeedUnit.bytes
         static let hiddenSidebarPages = Set<AppState.Screen>()
         static let agentToolsOn = Set(AgentTool.allCases)
+        static let asksClaudeServer = true
         static let buildOutputIdleDays = 7
         static let addsToCleanedTotal = true
         static let menuBarStyle = MenuBarStyle.logo
@@ -236,6 +239,17 @@ final class AppSettings {
         }
     }
 
+    /// Settings spec S11 (master D128): whether `ClaudeUsageClient` asks `api.anthropic.com` for Claude Code's limits with Claude
+    /// Code's sign-in token. Off, nothing is sent and Claude's limit comes from the status-line step alone. `reset()` leaves it (S21),
+    /// so a reset never starts sending the token again.
+    var asksClaudeServer: Bool {
+        get {
+            access(keyPath: \.asksClaudeServer)
+            return defaults.object(forKey: Key.asksClaudeServer) as? Bool ?? Default.asksClaudeServer
+        }
+        set { withMutation(keyPath: \.asksClaudeServer) { defaults.set(newValue, forKey: Key.asksClaudeServer) } }
+    }
+
     // MARK: Alerts (AL1)
 
     /// The alerts whose `Notify` is on. Stored per alert under its name, so an alert added later starts at its own default.
@@ -337,7 +351,7 @@ final class AppSettings {
     // MARK: Reset (SW4)
 
     /// Every setting above back to its default. It removes only this store's keys: the look, the Trash switch, the sidebar width,
-    /// permissions, the close notice, the cleaned-total switch and Sparkle's keys stay.
+    /// permissions, the close notice, the cleaned-total switch, asking Anthropic for Claude Code's limits (S21) and Sparkle's keys stay.
     func reset() {
         forget(\.menuBarOnlyAtLogin, Key.menuBarOnlyAtLogin)
         forget(\.refreshInterval, Key.refreshInterval)
@@ -355,6 +369,20 @@ final class AppSettings {
         forget(\.scanSchedule, Key.scanSchedule)
         forget(\.scanHour, Key.scanHour)
         forget(\.scanNeedsPower, Key.scanNeedsPower)
+    }
+
+    /// SW4: Reset's question, what returns to its default and what stays. Nothing resets before the user confirms. The look is named
+    /// only where the page has its row (macOS 26 or later, I3); `namesServerAsk`: the Agents page shows `Ask Anthropic for Claude Code
+    /// limits`, which a reset leaves as set (Settings spec S21).
+    nonisolated static func resetCopy(namesLook: Bool, namesServerAsk: Bool = false) -> ConfirmationCopy {
+        ConfirmationCopy(
+            title: "Reset all settings?",
+            message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
+                + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days and automatic scans return to "
+                + "their defaults. Kept paths, permissions, Open at login, "
+                + (namesLook ? "the look, " : "") + "the Trash switch, Claude Code limits"
+                + (namesServerAsk ? ", asking Anthropic for them" : "") + " and update checks stay as they are.",
+            confirmLabel: "Reset", isDestructive: false)
     }
 
     // MARK: Reading
