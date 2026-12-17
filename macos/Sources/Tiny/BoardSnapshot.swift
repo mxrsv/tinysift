@@ -11,7 +11,7 @@ import TinyEngine
 /// figures dimmed (D35), Smart Clean's caption names the place and the count over its white bar, and its arrow is Stop (D34).
 /// `board-cleaning`: Smart Clean's own Clean a quarter through, its processed figure in white over the bar, the groups dimmed (D78).
 /// `board-worst`: CPU warming up, Memory unreadable, critical pressure with swap, the disk nearly full with the chip (D45), failed and
-/// missing tools (D36, D38), long names, a weekly limit whose reset does not fit its caption (D136), at the minimum width, where APPS wraps below TOOLS (D42). `blocks-board-tiles`: `BoardTile` in
+/// missing tools (D36, D38), long names, a weekly limit with its weekday reset, the longest caption in a 24-hour locale (D136), at the minimum width, where APPS wraps below TOOLS (D42). `blocks-board-tiles`: `BoardTile` in
 /// each width class and each state, in strips. `board-cpu` and `board-memory` (step 3, D27): the busy board with CPU's or Memory's popover
 /// open under its tile, one row under the pointer with its Quit; drawn in place, since an in-process render draws no popover window.
 /// `board-memory-worst`: Memory's popover opened from Pressure (D22) on a Mac in critical pressure with swap in use, no split of the

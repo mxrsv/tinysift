@@ -699,4 +699,6 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   from Codex's). Open from it: the board's limit tile shows an old answer with no age until the tile's popover (item 4); opening
   Settings › Agents with the switch on can ask once before the person turns it off; a release still asks with no visible switch until
   the board is on for release (PRODUCT.md's "a switch the user can see and turn off"), for the owner. Runtime checks: no traffic to
-  api.anthropic.com with the switch off, VoiceOver on the caption, a 12-hour locale.
+  api.anthropic.com with the switch off, VoiceOver on the caption, a 12-hour locale. Seen in the real window of a development build
+  on 2026-12-17: Claude's and Codex's tiles with live figures and D136's captions, and the row in Settings › Agents; the owner's
+  acceptance remains.
