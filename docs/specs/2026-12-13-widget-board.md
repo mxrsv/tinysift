@@ -413,7 +413,7 @@ an approved render (D20); the owner draws renders, since the agent's tools canno
 | --- | --- | --- | --- |
 | A · Smart Clean end to end | The Result sheet with Stayed, opening by itself when a clean ends | D39, D70 to D73, D75 to D77, D83, D84 | Approved 2026-12-16 (D82): "Sift — Result Sheet — Stayed", "Sift — Result Sheet — All clean"; built on `feat/board-result-sheet` |
 | A | Cleaning on the Smart Clean tile: progress and Stop | D78 | None: owner OK, follows the scanning tile; built on `feat/board-result-sheet` |
-| A | A group's items inside its Review row, replacing `›` to the page | D67, D80, D81, D85 | Approved 2026-12-16 (D82): "TinySift — Review Sheet — App Caches" |
+| A | A group's items inside its Review row, replacing `›` to the page | D67, D80, D81, D85 | Approved 2026-12-16 (D82): "TinySift — Review Sheet — App Caches"; built on `feat/board-review-items` |
 | A | ~~Group popovers~~ dropped: a child tile opens its Review row with the items open | D79 (supersedes D54's group popovers) | None: owner OK, dropped |
 | B · Sheets | Large Files, Duplicates, Projects, Docker, Browsers, Applications (its uninstall review stays a sheet), Login Items, in this order | D20, D21, D60, D90 to D98, D104 to D109 | Large Files approved 2026-12-16 (D109): "TinySift — Large Files Sheet", "— Moved"; the rest needed, one each |
 | B | The full process list: Show all processes, Force Quit, history ranges, ⌘R, CPU's breakdown, an app's detail | D27, D67, D99 to D101 | Needed |
@@ -641,3 +641,22 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   confirmed findings are fixed. Open: a Clean refused after its confirmation (a scan elsewhere, protection not permitted) leaves the
   sheet with no word, as before this build. Not in it: items inside a Review row (D80, D81), AC3's real-window screenshot (a run on the
   real app would clean real files).
+- 2026-12-17, track A's last item on `feat/board-review-items`: a group's items inside its Review row (D79 to D81, D85;
+  `BoardReviewItems.swift`, `BoardReviewItemsView.swift`). The row's `›` to the old page is gone: its chevron opens the items in
+  place, one group at a time, and a child tile opens the sheet with its group open. The rows are the Review panel's
+  (`CleanReviewPanelModel`), so an item's tick moves only its own ID in the one selection; Show in Finder and `Always keep…` show on
+  hover or keyboard focus (the `Always keep this path?` dialog over the board), Space is Quick Look, Return ticks, ↑↓ move.
+  Scenes `board-review-items`, `board-review-items-worst`, `board-review-items-models`; logic checks `BoardReviewItemsTests`.
+  Inferred while building: what Clean can take is one list largest first across the group's categories (D81's ten largest), and
+  what an app holds or is report only follows it in the panel's order; why an item has no tick is said once after the items, not on
+  each; an item a process or an app holds draws its whole line in orange; a click on an item's row moves the keys there and ticks
+  nothing (the tick box and Return tick); `Show N more · <size>` counts what the hidden items hold, as each item's size does, so an
+  open group's items can add up to more than the row's figure, which is what its tick takes (an unticked private-looking, in-use or
+  report-only item is listed and counted): D81's check ("add up to the group's figure") is for the owner to reword or keep.
+  build-review (read-only, xhigh) found no way for an item's tick to take an ID Clean should not; its confirmed findings are fixed
+  (only the open group's items are built; the Trash keeps Quick Look, keyboard focus and Show in Finder and never shows a tick; the
+  keys come back after `Always keep…`; an item's tick box is no focus stop; a note waits for its items; `Show N more` keeps `up to`).
+  Open: reopening the same group from the menu bar's board leaves it closed if the person had closed it; Browser Caches' items open
+  in the row instead of the Browsers page (D80); runtime checks: VoiceOver's default action on an item, ↑↓ scrolling to an item off
+  screen, a focused item's tint, Quick Look on a file gone since the scan. Track A's build is complete with this; its owner
+  acceptance and AC3's real-window screenshots remain.

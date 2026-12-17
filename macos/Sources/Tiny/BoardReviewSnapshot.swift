@@ -10,15 +10,33 @@ import TinyEngine
 /// the owner's Mac with an open app holding a group back, what TinySift cannot remove, and every group ticked, at the window's minimum
 /// width. `board-empty-trash`: the Trash alone ticked and Clean pressed: "Empty the Trash?" over the sheet (D28); the dialog is its own
 /// window in the app, so the scene draws its card over the scrim.
+/// `board-review-items` (track A, D79 to D81, D85): a child tile opened the sheet at App Caches, its 50 items open inside the row, the ten
+/// largest with Slack's in use and 1Password's looking private, the second under the pointer with its buttons, then `Show 40 more` (the
+/// render "TinySift — Review Sheet — App Caches" has 38: the busy Mac's two Electron caches are App Caches too).
+/// `board-review-items-worst`: the same group at the window's minimum width with long
+/// names, after `Show 40 more`, ending in `Show fewer`. `board-review-items-models`: AI Models open, each line naming its tool first (the
+/// group spans three), and Ollama's report-only model with no tick and why.
 extension Main {
-    static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash]
+    static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
+                                                        .boardReviewItemsWorst, .boardReviewItemsModels]
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
-        let worst = scene == .boardReviewWorst
+        let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
         let kept = scene == .boardReviewKept
+        let opened: String? = switch scene {
+        case .boardReviewItems, .boardReviewItemsWorst: "user-caches"
+        case .boardReviewItemsModels: "models"
+        default: nil
+        }
         if kept { BoardFixture.lastScan(BoardFixture.cleanBytes, at: BoardFixture.twoDaysAgo).save(to: cleanDefaults) }
         let actions = ActionState(terminate: { _, _ in .alreadyExited }, quitApp: { _ in .alreadyExited }, marker: InFlightMarker(directory: markers))
-        let engine = CleanCardsLiveEngine(found: worst ? SmartCleanFixture.mine : SmartCleanFixture.busy)
+        let found: [FfiCleanCategory] = switch scene {
+        case .boardReviewItems: BoardFixture.manyCaches(long: false)
+        case .boardReviewItemsWorst: BoardFixture.manyCaches(long: true)
+        case .boardReviewWorst: SmartCleanFixture.mine
+        default: SmartCleanFixture.busy
+        }
+        let engine = CleanCardsLiveEngine(found: found)
         let clean = CleanState(engine: engine, actions: actions, defaults: cleanDefaults, now: { BoardFixture.now })
         if !kept { await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value }
         switch scene {
@@ -45,7 +63,13 @@ extension Main {
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         try await renderInTitledWindow(
             BoardView(content: board, openSearch: {}, openSettings: {})
-                .overlay { BoardSheetFrame(close: {}) { BoardReviewSheetView(review: review) } }
+                .overlay {
+                    BoardSheetFrame(close: {}) {
+                        BoardReviewSheetView(review: review, focus: opened.map(BoardReviewFocus.group) ?? .top,
+                                             items: { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }, ticked: clean.selection,
+                                             expanded: scene == .boardReviewItemsWorst)
+                    }
+                }
                 .overlay {
                     if let confirmation {
                         ZStack {
@@ -55,11 +79,51 @@ extension Main {
                     }
                 }
                 .environment(\.smartCleanHeldQuit, heldQuit)
+                // An offscreen render has no pointer: the scene draws Google's item as hovered, with its buttons.
+                .environment(\.cleanReviewPreviewedRow, scene == .boardReviewItems ? "uc-1" : nil)
+                .environment(\.openKeepPath) { _ in }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             // The sheet's list scrolls inside the sheet by design, as a table's does in its card.
             size: size, to: url, pageScrolls: true)
+        let items = opened.flatMap { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }
         print("Rendered \(scene.rawValue) (\(review.rows.count) groups, \(review.footer ?? "nothing ticked")"
+              + "\(items.map { "; \($0.items.count) items open, \($0.more ?? "no more line")" } ?? "")"
               + "\(confirmation.map { "; confirming “\($0.title) \($0.message)”" } ?? "")) to \(url.path)")
+    }
+}
+extension BoardFixture {
+    /// App Caches as the render "TinySift — Review Sheet — App Caches" lists them: ten named items (Slack's in use, 1Password's looking
+    /// private, one no app claims) and 38 smaller ones holding 590 MB. `long` gives every name the longest a bundle ID runs to.
+    static func manyCaches(long: Bool) -> [FfiCleanCategory] {
+        typealias Engine = DisplayCleanEngine
+        let caches = "\(ReviewFixture.home)/Library/Caches"
+        let today = Engine.day(2026, 12, 16)
+        let named: [(String, String, UInt64, [FfiEvidence], String?)] = [
+            ("com.spotify.client", "Spotify", 1_200, [.owningApp(name: "Spotify"), .modified(at: today)], nil),
+            ("Google", "Google Chrome", 820, [.owningApp(name: "Google Chrome"), .modified(at: today)], nil),
+            ("com.tinyspeck.slackmacgap", "Slack", 610, [.owningApp(name: "Slack"), .modified(at: today)], "Slack"),
+            ("us.zoom.xos", "zoom.us", 540, [.owningApp(name: "zoom.us"), .modified(at: Engine.day(2026, 12, 4))], nil),
+            ("com.figma.Desktop", "Figma", 430, [.owningApp(name: "Figma"), .modified(at: Engine.day(2026, 12, 14))], nil),
+            ("com.agilebits.onepassword7", "1Password", 300, [.owningApp(name: "1Password"), .sensitive(reason: "a password manager's data")], nil),
+            ("com.microsoft.VSCode", "Visual Studio Code", 260, [.owningApp(name: "Visual Studio Code"), .modified(at: Engine.day(2026, 12, 15))], nil),
+            ("com.hnc.Discord", "Discord", 220, [.owningApp(name: "Discord"), .modified(at: Engine.day(2026, 12, 11))], nil),
+            ("com.oldvendor.helper", "", 180, [.owningAppUnknown, .modified(at: Engine.day(2026, 7, 29))], nil),
+            ("com.adobe.acc", "Adobe Creative Cloud", 150, [.owningApp(name: "Adobe Creative Cloud"), .modified(at: Engine.day(2026, 12, 13))], nil),
+        ]
+        let suffix = long ? ".helper.renderer.cache.storage.default.blob_storage" : ""
+        var items = named.enumerated().map { index, entry in
+            var item = Engine.item("uc-\(index)", "\(caches)/\(entry.0)\(suffix)", entry.2 * 1_000_000, .safe, entry.3)
+            item.inUseBy = entry.4
+            return item
+        }
+        // 38 more holding 590 MB between them: 15.5 MB each, the last 1 MB short.
+        for index in 0..<38 {
+            let bytes: UInt64 = index == 37 ? 14_500_000 : 15_500_000
+            items.append(Engine.item("uc-more-\(index)", "\(caches)/com.example.tool\(index)\(suffix)", bytes, .safe,
+                                     [.owningAppUnknown, .modified(at: Engine.day(2026, 11, 1 + index % 28))]))
+        }
+        let appCaches = Engine.category("user-caches", "App caches", "Sample", .safe, .appRecreates, items)
+        return SmartCleanFixture.busy.filter { $0.id != "user-caches" } + [appCaches]
     }
 }
 #endif

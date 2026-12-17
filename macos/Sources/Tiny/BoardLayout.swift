@@ -206,6 +206,9 @@ enum BoardLayout {
     static let sheetRowInset: CGFloat = 14
     static let swatch: CGFloat = 8
     static let rowButton: CGFloat = 24
+    /// An item inside an open Review row: 36 pt tall; `Show N more` 32 pt (render "TinySift — Review Sheet — App Caches").
+    static let sheetItemRow: CGFloat = 36
+    static let sheetItemMore: CGFloat = 32
     /// The summary's bar: 10 pt tall, its parts 1 pt apart.
     static let sheetBar: CGFloat = 10
     static let sheetBarGap: CGFloat = 1

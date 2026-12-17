@@ -1,0 +1,284 @@
+import SwiftUI
+
+// A group's items inside its row of the board's Review sheet (spec 2026-12-13-widget-board, track A; D80, D81, D85; render "TinySift —
+// Review Sheet — App Caches"). `BoardReviewItems` (logic) says what it lists; this file draws it.
+//
+// Public API
+//   BoardReviewItemsList(items:ticked:locked:expanded:tick:)   the items, why some have no tick, and `Show N more` or `Show fewer`;
+//                                                              the Trash's five largest and the rest in one line
+
+/// The items under the group's line. Each item's tick sits under the group's symbol and its size ends where the group's figure does (build
+/// line (5)). Keyboard: ↑↓ move between items, Space is Quick Look, Return ticks; the item the keys are on is a tint, never a ring.
+struct BoardReviewItemsList: View {
+    let items: BoardReviewItems
+    let ticked: Set<String>
+    let locked: String?
+    @Binding var expanded: Bool
+    let tick: (BoardReviewItems.Item) -> Void
+    @FocusState private var focused: String?
+    /// The item whose `Always keep…` opened the dialog: the keys come back to it when the dialog closes.
+    @State private var keepOrigin: String?
+    @Environment(\.openKeepPath) private var openKeep
+    @Environment(\.keepDialogClosures) private var keepDialogClosures
+
+    /// Where an item's tick starts: under the group's symbol, after the group's tick and its gap.
+    static let lead = BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3
+    /// Where an item's size ends: at the group's figure, before the row's open button and its gap.
+    static let trail = BoardLayout.sheetRowInset + BoardLayout.rowButton + Theme.Space.s3
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let trash = items.trash {
+                trashList(trash)
+            } else {
+                let shown = items.shown(expanded: expanded)
+                ForEach(shown) { item in
+                    BoardReviewItemRow(item: item, showsTool: items.showsTool, ticked: ticked.contains(item.id), locked: locked,
+                                       keep: keep(item),
+                                       focus: $focused, tick: { tick(item) })
+                }
+                notes
+                moreLine
+            }
+        }
+        .padding(.vertical, Theme.Space.s1)
+        .onKeyPress(.downArrow) { move(1) }
+        .onKeyPress(.upArrow) { move(-1) }
+        .onChange(of: focused) { _, id in QuickLookPanel.shared.follow(path(of: id)) }
+        // The dialog's own focus target is bound by no item here: the keys go back to the item that opened it.
+        .onChange(of: keepDialogClosures) { _, _ in
+            guard let keepOrigin else { return }
+            Task { @MainActor in focused = keepOrigin }
+        }
+    }
+
+    /// Why a held or report-only item has no tick, and the paths core never offers, once each, as the panel says them.
+    @ViewBuilder private var notes: some View {
+        ForEach(items.notes(expanded: expanded), id: \.self) { note in
+            Text(note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, Self.lead).padding(.trailing, Self.trail).padding(.vertical, Theme.Space.s1)
+        }
+    }
+
+    /// `Show 38 more · 590 MB` in white with its chevron (D85), then `Show fewer` at the end of the whole list.
+    @ViewBuilder private var moreLine: some View {
+        if let more = items.more {
+            let title = expanded ? BoardReviewItems.lessTitle : more
+            HStack(spacing: Theme.Space.s1) {
+                Text(title).font(.scaled(.body, .value)).numerals()
+                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.icon(.micro, .value)).accessibilityHidden(true)
+            }
+            .foregroundStyle(Theme.Look.Board.value)
+            .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
+            .contentShape(Rectangle())
+            .statsActivatable(cornerRadius: Theme.Radius.small) { expanded.toggle() }
+            .padding(.leading, Self.lead - Theme.Space.s1)
+            .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    /// The Trash's five largest with when each was added, no tick (it empties whole), then the rest in one line (RP10). Each can be
+    /// looked at before Empty Trash deletes it for good: Space is Quick Look, Show in Finder on hover or keyboard focus.
+    @ViewBuilder private func trashList(_ trash: CleanReviewPanelModel.TrashContents) -> some View {
+        ForEach(trash.largest) { item in
+            BoardReviewTrashRow(item: item, focus: $focused)
+        }
+        if let rest = trash.rest {
+            Text([rest, trash.restSize].compactMap { $0 }.joined(separator: " · ")).font(.scaled(.caption))
+                .foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+                .padding(.leading, Self.lead + BoardLayout.glyph + Theme.Space.s3).frame(minHeight: BoardLayout.sheetItemMore)
+        }
+    }
+
+    /// `Always keep…` where the item offers it and the window hosts the dialog (UR-M1).
+    private func keep(_ item: BoardReviewItems.Item) -> CleanReviewKeep? {
+        guard let openKeep, item.keep != .none else { return nil }
+        return CleanReviewKeep(offer: item.keep) {
+            keepOrigin = item.id
+            openKeep(item.id)
+        }
+    }
+
+    // MARK: Keyboard
+
+    private func move(_ step: Int) -> KeyPress.Result {
+        let ids = items.trash.map { $0.largest.map(\.id) } ?? items.shown(expanded: expanded).map(\.id)
+        guard !ids.isEmpty else { return .ignored }
+        let index = focused.flatMap(ids.firstIndex(of:)).map { $0 + step } ?? (step > 0 ? 0 : ids.count - 1)
+        focused = ids[min(max(index, 0), ids.count - 1)]
+        return .handled
+    }
+
+    private func path(of id: String?) -> String? {
+        guard let id else { return nil }
+        if let trash = items.trash { return trash.largest.first { $0.id == id }?.path }
+        return items.items.first { $0.id == id }?.row.path
+    }
+}
+
+/// One item: its tick (none for a held, report-only or Kept item), the name cut at its end, one line (the tool when the group spans
+/// several, the fact, the folder when the items do not share one), Show in Finder and `Always keep…` on hover or keyboard focus, the size.
+private struct BoardReviewItemRow: View {
+    let item: BoardReviewItems.Item
+    let showsTool: Bool
+    let ticked: Bool
+    let locked: String?
+    let keep: CleanReviewKeep?
+    var focus: FocusState<String?>.Binding
+    let tick: () -> Void
+    @State private var hovering = false
+    @Environment(\.cleanReviewPreviewedRow) private var previewed
+
+    private var focused: Bool { focus.wrappedValue == item.id }
+    /// Under the pointer, on the keyboard's item, or (scenes) the item a scene draws as hovered.
+    private var showsActions: Bool { hovering || focused || previewed == item.id }
+    /// A tickable item left unticked reads gray, as the group's figure does.
+    private var quiet: Bool { item.tickable && !ticked }
+
+    private var line: String {
+        [item.row.line(head: showsTool), item.row.folder ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            Group {
+                if item.tickable {
+                    // No focus stop of its own: the row is the stop, and Return ticks it (as the Review panel's rows).
+                    LookTickBox(mark: ticked ? .on : .off)
+                        .opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
+                        .tickPress(enabled: locked == nil, keyboard: false, action: tick)
+                        .help(locked ?? "")
+                        .accessibilityHidden(true)
+                } else {
+                    Color.clear.frame(height: 1)
+                }
+            }
+            .frame(width: BoardLayout.glyph)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: item.row.name).font(.scaled(.body)).foregroundStyle(quiet ? Theme.Look.Board.label : Theme.Look.Board.value)
+                    .lineLimit(1).mayCutOff()
+                if !line.isEmpty {
+                    Text(verbatim: line).font(.scaled(.caption))
+                        .foregroundStyle(item.warns ? Theme.Look.Board.warning : Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                }
+            }
+            Spacer(minLength: Theme.Space.s2)
+            if showsActions { actions }
+            Text(verbatim: item.row.size).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
+                .foregroundStyle(quiet ? Theme.Look.Board.caption : Theme.Look.Board.value)
+        }
+        .padding(.leading, BoardReviewItemsList.lead).padding(.trailing, BoardReviewItemsList.trail)
+        .frame(minHeight: BoardLayout.sheetItemRow)
+        // Focus is `statsActivatable`'s tint; the pointer's is this one, so a focused item under the pointer is not tinted twice.
+        .background(hovering && !focused ? Theme.Look.Board.rowHover : .clear)
+        .onHover { hovering = $0 }
+        .statsActivatable(cornerRadius: 0, focusTint: Theme.Look.Board.rowHover, focus: focus, id: item.id,
+                          onSpace: quickLook, onReturn: tick) { focus.wrappedValue = item.id }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([item.row.name, line, item.row.size].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityValue(item.tickable ? CleanReviewTick.spoken(ticked ? .on : .off) : "")
+        .accessibilityAddTraits(item.tickable ? .isToggle : [])
+        .accessibilityAction(.default) { if item.tickable, locked == nil { tick() } }
+        .accessibilityAction(named: "Quick Look") { quickLook() }
+        .accessibilityAction(named: "Show in Finder") { reveal() }
+        .contextMenu {
+            Button("Quick Look", action: quickLook).disabled(item.row.path == nil)
+            Button("Show in Finder", action: reveal).disabled(item.row.path == nil)
+            if let keep { Button(CleanReviewRowView.keepTitle, action: keep.open).disabled(!keep.enabled) }
+        }
+        .modifier(KeepAction(keep: keep))
+    }
+
+    /// Show in Finder, and `Always keep…` where the item can be kept (off, with the app's reason, while the rules are held).
+    private var actions: some View {
+        HStack(spacing: Theme.Space.s1) {
+            if let keep {
+                BoardSheetButton(symbol: "lock", label: CleanReviewRowView.keepTitle, size: BoardLayout.rowButton, action: keep.open)
+                    .disabled(!keep.enabled).help(Self.reason(keep) ?? CleanReviewRowView.keepTitle).accessibilityHidden(true)
+            }
+            // Checked under the pointer only, so a row reads nothing from disk until then; a file gone since the scan shows no button.
+            if Finder.existing(item.row.path) != nil || (previewed == item.id && item.row.path != nil) {
+                BoardSheetButton(symbol: "folder", label: "Show in Finder", size: BoardLayout.rowButton, action: reveal)
+                    .help("Show in Finder").accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Why `Always keep…` is off now, in the app's words.
+    private static func reason(_ keep: CleanReviewKeep) -> String? {
+        if case .blocked(let why) = keep.offer { return why }
+        return nil
+    }
+
+    private func reveal() { if let path = Finder.existing(item.row.path) { Finder.reveal(path) } }
+
+    private func quickLook() {
+        guard let path = Finder.existing(item.row.path) else { return }
+        QuickLookPanel.shared.show(path)
+    }
+}
+
+/// One of the Trash's largest: its name, when it was added, its size, and Show in Finder on hover or keyboard focus; no tick.
+private struct BoardReviewTrashRow: View {
+    let item: CleanReviewPanelModel.TrashItem
+    var focus: FocusState<String?>.Binding
+    @State private var hovering = false
+
+    private var focused: Bool { focus.wrappedValue == item.id }
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            Color.clear.frame(width: BoardLayout.glyph, height: 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+                if let added = item.added {
+                    Text(verbatim: added).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                }
+            }
+            Spacer(minLength: Theme.Space.s2)
+            if hovering || focused, Finder.existing(item.path) != nil {
+                BoardSheetButton(symbol: "folder", label: "Show in Finder", size: BoardLayout.rowButton, action: reveal)
+                    .help("Show in Finder").accessibilityHidden(true)
+            }
+            Text(verbatim: item.size).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).numerals().lineLimit(1).fixedSize()
+        }
+        .padding(.leading, BoardReviewItemsList.lead).padding(.trailing, BoardReviewItemsList.trail)
+        .frame(minHeight: BoardLayout.sheetItemRow)
+        .background(hovering && !focused ? Theme.Look.Board.rowHover : .clear)
+        .onHover { hovering = $0 }
+        .statsActivatable(cornerRadius: 0, focusTint: Theme.Look.Board.rowHover, focus: focus, id: item.id, onSpace: quickLook) {
+            focus.wrappedValue = item.id
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([item.name, item.added, item.size].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAction(named: "Quick Look", quickLook)
+        .accessibilityAction(named: "Show in Finder", reveal)
+        .contextMenu {
+            Button("Quick Look", action: quickLook)
+            Button("Show in Finder", action: reveal)
+        }
+    }
+
+    private func reveal() { if let path = Finder.existing(item.path) { Finder.reveal(path) } }
+
+    private func quickLook() {
+        guard let path = Finder.existing(item.path) else { return }
+        QuickLookPanel.shared.show(path)
+    }
+}
+
+/// `Always keep…` as a VoiceOver action where the item offers it.
+private struct KeepAction: ViewModifier {
+    let keep: CleanReviewKeep?
+
+    func body(content: Content) -> some View {
+        if let keep {
+            content.accessibilityAction(named: CleanReviewRowView.keepTitle) { if keep.enabled { keep.open() } }
+        } else {
+            content
+        }
+    }
+}
