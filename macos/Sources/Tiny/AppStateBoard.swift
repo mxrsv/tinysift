@@ -344,6 +344,7 @@ extension AppState {
             boardAfterDisk = nil
             boardTrail = []
             boardSheet = .duplicates
+            return true
         // As Large Files: the sheet scans nothing (D94), and a tile, Search or the menu bar starts a new trail (D154).
         case .projects:
             boardAfterDisk = nil
