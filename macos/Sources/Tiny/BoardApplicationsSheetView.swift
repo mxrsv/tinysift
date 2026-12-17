@@ -95,7 +95,8 @@ struct BoardApplicationsSheetView: View {
             toolbar
             homebrewLine
             BoardApplicationsColumnTitles(sheet: sheet)
-            BoardToolList(ids: rows.map(\.app.path), rows: rows.count, focus: $focus, path: { _ in nil }, lazy: true, content: {
+            BoardToolList(ids: rows.map(\.app.path), rows: rows.count, focus: $focus, path: { _ in nil }, lazy: true,
+                          rowID: BoardApplicationsSheet.rowID(of:), content: {
                 if rows.isEmpty, !sheet.query.isEmpty {
                     BoardToolMessage(title: AppsTableCopy.noMatch(sheet.query)) { EmptyView() }
                 } else {
@@ -220,8 +221,8 @@ private struct BoardApplicationsColumnTitles: View {
 
 // MARK: A row
 
-/// One app (D208, D211, D214): its icon, its name with its update, Kind, Last Used and Size on one line, `Running` or the reason it cannot
-/// be uninstalled on the line under them, and its actions in a reserved slot, shown under the pointer or with keyboard focus, in its
+/// One app (D208, D211, D214): its icon, its name with its update, Kind, Last Used and Size on one line, the reason it cannot be uninstalled on the line under
+/// them (`Running` sits after the name), and its actions in a reserved slot, shown under the pointer or with keyboard focus, in its
 /// context menu and as accessibility actions.
 private struct BoardApplicationsRow: View {
     let sheet: BoardApplicationsSheet
@@ -244,8 +245,8 @@ private struct BoardApplicationsRow: View {
 
     var body: some View {
         let caption = BoardApplicationsSheet.caption(of: row, active: active)
-        // A row that can show a caption keeps its line, so the name does not move when the reason appears.
-        let reserves = row.running || row.app.blockedReason != nil
+        // A blocked row keeps its caption line, so the name does not move when the reason appears; the others are centred.
+        let reserves = row.app.blockedReason != nil
         HStack(spacing: Theme.Space.s3) {
             HStack(spacing: Theme.Space.s3) {
                 ItemIcon(source: .app(URL(fileURLWithPath: row.app.path)), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
@@ -256,6 +257,9 @@ private struct BoardApplicationsRow: View {
                         HStack(spacing: Theme.Space.s2) {
                             Text(verbatim: row.app.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
                                 .lineLimit(1).truncationMode(.middle).mayCutOff()
+                            if row.running {
+                                Text("Running").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
+                            }
                             if let update = row.update { updatePill(update) }
                         }
                     } kind: {

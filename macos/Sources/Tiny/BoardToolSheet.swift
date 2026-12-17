@@ -855,7 +855,11 @@ struct BoardToolList<Content: View>: View {
     var path: (String) -> String?
     /// Rows are built as they scroll into view: a list that shows every item with no `Show N more` (Applications, D215).
     var lazy = false
+    /// The row a focus id belongs to, for a list whose rows hold more than one focus stop (an action's id is its row's id and a suffix).
+    var rowID: (String) -> String = { $0 }
     @ViewBuilder var content: () -> Content
+    /// A lazy list scrolls the row that took the focus into view: ↓ past the rows built so far reaches the next one.
+    @State private var scrollTarget: String?
 
     var body: some View {
         stack
@@ -864,7 +868,7 @@ struct BoardToolList<Content: View>: View {
             .onKeyPress(.downArrow) { move(1) }
             .onKeyPress(.upArrow) { move(-1) }
             .onChange(of: focus.wrappedValue) { _, id in QuickLookPanel.shared.follow(id.flatMap(path)) }
-            .lookTableScroll(rows: rows)
+            .lookTableScroll(rows: rows, target: lazy ? scrollTarget : nil)
     }
 
     @ViewBuilder private var stack: some View {
@@ -877,8 +881,10 @@ struct BoardToolList<Content: View>: View {
 
     private func move(_ step: Int) -> KeyPress.Result {
         guard !ids.isEmpty else { return .ignored }
-        let index = focus.wrappedValue.flatMap(ids.firstIndex(of:)).map { $0 + step } ?? (step > 0 ? 0 : ids.count - 1)
-        focus.wrappedValue = ids[min(max(index, 0), ids.count - 1)]
+        let index = focus.wrappedValue.flatMap { ids.firstIndex(of: rowID($0)) }.map { $0 + step } ?? (step > 0 ? 0 : ids.count - 1)
+        let next = ids[min(max(index, 0), ids.count - 1)]
+        focus.wrappedValue = next
+        scrollTarget = next
         return .handled
     }
 }

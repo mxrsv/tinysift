@@ -113,11 +113,20 @@ final class BoardApplicationsSheet {
         return AppsTableModel.ordered(all, sort: sort, query: query, sizing: sizing)
     }
 
-    /// The second line under a row's name: why TinySift will not uninstall it while the row is under the pointer or has keyboard focus
-    /// (D211), else `Running` for a running app.
+    /// The second line under a row's name, kept for a blocked row: why TinySift will not uninstall it while the row is under the pointer
+    /// or has keyboard focus (D211). `Running` sits inline after the name (`BoardApplicationsRow`), not here.
     static func caption(of row: AppsTableRow, active: Bool) -> String? {
         if active, let reason = row.app.blockedReason { return UninstallCopy.blocked(reason) }
-        return row.running ? "Running" : nil
+        return nil
+    }
+
+    /// The names of a row's actions, after `#` in their focus ids.
+    static let actionNames = ["quit", "open", "reveal", "uninstall"]
+
+    /// The row a focus id belongs to: a row's own id is its bundle path, an action's is the path, `#` and its name.
+    static func rowID(of focusID: String) -> String {
+        for name in actionNames where focusID.hasSuffix("#" + name) { return String(focusID.dropLast(name.count + 1)) }
+        return focusID
     }
 
     // MARK: Holds
@@ -134,7 +143,8 @@ final class BoardApplicationsSheet {
             || cask.isExecuting
     }
 
-    var updateBusy: Bool { cask.holdsReview || cask.actions.isRunning || cask.refreshing || uninstall.isOpen }
+    /// A quit for an uninstall holds the update controls too: the review it opens must not land over an update flow (D213).
+    var updateBusy: Bool { cask.holdsReview || cask.actions.isRunning || cask.refreshing || uninstall.isOpen || quitting != nil }
 
     func uninstallControl(_ row: AppsTableRow) -> AppsTableControl {
         AppsTableModel.uninstall(picked: row, busy: uninstallBusy, wait: wait, quitFailed: failedQuits.contains(row.app.path))
@@ -175,7 +185,8 @@ final class BoardApplicationsSheet {
             let resolution = await resolveQuit(target, name)
             guard isShown() else { return }
             if wait != nil { waitPressed = true; return }
-            switch await AppQuitControl.quit(resolution, actions: actions, ask: ActionCopy.requestBeforeUninstall(app:)) {
+            switch await AppQuitControl.quit(resolution, actions: actions, postsRefusal: false,
+                                                  ask: ActionCopy.requestBeforeUninstall(app:)) {
             case .gone:
                 guard isShown() else { return }
                 // `uninstallBusy` counts this very quit; the review's own guards decide whether it can open.
@@ -184,12 +195,14 @@ final class BoardApplicationsSheet {
             case .stillOpen:
                 failedQuits.insert(path)
                 quitLine = AppsTableCopy.quitRefused(name)
+                actions.dismissNotice()  // the quit's own toast: the sheet's line says it once
             case .refused(let why):
                 failedQuits.insert(path)
                 quitLine = why
             case .unconfirmed:
                 failedQuits.insert(path)
                 quitLine = actions.notice?.text ?? AppsTableCopy.quitRefused(name)
+                actions.dismissNotice()
             case .declined, .blocked:
                 break
             }
@@ -198,6 +211,8 @@ final class BoardApplicationsSheet {
 
     /// The review of the listed app at `path`: a relist gives it new ids, so the row is read again.
     private func openReview(path: String, name: String) -> Task<Void, Never>? {
+        // An update flow that opened meanwhile keeps the sheet's place; the app has quit and the list shows it (D213).
+        guard !cask.holdsReview else { return nil }
         let listed = (uninstall.sizing ?? uninstall.apps).first { $0.path == path }
         guard let listed, let review = uninstall.openReview(listed) else {
             actions.post(ActionNotice(tone: .warning, text: UninstallCopy.reviewAfterQuitUnavailable(name)))

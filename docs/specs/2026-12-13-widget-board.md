@@ -962,11 +962,13 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   the renders (AC3), a real quit and Clean, the Automation prompt, Finder Automation refused, an Undo that keeps failing, an Empty Trash
   in Finder (the app sees none: Undo then fails with its backup missing and ends). Scenes `board-browsers*` (renders, not the running app).
 - 2026-12-18, track B build: the Applications sheet on `feat/board-applications-sheet` (D97, D207 to D217), behind `WidgetBoardSwitch`,
-  on the shared blocks in `BoardToolSheet.swift` (`BoardToolList` gained a lazy stack). The tile, Search and the menu bar open it on a
+  on the shared blocks in `BoardToolSheet.swift` (`BoardToolList` gained a lazy stack that scrolls the row ↑ and ↓ focus into view, and maps an action's focus id to its row). The tile, Search and the menu bar open it on a
   new trail; D68's toast is gone for this tile. The uninstall review, the update review and the uninstall report take the sheet's place
   in the same frame. Uninstall goes through `UninstallState` and `ConfirmDialog.confirmMove`, Quit through `AppQuitControl` and
-  `ActionState`, Homebrew updates through `CaskState`; no new route. Inferred, agent: `Running` and a blocked app's reason share a caption
-  line under the name, the reason on hover or keyboard focus; the update run, the uninstall payoff, a refused quit and a held press
+  `ActionState`, Homebrew updates through `CaskState`; no new route. Inferred, agent: `Running` sits inline after the app's name (the
+  approved render), and a blocked app's reason takes a caption line under the name on hover or keyboard focus, so other rows are centred;
+  a quit for an uninstall holds Update All and each Update while it runs, and the review it then opens never lands over an open update
+  flow (D213); a refused quit is said once, on the result line, with no toast (the page keeps its toast); the update run, the uninstall payoff, a refused quit and a held press
   share the result line under the header; Refresh Apps and Check for Updates sit in the header's `⋯`, with no Scan button and no ⌘R; Esc
   is Back in a review or the report and Stop during a move; Close and the dimmed board are refused while a move runs; closing the sheet
   drops an open review, and a quit that lands after the sheet left opens none. Not built: the Homebrew install flow, the sidebar's seen

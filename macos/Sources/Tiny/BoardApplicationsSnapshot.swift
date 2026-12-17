@@ -74,7 +74,6 @@ extension Main {
             guard let request = state.actions.pending else { throw CocoaError(.fileReadUnknown) }
             state.actions.confirm(request)
             await task?.value
-            state.actions.dismissNotice()
         case .boardApplicationsUpdates:
             await sheet.updateAllPressed()?.value
         case .boardApplicationsUpdating:
