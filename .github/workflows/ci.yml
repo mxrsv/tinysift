@@ -1,14 +1,19 @@
 name: Validate TinySift
 # Manual only: nothing runs on push or pull request. Local checks are the gate (AGENTS.md#checks).
-# Run it on a branch with `gh workflow run ci.yml --ref <branch>`; green runs on main are read by
+# Run it on a branch with `gh workflow run ci.yml --ref <branch>` (the quick half; add `-f full=true` for the release build and
+# scene renders, and `-f scenes=REGEX` to render only some); green runs on main, always full, are read by
 # scripts/release-policy.py when preparing a release. Never use pull_request_target: this repo is public.
 on:
   workflow_dispatch:
     inputs:
-      quick:
-        description: Skip the release build and scene renders (macos-app); a quick run never counts for an app release
+      full:
+        description: Also run macos-app (release build and scene renders) on a branch; a run on main always does
         type: boolean
         default: false
+      scenes:
+        description: With full on a branch, render only the scenes matching this regex (test-native.sh --scenes); ignored on main
+        type: string
+        default: ""
 permissions: {}
 # A newer run supersedes a branch's run. Runs on main are never cancelled: releases check commits there.
 concurrency:
@@ -169,11 +174,12 @@ jobs:
       # The two halves of test-native.sh run side by side: logic checks here, release build and scene renders in macos-app.
       - run: scripts/test-native.sh --quick
 
-  # The release build and scene renders (~24 min) run unless the run was started with `quick`, which leaves the quick half alone
-  # (~10 min). Both halves are over 15 minutes because they build the Rust FFI and the app from scratch on a hosted runner.
+  # The release build and scene renders (~15-30 min) run on main, which a release reads, and on a branch only when the run was
+  # started with `full`; a branch run without it is the quick half alone (~12 min). Why: most branch runs check logic, and the
+  # renders and their text read-back are most of a full run. `scenes` narrows a branch's renders to what its change draws.
   macos-app:
     needs: changes
-    if: needs.changes.outputs.macos == 'true' && !inputs.quick
+    if: needs.changes.outputs.macos == 'true' && (inputs.full || github.ref == 'refs/heads/main')
     runs-on: macos-latest
     timeout-minutes: 45
     permissions:
@@ -187,7 +193,17 @@ jobs:
           toolchain: "1.99.0"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: scripts/build-tiny-ffi.sh
-      - run: scripts/test-native.sh --packaged-only
+      - name: Release build and scene renders
+        env:
+          REF: ${{ github.ref }}
+          SCENES: ${{ inputs.scenes }}
+        run: |
+          # Main renders every scene: a release reads that run.
+          if [ "$REF" != "refs/heads/main" ] && [ -n "$SCENES" ]; then
+            scripts/test-native.sh --packaged-only --scenes "$SCENES"
+          else
+            scripts/test-native.sh --packaged-only
+          fi
 
   ci-gate:
     runs-on: ubuntu-latest
@@ -204,7 +220,7 @@ jobs:
           FIX_TESTS_RESULT: ${{ needs.fix-tests.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
           MACOS_APP_RESULT: ${{ needs.macos-app.result }}
-          FULL_EXPECTED: ${{ !inputs.quick }}
+          FULL_EXPECTED: ${{ inputs.full || github.ref == 'refs/heads/main' }}
         run: |
           echo "changes=$CHANGES_RESULT macos_expected=$MACOS_EXPECTED rust=$RUST_RESULT messages=$MESSAGES_RESULT fix_tests=$FIX_TESTS_RESULT macos=$MACOS_RESULT macos_app=$MACOS_APP_RESULT"
           if [ "$CHANGES_RESULT" != "success" ]; then

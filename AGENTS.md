@@ -211,11 +211,15 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
 - CI runs only by hand: nothing starts on a push or a pull request, and `main` requires no status check (owner, 2026-12-14).
   The local checks listed under [Map](#map) are the gate before a merge. Why: many sessions open PRs at once, and CI on every
   PR queued them for ~30 min.
-- Start it with `gh workflow run ci.yml --ref <branch>` (full, ~24 min) or add `-f quick=true` to skip `macos-app`, the release
-  build and scene renders (~10 min). It checks the branch against where it left `main`, and its open pull request if any.
+- Start it with `gh workflow run ci.yml --ref <branch>`: on a branch that is the quick half (~12 min), with `macos-app`, the release
+  build and scene renders, skipped. Add `-f full=true` for them (~15-30 min), and `-f scenes=REGEX` to render only the scenes the
+  change draws. A run on `main` is always full and renders every scene. It checks the branch against where it left `main`, and
+  its open pull request if any. Why quick by default: the renders and their text read-back are most of a full run, and runs from
+  many sessions queue for the same macOS runners (owner, 2026-12-18).
 - Before opening a PR, run `scripts/test-native.sh --quick` locally; run `--scenes REGEX` for the scenes the change touches.
   When the PR touches the release build, app packaging, Sparkle, or what a scene draws (views, theme, layout), run the full
-  `scripts/test-native.sh` locally or a full CI run on the branch.
+  `scripts/test-native.sh` locally or a CI run on the branch with `-f full=true` (with `-f scenes=REGEX` when the change draws
+  only some screens; a change to shared theme or layout renders all).
 - A release needs a green full CI run on `main` covering its commit, or `release-app.sh` runs the checks on the Mac
   ([release-policy.py](scripts/release-policy.py)); start one with `gh workflow run ci.yml --ref main` before releasing.
 
