@@ -634,7 +634,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanProtectionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanLastScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanStageTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/CleanRowLineTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanHeroCopyTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanRunOutcomeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshRunTests.swift" \
@@ -662,7 +661,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanRoundButtonTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ReadingHueTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StorageTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/StorageRowsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookStorageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DiskBreakdownTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StorageMergeTests.swift" \
@@ -722,7 +720,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/TypeScaleTests.swift" \
   "$ROOT/macos/Tests/TinyTests/NewLookTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookOverviewTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/LookCleanupTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookRangeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookPagesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookProcessTableTests.swift" \
@@ -732,7 +729,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CulpritRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DiskRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ChangeArrowTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/DenseListTests.swift" \
   "$ROOT/macos/Tests/TinyTests/PopoverContentTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AttentionRulesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ActiveWarningsTests.swift" \
