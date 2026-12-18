@@ -122,43 +122,6 @@ struct CaskRunReport: Equatable, Sendable {
     let skipped: [String]
 }
 
-/// Where one cask stands in an update run, as its row draws it. Progress carries no per-cask outcome, so a cask the run has moved
-/// past is only `passed` until the report says whether it updated or failed.
-enum CaskRowStatus: Equatable, Sendable {
-    /// Not part of the run.
-    case idle
-    /// In the run, not reached yet.
-    case waiting
-    case working(CaskStage)
-    case passed
-    case updated
-    case failed(CaskRunReport.Failure)
-}
-
-enum CaskRunRows {
-    /// A cask's row while a run executes. `queue` is the run's tokens in the order the core runs them (one at a time) and `current`
-    /// the token its last progress named. Before the first progress the run is on the first cask.
-    static func status(of token: String, queue: [String], current: String?, stage: CaskStage) -> CaskRowStatus {
-        guard let index = queue.firstIndex(of: token) else { return .idle }
-        guard let reached = reached(in: queue, current: current) else { return .waiting }
-        if index == reached { return .working(stage) }
-        return index < reached ? .passed : .waiting
-    }
-
-    /// The place in `queue` the run is at, from zero; nil when `current` names a cask outside the run.
-    static func reached(in queue: [String], current: String?) -> Int? {
-        guard let current else { return queue.isEmpty ? nil : 0 }
-        return queue.firstIndex(of: current)
-    }
-
-    /// A cask's row once the run has reported.
-    static func status(of token: String, report: CaskRunReport) -> CaskRowStatus {
-        if report.done.contains(token) { return .updated }
-        if let failure = report.failed.first(where: { $0.token == token }) { return .failed(failure) }
-        return .idle
-    }
-}
-
 /// Whether a path names an app bundle this Mac really has. The icons and Open use only these: Launch Services also remembers
 /// copies in the Trash, on a mounted disk image or in Homebrew's Caskroom, and the core's `appPath` says where a cask would
 /// install, not that the app is there. A bundle counts only when it sits under `/Applications` or `~/Applications` (the roots the

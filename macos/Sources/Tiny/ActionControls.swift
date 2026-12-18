@@ -147,13 +147,6 @@ struct ForwardButtonStyle: ButtonStyle {
     }
 }
 
-/// The `⋯` button of a menu of secondary actions: the new look's boxed icon face.
-struct MoreMenuLabel: View {
-    var body: some View {
-        LookIconFace(symbol: "ellipsis", boxed: true, square: true).contentShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
-    }
-}
-
 /// The shortcut of an action whose visible control is a `⋯` menu item: a menu item answers its key only while the menu
 /// is open, so this invisible button holds the key all the time, enabled exactly when the item is.
 struct MenuShortcut: View {
@@ -171,23 +164,5 @@ struct MenuShortcut: View {
 extension View {
     /// The `⋯` menus: a plain button that opens the menu, without the pop-up arrow.
     func moreMenuStyle() -> some View { menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().handCursor() }
-}
-
-/// Cancel and the sheet's one forward action, the same in every review sheet (Clean, Apps).
-struct ReviewSheetFooter: View {
-    let moveTitle: String
-    /// The forward button's symbol: trash to move, sparkles to clean.
-    var symbol = "trash"
-    let canMove: Bool
-    let cancel: @MainActor () -> Void
-    let move: @MainActor () -> Void
-
-    var body: some View {
-        HStack {
-            Button("Cancel", action: cancel).buttonStyle(PillButtonStyle()).keyboardShortcut(.cancelAction)
-            Spacer()
-            Button(moveTitle, action: move).buttonStyle(ForwardButtonStyle(symbol: symbol)).disabled(!canMove)
-        }
-    }
 }
 

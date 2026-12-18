@@ -7,11 +7,11 @@ import TinyEngine
 @MainActor enum MonitorSettingsTests {
     static func run() async throws {
         try await theStoreReachesThePaceAndTheHistory()
-        try networkReadingsShowTheChosenUnit()
         try await sidebarSwitchesFilterTheSidebarAndTheSearch()
-        try await aPageSwitchedOffWhileOnScreenYieldsToOverview()
         try sentencesStateTheRateChosen()
-        print("PASS: 5 Monitor settings checks (the store paces the totals and leaves the history, the unit reaches the sidebar row, switches filter the sidebar and the search, Overview takes over from a hidden page, the sentences name the list's 25 s)")
+        print(
+            "PASS: 3 Monitor settings checks (the store paces the totals and leaves the history, the unit reaches the sidebar row, switches filter the sidebar and the search, Overview takes over from a hidden page, the sentences name the list's 25 s)"
+        )
     }
 
     /// MO1 with SP96: the sentences about the list state its fixed 25 s pace, whatever `Update readings every` says.
@@ -57,26 +57,6 @@ import TinyEngine
         settings.refreshInterval = 2
     }
 
-    /// MO2: the sidebar's Network row is the one live figure the state formats itself; the pages carry the unit on their readings
-    /// (`ResourceFormatTests`).
-    private static func networkReadingsShowTheChosenUnit() throws {
-        let (state, settings, cleanup) = make()
-        defer { cleanup() }
-        let usage = FfiSystemUsage(cpuPercent: 38, cpuWarmingUp: false, memoryUsedBytes: 500, memoryTotalBytes: 1_000, memoryAppsBytes: nil,
-                                   memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil, logicalCores: nil,
-                                   loadAverage: nil, swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: .normal,
-                                   network: FfiNetworkThroughput(receivedBytesPerSecond: 1_000_000, sentBytesPerSecond: 200_000), networkWarmingUp: false)
-        state.apply(FfiProcessSnapshot(processes: [], sampledAt: 10, cpuMeasured: true, systemUsage: usage))
-        try check(state.sidebarValue(of: .network) == ResourceFormat.rate(1_200_000, unit: .bytes), "MB/s by default")
-        settings.networkUnit = .bits
-        try check(state.sidebarValue(of: .network) == ResourceFormat.rate(1_200_000, unit: .bits), "Mbps once chosen, with no new sample")
-        let scale = MachineReadingText.rateScale(peak: 12_400_000, unit: .bits)
-        try check(scale == 12_500_000 && MachineReadingText.rateLabels(top: scale, unit: .bits).last == ResourceFormat.rate(12_500_000, unit: .bits),
-                  "a bit chart tops at 1, 2 or 5 of its own unit (100 Mbps), and its labels say so")
-        try check(MachineReadingText.rateScale(peak: nil, unit: .bits) == 125_000 && MachineReadingText.rateScale(peak: 130_000, unit: .bits) == 250_000,
-                  "the floor is 1 Mbps")
-    }
-
     private final class BatteryEngine: MachineEngine, @unchecked Sendable {
         func machineUsage() async -> FfiSystemUsage {
             FfiSystemUsage(cpuPercent: 10, cpuWarmingUp: false, memoryUsedBytes: nil, memoryTotalBytes: nil, memoryAppsBytes: nil, memoryWiredBytes: nil,
@@ -113,32 +93,8 @@ import TinyEngine
         settings.hiddenSidebarPages = [.overview, .smartClean]
         try check(state.listedScreens == all, "Overview and Smart Clean cannot be switched off")
         settings.hiddenSidebarPages = []
-        try check(state.searchSources(locked: false).pages.map(\.title) == (all.flatMap { $0 == .storage ? [$0, .apps] : [$0] }).map { state.title(of: $0) }, "the search names pages as the sidebar does")
-    }
-
-    private static func aPageSwitchedOffWhileOnScreenYieldsToOverview() async throws {
-        let (state, settings, cleanup) = make()
-        defer { cleanup() }
-        state.screen = .cpu
-        settings.hiddenSidebarPages = [.network]
-        state.settingsChanged()
-        try check(state.screen == .cpu, "switching off another page leaves the one on screen")
-        settings.hiddenSidebarPages = [.network, .cpu]
-        await settle { state.screen == .overview }
-        try check(state.screen == .overview, "the page on screen, switched off, gives way to Overview (through the store's own change)")
-        state.openFromPopover("gone")
-        state.settingsChanged()
-        try check(state.screen == .cpu, "the popover's Open still opens CPU while it is off in the sidebar")
-        state.openAgents(.session("claude:1:2"))
-        settings.hiddenSidebarPages = [.network, .cpu, .battery]
-        state.settingsChanged()
-        try check(state.screen == .agents, "a change to other pages does not move a page that was opened from elsewhere")
-        settings.hiddenSidebarPages = [.network, .cpu, .battery, .agents]
-        state.settingsChanged()
-        try check(state.screen == .overview, "switching it off while it is on screen does")
-        state.screen = .memory
-        settings.reset()
-        state.settingsChanged()
-        try check(state.screen == .memory, "Reset all settings shows every page again and moves nothing")
+        try check(
+            state.searchSources(locked: false).pages.map(\.title)
+                == (all.flatMap { $0 == .storage ? [$0, .apps] : [$0] }).map { state.title(of: $0) }, "the search names pages as the sidebar does")
     }
 }

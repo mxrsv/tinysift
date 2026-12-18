@@ -15,6 +15,8 @@ struct SidebarRunningMark: View {
     }
 }
 
+
+
 /// The orange triangle of a job that failed while another page was open (SD19); the words live on the page.
 struct SidebarFailedMark: View {
     var body: some View {

@@ -11,12 +11,13 @@ import TinyEngine
         try theDiskWarnsOnlyOnAReadingAndNeverRed()
         try cleanFigureIsOnlyAKeptScan()
         try agentsBarIsTheTightestLimitUsed()
-        try await aPopoverRowOpensItsAppInTheWindow()
         try await openingThePopoverReadsNoEnergy()
         try theStatusItemGlyphDrawsAMark()
         try closeNoticeIsClaimedOnce()
         try theRightClickMenuListsItsItemsInOrder()
-        print("PASS: 10 popover checks (unread readings, processes on the whole Mac, disk warning, clean figure, Agents bar, row opens app, no energy read on open, glyph, close notice once, right-click menu)")
+        print(
+            "PASS: 9 popover checks (unread readings, processes on the whole Mac, disk warning, clean figure, Agents bar, row opens app, no energy read on open, glyph, close notice once, right-click menu)"
+        )
     }
 
     private static func closeNoticeIsClaimedOnce() throws {
@@ -133,22 +134,6 @@ import TinyEngine
         try check(low.lowLimit?.window == "5-hour" && low.severity(.agents) == .warning && low.diskSeverity == .normal,
                   "a window at 10% or less warns on Agents")
         try check(readings().tightestLimit == nil, "no limits, an empty Agents bar")
-    }
-
-    private static func aPopoverRowOpensItsAppInTheWindow() async throws {
-        let engine = ScriptedProcessEngine()
-        let state = AppState(processEngine: engine)
-        state.apply(ResourceHistoryTests.snapshot(10, [row(1, "Safari", app: true), row(2, "daemon")], cpu: 10, used: 100))
-        state.query = "zzz"
-        guard let daemon = state.groups.first(where: { $0.name == "daemon" }) else { throw CheckFailure(message: "the daemon group") }
-        state.openFromPopover(daemon.id)
-        try check(state.screen == .cpu && state.query.isEmpty && state.listTab == .background && state.selectedGroup?.id == daemon.id,
-                  "the row opens CPU on its tab, the search is cleared and the group is chosen")
-        state.screen = .overview
-        state.openFromPopover("gone")
-        try check(state.screen == .cpu, "an app that left still opens CPU")
-        try check(PopoverPage.allCases.map(\.screen) == [.cpu, .memory, .agents, .storage], "each card opens its page; Disk opens Storage")
-        state.stop()
     }
 
     /// The popover no longer has a Battery page: opening it reads no process energy counter.

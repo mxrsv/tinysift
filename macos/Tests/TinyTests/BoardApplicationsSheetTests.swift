@@ -305,13 +305,10 @@ import TinyEngine
     }
 
     private static func theTileOpensTheSheet() throws {
-        let previous = WidgetBoardSwitch.override
-        defer { WidgetBoardSwitch.override = previous }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-board-apps-state-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let marker = InFlightMarker(directory: directory)
         let state = AppState(uninstallEngine: FakeUninstallEngine(marker: marker), caskEngine: FakeCaskEngine(marker: marker), markerDirectory: directory)
-        WidgetBoardSwitch.override = true
         state.openDiskSheet()
         state.boardFollow(.largeFiles)
         state.screen = .apps
@@ -321,9 +318,5 @@ import TinyEngine
         state.boardSheet = nil
         state.openFromPopoverBoard(.screen(.apps))
         try check(state.boardSheet == .applications, "the menu bar popover's tile opens it too")
-        WidgetBoardSwitch.override = false
-        state.boardSheet = nil
-        state.screen = .apps
-        try check(state.screen == .storage && state.boardSheet == nil, "without the board Applications is Storage's level, as before")
     }
 }

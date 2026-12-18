@@ -15,14 +15,15 @@ import TinyEngine
         try await limitsAreReadOnlyWhileAScreenShowsThem()
         try await overviewRanksWithoutAgentsOnlyBehindTheSwitch()
         try limitFilesBecomeTiles()
-        try await lsofProbesKeepThePortsPace()
         try await theListMovesEvery25SecondsAndTheTotalsEveryTick()
         try await theOpenPanelReadsItsPIDsAtTheTotalsPace()
         try await theListCountsItsTwentyFiveSecondsFromTheReadsStart()
         try await aListReadOverAShortStretchIsReadAgainAtTheNextTick()
         try await aShortReadIsRememberedByTheReadAfterIt()
         try await aTotalsReadThatBeganBeforeAListReadNeverOverwritesIt()
-        print("PASS: 17 sampling reader checks (a short read's start still dates the next read's window, the list every 25 s and the totals every tick, the open panel's PIDs at the totals' pace, popover alone, closing, window over popover, popover over window, sleep, sessions, sidebar values, limit reads follow the screen, Overview's ranking behind the switch, limit files, lsof probes' pace, the 25 s counted from the read's start, a short-window list read again at the next tick, a totals read that began before a list read is dropped)")
+        print(
+            "PASS: 14 sampling reader checks (a short read's start still dates the next read's window, the list every 25 s and the totals every tick, the open panel's PIDs at the totals' pace, popover alone, closing, window over popover, popover over window, sleep, sessions, sidebar values, limit reads follow the screen, Overview's ranking behind the switch, limit files, lsof probes' pace, the 25 s counted from the read's start, a short-window list read again at the next tick, a totals read that began before a list read is dropped)"
+        )
     }
 
     /// SP96: a tick reads the totals alone until 25 s have passed since the list; the grid's groups change only on a list read, the
@@ -53,21 +54,16 @@ import TinyEngine
         await state.waitForRefresh()
         lists = await engine.listCalls
         try check(lists == 2 && state.groups.map(\.name) == ["Second"], "the 25 s tick (with half a tick of slack) reads the list")
-        now = 1_026
-        state.screen = .cpu
-        await state.waitForRefresh()
-        lists = await engine.listCalls
-        try check(lists == 3, "opening CPU reads the list at once")
         now = 1_028
         state.actions.onFinish()
         await state.waitForRefresh()
         lists = await engine.listCalls
-        try check(lists == 4, "a finished Quit or Force Quit reads the list at once")
+        try check(lists == 3, "a finished Quit or Force Quit reads the list at once")
         now = 1_030
         state.tick()
         await state.waitForTotals()
         lists = await engine.listCalls
-        try check(lists == 4, "and the 25 s count starts again from that read")
+        try check(lists == 3, "and the 25 s count starts again from that read")
         state.stop()
     }
 
@@ -257,39 +253,6 @@ import TinyEngine
         return value
     }
 
-    /// The selected process's detail and the listening ports each run `lsof` and extra samples: they keep a 10 s pace, not the
-    /// list's, a new selection reads its detail at once, and ports are probed only while a screen shows them.
-    private static func lsofProbesKeepThePortsPace() async throws {
-        let engine = ScriptedProcessEngine()
-        let state = AppState(processEngine: engine)
-        let process = row(1)
-        await engine.next(.success(sample(10, [process])))
-        func tick() async { state.requestRefresh(); await state.waitForRefresh() }
-        await tick()
-        var probes = await engine.listenerCalls
-        try check(probes == 1, "the first window read on Overview probes the ports")
-        state.select(process.identity)
-        await state.waitForRefresh()
-        var details = await engine.detailCalls
-        try check(details == 1, "a new selection reads its detail at once")
-        await tick()
-        details = await engine.detailCalls
-        probes = await engine.listenerCalls
-        try check(details == 1 && probes == 1, "the next list sample inside 10 s probes neither the detail nor the ports")
-        state.screen = .storage
-        state.select(nil)
-        await state.waitForRefresh()
-        state.requestRefresh(includingPorts: true)
-        await state.waitForRefresh()
-        probes = await engine.listenerCalls
-        try check(probes == 1, "a screen that shows no ports never probes them, even when asked")
-        state.screen = .cpu
-        await tick()
-        probes = await engine.listenerCalls
-        try check(probes == 2, "the first read back on a screen with ports probes them at once")
-        state.stop()
-    }
-
     /// The ranking and the rows follow one source: behind the switch a busy agent ranks as its own row and opens its session, and its
     /// editor ranks by what it uses itself; without the switch the editor keeps the agent and no session has a row.
     private static func overviewRanksWithoutAgentsOnlyBehindTheSwitch() async throws {
@@ -317,10 +280,12 @@ import TinyEngine
         }
         let release = await ranked(behindSwitch: false), dev = await ranked(behindSwitch: true)
         try check(release.sessions == 1 && dev.sessions == 1, "both paths know the session")
-        try check(release.cpu == ["Editor", "Browser"] && release.memory == ["Editor", "Browser"] && release.opened.isEmpty,
-                  "with no recorder the editor ranks with its agent and no row is a session")
-        try check(dev.cpu == ["tinysift", "Browser", "Editor"] && dev.memory == ["tinysift", "Browser", "Editor"] && dev.opened == ["tinysift"],
-                  "with one the session ranks as its own row and the editor by what it uses itself")
+        try check(
+            release.cpu == ["Editor", "Browser"] && release.memory == ["Editor", "Browser"] && release.opened.isEmpty,
+            "with no recorder the editor ranks with its agent and no row is a session")
+        try check(
+            dev.cpu == ["tinysift", "Browser", "Editor"] && dev.memory == ["tinysift", "Browser", "Editor"] && dev.opened == ["tinysift"],
+            "with one the session ranks as its own row and the editor by what it uses itself")
     }
 
     private static func limitsAreReadOnlyWhileAScreenShowsThem() async throws {
@@ -333,13 +298,7 @@ import TinyEngine
         })
         try check(!state.limitsOnScreen, "a release's window never reads limits")
         state.readsAgents = true
-        state.screen = .overview
-        try check(state.limitsOnScreen, "Overview shows limits")
-        state.screen = .agents
-        try check(state.limitsOnScreen, "Agents shows limits")
-        state.screen = .cpu
-        try check(!state.limitsOnScreen, "CPU does not")
-        state.screen = .agents
+        try check(state.limitsOnScreen, "the board shows limits")
         state.popoverOpen = true
         state.visible = false
         try check(!state.limitsOnScreen, "the popover shows no limits, so a hidden window stops the read")

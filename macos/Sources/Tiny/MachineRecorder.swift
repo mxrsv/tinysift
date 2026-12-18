@@ -81,7 +81,7 @@ final class MachineRecorder {
     /// `diskStore` replaces the app's file for a check; it is used only while `regions` holds Overview. `dayStore` is the new look's
     /// file: the app passes `LookDayRecordStore.standard()`; checks and scenes pass their own or none, so they write nothing.
     init(engine: any MachineEngine, now: @escaping () -> Date = Date.init, battery: @escaping () -> BatteryAvailability = BatteryReader.read,
-         regions: Set<StatsRegion> = StatsPagesSwitch.built, recordsSwap: Bool = WidgetBoardSwitch.isOn, diskStore: DiskRecordStore? = nil,
+         regions: Set<StatsRegion> = StatsPagesSwitch.built, recordsSwap: Bool = true, diskStore: DiskRecordStore? = nil,
          dayStore: LookDayRecordStore? = nil, daySaveEvery: Int = 1) {
         self.engine = engine
         self.now = now

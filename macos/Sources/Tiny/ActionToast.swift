@@ -29,7 +29,8 @@ struct ActionToast: View {
     @ViewBuilder private var notice: some View {
         switch banner {
         case .running(let running):
-            LookFloatingNotice(mark: .running, title: "\(running.summary)…", announces: false)
+            // The summary names an app or a process the app does not choose, so the title may cut; its own "…" says it runs.
+            LookFloatingNotice(mark: .running, title: "\(running.summary)…", announces: false).mayCutOff()
         case .notice(let notice):
             LookFloatingNotice(mark: Self.mark(notice.tone), title: notice.text, wraps: true, announces: false, dismiss: dismiss)
         }

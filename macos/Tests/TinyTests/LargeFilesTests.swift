@@ -25,7 +25,9 @@ import TinyEngine
         try await aHeldFileLeavesThePicksAndAStalePreviewClearsTheList()
         try await emptyTrashAsksInRedThroughTheTrashRow()
         try await stopEndsTheMoveBeforeTheNextFile()
-        print("PASS: 14 Large Files checks (no scan on init, Installers in core's order, the three groups in GR1 order with Pick all on Installers only and N more, scan failures, picks and Pick all, inexact figures, confirmation of the largest five then N more, one preview run once with its run report, cancel spends nothing, causes for files that stay, Undo, held and stale previews, red Empty Trash, Stop ends a move before the next file with the notice's words and Undo for what moved)")
+        print(
+            "PASS: 13 Large Files checks (no scan on init, Installers in core's order, the three groups in GR1 order with Pick all on Installers only and N more, scan failures, picks and Pick all, inexact figures, confirmation of the largest five then N more, one preview run once with its run report, cancel spends nothing, causes for files that stay, Undo, held and stale previews, red Empty Trash, Stop ends a move before the next file with the notice's words and Undo for what moved)"
+        )
     }
 
     // MARK: Fixtures
@@ -295,8 +297,9 @@ import TinyEngine
         var second: [(ConfirmationCopy, String)] = []
         await earlier.state.requestMove { second.append(($0, $1)) }?.value
         await earlier.state.finishConfirmation(true, previewId: second[0].1)?.value
-        try check(earlier.state.lastMove?.moveID == "lm1" && earlier.state.canUndo && earlier.state.notice == LargeFilesCopy.moveFailed,
-                  "a later run that moved nothing keeps the earlier Undo: \(String(describing: earlier.state.lastMove?.moveID))")
+        try check(
+            earlier.state.lastMove?.moveID == "lm1" && earlier.state.canUndo && earlier.state.notice == LargeFilesCopy.moveFailed,
+            "a later run that moved nothing keeps the earlier Undo: \(String(describing: earlier.state.lastMove?.moveID))")
     }
 
     /// UR-L1: while files move the notice says so, with a running mark; Stop cancels the move's token, what moved stays in the Trash with

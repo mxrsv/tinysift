@@ -85,33 +85,11 @@ struct PermissionProbes: Sendable {
 }
 
 /// What the permission sheet shows: one guide. The identity is constant so moving from one guide to the other swaps the content
-/// instead of dismissing and presenting another sheet. The introduction is the Welcome page's second step (`PermissionWelcomeStep`).
+/// instead of dismissing and presenting another sheet.
 enum PermissionSheet: Identifiable, Equatable {
     case guide(PermissionKind)
 
     var id: String { "permissions" }
-}
-
-/// What a page whose scan left folders unread says about Full Disk Access (R8, spec PM3):
-/// evidence before blame. Blocked names Full Disk Access as a possible fix and offers the guide; Not verified offers the guide without
-/// naming it; Observed, or a probe that has not answered yet, keeps the pill and the sentence alone.
-enum UnreadAccess: Equatable {
-    case blocked, notVerified, observed, unknown
-
-    init(_ observation: PermissionObservation) {
-        switch observation {
-        case .blocked: self = .blocked
-        case .notVerified: self = .notVerified
-        case .observed: self = .observed
-        case .checking: self = .unknown
-        }
-    }
-
-    /// `Review Permissions` in the toolbar (R1, R2, R3): only where the guide has something to do.
-    var offersReview: Bool { self == .blocked || self == .notVerified }
-
-    /// "Full Disk Access may fix that." after the sentence: only when the probe was refused.
-    var blamesAccess: Bool { self == .blocked }
 }
 
 /// The scan a person asked for with `Allow Full Disk Access` (R7), run once at the next launch if macOS quit and reopened TinySift
@@ -149,8 +127,8 @@ enum PermissionSheetHost { case main, settings }
 /// from System Settings) and when an operation reports a denial. There is no polling (spec PM1, PM5).
 @MainActor @Observable
 final class PermissionsState {
-    /// One stable key per app identity (the defaults domain is the bundle identifier), never versioned. Set by the Welcome page's
-    /// permission step (R6), and by the introduction sheet earlier versions showed, so an install that handled that is not asked again.
+    /// One stable key per app identity (the defaults domain is the bundle identifier), never versioned. Set at launch, and by the
+    /// introduction earlier versions showed, so an install that handled that is not asked again.
     static let introKey = "permissionIntroHandled"
     /// The first scan after a skipped step was answered (R7): `Scan Without It`, or `Set Up Permissions` on the step, which is no skip.
     static let scanAskKey = "permissionScanAskHandled"
@@ -160,8 +138,6 @@ final class PermissionsState {
     static let pendingScanLifetime: TimeInterval = 30 * 60
 
     private(set) var sheet: PermissionSheet?
-    /// The Welcome page's second step shows (R6): decided at launch, gone once answered.
-    private(set) var welcomeStep = false
     private(set) var introDone: Bool
     private(set) var scanAskDone: Bool
     private(set) var sheetHost: PermissionSheetHost = .main
@@ -192,39 +168,18 @@ final class PermissionsState {
 
     // MARK: Launch (R6)
 
-    /// Called once per interactive launch, before the window draws: reads Full Disk Access at once (one directory read, no prompt) and
-    /// decides the Welcome page's permission step. Access already observed answers both questions for this app identity: the step and
-    /// the first scan's question never show (spec "Behavior and error cases"). Snapshot, smoke and other noninteractive runs never call it.
-    /// The widget board has no welcome step (spec 2026-12-13-widget-board, D33): with `offersWelcomeStep` false the step counts as
-    /// skipped, so Full Disk Access is asked by the first scan (R7) and from Settings › Permissions only.
-    func beginLaunch(offersWelcomeStep: Bool = true) {
+    /// Called once per interactive launch, before the window draws: reads Full Disk Access at once (one directory read, no prompt).
+    /// Access already observed answers the first scan's question for this app identity (spec "Behavior and error cases"). The board has
+    /// no welcome step (spec 2026-12-13-widget-board, D33): Full Disk Access is asked by the first scan (R7) and from Settings ›
+    /// Permissions only. Snapshot, smoke and other noninteractive runs never call it.
+    func beginLaunch() {
         observe(.fullDiskAccess, probes.fullDiskAccess())
         if case .observed = observation(.fullDiskAccess) {
             markIntroHandled()
             markScanAskHandled()
             return
         }
-        guard offersWelcomeStep else {
-            if !introDone { markIntroHandled() }
-            return
-        }
-        welcomeStep = !introDone
-    }
-
-    /// The step's `Not Now`, Esc or a closed window: the app, and the first scan asks again (R7).
-    func skipWelcomeStep() {
-        guard welcomeStep else { return }
-        welcomeStep = false
-        markIntroHandled()
-    }
-
-    /// The step's `Set Up Permissions`: the app, with the Full Disk Access guide over it. Not a skip, so the first scan does not ask.
-    func setUpFromWelcomeStep() {
-        guard welcomeStep else { return }
-        welcomeStep = false
-        markIntroHandled()
-        markScanAskHandled()
-        showGuide(.fullDiskAccess)
+        if !introDone { markIntroHandled() }
     }
 
     // MARK: The first scan after a skip (R7)
@@ -342,13 +297,9 @@ final class PermissionsState {
         }
     }
 
-    /// Full Disk Access read Observed during the session (back from System Settings, a guide's Check Again): the Welcome step and the
-    /// first scan's question have nothing left to ask, and a kept scan does not run (R7, Inferred: an Observed probe answers the question).
+    /// Full Disk Access read Observed during the session (back from System Settings, a guide's Check Again): the first scan's question
+    /// has nothing left to ask, and a kept scan does not run (R7, Inferred: an Observed probe answers the question).
     private func accessObserved() {
-        if welcomeStep {
-            welcomeStep = false
-            markIntroHandled()
-        }
         markScanAskHandled()
         forgetPendingScan()
     }
@@ -385,4 +336,26 @@ struct ScanAccessAsk {
             scan()
         }, allow: { permissions.allowAccess(thenScan: pending) })
     }
+}
+
+/// What a page whose scan left folders unread says about Full Disk Access (R8, spec PM3):
+/// evidence before blame. Blocked names Full Disk Access as a possible fix and offers the guide; Not verified offers the guide without
+/// naming it; Observed, or a probe that has not answered yet, keeps the pill and the sentence alone.
+enum UnreadAccess: Equatable {
+    case blocked, notVerified, observed, unknown
+
+    init(_ observation: PermissionObservation) {
+        switch observation {
+        case .blocked: self = .blocked
+        case .notVerified: self = .notVerified
+        case .observed: self = .observed
+        case .checking: self = .unknown
+        }
+    }
+
+    /// `Review Permissions` in the toolbar (R1, R2, R3): only where the guide has something to do.
+    var offersReview: Bool { self == .blocked || self == .notVerified }
+
+    /// "Full Disk Access may fix that." after the sentence: only when the probe was refused.
+    var blamesAccess: Bool { self == .blocked }
 }

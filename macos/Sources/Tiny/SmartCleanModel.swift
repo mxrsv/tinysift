@@ -11,7 +11,6 @@ import TinyEngine
 //   SmartCleanScanTracker       the scanning line, bytes found and the bar's parts per screen, the places done, from core's progress callbacks
 //   SmartCleanDisk              `CleanDiskReading`: the startup disk's capacity and free space, in the signed bytes the Headroom reading takes
 //   SmartCleanButton            the round button's face: Clean and the selection's amount, Pick a card, or Scan
-//   SmartCleanResults           the cards (SmartCleanCards.swift) + the Headroom reading + the round button's face, scope and ring
 
 // MARK: Places
 
@@ -246,37 +245,5 @@ enum SmartCleanButton: Equatable {
 
     /// Why the face does nothing, for its tooltip (SL7); nil when it acts.
     var inertReason: String? { self == .pick ? "Nothing is selected. Click a card to add it to Clean." : nil }
-}
-
-struct SmartCleanResults: Equatable {
-    /// Cards with something found, largest first (SL4).
-    let cards: [SmartCleanCard]
-    /// SL4a: "Quit Google Chrome to scan Browser Caches.", one line for every open app, with one Scan again; nil when none.
-    var skippedLine: String?
-    /// What TinySift found but cannot remove, after the cards (MN1); never in a figure.
-    let manual: [SmartCleanManualLine]
-    /// The round button's scope: the selected items of every card (SL7).
-    let selection: CleanRemoval
-    let button: SmartCleanButton
-    /// Nil without a disk reading: the screen then shows the cards and the button only.
-    let reading: HeadroomReading?
-    /// The Clean button's ring: one arc per family with a selection, as long as its selected bytes; never an Other arc.
-    let arcs: [CleanRoundRing.Arc]
-
-    @MainActor static func make(clean: CleanState, basis: CleanHeadroomBasis, disk: SmartCleanDisk?, xcode: XcodePresence = .system,
-                                appName: OpenAppName = .system) -> SmartCleanResults {
-        let manual = SmartCleanManual.lines(clean: clean, xcode: xcode)
-        let layout = SmartCleanCards.make(clean: clean, basis: basis)
-        let selected = layout.selection
-        let button = SmartCleanButton.of(layout, hasCards: !layout.cards.isEmpty)
-        let screens = CleanCatalog.Screen.allCases
-        // The bar has no dimmed own-Clean part any more: what is in play is the selection, in its families' tones.
-        let reading = disk.map {
-            HeadroomReading.build(capacity: $0.capacity, freeNow: $0.free, screens: screens, ownBytes: selected.byScreen.mapValues(\.total),
-                                  round: selected.byScreen)
-        }
-        return SmartCleanResults(cards: layout.cards, skippedLine: layout.skippedLine(appName), manual: manual, selection: selected,
-                                 button: button, reading: reading, arcs: CleanRoundRing.arcs(roundBytes: layout.familyBytes))
-    }
 }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The board's CPU and Memory popovers (spec 2026-12-13-widget-board, step 3: D22, D27, D53; Stitch "Sift — CPU Popover" and
-// "Sift — Memory Popover"). Dark only; drawn only while `WidgetBoardSwitch` is on.
+// "Sift — Memory Popover"). Dark only; drawn only.
 //
 // Public API
 //   BoardCPUPopoverView(model:...)      CPU's popover: header, figure, the last hour's line, the load, the top five apps

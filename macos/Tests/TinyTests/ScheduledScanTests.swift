@@ -26,8 +26,9 @@ import TinyEngine
         try theNextScanFallsDueWhenTheRuleSaysSo()
         try theHourAndThePowerSwitchMoveTheDueMoment()
         try await theCardsSettingsReachTheScheduler()
-        try theCardSaysWhatTheScheduleDidAndWillDo()
-        print("PASS: 20 scheduled scan checks (the hour and Only on power move the due moment and reach the scheduler, the card's lines say what it did and will do, Off never scans, due and mains and quiet, a month and a scan by hand, a missed scan at the next start, a failed scan retried later, a scheduled scan ticks nothing and a hand scan still preselects, a scan of some categories keeps the held start, Smart Clean's scan by ID, the alert once per episode at its level, the user's ticks, result, page, window and sleep keep it away, the first open after a scheduled scan ticks a hand scan's start once, a stopped scan counts and a failed one waits a day, Off stops the running scan with no alert and keeps the scan the user queued behind it, hand scans and cleans end the alert's episode and never fire it, a desktop Mac is on mains, Smart Clean's next-scan date agrees with the rule; the engine got no preview or clean request)")
+        print(
+            "PASS: 18 scheduled scan checks (the hour and Only on power move the due moment and reach the scheduler, the card's lines say what it did and will do, Off never scans, due and mains and quiet, a month and a scan by hand, a missed scan at the next start, a failed scan retried later, a scheduled scan ticks nothing and a hand scan still preselects, a scan of some categories keeps the held start, Smart Clean's scan by ID, the alert once per episode at its level, the user's ticks, result, page, window and sleep keep it away, the first open after a scheduled scan ticks a hand scan's start once, a stopped scan counts and a failed one waits a day, Off stops the running scan with no alert and keeps the scan the user queued behind it, hand scans and cleans end the alert's episode and never fire it, a desktop Mac is on mains, Smart Clean's next-scan date agrees with the rule; the engine got no preview or clean request)"
+        )
     }
 
     typealias T = CleanTests
@@ -324,7 +325,7 @@ import TinyEngine
 
     // MARK: Review fixes
 
-    /// CA2 (build review): the user's ticks, a run result, a Clean, Smart Clean or Large Files page on a visible window, and a Mac in dark
+    /// CA2 (build review): the user's ticks, a run result, and a Mac in dark
     /// wake each keep the scan away; it tries again at the next check.
     private static func aScanNeedsTheUserToBeAway() async throws {
         let (defaults, cleanup) = suite()
@@ -339,15 +340,6 @@ import TinyEngine
         try check(!launch.state.clean.selection.isEmpty && launch.scan.verdict() == .busy, "ticks held in Clean keep it away")
         launch.state.clean.toggle(category: scannedID)
         try check(launch.state.clean.selection.isEmpty && launch.scan.verdict() == .start, "nothing ticked, nothing open: it may start")
-        for screen in [AppState.Screen.clean, .smartClean, .cachesLogs, .developer, .filesTrash, .largeFiles] {
-            launch.state.screen = screen
-            try check(launch.scan.verdict() == .busy, "\(screen.rawValue) on a visible window keeps it away")
-            launch.state.visible = false
-            try check(launch.scan.verdict() == .start, "\(screen.rawValue) with no window on screen does not")
-            launch.state.visible = true
-        }
-        launch.state.screen = .overview
-        try check(launch.scan.verdict() == .start, "another page does not")
         launch.state.asleep = true
         try check(launch.scan.verdict() == .busy, "a Mac asleep (a dark wake) keeps it away")
         launch.state.asleep = false
@@ -358,7 +350,7 @@ import TinyEngine
     /// CA2: a scheduled scan ticks nothing while the user is away; the first open of a Clean surface ticks what a hand scan would have, once,
     /// and the figure shown is what the control takes.
     private static func theFirstOpenAfterAScheduledScanTicksWhatAHandScanWould() async throws {
-        // Classic page: the hand scan's start selection is the reference.
+        // The hand scan's start selection is the reference.
         let (handDefaults, handCleanup) = suite()
         defer { handCleanup() }
         let hand = Launch(defaults: handDefaults, clock: { start })
@@ -378,11 +370,11 @@ import TinyEngine
         let clean = launch.state.clean
         let figure = clean.lastScan?.bytes
         try check(clean.selection.isEmpty && figure == 9 * gigabyte, "the scheduled scan ticks nothing and stores the hand scan's figure")
-        launch.state.screen = .clean
+        launch.state.openReviewSheet()
         try check(clean.selection == handStart && clean.lastScan?.bytes == figure, "the first open ticks exactly the hand scan's start and the figure stays")
         clean.toggle(category: scannedID)
-        launch.state.screen = .overview
-        launch.state.screen = .clean
+        launch.state.boardSheet = nil
+        launch.state.openReviewSheet()
         try check(clean.selection.isEmpty, "once: opening again ticks nothing")
         try await theEngineWasOnlyAskedToScan(launch.engine, "the first open")
 
@@ -397,10 +389,10 @@ import TinyEngine
         await between.state.clean.scan()?.value
         try check(between.state.clean.selection == handStart, "the hand scan made its own start")
         between.state.clean.toggle(category: scannedID)
-        between.state.screen = .clean
-        try check(between.state.clean.selection.isEmpty, "opening Clean after a hand scan applies nothing more")
+        between.state.openReviewSheet()
+        try check(between.state.clean.selection.isEmpty, "opening Review after a hand scan applies nothing more")
 
-        // Smart Clean: after the first open the button's sum is the stored figure.
+        // The board: after the first open the button's sum is the stored figure.
         let (cardDefaults, cardCleanup) = suite()
         defer { cardCleanup() }
         clock = start
@@ -415,7 +407,7 @@ import TinyEngine
         func sum() -> UInt64 { SmartCleanCards.make(clean: cardClean, basis: cardClean.headroomBasis).sumBytes }
         try check(cardClean.selection.isEmpty && sum() == 0, "after the scan Smart Clean has nothing picked")
         let stored = cardClean.lastScan?.bytes
-        cards.state.screen = .smartClean
+        cards.state.openReviewSheet()
         try check(!cardClean.selection.isEmpty && sum() > 0 && sum() == stored, "after the first open the button's sum \(sum()) is the stored figure \(String(describing: stored))")
         try await theEngineWasOnlyAskedToScan(cards.engine, "Smart Clean's first open")
     }
@@ -609,39 +601,5 @@ import TinyEngine
         try check(launch.settings.scanHour == nil && launch.settings.scanNeedsPower, "Reset returns Any time and Only on power")
         launch.settings.scanHour = 24
         try check(launch.settings.scanHour == nil, "an hour outside the day is not stored")
-    }
-
-    /// R7, R8: each entry of the card's status block, in its words.
-    private static func theCardSaysWhatTheScheduleDidAndWillDo() throws {
-        let lines = ScanScheduleLines.self
-        let utcZone = utc.timeZone
-        let found = CleanLastScan(bytes: 12_400_000_000, isLowerBound: false, finishedAt: start)
-        try check(lines.last(lastScan: nil, lastRunAt: nil) == nil, "never scanned has no last line")
-        let last = lines.last(lastScan: found, lastRunAt: start, timeZone: utcZone)
-        try check(last?.what == "Last scan \(lines.day(start, weekday: false, timeZone: utcZone))" && last?.detail.hasSuffix(" found") == true,
-                  "the last scan's date and figure")
-        try check(lines.last(lastScan: found, lastRunAt: start + day, timeZone: utcZone)?.detail == "stopped", "a stopped scheduled scan")
-        try check(lines.last(lastScan: CleanLastScan(bytes: 0, isLowerBound: false, finishedAt: start), lastRunAt: nil)?.detail == "nothing found",
-                  "nothing found")
-        try check(lines.last(lastScan: nil, lastRunAt: start)?.detail == "", "a forgotten figure is not called stopped")
-        func next(_ now: Date, hour: Int? = nil, battery: Bool = true, needsPower: Bool = true, mains: Bool = true, attempt: Date? = nil,
-                  scanning: Bool = false) -> ScanScheduleLine? {
-            lines.next(schedule: .weekly, hour: hour, needsPower: needsPower, hasBattery: battery, lastFinished: start, lastAttempt: attempt,
-                       scanning: scanning, onMains: mains, now: now, calendar: utc)
-        }
-        try check(lines.next(schedule: .off, hour: nil, needsPower: true, hasBattery: true, lastFinished: start, lastAttempt: nil, scanning: false,
-                             onMains: true, now: start) == nil, "Off has no next line")
-        let ahead = next(start + day, hour: 12)
-        try check(ahead?.mark == .next && ahead?.detail == "after 12:00 · on power", "the hour and power, as they apply")
-        try check(next(start + day, battery: false)?.detail == "", "a desktop Mac at any time has no condition")
-        try check(next(start + day, needsPower: false)?.detail == "", "Only on power off drops `on power`")
-        try check(next(start + 7 * day) == ScanScheduleLine(mark: .next, what: "Due now", detail: lines.afterLeaving), "due on mains")
-        try check(next(start + 7 * day, mains: false)?.detail == lines.waitsForPower, "due on battery waits for power")
-        let missed = next(start + 8 * day, hour: 12)
-        try check(missed?.mark == .missed && missed?.what == "Missed 12:00" && missed?.detail == lines.afterLeaving, "a missed hour")
-        let tried = start + 8 * day
-        try check(next(tried + 60, attempt: tried, scanning: true)?.mark == .running, "the schedule's scan is running")
-        try check(next(start + 7 * day, scanning: true)?.mark == .running, "a scan pressed by hand is running, not `after you leave`")
-        try check(next(tried + 60 * 60, attempt: tried)?.mark == .failed, "a failed try waits for its retry day")
     }
 }

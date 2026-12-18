@@ -1,21 +1,6 @@
+
 import SwiftUI
 import TinyEngine
-
-/// Why an Uninstall run stopped early, with Finder's recovery step when Automation was denied.
-struct StoppedNotice: View {
-    let text: String
-    let automationDenied: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(text, systemImage: automationDenied ? "lock.shield" : "stop.circle")
-                .font(.scaled(.caption)).foregroundStyle(Theme.warning.text).fixedSize(horizontal: false, vertical: true)
-            if automationDenied { FinderRecoveryAction() }
-        }
-        .padding(Theme.Space.s3).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.warning.fill, in: RoundedRectangle(cornerRadius: Theme.Radius.group))
-    }
-}
 
 /// An uninstall outcome's colours; its label and symbol live with `ReportOutcome` in `CleanCopy.swift`.
 extension ReportOutcome {

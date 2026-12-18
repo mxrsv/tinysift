@@ -15,8 +15,7 @@ struct ClaudeLimitsSwitch: Equatable {
 }
 
 /// Settings › Agents' `Ask Anthropic for Claude Code limits` (Settings spec S11, master D128): whether `ClaudeUsageClient` sends Claude
-/// Code's sign-in token to Anthropic. The row is in every build (master D141); Claude's limit tile on the board and in the popover
-/// stays behind `WidgetBoardSwitch`.
+/// Code's sign-in token to Anthropic. The row is in every build (master D141); Claude's limit tile shows on the board and in the popover.
 enum ClaudeServerAsk {
     static let title = "Ask Anthropic for Claude Code limits"
     /// The minutes follow `ClaudeUsageClient.interval` (`ClaudeUsageTests`).

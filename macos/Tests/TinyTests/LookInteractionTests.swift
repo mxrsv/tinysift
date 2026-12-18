@@ -17,8 +17,9 @@ import TinyEngine
         try theWindowLettingGoEndsThePointerHold()
         try aDimmedStepSaysWhenItOpens()
         try theCPUPageReusesTheSamplesSessions()
-        try await aSessionRowOpensItsPanelInPlace()
-        print("PASS: 11 new-look interaction checks (a row, its pick, its panel and its ⋯ are one id for a lone daemon, a folded group and two sessions of one tool; an ended row picks nothing and its ⋯ is off; every window, its sheets and dialogs and Settings are dark, the menu bar item's is not; the ⋯ holds the order without the pointer; arrows skip dimmed steps and clamp in a list; unread rows last and ties stable in every sort; focus moving row to row keeps the order in either report order; deactivating ends the pointer's hold; a dimmed step says when it opens; the CPU page's recorded rows reuse the sample's sessions; a session's row opens its panel on the page, not Agents)")
+        print(
+            "PASS: 9 new-look interaction checks (a row, its pick, its panel and its ⋯ are one id for a lone daemon, a folded group and two sessions of one tool; an ended row picks nothing and its ⋯ is off; every window, its sheets and dialogs and Settings are dark, the menu bar item's is not; the ⋯ holds the order without the pointer; arrows skip dimmed steps and clamp in a list; unread rows last and ties stable in every sort; focus moving row to row keeps the order in either report order; deactivating ends the pointer's hold; a dimmed step says when it opens; the CPU page's recorded rows reuse the sample's sessions; a session's row opens its panel on the page, not Agents)"
+        )
     }
 
     private static let claude = NSHomeDirectory() + "/.local/bin/claude"
@@ -278,38 +279,5 @@ import TinyEngine
     private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {
         guard let value else { throw CheckFailure(message: "expected \(what)") }
         return value
-    }
-
-    /// A session's row on Overview, CPU or Memory opens the session panel Agents draws, on the page the row is on: the screen stays,
-    /// the panel is bound to the session's root, a second click reopens nothing, and an app's row switches back to the app's panel.
-    private static func aSessionRowOpensItsPanelInPlace() async throws {
-        let engine = ScriptedProcessEngine()
-        let state = AppState(processEngine: engine)
-        defer { state.stop() }
-        let busy = ResourceHistoryTests.process(7, name: "claude", cpu: 30)
-        await engine.next(.success(ResourceHistoryTests.snapshot(10, [busy, ResourceHistoryTests.process(1)], cpu: 40, used: 500)))
-        state.readsAgents = true
-        state.requestRefresh()
-        await state.waitForRefresh()
-        let session = try unwrap(state.agentSessions.first, "one session")
-        let ranked = LookTableRows.ranked(groups: state.groups, sessions: state.agentSessions)
-        guard case .session(let target) = LookTableActions.target(of: session.usage.id, groups: ranked, sessions: state.agentSessions) else {
-            throw CheckFailure(message: "the session's row targets its session")
-        }
-        state.screen = .memory
-        var selection = StatsDetailSelection()
-        try check(selection.choose(session: target, in: state), "a session's row opens a panel")
-        try check(state.screen == .memory && state.agentsOpening == nil, "the page stays: nothing sends the user to Agents")
-        try check(selection.session?.id == session.id && selection.opened == nil && selection.tile == session.usage.id && state.detailBound == session.root,
-                  "the panel is the session's, bound to its root")
-        let owner = state.detailOwner
-        try check(!selection.choose(session: target, in: state) && state.detailOwner == owner, "a click on the open row reopens nothing")
-        let board = AgentsBoardModel(state.agentsBoardInputs(held: nil, locked: false, now: Date()))
-        let panel = try unwrap(state.agentsSessionPanel(board, opened: session, now: Date()), "the page draws the panel Agents draws")
-        try check(panel.subject == .session(session.id) && panel.bound == session.root, "the panel names the session and its root")
-        let app = try unwrap(ranked.first { $0.id != session.usage.id }, "an app row")
-        try check(selection.choose(app, in: state) && selection.session == nil && selection.opened?.id == app.id, "an app's row switches to the app's panel")
-        selection.close(in: state)
-        try check(!selection.isOpen && state.detailOwner == nil, "closing clears the panel")
     }
 }

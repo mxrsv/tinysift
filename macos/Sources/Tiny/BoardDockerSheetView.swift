@@ -3,7 +3,7 @@ import SwiftUI
 import TinyEngine
 
 // The board's Docker sheet (spec 2026-12-13-widget-board, track B; D90 to D94, D117 to D119, D200; renders "TinySift — Docker Sheet",
-// "— Done" and "— Not running"), drawn over the dimmed board while `WidgetBoardSwitch` and `DockerPageSwitch` are on, on the shared
+// "— Done" and "— Not running"), drawn over the dimmed board while `DockerPageSwitch` is on, on the shared
 // tool-sheet blocks (`BoardToolSheet.swift`). `BoardDockerSheet` (logic) says what it shows. Objects are removed only through
 // `DockerState.requestClean`, the page's one flow: a tool command behind the page's confirmation, with no Trash. Opening the sheet scans
 // nothing (D94); a Docker scan cannot be stopped, so Stop is the removal's only.

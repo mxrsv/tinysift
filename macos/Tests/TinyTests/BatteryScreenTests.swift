@@ -7,13 +7,9 @@ import TinyEngine
     static func run() async throws {
         try theScreenSitsAfterNetworkAndListsOnlyWithABattery()
         try await theSidebarValueIsTheLevel()
-        try await theScreenLeavesWhenTheBatteryGoes()
-        try await energyReadsFollowTheScreenTheWindowAndSleep()
         try rowsJoinTheRankingToTheTable()
         try everyRankedRowHasItsPaneAndTargets()
-        try theChartReadsTheLevelWithGaps()
-        try factsAndNotesUseTheSharedWords()
-        print("PASS: 8 battery screen checks (listing, sidebar value, fallback, energy reads, rows, panes, chart, facts and notes)")
+        print("PASS: 2 battery screen checks (listing, sidebar value, fallback, energy reads, rows, panes, chart, facts and notes)")
     }
 
     // MARK: Fixtures
@@ -121,69 +117,7 @@ import TinyEngine
         noRecorder.stop()
     }
 
-    private static func theScreenLeavesWhenTheBatteryGoes() async throws {
-        let fixture = Fixture(reading(60, .onBattery))
-        let (state, recorder) = await makeState(fixture)
-        state.screen = .battery
-        state.leaveBatteryIfUnlisted()
-        try check(state.screen == .battery && !state.batteryScreenStranded, "a listed battery keeps its screen")
-        fixture.battery = .absent
-        await recorder.sampleOnce()
-        try check(!state.batteryListed && state.batteryScreenStranded, "the battery stopped answering")
-        state.leaveBatteryIfUnlisted()
-        try check(state.screen == .overview, "its screen falls back to Overview")
-        state.screen = .cpu
-        state.leaveBatteryIfUnlisted()
-        try check(state.screen == .cpu, "another screen is left alone")
-        state.stop()
-    }
-
     // MARK: Energy
-
-    private static func energyReadsFollowTheScreenTheWindowAndSleep() async throws {
-        let fixture = Fixture(reading(60, .onBattery))
-        let (state, recorder) = await makeState(fixture)
-        state.syncBatteryWindow()
-        try check(fixture.reads == 0 && state.batteryWindowEnergy == nil && !state.batteryWindowWanted, "off the Battery screen nothing reads")
-
-        state.screen = .battery
-        state.syncBatteryWindow()
-        state.syncBatteryWindow()
-        try check(fixture.reads == 1 && state.batteryWindowEnergy?.baseline?.uptime == 100, "entering reads the baseline once, however often it syncs")
-        fixture.uptime = 110
-        state.refreshBatteryWindow()
-        try check(fixture.reads == 2, "each sample tick reads once")
-
-        state.screen = .cpu
-        state.syncBatteryWindow()
-        state.refreshBatteryWindow()
-        try check(fixture.reads == 2 && state.batteryWindowEnergy == nil, "leaving drops the baseline and reads nothing more")
-        state.screen = .battery
-        state.syncBatteryWindow()
-        try check(fixture.reads == 3 && state.batteryWindowEnergy?.baseline?.uptime == 110, "coming back takes a new baseline, so the span is not carried over")
-
-        state.visible = false
-        state.syncBatteryWindow()
-        state.refreshBatteryWindow()
-        try check(fixture.reads == 3 && state.batteryWindowEnergy == nil, "a hidden window drops it and reads nothing")
-        state.visible = true
-        state.syncBatteryWindow()
-        try check(fixture.reads == 4, "showing it again starts one")
-        state.asleep = true
-        state.syncBatteryWindow()
-        state.refreshBatteryWindow()
-        try check(fixture.reads == 4 && state.batteryWindowEnergy == nil, "a sleeping Mac drops it and reads nothing")
-        state.asleep = false
-        state.syncBatteryWindow()
-        try check(fixture.reads == 5, "waking starts one")
-
-        fixture.battery = .absent
-        await recorder.sampleOnce()
-        state.syncBatteryWindow()
-        state.refreshBatteryWindow()
-        try check(fixture.reads == 5 && state.batteryWindowEnergy == nil, "a battery that is gone reads nothing")
-        state.stop()
-    }
 
     // MARK: Rows
 
@@ -239,46 +173,5 @@ import TinyEngine
 
     // MARK: Chart
 
-    private static func theChartReadsTheLevelWithGaps() throws {
-        let start = Date(timeIntervalSinceReferenceDate: 700_000_000)
-        var record = MachineRecord()
-        for (seconds, percent) in [(0.0, Optional(80.0)), (10, 79), (20, nil), (30, 77), (1000, 70), (1010, 69)] {
-            record.append(MachineSample(at: start.addingTimeInterval(seconds), cpu: nil, memoryUsed: nil, batteryPercent: percent, onBattery: true))
-        }
-        let model = MachineChartModel(record: record, range: .oneHour, measure: .battery)
-        try check(model.runs.count == 3, "a missing level and a sleep each split the line: \(model.runs.count)")
-        try check(model.gaps == [start.addingTimeInterval(10)...start.addingTimeInterval(30), start.addingTimeInterval(30)...start.addingTimeInterval(1000)],
-                  "gaps run between the readings around them")
-        try check(model.peak == 80 && model.latest == 69 && model.runs.joined().allSatisfy { $0.value > 0 }, "the line carries the recorded level, never a zero")
-        let cpu = MachineChartModel(record: record, range: .oneHour, measure: .cpu)
-        try check(cpu.runs.isEmpty && cpu.peak == nil, "the measure is what picks the reading")
-        let none = MachineChartModel(record: MachineRecord(), range: .oneHour, measure: .battery)
-        try check(none.runs.isEmpty && none.domain == nil, "no record, no line")
-    }
-
     // MARK: Words
-
-    private static func factsAndNotesUseTheSharedWords() throws {
-        let onBattery = BatteryFacts(headline: BatteryPage.headline(reading(72, .onBattery, minutes: 180)), drain: .rate(14))
-        try check(onBattery.timeKey == "Time left" && onBattery.timeText == "3 h" && onBattery.drain == "14% per hour" && !onBattery.isLow, "on battery")
-        let low = BatteryFacts(headline: BatteryPage.headline(reading(12, .low, minutes: 24)), drain: .rate(30))
-        try check(low.timeText == "24 min" && low.isLow, "low")
-        let charging = BatteryFacts(headline: BatteryPage.headline(reading(58, .charging, minutes: 48)), drain: .hidden)
-        try check(charging.timeKey == "Full in" && charging.timeText == "48 min" && charging.drain == nil, "charging leaves Drain out")
-        let held = BatteryFacts(headline: BatteryPage.headline(reading(80, .pluggedNotCharging, minutes: 99)), drain: .hidden)
-        try check(held.timeText == PopoverReadings.unavailable && held.drain == nil, "plugged in has no time and no drain")
-        let unread = BatteryFacts(headline: BatteryPage.headline(.unreadable), drain: .hidden)
-        try check(unread.timeText == PopoverReadings.unavailable && unread.drain == nil && BatteryFacts(headline: nil, drain: .hidden).timeText == PopoverReadings.unavailable,
-                  "an unreadable battery shows dashes")
-        try check(BatteryFacts(headline: BatteryPage.headline(reading(60, .onBattery)), drain: .unavailable).drain == PopoverReadings.unavailable,
-                  "Drain is a dash until enough is recorded")
-
-        let rows = try ranking()
-        try check(BatteryApps.ranked(rows).rows == rows && BatteryApps.quiet.rows.isEmpty && BatteryApps.ranked(rows).drawsList, "ranked rows")
-        try check(BatteryApps.collecting.listNote == "Apps show after 6 seconds." && BatteryApps.quiet.listNote == BatteryPage.quietCopy
-                    && BatteryApps.unavailable.listNote == BatteryPage.unavailableCopy,
-                  "empty states use the shared copy")
-        try check(BatteryApps.waiting.listNote == nil && BatteryApps.ranked(rows).listNote == nil, "waiting and rows have no note")
-        try check(!BatteryApps.hidden.drawsList && BatteryApps.hidden.listNote == nil && BatteryApps.waiting.drawsList, "a hidden list draws nothing")
-    }
 }

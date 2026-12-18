@@ -2,7 +2,7 @@ import SwiftUI
 import TinyEngine
 
 // The board's Large Files sheet (spec 2026-12-13-widget-board, track B; D90 to D94, D104 to D111; render "TinySift — Large Files
-// Sheet"), drawn over the dimmed board while `WidgetBoardSwitch` is on, on the shared tool-sheet blocks (`BoardToolSheet.swift`).
+// Sheet"), drawn over the dimmed board on the shared tool-sheet blocks (`BoardToolSheet.swift`).
 // `BoardLargeFilesSheet` (logic) says what it shows. Files move only through `LargeFilesState.requestMove`, the page's one flow: the
 // ticks are the only selection, so one button never acts on a different set than the ticks (D107). Opening the sheet scans nothing (D94).
 //

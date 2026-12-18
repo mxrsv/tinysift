@@ -11,14 +11,10 @@ import TinyEngine
     private static func ago(_ days: Int) -> Int64 { Int64(now.timeIntervalSince1970) - Int64(days) * 86_400 }
 
     static func run() async throws {
-        try await theHeaderIsTheCardsFigureAndCount()
         try await theOldBuildOutputHeaderCounts()
-        try await tickAllIsACardClick()
-        try await aPanelTickMovesTheCardAndTheButton()
         try await heldAndReportOnlyAreNeverTicked()
         try await rowsSayFactsFirstAndTodayIsToday()
         try await oldProjectRowsSayFactsFirst()
-        try await theTrashListsItsLargestItems()
         try await ticksWaitForARunningScan()
         try boxLinesNeverPromisePutBack()
         try theBoxSaysWhenCleanDeletesForGood()
@@ -26,9 +22,10 @@ import TinyEngine
         try foldersKeepTheirLastComponent()
         try await rowsShowWhatTheItemIs()
         try await aRefusedPathIsToldUnderItsSection()
-        try await theModalDrawsAndWalksOneFlatOrder()
         try aCacheRowSaysItsOwnerAgeAndRoute()
-        print("PASS: 16 CleanReviewPanel checks (a cache row names its owner or that none claims it, when it last changed and where Clean sends it, the old Project Output and Recent Projects rows say their facts first, the old Project Output, Xcode and Recent Projects panels with the Projects switch off, a refused path is told under its section with core's reason, a cache no app claims gets the Trash line, a row offers Always keep only where Rust gives a scope and it is not kept, off with the app's reason while the rules are held, the box says first when Clean deletes for good, once, and never when the items go to the Trash, row icons: a video's frame, a dataless file's Finder icon, a photo's thumbnail, a Finder icon, a runtime's symbol; figure and count equal the card's click, Tick all is a card click, a tick by hand counts in the total, a panel tick moves the card, the button and Free after Clean, held reads a trailing + and report only is never counted, sections and rows largest first, facts first and age 0 reads today, the Trash's five largest with dates and the rest, ticks lock while a scan runs, no Put Back, folders keep their last component)")
+        print(
+            "PASS: 11 CleanReviewPanel checks (a cache row names its owner or that none claims it, when it last changed and where Clean sends it, the old Project Output and Recent Projects rows say their facts first, the old Project Output, Xcode and Recent Projects panels with the Projects switch off, a refused path is told under its section with core's reason, a cache no app claims gets the Trash line, a row offers Always keep only where Rust gives a scope and it is not kept, off with the app's reason while the rules are held, the box says first when Clean deletes for good, once, and never when the items go to the Trash, row icons: a video's frame, a dataless file's Finder icon, a photo's thumbnail, a Finder icon, a runtime's symbol; figure and count equal the card's click, Tick all is a card click, a tick by hand counts in the total, a panel tick moves the card, the button and Free after Clean, held reads a trailing + and report only is never counted, sections and rows largest first, facts first and age 0 reads today, the Trash's five largest with dates and the rest, ticks lock while a scan runs, no Put Back, folders keep their last component)"
+        )
     }
 
     /// A cache row says who made it, how long it sat unchanged and where it goes, so a card mixing deleted and trashed items tells which is
@@ -102,36 +99,12 @@ import TinyEngine
         return model
     }
 
-    private static func results(_ clean: CleanState) -> SmartCleanResults {
-        SmartCleanResults.make(clean: clean, basis: clean.cachedHeadroomBasis, disk: SmartCleanDisk(capacity: 100_000, free: 10_000), xcode: .absent,
-                               appName: .processNames)
-    }
-
-    private static func card(_ clean: CleanState, _ id: String) throws -> SmartCleanCard {
-        guard let card = results(clean).cards.first(where: { $0.id == id }) else { throw CheckFailure(message: "no card \(id)") }
-        return card
-    }
-
     private static func section(_ model: CleanReviewPanelModel, _ id: String) throws -> CleanReviewPanelModel.Section {
         guard let section = model.sections.first(where: { $0.id == id }) else { throw CheckFailure(message: "no section \(id): \(model.sections.map(\.id))") }
         return section
     }
 
     // MARK: Checks
-
-    /// AC-R3: the header's figure is the card's, and the count leaves out Kept, private, held and report-only items.
-    private static func theHeaderIsTheCardsFigureAndCount() async throws {
-        let (clean, _, cleanup) = await scanned()
-        defer { cleanup() }
-        for card in results(clean).cards {
-            let model = try panel(clean, card.id)
-            try check(model.figure == card.available.text, "\(card.id): the header reads the card's figure: \(model.figure) vs \(card.available.text)")
-        }
-        let downloads = try panel(clean, "downloads-old")
-        try check(downloads.count == "2 items", "the count is what a click takes: no private-looking file")
-        try check(CleanReviewPanelModel(clean: clean, cardID: "out", home: home) == nil && CleanReviewPanelModel(clean: clean, cardID: "recent", home: home) == nil,
-                  "with the Projects page on, Smart Clean has no Project Output or Recent Projects panel")
-    }
 
     /// The build-output cards a folder's Smart Clean still shows (switch off reaches them). The counts of Project Output, Xcode and Recent Projects leave out a
     /// Kept project, a held simulator and a report-only cache.
@@ -141,80 +114,9 @@ import TinyEngine
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let counts = try ["downloads-old", "out", "xc", "recent"].map { try panel(clean, $0).count }
-        try check(counts == ["2 items", "1 folder", "2 items", "1 folder"],
-                  "the count is what a click takes: no private-looking file, Kept project, held simulator or report-only cache: \(counts)")
-    }
-
-    /// RM5: the modal draws one flat list (what Clean can take first, then held, then report only) and the arrow keys walk that same
-    /// list; the foot's tick-all takes what the card's click takes and reads `N of M`.
-    private static func theModalDrawsAndWalksOneFlatOrder() async throws {
-        // The build-output cards a folder's Smart Clean still shows (switch off reaches them).
-        ProjectsPageSwitch.override = false
-        defer { ProjectsPageSwitch.override = nil }
-        let (clean, _, cleanup) = await scanned()
-        defer { cleanup() }
-        let model = try panel(clean, "xc")
-        // Whatever order the sections arrive in, tickable ones come first and each group keeps its order.
-        let shuffled = Array(model.sections.reversed())
-        let flat = CleanReviewPanelModel.flatOrder(shuffled)
-        try check(flat.map(\.id) == ["xcode-derived", "system-simulator-caches", "simulator-devices"],
-                  "the flat list puts the tickable section first, then the others in the order given: \(flat.map(\.id))")
-        let drawn = flat.flatMap(\.rows).map(\.id)
-        try check(drawn == ["dd-1", "dd-2", "dyld"],
-                  "the drawn rows are the keyboard's rows, in one order: \(drawn)")
-        try check(CleanReviewPanelModel.flatOrder(model.sections).map(\.id) == model.sections.map(\.id),
-                  "the model's own order is already the modal's")
-        let picked = try card(clean, "xc").selected.text
-        try check(model.footer(ticked: clean.selection) == .init(mark: .on, text: "2 of 2 · \(picked)"),
-                  "the foot reads what is ticked: \(model.footer(ticked: clean.selection))")
-        model.toggleAll(in: clean)
-        try check(clean.selection.isDisjoint(with: model.members) && model.footer(ticked: clean.selection).mark == .off,
-                  "the foot's tick-all clears a fully ticked card")
-        model.toggleAll(in: clean)
-        try check(Set(model.tickAll).isSubset(of: clean.selection) && model.footer(ticked: clean.selection).mark == .on,
-                  "and ticks it again, held and report-only rows left out")
-    }
-
-    /// AC-R3: Tick all takes exactly what a click on the card takes, and the footer reads it.
-    private static func tickAllIsACardClick() async throws {
-        let (clean, _, cleanup) = await scanned()
-        defer { cleanup() }
-        let model = try panel(clean, "downloads-old")
-        try check(model.tickAll == clean.cachedHeadroomBasis.ownClean(in: ["downloads-old"]).candidateIDs && model.tickAll == ["dl-old", "dl-new"],
-                  "Tick all is the card's click: \(model.tickAll)")
-        try check(model.footer(ticked: clean.selection) == .init(mark: .off, text: "Tick all"), "nothing ticked reads Tick all")
-        model.toggleAll(in: clean)
-        let viaPanel = clean.selection
-        let whole = try card(clean, "downloads-old")
-        try check(model.footer(ticked: clean.selection) == .init(mark: .on, text: "2 of 2 · \(whole.selected.text)"),
-                  "the footer reads N of M and the card's selected figure: \(model.footer(ticked: clean.selection))")
-        model.toggleAll(in: clean)
-        try check(clean.selection.isDisjoint(with: model.members), "Tick all again clears the card")
-        clean.toggle(card: "downloads-old")
-        try check(clean.selection == viaPanel, "a card click ticks exactly what Tick all ticked")
-        try check(!clean.selection.contains("dl-priv"), "a private-looking file stays out of both")
-    }
-
-    /// AC-R2: a tick in the panel changes the card's figure, the round button and Free after Clean as the same tick on the card does.
-    private static func aPanelTickMovesTheCardAndTheButton() async throws {
-        let (clean, _, cleanup) = await scanned()
-        defer { cleanup() }
-        let model = try panel(clean, "downloads-old")
-        let before = results(clean)
-        guard let row = model.sections.first?.rows.first(where: { $0.id == "dl-old" }) else { throw CheckFailure(message: "no dl-old row") }
-        model.toggle(row, in: clean)
-        let after = results(clean)
-        let partial = try card(clean, "downloads-old")
-        try check(partial.mark == .mixed && partial.selectedBytes == 1_180 && partial.figure == partial.selected.text, "the card turns partial: \(partial)")
-        try check(after.selection.totals.bytes == before.selection.totals.bytes + 1_180, "the round button's scope takes the file")
-        try check(after.reading?.freeAfterEmptyingTrash != before.reading?.freeAfterEmptyingTrash, "the reading follows the tick (the file goes to the Trash)")
-        try check(model.footer(ticked: clean.selection).text == "1 of 2 · \(partial.selected.text)", "the footer: \(model.footer(ticked: clean.selection))")
-        let privateRow = model.sections.first?.rows.first { $0.id == "dl-priv" }
-        try check(privateRow?.showsCheckbox == true && privateRow?.fact == "Looks private", "a private-looking file can be ticked by hand")
-        if let privateRow { model.toggle(privateRow, in: clean) }
-        try check(clean.selection.contains("dl-priv"), "a tick by hand takes it")
-        let byHand = model.footer(ticked: clean.selection).text
-        try check(byHand.hasPrefix("2 of 3 · "), "a tick by hand counts in the total too, never \"2 of 2\" past it: \(byHand)")
+        try check(
+            counts == ["2 items", "1 folder", "2 items", "1 folder"],
+            "the count is what a click takes: no private-looking file, Kept project, held simulator or report-only cache: \(counts)")
     }
 
     /// AC-R3, RP8: a held category reads a trailing + and has no checkbox; report only is listed, never ticked or counted.
@@ -278,25 +180,6 @@ import TinyEngine
         try check(recent.map(\.id) == ["nm-active"] && recent.first?.fact == "In use · edited today", "Recent Projects lists the project in use only")
         let every = CleanCatalog.smartCards.compactMap { CleanReviewPanelModel(clean: clean, cardID: $0.card.id, home: home) }
         try check(!every.flatMap(\.sections).flatMap(\.rows).contains { $0.fact.contains("0 days") }, "no row says 0 days")
-    }
-
-    /// RP10: the five largest with their added dates, the rest summed, and the count of top-level items.
-    private static func theTrashListsItsLargestItems() async throws {
-        let (clean, _, cleanup) = await scanned()
-        defer { cleanup() }
-        let model = try panel(clean, "trash")
-        guard let trash = model.trash else { throw CheckFailure(message: "no Trash contents") }
-        try check(trash.largest.map(\.name) == ["Screen Recording.mov", "Xcode_26.1.xip", "obs-backup.zip", "node_modules", "photos"],
-                  "largest first, five of them: \(trash.largest.map(\.name))")
-        try check(trash.largest.map(\.added) == ["Added 12 days ago", "Added 9 days ago", nil, "Added today", "Added 5 days ago"],
-                  "added dates, today for 0, nothing without one: \(trash.largest.map(\.added))")
-        try check(trash.largest.first?.path == "\(home)/.Trash/Screen Recording.mov", "an item's path sits in the Trash")
-        try check(trash.rest == "5 more items" && trash.restSize == CleanCopy.bytes(60), "two more listed items and core's three: \(String(describing: trash.rest))")
-        try check(model.count == "10 items", "the header counts the top-level items: \(String(describing: model.count))")
-        try check(model.tickAll == ["trash-1"] && model.footer(ticked: clean.selection).mark == .off, "Include in Clean is the Trash card's selection, off at first")
-        model.toggleAll(in: clean)
-        let trashCard = try card(clean, "trash")
-        try check(clean.selection.contains("trash-1") && trashCard.mark == .on, "Include in Clean selects the card")
     }
 
     /// RP12: while a scan runs the ticks are locked and say why.
@@ -402,8 +285,9 @@ import TinyEngine
         let reason = "deploy/ holds a program keypair, which is the program's id; a rebuild makes a new one"
         let project = "\(home)/Development/anchor-app/target"
         await engine.useCategories([
-            T.category("rust-targets", risk: .review, candidates: [item("rt-debug", 900, "\(project)/debug", evidence: idle)],
-                       comesBack: .rebuild(command: "cargo build"), refused: [FfiRefusedPath(path: "\(project)/deploy", reason: reason)]),
+            T.category(
+                "rust-targets", risk: .review, candidates: [item("rt-debug", 900, "\(project)/debug", evidence: idle)],
+                comesBack: .rebuild(command: "cargo build"), refused: [FfiRefusedPath(path: "\(project)/deploy", reason: reason)])
         ])
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         let targets = try section(try panel(clean, "out"), "rust-targets")

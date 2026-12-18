@@ -1,27 +1,17 @@
 import Foundation
 import TinyEngine
 
-/// The widget board's step 1 (spec 2026-12-13-widget-board): the switch is off in a release (AC1), the geometry is the decided one
+/// The widget board's step 1 (spec 2026-12-13-widget-board): the geometry is the decided one
 /// (AC4, D9, D10), and SYSTEM's tiles show only figures the readings produce, a state otherwise (D17, D18).
 @MainActor enum BoardTests {
     static func run() throws {
-        try theSwitchIsOffInARelease()
         try tilesAreOneHeightAndFourWidths()
         try aStripHugsItsTiles()
         try systemShowsTheReadings()
         try systemShowsAStateBeforeAReading()
         try aTileSaysWhatItShows()
         try aSheetRisesWithinTheMotionDistance()
-        print("PASS: 7 board checks (switch off in a release, 100 pt tiles in four widths, hugging strips, SYSTEM's figures, states not zeros, spoken, sheet motion)")
-    }
-
-    /// AC1: the checks compile without TINY_SNAPSHOTS, as `--distribution` does, so this binary is the release path.
-    private static func theSwitchIsOffInARelease() throws {
-        defer { WidgetBoardSwitch.override = nil }
-        WidgetBoardSwitch.override = nil
-        try check(!WidgetBoardSwitch.isOn, "a release keeps the sidebar window")
-        WidgetBoardSwitch.override = true
-        try check(WidgetBoardSwitch.isOn, "a check can turn the board on")
+        print("PASS: 6 board checks (100 pt tiles in four widths, hugging strips, SYSTEM's figures, states not zeros, spoken, sheet motion)")
     }
 
     /// D74: a sheet's card rises into place no further than DESIGN.md's largest translate, and not at all under reduced motion; a

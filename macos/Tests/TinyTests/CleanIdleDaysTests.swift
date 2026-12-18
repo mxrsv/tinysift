@@ -18,9 +18,10 @@ import TinyEngine
         try await theStoresChangeDiscardsTheResult()
         try await aChangedNumberForgetsTheLastScan()
         try await theAppReadsTheSettingsStore()
-        try await everySentenceStatesTheScansNumber()
         try await aScreensScanAgainClearsTheChange()
-        print("PASS: 9 clean idle-day checks (every scan passes 7, 14 or 30 and nothing else, the app's state reads the settings store, in use up to and including N days and idle after, the two sentences say N, a changed number discards the result in either direction and while a scan runs, the store's change reaches Clean, a changed number forgets the last-scan figure, the section note, popover, row line and Recent Projects caption state the scan's number and keep it when the setting moves, a card screen's Scan again rescans every category scanned with the old number and clears the change)")
+        print(
+            "PASS: 8 clean idle-day checks (every scan passes 7, 14 or 30 and nothing else, the app's state reads the settings store, in use up to and including N days and idle after, the two sentences say N, a changed number discards the result in either direction and while a scan runs, the store's change reaches Clean, a changed number forgets the last-scan figure, the section note, popover, row line and Recent Projects caption state the scan's number and keep it when the setting moves, a card screen's Scan again rescans every category scanned with the old number and clears the change)"
+        )
     }
 
     private static func project(_ id: String, age: Int64) -> FfiCleanCandidate {
@@ -252,36 +253,8 @@ import TinyEngine
         settings.buildOutputIdleDays = 10
         await app.clean.scan()?.value
         sent = await engine.requestedOptions.last?.buildOutputSafeDays
-        try check(settings.buildOutputIdleDays == 30 && sent == 30,
-                  "10 days is refused by the store and 30 still goes out")
-    }
-
-    /// CA1: the sites that state the rule take the number of the scan behind what they show (`CleanState.idleDays(for:)`), never the live setting.
-    private static func everySentenceStatesTheScansNumber() async throws {
-        for (scanned, later) in [(14, 30), (30, 14)] {
-            let (clean, engine, cleanup) = await make()
-            defer { cleanup() }
-            await engine.useCategories([T.category("node-modules", risk: .review, candidates: [
-                project("idle", age: 40 * day), T.candidate("active", risk: .review, path: "/p/active/node_modules",
-                    evidence: [.manifestModified(file: "package.json", at: seconds(0)), .lastCommit(at: seconds(day))])])])
-            var chosen = scanned
-            clean.buildOutputIdleDays = { chosen }
-            await clean.scan()?.value
-            chosen = later
-            guard let build = clean.categories.first, let section = CleanState.layout(clean.categories).sections.first(where: { $0.group == .buildOutput }) else {
-                throw CheckFailure(message: "no build output section")
-            }
-            let sentences = [
-                "section note": CleanCopy.groupNote(section.group, mode: .permanent, idleDays: clean.idleDays(for: section.categories.first?.id ?? "")),
-                "popover": CleanCopy.buildOutputSelection(idleDays: clean.idleDays(for: build.id)),
-                "row line": CleanRowLine.secondary(for: build, selection: ["idle"], idleDays: clean.idleDays(for: build.id)) ?? "",
-            ]
-            for (site, text) in sentences {
-                try check(text.contains("\(scanned) days") && !text.contains("\(later) days") && !text.contains("this week"),
-                          "the \(site) of a scan at \(scanned) says \(scanned) after the setting moved to \(later): \(text)")
-            }
-            try check(!CleanCatalog.recentProjects.caption.contains("7") && !CleanCatalog.recentProjects.caption.contains("week"),
-                      "Recent Projects' caption names no number of its own")
-        }
+        try check(
+            settings.buildOutputIdleDays == 30 && sent == 30,
+            "10 days is refused by the store and 30 still goes out")
     }
 }

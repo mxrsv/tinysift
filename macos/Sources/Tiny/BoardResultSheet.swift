@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 // The board's Smart Clean Result sheet (spec 2026-12-13-widget-board, track A; D39, D70 to D77, D83 to D85; renders "Sift — Result Sheet —
-// Stayed" and "— All clean"), drawn over the dimmed board while `WidgetBoardSwitch` is on. `BoardResult` (logic) says what it shows; this
+// Stayed" and "— All clean"), drawn over the dimmed board. `BoardResult` (logic) says what it shows; this
 // file draws it and wires its actions. It hugs its content (D75) and has no ticks: what is left goes back to the Review sheet (D71).
 //
 // Public API
@@ -251,7 +251,7 @@ struct BoardResultSheetHost: View {
             if let result = state.boardResult(now: context.date) {
                 BoardSheetFrame(close: close, hugsContent: true) {
                     BoardResultSheetView(result: result, trail: state.boardCrumb(now: context.date),
-                                         blocked: SmartCleanRefreshScreen.scanBlockedReason(state.clean), star: .shared, actions: actions)
+                                         blocked: state.clean.scanBlockedReason, star: .shared, actions: actions)
                 }
             } else {
                 Color.clear.onAppear { state.boardDrop(.result) }

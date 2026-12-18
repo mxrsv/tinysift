@@ -73,10 +73,13 @@ import TinyEngine
         let name = "tinysift-board-result-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
-        let permissions = PermissionsState(defaults: defaults, probes: PermissionProbes(fullDiskAccess: { .observed("allowed") },
-                                                                                       finderAutomation: { .observed("allowed") }),
-                                           open: { _ in true })
-        permissions.beginLaunch(offersWelcomeStep: false)
+        let permissions = PermissionsState(
+            defaults: defaults,
+            probes: PermissionProbes(
+                fullDiskAccess: { .observed("allowed") },
+                finderAutomation: { .observed("allowed") }),
+            open: { _ in true })
+        permissions.beginLaunch()
         let engine = FakeCleanEngine()
         let state = AppState(cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
         state.clean.runRecorder.readFreeSpace = { nil }
@@ -174,9 +177,6 @@ import TinyEngine
     /// A run that ended under the disk sheet, then the person went elsewhere (a CPU popover from the menu bar, Find Large Files): the
     /// result does not pop up late on a later close of the disk sheet; the Review sheet's `Last clean` line still opens it (D84).
     private static func aWaitingResultIsForgottenElsewhere() async throws {
-        let previous = WidgetBoardSwitch.override
-        defer { WidgetBoardSwitch.override = previous }
-        WidgetBoardSwitch.override = true
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
         await engine.answerRemoval(with: report(mixed))

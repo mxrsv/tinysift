@@ -3,7 +3,7 @@ import SwiftUI
 import TinyEngine
 
 // The board's Browsers sheet (spec 2026-12-13-widget-board, track B; D90 to D96, D104 to D111, D202 to D206; renders "TinySift — Browsers
-// Sheet", "— Extensions" and "— Open tabs"), drawn over the dimmed board while `WidgetBoardSwitch` is on, on the shared tool-sheet blocks
+// Sheet", "— Extensions" and "— Open tabs"), drawn over the dimmed board on the shared tool-sheet blocks
 // (`BoardToolSheet.swift`). `BoardBrowsersSheet` (logic) says what it shows. A Clean goes through `BrowsersState.requestClean` and its
 // confirmation, a quit through `BrowsersQuit`, an extension opens in its browser, a tab closes through `BrowserTabsState`: the Browsers
 // page's own calls. Opening the sheet scans nothing (D94).

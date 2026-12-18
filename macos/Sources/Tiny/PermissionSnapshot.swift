@@ -13,11 +13,10 @@ private struct SnapshotLoginItem: LoginItem {
     func unregister() throws {}
 }
 
-/// The `permissions-*` scenes: the introduction (the Welcome page's permission step), both guides, Settings and each in-context warning over fixed
+/// The `permissions-*` scenes: both guides and Settings over fixed
 /// observations and display engines. Nothing probes macOS, writes the real defaults or opens System Settings.
 extension Main {
-    static let permissionScenes: Set<SnapshotScene> = [.permissionsIntro, .permissionsFullDisk, .permissionsFinder, .permissionsSettings,
-                                                       .permissionsUnavailable]
+    static let permissionScenes: Set<SnapshotScene> = [.permissionsFullDisk, .permissionsFinder, .permissionsSettings]
 
     static let settingsScenes: Set<SnapshotScene> = [.settingsPermissions, .settingsPermissionsBusy, .settingsClean, .settingsUpdates, .settingsAbout, .settingsKept,
         .settingsCleanTrash, .settingsCleanBusy, .settingsUpdatesReady, .settingsUpdatesChecking,
@@ -91,8 +90,6 @@ extension Main {
             .environment(\.reviewHome, ReviewFixture.home)
             .environment(\.appSettings, agents.settings).environment(\.agentLimitsControl, agents)
             .environment(\.alertMonitor, alerts).environment(\.menuBarLive, live).environment(\.globalShortcut, shortcut)
-            // General's welcome page row: the app's window would show the page; a scene has none, so `Show` does nothing here.
-            .environment(\.showWelcomePage, {})
         let size = NSSize(width: minimum ? SettingsView.minimumWidth : SettingsView.defaultWidth,
                           height: minimum ? SettingsView.minimumHeight : SettingsView.defaultHeight)
         try await render(view, size: size, to: url)
@@ -180,11 +177,6 @@ extension Main {
                                   marker: InFlightMarker(directory: markers))
         let size: NSSize
         switch scene {
-        case .permissionsIntro:
-            // The introduction is the Welcome page's permission step (R6).
-            size = NSSize(width: 1180, height: 760)
-            permissions.beginLaunch()
-            try await render(PermissionWelcomeStep(permissions: permissions), size: size, to: url)
         case .permissionsFullDisk, .permissionsFinder:
             size = NSSize(width: 540, height: 720)
             let kind: PermissionKind = scene == .permissionsFinder ? .finderAutomation : .fullDiskAccess
@@ -194,11 +186,6 @@ extension Main {
             size = NSSize(width: 560, height: 520)
             let clean = CleanState(engine: DisplayCleanEngine(protection: .rules([])), actions: actions, defaults: cleanDefaults)
             try await render(PermissionsSettingsView(permissions: permissions, clean: clean), size: size, to: url)
-        case .permissionsUnavailable:
-            size = NSSize(width: ProcessesView.defaultWidth - AppState.defaultSidebarWidth, height: 700)
-            let state = AppState(storageEngine: DeniedStorageEngine(), markerDirectory: markers, cleanDefaults: cleanDefaults)
-            await state.storage.scan(NSHomeDirectory())?.value
-            try await render(LookStorageMergedPage(state: state).environment(\.permissions, permissions), size: size, to: url)
         default:
             throw NSError(domain: "Tiny", code: 13, userInfo: [NSLocalizedDescriptionKey: "\(scene.rawValue) is not a permission scene"])
         }
@@ -215,12 +202,4 @@ extension Main {
     }
 }
 
-/// A Storage engine whose scan macOS refuses, as core reports a root it cannot open.
-private struct DeniedStorageEngine: StorageEngine {
-    func storageScan(_ root: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiStorageReport {
-        throw FfiError.Io(detail: "Operation not permitted (os error 1)")
-    }
-
-    func diskCapacity() async -> FfiDiskCapacity? { nil }
-}
 #endif

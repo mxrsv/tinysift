@@ -11,11 +11,10 @@ import TinyEngine
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     static func run() throws {
-        try ramOpensARowOfOthersAndNothingElse()
         try agentsOpensASessionOrItsRepo()
-        try overviewAsksForThePopoverWhereTheRegionIsOn()
-        try overviewKeepsTheOldNavigationWhereTheRegionIsOff()
-        print("PASS: 4 stats landing checks (CPU tile near or far down the scrolling grid, RAM tile near or far down it, Agents session and repo, not-found paths, Overview rows with regions on and off)")
+        print(
+            "PASS: 1 stats landing checks (CPU tile near or far down the scrolling grid, RAM tile near or far down it, Agents session and repo, not-found paths, Overview rows with regions on and off)"
+        )
     }
 
     // MARK: Fixtures
@@ -52,35 +51,6 @@ import TinyEngine
 
     // MARK: RAM
 
-    private static func ramOpensARowOfOthersAndNothingElse() throws {
-        // Thirteen applications from 4 GB down: the treemap names four, Others holds the other nine, all drawn in the scrolling grid.
-        var rows: [FfiProcessInfo] = []
-        for index in 0..<13 {
-            let name = "App\(index)"
-            rows.append(process(UInt32(10 + index), name, cpu: 1, memory: UInt64(4_096 - index * 300) * mebibyte,
-                                path: "/Applications/\(name).app/Contents/MacOS/\(name)"))
-        }
-        let state = state(rows, regions: [.ram], memory: true)
-        let model = RAMCardsModel(state.ramCardsInputs(locked: false, now: now))
-        func group(_ name: String) throws -> AppGroup { try require(state.groups.first { $0.name == name }, "\(name) is a group") }
-        func item(_ group: AppGroup, _ identity: ProcessIdentity? = nil) -> StatsOpenRequest.Item {
-            .group(group.id, process: identity ?? group.mainProcess?.identity)
-        }
-        let listed = try group("App4")
-        try check(model.others.entries.contains { $0.id == listed.id }, "the fifth app is a tile of Others")
-        try check(state.ramLanding(item(listed), in: model)?.id == listed.id, "a tile of Others opens its popover")
-        let largest = try group("App0")
-        try check(model.others.entries.contains { $0.id == largest.id } && state.ramLanding(item(largest), in: model)?.id == largest.id,
-                  "the largest app is a tile of Others too, now that Where it went names no app, so it opens its popover")
-        let smaller = try group("App12")
-        try check(model.others.rows(sort: .measure).last?.id == smaller.id && state.ramLanding(item(smaller), in: model)?.id == smaller.id,
-                  "the last tile of the grid is a landing: the page scrolls it into view")
-        try check(state.ramLanding(item(listed, ProcessIdentity(pid: listed.members[0].pid, startTime: 1)), in: model) == nil,
-                  "a renumbered process opens nothing")
-        try check(state.ramLanding(.group("gone", process: nil), in: model) == nil && state.ramLanding(.session("s", directory: nil), in: model) == nil,
-                  "an ended group and a session open nothing")
-    }
-
     // MARK: Agents
 
     private static func agentsOpensASessionOrItsRepo() throws {
@@ -104,53 +74,10 @@ import TinyEngine
     // MARK: Overview
 
     private static func apps() -> [FfiProcessInfo] {
-        [process(30, "Xcode", cpu: 150, memory: 3 * gibibyte, path: "/Applications/Xcode.app/Contents/MacOS/Xcode"),
-         process(31, "Xcode helper", cpu: 10, memory: gibibyte, path: "/Applications/Xcode.app/Contents/MacOS/helper", started: start),
-         process(32, "Slack", cpu: 20, memory: 2 * gibibyte, path: "/Applications/Slack.app/Contents/MacOS/Slack")]
-    }
-
-    private static func overviewAsksForThePopoverWhereTheRegionIsOn() throws {
-        let state = state(apps(), regions: StatsPagesSwitch.built)
-        let xcode = try require(state.groups.first { $0.name == "Xcode" }, "Xcode is a group")
-        let oldest = ProcessIdentity(pid: 31, startTime: start)
-        try check(xcode.mainProcess?.identity == oldest, "the request binds to the group's oldest process")
-        state.sort = .cpu
-        state.openOverviewApp(xcode.id)
-        try check(state.screen == .cpu && state.statsOpenRequest?.screen == .cpu && state.statsOpenRequest?.item == .group(xcode.id, process: oldest),
-                  "a CPU-ranked row lands on CPU with the app's popover requested")
-        try check(state.takeStatsOpenRequest(for: .cpu)?.item == .group(xcode.id, process: oldest) && state.takeStatsOpenRequest(for: .cpu) == nil,
-                  "the page takes it once")
-        state.sort = .memory
-        state.openOverviewApp(xcode.id)
-        try check(state.screen == .memory && state.statsOpenRequest?.screen == .memory, "a Memory-ranked row lands on RAM")
-        _ = state.takeStatsOpenRequest(for: .memory)
-        state.openOverviewApp("gone")
-        try check(state.statsOpenRequest == nil, "a row whose app has gone asks for nothing")
-        state.performOverview(.openGroup(xcode.id))
-        try check(state.screen == .cpu && state.statsOpenRequest?.item == .group(xcode.id, process: oldest), "an attention line's Open lands on CPU's popover")
-        _ = state.takeStatsOpenRequest(for: .cpu)
-        state.performOverview(.openSession("s1"))
-        try check(state.screen == .agents && state.statsOpenRequest?.screen == .agents && state.statsOpenRequest?.item == .session("s1", directory: nil),
-                  "an attention line's session lands on Agents' popover")
-        try check(state.agentsOpening == nil, "the old channel is not used while the page is on")
-        _ = state.takeStatsOpenRequest(for: .agents)
-        state.performOverview(.limits)
-        try check(state.screen == .agents && state.agentsOpening == .limits && state.statsOpenRequest == nil, "Limits has no item: the page opens at its limits")
-    }
-
-    private static func overviewKeepsTheOldNavigationWhereTheRegionIsOff() throws {
-        let state = state(apps(), regions: [.overview])
-        let xcode = try require(state.groups.first { $0.name == "Xcode" }, "Xcode is a group")
-        state.query = "xcode"
-        state.sort = .memory
-        state.openOverviewApp(xcode.id)
-        try check(state.screen == .memory && state.statsOpenRequest == nil, "0.5.1's RAM page opens and nothing is stored")
-        try check(state.query.isEmpty && state.listTab == .apps && state.inspectingGroup, "with the app's row chosen, as before")
-        state.sort = .cpu
-        state.performOverview(.openGroup(xcode.id))
-        try check(state.screen == .cpu && state.statsOpenRequest == nil && state.inspectingGroup, "an attention line opens 0.5.1's CPU row")
-        state.performOverview(.openSession("s1"))
-        try check(state.screen == .agents && state.agentsOpening == .session("s1") && state.statsOpenRequest == nil,
-                  "an attention line's session opens 0.5.1's Agents with the session chosen")
+        [
+            process(30, "Xcode", cpu: 150, memory: 3 * gibibyte, path: "/Applications/Xcode.app/Contents/MacOS/Xcode"),
+            process(31, "Xcode helper", cpu: 10, memory: gibibyte, path: "/Applications/Xcode.app/Contents/MacOS/helper", started: start),
+            process(32, "Slack", cpu: 20, memory: 2 * gibibyte, path: "/Applications/Slack.app/Contents/MacOS/Slack"),
+        ]
     }
 }

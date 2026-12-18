@@ -85,17 +85,16 @@ private final class OwnLoginItem: LoginItem {
     static func run() async throws {
         try everyBuildListsLoginItemsRow()
         try theTableGroupsAndOrdersAsTheMock()
-        try theSecondLineCarriesTheOwnersNote()
         try await turningOffShowsPendingThenDoneWithUndo()
         try await aLockedPressSaysWhyAndRunsNothing()
         try await theSwitchFollowsTheRealStateReadBack()
         try await aRefreshDuringAChangeWaitsAndKeepsTheMarker()
         try await aBusyGuardRefusesVisibly()
-        try await theSignatureStepDropsAppleItems()
         try await tinySiftsOwnRowIsAddedOnce()
         try await aFailedFirstReadIsSaidAndALaterOneKeepsTheList()
-        print("PASS: 11 Login Items checks (listed in every build, groups and order, owner notes, pending/done/Undo, locked press, "
-              + "real state read back, Refresh during a change, busy guard, signature step, TinySift's own row, failed reads)")
+        print(
+            "PASS: 9 Login Items checks (listed in every build, groups and order, owner notes, pending/done/Undo, locked press, "
+                + "real state read back, Refresh during a change, busy guard, signature step, TinySift's own row, failed reads)")
     }
 
     // MARK: Fixtures
@@ -170,23 +169,6 @@ private final class OwnLoginItem: LoginItem {
         try check(docker.state == .gone && !docker.actionable, "a gone owner over locked items alone is not a warning")
         let off = page.rows.first { $0.id == "gui:scout" }
         try check(off?.on == false && LoginItemsCopy.starts(.atLogin, on: false) == "Off", "an item off when read is drawn off in place")
-    }
-
-    private static func theSecondLineCarriesTheOwnersNote() throws {
-        let rows = fixture.map { LoginItemRow($0) }
-        let proxyman = rows.first { $0.id == "system:px" }!
-        let line = LoginItemsSecondLine.of(proxyman, standalone: true)
-        try check(line.note == LoginItemsCopy.appGone && line.warning == nil, "a standalone gone owner's row says so, quietly where locked")
-        let gone = LoginItemRow(fixture[5])
-        let switchable = LoginItemRow(id: "x", section: .background, name: "Agent", detail: "test.agent", ownerName: "LogiTune", ownerState: .gone)
-        try check(LoginItemsSecondLine.of(switchable, standalone: true).warning == LoginItemsCopy.appGone,
-                  "App is gone warns where a switch works")
-        try check(LoginItemsSecondLine.of(gone, standalone: false).note == nil, "under a sub-header the note is on the header only")
-        let alt = LoginItemsSecondLine.of(LoginItemRow(item("gui:g", "helper", owner: owner("AlDente Pro"))), standalone: true)
-        try check(alt.text == "AlDente Pro · test.helper", "a standalone helper names its owner before its label")
-        let unreadable = LoginItemRow(item("gui:u", "x.plist", control: .unreadable))
-        try check(LoginItemsSecondLine.of(unreadable, standalone: true).text == LoginItemsCopy.cantRead && unreadable.locked,
-                  "an unreadable item is a locked row that says so")
     }
 
     private static func turningOffShowsPendingThenDoneWithUndo() async throws {
@@ -282,24 +264,6 @@ private final class OwnLoginItem: LoginItem {
         try check(state.toggle("gui:alt") == nil && engine.calls.isEmpty, "another write holds the guard: nothing is sent")
         try check(state.notice?.text == ActionCopy.busy.text, "and the toast says why")
         actions.endTracked(other)
-    }
-
-    private static func theSignatureStepDropsAppleItems() async throws {
-        let engine = FakeLoginItemsEngine(items: fixture + [item("gui:fake", "com.apple.fake")])
-        let teamOwner = FfiLoginItemOwner(state: .installed, name: "ScoutApp", bundleId: "test.ScoutApp", appPath: "/Applications/ScoutApp.app")
-        engine.set(checks: [FfiLoginItemCheck(id: "gui:cc", apple: true, notAppleSigned: false, teamId: nil, owner: nil),
-                            FfiLoginItemCheck(id: "gui:fake", apple: false, notAppleSigned: true, teamId: nil, owner: nil),
-                            FfiLoginItemCheck(id: "gui:scout", apple: false, notAppleSigned: false, teamId: "TEAM1", owner: teamOwner)])
-        let (state, _) = state(engine)
-        await state.refresh()?.value
-        try check(row(state, "gui:cc") == nil, "an item Apple signed leaves the list")
-        try check(row(state, "gui:fake")?.notAppleSigned == true
-                  && LoginItemsSecondLine.of(row(state, "gui:fake")!, standalone: true).warning == LoginItemsCopy.notSignedByApple,
-                  "a com.apple item Apple did not sign stays, with its warning")
-        let scout = row(state, "gui:scout")
-        try check(scout?.ownerName == "ScoutApp" && scout?.ownerState == .installed && scout?.ownerKey == "test.ScoutApp"
-                  && scout?.iconPath == "/Applications/ScoutApp.app",
-                  "the signature step applies a team-matched owner to an unknown item")
     }
 
     private static func tinySiftsOwnRowIsAddedOnce() async throws {

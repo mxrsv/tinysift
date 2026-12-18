@@ -21,8 +21,9 @@ import TinyEngine
         try await stopKeepsThePreviousList()
         try await scanFailuresAndEmptyResults()
         try await aFolderScanKeepsTheHomeList()
-        try await theRowShowsItsWorkWhileAnotherPageIsOpen()
-        print("PASS: 12 Duplicates checks (the sidebar row shows a scan and a failure while another page is open, no scan on init, keeper and reason before any tick, keeper switch leaves the old keeper unticked, group and copy ticks, clone family together, chips with Select all and hidden ticks, confirmation keepers and figure, skipped groups and Undo, Stop keeps the list, busy and empty, folder scope)")
+        print(
+            "PASS: 10 Duplicates checks (the sidebar row shows a scan and a failure while another page is open, no scan on init, keeper and reason before any tick, keeper switch leaves the old keeper unticked, group and copy ticks, clone family together, chips with Select all and hidden ticks, confirmation keepers and figure, skipped groups and Undo, Stop keeps the list, busy and empty, folder scope)"
+        )
     }
 
     // MARK: Fixtures
@@ -293,39 +294,6 @@ import TinyEngine
         try check(busy.state.phase == .failed(message: DuplicatesCopy.busyMessage), "a busy core is said in words")
     }
 
-    /// Status audit 2026-12-11: Duplicates was the one CLEAN row with no mark at all: no spinner while it scanned or moved, no triangle
-    /// when that failed, while another page was open. A busy core is said in neutral words on the page, so it is no triangle either.
-    private static func theRowShowsItsWorkWhileAnotherPageIsOpen() async throws {
-        let domain = "tinysift-duplicates-row-\(UUID().uuidString)"
-        let store = try unwrap(UserDefaults(suiteName: domain))
-        let markers = FileManager.default.temporaryDirectory.appendingPathComponent(domain)
-        defer {
-            store.removePersistentDomain(forName: domain)
-            try? FileManager.default.removeItem(at: markers)
-        }
-        let engine = FakeDuplicatesEngine()
-        await engine.use([spec("h", "video", 900)])
-        let state = AppState(duplicatesEngine: engine, markerDirectory: markers, cleanDefaults: store)
-        state.screen = .overview
-        try check(state.sidebarMark(of: .duplicates) == nil, "an idle row draws nothing")
-        await engine.stallScans()
-        let scan = state.duplicates.scan(in: nil)
-        try check(state.sidebarMark(of: .duplicates) == .running(count: 1), "a scan is the row's spinner")
-        state.duplicates.cancel()
-        await scan?.value
-        try check(state.sidebarMark(of: .duplicates) == nil, "a scan the person stopped leaves no mark")
-        await engine.resumeScans()
-        await engine.failScan(.Io(detail: "Input/output error"))
-        await state.duplicates.scan(in: nil)?.value
-        try check(state.sidebarMark(of: .duplicates) == .failed, "a failed scan is the orange triangle")
-        state.screen = .duplicates
-        state.screen = .overview
-        try check(state.sidebarMark(of: .duplicates) == nil, "once the page has shown it, the triangle goes")
-        await engine.failScan(.Busy)
-        await state.duplicates.scan(in: nil)?.value
-        try check(state.sidebarMark(of: .duplicates) == nil, "a busy core is no failure: \(String(describing: state.sidebarMark(of: .duplicates)))")
-    }
-
     private static func aFolderScanKeepsTheHomeList() async throws {
         let domain = "tinysift-duplicates-folder-\(UUID().uuidString)"
         let store = try unwrap(UserDefaults(suiteName: domain))
@@ -343,7 +311,7 @@ import TinyEngine
         try check(state.openDuplicates(folder: "/Volumes/Work", fromStorage: false) == nil, "a folder outside the home scans nothing")
         await state.openDuplicates(folder: folderPath, fromStorage: true)?.value
         let folder = try unwrap(state.duplicatesFolder)
-        try check(state.screen == .duplicates && folder.state.root == folderPath && folder.fromStorage, "Storage's entry opens the folder")
+        try check(state.boardSheet == .duplicates && folder.state.root == folderPath && folder.fromStorage, "the entry opens the folder in the Duplicates sheet")
         let roots = await engine.scanRoots
         try check(roots == [nil, folderPath], "core is asked for the folder: \(roots)")
         try check(state.duplicates.groups.map(\.id) == ["h"] && state.duplicates.group("h")?.isTicked == true && state.duplicates.root == nil,

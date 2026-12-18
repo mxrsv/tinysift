@@ -362,45 +362,6 @@ extension CleanState {
     }
 }
 
-// MARK: Marks under the bar
-
-/// Which of the disk bar's marks fit on its one row (owner, 2026-11-06: never stacked, never overlapping, dropped when they cannot
-/// fit). Pure: the view measures each label and passes its width.
-enum HeadroomMarks {
-    struct Mark: Equatable {
-        let id: String
-        /// The boundary on the bar, in points from its left edge.
-        let x: Double
-        /// The label's width with its padding.
-        let width: Double
-        /// The label prefers the left of its boundary (After Clean) or the right (Free now); it turns to the other side when the
-        /// preferred one leaves the bar.
-        let leftwards: Bool
-    }
-
-    struct Placed: Equatable {
-        let id: String
-        let leftwards: Bool
-    }
-
-    /// In priority order: each mark takes its preferred side, else the other, as long as it stays on the bar and clear of the
-    /// marks already placed; otherwise it is dropped.
-    static func fit(_ marks: [Mark], in width: Double) -> [Placed] {
-        var taken: [ClosedRange<Double>] = []
-        var placed: [Placed] = []
-        for mark in marks {
-            for leftwards in [mark.leftwards, !mark.leftwards] {
-                let span = leftwards ? (mark.x - mark.width)...mark.x : mark.x...(mark.x + mark.width)
-                guard span.lowerBound >= 0, span.upperBound <= width, !taken.contains(where: { $0.overlaps(span) }) else { continue }
-                taken.append(span)
-                placed.append(Placed(id: mark.id, leftwards: leftwards))
-                break
-            }
-        }
-        return placed
-    }
-}
-
 #if TINY_LOGIC_CHECKS
 /// How much figure work ran, for the checks that guard Smart Clean's redraw and click cost (`SmartCleanPerfTests`).
 enum SmartCleanWorkCount {

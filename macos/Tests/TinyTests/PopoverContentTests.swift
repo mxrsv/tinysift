@@ -12,7 +12,7 @@ enum PopoverContentTests {
         try aPopoverStaysBoundToItsProcess()
         try aSessionShowsItsBranchCostAndTree()
         try aRepoOffersEndForItsIdleSessions()
-        print("PASS: 6 popover content checks (lead per page, top three, refused and ended, bound identity, session, repo)")
+        print("PASS: 5 popover content checks (lead per page, top three, refused and ended, bound identity, session, repo)")
     }
 
     private static let mebibyte: UInt64 = 1 << 20

@@ -10,168 +10,11 @@ import TinyEngine
 /// canned), and the marker directory is throwaway.
 extension Main {
     enum SnapshotScene: String, CaseIterable {
-        // Overview
-        case notice = "overview-notice-live", overviewNoDisk = "overview-no-disk-live", landingOverview = "overview-landing",
-             overviewHealthy = "overview-healthy", overviewStale = "overview-stale", overviewUnavailable = "overview-unavailable",
-             overviewIncomplete = "overview-incomplete", overviewPaused = "overview-paused", overviewWarning = "overview-warning",
-             overviewCritical = "overview-critical", sidebarDrag = "sidebar-drag", windowOverview = "overview-live",
-             newLookOverview = "overview", newLookOverviewHot = "overview-hot", newLookOverviewReal = "overview-busy",
-             windowStatusSidebar = "overview-sidebar-busy", welcome, lookOverviewEmpty = "overview-empty",
-             lookOverviewWorst = "overview-worst", lookOverviewPartial = "overview-partial",
-             overviewDashboard = "overview-dashboard", overviewDashboardNever = "overview-dashboard-never",
-             overviewDashboardScanning = "overview-dashboard-scanning", overviewDashboardWorst = "overview-dashboard-worst",
-             overviewDashboardOneColumn = "overview-dashboard-one-column", overviewDashboardBare = "overview-dashboard-bare",
-             overviewDashboardLastScan = "overview-dashboard-last-scan",
-             overviewDashboardRelaunch = "overview-dashboard-relaunch"
-        // CPU
-        case cpuFixture = "cpu-landing", windowCPU = "cpu-live", newLookCPU = "cpu", newLookCPUReal = "cpu-busy",
-             lookRegionCPUEmpty = "cpu-empty", lookRegionCPUHot = "cpu-hot", lookRegionCPUWorst = "cpu-worst",
-             lookRegionCPUError = "cpu-error", lookRegionCPUPartial = "cpu-partial", lookProcessCPUFilter = "cpu-filter",
-             lookProcessCPUNoMatch = "cpu-no-match", lookProcessCPUCrowded = "cpu-crowded"
-        // Memory
-        case ramFixture = "memory-landing", windowRAM = "memory-live", newLookMemory = "memory", newLookMemoryReal = "memory-busy",
-             lookRegionMemoryEmpty = "memory-empty", lookRegionMemoryHot = "memory-hot", lookRegionMemoryWorst = "memory-worst",
-             lookRegionMemoryError = "memory-error", lookRegionMemoryPartial = "memory-partial", lookProcessMemoryFilter = "memory-filter",
-             lookProcessMemoryNoMatch = "memory-no-match", lookProcessMemoryCrowded = "memory-crowded"
-        // Agents
-        case windowAgents = "agents-live", agentsBoardDefault = "agents", agentsBoardOne = "agents-one", agentsBoardCalm = "agents-calm",
-             agentsBoardPanelRepo = "agents-panel-repo", agentsBoardNone = "agents-none",
-             agentsBoardLimitsOff = "agents-limits-off", agentsBoardWaiting = "agents-waiting", agentsBoardToolsOff = "agents-tools-off",
-             agentWorktrees = "agents-worktrees", agentWorktreesMeasuring = "agents-worktrees-measuring",
-             agentWorktreesNone = "agents-worktrees-none", agentWorktreesNoGit = "agents-worktrees-no-git",
-             agentWorktreesConfirm = "agents-worktrees-confirm", agentWorktreesMoving = "agents-worktrees-moving",
-             agentWorktreesPartial = "agents-worktrees-partial", agentsBoardWorst = "agents-worst", agentsBoardPartial = "agents-partial",
-             agentsBoardEnded = "agents-ended-toast", agentWorktreesFailed = "agents-worktrees-failed",
-             agentsBoardCollapsed = "agents-collapsed", agentsBoardNoLimits = "agents-no-limits"
-        // Storage and its Applications
-        case newLookStorage = "storage", newLookStorageIdle = "storage-idle", newLookStorageScanning = "storage-scanning",
-             newLookStorageOpening = "storage-opening", newLookStorageCancelled = "storage-cancelled",
-             newLookStorageFailed = "storage-failed", newLookStorageUnavailable = "storage-unavailable",
-             newLookStoragePartial = "storage-partial", newLookStorageOther = "storage-other", newLookStorageFile = "storage-file",
-             newLookStorageFull = "storage-full", apps = "storage-apps-uninstall", appsReview = "storage-apps-uninstall-review",
-             appsReviewRunning = "storage-apps-uninstall-review-running",
-             appsReviewUnsearched = "storage-apps-uninstall-review-unsearched", appsReport = "storage-apps-uninstall-done",
-             appsReportDetails = "storage-apps-uninstall-report", appsLoading = "storage-apps-loading", appsFailed = "storage-apps-failed",
-             appsEmpty = "storage-apps-empty", appsReportLoading = "storage-apps-uninstall-done-loading",
-             appsUpdatesReview = "storage-apps-update-review", appsUpdatesBlocked = "storage-apps-update-blocked",
-             appsUpdatesWarning = "storage-apps-update-warning", appsUpdatesReviewMissing = "storage-apps-update-review-missing",
-             landingStorage = "storage-landing", landingApps = "storage-apps-landing", permissionsUnavailable = "storage-refused",
-             windowCleanNavStorage = "storage-window", newLookStorageSearch = "storage-search",
-             newLookStorageSearchWorst = "storage-search-worst", appsTable = "storage-apps", appsTableCalc = "storage-apps-calc",
-             appsTableIdle = "storage-apps-idle", appsTablePick = "storage-apps-pick", appsTableUpdate = "storage-apps-update",
-             appsTableWaiting = "storage-apps-waiting", appsTableMeasuring = "storage-apps-measuring", appsTableQuit = "storage-apps-quit",
-             appsTableRefuse = "storage-apps-refuse", appsTableFail = "storage-apps-fail", appsTableUpdating = "storage-apps-updating",
-             appsTableNoBrew = "storage-apps-nobrew", newLookStorageEmpty = "storage-empty", newLookStorageWorst = "storage-worst",
-             storageDiskNever = "storage-disk-never", storageDiskMeasuring = "storage-disk-measuring", storageDisk = "storage-disk",
-             storageDiskSystem = "storage-disk-system", storageDiskFailed = "storage-disk-failed", storageDiskWorst = "storage-disk-worst",
-             storageDiskSaved = "storage-disk-saved", storageDiskBack = "storage-disk-back",
-             storageLevelApplications = "storage-level-applications", storageLevelGroup = "storage-level-group",
-             storageLevelGap = "storage-level-gap", storageLevelFolder = "storage-level-folder"
-        // Large Files
-        case newLookLargeFiles = "large-files", newLookLargeFilesIdle = "large-files-idle",
-             newLookLargeFilesScanning = "large-files-scanning", newLookLargeFilesPicked = "large-files-picked",
-             newLookLargeFilesPanel = "large-files-panel", newLookLargeFilesMoved = "large-files-moved",
-             newLookLargeFilesNone = "large-files-none", newLookLargeFilesUnreadable = "large-files-unreadable",
-             newLookLargeFilesFiltered = "large-files-filtered", newLookLargeFilesFilterEmpty = "large-files-filter-empty",
-             newLookLargeFilesElsewhere = "large-files-elsewhere",
-             newLookLargeFilesWorst = "large-files-worst", newLookLargeFilesPanelNarrow = "large-files-panel-narrow",
-             newLookLargeFilesFailed = "large-files-failed", newLookLargeFilesStopped = "large-files-stopped",
-             newLookLargeFilesBusy = "large-files-busy", newLookLargeFilesNoneFolder = "large-files-none-folder",
-             newLookLargeFilesNoneMoved = "large-files-none-moved", newLookLargeFilesIdleStale = "large-files-idle-stale",
-             newLookLargeFilesModal = "large-files-modal", newLookLargeFilesModalWorst = "large-files-modal-worst",
-             newLookLargeFilesRowPicked = "large-files-row-picked", newLookLargeFilesMoving = "large-files-moving",
-             newLookLargeFilesMoveStopped = "large-files-move-stopped", newLookLargeFilesUnreadableWorst = "large-files-unreadable-worst",
-             newLookLargeFilesFailedWorst = "large-files-failed-worst", newLookLargeFilesScanningFolder = "large-files-scanning-folder"
-        // Smart Clean
-        case smartCleanLive = "smart-clean-live", lookSmartCleanIdle = "smart-clean-idle", lookSmartCleanWaiting = "smart-clean-waiting",
-             lookSmartCleanFailed = "smart-clean-failed", lookSmartCleanScanning = "smart-clean-scanning",
-             lookSmartCleanScanningWorst = "smart-clean-scanning-worst",
-             lookSmartCleanScanningStill = "smart-clean-scanning-reduce-motion", lookSmartCleanResults = "smart-clean-results",
-             lookSmartCleanTicked1 = "smart-clean-ticked-1", lookSmartCleanTicked5 = "smart-clean-ticked-5",
-             lookSmartCleanTicked7 = "smart-clean-ticked-7", lookSmartCleanEmpty = "smart-clean-empty",
-             lookSmartCleanWorst = "smart-clean-worst", lookSmartCleanResultsFinder = "smart-clean-results-finder",
-             lookSmartCleanResultsHeld = "smart-clean-results-held", lookSmartCleanResultsHeldTool = "smart-clean-results-held-tool",
-             lookSmartCleanResultsRefused = "smart-clean-results-refused", lookSmartCleanResultsHuge = "smart-clean-results-huge",
-             lookSmartCleanResultsFloor = "smart-clean-results-floor", lookSmartCleanResultsFew = "smart-clean-results-few",
-             lookSmartCleanResultsStill = "smart-clean-results-reduce-motion",
-             lookSmartCleanReview = "smart-clean-review", lookSmartCleanReviewSelected = "smart-clean-review-selected",
-             lookSmartCleanReviewNarrow = "smart-clean-review-narrow", lookSmartCleanReviewInUse = "smart-clean-review-in-use",
-             lookSmartCleanReviewModels = "smart-clean-review-models", lookSmartCleanReviewTrash = "smart-clean-review-trash",
-             lookSmartCleanReviewKeep = "smart-clean-review-keep", lookSmartCleanReviewTranscripts = "smart-clean-review-transcripts",
-             lookSmartCleanReviewToolchains = "smart-clean-review-toolchains", lookSmartCleanReviewOutput = "smart-clean-review-output",
-             lookSmartCleanReviewAgents = "smart-clean-review-agents", lookSmartCleanReviewPackages = "smart-clean-review-packages",
-             lookSmartCleanReviewTrashList = "smart-clean-review-trash-list", lookSmartCleanCleaning = "smart-clean-cleaning",
-             lookSmartCleanCleaningWorst = "smart-clean-cleaning-worst", lookSmartCleanDone = "smart-clean-done",
-             lookSmartCleanDoneStopped = "smart-clean-done-stopped", lookSmartCleanDoneTrash = "smart-clean-done-trash",
-             lookSmartCleanDoneEmpty = "smart-clean-done-empty", lookSmartCleanDoneWorst = "smart-clean-done-worst",
-             lookSmartCleanDoneFailed = "smart-clean-done-failed", windowSmartCleanIdle = "smart-clean-window",
-             windowSmartCleanResults = "smart-clean-window-results", windowSmartCleanMine = "smart-clean-window-mine",
-             windowSmartCleanBusy = "smart-clean-window-busy"
-        // Browsers
-        case browsersReady = "browsers-ready", browsersScanning = "browsers-scanning", browsersRunning = "browsers-running",
-             browsersPerm = "browsers-perm", browsersCleaned = "browsers-cleaned", browsersEmpty = "browsers-empty",
-             browsersWorst = "browsers-worst", browsersIdle = "browsers-idle", browsersFirstScan = "browsers-first-scan",
-             browsersFirstScanEight = "browsers-first-scan-eight", browsersNone = "browsers-none", browsersFailed = "browsers-failed",
-             browsersFailedWorst = "browsers-failed-worst", browsersIdleEight = "browsers-idle-eight",
-             browsersIdleOne = "browsers-idle-one", browsersIdleZero = "browsers-idle-zero", browsersTabs = "browsers-tabs",
-             browsersTabsAsk = "browsers-tabs-ask", browsersTabsDenied = "browsers-tabs-denied",
-             browsersTabsFirefox = "browsers-tabs-firefox", browsersTabsTimeout = "browsers-tabs-timeout",
-             browsersTabsWorst = "browsers-tabs-worst",
-             browsersPanel = "browsers-panel", browsersPanelRunning = "browsers-panel-running", browsersPanelWorst = "browsers-panel-worst"
-        // Login Items
-        case loginItems = "login-items", loginItemsPending = "login-items-pending", loginItemsUndo = "login-items-undo",
-             loginItemsEmpty = "login-items-empty", loginItemsWorst = "login-items-worst", loginItemsReading = "login-items-reading"
-        // Duplicates
-        case duplicates = "duplicates", duplicatesNone = "duplicates-none", duplicatesModal = "duplicates-modal",
-             duplicatesFamily = "duplicates-family", duplicatesConfirm = "duplicates-confirm", duplicatesMoving = "duplicates-moving",
-             duplicatesDone = "duplicates-done", duplicatesIdle = "duplicates-idle", duplicatesScanning = "duplicates-scanning",
-             duplicatesEmpty = "duplicates-empty", duplicatesEmptyBlocked = "duplicates-empty-blocked", duplicatesWorst = "duplicates-worst",
-             duplicatesWorstModal = "duplicates-worst-modal"
-        // Projects
-        case projects = "projects", projectsPart = "projects-part", projectsWorktrees = "projects-worktrees",
-             projectsConfirm = "projects-confirm", projectsModal = "projects-modal", projectsWorktreeModal = "projects-worktree-modal",
-             projectsSleeping = "projects-sleeping", projectsIdle = "projects-idle", projectsScanning = "projects-scanning",
-             projectsEmpty = "projects-empty", projectsWorst = "projects-worst"
-        // Docker
-        case docker = "docker", dockerMany = "docker-many", dockerIdle = "docker-idle", dockerDown = "docker-down", dockerCleaning = "docker-cleaning",
-             dockerDone = "docker-done"
-        // Folder scope
-        case folderStorage = "folder-storage", folderStorageOutside = "folder-storage-outside",
-             folderStorageOpaque = "folder-storage-opaque", folderStorageGuarded = "folder-storage-guarded",
-             folderStorageWorst = "folder-storage-worst", folderSmartCleanScanning = "folder-smart-clean-scanning",
-             folderSmartCleanResults = "folder-smart-clean-results", folderSmartCleanReview = "folder-smart-clean-review",
-             folderSmartCleanConfirm = "folder-smart-clean-confirm", folderSmartCleanDone = "folder-smart-clean-done",
-             folderSmartCleanDoneHome = "folder-smart-clean-done-home", folderSmartCleanEmpty = "folder-smart-clean-empty",
-             folderSmartCleanResultsWorst = "folder-smart-clean-results-worst",
-             folderSmartCleanDoneWorst = "folder-smart-clean-done-worst", folderLargeFiles = "folder-large-files",
-             folderLargeFilesWorst = "folder-large-files-worst"
         // Search
         case searchResults = "search-results", searchActions = "search-actions", searchConfirm = "search-confirm",
              searchNone = "search-none"
-        // Process detail
-        case processDetailChrome = "process-detail-chrome", processDetailChromeOpen = "process-detail-chrome-open",
-             processDetailCodeCPU = "process-detail-code-cpu", processDetailSafari = "process-detail-safari",
-             processDetailEnded = "process-detail-ended", processDetailProtected = "process-detail-protected",
-             processDetailFold = "process-detail-fold", processDetailSession = "process-detail-session",
-             processDetailDrag = "process-detail-drag", processDetailDragRefused = "process-detail-drag-refused",
-             processDetailCPUWorst = "process-detail-cpu-worst"
-        // Scan automatically card
-        case scanAutoWeekly = "scan-auto-card-weekly", scanAutoOff = "scan-auto-card-off", scanAutoMonthly = "scan-auto-card-monthly",
-             scanAutoMissed = "scan-auto-card-missed", scanAutoPower = "scan-auto-card-power", scanAutoFailed = "scan-auto-card-failed",
-             scanAutoRunning = "scan-auto-card-running", scanAutoNotificationsOff = "scan-auto-card-notifications-off",
-             scanAutoDesktop = "scan-auto-card-desktop", scanAutoNarrow = "scan-auto-card-narrow"
-        // Permission warnings
-        case permissionWarningsSmart = "permission-warnings-smart", permissionWarningsSmartSix = "permission-warnings-smart-six",
-             permissionWarningsSmartUnverified = "permission-warnings-smart-unverified",
-             permissionWarningsSmartObserved = "permission-warnings-smart-observed", permissionWarningsLarge = "permission-warnings-large",
-             permissionWarningsLargeLong = "permission-warnings-large-folder", permissionWarningsStorage = "permission-warnings-storage",
-             permissionWarningsStorageFull = "permission-warnings-storage-full", permissionWarningsTrash = "permission-warnings-trash",
-             permissionWarningsTrashRefused = "permission-warnings-trash-refused",
-             permissionWarningsWelcome = "permission-warnings-welcome", permissionWarningsFirstSmart = "permission-warnings-first-smart",
-             permissionWarningsFirstLarge = "permission-warnings-first-large",
-             permissionWarningsFirstStorage = "permission-warnings-first-storage"
         // Permissions onboarding
-        case permissionsIntro = "permissions-intro", permissionsFullDisk = "permissions-fda", permissionsFinder = "permissions-finder",
+        case permissionsFullDisk = "permissions-fda", permissionsFinder = "permissions-finder",
              permissionsSettings = "permissions-settings"
         // Settings
         case settingsPermissions = "settings-permissions", settingsClean = "settings-clean", settingsUpdates = "settings-updates",
@@ -199,18 +42,12 @@ extension Main {
              popoverSearchShort = "popover-search-short", menuBarItemLogo = "menu-bar-item-logo",
              menuBarItemNumbers = "menu-bar-item-numbers"
         // Shared blocks and specimens
-        case dialog = "blocks-confirm-dialogs", newLookBlocks = "blocks-gallery", newLookBlocksWaiting = "blocks-gallery-waiting",
-             newLookTable = "blocks-table", newLookToast = "blocks-toast",
-             statsPagesLogos = "blocks-logos", statsPagesSidebar = "blocks-sidebar", lookBlocksToolbar = "blocks-toolbar",
-             lookBlocksNotice = "blocks-notice", lookBlocksSurfaces = "blocks-surfaces", lookBlocksSidebarHidden = "blocks-sidebar-hidden",
-             lookV2BlocksLanes = "blocks-lanes", lookV2BlocksLanesWorst = "blocks-lanes-worst", lookV2BlocksBar = "blocks-bar",
-             lookV2BlocksBarWorst = "blocks-bar-worst", lookV2BlocksHub = "blocks-hub", lookV2BlocksHubWorst = "blocks-hub-worst",
-             lookV2BlocksLargeFiles = "blocks-large-files", lookV2BlocksLargeFilesWorst = "blocks-large-files-worst",
-             lookV2BlocksAvatar = "blocks-avatar", lookV2BlocksQuitLine = "blocks-quit-line", lookV2Broom = "blocks-broom",
-             lookProcessCount = "blocks-process-count", lookSmartCleanSidebar = "blocks-sidebar-smart-clean",
-             boardTiles = "blocks-board-tiles"
-        // The widget board (development builds only, WidgetBoardSwitch)
-        case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask", boardScanning = "board-scanning"
+        case dialog = "blocks-confirm-dialogs", newLookToast = "blocks-toast",
+             statsPagesLogos = "blocks-logos", lookBlocksNotice = "blocks-notice", lookBlocksSurfaces = "blocks-surfaces",
+             lookV2Broom = "blocks-broom", boardTiles = "blocks-board-tiles"
+        // The widget board
+        case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask",
+             boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
         case boardWorst = "board-worst"
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
@@ -273,7 +110,6 @@ extension Main {
     static let cleanDefaultsSuite = "tinysift-snapshot-clean-\(ProcessInfo.processInfo.processIdentifier)"
     @MainActor static let cleanDefaults = UserDefaults(suiteName: cleanDefaultsSuite)!
 
-    /// "memory-live-min-long" is the `memory-live` scene at the minimum window size, sampled for over a minute.
     /// A `-light` suffix renders in the light appearance; the default is dark. A `-glass` suffix renders the surfaces in Liquid
     /// Glass (`lookMaterial`). Offscreen there is nothing to sample, so each glass draws its tint flat (`drawsSystemGlass`): the render
     /// shows shapes, selection tints and the absent edges, never the glass itself, which only the real window shows.
@@ -295,17 +131,6 @@ extension Main {
     @MainActor static var snapshotAppearance = NSAppearance.Name.darkAqua
     @MainActor private(set) static var snapshotMaterial = LookMaterial.solid
 
-    /// Resource scenes take real samples about 2 s apart through `AppState`; `long` runs past the 60 s the Change column needs.
-    private static let resourceScreens: [SnapshotScene: AppState.Screen] = [
-        .overviewNoDisk: .overview, .notice: .overview,
-        .windowAgents: .agents, .windowCPU: .cpu, .windowRAM: .memory, .windowOverview: .overview]
-
-    /// Harness only: `TINY_SNAPSHOT_SAMPLES=160` takes that many real 2 s samples (about 5.5 minutes) before rendering,
-    /// instead of 4 (10 s) or, with `-long`, 32. The history is whatever the sampler recorded; nothing is injected.
-    private static var sampleCountOverride: Int? {
-        ProcessInfo.processInfo.environment["TINY_SNAPSHOT_SAMPLES"].flatMap(Int.init).map { max(0, $0) }
-    }
-
     @MainActor static func snapshot(to url: URL, scene: SnapshotScene, minimum: Bool = false, long: Bool = false, light: Bool = false) async throws {
         // `Main.startAsAgentApp` ran before AppKit started, so this process was born without a Dock tile. One born a Dock app
         // would add and drop a tile per scene; the render fails rather than let that back in unnoticed.
@@ -319,11 +144,6 @@ extension Main {
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
-        // The board stays behind its switch: every other scene draws the window the released app draws.
-        WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene) || boardReviewScenes.contains(scene)
-            || boardResultScenes.contains(scene) || boardLargeFilesScenes.contains(scene) || boardDuplicatesScenes.contains(scene)
-            || boardProjectsScenes.contains(scene) || boardDockerScenes.contains(scene) || boardBrowsersScenes.contains(scene)
-            || boardApplicationsScenes.contains(scene) || boardProcessesScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
@@ -368,10 +188,6 @@ extension Main {
             try await renderBoardResult(scene, markers: markers, to: url)
             return
         }
-        if scene == .welcome {
-            try await renderWelcome(to: url)
-            return
-        }
         if try await renderLookV2Scene(scene, markers: markers, to: url) { return }
         if statsPagesScenes.contains(scene) {
             try await renderStatsPages(scene, to: url)
@@ -379,14 +195,6 @@ extension Main {
         }
         if searchScenes.contains(scene) {
             try await renderSearch(scene, to: url)
-            return
-        }
-        if processDetailClustersScenes.contains(scene) {
-            try await renderProcessDetailClusters(scene, to: url)
-            return
-        }
-        if agentsBoardScenes.contains(scene) {
-            try await renderAgentsBoard(scene, to: url)
             return
         }
         if menuBarCloseNoticeScenes.contains(scene) {
@@ -413,40 +221,6 @@ extension Main {
             try await renderNewLook(scene, to: url)
             return
         }
-        if newLookPageScenes.contains(scene) {
-            try await renderNewLookPage(scene, to: url)
-            return
-        }
-        if appsTableScenes.contains(scene) {
-            try await renderAppsTable(scene, long: long, markers: markers, to: url)
-            return
-        }
-        if cleanNavigationScenes.contains(scene) {
-            try await renderCleanNavigation(scene, minimum: minimum, markers: markers, to: url)
-            return
-        }
-        if scene == .windowStatusSidebar {
-            try await renderStatusSidebar(minimum: minimum, markers: markers, to: url)
-            return
-        }
-        if let window = [SnapshotScene.windowSmartCleanIdle: SmartCleanScene.idle, .windowSmartCleanResults: .results,
-                         .windowSmartCleanMine: .mine, .windowSmartCleanBusy: .busy][scene] {
-            try await renderSmartCleanWindow(window, minimum: minimum, markers: markers, to: url)
-            return
-        }
-        if scene == .notice { try InFlightMarker(directory: markers).begin(UUID(), summary: "Force Quit “sleep” (PID 4242)") }
-        if scene == .sidebarDrag {
-            try await renderSidebarDrag(markers: markers, to: url)
-            return
-        }
-        if landingScenes.contains(scene) {
-            try await renderLanding(scene, markers: markers, to: url)
-            return
-        }
-        if refreshScenes.contains(scene) {
-            try await renderRefresh(scene, markers: markers, to: url)
-            return
-        }
         if permissionScenes.contains(scene) {
             try await renderPermissions(scene, markers: markers, to: url)
             return
@@ -455,95 +229,11 @@ extension Main {
             try await renderSettings(scene, minimum: minimum, long: long, markers: markers, to: url)
             return
         }
-        if diskBreakdownScenes.contains(scene) {
-            try await renderDiskBreakdown(scene, minimum: minimum, markers: markers, to: url)
-            return
-        }
-        if newLookStorageScenes.contains(scene) {
-            try await renderNewLookStorage(scene, markers: markers, to: url)
-            return
-        }
-        if newLookLargeFilesScenes.contains(scene) {
-            try await renderNewLookLargeFiles(scene, markers: markers, to: url)
-            return
-        }
-        if uninstallScenes.contains(scene) {
-            try await renderApps(scene, minimum: minimum, markers: markers, to: url)
-            return
-        }
-        if caskScenes.contains(scene) {
-            try await renderCask(scene, minimum: minimum, to: url)
-            return
-        }
         if scene == .dialog {
             try await renderDialogs(markers: markers, to: url)
             return
         }
-        let child = Process()
-        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        child.arguments = ["60"]
-        try child.run()
-        defer { if child.isRunning { child.terminate(); child.waitUntilExit() } }
-        // `overview-no-disk-live` reads no capacity, to show the unavailable tile; every other scene reads the real one.
-        let now = Date()
-        let state = AppState(storageEngine: scene == .overviewNoDisk ? DisplayStorageEngine(capacity: nil) : nil, markerDirectory: markers,
-                             cleanDefaults: cleanDefaults, now: { now })
-        state.requestRefresh()
-        await state.waitForRefresh()
-        guard state.listError == nil, !state.processes.isEmpty else {
-            throw NSError(domain: "Tiny", code: 4, userInfo: [NSLocalizedDescriptionKey: state.listError ?? "No process data"])
-        }
-        if scene == .smartCleanLive {
-            try await renderLiveClean(state, scene: scene, to: url)
-            return
-        }
-        // The switch's slots, in the real window on this Mac's readings: what a development build opens.
-        if [.windowAgents, .windowCPU, .windowRAM, .windowOverview].contains(scene) {
-            state.readsAgents = true
-            // The new look's day file is the app's own: a scene never writes it.
-            let recorder = MachineRecorder(engine: Engine(), dayStore: nil)
-            await recorder.sampleOnce()
-            state.machine = recorder
-        }
-        // A scene runs no timer, and Overview's limit tiles are the point of this one.
-        if scene == .windowOverview { await state.refreshLimits() }
-        if let width = ProcessInfo.processInfo.environment["TINY_SNAPSHOT_SIDEBAR_WIDTH"].flatMap(Double.init) {
-            state.sidebarWidth = AppState.clampSidebar(width)
-        }
-        let screen = resourceScreens[scene]
-        if let screen { state.screen = screen }
-        if screen != nil {
-            for _ in 0..<(sampleCountOverride ?? (long ? 32 : 4)) {
-                try await Task.sleep(for: .seconds(2))
-                state.requestRefresh()
-                await state.waitForRefresh()
-            }
-        }
-        if screen == nil, let owned = state.processes.first(where: { $0.pid == UInt32(child.processIdentifier) }) {
-            state.select(owned.identity)
-            await state.waitForRefresh()
-        }
-        state.requestRefresh()
-        await state.waitForRefresh()
-        await state.storage.refreshCapacity().value
-        let size = minimum ? NSSize(width: ProcessesView.minimumWidth, height: ProcessesView.minimumHeight) :
-            NSSize(width: ProcessesView.defaultWidth, height: ProcessesView.defaultHeight)
-        try await render(ProcessesView(state: state, startsPolling: false), size: size, to: url)
-        let span = state.history.cpu.span.map { String(format: "%.0f s", $0) } ?? "no"
-        print("Rendered \(state.processes.count) live processes (\(span) of history) to \(url.path)")
-    }
-
-    /// Real, read-only discovery of this Mac. `smart-clean-live` draws Smart Clean's page over the scan Smart Clean runs, as the window
-    /// shows it; its ticks live in this run's defaults suite and nothing moves.
-    @MainActor private static func renderLiveClean(_ state: AppState, scene: SnapshotScene, to url: URL) async throws {
-        state.screen = .smartClean
-        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        guard state.clean.phase == .ready else {
-            throw NSError(domain: "Tiny", code: 10, userInfo: [NSLocalizedDescriptionKey: state.clean.error?.message ?? "Scan failed"])
-        }
-        try await render(ProcessesView(state: state, startsPolling: false),
-                         size: NSSize(width: ProcessesView.defaultWidth, height: ProcessesView.defaultHeight), to: url)
-        print("Rendered Smart Clean over a real scan of \(state.clean.categories.count) categories to \(url.path)")
+        throw NSError(domain: "Tiny", code: 3, userInfo: [NSLocalizedDescriptionKey: "No renderer for \(scene.rawValue)"])
     }
 
     /// Every confirmation `ConfirmDialog` shows, side by side on the scrim (a child panel cannot be captured offscreen).
@@ -657,11 +347,11 @@ extension Main {
         }
         guard (3...4).contains(arguments.count) && arguments[1] == "--snapshot" else { return false }
         guard arguments[2].hasPrefix("/"), arguments[2].hasSuffix(".png"),
-              let parsed = parseScene(arguments.count == 4 ? arguments[3] : SnapshotScene.windowOverview.rawValue) else {
+              let parsed = parseScene(arguments.count == 4 ? arguments[3] : SnapshotScene.board.rawValue) else {
             throw CocoaError(.fileWriteInvalidFileName)
         }
         if ProcessInfo.processInfo.environment["TINY_SNAPSHOT_INTERACTIVE"] == "1" {
-            let fixtures: Set<SnapshotScene> = [.agentsBoardDefault, .apps, .overviewWarning]
+            let fixtures: Set<SnapshotScene> = [.board]
             guard fixtures.contains(parsed.scene) else { throw CocoaError(.featureUnsupported) }
         }
         snapshotMaterial = parsed.glass && LookMaterial.systemHasGlass ? .glass : .solid

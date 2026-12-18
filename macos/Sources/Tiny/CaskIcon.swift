@@ -55,10 +55,3 @@ struct CaskIconPlaceholder: View {
     }
 }
 
-/// The note under an update whose app TinySift could not find: one quiet warning line, not a block (the update still runs if asked).
-struct CaskAppMissingNote: View {
-    var body: some View {
-        Label(CaskCopy.appMissingNote, systemImage: "exclamationmark.triangle").font(.scaled(.caption))
-            .foregroundStyle(Theme.warning.text).fixedSize(horizontal: false, vertical: true)
-    }
-}

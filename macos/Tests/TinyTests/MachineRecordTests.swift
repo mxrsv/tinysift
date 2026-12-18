@@ -45,11 +45,13 @@ private final class FakeLoginItem: LoginItem {
         try await almostFullNeedsACriticalReading()
         try await batteryJoinsTheRecord()
         try await networkJoinsTheRecord()
-        try await swapJoinsTheRecordForRAMOnly()
+        try await swapJoinsEverySample()
         try await diskSamplesFollowTheOverviewRegion()
         try dockFollowsTheMainWindow()
         try launchAtLoginShowsTheSystemsAnswer()
-        print("PASS: 12 menu bar record checks (6 hours kept, stale timestamps, gaps, bounded size, warm-up and sleep, disk cadence, almost full, battery, network, swap with the RAM region, disk samples with the Overview region, Dock icon, open at login)")
+        print(
+            "PASS: 11 menu bar record checks (6 hours kept, stale timestamps, gaps, bounded size, warm-up and sleep, disk cadence, almost full, battery, network, swap with the RAM region, disk samples with the Overview region, Dock icon, open at login)"
+        )
     }
 
     private static func at(_ seconds: TimeInterval) -> Date { base.addingTimeInterval(seconds) }
@@ -138,16 +140,19 @@ private final class FakeLoginItem: LoginItem {
         try check(on.record.samples.last?.batteryPercent == nil && on.record.samples.last?.onBattery == nil, "a field macOS did not give stays nil")
     }
 
-    private static func usage(cpu: Float?, warming: Bool = false, memory: UInt64? = 1_000, network: FfiNetworkThroughput? = nil,
-                              networkWarming: Bool = false, swap: UInt64? = nil) -> FfiSystemUsage {
-        FfiSystemUsage(cpuPercent: cpu, cpuWarmingUp: warming, memoryUsedBytes: memory, memoryTotalBytes: 4_000,
-                       memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil,
-                       logicalCores: nil, loadAverage: nil, swapUsedBytes: swap, swapTotalBytes: nil, memoryPressure: nil,
-                       network: network, networkWarmingUp: networkWarming)
+    private static func usage(
+        cpu: Float?, warming: Bool = false, memory: UInt64? = 1_000, network: FfiNetworkThroughput? = nil,
+        networkWarming: Bool = false, swap: UInt64? = nil
+    ) -> FfiSystemUsage {
+        FfiSystemUsage(
+            cpuPercent: cpu, cpuWarmingUp: warming, memoryUsedBytes: memory, memoryTotalBytes: 4_000,
+            memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil,
+            logicalCores: nil, loadAverage: nil, swapUsedBytes: swap, swapTotalBytes: nil, memoryPressure: nil,
+            network: network, networkWarmingUp: networkWarming)
     }
 
     /// Core's baseline sample and an unreadable port both leave the record's network empty, never zero; a measured rate lands
-    /// in both directions and draws as its own measure.
+    /// in both directions.
     private static func networkJoinsTheRecord() async throws {
         let engine = FakeMachineEngine()
         let rate = FfiNetworkThroughput(receivedBytesPerSecond: 12_400_000, sentBytesPerSecond: 1_100_000)
@@ -157,12 +162,6 @@ private final class FakeLoginItem: LoginItem {
         for _ in 0..<3 { await recorder.sampleOnce() }
         try check(recorder.record.samples.map(\.networkReceived) == [nil, nil, 12_400_000] && recorder.record.samples.map(\.networkSent) == [nil, nil, 1_100_000],
                   "warming up and unreadable stay nil; a rate is recorded in bytes per second")
-        let download = MachineChartModel(record: recorder.record, range: .fiveMinutes, measure: .networkReceived)
-        let upload = MachineChartModel(record: recorder.record, range: .fiveMinutes, measure: .networkSent)
-        try check(download.peak == 12_400_000 && upload.peak == 1_100_000 && download.runs.count == 1, "each direction is its own measure")
-        for (peak, top) in [(nil, 100_000.0), (0, 100_000), (120_000, 200_000), (12_400_000, 20_000_000), (50_000_000, 50_000_000), (51_000_000, 100_000_000)] as [(Double?, Double)] {
-            try check(MachineReadingText.rateScale(peak: peak, unit: .bytes) == top, "a peak of \(String(describing: peak)) draws against \(top), not \(MachineReadingText.rateScale(peak: peak, unit: .bytes))")
-        }
     }
 
     private static func recorderThrowsAwayWarmupAndSleep() async throws {
@@ -183,8 +182,8 @@ private final class FakeLoginItem: LoginItem {
         try check(recorder.latest?.cpuPercent == 30, "the newest reading is kept for the popover")
     }
 
-    /// Swap is recorded for the RAM page's 1 hour change (DA2, RA1); a release keeps the sample it always had (AC-S11).
-    private static func swapJoinsTheRecordForRAMOnly() async throws {
+    /// Swap is recorded at every sample, for the board's swap line (D129) and the RAM page's 1 hour change (DA2, RA1).
+    private static func swapJoinsEverySample() async throws {
         func record(regions: Set<StatsRegion>, swap: UInt64?) async -> [UInt64?] {
             let engine = FakeMachineEngine()
             engine.usages = [usage(cpu: 10, swap: swap), usage(cpu: 10, swap: swap.map { $0 + 5 })]
@@ -197,10 +196,8 @@ private final class FakeLoginItem: LoginItem {
         try check(on == [2_000, 2_005], "the RAM region records swap used at every sample")
         let unreadable = await record(regions: [.ram], swap: nil)
         try check(unreadable == [nil, nil], "an unreadable swap is nil, never zero")
-        for regions: Set<StatsRegion> in [[], [.overview, .cpu, .agents, .search]] {
-            let off = await record(regions: regions, swap: 2_000)
-            try check(off == [nil, nil], "without the RAM region the sample carries no swap (\(regions.count) regions)")
-        }
+        let board = await record(regions: [], swap: 2_000)
+        try check(board == [2_000, 2_005], "the board's Pressure tile records swap with no region on (D129)")
     }
 
     /// One disk sample about every ten minutes from the reads the recorder already makes, in a file across Quit, only while the

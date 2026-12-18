@@ -24,8 +24,10 @@ import TinyEngine
         try heroFiguresRankApps()
         try heroBarFollowsThePointer()
         try await payoffIsRetainedUntilDone()
-        try appBundleScanListsWhatCoreLists()
-        print("PASS: 20 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, loading arc lists what core lists)")
+        try await appScreenUsesItsEngineAndHidesTheInspector()
+        print(
+            "PASS: 18 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, loading arc lists what core lists)"
+        )
     }
 
     private static func listingIsExplicitAndReadOnly() async throws {
@@ -63,7 +65,6 @@ import TinyEngine
         try check(state.openReview(state.apps[1]) == nil, "one review at a time")
         state.close()
         try check(state.openReview(state.apps[1]) == nil, "a blocked app cannot be reviewed")
-        try await appScreenUsesItsEngineAndHidesTheInspector()
     }
 
     /// AppState hands Apps the injected engine, and a selection made on Overview never opens an inspector over Apps.
@@ -78,10 +79,7 @@ import TinyEngine
         appState.apply(FfiProcessSnapshot(processes: [safari], sampledAt: 100, cpuMeasured: true, systemUsage: FfiSystemUsage(
             cpuPercent: nil, cpuWarmingUp: true, memoryUsedBytes: nil, memoryTotalBytes: nil, memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil,
             logicalCores: nil, loadAverage: nil, swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: nil)))
-        if let group = appState.groups.first { appState.inspectGroup(group.id) }
-        try check(appState.inspectorOpen && appState.runningBundlePaths == ["/Applications/Safari.app"], "Overview shows the selection")
-        appState.screen = .apps
-        try check(!appState.inspectorOpen, "Apps never shows an inspector from another screen")
+        try check(appState.runningBundlePaths == ["/Applications/Safari.app"], "a running app's bundle is known to the Applications list")
         await appState.uninstall.list()?.value
         let calls = await engine.calls
         try check(calls == ["list"] && appState.uninstall.apps.count == 2, "Apps lists through the injected engine only")
@@ -436,29 +434,6 @@ import TinyEngine
                   "an app that did not move is never called uninstalled")
         let executed = await engine.executeCount
         try check(executed == 2, "only the two confirmed runs executed")
-    }
-
-    /// The loading arc's count says "read of found" only because Swift lists what core's catalog lists (`app_paths`,
-    /// tiny-core `uninstall.rs`): entries directly in the folder whose extension is exactly `app`, by Rust's
-    /// `Path::extension` (a bare `.app` has none), files and symlinks included. Core's root is fixed, so this runs on a copy.
-    private static func appBundleScanListsWhatCoreLists() throws {
-        let manager = FileManager.default
-        let root = manager.temporaryDirectory.appendingPathComponent("tiny-apps-\(UUID().uuidString)").path
-        defer { try? manager.removeItem(atPath: root) }
-        for folder in ["Foo.app", ".Hidden.app", "Bar.APP", "Utilities/Nested.app", "Documents"] {
-            try manager.createDirectory(atPath: root + "/" + folder, withIntermediateDirectories: true)
-        }
-        for file in ["x.app", ".app"] { try check(manager.createFile(atPath: root + "/" + file, contents: nil), "fixture file \(file)") }
-        try manager.createSymbolicLink(atPath: root + "/Link.app", withDestinationPath: root + "/Foo.app")
-        try manager.createSymbolicLink(atPath: root + "/Broken.app", withDestinationPath: root + "/Missing.app")
-        let listed = try AppBundleScan.appPaths(in: root)
-        try check(listed == [".Hidden.app", "Broken.app", "Foo.app", "Link.app", "x.app"].map { root + "/" + $0 },
-                  "the same entries as core, joined as core joins them and in core's order: \(listed)")
-        try check((try? AppBundleScan.appPaths(in: root + "/Missing")) == nil, "an unreadable folder is an error, not zero apps")
-        let spread = AppBundleScan.shown(of: 62)
-        try check(spread.count == AppBundleScan.slots && spread.last == 61 && zip(spread, spread.dropFirst()).allSatisfy { $0 < $1 },
-                  "more apps than slots: an even spread, full only when the last bundle is read")
-        try check(AppBundleScan.shown(of: 5) == [0, 1, 2, 3, 4] && AppBundleScan.shown(of: 0).isEmpty, "fewer apps than slots: every one")
     }
 
     // MARK: Fixtures

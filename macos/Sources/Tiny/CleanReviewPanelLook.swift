@@ -105,27 +105,3 @@ extension ListCheck {
     }
 }
 
-/// RP4 in the new look (the mock's `.conseq`): what removal does, one line per fact with its icon, on the `sunk` well. The line that
-/// cannot be undone is bold with the system Orange warning icon; its text is not coloured.
-struct CleanReviewLookFacts: View {
-    let facts: [CleanReviewFact]
-    @Environment(\.cleanReviewStyle) private var style
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s1) {
-            ForEach(facts, id: \.self) { fact in
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                    Image(systemName: fact.symbol).font(.icon(.small, weight: .medium))
-                        .foregroundStyle(fact.cannotBeUndone ? Theme.warning.lit : Theme.Look.ink3).frame(width: style.checkColumn)
-                        .accessibilityHidden(true)
-                    // The modal draws every text regular (RM7).
-                    Text(verbatim: fact.text).font(.scaled(.body, fact.cannotBeUndone && !style.isModal ? .title : .text))
-                        .foregroundStyle(fact.cannotBeUndone ? Theme.Look.ink : Theme.Look.ink2).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .padding(.horizontal, Theme.Space.s3).padding(.vertical, Theme.Space.s2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Look.sunk, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-    }
-}

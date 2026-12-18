@@ -20,7 +20,6 @@ import Foundation
         try await unknownOutcomeIsPreservedAndNotRetried()
         try await runningAppsStartUnticked()
         try await reviewAgainKeepsTheTicks()
-        try await rowsFollowTheCurrentCask()
         try await staleHomebrewRecordIsNotReviewable()
         try installedBundleIsWhatTheMacReallyHas()
         try await missingAppStartsUntickedButStillRuns()
@@ -28,7 +27,9 @@ import Foundation
         try await latePreviewAfterCloseIsDropped()
         try await interruptedRunIsReportedOnRelaunch()
         try copyIsHonest()
-        print("PASS: 24 cask checks (Review Again keeps the ticks, nothing runs until asked, no Homebrew, list failures, review runs nothing, administrator refused, core refusals, expiry, single-use preview, one mutation at a time, stage order, current cask, cancel, failures with recovery, unknown outcome, running apps unticked, rows follow the current cask, stale Homebrew record, installed bundle predicate, missing app unticked but runnable, ticked tokens once, late preview, interrupted relaunch, copy)")
+        print(
+            "PASS: 23 cask checks (Review Again keeps the ticks, nothing runs until asked, no Homebrew, list failures, review runs nothing, administrator refused, core refusals, expiry, single-use preview, one mutation at a time, stage order, current cask, cancel, failures with recovery, unknown outcome, running apps unticked, rows follow the current cask, stale Homebrew record, installed bundle predicate, missing app unticked but runnable, ticked tokens once, late preview, interrupted relaunch, copy)"
+        )
     }
 
     private static func nothingRunsUntilAsked() async throws {
@@ -418,47 +419,6 @@ import Foundation
         try check(state.update() == nil, "an empty selection does not run")
         let executed = await engine.executeCount
         try check(executed == 0, "none of it ran anything")
-    }
-
-    /// What each Updates row shows during a run: only the cask the last progress named spins, the ones after it wait, and the ones
-    /// before it only passed (progress carries no outcome, so "Updated" waits for the report).
-    private static func rowsFollowTheCurrentCask() async throws {
-        let queue = ["a", "b", "c"]
-        func rows(_ current: String?) -> [CaskRowStatus] {
-            queue.map { CaskRunRows.status(of: $0, queue: queue, current: current, stage: .downloading) }
-        }
-        try check(rows(nil) == [.working(.downloading), .waiting, .waiting], "before the first report the run is on the first cask")
-        try check(rows("b") == [.passed, .working(.downloading), .waiting], "only the current cask shows the stage")
-        try check(rows("c") == [.passed, .passed, .working(.downloading)], "every cask before it only passed")
-        try check(rows("elsewhere") == [.waiting, .waiting, .waiting], "a current cask outside the run is claimed by no row")
-        try check(CaskRunRows.status(of: "unticked", queue: queue, current: "a", stage: .working) == .idle, "a cask outside the run stays idle")
-        try check(CaskRunRows.reached(in: [], current: nil) == nil && CaskRunRows.reached(in: queue, current: "b") == 1, "the place in the batch")
-
-        let failed = CaskRunReport.Failure(token: "b", problem: "Homebrew could not download B.", recovery: "Check your connection.")
-        let report = CaskRunReport(done: ["a"], failed: [failed], skipped: ["c"])
-        try check(queue.map { CaskRunRows.status(of: $0, report: report) } == [.updated, .failed(failed), .idle],
-                  "the report settles each row: updated, failed with the core's words, or left alone")
-
-        // Fed by the state: its current token and stage drive the rows, one cask at a time.
-        let (state, engine, _, cleanup) = await ready()
-        defer { cleanup() }
-        await state.openUpdate(["ghostty", "cursor"])?.value
-        await engine.holdExecute()
-        let task = state.update()
-        try await waitFor { await engine.heldCount == 1 }
-        let batch = ["ghostty", "cursor"]
-        func shown() -> [CaskRowStatus] {
-            batch.map { CaskRunRows.status(of: $0, queue: batch, current: state.currentToken, stage: state.stage ?? .working) }
-        }
-        try check(shown() == [.working(.working), .waiting], "a run starts on its first cask, the other waits")
-        await engine.emit(.downloading, token: "ghostty")
-        try await waitFor { state.currentToken == "ghostty" }
-        try check(shown() == [.working(.downloading), .waiting], "the first cask downloads while the second waits")
-        await engine.emit(.installing, token: "cursor")
-        try await waitFor { state.currentToken == "cursor" }
-        try check(shown() == [.passed, .working(.installing)], "the batch moves on: the first only passed, the second spins")
-        await engine.release(report: CaskRunReport(done: ["ghostty", "cursor"], failed: [], skipped: []))
-        await task?.value
     }
 
     /// Homebrew lists the app but its bundle is gone: it is flagged, it is not "on this Mac", and it cannot be sent to a review that

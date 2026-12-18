@@ -2,7 +2,7 @@ import SwiftUI
 import TinyEngine
 
 // The board's Projects sheet (spec 2026-12-13-widget-board, track B; D90 to D94, D104, D108, D111, D114 to D116, D124; render
-// "TinySift — Projects Sheet"), drawn over the dimmed board while `WidgetBoardSwitch` is on, on the shared tool-sheet blocks
+// "TinySift — Projects Sheet"), drawn over the dimmed board on the shared tool-sheet blocks
 // (`BoardToolSheet.swift`). `BoardProjectsSheet` (logic) says what it shows. Build output is cleaned and worktrees move only through
 // `ProjectsState.requestClean`, the page's one Clean with its one confirmation. Opening the sheet scans nothing (D94).
 //

@@ -68,7 +68,16 @@ enum BrowsersCopy {
 
     /// A Clean quit these browsers and then cleaned nothing: a later quit was declined or failed, or nothing was left to take.
     static func quitButNothingCleaned(_ browsers: [String]) -> String {
-        "\(BrowsersTableHero.names(browsers)) \(browsers.count == 1 ? "was" : "were") quit, but nothing was cleaned."
+        "\(names(browsers)) \(browsers.count == 1 ? "was" : "were") quit, but nothing was cleaned."
+    }
+
+    /// `Chrome`, `Chrome and Brave`, `Chrome, Brave and Arc`.
+    static func names(_ list: [String]) -> String {
+        switch list.count {
+        case 0: return ""
+        case 1: return list[0]
+        default: return list.dropLast().joined(separator: ", ") + " and " + list[list.count - 1]
+        }
     }
 
     static func quitCopies(_ browser: String, count: Int) -> String {

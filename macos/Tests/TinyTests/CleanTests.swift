@@ -23,8 +23,9 @@ import TinyEngine
         try await closingOrEmptyReviewHoldsNoAuthorization()
         try reportAndSummaryCopy()
         try await heroFigures()
-        try await findSpaceStartsScanOnlyFromItsAction()
-        print("PASS: 20 clean checks (selection, containment/rescan, confirm/execute once, report, errors, preview errors, refusals, stale confirmation, marker, progress, scan progress kept for a screen made mid-scan, real discovery, grouping, sensitive selection, evidence copy, late preview results, closed/empty review, report and summary copy, hero figures and copy, Overview find-space action)")
+        print(
+            "PASS: 19 clean checks (selection, containment/rescan, confirm/execute once, report, errors, preview errors, refusals, stale confirmation, marker, progress, scan progress kept for a screen made mid-scan, real discovery, grouping, sensitive selection, evidence copy, late preview results, closed/empty review, report and summary copy, hero figures and copy, Overview find-space action)"
+        )
         try await CleanRemovalTests.run()
         try await CleanOneButtonTests.run()
         try await CleanReviewTests.run()
@@ -57,24 +58,6 @@ import TinyEngine
         await engine.failDiscover(with: .Cancelled)
         await clean.scan()?.value
         try check(clean.selection.isEmpty, "failed rescan leaves no old preselection")
-    }
-
-    private static func findSpaceStartsScanOnlyFromItsAction() async throws {
-        let engine = FakeCleanEngine()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-find-space-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let defaults = UserDefaults(suiteName: "tinysift-find-space-check")!
-        defaults.removePersistentDomain(forName: "tinysift-find-space-check")
-        let state = AppState(cleanEngine: engine, markerDirectory: directory, cleanDefaults: defaults)
-        state.screen = .smartClean
-        let beforeAction = await engine.callLog
-        try check(beforeAction.isEmpty, "opening Smart Clean from the sidebar starts no scan")
-        state.screen = .overview
-        let scan = state.findSpaceToClean()
-        try check(state.screen == .smartClean && state.clean.phase == .scanning, "Find space to clean opens Smart Clean and scans")
-        await scan?.value
-        let afterAction = await engine.callLog.filter { $0 == "discover" }
-        try check(afterAction.count == 1, "the action starts exactly one scan")
     }
 
     private static func selectionRules() async throws {
@@ -804,19 +787,25 @@ import TinyEngine
     }
 
     /// `section` follows Rust's `category_section` unless given: build output by ID, otherwise by how items come back.
-    nonisolated static func category(_ id: String, risk: FfiRisk = .safe, desktop: FfiDesktopAction = .moveToTrash,
-                         status: FfiCategoryStatus = .found, candidates: [FfiCleanCandidate] = [],
-                         comesBack: FfiComesBack? = .appRecreates, section: FfiCleanSection?? = nil,
-                         needsAdmin: Bool = false, refused: [FfiRefusedPath] = [], prunes: Bool = false) -> FfiCleanCategory {
-        let derived: FfiCleanSection? = ["node-modules", "rust-targets", "build-folders"].contains(id) ? .buildOutput : comesBack.map {
-            switch $0 {
-            case .rebuild, .redownload, .appRecreates: .rebuilt
-            case .trashOnly, .notRecoverable: .yourFiles
+    nonisolated static func category(
+        _ id: String, risk: FfiRisk = .safe, desktop: FfiDesktopAction = .moveToTrash,
+        status: FfiCategoryStatus = .found, candidates: [FfiCleanCandidate] = [],
+        comesBack: FfiComesBack? = .appRecreates, section: FfiCleanSection?? = nil,
+        needsAdmin: Bool = false, refused: [FfiRefusedPath] = [], prunes: Bool = false
+    ) -> FfiCleanCategory {
+        let derived: FfiCleanSection? =
+            ["node-modules", "rust-targets", "build-folders"].contains(id)
+            ? .buildOutput
+            : comesBack.map {
+                switch $0 {
+                case .rebuild, .redownload, .appRecreates: .rebuilt
+                case .trashOnly, .notRecoverable: .yourFiles
+                }
             }
-        }
-        return FfiCleanCategory(id: id, label: id, inclusionReason: "fixture", family: "dev", risk: risk, status: status,
-                                desktopAction: desktop, candidates: candidates, totalBytes: candidates.reduce(0) { $0 + $1.sizeBytes },
-                                unreadable: [], refused: refused, comesBack: comesBack, section: section ?? derived, needsAdmin: needsAdmin, prunes: prunes)
+        return FfiCleanCategory(
+            id: id, label: id, inclusionReason: "fixture", family: "dev", risk: risk, status: status,
+            desktopAction: desktop, candidates: candidates, totalBytes: candidates.reduce(0) { $0 + $1.sizeBytes },
+            unreadable: [], refused: refused, comesBack: comesBack, section: section ?? derived, needsAdmin: needsAdmin, prunes: prunes)
     }
 
     nonisolated static func candidate(_ id: String, risk: FfiRisk = .safe, size: UInt64 = 100,

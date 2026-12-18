@@ -194,14 +194,12 @@ import TinyEngine
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-board-docker-\(UUID().uuidString)")
         let suite = "tinysift-board-docker-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
-        let board = WidgetBoardSwitch.override, page = DockerPageSwitch.override
+        let page = DockerPageSwitch.override
         defer {
-            WidgetBoardSwitch.override = board
             DockerPageSwitch.override = page
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: folder)
         }
-        WidgetBoardSwitch.override = true
         DockerPageSwitch.override = true
         let state = AppState(dockerEngine: DockerFixture(), markerDirectory: folder, cleanDefaults: defaults)
         state.boardTrail = [.disk]
@@ -222,14 +220,12 @@ import TinyEngine
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-board-docker-\(UUID().uuidString)")
         let suite = "tinysift-board-docker-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
-        let board = WidgetBoardSwitch.override, page = DockerPageSwitch.override
+        let page = DockerPageSwitch.override
         defer {
-            WidgetBoardSwitch.override = board
             DockerPageSwitch.override = page
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: folder)
         }
-        WidgetBoardSwitch.override = true
         DockerPageSwitch.override = true
         let state = AppState(dockerEngine: DockerFixture(), markerDirectory: folder, cleanDefaults: defaults)
         state.boardSheet = .docker

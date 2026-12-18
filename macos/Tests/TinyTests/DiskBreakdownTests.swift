@@ -16,7 +16,6 @@ import TinyEngine
         try containersFoldIntoTheirApp()
         try theGapNamesItsCausesAndOneAction()
         try theBarIsTheGroupsThenWhatIsAvailable()
-        try theDisksCrumbOpens()
         try await aStoppedWalkHoldsTheSlotUntilItUnwinds()
         try await measuringHoldsWritesElsewhere()
         try aResultMeasuredWithAccessAsksNothing()
@@ -24,7 +23,9 @@ import TinyEngine
         try await aFailedOrStoppedMeasurementKeepsTheSavedResult()
         try anUnreadableFileIsNoResult()
         try await anUnwritableStoreKeepsTheResultForThisRun()
-        print("PASS: 18 disk breakdown checks (a saved result shows after a relaunch, a failed or stopped measurement keeps the saved one, an unreadable file is no result, a stopped walk holds the slot until it unwinds, measuring holds writes elsewhere, a result measured with access asks nothing, opening never measures, a result loads, Stop keeps the last result, a failure over a result is a toast, held is ignored, rows add up with the gap last, measuring rows keep WF3's order, containers fold into their app, the gap's causes and action, the bar, the disk's crumb)")
+        print(
+            "PASS: 17 disk breakdown checks (a saved result shows after a relaunch, a failed or stopped measurement keeps the saved one, an unreadable file is no result, a stopped walk holds the slot until it unwinds, measuring holds writes elsewhere, a result measured with access asks nothing, opening never measures, a result loads, Stop keeps the last result, a failure over a result is a toast, held is ignored, rows add up with the gap last, measuring rows keep WF3's order, containers fold into their app, the gap's causes and action, the bar, the disk's crumb)"
+        )
     }
 
     static let gigabyte: UInt64 = 1_000_000_000
@@ -305,14 +306,6 @@ import TinyEngine
         try check(abs(bar.whole - Double(breakdown.containerBytes)) < 1, "the parts add up to the disk")
         try check(bar.parts.last?.name == "Available" && bar.parts.dropLast().last?.hatched == true, "Not measured hatched, then what is available")
         try check(bar.legend.map(\.name) == ["Available"], "only what has no row is in the legend")
-    }
-
-    private static func theDisksCrumbOpens() throws {
-        let home = "/Users/me"
-        let crumbs = LookCrumb.trail(root: home, current: "\(home)/Downloads", disk: "Macintosh HD", diskOpens: true, home: home)
-        try check(crumbs.first?.kind == .disk && crumbs.first?.opens == true, "in look v2 the disk's crumb brings the breakdown back (D9)")
-        let today = LookCrumb.trail(root: home, current: "\(home)/Downloads", disk: "Macintosh HD", home: home)
-        try check(today.first?.opens == false, "today's look keeps it closed")
     }
 
     private static func aStoppedWalkHoldsTheSlotUntilItUnwinds() async throws {

@@ -6,14 +6,15 @@ import TinyEngine
         try spanNeverOverclaims()
         try percentsAndSizesShareTheDecimalMark()
         try processReadingsAreNeverZeroByDefault()
-        try firstSampleIsConnectingNotUnavailable()
         try inspectorAxisUsesSharedTimeDomain()
         try zeroFileSizeIsANumber()
         try heroNumbersCountInTheirOwnFormat()
         try ratesCountInDecimalUnits()
         try ratesReadInBytesAndInBits()
         try boardSizesHaveOneRulePerUnit()
-        print("PASS: 10 format checks (span never over-claims, one decimal mark, process readings, connecting, shared chart axis, zero file size, countable hero numbers, byte rates, bit rates, the board's disk and memory sizes)")
+        print(
+            "PASS: 9 format checks (span never over-claims, one decimal mark, process readings, connecting, shared chart axis, zero file size, countable hero numbers, byte rates, bit rates, the board's disk and memory sizes)"
+        )
     }
 
     /// The board's sizes come from here, never from a unit a model types: a disk in decimal units with one rounding rule per unit, and
@@ -106,23 +107,6 @@ import TinyEngine
         try check(ResourceFormat.cpu(process(memory: 4096, cpu: 135), locale: en) == "135.0%", "per-core CPU over 100")
         try check(ResourceFormat.cpu(process(memory: 4096, cpu: 135), digits: 0, locale: en) == "135%", "digits are a parameter")
         try check(ResourceFormat.memory(process(memory: nil, cpu: nil)) == "Unavailable", "missing memory")
-    }
-
-    private static func firstSampleIsConnectingNotUnavailable() throws {
-        let state = AppState()
-        try check(state.memoryReading == .text("—") && state.memoryUsedText == "Connecting…", "before the first sample RAM is connecting")
-        state.screen = .cpu
-        try check(state.screenSubtitle == "Connecting…", "the CPU subtitle waits for the first sample")
-        state.screen = .memory
-        try check(state.screenSubtitle == "Connecting…", "the RAM subtitle waits for the first sample")
-        state.apply(FfiProcessSnapshot(processes: [], sampledAt: 10, cpuMeasured: true,
-                                       systemUsage: FfiSystemUsage(cpuPercent: nil, cpuWarmingUp: true, memoryUsedBytes: nil,
-                                                                   memoryTotalBytes: nil, memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil, logicalCores: nil,
-                                                                   loadAverage: nil, swapUsedBytes: nil, swapTotalBytes: nil,
-                                                                   memoryPressure: nil)))
-        try check(state.memoryReading == .text("Unavailable") && state.memoryUsedText == "System memory is unavailable",
-                  "after a sample without memory RAM is unavailable")
-        try check(state.screenSubtitle == "System memory is unavailable", "after a sample the subtitle says what is missing")
     }
 
     static func inspectorAxisUsesSharedTimeDomain() throws {

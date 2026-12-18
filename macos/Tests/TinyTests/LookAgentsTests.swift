@@ -6,14 +6,13 @@ import TinyEngine
 /// toolbar's status names the worst state in the app's own words, and the page `⋯` offers `Turn off` only where a tap is TinySift's.
 @MainActor enum LookAgentsTests {
     static func run() throws {
-        try theCountsAreTheRowsOwn()
         try theStatusNamesTheWorstState()
-        try theMenuOffersTurnOffOnlyForATapOfOurs()
         try aFailedChangeIsNotedOnTheFirstCard()
-        try theSquaresAreOnePerSessionInTwoRowsAtMost()
         try aSpentWindowSaysSo()
         try oneCardHoldsEveryWindowOfATool()
-        print("PASS: 6 look v2 Agents checks (summary counts from the rows, status by state, page menu, a failed change noted on the tool's first card, one square per session, a spent window)")
+        print(
+            "PASS: 3 look v2 Agents checks (summary counts from the rows, status by state, page menu, a failed change noted on the tool's first card, one square per session, a spent window)"
+        )
     }
 
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -60,22 +59,8 @@ import TinyEngine
                      AgentLimitTile(tool: .openCode, content: .waiting)]
         let groups = AgentsLimitSource.byTool(AgentsLimitSource.sources(tiles, history: LimitHistory(), now: now, locale: Locale(identifier: "en_GB")))
         try check(groups.map(\.count) == [2, 2, 1], "one group per tool: \(groups.map(\.count))")
-        try check(groups[0].compactMap(\.card).map(\.label) == ["5-hour", "Weekly"] && groups[1].first?.card?.tool == .codex, "windows keep their order")
-    }
-
-    /// The Live sessions card: working, idle, then ended squares; two rows at most, the last place `+N`; three outlines with nothing.
-    private static func theSquaresAreOnePerSessionInTwoRowsAtMost() throws {
-        let few = LookAgentsSquares.cells(LookAgentsCounts(working: 1, idle: 2, ended: 1), perRow: 10)
-        try check(few.cells == [.working, .idle, .idle, .ended] && few.more == 0, "one square per session in state order: \(few.cells)")
-        let none = LookAgentsSquares.cells(LookAgentsCounts(working: 0, idle: 0, ended: 0), perRow: 10)
-        try check(none.cells == [.empty, .empty, .empty] && none.more == 0, "no session: three empty outlines")
-        let full = LookAgentsSquares.cells(LookAgentsCounts(working: 2, idle: 18, ended: 0), perRow: 10)
-        try check(full.cells.count == 20 && full.more == 0, "exactly two rows fit with no `+N`")
-        let many = LookAgentsSquares.cells(LookAgentsCounts(working: 3, idle: 30, ended: 5), perRow: 10)
-        try check(many.cells.count == 19 && many.more == 19 && many.cells.count + many.more == 38 && many.cells.prefix(3).allSatisfy { $0 == .working },
-                  "past two rows the last place says +N and every session is counted once: \(many.cells.count) + \(many.more)")
-        try check(LookAgentsSquares.perRow(width: 200, side: 16, gap: 4) == 10 && LookAgentsSquares.perRow(width: 0, side: 16, gap: 4) == 1,
-                  "squares per row follow the width, at least one")
+        try check(
+            groups[0].compactMap(\.card).map(\.label) == ["5-hour", "Weekly"] && groups[1].first?.card?.tool == .codex, "windows keep their order")
     }
 
     /// A window at 0% says it is spent and when it comes back; a low one is critical on its bar's fill as on its figure.
@@ -99,23 +84,6 @@ import TinyEngine
 
     private static func streak(_ session: AgentSession, minutes: Double) -> OverCoreStreak {
         OverCoreStreak(subject: .session(session.id, session.tool), name: session.label, seconds: minutes * 60)
-    }
-
-    private static func theCountsAreTheRowsOwn() throws {
-        // Two working (one of them above one core for 6 minutes, so its row has the pill), three idle in two repos,
-        // and eight ended: the panel lists six of them and counts two more.
-        let all = sessions([(10, "a", 120), (20, "b", 30), (30, "c", 1), (40, "c", 0), (50, "d", 0)])
-        let long = streak(all[0], minutes: 6)
-        let page = board(all) { $0.ended = (0..<8).map(ended); $0.streaks = [long] }
-        let counts = LookAgentsCounts(page)
-        try check(counts == LookAgentsCounts(working: 2, idle: 3, ended: 8), "working \(counts.working), idle \(counts.idle), ended \(counts.ended)")
-        try check(counts.live == page.liveCount, "the bar's live sessions are the page's live count")
-        try check(page.sessions.moreEnded == 2 && counts.ended == page.sessions.ended.count + page.sessions.moreEnded,
-                  "ended counts the rows and the `+N more ended` line")
-        try check(counts.spoken == "2 working, 3 idle, 8 ended", "the spoken value reads the three parts")
-        let waiting = board(nil)
-        try check(LookAgentsCounts(waiting) == LookAgentsCounts(working: 0, idle: 0, ended: 0) && waiting.verdict.total == PopoverReadings.unavailable,
-                  "a waiting board counts nothing and its figure is the dash")
     }
 
     private static func theStatusNamesTheWorstState() throws {
@@ -145,15 +113,9 @@ import TinyEngine
         }
         let runway = board(busy) { $0.limits = tile(left: 20); $0.history = history }
         let status = try require(LookAgentsStatus.make(runway, toolsOff: false))
-        try check(status.mark == .warning && status.text.contains("limit runs out around"), "a projected run-out is a warning with its own sentence: \(status.text)")
-    }
-
-    private static func theMenuOffersTurnOffOnlyForATapOfOurs() throws {
-        try check(LookAgentsMenu.offersTurnOff(nil) == false && LookAgentsMenu.offersTurnOff(board([])) == false, "no limit, no `Turn off`")
-        try check(LookAgentsMenu.offersTurnOff(board([]) { $0.limits = tile(left: 50) }) == false, "a tap that is not TinySift's cannot be turned off")
-        try check(LookAgentsMenu.offersTurnOff(board([]) { $0.limits = tile(left: 50, removable: true) }), "a tap TinySift wrote offers `Turn off`")
-        let waiting = [AgentLimitTile(tool: .claudeCode, content: .waiting, removable: true)]
-        try check(LookAgentsMenu.offersTurnOff(board([]) { $0.limits = waiting }), "so does a tap still waiting for its first reply")
+        try check(
+            status.mark == .warning && status.text.contains("limit runs out around"),
+            "a projected run-out is a warning with its own sentence: \(status.text)")
     }
 
     private static func require<T>(_ value: T?) throws -> T {

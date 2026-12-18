@@ -153,39 +153,26 @@ import TinyEngine
         try check(MenuBarBoardSize.rows(visible: nil, rows: 2) == 2, "two apps, two rows")
     }
 
-    /// Inferred: a tile opens the window on what its board tile opens, and nothing scans; the sidebar window a release draws has no
-    /// sheets, so there Smart Clean opens its page's Review and the disk opens Storage.
+    /// Inferred: a tile opens the window on what its board tile opens, and nothing scans.
     private static func aTileOpensWhatItsBoardTileOpens() throws {
         let name = "tinysift-menubar-board-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
         defer {
-            WidgetBoardSwitch.override = nil
             try? FileManager.default.removeItem(at: directory)
             defaults.removePersistentDomain(forName: name)
         }
         let state = AppState(cleanEngine: FakeCleanEngine(), markerDirectory: directory, cleanDefaults: defaults)
-        WidgetBoardSwitch.override = true
         state.screen = .cpu
         state.openFromPopoverBoard(.smartClean)
         try check(state.screen == .overview && state.boardSheet == .review(.top) && state.clean.phase != .scanning,
                   "on the board, Smart Clean opens the Review sheet and scans nothing")
         state.openFromPopoverBoard(.diskSheet)
         try check(state.boardSheet == .disk, "on the board, the disk opens its sheet")
-        WidgetBoardSwitch.override = false
         state.boardSheet = nil
-        state.openFromPopoverBoard(.smartClean)
-        try check(state.screen == .smartClean && state.boardSheet == nil && state.clean.phase != .scanning,
-                  "in the sidebar window, Smart Clean opens its page and scans nothing")
-        state.openFromPopoverBoard(.diskSheet)
-        try check(state.screen == .storage && state.boardSheet == nil, "in the sidebar window, the disk opens Storage")
         state.openFromPopoverBoard(.popover(.memory))
-        try check(state.screen == .memory, "Memory opens its page")
-        state.openFromPopoverBoard(.popover(.cpu))
-        try check(state.screen == .cpu, "CPU opens its page")
-        state.openFromPopoverBoard(.screen(.agents))
-        try check(state.screen == .agents && state.agentsOpening == .limits, "a limit opens Agents at its limits")
+        try check(state.screen == .overview && state.boardPopoverAsked == .memory, "Memory opens its popover on the board")
         state.openFromPopoverBoard(.cleanGroup("xc"))
-        try check(state.screen == .smartClean && state.boardSheet == nil, "a CLEAN group opens Smart Clean in the sidebar window")
+        try check(state.screen == .overview && state.boardSheet == .review(.group("xc")), "a CLEAN group opens its Review row")
     }
 }

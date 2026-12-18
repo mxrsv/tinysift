@@ -14,7 +14,9 @@ import TinyEngine
         try aRunsFirstMinuteWaitsForCPU()
         try breakdownsAddUpToExactly100()
         try theRealPageSmallThings()
-        print("PASS: 7 real-shaped data checks (tables in figure order with ties, zeros and a late app, every row kept; a held table keeps its places with live figures, drops a quit app without moving the pick, appends a new app, holds under focus and the menu, shows a picked sort at once; Active Agents lists the table's sessions when the sample is not current; lines start at their first read sample; a run's first minute waits for CPU; Breakdowns add up to exactly 100 with 0% parts in macOS; attention in one sentence, repeated tools named by session, a second area tall enough for its name, row tiles as wide as their text)")
+        print(
+            "PASS: 3 real-shaped data checks (tables in figure order with ties, zeros and a late app, every row kept; a held table keeps its places with live figures, drops a quit app without moving the pick, appends a new app, holds under focus and the menu, shows a picked sort at once; Active Agents lists the table's sessions when the sample is not current; lines start at their first read sample; a run's first minute waits for CPU; Breakdowns add up to exactly 100 with 0% parts in macOS; attention in one sentence, repeated tools named by session, a second area tall enough for its name, row tiles as wide as their text)"
+        )
     }
 
     private static let gibibyte = Double(1 << 30)
@@ -90,8 +92,6 @@ import TinyEngine
         let sessions = AgentSessions.make(read.rows, workingDirectories: read.folders)
         return (LookTableRows.ranked(groups: AppGroups.make(read.rows, catalog: [:]), sessions: sessions), sessions)
     }
-
-    // MARK: 1. Order
 
     /// The captures read 3.0, 0.3, 0.9, 0.0, 0.1 under `CPU ⌄` and 4.92 GB, 112.8 MB, 577.1 MB under `Memory ⌄`: the order was
     /// `OverviewRanking`'s smoothed value with a 1.25 × lead, not the figure, and it kept 24 rows. Now the column and the order agree.
@@ -177,6 +177,8 @@ import TinyEngine
         try check(LookRowHold().retaking(byName) == LookRowHold(), "with no hold a sort needs no retake")
     }
 
+    // MARK: 1. Order
+
     // MARK: 2. Active Agents
 
     /// The capture read `0` and `No agents` beside six sessions in the table: the card took `inputs.sessions`, nil while the window's
@@ -192,8 +194,6 @@ import TinyEngine
         let tableAgents = LookTableRows.byCPU(groups, sessions: sessions, cores: 12).filter { $0.category == .agents }.count
         try check(tableAgents == model.agents.rows.reduce(0) { $0 + $1.sessions }, "the card counts the sessions the table lists")
     }
-
-    // MARK: 3. Lines
 
     /// The captures drew CPU and Network as stubs at the right with `Since 19:48`, Memory across the width: every line started at the
     /// oldest sample of any measure, and the samples at each launch have memory but no CPU or network.
@@ -228,6 +228,8 @@ import TinyEngine
         try check(page.usage.line.runs.first?.first?.x == 0 && page.usage.line.live?.x == 1, "the CPU page's Usage line spans its width")
     }
 
+    // MARK: 3. Lines
+
     /// The day file on the test Mac had a CPU-less minute at every launch: the first tick rolled a minute from one warming-up sample.
     private static func aRunsFirstMinuteWaitsForCPU() throws {
         let start = Date(timeIntervalSince1970: 1_763_300_000)
@@ -238,8 +240,6 @@ import TinyEngine
         for second in stride(from: 10.0, through: 60, by: 10) { record.append(MachineSample(at: start.addingTimeInterval(second), cpu: 20, memoryUsed: 8 << 30)) }
         try check(day.roll(record, now: start.addingTimeInterval(60)) && day.samples.last?.cpu != nil, "a minute later the minute has CPU")
     }
-
-    // MARK: 5. Breakdown
 
     /// The capture read Apps 6, Agents 1, macOS 17, Idle 77: 101, each part rounded on its own.
     private static func breakdownsAddUpToExactly100() throws {
@@ -264,6 +264,8 @@ import TinyEngine
                   "Memory's shares read 100 in four fixed rows: \(memory.parts.map { "\($0.name) \($0.percent)" })")
         try check(abs((memory.parts.last?.value ?? 0) - 7.4) < 1e-9, "Free stays total − used")
     }
+
+    // MARK: 5. Breakdown
 
     // MARK: 8. Small things
 

@@ -4,6 +4,17 @@ import TinyEngine
 /// The Docker page's rows, ticks and totals from one scan (spec tiny-cli 2026-12-04-docker-page). Pure, so the checks can test it.
 /// Core enforces the same locks; here they decide what can be ticked.
 enum DockerModel {
+    /// The board's tile title when Docker cannot be read.
+    static func title(_ scan: FfiDockerScan) -> String {
+        switch scan {
+        case .ready: ""
+        case .notInstalled: "Docker isn’t on this Mac"
+        case .notRunning(let runtime, _): "\(runtimeName(runtime)) isn’t running"
+        case .remote(let host): "Docker points at \(host), not this Mac"
+        case .error: "Docker could not be read"
+        }
+    }
+
     enum Kind: Int, CaseIterable, Equatable {
         case images, containers, volumes, cache
 

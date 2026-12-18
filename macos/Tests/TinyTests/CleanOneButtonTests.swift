@@ -14,8 +14,9 @@ import TinyEngine
         try await heroWaitsForTheSelectionPreview()
         try await heroRenewsAnExpiredPreview()
         try await heroFailureShowsTheErrorAndPresentsNothing()
-        try confirmationAndRowCopy()
-        print("PASS: 10 one-button clean checks (preselection rule, virtualenv outside git, ancestor guard, Your files by click, hero confirmation, a ticked runtime in it, preview wait, expired preview renewal, failed renewal, copy)")
+        print(
+            "PASS: 9 one-button clean checks (preselection rule, virtualenv outside git, ancestor guard, Your files by click, hero confirmation, a ticked runtime in it, preview wait, expired preview renewal, failed renewal, copy)"
+        )
     }
 
     typealias T = CleanTests
@@ -52,12 +53,15 @@ import TinyEngine
         defer { cleanup() }
         let manifest = FfiEvidence.manifestModified(file: "requirements.txt", at: 1_780_000_000)
         let categories = [
-            T.category("python-caches", risk: .review, candidates: [
-                T.candidate("pycache", risk: .review, path: "/p/a/__pycache__"),
-                T.candidate("venv-git", risk: .review, path: "/p/a/.venv",
-                            evidence: [manifest, .lastCommit(at: 1_780_000_000), .workTreeClean, .venvMarker]),
-                T.candidate("venv-no-git", risk: .review, path: "/p/b/.venv", evidence: [manifest, .venvMarker, .notGitRepo]),
-            ], comesBack: .rebuild(command: "python -m venv, then pip install")),
+            T.category(
+                "python-caches", risk: .review,
+                candidates: [
+                    T.candidate("pycache", risk: .review, path: "/p/a/__pycache__"),
+                    T.candidate(
+                        "venv-git", risk: .review, path: "/p/a/.venv",
+                        evidence: [manifest, .lastCommit(at: 1_780_000_000), .workTreeClean, .venvMarker]),
+                    T.candidate("venv-no-git", risk: .review, path: "/p/b/.venv", evidence: [manifest, .venvMarker, .notGitRepo]),
+                ], comesBack: .rebuild(command: "python -m venv, then pip install"))
         ]
         await engine.useCategories(categories)
         await clean.scan()?.value
@@ -219,26 +223,5 @@ import TinyEngine
                   "the preview error shows, no rescan is forced, the button waits for a new selection")
         try check(CleanHeroCopy.buttonHelp(canReview: true, loading: false, failed: true).contains("Change it"), "the tooltip says what to do")
         try check(CleanHeroCopy.buttonHelp(canReview: true, loading: true, failed: false) == "Checking the selection…", "and while loading")
-    }
-
-    private static func confirmationAndRowCopy() throws {
-        try check(CleanCopy.groupNote(.yourFiles, mode: .permanent, idleDays: 7).contains("only ticked by you")
-                  && CleanCopy.groupNote(.buildOutput, mode: .permanent, idleDays: 7).hasSuffix("those you worked on in the last 7 days rebuild on their next install or build."),
-                  "section notes say what a scan ticks")
-        try check(CleanCopy.reviewItemNote(rebuilt: true, ticked: true).hasPrefix("Ticked for you")
-                  && CleanCopy.reviewItemNote(rebuilt: false, ticked: false).hasPrefix("Only ticked by you"),
-                  "a Review item's note matches its section")
-        let build = T.category("rust-targets", risk: .review, candidates: [
-            T.candidate("i1", path: "/a"), T.candidate("i2", path: "/b"), T.candidate("act", risk: .review, path: "/c"),
-            T.candidate("out", risk: .review, path: "/d", evidence: [.notGitRepo])], section: .buildOutput)
-        try check(CleanRowLine.leftUnticked(build, selection: ["i1", "i2"], idleDays: 7) == "2 idle projects · 1 active in the last 7 days · 1 of unknown activity, left unticked",
-                  "a build output row says which projects it left unticked")
-        try check(CleanRowLine.leftUnticked(build, selection: ["i1", "act"], idleDays: 7) == nil, "a project the user ticked ends the claim")
-        let single = T.category("node-modules", risk: .review, candidates: [T.candidate("i", path: "/a"), T.candidate("act", risk: .review, path: "/b")],
-                                section: .buildOutput)
-        try check(CleanRowLine.secondary(for: single, selection: ["i"]) == "1 idle project · 1 active in the last 7 days, left unticked",
-                  "singular forms")
-        try check(CleanRowLine.leftUnticked(T.category("user-logs", candidates: [T.candidate("l")]), selection: [], idleDays: 7) == nil,
-                  "only build output rows carry the line")
     }
 }

@@ -75,17 +75,6 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
   tap, even as a `simultaneousGesture`, holds every single click about 350 ms waiting for a second one (measured 2026-11-28).
   Pass `onDoubleClick` to [`statsActivatable`](../../macos/Sources/Tiny/StatsControls.swift) or `LookActivation` instead.
 
-- **A tile grid's room is computed, not measured.** The CPU and RAM pages decide how many rows of tiles fit from
-  [`DenseGrid`](../../macos/Sources/Tiny/DenseRows.swift)'s sizes and the verdict's measured height, then give each card an
-  exact height. A change to a tile's, header's or footer's height must change those constants too, or the page overflows by
-  the difference. RAM's cards keep a 340 pt floor (`RAMCardsGrid.heroMinimum`), what Free up's three moves need: the
-  mock's 250 pt stand-ins pushed the band off the page.
-- **A cancelled drag has no SwiftUI signal.** Dropping a tile or a line anywhere but on `Drop to quit` fires nothing, so
-  [`QuitDragState`](../../macos/Sources/Tiny/DropToQuitZone.swift) clears the zone by polling `NSEvent.pressedMouseButtons`
-  (after 250 ms, every 100 ms) and `end()` on release. Do not wait for a drop callback to hide the zone.
-- **A drag payload is text carrying only an identity.** [`QuitDragPayload`](../../macos/Sources/Tiny/DropToQuitModel.swift) is a
-  group id or a PID plus start time, and a drop resolves it against live state, so a process that ended or was renumbered between
-  the drag and the drop asks nothing. Never put a process's figures or a request in it.
 - **The responsible process may answer nothing.** Core reads it through private API; when it is `None` the grouping falls
   back to the parent chain, so a logo-less helper shows as its own tile again. Never treat `None` as "no app".
 

@@ -8,10 +8,8 @@ struct TinyNativeApp: App {
     static let mainWindowID = "processes"
     var body: some Scene {
         Window(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "TinySift Dev", id: Self.mainWindowID) {
-            // The welcome page in the app's place until a look is stored (LG-U10); the window's hooks below stay on either.
-            FirstRunLookGate(firstRun: delegate.firstRunLook, permissions: delegate.state.permissions) { ProcessesView(state: delegate.state) }
+            ProcessesView(state: delegate.state)
                 .environment(\.reportProblem, reportProblem)
-                .environment(\.appUpdater, delegate.updater)
                 .background(MainWindowReader(onWindow: { [delegate] in delegate.mainWindowAppeared($0) },
                                              early: { [delegate] in delegate.mainWindowArrived($0); MainWindowSizing.attach(to: $0) }))
                 .registersOpenWindow(id: Self.mainWindowID) { [delegate] open in delegate.openWindowActionAppeared(open) }
@@ -44,7 +42,6 @@ struct TinyNativeApp: App {
                          updater: delegate.updater, launchAtLogin: delegate.launchAtLogin)
                 .environment(\.appSettings, delegate.state.settings)
                 .environment(\.agentLimitsControl, delegate.state)
-                .environment(\.showWelcomePage, delegate.welcomePageAction)
                 .environment(\.alertMonitor, delegate.alerts)
                 .environment(\.globalShortcut, delegate.globalShortcut)
                 .environment(\.menuBarLive, delegate.menuBarReadings.map { MenuBarLiveReadings(source: $0) } ?? .none)
@@ -113,15 +110,13 @@ private struct CheckForUpdatesButton: View {
         // checks in, which AppKit does on first use; marking it an agent app here, before anything touches AppKit, means the
         // process is born without a tile instead of being born with one and dropping it 30 ms later (hundreds of renders made
         // the Dock jump for a whole gate run). The interactive fixture window wants its tile and menu bar, so it is left alone.
-        if arguments.count >= 2, arguments[1] == "--snapshot" || arguments[1] == "--stage",
+        if arguments.count >= 2, arguments[1] == "--snapshot",
            ProcessInfo.processInfo.environment["TINY_SNAPSHOT_INTERACTIVE"] != "1" {
             startAsAgentApp()
         }
         do {
             if arguments.count == 2 && arguments[1] == "--smoke-test" {
                 try await smokeTest()
-            } else if try await runStage(arguments) {
-                return
             } else if try await runSnapshot(arguments) {
                 return
             } else if try await runSmokeHook(arguments) {

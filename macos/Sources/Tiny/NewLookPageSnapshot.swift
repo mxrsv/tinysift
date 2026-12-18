@@ -3,35 +3,10 @@ import AppKit
 import SwiftUI
 import TinyEngine
 
-/// The new look's pages in the real window (`ProcessesView`) on a fixture Mac, so a render can sit beside the mock at the same size
-/// (`TINY_SNAPSHOT_SIZE=1024x640`, `1180x760`, `1440x850`; 1180 × 760 by default). Test-only: the processes, the 20 minutes of
+/// The fixture Mac the board's scenes draw on (`NewLookPageFixture`), and the titled window they render in. Test-only: the processes, the 20 minutes of
 /// machine history, the agent limits, the disk and the Storage split are sample values fed through the app's own read paths
 /// (`requestRefresh`, `MachineRecorder.sampleOnce`, `refreshLimits`); nothing reads this Mac and nothing is written to its stores.
 /// A scene is a render, not the running app.
-extension Main {
-    static let newLookPageScenes: Set<SnapshotScene> = [.newLookOverview, .newLookOverviewHot, .newLookMemory, .newLookCPU,
-                                                        .newLookOverviewReal, .newLookMemoryReal, .newLookCPUReal]
-
-    @MainActor static func renderNewLookPage(_ scene: SnapshotScene, to url: URL) async throws {
-        if [.newLookOverviewReal, .newLookMemoryReal, .newLookCPUReal].contains(scene) {
-            let state = try await NewLookRealFixture.state()
-            state.screen = scene == .newLookMemoryReal ? .memory : scene == .newLookCPUReal ? .cpu : .overview
-            try await renderInTitledWindow(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url,
-                                           pageScrolls: state.screen == .overview)
-            print("Rendered \(scene.rawValue) on the real-shaped Mac to \(url.path)")
-            return
-        }
-        let hot = scene == .newLookOverviewHot
-        let state = try await NewLookPageFixture.state(hot: hot)
-        state.screen = switch scene {
-        case .newLookMemory: .memory
-        case .newLookCPU: .cpu
-        default: .overview
-        }
-        try await render(ProcessesView(state: state, startsPolling: false), size: NSSize(width: 1180, height: 760), to: url)
-        print("Rendered \(scene.rawValue) on the fixture Mac to \(url.path)")
-    }
-}
 
 /// Renders like `render(_:size:to:)`, but in a window with the app's titlebar (`.hiddenTitleBar`: full-size content under a transparent
 /// titlebar, 32 pt of safe area at its top), so the page gets the height the running app gives it, not the whole window a borderless
@@ -77,16 +52,7 @@ extension Main {
         CutTextCensus.report(size: host.bounds.size)
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try png.write(to: url, options: .atomic)
-        if size.height >= 760, !tall.isEmpty, !pageScrolls { throw NewLookRealFixture.Failure.scrolls }
-    }
-}
-
-extension LookCleanup {
-    /// A state as the gallery draws it; the window derives it from Smart Clean (`init(layout:…)`).
-    init(fixture state: State, rows: [Row], found: String?) {
-        self.state = state
-        self.rows = rows
-        self.found = found
+        if size.height >= 760, !tall.isEmpty, !pageScrolls { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "The page scrolls at \(Int(size.width)) × \(Int(size.height))"]) }
     }
 }
 
@@ -167,41 +133,30 @@ enum NewLookPageFixture {
 
     /// The whole fixture state, read through the app's paths. `splitRead` false leaves Storage's split at the disk's used and free parts only
     /// (neither the Apps nor the System read has come in). `scansClean` false leaves Smart Clean unscanned this session.
-    /// `sealed` is for a stage recording (`StageTour.swift`): every engine is a fixture, Quit and Force Quit refuse, Claude Code's settings
-    /// live in a temporary folder and the permission checks answer granted.
     @MainActor static func state(hot: Bool, worst: Bool = false, fault: Fault = .none, splitRead: Bool = true, crowded: Bool = false,
-                                 scansClean: Bool = true, sealed: Bool = false) async throws -> AppState {
+                                 scansClean: Bool = true) async throws -> AppState {
         let defaults = Main.cleanDefaults
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-new-look-\(ProcessInfo.processInfo.processIdentifier)")
         try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
         // The disk Storage and Smart Clean draw (`LookSmartCleanScene.capacity`, `freeBefore`), so every scene of the fixture Mac agrees.
-        // A stage recording measures the disk too, so the whole app shows the measured disk's figures.
-        let measured = sealed ? DisplayDiskEngine.report(access: true) : nil
         let disk = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/System/Volumes/Data",
-                                   totalBytes: measured?.containerBytes ?? UInt64(LookSmartCleanScene.capacity),
-                                   availableBytes: measured?.availableBytes ?? (hot ? 19_000_000_000 : UInt64(LookSmartCleanScene.freeBefore)))
+                                   totalBytes: UInt64(LookSmartCleanScene.capacity),
+                                   availableBytes: (hot ? 19_000_000_000 : UInt64(LookSmartCleanScene.freeBefore)))
         let engine = NewLookProcessEngine(hot: hot, worst: worst, fault: fault, crowded: crowded)
         let limits = AgentLimitReads(claudeCode: .reading(AgentLimitReading(tool: .claudeCode, windows: [
             .init(minutes: 300, usedPercent: hot ? 88 : 50, resetsAt: now.addingTimeInterval(7200)),
             .init(minutes: 10080, usedPercent: hot ? 91 : 30, resetsAt: now.addingTimeInterval(3 * 86_400))], readAt: now)),
                                      codex: .reading(AgentLimitReading(tool: .codex, windows: [
             .init(minutes: 300, usedPercent: 23, resetsAt: now.addingTimeInterval(9000))], readAt: now)))
-        let seal = sealed ? Main.stageSeal(defaults: defaults, folder: markers) : nil
-        let state = AppState(processEngine: engine, cleanEngine: CleanCardsLiveEngine(found: LookSmartCleanShot.all[.lookSmartCleanResults]?.scene(SmartCleanFixture.busy) ?? []),
-                             storageEngine: measured.map { Main.stageStorage(disk: disk, report: $0) } ?? DisplayStorageEngine(capacity: disk),
-                             largeFilesEngine: seal?.largeFiles, duplicatesEngine: seal?.duplicates, dockerEngine: seal?.docker,
-                             uninstallEngine: DisplayUninstallEngine(listing: sealed ? .apps : .stalls),
-                             caskEngine: seal?.cask, worktreeEngine: seal?.worktrees, browsersEngine: seal?.browsers,
-                             browserTabSource: seal?.tabs, loginItemsEngine: seal?.loginItems,
-                             markerDirectory: markers, permissions: seal?.permissions, cleanDefaults: defaults,
+        let state = AppState(processEngine: engine, cleanEngine: CleanCardsLiveEngine(found: SmartCleanFixture.busy),
+                             storageEngine: DisplayStorageEngine(capacity: disk),
+                             markerDirectory: markers, cleanDefaults: defaults,
                              limitReader: { tools in
                                  var reads = limits
                                  reads.tools = tools
                                  return reads
-                             }, limitsHome: seal?.home ?? FileManager.default.homeDirectoryForCurrentUser,
-                             terminate: seal?.terminate, quitApp: seal?.quitApp)
+                             }, limitsHome: FileManager.default.homeDirectoryForCurrentUser)
         state.readsAgents = true
-        state.sidebarWidth = AppState.clampSidebar(ProcessInfo.processInfo.environment["TINY_SNAPSHOT_SIDEBAR_WIDTH"].flatMap(Double.init) ?? 200)
         // Five minutes of list reads at the 25 s pace, for the tables' order and `Last 5 min`.
         for _ in 0..<NewLookProcessEngine.reads {
             state.requestRefresh()

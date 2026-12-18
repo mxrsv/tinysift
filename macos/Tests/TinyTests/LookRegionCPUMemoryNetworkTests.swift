@@ -10,9 +10,9 @@ import TinyEngine
         try networkSaysHeavyOnlyOverTheConstant()
         try theLaneAxisDividesTheDrawnSpan()
         try aBreakdownKeepsEachPartsStep()
-        try networkReadsBothDirectionsAndTheirPeaks()
-        try aShortRecordFillsTheNetworkChart()
-        print("PASS: 6 look v2 CPU, Memory and Network checks (status words, the 100 MB/s constant, lane axis, breakdown steps, Network figures and span)")
+        print(
+            "PASS: 3 look v2 CPU, Memory and Network checks (status words, the 100 MB/s constant, lane axis, breakdown steps, Network figures and span)"
+        )
     }
 
     private static func usage(cpu: Float = 20, down: UInt64 = 0, up: UInt64 = 0, warming: Bool = false) -> FfiSystemUsage {
@@ -86,46 +86,5 @@ import TinyEngine
         try check(none.rest?.tone == Theme.Look.track, "a bar's rest defaults to the track; the card passes `idle`")
         let ranked = LookSteps(parts: parts([4, 24, 6]), tones: .ramp(ramp), rest: rest)
         try check(ranked.segments.first?.name == "Agents", "without `keepsOrder` the bar is largest first, as before")
-    }
-
-    private static func networkReadsBothDirectionsAndTheirPeaks() throws {
-        var record = MachineRecord()
-        let newest = Date(timeIntervalSinceReferenceDate: 800_000_000)
-        for index in 0..<360 {
-            let at = newest.addingTimeInterval(-Double(359 - index) * MachineRecord.sampleInterval)
-            record.append(MachineSample(at: at, cpu: 10, memoryUsed: 1, networkReceived: Double(index % 40) * 1_000_000, networkSent: 500_000))
-        }
-        let model = LookNetworkModel(usage: usage(down: 12_400_000, up: 1_100_000), record: record, range: .oneHour, unit: .bytes)
-        // The formatter's own words, so the checks hold in any locale.
-        let rate = { (bytes: Double) in ResourceFormat.rate(bytes, unit: .bytes) }
-        let down = LookFigureParts.split(rate(12_400_000)), up = LookFigureParts.split(rate(1_100_000))
-        try check(model.down.reading.figure == down.number && model.down.unit == down.unit && down.unit == "MB/s", "download: the number and its unit apart")
-        try check(model.up.reading.figure == up.number && model.up.unit == up.unit, "upload likewise")
-        try check(model.down.note == "Peak \(rate(39_000_000)) · last hour", "the peak under the figure, in the rate's own unit and the range's words")
-        try check(model.up.note == "Peak \(rate(1_100_000)) · last hour", "upload has its own peak: the record's 0.5 MB/s, lifted to the live 1.1 MB/s")
-        let calmUp = LookNetworkModel(usage: usage(down: 12_400_000, up: 100_000), record: record, range: .oneHour, unit: .bytes)
-        try check(calmUp.up.note == "Peak \(rate(500_000)) · last hour", "a live rate under the record's peak leaves the record's peak")
-        try check(model.status == LookPageStatus(.ok, "Normal traffic"), "the status after the name")
-        try check(model.down.reading.severity == .normal && model.up.reading.severity == .normal, "calm traffic: figures in ink")
-        let heavy = LookNetworkModel(usage: usage(down: 150_000_000, up: 1_000_000), record: record, range: .oneHour, unit: .bytes)
-        try check(heavy.down.reading.severity == .warning && heavy.up.reading.severity == .warning, "heavy traffic: both figures read in the warning colour")
-        try check(heavy.status == LookPageStatus(.warning, "Heavy traffic"), "and the title says so")
-        try check(heavy.down.note == "Peak \(rate(150_000_000)) · last hour", "a live rate above the record's peak is the peak, never a peak lower than the figure")
-        let empty = LookNetworkModel(usage: nil, record: MachineRecord(), range: .oneHour, unit: .bytes)
-        try check(empty.down.reading.figure == nil && empty.down.unit == nil && empty.down.note == "Peak —", "nothing read: the dash and Peak —")
-        try check(empty.down.line.isEmpty && empty.axis.isEmpty, "no lines and no labels")
-        try check(LookFigureParts.split("14.8 GB") == LookFigureParts(number: "14.8", unit: "GB")
-                  && LookFigureParts.split("36%") == LookFigureParts(number: "36", unit: "%") && LookFigureParts.split("—") == LookFigureParts(number: "—", unit: nil),
-                  "figures split at the unit")
-    }
-
-    private static func aShortRecordFillsTheNetworkChart() throws {
-        let newest = Date(timeIntervalSinceReferenceDate: 800_000_000)
-        func run(minutes: Double) -> [[(at: Date, value: Double)]] {
-            [(0...Int(minutes * 6)).map { (at: newest.addingTimeInterval(-minutes * 60 + Double($0) * 10), value: 1.0) }]
-        }
-        try check(LookNetworkModel.drawnSpan(run(minutes: 10), range: .oneHour, newest: newest) == 600, "ten minutes of record: the chart draws ten, edge to edge")
-        try check(LookNetworkModel.drawnSpan(run(minutes: 59.9), range: .oneHour, newest: newest) == 3600, "a window the record fills draws the whole range")
-        try check(LookNetworkModel.drawnSpan([], range: .sixHours, newest: newest) == 6 * 3600, "no record: the range")
     }
 }

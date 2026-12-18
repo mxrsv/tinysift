@@ -1,24 +1,12 @@
 import ServiceManagement
 import SwiftUI
 
-/// Settings › General's `Show` beside the welcome page: the app's window shows it again. `nil` in scenes and checks, which have no
-/// window to show it in, so the row is not there.
-private struct ShowWelcomePageKey: EnvironmentKey { static let defaultValue: (@MainActor () -> Void)? = nil }
-
-extension EnvironmentValues {
-    var showWelcomePage: (@MainActor () -> Void)? {
-        get { self[ShowWelcomePageKey.self] }
-        set { self[ShowWelcomePageKey.self] = newValue }
-    }
-}
-
-/// The General page (GN1 to GN3, LG-U13, SW4): Open at login and its menu-bar-only switch, Look and the welcome page, the global
+/// The General page (GN1 to GN3, LG-U13, SW4): Open at login and its menu-bar-only switch, Look, the global
 /// shortcut, and Reset all settings. Without a login item, as in checks, the page has no login rows; below macOS 26 it has no Look
-/// row and no welcome page row, as the welcome page shows only there.
+/// row.
 struct GeneralSettingsView: View {
     let launchAtLogin: LaunchAtLogin?
     @Environment(\.appSettings) private var settings
-    @Environment(\.showWelcomePage) private var showWelcomePage
     /// Reset can switch agent tools back on; like their switches, it reads the limits again so their tiles have a reading at once.
     @Environment(\.agentLimitsControl) private var app
 
@@ -51,11 +39,6 @@ struct GeneralSettingsView: View {
             if LookMaterial.systemHasGlass {
                 SettingsGroup("Window") {
                     lookRow
-                    if let showWelcomePage {
-                        SettingsRow(icon: .symbol("hand.wave"), title: "Welcome page") {
-                            SettingsButton(title: "Show", action: showWelcomePage)
-                        }
-                    }
                 }
             }
             SettingsGroup("Shortcut") { GlobalShortcutRow() }

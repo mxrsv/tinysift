@@ -6,7 +6,6 @@ import Foundation
 // Public API
 //   struct CleanRowModel      one ranked row: words, state, the amount its Clean removes, its bar parts, its one action
 //   CleanRowModel.ordered     ranking by amount, still while a scan runs
-//   struct CleanRoundModel    what the docked round button says and does (CR5)
 //   struct CleanReportLine    the one sentence for a report-only category (CR3)
 
 /// One part of a row's bar: the part the round button also removes (full tone) or only the row's own Clean removes (`own`).
@@ -159,41 +158,6 @@ struct CleanRowModel: Identifiable, Equatable, Sendable {
         }
         func size(_ row: CleanRowModel) -> Int64 { row.state == .results ? Int64(clamping: row.bytes) : -1 }
         return rows.sorted { (size($1), position[$0.id] ?? 0) < (size($0), position[$1.id] ?? 0) }
-    }
-}
-
-// MARK: The round button (CR5)
-
-struct CleanRoundModel: Equatable, Sendable {
-    enum Intent: Equatable, Sendable {
-        case scan, stop, clean
-        /// Opens the Review sheet on this row, the screen's largest.
-        case review(rowID: String)
-        /// A run is under way; the button waits.
-        case cleaning
-    }
-
-    var intent: Intent
-    var title: String
-    var detail: String?
-    var accessibility: String
-
-    var isEnabled: Bool { intent != .cleaning }
-
-    /// Scan when nothing is scanned on the screen, Stop while scanning, `Clean · size` for the screen's round-button scope
-    /// (CS1, CS2), and Review on a screen with results but nothing in that scope (Files & Trash). Never a disabled button except
-    /// while a run is under way.
-    static func make(scanning: Bool, cleaning: Bool, rows: [CleanRowModel], roundBytes: UInt64, roundMark: CleanSizeMark, roundItems: Int) -> CleanRoundModel {
-        if cleaning { return CleanRoundModel(intent: .cleaning, title: "Cleaning…", detail: nil, accessibility: "Cleaning") }
-        if scanning { return CleanRoundModel(intent: .stop, title: "Stop", detail: nil, accessibility: "Stop scanning") }
-        let scanned = rows.contains { $0.state != .notScanned }
-        if roundItems > 0 {
-            let amount = CleanFigure.amount(roundBytes, mark: roundMark)
-            return CleanRoundModel(intent: .clean, title: "Clean", detail: amount, accessibility: "Clean \(CleanFigure(bytes: roundBytes, mark: roundMark).spoken)")
-        }
-        let largest = rows.filter { $0.state == .results && $0.badge == nil }.max { $0.bytes < $1.bytes }
-        if scanned, let largest { return CleanRoundModel(intent: .review(rowID: largest.id), title: "Review", detail: nil, accessibility: "Review \(largest.title)") }
-        return CleanRoundModel(intent: .scan, title: "Scan", detail: nil, accessibility: "Scan")
     }
 }
 

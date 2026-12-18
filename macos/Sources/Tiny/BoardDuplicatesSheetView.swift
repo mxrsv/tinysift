@@ -2,7 +2,7 @@ import SwiftUI
 import TinyEngine
 
 // The board's Duplicates sheet (spec 2026-12-13-widget-board, track B; D90 to D95, D104 to D113; render "TinySift — Duplicates Sheet"),
-// drawn over the dimmed board while `WidgetBoardSwitch` is on, on the shared tool-sheet blocks (`BoardToolSheet.swift`).
+// drawn over the dimmed board on the shared tool-sheet blocks (`BoardToolSheet.swift`).
 // `BoardDuplicatesSheet` (logic) says what it shows. Copies move only through `DuplicatesPageActions.requestMove`, the page's one flow.
 // Opening the sheet scans nothing (D94).
 //

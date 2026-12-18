@@ -185,7 +185,7 @@ Things that are not obvious from reading one file.
 
 - **Use one measurement throughout Storage's summary.** The report carries its own capacity. A fresh capacity sample
   is useful before a measurement and during a walk. Mixing it with saved group sizes can make the summary contradict
-  the bar. [Storage summary](../../macos/Sources/Tiny/LookStorageMerged.swift)
+  the bar. [Startup disk sheet](../../macos/Sources/Tiny/BoardDiskSheetModel.swift)
 - **Lists use the shared table scroll.** [The scroll check](../../scripts/check-scroll-views.py) caps direct uses of
   `ScrollView` per file. Put a new list through the shared table so it gets keyboard scrolling and lazy rows.
 

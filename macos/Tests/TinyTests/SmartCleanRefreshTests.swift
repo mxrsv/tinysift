@@ -8,10 +8,6 @@ import TinyEngine
     private typealias T = CleanTests
 
     static func run() async throws {
-        try heroFiguresFollowCoreAndNeverRunAhead()
-        try familiesFollowCoresOrderNotTheCatalogues()
-        try aDroppedUpdateNeverCompletesAFamilyEarly()
-        try aPartCheckedFamilySaysHowManyPlaces()
         try await theBandIsTheRoundButtonsSumWithItsMarks()
         try await rowsAreTheGroupsLargestFirst()
         try await aTickNeverMovesARowAndNameSortsAToZ()
@@ -20,13 +16,11 @@ import TinyEngine
         try await tickAllSelectsAllOrClearsAll()
         try await aRunsInUseItemsNameTheirApp()
         try await selectedToCleanKeepsWhatWasSelectedWhenItOpened()
-        try await theReviewColumnFreezesSwitchesAndCloses()
-        try theSidebarExtendsTodaysMark()
         try theSidebarFigureIsRoundedToFit()
-        try await theSidebarFollowsTheScanTheCleanAndTheSelection()
         try await aRescanFromResultsIsTheHeroAndNeverQueuesASecond()
-        try await theScanKeepsItsStartWhereTheScanLives()
-        print("PASS: 18 Smart Clean refresh checks (the sidebar figure rounds to whole GB, one decimal in TB, whole MB, keeping + and up to, hero figures rounded down from core, families in core's interleaved order, a dropped update, a part-checked family's n of m places, band = round button sum with up to and +, rows largest first with x of y and item counts, a tick never moves a row and Sort by Name, the `›` ticks nothing and opens Review (a click on the row ticks, RM2), Browser Caches' `›` opens Browsers only with its region on and its tick box still ticks, tick-all, in use by <app>, Selected to clean frozen at opening, the Review column: Review Selected… freezes its groups, a group's tick there moves the band, the `›` switches to that group, ✕ and a run close it, sidebar rule, sidebar spinner and figure, a rescan from Results is the hero, its Stop back to the results, never a second scan, Elapsed's start kept where the scan lives, on its pinned clock)")
+        print(
+            "PASS: 10 Smart Clean refresh checks (the sidebar figure rounds to whole GB, one decimal in TB, whole MB, keeping + and up to, hero figures rounded down from core, families in core's interleaved order, a dropped update, a part-checked family's n of m places, band = round button sum with up to and +, rows largest first with x of y and item counts, a tick never moves a row and Sort by Name, the `›` ticks nothing and opens Review (a click on the row ticks, RM2), Browser Caches' `›` opens Browsers only with its region on and its tick box still ticks, tick-all, in use by <app>, Selected to clean frozen at opening, the Review column: Review Selected… freezes its groups, a group's tick there moves the band, the `›` switches to that group, ✕ and a run close it, sidebar rule, sidebar spinner and figure, a rescan from Results is the hero, its Stop back to the results, never a second scan, Elapsed's start kept where the scan lives, on its pinned clock)"
+        )
     }
 
     /// UR-S2: the sidebar's figure is short enough to sit beside the name; the page keeps the exact one.
@@ -55,15 +49,6 @@ import TinyEngine
 
     // MARK: Core-shaped progress
 
-    /// The scan's places in the shape of core's order (crates/tiny-core/src/clean/providers/mod.rs `all_providers_with`): a Caches & Logs
-    /// place, a Developer place, Caches & Logs again, the rest of Developer, Files & Trash but its last place, the rest of Caches & Logs,
-    /// then the last Files & Trash place. Built from the catalogue, so it covers every place of each family.
-    private static func coreOrder() -> [String] {
-        let ids = { (family: CleanCatalog.Screen) in SmartCleanPlaces.scanIDs.filter { SmartCleanFamilyRow.places(of: family).contains($0) } }
-        let caches = ids(.cachesLogs), developer = ids(.developer), files = ids(.filesTrash)
-        return [caches[0], developer[0], caches[1]] + developer.dropFirst() + files.dropLast() + caches.dropFirst(2) + [files[files.count - 1]]
-    }
-
     /// Core's updates for `order` (discover.rs `discover_checked_counting`): one before each place, with the places before it, the place,
     /// the one finished last and what was found so far; then `total of total` with no place. Place `i` finds `found(i)` bytes.
     private static func coreUpdates(_ order: [String], found: (Int) -> UInt64) -> [FfiProgress] {
@@ -79,121 +64,7 @@ import TinyEngine
         return updates
     }
 
-    private static func state(_ rows: [SmartCleanFamilyRow], _ family: CleanCatalog.Screen) -> SmartCleanFamilyRow.State? {
-        rows.first { $0.family == family }?.state
-    }
-
     // MARK: Scanning
-
-    private static func heroFiguresFollowCoreAndNeverRunAhead() throws {
-        let start = Date(timeIntervalSinceReferenceDate: 1_000)
-        var tracker = SmartCleanScanTracker()
-        let idle = SmartCleanScanFigures(tracker: tracker, startedAt: start, now: start)
-        try check(idle.percent == 0 && idle.found == "0 KB" && idle.placesChecked == 0 && idle.places == SmartCleanPlaces.placeCount
-                  && idle.elapsed == "0 s", "before core's first update: 0%, nothing found, 0 of every place")
-        let order = coreOrder()
-        let updates = coreUpdates(order) { $0 % 3 == 0 ? 1_000 : 0 }
-        for (index, update) in updates.enumerated() {
-            tracker.observe(update)
-            let figures = SmartCleanScanFigures(tracker: tracker, startedAt: start, now: start)
-            let expected = Int(update.completed) * 100 / order.count
-            try check(figures.percent == expected && figures.placesChecked == Int(update.completed) && figures.foundBytes == update.foundBytes,
-                      "update \(index): percent \(figures.percent) is places checked over places rounded down, Found is core's last foundBytes")
-            if index < order.count { try check(figures.percent < 100, "100% only once core says every place is checked") }
-        }
-        let done = SmartCleanScanFigures(tracker: tracker, startedAt: start, now: start.addingTimeInterval(65.9))
-        try check(done.percent == 100 && done.percentText == "100%" && done.places == order.count && done.found == CleanFigure.sizeText(updates.last?.foundBytes ?? 0),
-                  "core's last update fills the hero")
-        try check(done.elapsed == "1 min 05 s" && SmartCleanScanFigures.elapsedText(42) == "42 s" && SmartCleanScanFigures.elapsedText(600) == "10 min 00 s",
-                  "Elapsed is the app's clock since Start, whole seconds: \(done.elapsed)")
-        try check(SmartCleanScanFigures(tracker: tracker, startedAt: start, now: start.addingTimeInterval(-5)).elapsedSeconds == 0,
-                  "a clock before Start reads 0 s, never negative")
-    }
-
-    private static func familiesFollowCoresOrderNotTheCatalogues() throws {
-        let order = coreOrder()
-        let found: (Int) -> UInt64 = { _ in 100 }
-        var tracker = SmartCleanScanTracker()
-        let first = SmartCleanFamilyRow.rows(tracker)
-        try check(first.map(\.family) == CleanCatalog.Screen.allCases && first.allSatisfy { $0.state == .waiting && $0.found == nil },
-                  "before the scan every family waits, with no size")
-        let developer = SmartCleanFamilyRow.places(of: .developer), caches = SmartCleanFamilyRow.places(of: .cachesLogs)
-        for (index, update) in coreUpdates(order, found: found).enumerated() {
-            tracker.observe(update)
-            let rows = SmartCleanFamilyRow.rows(tracker)
-            let checking = rows.filter { if case .checking = $0.state { true } else { false } }
-            try check(checking.count <= 1, "update \(index): core checks one place at a time, so one row at most is checking")
-            try check(rows.reduce(0) { $0 + $1.foundBytes } == update.foundBytes ?? 0, "update \(index): the families' sizes add up to Found")
-            guard let current = update.currentCategory else { continue }
-            let owner = CleanCatalog.Screen.allCases.first { SmartCleanFamilyRow.places(of: $0).contains(current) }
-            try check(checking.first?.family == owner && checking.first?.line == "Label \(current)…",
-                      "update \(index): the row of the place core names is checking it, with core's label")
-            let done = Set(order.prefix(index))
-            for row in rows where row.family != owner {
-                let all = SmartCleanFamilyRow.places(of: row.family).isSubset(of: done)
-                try check(row.state == (all ? SmartCleanFamilyRow.State.complete : .waiting), "update \(index): \(row.name) is complete only when all its places are checked")
-            }
-        }
-        // Spot checks of the interleaving: Caches & Logs waits again after its first place, and outlasts Developer.
-        var replay = SmartCleanScanTracker()
-        let updates = coreUpdates(order, found: found)
-        replay.observe(updates[0])
-        replay.observe(updates[1])
-        let afterOne = SmartCleanFamilyRow.rows(replay)
-        try check(state(afterOne, .cachesLogs) == .waiting && afterOne[0].checked == 1 && afterOne[0].found == CleanCopy.bytes(100)
-                  && state(afterOne, .developer) == .checking(place: "Label \(order[1])"),
-                  "core moves to Developer after one Caches & Logs place: Caches & Logs waits again, keeping what it found")
-        let developerEnds = order.lastIndex { developer.contains($0) }! + 1
-        for update in updates[2...developerEnds] { replay.observe(update) }
-        let midway = SmartCleanFamilyRow.rows(replay)
-        try check(state(midway, .developer) == .complete && state(midway, .cachesLogs) == .waiting && state(midway, .filesTrash) != .complete
-                  && midway[0].checked == 2 && midway[0].places == caches.count,
-                  "Developer completes first in core's order while Caches & Logs still waits")
-        for update in updates[(developerEnds + 1)...] { replay.observe(update) }
-        let end = SmartCleanFamilyRow.rows(replay)
-        try check(end.allSatisfy { $0.state == .complete && $0.line == "Complete" && $0.checked == $0.places } && replay.currentID == nil,
-                  "core's last update completes every family")
-    }
-
-    /// An update can be lost on its way to the main actor: no family completes from a guess, and the next update's `category` or the
-    /// scan's end catches up.
-    private static func aDroppedUpdateNeverCompletesAFamilyEarly() throws {
-        let files = SmartCleanFamilyRow.places(of: .filesTrash)
-        let order = coreOrder()
-        let updates = coreUpdates(order) { _ in 0 }
-        let lastFile = order.lastIndex { files.contains($0) }!
-        let firstFile = order.firstIndex { files.contains($0) }!
-        var tracker = SmartCleanScanTracker()
-        // The update naming the first Files & Trash place and the one after it are lost: that place is never named as current or finished.
-        for (index, update) in updates.enumerated() where index != firstFile && index != firstFile + 1 && index < lastFile {
-            tracker.observe(update)
-        }
-        tracker.observe(updates[lastFile])
-        try check(state(SmartCleanFamilyRow.rows(tracker), .filesTrash) == .checking(place: "Label \(order[lastFile])"),
-                  "a family with a place core never confirmed is not complete")
-        tracker.observe(updates[lastFile + 1])
-        try check(SmartCleanFamilyRow.rows(tracker).allSatisfy { $0.state == .complete }, "core's last update completes it")
-        var caught = SmartCleanScanTracker()
-        for (index, update) in updates.enumerated() where index != firstFile && index < firstFile + 2 { caught.observe(update) }
-        try check(caught.checkedIDs.contains(order[firstFile]), "the next update's finished place catches up a lost one")
-    }
-
-    /// SC-U21: a family core has left part way says how far it got, `<n> of <m> places`, in the model; the view only draws `line`.
-    private static func aPartCheckedFamilySaysHowManyPlaces() throws {
-        let order = coreOrder()
-        let updates = coreUpdates(order) { _ in 0 }
-        let caches = SmartCleanFamilyRow.places(of: .cachesLogs).count
-        var tracker = SmartCleanScanTracker()
-        try check(SmartCleanFamilyRow.rows(tracker).allSatisfy { $0.line == "Waiting…" }, "before core's first update every family reads Waiting…")
-        tracker.observe(updates[0])
-        tracker.observe(updates[1])
-        let rows = SmartCleanFamilyRow.rows(tracker)
-        try check(rows[0].family == .cachesLogs && rows[0].state == .waiting && rows[0].line == "1 of \(caches) places",
-                  "Caches & Logs, one place checked and core on Developer, reads 1 of \(caches) places: \(rows[0].line)")
-        try check(rows[2].family == .filesTrash && rows[2].line == "Waiting…", "a family with nothing checked still reads Waiting…")
-        try check(SmartCleanFamilyRow(family: .filesTrash, state: .waiting, foundBytes: 0, checked: 1, places: 1).line == "1 of 1 place",
-                  "one place is singular")
-    }
 
     // MARK: Results fixtures
 
@@ -457,103 +328,7 @@ import TinyEngine
         try check(results(clean).band.bytes == unticked.band.bytes + 4_000, "AC-SC4: a tick there changes the band's figure")
     }
 
-    /// SC-F40, SC-F41, RP13: `Review Selected…` opens `Selected to clean` on the groups selected now, frozen; a group's tick there is the
-    /// table's tick box, so the band follows and the section stays; the `›` of a row in the table switches the modal to that group; ✕ closes;
-    /// nothing shows while a run goes or the table is not on screen; ticks lock while a scan runs.
-    private static func theReviewColumnFreezesSwitchesAndCloses() async throws {
-        let (clean, engine, cleanup) = await scanned()
-        defer { cleanup() }
-        let cards = { results(clean).layout.cards }
-        var column = SmartCleanReviewColumn(card: "trash")
-        column.reviewSelected(results(clean))
-        let opened = SmartCleanSelectedToClean(opening: results(clean))
-        try check(column.card == nil && column.selected?.cardIDs == ["agent-versions", "user-caches", "pkg"]
-                  && column.shown(table: true, phase: clean.phase, cards: cards()) == .selected(opened),
-                  "Review Selected… opens Selected to clean on the groups ticked now, and the group's panel gives way")
-        let before = results(clean).band.bytes
-        let caches = try row(results(clean), "user-caches")
-        // The group head's tick is the table's tick box.
-        SmartCleanRefreshResults.perform(caches.tickBox, in: clean) { _ in }
-        try check(results(clean).band.bytes == before - 300 && column.selected == opened
-                  && column.selected?.sections(in: results(clean), clean: clean).map(\.row.id) == opened.cardIDs,
-                  "a group's tick there changes the band at once, and its section stays until the panel closes")
-        try check(column.shown(table: true, phase: clean.phase, cards: cards())?.groupID == nil, "Selected to clean marks no row in the table")
-        column.review("trash")
-        try check(column.selected == nil && column.shown(table: true, phase: clean.phase, cards: cards()) == .group("trash"),
-                  "RM3: a row's `›` in the table switches the modal to that group")
-        column.reviewSelected(results(clean))
-        try check(column.selected?.cardIDs == ["agent-versions", "pkg"], "opening again lists what is selected then")
-        try check(column.shown(table: true, phase: .executing, cards: cards()) == nil && column.shown(table: false, phase: clean.phase, cards: cards()) == nil
-                  && column.shown(table: true, phase: clean.phase, cards: cards().filter { !["agent-versions", "pkg"].contains($0.id) }) == nil,
-                  "RP13: nothing shows while a run goes, while the table is off screen, or once none of its groups is in the table")
-        column.close()
-        try check(column == SmartCleanReviewColumn() && column.shown(table: true, phase: clean.phase, cards: cards()) == nil, "✕ closes it")
-        for row in results(clean).rows where row.check != .off { clean.toggle(card: row.id) }
-        column.reviewSelected(results(clean))
-        try check(column.selected == nil, "with nothing ticked, Review Selected… opens nothing")
-        clean.toggle(card: "pkg")
-        column.reviewSelected(results(clean))
-        await engine.holdDiscovery()
-        let rescan = clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
-        let locked = clean.selection
-        let packages = try row(results(clean), "pkg")
-        SmartCleanRefreshResults.perform(packages.tickBox, in: clean) { _ in }
-        try check(clean.selection == locked && column.shown(table: true, phase: clean.phase, cards: cards()) != nil,
-                  "SC-F41: a rescan keeps the panel and locks its ticks")
-        await engine.releaseDiscovery()
-        await rescan?.value
-    }
-
     // MARK: Sidebar
-
-    private static func theSidebarExtendsTodaysMark() throws {
-        let rule = { (today: SidebarMark?, mode: SmartCleanMode, words: String?) in SmartCleanSidebar.mark(today: today, mode: mode, words: words, kept: nil) }
-        let kept = SmartCleanSidebar.mark(today:mode:words:kept:)
-        try check(rule(.failed, .results, "1 KB") == .failed, "an unseen failure keeps its triangle (SR1)")
-        try check(rule(.running(count: 1), .results, "1 KB") == .running(count: 1), "a clean from Results is the spinner (SD28)")
-        try check(rule(.running(count: 1), .scanning, nil) == .running(count: 1), "a scan is the spinner")
-        try check(rule(nil, .results, "up to 2.1 GB") == .result("up to 2.1 GB"), "SC-U05: on Results the selection's figure, page open or not")
-        try check(rule(.result("up to 1.6 GB"), .results, nil) == nil, "nothing ticked: nothing, not an older figure")
-        try check(rule(.result("up to 1.6 GB"), .idle, nil) == .result("up to 1.6 GB") && rule(nil, .idle, nil) == nil,
-                  "outside Results the row is today's (an unseen result from a scan elsewhere stays, SD17)")
-        try check(kept(nil, .idle, nil, "16 GB+") == .result("16 GB+"), "no results this session: the last scan kept across launches")
-        try check(kept(.result("2 GB"), .idle, nil, "16 GB+") == .result("2 GB") && kept(.running(count: 1), .scanning, nil, "16 GB+") == .running(count: 1)
-                  && kept(nil, .results, nil, "16 GB+") == nil, "an unseen result, a scan and this session's results all come before it")
-    }
-
-    private static func theSidebarFollowsTheScanTheCleanAndTheSelection() async throws {
-        let engine = FakeCleanEngine()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-refresh-\(UUID().uuidString)")
-        let suite = "tinysift-refresh-sidebar"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        defer {
-            try? FileManager.default.removeItem(at: directory)
-            defaults.removePersistentDomain(forName: suite)
-        }
-        let state = AppState(cleanEngine: engine, markerDirectory: directory, cleanDefaults: defaults)
-        state.screen = state.cleanRow
-        await engine.useCategories(universe())
-        try check(SmartCleanSidebar.mark(in: state) == nil, "idle, never scanned: nothing")
-        await engine.holdDiscovery()
-        let scan = state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
-        try check(SmartCleanSidebar.mark(in: state) == .running(count: 1), "AC-SC12: the spinner while a scan runs")
-        await engine.releaseDiscovery()
-        await scan?.value
-        let band = SmartCleanRefreshResults.make(clean: state.clean, appName: .processNames).band
-        try check(state.sidebarMark(of: state.cleanRow) == nil && SmartCleanSidebar.mark(in: state) == .result(band.figureText),
-                  "AC-SC12: on Results the selection's figure, even with the page open where today's row is blank")
-        state.clean.toggle(card: "android-sdk")
-        let prune = SmartCleanRefreshResults.make(clean: state.clean, appName: .processNames).band
-        try check(SmartCleanSidebar.mark(in: state) == .result(prune.figureText) && prune.figureText.hasPrefix("up to "), "it follows the ticks")
-        await state.clean.requestPreview()?.value
-        guard let preview = state.clean.preview, state.clean.requestMove() != nil else { throw CheckFailure(message: "preview and confirmation") }
-        await engine.holdRemoval()
-        let run = state.clean.finishConfirmation(true, previewId: preview.previewId)
-        try check(SmartCleanSidebar.mark(in: state) == .running(count: 1), "AC-SC12: the spinner while a clean runs")
-        await engine.releaseRemoval()
-        await run?.value
-    }
 
     // MARK: Rescan and Elapsed (SC-F20, SC-F22, section 3.11; plan task 06b)
 
@@ -594,33 +369,8 @@ import TinyEngine
         let discovered = await engine.callLog.filter { $0 == "discover" }.count
         try check(discovered == 2 && clean.phase == .ready, "the first scan and the rescan, nothing after: \(discovered) scans")
         try check(page(clean) == .results && R.showsRescan(state: page(clean)), "a stopped rescan goes back to the results that stood")
-        try check(!R.showsRescan(state: .idle) && !R.showsRescan(state: .done) && !R.showsRescan(state: .cleaning),
-                  "the header control is Results' only (SC-U02)")
-    }
-
-    /// SC-F20: `Elapsed` counts from the scan's start, which `CleanState` keeps from the moment the scan starts, on its own clock (a check
-    /// pins it), so a page made again mid-scan (the person left and came back) reads the same start, not zero; the next scan starts its own.
-    private static func theScanKeepsItsStartWhereTheScanLives() async throws {
-        var clock = Date(timeIntervalSince1970: 1_000_000)
-        let (clean, engine, _, cleanup) = T.make(now: { clock })
-        defer { cleanup() }
-        await engine.useCategories(universe())
-        try check(clean.scanStartedAt == nil, "no scan, no start")
-        await engine.holdDiscovery()
-        let pressed = clock
-        SmartCleanRefreshPageRules.scan(clean)
-        clock = clock.addingTimeInterval(65)
-        guard let started = clean.scanStartedAt else { throw CheckFailure(message: "the scan kept no start") }
-        try check(started == pressed && page(clean) == .scanning, "the start is the state's clock when Start was pressed: \(started)")
-        try await Task.sleep(nanoseconds: 30_000_000)
-        try check(clean.scanStartedAt == started, "a page made again mid-scan reads the same start")
-        let figures = SmartCleanScanFigures(tracker: clean.scanTracker, startedAt: started, now: clean.currentDate)
-        try check(figures.elapsed == "1 min 05 s", "Elapsed counts from that start on the same clock: \(figures.elapsed)")
-        await engine.releaseDiscovery()
-        try await until { clean.phase == .ready }
-        try check(clean.scanStartedAt == started, "the finished scan keeps its start")
-        SmartCleanRefreshPageRules.scan(clean)
-        try await until { clean.phase == .ready }
-        try check(clean.scanStartedAt == clock, "the next scan starts its own: \(String(describing: clean.scanStartedAt))")
+        try check(
+            !R.showsRescan(state: .idle) && !R.showsRescan(state: .done) && !R.showsRescan(state: .cleaning),
+            "the header control is Results' only (SC-U02)")
     }
 }

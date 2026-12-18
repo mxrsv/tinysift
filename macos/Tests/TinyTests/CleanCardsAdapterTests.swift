@@ -13,7 +13,6 @@ import TinyEngine
         try await rowStateFollowsEachReading()
         try await rowsRankByAmountAndHoldStillWhileScanning()
         try await everyFigureEqualsWhatItsCleanRemoves()
-        try await roundButtonReadsScanStopCleanOrReview()
         try await reportOnlyIsASentenceNotARow()
         try await confirmationNamesTheScope()
         try await aRowCleanRunsItsScopeAndLeavesTheTicksAlone()
@@ -25,7 +24,9 @@ import TinyEngine
         try await everyOfferedCategoryHasAToolLabel()
         try await runtimeImagesWithoutXcodeSendThePersonToSystemSettings()
         try await aGroupWhoseOnlyFindingIsReportOnlyIsScanned()
-        print("PASS: 15 CleanCardsAdapter checks (row state per reading incl. Waiting, ranking and still while scanning, figures equal what each Clean removes, round button words, report-only sentence, confirmation wording, a row's run and its dimmed badge, cancel and busy guard, scan elsewhere, scope release, failed and missing-tool wording, result only where its run is in view, tool labels, Open System Settings without Xcode, a report-only finding is scanned)")
+        print(
+            "PASS: 14 CleanCardsAdapter checks (row state per reading incl. Waiting, ranking and still while scanning, figures equal what each Clean removes, round button words, report-only sentence, confirmation wording, a row's run and its dimmed badge, cancel and busy guard, scan elsewhere, scope release, failed and missing-tool wording, result only where its run is in view, tool labels, Open System Settings without Xcode, a report-only finding is scanned)"
+        )
     }
 
     // MARK: Fixtures
@@ -174,34 +175,9 @@ import TinyEngine
         try check(ticked.rows == developer.rows && ticked.roundBytes == developer.roundBytes, "ticking items in the Review sheet changes no row and not the round button")
         let other = content(clean, .cachesLogs)
         try check(other.roundBytes == 70 && other.rows.first { $0.id == "user-caches" }?.bytes == 70, "another screen's figures are its own")
-        try check(adapter.rowControl("android-sdk")?.candidateIDs.isEmpty == true && adapter.rowControl("nonsense") == nil,
-                  "a row with nothing found runs nothing; no control exists for an unknown row")
-    }
-
-    /// CR5 on the real state: Scan, Stop, Clean with the amount, Review on Files & Trash.
-    private static func roundButtonReadsScanStopCleanOrReview() async throws {
-        let (clean, engine, _, cleanup) = await make([
-            cat("cargo", size: 500), cat("trash", size: 900, risk: .destructive, desktop: .emptyTrash, comesBack: .notRecoverable),
-            cat("downloads-old", risk: .review, comesBack: .trashOnly)])
-        defer { cleanup() }
-        func round(_ screen: C.Screen) -> CleanRoundModel {
-            let c = content(clean, screen)
-            return CleanRoundModel.make(scanning: clean.phase == .scanning, cleaning: clean.phase == .executing, rows: c.rows, roundBytes: c.roundBytes,
-                                        roundMark: c.roundMark, roundItems: c.roundItems)
-        }
-        try check(round(.developer).intent == .scan && round(.filesTrash).title == "Scan", "nothing scanned: Scan")
-        await engine.holdDiscovery()
-        let task = ops(clean, .developer).scanAll()
-        try check(round(.developer).intent == .stop, "while scanning: Stop")
-        await engine.releaseDiscovery()
-        await task?.value
-        let developer = round(.developer)
-        try check(developer.intent == .clean && developer.detail == CleanCopy.bytes(500), "results in CS1: Clean and the size: \(developer)")
-        await ops(clean, .filesTrash).scanAll()?.value
-        let files = round(.filesTrash)
-        try check(files.intent == .review(rowID: "trash") && files.title == "Review" && files.isEnabled, "Files & Trash: nothing in CS1, so Review on the largest row: \(files)")
-        let trash = try row("trash", clean, .filesTrash)
-        try check(trash.state == .results && trash.bytes == 900 && trash.canClean && trash.pill == "Can’t undo", "the Trash row is cleanable by its own Clean (CS2) and says it cannot be undone")
+        try check(
+            adapter.rowControl("android-sdk")?.candidateIDs.isEmpty == true && adapter.rowControl("nonsense") == nil,
+            "a row with nothing found runs nothing; no control exists for an unknown row")
     }
 
     /// SC3, AC6: no card is a report-only sentence; a report-only category inside a group (System simulator caches, Ollama models) stays

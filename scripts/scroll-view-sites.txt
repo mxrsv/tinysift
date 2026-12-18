@@ -6,20 +6,7 @@
 # None today; each needs its reason after `#` and the owner's yes.
 LookTable.swift 1  # the shared scroll itself
 # Pages, panels and rails that scroll as a whole
-LookAgentsPage.swift 1
-LookDetailCard.swift 2
-LookLanePage.swift 1
-LookNetworkPage.swift 1
-LookOverviewContent.swift 1
 LookSettingsPaneBar.swift 1
-LookSmartCleanHub.swift 1
-LookSmartCleanRail.swift 1
 MenuBarPopoverContent.swift 1
-StatsList.swift 1
-AgentsSessionsPanel.swift 1
-AgentWorktreesCard.swift 1
 # Lists of rows that predate the rule: each moves onto the shared scroll, then its line goes
-LookStorageMerged.swift 1
-LookStorageGroupLevel.swift 2
-LookStorageFolderLevel.swift 1
 BoardView.swift 1  # the board's strips, only when the window is shorter than them (owner's yes 2026-12-14, widget board spec D52)

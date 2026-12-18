@@ -31,17 +31,24 @@ import TinyEngine
         let suite = "tiny-board-reason-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
-        let permissions = PermissionsState(defaults: defaults, probes: PermissionProbes(fullDiskAccess: { .observed("read") },
-                                                                                       finderAutomation: { .observed("allowed") }),
-                                           open: { _ in true })
-        permissions.beginLaunch(offersWelcomeStep: false)
-        let state = AppState(cleanEngine: clean, storageEngine: FakeStorageEngine(), largeFilesEngine: largeFiles, uninstallEngine: uninstall,
-                             loginItemsEngine: loginItems, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults,
-                             now: { now }, settings: AppSettings(defaults: defaults))
-        return (state, {
-            UserDefaults.standard.removePersistentDomain(forName: suite)
-            try? FileManager.default.removeItem(at: directory)
-        })
+        let permissions = PermissionsState(
+            defaults: defaults,
+            probes: PermissionProbes(
+                fullDiskAccess: { .observed("read") },
+                finderAutomation: { .observed("allowed") }),
+            open: { _ in true })
+        permissions.beginLaunch()
+        let state = AppState(
+            cleanEngine: clean, storageEngine: FakeStorageEngine(), largeFilesEngine: largeFiles, uninstallEngine: uninstall,
+            loginItemsEngine: loginItems, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults,
+            now: { now }, settings: AppSettings(defaults: defaults))
+        return (
+            state,
+            {
+                UserDefaults.standard.removePersistentDomain(forName: suite)
+                try? FileManager.default.removeItem(at: directory)
+            }
+        )
     }
 
     private static func until(_ condition: () async -> Bool) async throws {

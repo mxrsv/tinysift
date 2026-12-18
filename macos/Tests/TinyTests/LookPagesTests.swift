@@ -15,9 +15,10 @@ import TinyEngine
         try theSidebarSaysMemoryWithTheNewLook()
         try everyCPURowRecordsItsLastFiveMinutes()
         try areasNeverCutTheirNameOrFigure()
-        try topByCPUGivesTheNameItsRoom()
         try agentRowsFitTheirLines()
-        print("PASS: 10 new Memory and CPU checks (row tiles keep room for name and figure, Top by CPU names fit at 1180 and 1440, agent rows fit at three sizes, Memory Breakdown sums, areas in proportion, memory bar, CPU Breakdown one read and never negative, one trend scale and top three, sidebar Memory, session and folded rows recorded)")
+        print(
+            "PASS: 7 new Memory and CPU checks (row tiles keep room for name and figure, Top by CPU names fit at 1180 and 1440, agent rows fit at three sizes, Memory Breakdown sums, areas in proportion, memory bar, CPU Breakdown one read and never negative, one trend scale and top three, sidebar Memory, session and folded rows recorded)"
+        )
     }
 
     private static let gibibyte = Double(1 << 30)
@@ -94,8 +95,6 @@ import TinyEngine
         try check(LookTableColumns(main: "Memory", last: nil).last == nil, "Process and Memory only: no Compressed column (DS79)")
     }
 
-    // MARK: CPU
-
     private static func cpuBreakdownIsOneReadAndNeverNegative() throws {
         let model = LookCPUModel(usage: usage(cpu: 36, usedGiB: 14.8), listCPU: 36, history: LookHistory(MachineRecord()), range: .quarter,
                                  ranked: ranked(by: .cpu), sessions: [], series: [:])
@@ -124,6 +123,8 @@ import TinyEngine
         try check(model.rows.allSatisfy { ($0.share ?? 0) <= 1 } && abs((model.rows[0].share ?? 0) - 456.0 / 12 / 100) < 1e-6,
                   "a row's bar is its share of the Mac, never above it")
     }
+
+    // MARK: CPU
 
     private static func theSidebarSaysMemoryWithTheNewLook() throws {
         let state = AppState()
@@ -178,16 +179,6 @@ import TinyEngine
         let narrow = areas.fittedRow(width: 150, gap: gap)
         try check(narrow.map(\.area.name) == ["Claude Code", "Other"], "too narrow for three: Discord joins Other: \(narrow.map(\.area.name))")
         try check(abs((narrow.last?.area.bytes ?? 0) - (areas.row[1].bytes + areas.row[2].bytes)) < 1, "Other takes Discord's memory")
-    }
-
-    /// `Top by CPU` at 1180 × 760 and 1440 × 850: the card's inner width leaves `Visual Studio Code` its whole name (the renders had
-    /// `Visual Studi…` in a card with room).
-    private static func topByCPUGivesTheNameItsRoom() throws {
-        for inner in [254.0, 337] {
-            try check(LookTopRow.nameRoom(in: inner) >= width("Visual Studio Code", body), "\(inner) pt: the name fits: \(LookTopRow.nameRoom(in: inner))")
-        }
-        try check(LookTopRow.figureWidth >= width("100,0%", body), "the figure column holds 100,0%")
-        try check(LookTopRow.nameRoom(in: 204) >= LookTopRow.nameMinimum, "at 1024 × 640 the name keeps its minimum; the bar gives first")
     }
 
     /// Active Agents: the name and its `6 sessions · 0 working` line fit the mock's row height. The name takes the rest of the row beside

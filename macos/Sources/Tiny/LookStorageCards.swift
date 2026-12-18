@@ -52,27 +52,3 @@ struct LookMessageCard<Extra: View>: View {
     static var textWidth: CGFloat { 460 }
 }
 
-/// A file's or folder's icon by its kind (a folder, a disk image, a video): the system's icon for the type, read from the name alone, so
-/// nothing on disk is touched to draw a row.
-struct LookItemIcon: View {
-    let name: String
-    let directory: Bool
-    let size: CGFloat
-
-    var body: some View {
-        Image(nsImage: LookItemIcons.icon(name: name, directory: directory)).resizable().interpolation(.high)
-            .frame(width: size, height: size).accessibilityHidden(true)
-    }
-}
-
-@MainActor enum LookItemIcons {
-    private static var cache: [String: NSImage] = [:]
-
-    static func icon(name: String, directory: Bool) -> NSImage {
-        let type: UTType = directory ? .folder : (name.split(separator: ".").count > 1 ? UTType(filenameExtension: (name as NSString).pathExtension) : nil) ?? .data
-        if let hit = cache[type.identifier] { return hit }
-        let image = NSWorkspace.shared.icon(for: type)
-        cache[type.identifier] = image
-        return image
-    }
-}

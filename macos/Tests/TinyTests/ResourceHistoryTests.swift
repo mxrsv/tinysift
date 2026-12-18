@@ -31,13 +31,14 @@ import TinyEngine
         try await obsoleteProbesCannotCrossVisibleIntervals()
         try await hiddenRefreshRequestsWaitForResume()
         try bucketsAverageWithoutBridgingBreaks()
-        try overviewRanksEveryGroupAndOpensItsScreen()
         try shortRunsAreDrawnRaw()
         try cpuCeilingIgnoresTabAndSearch()
         try statsSeriesAreOptInAndRestartWithTheHistory()
         ResourceSeries.setSampleIntervalForChecks(ResourceSeries.processPace)
         try timeRulesKeepTheirMeaningAtEveryPace()
-        print("PASS: 27 history checks (gaps, pruning, replacement, runs, span, change, current change, partial chart gaps, whole machine, dropped apps, share/change, partial change, apps-only change, latest measured, failed refresh, resume after hiding, restart after a pause, Overview coverage, late pre-hide response, 6 s buckets, Overview ranking, short runs, shared CPU ceiling, the stats pages' Agents and compressed series are opt-in, the 5-minute window, gap rule and capacity at the 25 s process pace)")
+        print(
+            "PASS: 26 history checks (gaps, pruning, replacement, runs, span, change, current change, partial chart gaps, whole machine, dropped apps, share/change, partial change, apps-only change, latest measured, failed refresh, resume after hiding, restart after a pause, Overview coverage, late pre-hide response, 6 s buckets, Overview ranking, short runs, shared CPU ceiling, the stats pages' Agents and compressed series are opt-in, the 5-minute window, gap rule and capacity at the 25 s process pace)"
+        )
     }
 
     private static func at(_ seconds: TimeInterval) -> Date { base.addingTimeInterval(seconds) }
@@ -446,26 +447,6 @@ import TinyEngine
         silent.append(20, at: at(9)) // 7 s of silence breaks the run
         try check(silent.bucketedRuns(width: 6).count == 2, "silence over the threshold keeps two runs")
         try check(ResourceSeries().bucketedRuns().isEmpty, "empty series, no buckets")
-    }
-
-    private static func overviewRanksEveryGroupAndOpensItsScreen() throws {
-        // A background row's popover selects its process, which asks for a refresh: never the real sampler here.
-        let state = AppState(processEngine: ScriptedProcessEngine())
-        state.apply(snapshot(0, [process(1, name: "A", cpu: 5, memory: 900, app: true), process(2, name: "B", cpu: 90, memory: 100, app: true),
-                                 process(3, name: "C", cpu: nil, memory: nil, app: true), process(4, name: "daemon", cpu: 99, memory: 500)]))
-        try check(state.overviewGroups.map(\.name) == ["daemon", "B", "A", "C"], "Overview ranks apps and background together by CPU, unread last")
-        state.sort = .name
-        try check(state.overviewSort == .cpu, "a name sort ranks Overview by CPU")
-        state.sort = .memory
-        try check(state.overviewGroups.map(\.name) == ["A", "daemon", "B", "C"], "by memory, unread last")
-        state.query = "zzz"
-        state.openFromOverview(state.overviewGroups[1])
-        try check(state.screen == .memory && state.listTab == .background && state.query.isEmpty, "a memory-ranked row opens RAM on its tab, search cleared")
-        try check(state.inspectorOpen && state.selectedGroup?.name == "daemon", "its popover is open")
-        state.screen = .overview
-        state.sort = .cpu
-        state.openFromOverview(state.overviewGroups[1])
-        try check(state.screen == .cpu && state.listTab == .apps && state.selectedGroup?.name == "B", "a CPU-ranked app opens CPU on Apps")
     }
 
     private static func obsoleteProbesCannotCrossVisibleIntervals() async throws {

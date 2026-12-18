@@ -49,7 +49,7 @@ final class AppState {
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
         /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
         case projects = "Projects"
-        /// Docker, in CLEAN after Browsers (spec tiny-cli 2026-12-04-docker-page): development builds only (`DockerPageSwitch`).
+        /// Docker, the board's TOOLS tile and sheet: development builds only (`DockerPageSwitch`).
         case docker = "Docker"
         /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7).
         case loginItems = "Login Items"
@@ -152,7 +152,7 @@ final class AppState {
             // Setting `screen` here runs this observer again (Observation); the flag keeps that pass from acting as a page change, which
             // would close the board's open sheet.
             if bouncingToBoard { return }
-            if WidgetBoardSwitch.isOn, screen != .overview {
+            if screen != .overview {
                 let page = screen
                 bouncingToBoard = true
                 screen = .overview
@@ -160,30 +160,9 @@ final class AppState {
                 if !openOnBoard(page) { actions.post(BoardNotYet.notice(page)) }
                 return
             }
-            // Overview, the menu bar and Search use the same Applications destination.
-            let wasShowingApplications = oldValue == .storage && storageLevels.current == .applications
-            if screen == .apps {
-                screen = .storage
-                openApplicationsLevel()
-            }
-            guard screen != oldValue else { return }
-            // A board sheet belongs to the board: leaving it (Search, a tile that opens a page) closes it, so it never comes back alone.
-            boardSheet = nil
-            // CPU and RAM read the list at once on opening, not at the next 25 s read (SP96).
-            if [.cpu, .memory].contains(screen) { requestRefresh() }
-            // A CLEAN row's finished job stays on the row until its page is open (status-display SD17, SD19).
-            markSeen(oldValue)
-            markSeen(screen)
-            // Storage left or opened at its Applications level: that level's row counts too (UP5).
-            if wasShowingApplications || showsApplications { markSeen(.apps) }
-            if oldValue == .storage && screen != .storage { cancelPendingStorageFolder() }
-            // CA2: the first open of a Clean surface after a scheduled scan ticks what a hand scan would have.
-            if screen.isCleanSurface { clean.applyDeferredStart() }
-            // Projects lists the agent worktrees each time it opens, as the Agents page does. A turn later, so the Agents page's
-            // closing (its `onDisappear` drops a read still running) cannot drop this one.
-            if screen == .projects { Task { @MainActor [weak self] in await Task.yield(); self?.projects.open() } }
         }
     }
+
     /// The outcome each CLEAN row's page last showed (`AppStateJobs`).
     var seenOutcomes: [Screen: String] = [:]
     /// The stats pages by role that replace their 0.5.1 page (`StatsPagesSwitch`): a property for the same reason.
@@ -219,21 +198,8 @@ final class AppState {
     var statsOpenRequest: StatsOpenRequest?
     /// Where each card screen is open (its cards, a group or a category); one for the app, so a screen reopens where it was left.
     let cleanNavigation = CleanCardsNavigation()
-    /// The sidebar opens at `openingSidebarWidth` and its right edge drags between the limits; `TinyAppDelegate` restores the
-    /// width the last drag left, the one thing kept between runs.
-    /// The column before any drag (`LookWindowChrome.swift`): the 8 pt inset and the mock's 204 pt card (`.nsb`).
-    static let openingSidebarWidth: CGFloat = Theme.Space.s2 + 204
-    /// The 240 pt column the welcome page's preview draws its sidebar in, and the width component scenes leave out of the window.
+    /// The 240 pt column the welcome page's preview drew its sidebar in, and the width component scenes leave out of the window.
     static let defaultSidebarWidth: CGFloat = 240
-    static let sidebarWidths: ClosedRange<CGFloat> = 180...320
-    static let sidebarWidthKey = "sidebarWidth"
-    static func clampSidebar(_ width: CGFloat) -> CGFloat { min(max(width, sidebarWidths.lowerBound), sidebarWidths.upperBound) }
-    static var savedSidebarWidth: CGFloat {
-        (UserDefaults.standard.object(forKey: sidebarWidthKey) as? Double).map { clampSidebar(CGFloat($0)) } ?? openingSidebarWidth
-    }
-    var sidebarWidth = AppState.openingSidebarWidth
-    /// Look v2's Hide Sidebar button hid the sidebar (LV-B2, `LookWindowChrome.swift`); for this run of the app.
-    var sidebarHidden = false
     private(set) var groups: [AppGroup] = [] { didSet { groupsVersion &+= 1 } }
     @ObservationIgnored private(set) var groupsVersion = 0
     /// Overview's "Using the most" order, advanced once per sample so it holds steady between them.
@@ -430,7 +396,7 @@ final class AppState {
     let browsers: BrowsersState
     /// The Projects page's state (every build lists the page; `ProjectsPageSwitch`). It scans, ticks and cleans on a `CleanState` of its own (IS1).
     let projects: ProjectsState
-    /// The Docker page's scan, ticks and removal (`DockerPageSwitch`).
+    /// Docker's scan, ticks and removal for the board's Docker sheet (`DockerPageSwitch`).
     let docker: DockerState
     /// The Login Items page: one read on opening and on Refresh, one switch at a time.
     let loginItems: LoginItemsState
@@ -452,7 +418,7 @@ final class AppState {
     var agentWorktreesOn = AgentWorktreesSwitch.built
     /// The Projects state reads the agent worktree list: with the Agents page's card, or for the board's Projects sheet while its
     /// own switch is on (widget-board D124). Without the board the Projects page reads none.
-    var projectsReadWorktrees: Bool { agentWorktreesOn || (WidgetBoardSwitch.isOn && AgentWorktreesSwitch.isOn) }
+    var projectsReadWorktrees: Bool { agentWorktreesOn || AgentWorktreesSwitch.isOn }
     /// The worktrees card's list, ticks, sizes and move; core runs git and moves, this only asks.
     let worktrees: AgentWorktreesState
     @ObservationIgnored private let catalog = AppCatalog()
@@ -596,7 +562,7 @@ final class AppState {
             self?.runningScan(besides: .largeFiles)?.holdsUp ?? (self?.largeFilesFolderScanning == true ? RunningScan.largeFiles.holdsUp : nil)
         }
         // A folder's Duplicates scan shares the home's scan slot in core: each waits for the other.
-        duplicates.editsAfterMove = { WidgetBoardSwitch.isOn }
+        duplicates.editsAfterMove = { true }
         duplicates.writeElsewhere = { [weak self] in self?.runningWrite(besides: .duplicates) != nil || self?.duplicatesFolderBusy == true }
         duplicates.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicatesFolderScanning == true ? RunningScan.duplicates.holdsUp : nil)
@@ -673,7 +639,6 @@ final class AppState {
     /// the folder as it is, its scan, list and ticks kept, as Search's route does (D94: a scan runs on when the sheet closes); only the
     /// sheet's own `Whole Home` leaves it.
     func openLargeFiles() {
-        if !WidgetBoardSwitch.isOn, largeFilesFolder?.files.lastMove?.moveID == nil { leaveLargeFilesFolder() }
         screen = .largeFiles
     }
 
@@ -722,21 +687,8 @@ final class AppState {
     /// would run unseen behind it and hold its controls.
     @discardableResult
     func findSpaceToClean() -> Task<Void, Never>? {
-        // With the board on, the scan runs on the board and no page opens (widget-board D68).
-        if WidgetBoardSwitch.isOn { return boardScanSmartClean() }
-        leaveSmartCleanFolder()
-        screen = .smartClean
-        guard smartCleanFolder == nil else { return nil }
-        if permissions.asksBeforeScan, clean.discovery == nil { return nil }
-        // A folder scan just stopped holds Smart Clean's slot until it has ended in core: the whole home's scan starts then.
-        if smartCleanFolderLeaving?.phase == .scanning, let settling = folderDiscard {
-            return Task { [weak self] in
-                await settling.value
-                guard let self, smartCleanFolder == nil else { return }
-                await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-            }
-        }
-        return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+        // The scan runs on the board and no page opens (widget-board D68).
+        boardScanSmartClean()
     }
 
     /// Overview's Scan: Smart Clean's own scan, started where the person is (this reverses NL-F14, which had no Scan on Overview).
@@ -745,12 +697,7 @@ final class AppState {
     /// entry point, which opens its page for the ask.
     @discardableResult
     func scanSmartCleanFromOverview() -> Task<Void, Never>? {
-        if WidgetBoardSwitch.isOn { return boardScanSmartClean() }
-        if smartCleanFolder != nil || smartCleanFolderLeaving?.phase == .scanning || (permissions.asksBeforeScan && clean.discovery == nil)
-            || clean.scanBlocked || clean.reviewing {
-            return findSpaceToClean()
-        }
-        return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+        boardScanSmartClean()
     }
 
     /// The scan `Allow Full Disk Access` asked for, after macOS quit and reopened TinySift with access granted (R7, FX4): its page, then
@@ -759,15 +706,13 @@ final class AppState {
     func resumeScan(_ scan: PendingScan) -> Task<Void, Never>? {
         switch scan {
         case .smartClean, .boardSmartClean:
-            // With the board on, `findSpaceToClean` scans on the board (widget-board D32, D34, D68); without it, on its page.
+            // `findSpaceToClean` scans on the board (widget-board D32, D34, D68).
             return findSpaceToClean()
         case .storageHome:
-            // The board has no Storage page (D68): a scan nobody could see would hold core's scan slot. None starts.
-            guard !WidgetBoardSwitch.isOn else { return nil }
-            screen = .storage
-            return storage.scan(NSHomeDirectory())
+            // The board has no Storage sheet yet (D68): a scan nobody could see would hold core's scan slot. None starts.
+            return nil
         case .largeFilesHome:
-            // With the board on, the Large Files sheet opens and shows the scan.
+            // The Large Files sheet opens and shows the scan.
             openLargeFiles()
             guard largeFilesFolder == nil else { return nil }
             return largeFiles.scan(in: nil)
@@ -790,18 +735,10 @@ final class AppState {
     /// as a click on its Smart Clean row does. Ticks nothing.
     func openCleanReview(card id: String) {
         // On the board the card's Review row opens with its items (D79, D80), its own page's groups (Browser Caches) included.
-        if WidgetBoardSwitch.isOn {
-            // A folder on Smart Clean goes first, as `openCleanReview` takes it; one that holds its page keeps the board's toast.
-            leaveSmartCleanFolder()
-            guard smartCleanFolder == nil else { return actions.post(BoardNotYet.notice(.smartClean)) }
-            return openReviewSheet(.group(id))
-        }
-        if let page = SmartCleanRowPage.of(id) {
-            screen = page
-            return
-        }
-        openCleanReview()
-        smartCleanReviewRequest = id
+        // A folder on Smart Clean goes first, as `openCleanReview` takes it; one that holds its page keeps the board's toast.
+        leaveSmartCleanFolder()
+        guard smartCleanFolder == nil else { return actions.post(BoardNotYet.notice(.smartClean)) }
+        openReviewSheet(.group(id))
     }
 
     var selectedGroup: AppGroup? { groups.first { $0.id == groupSelection } }

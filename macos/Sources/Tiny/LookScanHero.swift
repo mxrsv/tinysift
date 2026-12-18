@@ -162,23 +162,6 @@ struct LookHubTicks: Shape {
     static let length: CGFloat = 7.0 / 140, width: CGFloat = 3.0 / 140, litWidth: CGFloat = 3.6 / 140
 }
 
-/// A figure under the hub's title while a scan runs (mock `.figs`): the value over its label, as Smart Clean's three. Hidden with its
-/// room kept until it has a value to show, so nothing moves when it appears. Hidden from VoiceOver: the hub's ring speaks the same
-/// words as its value, once.
-struct LookHubFigure: View {
-    let figure: ScanHeroFigure
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Text(figure.value).font(.scaled(.subfigure, .title)).numerals().lineLimit(1)
-            Text(figure.label).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1)
-        }
-        .fixedSize()
-        .opacity(figure.shown ? 1 : 0)
-        .accessibilityHidden(true)
-    }
-}
-
 /// A browser's own icon, from the copy macOS has installed at `path`. Draws nothing when that copy is gone.
 struct LookBrowserIcon: View {
     let path: String

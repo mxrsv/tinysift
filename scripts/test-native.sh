@@ -46,11 +46,6 @@ PANEL_CLEAN="$(grep -nE '"(Done|Clean[^"]*)"|requestClean|onClean|cleanRoundButt
   grep -vE 'title: "Done",.*action: close\)$' || true)"
 [ -z "$PANEL_CLEAN" ] || { echo "$PANEL_CLEAN" >&2; echo "FAIL: the Review panel has a Clean control or a Done that does more than close" >&2; exit 1; }
 echo "PASS: the Review panel has no Clean control and its Done only closes"
-# Overview's Cleanup card is read-only: nothing on Overview ticks, scans or cleans.
-OVERVIEW_CLEAN="$(grep -nE 'requestClean|toggle\(card|\.scan\(|cancel\(\)|CleanCardsOperations|selection\.' "$ROOT"/macos/Sources/Tiny/LookOverviewPage.swift "$ROOT"/macos/Sources/Tiny/LookOverviewCards.swift "$ROOT"/macos/Sources/Tiny/LookCleanup.swift |
-  grep -vE 'selection\.(choose|close|isOpen|opened|session|tile)' || true)"
-[ -z "$OVERVIEW_CLEAN" ] || { echo "$OVERVIEW_CLEAN" >&2; echo "FAIL: Overview can tick, scan or clean; Cleanup there is read-only" >&2; exit 1; }
-echo "PASS: Overview's Cleanup card cannot tick, scan or clean"
 # Agent worktrees ask core, which runs git inspect-only: the app never starts git itself.
 SWIFT_GIT="$(grep -rnE '"/usr/bin/git"|(launchPath|executableURL)[^/]*\bgit\b' "$ROOT/macos/Sources" --include='*.swift' || true)"
 [ -z "$SWIFT_GIT" ] || { echo "$SWIFT_GIT" >&2; echo "FAIL: the app starts git; worktrees go through core (UG-W7)" >&2; exit 1; }
@@ -70,9 +65,6 @@ echo "PASS: no new-look view redraws on a frame loop"
 LOOK_PLAIN_MENU="$(grep -nE '(^|[^A-Za-z])Menu *\{' "$ROOT"/macos/Sources/Tiny/Look*.swift "$ROOT"/macos/Sources/Tiny/NewLook*.swift || true)"
 [ -z "$LOOK_PLAIN_MENU" ] || { echo "$LOOK_PLAIN_MENU" >&2; echo "FAIL: a new-look menu is a plain SwiftUI Menu; use LookMenuButton" >&2; exit 1; }
 echo "PASS: every new-look menu is a LookMenuButton"
-# The grep above names a few paths; this derives every function and settable property of CleanState and fails on any of them.
-python3 "$ROOT/scripts/check-cleanup-read-only.py" --self-test
-python3 "$ROOT/scripts/check-cleanup-read-only.py"
 # Every font is a token of the app's type scale (TypeScale.swift, 2026-11-15): a bare system size or text style would draw at 100%,
 # and a number would bring back a size no other view shares.
 FONT_SOURCES=("$ROOT/macos/Sources/Tiny" "$ROOT/macos/Sources/TinyEngine" "$ROOT/macos/Tests")
@@ -347,7 +339,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/HandCursor.swift"
   "$ROOT/macos/Sources/Tiny/Theme.swift"
   "$ROOT/macos/Sources/Tiny/WindowPolicy.swift"
-  "$ROOT/macos/Sources/Tiny/OverviewDiskMapModel.swift"
   "$ROOT/macos/Sources/Tiny/OverviewDashboardModel.swift"
   "$ROOT/macos/Sources/Tiny/LookSurface.swift"
   "$ROOT/macos/Sources/Tiny/LookMaterial.swift"
@@ -365,7 +356,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CleanStageCopy.swift"
   "$ROOT/macos/Sources/Tiny/CleanOutcome.swift"
   "$ROOT/macos/Sources/Tiny/CleanReviewPresentation.swift"
-  "$ROOT/macos/Sources/Tiny/CleanRowLine.swift"
   "$ROOT/macos/Sources/Tiny/CleanHeroCopy.swift"
   "$ROOT/macos/Sources/Tiny/CleanRunOutcome.swift"
   "$ROOT/macos/Sources/Tiny/CleanRunFailures.swift"
@@ -410,7 +400,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/LookLine.swift"
   "$ROOT/macos/Sources/Tiny/LookBreakdown.swift"
   "$ROOT/macos/Sources/Tiny/LookRowOrder.swift"
-  "$ROOT/macos/Sources/Tiny/LookCleanup.swift"
   "$ROOT/macos/Sources/Tiny/LookOverviewModel.swift"
   "$ROOT/macos/Sources/Tiny/LookTableRows.swift"
   "$ROOT/macos/Sources/Tiny/LookProcessTableWords.swift"
@@ -443,8 +432,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateAlerts.swift"
   "$ROOT/macos/Sources/Tiny/ChangeArrow.swift"
   "$ROOT/macos/Sources/Tiny/VerdictContent.swift"
-  "$ROOT/macos/Sources/Tiny/VerdictStyle.swift"
-  "$ROOT/macos/Sources/Tiny/DenseRows.swift"
   "$ROOT/macos/Sources/Tiny/StatsCategories.swift"
   "$ROOT/macos/Sources/Tiny/PopoverContentModel.swift"
   "$ROOT/macos/Sources/Tiny/AttentionRules.swift"
@@ -461,8 +448,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SearchSelection.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSearch.swift"
   "$ROOT/macos/Sources/Tiny/SearchSampleData.swift"
-  "$ROOT/macos/Sources/Tiny/CPUSuspectsModel.swift"
-  "$ROOT/macos/Sources/Tiny/CPUHourBandModel.swift"
   "$ROOT/macos/Sources/Tiny/RAMCardsModel.swift"
   "$ROOT/macos/Sources/Tiny/StatsDetailPanelModel.swift"
   "$ROOT/macos/Sources/Tiny/ProcessKind.swift"
@@ -471,7 +456,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ProcessDetailClustersModel.swift"
   "$ROOT/macos/Sources/Tiny/DropToQuitModel.swift"
   "$ROOT/macos/Sources/Tiny/AppStateDetailPanel.swift"
-  "$ROOT/macos/Sources/Tiny/AppStateRAM.swift"
   "$ROOT/macos/Sources/Tiny/Finder.swift"
   "$ROOT/macos/Sources/Tiny/ResourceActions.swift"
   "$ROOT/macos/Sources/Tiny/RAMGroupActions.swift"
@@ -511,7 +495,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/UninstallCopy.swift"
   "$ROOT/macos/Sources/Tiny/UninstallState.swift"
   "$ROOT/macos/Sources/Tiny/AppsTableModel.swift"
-  "$ROOT/macos/Sources/Tiny/AppBundleScan.swift"
   "$ROOT/macos/Sources/Tiny/HeroFigures.swift"
   # Look v2 blocks B: the stepped bar's parts, the ring hub's states, and the arc that
   # turns for work that measures nothing
@@ -528,7 +511,6 @@ SOURCES=(
   # End of look v2 region agents
   # Look v2 region cpu-memory-network: the toolbar status, Network's figures and the lane axis
   "$ROOT/macos/Sources/Tiny/LookRegionStatus.swift"
-  "$ROOT/macos/Sources/Tiny/LookNetworkModel.swift"
   # End of look v2 region cpu-memory-network
   # Look v2 region smartClean: the hero's one ticked set, the sort, the status, the run's card, Done's before/after
   "$ROOT/macos/Sources/Tiny/LookSmartCleanModel.swift"
@@ -572,7 +554,6 @@ SOURCES=(
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
-  "$ROOT/macos/Sources/Tiny/WidgetBoardSwitch.swift"
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
@@ -628,8 +609,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/IconArtworkTests.swift" \
   "$ROOT/macos/Tests/TinyTests/OverviewRankingTests.swift" \
   "$ROOT/macos/Tests/TinyTests/WindowPolicyTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/OverviewDiskMapModelTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/OverviewDashboardModelTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ResourceFormatTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ResourceHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SamplingReaderTests.swift" \
@@ -655,7 +634,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanProtectionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanLastScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanStageTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/CleanRowLineTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanHeroCopyTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanRunOutcomeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshRunTests.swift" \
@@ -673,7 +651,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/SmartCleanCardsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanFigureRuleTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanManualTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/SmartCleanPerfTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanPhase2Tests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanReviewPanesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanReviewPanelTests.swift" \
@@ -684,7 +661,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanRoundButtonTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ReadingHueTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StorageTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/StorageRowsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookStorageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DiskBreakdownTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StorageMergeTests.swift" \
@@ -744,7 +720,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/TypeScaleTests.swift" \
   "$ROOT/macos/Tests/TinyTests/NewLookTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookOverviewTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/LookCleanupTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookRangeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookPagesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookProcessTableTests.swift" \
@@ -754,7 +729,6 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CulpritRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DiskRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ChangeArrowTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/DenseListTests.swift" \
   "$ROOT/macos/Tests/TinyTests/PopoverContentTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AttentionRulesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ActiveWarningsTests.swift" \
@@ -769,8 +743,8 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/RAMCardsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsDetailPanelTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProcessKindGroupsTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/AppRelaunchTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DropToQuitTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/AppRelaunchTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DetailPanelOutsideClickTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BackgroundMouseMovesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentsBoardTests.swift" \

@@ -52,50 +52,6 @@ extension View {
     }
 }
 
-/// NL-U03: a page's title, a line under it (Overview's attention line, NL-F16) and the page's controls (`Since HH:MM` while the
-/// history is shorter than the picked range, the range control, the page menu), drawn as `LookPageToolbar`: the title, the line as its
-/// status, the same controls. A page that names its status, menu and filled button draws `LookPageToolbar` itself.
-struct LookPageHeader<Below: View, Controls: View>: View {
-    let title: String
-    @ViewBuilder var below: Below
-    @ViewBuilder var controls: Controls
-
-    /// The height the header takes: the toolbar's. `height` is ignored; it goes with its call sites.
-    static func drawnHeight(_ height: CGFloat) -> CGFloat { LookToolbarLayout.drawn }
-
-    var body: some View {
-        LookPageToolbar(title: title) { below } controls: { controls }
-    }
-}
-
-/// The range control (NL-F01, NL-F02): `15m`, `1h`, `6h`; a step that cannot be picked yet is dimmed, not focusable, and says on hover
-/// when it opens.
-struct LookRangeControl: View {
-    @Binding var range: LookRange
-    let covered: TimeInterval
-    /// Handed to `LookSegmented`, which draws its own track's height; it goes with its call sites.
-    var height = Theme.LookSize.control
-
-    var body: some View {
-        let drawn = LookRange.effective(range, covered: covered)
-        LookSegmented(items: LookRange.allCases.map { step in
-            LookSegmented<LookRange>.Item(id: step, title: step.title, enabled: step.isOpen(covered: covered), help: step.isOpen(covered: covered) ? nil : step.opensAfter)
-        }, picked: drawn, label: "Range", height: height, minWidth: LookRangeControl.stepWidth, font: .base) { range = $0 }
-    }
-
-    /// A step's least width; look v2 controls (mock match, 2026-11-22): the mock's 38 (`.nseg b`, index.html:258).
-    static let stepWidth = Theme.LookSize.segmentStep
-}
-
-/// `Since 13:02` beside the range control while the history is shorter than the picked range (NL-F03).
-struct LookSince: View {
-    let date: Date
-
-    var body: some View {
-        Text("Since \(date.formatted(date: .omitted, time: .shortened))").font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3)
-    }
-}
-
 /// A segmented control in the new look: the quiet capsule with no edge; the picked step is a neutral capsule (`pickStep`), never
 /// `action` (tokens.md rule 6). Used for the range control and a table's kind tabs. Tab reaches each step that can be picked; Left and Right pick
 /// the next one, dimmed steps skipped, and take focus with them (NL-U51, `LookKeyboard.step`). VoiceOver reads the control's name once,
@@ -399,29 +355,6 @@ struct LookChip: View {
         // Look v2 controls (mock match, 2026-11-22; mock diff S6): a capsule.
         .background(Theme.Look.quiet, in: RoundedRectangle(cornerRadius: Theme.Radius.pill))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.pill).strokeBorder(Theme.Look.controlEdge))
-    }
-}
-
-/// `Running` beside an app's name (NL-F41, NL-F42): a dot and the word in `ok`, so the state has a word, never colour alone (NL-U53).
-struct LookRunningChip: View {
-    var body: some View {
-        // Look v2 controls (mock match, 2026-11-22; mock diff S14): the dot and the word in `ok`, no fill (mock `.run`, index.html:406).
-        HStack(spacing: Theme.Space.s1) {
-            Circle().fill(Theme.Look.ok).frame(width: Theme.LookSize.runDot, height: Theme.LookSize.runDot)
-            Text("Running").font(.scaled(.caption, .text)).lineLimit(1)
-        }
-        .foregroundStyle(Theme.Look.ok)
-        .frame(height: Theme.LookSize.runChip)
-        .fixedSize()
-    }
-}
-
-/// `LookRunningChip` in a row with no room for the word: the dot alone, `Running` as its label (the chip's fallback beside a name).
-struct LookRunningDot: View {
-    var body: some View {
-        Circle().fill(Theme.Look.ok).frame(width: Theme.LookSize.runDot, height: Theme.LookSize.runDot)
-            .padding(Theme.Space.s1).fixedSize()
-            .accessibilityLabel("Running")
     }
 }
 

@@ -277,9 +277,6 @@ import TinyEngine
     }
 
     private static func theTileOpensTheSheetAndScansNothing() async throws {
-        let previous = WidgetBoardSwitch.override
-        defer { WidgetBoardSwitch.override = previous }
-        WidgetBoardSwitch.override = true
         let name = "tinysift-board-projects-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
@@ -303,9 +300,8 @@ import TinyEngine
     }
 
     private static func theSheetReadsWorktreesBehindItsSwitch() throws {
-        let board = WidgetBoardSwitch.override, trees = AgentWorktreesSwitch.override
+        let trees = AgentWorktreesSwitch.override
         defer {
-            WidgetBoardSwitch.override = board
             AgentWorktreesSwitch.override = trees
         }
         let name = "tinysift-board-projects-\(UUID().uuidString)"
@@ -317,11 +313,7 @@ import TinyEngine
         }
         let state = AppState(cleanEngine: FakeCleanEngine(), markerDirectory: directory, cleanDefaults: defaults)
         AgentWorktreesSwitch.override = true
-        WidgetBoardSwitch.override = true
         try check(state.projectsReadWorktrees, "the board's sheet reads worktrees (D124)")
-        WidgetBoardSwitch.override = false
-        try check(state.projectsReadWorktrees == state.agentWorktreesOn, "with the board off, the page is as before")
-        WidgetBoardSwitch.override = true
         AgentWorktreesSwitch.override = false
         try check(state.projectsReadWorktrees == state.agentWorktreesOn, "with the switch off, nothing new is read")
     }

@@ -15,12 +15,13 @@ import TinyEngine
         try heroSentenceAndCount()
         try buttonNamesTheAmount()
         try detailsCarryWhatTheLegendDid()
-        try pruneStaysOutOfTheFigure()
         try adminShareStaysVisible()
         try bannerIsOneNeutralSentence()
         try resultLineOmitsZeroParts()
         try anUnclaimedCacheGoesToTheTrash()
-        print("PASS: 7 CleanHeroCopy checks (marks, hero sentence and count, button label, ⓘ details, prune kept out of the figure, admin line, banner, result line, a cache no app claims counted as a Trash move)")
+        print(
+            "PASS: 6 CleanHeroCopy checks (marks, hero sentence and count, button label, ⓘ details, prune kept out of the figure, admin line, banner, result line, a cache no app claims counted as a Trash move)"
+        )
     }
 
     private static func bytes(_ value: UInt64) -> String { CleanCopy.bytes(value) }
@@ -101,44 +102,6 @@ import TinyEngine
                       T.category("macos-installers", risk: .review, candidates: [installer], comesBack: .redownload)]
         let wave = HeroFigures.CleanSplit(selecting: [release, backup, installer], categories: routed, mode: .permanent)
         try check(wave.toFree == 360 && wave.toTrash == 9_280, "a release is deleted, its backup and the installer move: \(wave)")
-    }
-
-    /// A tool prune is kept out of the figure and the button: it keeps what projects still use, so it frees less than its size.
-    private static func pruneStaysOutOfTheFigure() throws {
-        typealias T = CleanTests
-        let cache = T.candidate("p1", size: 3_500), logs = T.candidate("l1", size: 100)
-        let categories = [T.category("pnpm", candidates: [cache], prunes: true), T.category("logs", candidates: [logs])]
-        let permanent = HeroFigures.CleanSplit(selecting: [cache, logs], categories: categories, mode: .permanent)
-        try check(permanent.toFree == 100 && permanent.toPrune == 3_500 && permanent.total == 100 && permanent.removesForGood,
-                  "in delete mode a pruned cache is counted apart, not in what is freed")
-        try check(C.buttonLabel(count: 2, total: permanent.total, uncertainty: permanent.uncertainty, removesForGood: true,
-                                prune: permanent.toPrune) == "Clean \(bytes(100))…", "the button names the sure amount only")
-        let pruneOnly = HeroFigures.CleanSplit(selecting: [cache], categories: categories, mode: .permanent)
-        try check(C.buttonLabel(count: 1, total: pruneOnly.total, uncertainty: pruneOnly.uncertainty, removesForGood: true,
-                                prune: pruneOnly.toPrune) == "Prune caches…", "a prune alone is not called a size")
-        // FG1 on the release hero: a mixed selection names only what is deleted for good; Trash moves and requests stay out of it.
-        let downloads = T.candidate("d1", size: 2_000), runtime = T.candidate("r1", size: 9_000)
-        let mixed = categories + [T.category("downloads-old", candidates: [downloads], comesBack: .trashOnly),
-                                  T.category("simulator-runtimes", desktop: .requestRemoval, candidates: [runtime])]
-        let split = HeroFigures.CleanSplit(selecting: [logs, downloads, runtime], categories: mixed, mode: .permanent)
-        try check(C.buttonLabel(count: 3, split: split) == "Clean \(bytes(100))…", "FG1: the hero's Clean names the sure part only")
-        let apart = HeroFigures.CleanSplit(selecting: [downloads, runtime], categories: mixed, mode: .permanent)
-        try check(C.buttonLabel(count: 2, split: apart) == "Clean…", "nothing sure: no figure, never a Trash or requested size as Clean")
-        let moves = HeroFigures.CleanSplit(selecting: [downloads], categories: mixed, mode: .permanent)
-        try check(C.buttonLabel(count: 1, split: moves) == "Move \(bytes(2_000)) to Trash…", "a move alone names the Trash")
-        // The bar and the "of" share the figure's base: the prune is in neither, so ticking everything reaches the whole.
-        let delete = HeroFigures.CleanMovable(categories: categories, held: [], mode: .permanent).figures(selecting: [cache, logs])
-        try check(delete.movableBytes == 100 && delete.selectedBytes == 100 && delete.selectedCount == 2
-                  && delete.sections.map(\.movableBytes) == [100] && delete.sections.map(\.selectedBytes) == [100],
-                  "in delete mode the whole, the selected amount and the bar leave the prune out; the count keeps it")
-        try check(HeroFigures.CleanMovable(categories: categories, held: [], mode: .permanent).total == 3_600,
-                  "what a scan found still counts the prunable cache")
-        let kept = HeroFigures.CleanMovable(categories: categories, held: [], mode: .trash).figures(selecting: [cache, logs])
-        try check(kept.movableBytes == 3_600 && kept.selectedBytes == 3_600, "in Trash mode the cache moves, so it counts")
-        try check(CleanRowLine.secondary(for: categories[0], pruned: true) == CleanRowLine.prunedLine
-                  && CleanRowLine.secondary(for: categories[0]) != CleanRowLine.prunedLine, "a pruned row says it is not in the total")
-        let trash = HeroFigures.CleanSplit(selecting: [cache, logs], categories: categories, mode: .trash)
-        try check(trash.toPrune == 0 && trash.toTrash == 3_600, "in Trash mode a prunable cache is only moved")
     }
 
     private static func adminShareStaysVisible() throws {

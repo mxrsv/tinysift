@@ -3,7 +3,7 @@ import SwiftUI
 import TinyEngine
 
 // The board's Processes sheet (spec 2026-12-13-widget-board, track B; D27, D53, D67, D99 to D101, D127, D218 to D227; renders "TinySift —
-// Processes Sheet", "— Memory" and "— Detail"), drawn over the dimmed board while `WidgetBoardSwitch` is on, on the board sheet frame, header,
+// Processes Sheet", "— Memory" and "— Detail"), drawn over the dimmed board, on the board sheet frame, header,
 // crumb and 52 pt rows (`BoardToolSheet.swift`). It is not a tool sheet: no scan, no ticks, no footer on the table. The CPU and Memory
 // popovers' `Show all processes` open it on their measure; a row opens its app's or session's level in place (`BoardProcessesLevelView`).
 // Everything that acts goes through today's pages' calls: `StatsDetailActions`, `AgentsDetailActions` and `ActionState`'s `ConfirmDialog`.

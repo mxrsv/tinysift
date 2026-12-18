@@ -969,8 +969,8 @@ extension Theme.Look {
 }
 // End Overview's card dashboard.
 
-// The widget board (spec 2026-12-13-widget-board, D5, D40; DESIGN.md "Board"): Stitch's colours as tokens, dark only, drawn only while
-// `WidgetBoardSwitch` is on (development builds). Depth is an order of lightness: strip, then window, then tile.
+// The widget board (spec 2026-12-13-widget-board, D5, D40; DESIGN.md "Board"): Stitch's colours as tokens, dark only.
+// Depth is an order of lightness: strip, then window, then tile.
 extension Theme.Look {
     enum Board {
         /// The window behind the strips: `page`, the value Stitch draws (`#1C1C1E`).
@@ -1014,7 +1014,7 @@ extension Theme.Look {
         static let caption = Theme.Look.ink3
         /// A tile's label on the board: `value`'s ink, so the name that tells tiles apart reads before its caption (spec D69, 13.3:1 on
         /// `tile`). The released menu bar popover keeps `label` (10.1:1) until the board is on for release.
-        static var tileLabel: Color { WidgetBoardSwitch.isOn ? value : label }
+        static let tileLabel = value
         /// A never-scanned tile's `Scan` pill.
         static let pill = Theme.Look.quiet
         /// A last figure kept while a rescan runs or after a scan failed (D35, D38): drawn at this opacity.

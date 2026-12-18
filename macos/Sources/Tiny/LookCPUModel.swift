@@ -34,19 +34,3 @@ struct LookCPUModel {
     }
 }
 
-/// A row of `Top by CPU` (NL-F28): logo, short name, bar, figure. The name keeps its column, wide enough for `Visual Studio Code`, before
-/// the bar gives up room down to `barMinimum`, so a name is cut only when the card has no room for it. The view lays the row out with
-/// these values; the checks measure names against `nameRoom`.
-enum LookTopRow {
-    static let spacing = Theme.Space.s3
-    static let nameMinimum: CGFloat = 52
-    static let nameWidth: CGFloat = 108
-    static let barMinimum: CGFloat = 40
-    /// `100,0%` in the row's type.
-    static let figureWidth: CGFloat = 42
-
-    /// The name's width in a row `width` wide (the card's inner width).
-    static func nameRoom(in width: CGFloat) -> CGFloat {
-        min(nameWidth, max(nameMinimum, width - Theme.LookSize.rowMark - 3 * spacing - barMinimum - figureWidth))
-    }
-}

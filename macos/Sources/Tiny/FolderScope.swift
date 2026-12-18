@@ -232,19 +232,6 @@ extension CleanState {
     var holdsFolderPage: Bool { writes || previewLoading || pendingConfirmation != nil }
 }
 
-/// What Smart Clean's page draws for one folder (FS7 to FS9, FS14), handed to it by `CleanFlowScreen`; nil on the whole home.
-struct SmartCleanFolderView {
-    let path: String
-    /// Done offers `Back to Storage Explorer` (FS14), else `Whole Home`.
-    let fromStorage: Bool
-    /// ✕ on the chip and `Whole Home` (FS8).
-    let clear: () -> Void
-    let backToStorage: () -> Void
-    /// Empty's `Find Large Files Here`: Large Files on the same folder, and why it cannot start now.
-    let findLargeFiles: () -> Void
-    var findLargeFilesBlocked: String?
-}
-
 /// Large Files on one folder (FS12): its own `LargeFilesState`, so the whole home's list, picks and Undo stay (FS10).
 @MainActor final class LargeFilesFolder {
     let path: String

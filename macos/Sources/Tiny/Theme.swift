@@ -221,32 +221,6 @@ extension AnyTransition {
     }
 }
 
-struct Tile<Content: View>: View {
-    var padding: CGFloat = Theme.Space.s5
-    /// A warning or critical reading tints the edge and wash, adds a glow, and recolours the number, chart and bar inside (D5).
-    var severity: Severity = .normal
-    @ViewBuilder var content: Content
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.radius)
-        let tone = severity.tone
-        content.padding(padding)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .environment(\.severity, severity)
-            // The card's fill sits in the same background as a tone's wash: a separate background layer changes how a masked bar
-            // inside blends its edges. The edge is over the content, so a scroller in a card with no padding never covers it; a tone
-            // draws its own edge in place of the card's, and on glass there is none.
-            .background {
-                Color.clear.lookSurface(.card(.toned), in: shape)
-                if let tone {
-                    shape.fill(LinearGradient(stops: [.init(color: tone.lit.opacity(0.15), location: 0), .init(color: .clear, location: 0.75)],
-                                              startPoint: .top, endPoint: .bottom))
-                }
-            }
-            .overlay { if let tone { shape.strokeBorder(tone.lit.opacity(0.5)) } }
-            .lookEdge(tone == nil ? .card : .card(.toned), in: shape)
-    }
-}
-
 extension View {
     /// A grouped inset (D1): the surface of a list on Clean, Apps, CPU and RAM.
     func groupSurface() -> some View { modifier(GroupSurface()) }
@@ -282,22 +256,6 @@ struct Backdrop: View {
             RadialGradient(colors: [Self.glowTop, .clear], center: .topLeading, startRadius: 0, endRadius: 650)
             RadialGradient(colors: [Self.glowBottom, .clear], center: .bottomTrailing, startRadius: 0, endRadius: 700)
         }.ignoresSafeArea()
-    }
-}
-
-/// The title line every destination shares: name, one muted line, and that screen's actions on the right.
-struct ScreenHeader<Actions: View>: View {
-    let title: String
-    let subtitle: String
-    @ViewBuilder var actions: Actions
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
-            Text(title).font(.scaled(.title, weight: .semibold))
-            Text(subtitle).font(.scaled(.body)).foregroundStyle(Theme.textMuted).lineLimit(1)
-            Spacer(minLength: 0)
-            HStack(spacing: Theme.Space.s2) { actions }
-        }
     }
 }
 

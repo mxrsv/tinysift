@@ -185,9 +185,6 @@ import TinyEngine
     let windowAppearance: WindowAppearance
     /// GN1: set at a login launch that hides the window; cleared by whatever opens it, so no hook shows it before that.
     private(set) var hidesMainWindowAtLaunch = false
-    /// The first-run look picker (LG-U10): the main window shows it in place of the app until a look is stored. A login launch that
-    /// hides the window keeps it, so it shows the first time the window does (GN1).
-    let firstRunLook: FirstRunLookState
 #if !TINY_LOGIC_CHECKS
     /// The status item, the record behind it, and the window closing into the menu bar instead of ending the app's presence.
     /// `scripts/test-native.sh` compiles the delegate as logic, without the popover's screens, so it leaves these out.
@@ -215,12 +212,10 @@ import TinyEngine
 #endif
 
     override init() {
-        // First, before anything this launch writes a key: whether this is a fresh install (I2).
-        let welcomes = FirstRunLook.atLaunch(defaults: .standard, domain: Bundle.main.bundleIdentifier, systemHasGlass: LookMaterial.systemHasGlass,
-                                             hasWelcomePage: !WidgetBoardSwitch.isOn)
+        // First, before anything this launch writes a key: Default when no look is stored (I2).
+        FirstRunLook.atLaunch(defaults: .standard, domain: Bundle.main.bundleIdentifier, systemHasGlass: LookMaterial.systemHasGlass)
         let engine = Engine()
         state = AppState(engine: engine, claudeServer: .live, settings: AppSettings())
-        firstRunLook = FirstRunLookState(settings: state.settings, showing: welcomes)
         ConfirmDialog.settings = state.settings
         windowAppearance = WindowAppearance()
         // RM4: the app's own runs write their report; checks and scenes build their own states and write none.
@@ -235,7 +230,6 @@ import TinyEngine
         machine = MachineRecorder(engine: engine, dayStore: LookDayRecordStore.standard(), daySaveEvery: 5)
 #endif
         super.init()
-        state.sidebarWidth = AppState.savedSidebarWidth
 #if !TINY_LOGIC_CHECKS
         if state.alertsOn { makeAlerts() }
         // Login Items lists TinySift's own Open at login item with the switch Settings › General shows.
@@ -245,7 +239,6 @@ import TinyEngine
 
     init(state: AppState) {
         self.state = state
-        firstRunLook = FirstRunLookState(settings: state.settings, showing: false)
         windowAppearance = WindowAppearance()
 #if !TINY_LOGIC_CHECKS
         machine = MachineRecorder(engine: Engine(), dayStore: LookDayRecordStore.standard(), daySaveEvery: 5)
@@ -253,10 +246,10 @@ import TinyEngine
         super.init()
     }
 
-    /// Before any window draws: Full Disk Access is read once and the Welcome page's permission step decided (R6). Here rather than in
+    /// Before any window draws: Full Disk Access is read once (R6). Here rather than in
     /// `init`, which checks build without launching.
     func applicationWillFinishLaunching(_ notification: Notification) {
-        state.permissions.beginLaunch(offersWelcomeStep: !WidgetBoardSwitch.isOn)
+        state.permissions.beginLaunch()
     }
 
     /// The app is active again, also on the way back from System Settings: both permissions are read again (R9).
@@ -319,23 +312,6 @@ import TinyEngine
     /// Any way of opening the window ends the hiding.
     func mainWindowWillShow() { hidesMainWindowAtLaunch = false }
 
-    /// Settings › General's `Welcome page` row; nil while the board is on, which has no welcome page (widget board D65), so the row
-    /// is not there.
-    var welcomePageAction: (@MainActor () -> Void)? {
-        if WidgetBoardSwitch.isOn { return nil }
-        return { [weak self] in
-            guard let self else { return }
-            showWelcomePage()
-        }
-    }
-
-    /// Settings › General's `Show`: the welcome page again, in the main window brought forward (opened if it was closed).
-    func showWelcomePage() {
-        firstRunLook.replay()
-        mainWindowWillShow()
-        menuBar?.openMainWindow()
-    }
-
     private func startMenuBar() {
         let actions = PopoverActions(
             openApp: { [weak self] id in
@@ -372,7 +348,7 @@ import TinyEngine
         controller.holdsWindowHidden = { [weak self] in self?.hidesMainWindowAtLaunch ?? false }
         controller.onOpenMainWindow = { [weak self] in self?.mainWindowWillShow() }
         controller.onToastOpen = { [weak self] kind in self?.openAlert(kind) }
-        controller.toastPlace = { kind in kind.target(board: WidgetBoardSwitch.isOn).place }
+        controller.toastPlace = { kind in kind.target(board: true).place }
         windowAppearance.statusItemWindow = { [weak controller] in controller?.statusItemWindow }
         windowAppearance.onChange = { [weak controller] in controller?.appearance = $0 }
         controller.appearance = windowAppearance.current
@@ -448,7 +424,7 @@ import TinyEngine
             openAlertWindow { state.openAlertPage(kind.page) }
             return
         }
-        let target = kind.target(board: WidgetBoardSwitch.isOn)
+        let target = kind.target(board: true)
         if target == .menuBarPopover {
             menuBar?.showPopoverForAlert()
             return

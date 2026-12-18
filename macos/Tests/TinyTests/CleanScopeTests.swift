@@ -35,7 +35,9 @@ import TinyEngine
         try aScanOfOneCategoryKeepsAnotherOnesTrashTick()
         try await aRescanDropsATickOnAnItemThatNowNeedsMoreCare()
         try await anItemAProcessHoldsIsNotTickedUntilItIsFree()
-        print("PASS: 26 CleanScope checks (never-empty and never-unknown ID lists, replace only the scanned, stop and failure change nothing, other screens stay current, failed and skipped, queue behind a scan and a clean, Stop empties it, old full scan, engine merge, scope isolation, overlap counted once, run record, missing ID, report-only, CS1 preselection, a Review agent release waits for you, only an old unused runtime starts ticked, already removed, empty scan, figure cache, nested partners scanned with the outer category, recreated files not already removed, queued scan keeps the run's result and error, a Trash tick survives a scan of another category, a tick on an item that now needs more care is dropped), an item a process holds: unticked and uncounted, again after a second scan, counted but not ticked once free, a hand tick kept, a cleared row stays cleared)")
+        print(
+            "PASS: 25 CleanScope checks (never-empty and never-unknown ID lists, replace only the scanned, stop and failure change nothing, other screens stay current, failed and skipped, queue behind a scan and a clean, Stop empties it, old full scan, engine merge, scope isolation, overlap counted once, run record, missing ID, report-only, CS1 preselection, a Review agent release waits for you, only an old unused runtime starts ticked, already removed, empty scan, figure cache, nested partners scanned with the outer category, recreated files not already removed, queued scan keeps the run's result and error, a Trash tick survives a scan of another category, a tick on an item that now needs more care is dropped), an item a process holds: unticked and uncounted, again after a second scan, counted but not ticked once free, a hand tick kept, a cleared row stays cleared)"
+        )
     }
 
     // MARK: Fixtures

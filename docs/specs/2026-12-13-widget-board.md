@@ -13,7 +13,7 @@ turns it on for release.
 Why: the owner chose a widget board over the sidebar-and-pages dashboard on 2026-12-13, taking CoolDock's structure (a dock
 of tiles), not only its tokens, after rounds of Stitch renders.
 
-Visual rules live in [DESIGN.md › Board](../../DESIGN.md#board-in-design-development-builds-only). The Stitch
+Visual rules live in [DESIGN.md › Board](../../DESIGN.md#board). The Stitch
 renders and their input file are evidence (see [Sources](#sources)); this spec is the record of decisions.
 
 ## Scope
@@ -389,7 +389,7 @@ not checked in a running build), and where the board keeps it. **Decided** follo
 | Hide Sidebar (⌃⌘S) and the sidebar's width | Sidebar | Dropped with the sidebar | Decided, D1 |
 | Send Feedback | Sidebar foot | Help › Report a Problem… in the menu bar | Decided, D23 |
 | Settings… | Sidebar foot | "…" › Settings… (⌘,) | Decided, D23 |
-| Update box: "Update to <version>", up to date, couldn't check | Sidebar foot ([`SidebarRail.swift`](../../macos/Sources/Tiny/SidebarRail.swift)) | The app menu's Check for Updates… and Sparkle's own window; no mark on the board | Owner OK, drop (D67) |
+| Update box: "Update to <version>", up to date, couldn't check | Sidebar foot (`SidebarRail.swift` (deleted at cut-over)) | The app menu's Check for Updates… and Sparkle's own window; no mark on the board | Owner OK, drop (D67) |
 | Settings › Monitor › Sidebar pages | Settings | Edit Board's hide | Decided, D24, Settings spec S16 |
 | Search results' actions: Open in <page>, Quit…, Force Quit…, Copy PID, Reveal in Finder, Open repo | Search modal | Unchanged over the board; Open lands on the tile's popover or sheet | Owner OK (D67) |
 | Action toasts, the interrupted-action notice | Window foot | The board's foot (built: `ProcessesView` puts `actionToast` over `BoardWindow`) | Decided, built |
@@ -444,8 +444,8 @@ not checked in a running build), and where the board keeps it. **Decided** follo
 | Login Items: switches, Undo, locked reasons, System Settings | Login Items | The Login Items sheet | Decided, D60 |
 
 Not drawn today, so nothing to keep; the cut-over deletes them with the sidebar window (code reading, 2026-12-14):
-`LookOverviewGrid` and `LookOverviewReadingTile` ([`LookOverviewTiles.swift`](../../macos/Sources/Tiny/LookOverviewTiles.swift)),
-`LookAgentsCard` ([`LookOverviewCards.swift`](../../macos/Sources/Tiny/LookOverviewCards.swift)), the classic Smart Clean views
+`LookOverviewGrid` and `LookOverviewReadingTile` (`LookOverviewTiles.swift` (deleted at cut-over)),
+`LookAgentsCard` (`LookOverviewCards.swift` (deleted at cut-over)), the classic Smart Clean views
 (`SmartCleanRefreshRail`, `SmartCleanRefreshResultsView` with "Review Selected…", `SmartCleanRefreshIdleView`,
 `SmartCleanRefreshScanningView`, `SmartCleanRefreshDoneView`, `SmartCleanRefreshCleaningView`, `SmartCleanRefreshSelectedPanel`),
 `LookLargeFilesStage` and `KeptPathsButton`. Network, Battery and the three card screens are unlisted; Get Apps and Leftovers are
@@ -564,7 +564,7 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
 ## Status
 
 - 2026-12-13: spec written from the owner's design file and the brief of the design thread (D1 to D39); the Board section
-  added to [DESIGN.md](../../DESIGN.md#board-in-design-development-builds-only). Nothing built.
+  added to [DESIGN.md](../../DESIGN.md#board). Nothing built.
 - Reviews of the renders, 2026-12-13 (HTML from Stitch in `~/scratch/2026-12-13-widget-board-renders/`, read as source, not
   rendered): `mock-review` and `kyant-ui-rules`, each by a fresh read-only agent. Doc-level findings are in DESIGN.md's
   Board section and Q6 to Q21. Render fixes for the owner in Stitch before step 4: the Review sheet's ticks (22.9 GB) do not
@@ -1017,3 +1017,8 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   each (fold into `BoardToolRowColumns`); `openOnBoard` repeats the new-trail lines per sheet. Not built in track B: Login Items
   and the Startup disk folder level (questions first, D201), the tile's 2 pt ring while its sheet is open. Outstanding for the
   owner: real-window screenshots of each sheet against its renders (AC3).
+- 2026-12-18: cut over (owner: yes, no release yet). The board is the only main window in every build: `WidgetBoardSwitch` and its
+  `DevFlag`, the sidebar window, every page view only it drew, the Welcome page and its permission step, the `--stage` tour, their
+  scenes and their checks are deleted; "behind `WidgetBoardSwitch`" in the lines above now means on in every build. Until each sheet
+  ships, users lose Login Items, the Agents page and Storage's folder levels: their tiles and links keep D68's
+  toast. The page states stay for those sheets.

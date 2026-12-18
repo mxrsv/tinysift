@@ -39,7 +39,9 @@ import TinyEngine
         try figuresAndIcons()
         try detailsSaySomethingCheckedForEachKind()
         try theMainActionOpensTheOwningApp()
-        print("PASS: 4 Large Files elsewhere checks (group 5 last with no pick, no total and no Pick all, never picked or previewed for a move; 0 MB for a file that frees nothing and the item's picture with the app as a mark; panel sentences from core's facts for a VM, a recording and a clone with and without a known partner; the main action opens the app)")
+        print(
+            "PASS: 3 Large Files elsewhere checks (group 5 last with no pick, no total and no Pick all, never picked or previewed for a move; 0 MB for a file that frees nothing and the item's picture with the app as a mark; panel sentences from core's facts for a VM, a recording and a clone with and without a known partner; the main action opens the app)"
+        )
     }
 
     private static func make(_ files: [FfiLargeFile]) async -> (LargeFilesState, FakeLargeFilesEngine, URL) {

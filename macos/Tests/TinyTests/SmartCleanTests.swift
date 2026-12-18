@@ -14,8 +14,9 @@ import TinyEngine
         try foundBytes()
         try disk()
         try await statusFollowsTheLedger()
-        try await trashBoundBytesAreNotFreedSpace()
-        print("PASS: 6 SmartClean checks (places and labels, scan line and bar, disk, status and waiting, Trash-bound headroom); the cards are SmartCleanCardsTests")
+        print(
+            "PASS: 5 SmartClean checks (places and labels, scan line and bar, disk, status and waiting, Trash-bound headroom); the cards are SmartCleanCardsTests"
+        )
     }
 
     // MARK: Fixtures
@@ -43,10 +44,6 @@ import TinyEngine
         let (clean, engine, _, cleanup) = T.make()
         if let categories { await engine.useCategories(categories) }
         return (clean, engine, cleanup)
-    }
-
-    private static func smart(_ clean: CleanState, disk: SmartCleanDisk? = nil) -> SmartCleanResults {
-        SmartCleanResults.make(clean: clean, basis: clean.headroomBasis, disk: disk)
     }
 
     // MARK: Checks
@@ -163,20 +160,5 @@ import TinyEngine
         await other.1.releaseDiscovery()
         await partial?.value
         try check(!SmartCleanStatus.of(other.0).isWaiting, "Stop empties the queue")
-    }
-
-    /// AC14/SM3a: with the Settings switch on, the round button's bytes are still used, and the reading says so.
-    private static func trashBoundBytesAreNotFreedSpace() async throws {
-        let (clean, _, cleanup) = await make(universe())
-        defer { cleanup() }
-        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        clean.setTrashesRebuilt(true)
-        let disk = SmartCleanDisk(FfiDiskCapacity(name: "x", mountPoint: "/", totalBytes: 20_000, availableBytes: 4000))
-        let reading = smart(clean, disk: disk).reading
-        // The start selection: App Caches 300 and Cargo 300 (600 total); DerivedData and the projects belong to the Projects page.
-        try check(reading?.freeAfterClean == 4000 && reading?.freeAfterEmptyingTrash == 4600, "Free after Clean ignores Trash-bound bytes; the Trash mark has them")
-        let button = smart(clean, disk: disk).button
-        try check(button == .clean(CleanFigure(bytes: 600)) && button.isClean,
-                  "HC32: the button is the selected cards added up, Trash-bound included; Free after Clean is not: \(button)")
     }
 }

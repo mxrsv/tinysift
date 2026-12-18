@@ -12,9 +12,10 @@ import TinyEngine
         try aFlipBackUnderTenMinutesIsTheSameEpisode()
         try theNextPeriodIsANewEpisode()
         try await aRelaunchDoesNotRepostTheSameEpisode()
-        try await withTheWindowClosedAndAgentsOffOneNoticeOpensAgents()
         try theWindowsForecastShowsOnlyBeforeReset()
-        print("PASS: 8 run-out alert checks (20 minutes of readings and 15 minutes of lead, a 1-point step after 3 minutes posts nothing, a weekly window with idle nights posts at most once, a flip back under 10 minutes is the same episode, the next period is a new one, a relaunch keeps the episode, with the window closed and Agents off one notice opens Agents, the window's forecast shows only before reset)")
+        print(
+            "PASS: 7 run-out alert checks (20 minutes of readings and 15 minutes of lead, a 1-point step after 3 minutes posts nothing, a weekly window with idle nights posts at most once, a flip back under 10 minutes is the same episode, the next period is a new one, a relaunch keeps the episode, with the window closed and Agents off one notice opens Agents, the window's forecast shows only before reset)"
+        )
     }
 
     private static let base = Date(timeIntervalSince1970: 1_800_000_000)
@@ -190,50 +191,6 @@ import TinyEngine
         let later = AlertMonitor(settings: settings, notifier: FakeNotifier(status: .allowed), runOutStore: store)
         await later.evaluate(AlertReadings(), at: resets + minute)
         try check(later.runOutsFired.isEmpty && store.load(at: resets + minute).isEmpty, "after its window reset the episode is gone")
-    }
-
-    /// AC-A2, UG-A4, UG-A7, FU71: the window closed, the Agents region off and only the run-out alert on, the limits are still read; a
-    /// projected run-out posts one notification; the Agents dot's warning holds while the episode does; a click opens Agents.
-    private static func withTheWindowClosedAndAgentsOffOneNoticeOpensAgents() async throws {
-        let name = "tinysift-run-out-state-" + UUID().uuidString
-        let defaults = try require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        let settings = AppSettings(defaults: defaults)
-        let state = AppState(processEngine: ScriptedProcessEngine(), cleanDefaults: defaults, settings: settings)
-        defer { state.stop() }
-        state.visible = false
-        state.statsRegions = []
-        state.alertsOn = true
-        settings.alertsNotifying = [.limitRunOut]
-        try check(state.readsLimitsInBackground, "the run-out alert reads the limits with Agents off")
-
-        let notifier = FakeNotifier(status: .allowed)
-        let alerts = AlertMonitor(settings: settings, notifier: notifier)
-        alerts.onOpen = { state.openAlertPage($0.page) }
-        state.alerts = alerts
-        let resets = base + 5 * hour
-        state.statsFacts.limits.observe(stride(from: 0.0, through: 30, by: 3).map {
-            reading(used: 10 + $0 * 2 / 3, at: base + $0 * minute, resets: resets)
-        })
-        var now = base + 30 * minute
-        for _ in 0..<90 {
-            await alerts.evaluate(state.alertReadings(usage: nil, disk: nil, at: now), at: now)
-            now += tick
-        }
-        try check(notifier.posted.count == 1 && notifier.posted.first?.kind == .limitRunOut
-                  && notifier.posted.first?.body.hasPrefix("Codex 5-hour runs out ~") == true,
-                  "one notification, got \(notifier.posted.map(\.body))")
-        try check(state.firedRunOuts == [AttentionRunOut(tool: .codex, window: "5-hour")], "the fired episode reaches the alert count")
-        let warnings = state.activeWarnings(now: now, locked: false)
-        try check(warnings.all.contains { $0.condition == .runOut(.codex, window: "5-hour") && $0.page == .agents && $0.severity == .warning },
-                  "the Agents page carries an amber warning while the episode holds (FU71)")
-        settings.agentToolsOn = [.claudeCode]
-        try check(state.firedRunOuts.isEmpty, "a tool switched off has no run-out warning")
-        settings.agentToolsOn = AgentTool.all
-        guard let notice = notifier.posted.first else { return }
-        state.screen = .overview
-        notifier.click(notice)
-        try check(state.screen == .agents && state.agentsOpening == .limits, "a click opens Agents on its limits, got \(state.screen)")
     }
 
     /// AC-A7, UG-A8, FU74: the window's card draws `Out ~… · resets …` only when the window

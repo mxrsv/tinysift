@@ -53,17 +53,3 @@ extension LookField where Trailing == EmptyView {
     }
 }
 
-/// A text link: `actionText` in caption type, the hand cursor, and the keyboard focus tint.
-struct LookLink: View {
-    let title: String
-    let action: () -> Void
-    @Environment(\.isEnabled) private var enabled
-
-    var body: some View {
-        Text(title).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.actionText).lineLimit(1)
-            .padding(.horizontal, Theme.Space.s1)
-            .opacity(enabled ? 1 : LookFieldDim.opacity)
-            .modifier(LookActivation<Int>(enabled: enabled, action: action))
-            .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityAddTraits(.isLink)
-    }
-}

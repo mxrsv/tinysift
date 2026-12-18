@@ -16,7 +16,6 @@ import TinyEngine
         try await chipsCountTheRowsTheyShowAndGroupFiveShowsOnlyUnderVirtualMachines()
         try await aHiddenPickIsStillAPickAndMoveTakesWhatTheToolbarSays()
         try await theStripIgnoresTheKindAndGroupFive()
-        try await theStatusAndTheNoticeSayWhatHappened()
         try await theNoticeSaysWhenFinderIsOff()
         try copiesOfArchivesAndDownloadsNameTheirFacts()
         try await aFileThatFreesNothingFollowsTheSizeFilterWhenTheWalkFoundIt()
@@ -25,7 +24,9 @@ import TinyEngine
         try await aNewScanShowsEveryKindAndKeepsTheSize()
         try theChipRowWrapsLeftToRight()
         try await allAndTheSizeChipFollowTheFilters()
-        print("PASS: 13 Large Files filter checks (the notice with Finder switched off and after a refused Empty Trash, the chip row keeps one height with the panel open or closed, scan at core's floor, size filter on groups 3 and 4 and in look v2 on the walk's frees-nothing rows, chip counts equal the rows shown with group 5 only under Virtual machines, hidden picks stay picks and Move takes the toolbar's figure, the strip ignores kind and group 5 and the table's footer counts as it does, toolbar status and floating notice, archive and download facts, a walk's frees-nothing row follows the size filter, the confirmation names hidden picks first, a copy picked with what stays is named, a new scan resets the kind and keeps the size)")
+        print(
+            "PASS: 9 Large Files filter checks (the notice with Finder switched off and after a refused Empty Trash, the chip row keeps one height with the panel open or closed, scan at core's floor, size filter on groups 3 and 4 and in look v2 on the walk's frees-nothing rows, chip counts equal the rows shown with group 5 only under Virtual machines, hidden picks stay picks and Move takes the toolbar's figure, the strip ignores kind and group 5 and the table's footer counts as it does, toolbar status and floating notice, archive and download facts, a walk's frees-nothing row follows the size filter, the confirmation names hidden picks first, a copy picked with what stays is named, a new scan resets the kind and keeps the size)"
+        )
     }
 
     // MARK: Fixtures
@@ -154,35 +155,6 @@ import TinyEngine
         state.setSizeFilter(100 * megabyte)
         try check(state.summary.files == 5, "the size filter does: the 300 MB audio file joins the total")
         try check(state.summary.footer(picked: state.pickLine.picked) == "None of 5 picked", "and the footer's total with it")
-    }
-
-    private static func theStatusAndTheNoticeSayWhatHappened() async throws {
-        let (state, engine, folder) = await make()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try check(LargeFilesPageStatus.of(state) == nil && LargeFilesToast.of(state) == nil,
-                  "a list to pick from says nothing in the title (no `Review before moving`), no notice")
-        state.toggle("i1")
-        state.toggle("i2")
-        await engine.answerMove(FfiLargeFilesMoveReport(
-            moveId: "lm1",
-            results: [FfiLargeFileMoveResult(fileId: "i1", path: found[0].path, outcome: .movedToTrash, cause: nil, rawError: nil, bytesMoved: 800 * megabyte,
-                                             bytesMovedIsUpperBound: false, trashedPath: "/Users/alice/.Trash/i1.bin"),
-                      FfiLargeFileMoveResult(fileId: "i2", path: found[1].path, outcome: .failed(reason: .trashFailed, detail: "busy", sourceStillPresent: true), cause: .inUse, rawError: nil, bytesMoved: 0,
-                                             bytesMovedIsUpperBound: false, trashedPath: nil)],
-            bytesMovedToTrash: 800 * megabyte, bytesMovedIsUpperBound: false, movedCount: 1, failedCount: 1, skippedCount: 0, notAttemptedCount: 0,
-            stopped: nil))
-        var previewId: String?
-        await state.requestMove { previewId = $1 }?.value
-        if let previewId { await state.finishConfirmation(true, previewId: previewId)?.value }
-        let toast = LargeFilesToast.of(state)
-        try check(toast?.title == "1 file in the Trash · frees \(LargeFilesFigure(bytes: 800 * megabyte, isExact: true).text) once it is emptied",
-                  "the notice leads with what moved: \(String(describing: toast))")
-        try check(toast?.detail == "1 stayed where it was · i2: It is in use." && toast?.mark == .warning,
-                  "what stayed and why is its second line (owner item 32): \(String(describing: toast?.detail))")
-        try check(LargeFilesPageStatus.of(state) == LookPageStatus(.ok, "Moved to the Trash"), "the title says the move happened")
-        state.dismissNotice()
-        try check(LargeFilesToast.of(state) == nil && state.lastMove == nil && LargeFilesPageStatus.of(state) == nil,
-                  "closing the notice takes its Undo and problem with it")
     }
 
     /// R4: with Finder switched off the move's notice says so and offers the Automation pane

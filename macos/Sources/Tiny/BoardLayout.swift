@@ -160,12 +160,12 @@ enum BoardLayout {
 
     /// A tile label's weight: the title weight (semibold) on the board (spec D69), the value weight (medium) in the released menu bar
     /// popover until the board is on for release.
-    static var labelWeight: TypeScale.Weight { WidgetBoardSwitch.isOn ? .title : .value }
+    static let labelWeight: TypeScale.Weight = .title
 
     /// D136: on the board a limit's caption takes its own line under the value, naming the window and the time, and its bar the tile's
     /// bottom inset as a scan's bar does (the "TinySift — Agents Tab" render draws the bar under the caption); the released menu bar
     /// popover keeps the caption beside the value, with the bar on its line, until the board is on for release.
-    static var limitCaptionUnder: Bool { WidgetBoardSwitch.isOn }
+    static let limitCaptionUnder = true
 
     /// How wide a label draws: `caption` in `labelWeight`, as `BoardTile`'s context row sets it.
     static func labelWidth(_ text: String) -> CGFloat {

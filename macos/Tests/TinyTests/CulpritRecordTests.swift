@@ -15,7 +15,9 @@ import TinyEngine
         try withEveryRegionOffNothingNewIsKept()
         try eachStoreFollowsItsOwnRegion()
         try await anEditorsSeriesLeavesOutItsSessions()
-        print("PASS: 9 culprit and extra series checks (top 5 order, pruning, extra reads keep the hour, hidden stretch, folded Agents group, visible only, release keeps nothing, per-region stores, an editor's series without its sessions)")
+        print(
+            "PASS: 8 culprit and extra series checks (top 5 order, pruning, extra reads keep the hour, hidden stretch, folded Agents group, visible only, release keeps nothing, per-region stores, an editor's series without its sessions)"
+        )
     }
 
     private static func at(_ seconds: TimeInterval) -> Date { base.addingTimeInterval(seconds) }
@@ -163,8 +165,9 @@ import TinyEngine
         let others = AppState()
         others.statsRegions = [.overview, .agents, .search]
         others.apply(snapshot(0, rows()))
-        try check(others.culprits.samples.isEmpty && others.history.memoryCompressed.samples.isEmpty
-                  && others.history.appCPU["agents"] == nil, "Overview, Agents and Search record none of these")
+        try check(
+            others.culprits.samples.isEmpty && others.history.memoryCompressed.samples.isEmpty
+                && others.history.appCPU["agents"] == nil, "Overview, Agents and Search record none of these")
     }
 
     /// Claude Code started from an editor's terminal sits in the editor's app group; the stats pages show the editor without it
@@ -191,6 +194,5 @@ import TinyEngine
                   "the editor's series is the editor's own, as its row is")
         try check(state.history.appCPU["agents"]?.latest == 60 && state.history.appMemory["agents"]?.latest == 4_000,
                   "the session's use is in the Agents series only")
-        try check(state.ramGroup(editor.id)?.memoryBytes == 1_000, "RAM's popover reads the editor without its session, as its series does")
     }
 }

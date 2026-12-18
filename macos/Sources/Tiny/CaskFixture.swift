@@ -101,34 +101,4 @@ enum CaskFixture {
     }
 }
 
-extension Main {
-    static let caskScenes: Set<SnapshotScene> = [.appsUpdatesReview, .appsUpdatesBlocked, .appsUpdatesWarning, .appsUpdatesReviewMissing]
-
-    /// The update review sheet Storage › Applications opens: `storage-apps-update-review` with Cursor running and left out, `-blocked` with
-    /// Cursor ticked, which Homebrew cannot replace while it runs, `-warning` with `brew.env` warnings, and `-review-missing` with updates
-    /// whose app TinySift could not find (unticked, one installed app ticked).
-    @MainActor static func renderCask(_ scene: SnapshotScene, minimum: Bool, to url: URL) async throws {
-        let icon: @MainActor (String) -> NSImage? = CaskFixture.icon
-        switch scene {
-        case .appsUpdatesReviewMissing:
-            try await renderSheet(CaskUpdateSheet(preview: CaskFixture.updatePreview(updates: CaskFixture.missingUpdates), selection: ["firefox"], canConfirm: true,
-                                                  icon: icon, toggle: { _ in }, cancel: {}, confirm: {}), width: CaskUpdateSheet.width, to: url)
-        case .appsUpdatesReview, .appsUpdatesBlocked, .appsUpdatesWarning:
-            // The state starts with the apps that are not running ticked; the blocked scene ticks Cursor too.
-            let blocked = scene == .appsUpdatesBlocked
-            let warnings = scene == .appsUpdatesWarning ? CaskFixture.envWarnings : []
-            try await renderSheet(CaskUpdateSheet(preview: CaskFixture.updatePreview(warnings: warnings), selection: blocked ? ["cursor", "obsidian", "postman"] : ["obsidian", "postman"],
-                                                  blockedReason: blocked ? CaskStateCopy.quitFirst(["Cursor"]) : nil, canConfirm: !blocked, icon: icon,
-                                                  toggle: { _ in }, cancel: {}, confirm: {}), width: CaskUpdateSheet.width, to: url)
-        default: throw CocoaError(.fileReadUnknown)
-        }
-        print("Rendered the update review (\(scene.rawValue)) to \(url.path)")
-    }
-
-    /// A sheet at its own height: the hosting view reports what the content needs at `width`.
-    @MainActor private static func renderSheet(_ sheet: some View, width: CGFloat, to url: URL) async throws {
-        let fitting = NSHostingView(rootView: sheet).fittingSize
-        try await render(sheet, size: NSSize(width: width, height: ceil(fitting.height)), to: url)
-    }
-}
 #endif

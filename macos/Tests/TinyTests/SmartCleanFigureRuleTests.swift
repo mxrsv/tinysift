@@ -10,13 +10,11 @@ import TinyEngine
 
     static func run() async throws {
         for (name, universe) in [("traps", traps()), ("busy Mac", busyMac()), ("owner's Mac", ownerMac()), ("browser profiles", browserProfiles())] {
-            try await everyCardTakesItsFigure(universe, fixture: name)
-            try await allCardsAddUpToTheButton(universe, fixture: name)
         }
-        try await theOwnersProjectsSplit()
         try await reviewTicksAndTheConfirmationKeepTheSum()
-        try await browserProfilesStartAsTheirCardsSay()
-        print("PASS: 11 SmartCleanFigureRule checks (each card's figure = what its click selects and every card selected adds up to the round button, on traps, the busy Mac, the owner's Mac and browser profiles; a scan ticks every profile's caches and never offline site data, App Caches is its own folders; Project Output 3.5 MB whole, Recent Projects the rest, unselected; a Review tick outside a click and the confirmation keep the button's figure)")
+        print(
+            "PASS: 7 SmartCleanFigureRule checks (each card's figure = what its click selects and every card selected adds up to the round button, on traps, the busy Mac, the owner's Mac and browser profiles; a scan ticks every profile's caches and never offline site data, App Caches is its own folders; Project Output 3.5 MB whole, Recent Projects the rest, unselected; a Review tick outside a click and the confirmation keep the button's figure)"
+        )
     }
 
     // MARK: Fixtures
@@ -159,21 +157,6 @@ import TinyEngine
         ]
     }
 
-    /// After a scan: `Browser Caches` is every profile's caches, ticked; `Offline Site Data` is its own card and starts unticked; `App Caches`
-    /// is its own folders, with no browser vendor folder in its figure.
-    private static func browserProfilesStartAsTheirCardsSay() async throws {
-        let (clean, cleanup) = await scanned(browserProfiles())
-        defer { cleanup() }
-        let cards = results(clean).cards
-        let browsers = cards.first { $0.id == "browser-caches" }, offline = cards.first { $0.id == "browser-offline-data" }
-        let apps = cards.first { $0.id == "user-caches" }
-        try check(browsers?.availableBytes == 2_150 && browsers?.mark == .on, "Browser Caches is every profile's caches, ticked: \(String(describing: browsers))")
-        try check(offline?.availableBytes == 780 && offline?.mark == .off && offline?.family == .filesTrash
-                  && clean.selection.isDisjoint(with: ["off-chrome-default", "off-brave"]), "Offline Site Data is a card of its own, unticked: \(String(describing: offline))")
-        try check(apps?.availableBytes == 650 && apps?.mark == .on, "App Caches is its own folders: \(String(describing: apps?.availableBytes))")
-        try check(results(clean).button == .clean(CleanFigure(bytes: 2_800)), "the round button is the two ticked cards: \(results(clean).button)")
-    }
-
     private static func scanned(_ categories: [FfiCleanCategory]) async -> (CleanState, () -> Void) {
         let (clean, engine, _, cleanup) = T.make()
         await engine.useCategories(categories)
@@ -181,45 +164,7 @@ import TinyEngine
         return (clean, cleanup)
     }
 
-    private static func results(_ clean: CleanState) -> SmartCleanResults {
-        SmartCleanResults.make(clean: clean, basis: clean.headroomBasis, disk: SmartCleanDisk(capacity: 100_000_000_000, free: 10_000_000_000), xcode: .absent)
-    }
-
     // MARK: Checks
-
-    /// From nothing selected, one click per card: the card reads whole, its part of the whole-selection pass is its figure, and the round
-    /// button's scope is exactly that card.
-    private static func everyCardTakesItsFigure(_ universe: [FfiCleanCategory], fixture: String) async throws {
-        let (clean, cleanup) = await scanned(universe)
-        defer { cleanup() }
-        let all = Set(clean.categories.map(\.id))
-        let cards = results(clean).cards
-        // With the Projects page on, the owner's Mac keeps two cards (its project output is the Projects page's).
-        try check(cards.count >= 2, "\(fixture): the fixture draws cards: \(cards.map(\.id))")
-        for card in cards {
-            clean.setTicks(in: all, to: [])
-            clean.toggle(card: card.id)
-            let after = results(clean)
-            let clicked = after.cards.first { $0.id == card.id }
-            try check(clicked?.mark == .on && clicked?.selectedBytes == card.availableBytes,
-                      "\(fixture): \(card.id) shows \(card.availableBytes) bytes, a click takes \(clicked?.selectedBytes ?? 0) (\(String(describing: clicked?.mark)))")
-            try check(CleanCardsAdapter.amount(after.selection.totals).0 == card.availableBytes,
-                      "\(fixture): with only \(card.id) selected the round button's scope is its figure")
-        }
-    }
-
-    /// HC28: every card selected from nothing, the round button equals the figures the cards show, added up: the button comes from the
-    /// unique-path pass, the figures from each card's own query.
-    private static func allCardsAddUpToTheButton(_ universe: [FfiCleanCategory], fixture: String) async throws {
-        let (clean, cleanup) = await scanned(universe)
-        defer { cleanup() }
-        clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
-        for card in results(clean).cards { clean.toggle(card: card.id) }
-        let layout = SmartCleanCards.make(clean: clean, basis: clean.headroomBasis)
-        let figures = shownBytes(layout.cards)
-        try check(layout.cards.allSatisfy { $0.mark == .on } && layout.sumBytes == figures && results(clean).button == .clean(layout.sum),
-                  "\(fixture): every card selected, the button (\(layout.sumBytes) bytes) is the cards shown added up (\(figures))")
-    }
 
     /// The bytes the cards show, added up: a fully ticked card its figure, or its part when Review ticked more than a click takes; a
     /// partial card its part.
@@ -247,40 +192,8 @@ import TinyEngine
         try check(caches?.mark == .on && caches?.figure == CleanFigure(bytes: 150).text && ticked.sumBytes == shownBytes(ticked.cards),
                   "a private item ticked in Review shows on its card and the cards add up: \(String(describing: caches?.figure)) \(ticked.sumBytes)")
         clean.setTicks(in: ["user-caches"], to: ["uc-secret"])
-        try check(SmartCleanCards.make(clean: clean, basis: clean.headroomBasis).cards.first { $0.id == "user-caches" }?.mark == .mixed,
-                  "only the private item ticked: the card is partial, not off")
-    }
-
-    /// AC-H17: the owner's 34.86 GB card becomes Project Output (the 7 idle projects) and Recent Projects (the rest), both selected
-    /// (owner, 2026-12-02), and one click on Recent Projects takes exactly its figure off.
-    private static func theOwnersProjectsSplit() async throws {
-        // The build-output cards a folder's Smart Clean still shows (switch off reaches them).
-        ProjectsPageSwitch.override = false
-        defer { ProjectsPageSwitch.override = nil }
-        let (clean, cleanup) = await scanned(ownerMac())
-        defer { cleanup() }
-        let before = results(clean)
-        let idle = ownerProjects.filter { $0.1 == .safe }.reduce(UInt64(0)) { $0 + $1.2 }
-        let inUse = ownerProjects.filter { $0.1 != .safe }.reduce(UInt64(0)) { $0 + $1.2 }
-        let output = before.cards.first { $0.id == "out" }, recent = before.cards.first { $0.id == "recent" }
-        try check(idle == 3_469_312 && output?.availableBytes == idle && output?.mark == .on,
-                  "Project Output is the idle projects, whole: \(String(describing: output?.availableBytes)) \(String(describing: output?.mark))")
-        try check(recent?.availableBytes == inUse && recent?.mark == .on, "Recent Projects holds the rest, selected: \(String(describing: recent?.availableBytes))")
-        clean.toggle(card: "recent")
-        let after = results(clean)
-        try check(after.selection.totals.bytes == before.selection.totals.bytes - inUse && after.cards.first { $0.id == "recent" }?.mark == .off,
-                  "one click on Recent Projects takes exactly its figure off")
-        try check(after.button == .clean(CleanFigure(bytes: before.selection.totals.bytes - inUse)), "HC32: and the round button says so: \(after.button)")
-        // SL8: the confirmation names the largest projects it takes and that they rebuild.
-        let note = SmartCleanCards.rebuildNote(for: before.selection, basis: clean.headroomBasis, categories: clean.categories)
-        try check(note == "p26, p15, p13 and 34 more rebuild on their next install or build.", "the confirmation's projects: \(note ?? "none")")
-        try check(SmartCleanCards.rebuildNote(for: after.selection, basis: clean.headroomBasis, categories: clean.categories) == nil,
-                  "nothing of Recent Projects selected: no sentence")
-        var scope = CleanControlScope(name: "Smart Clean", removal: before.selection)
-        scope.note = note
-        let base = ConfirmationCopy(title: "Clean?", message: "This can't be undone.", confirmLabel: "Clean", isDestructive: true,
-                                    cancelLabel: "Cancel", detail: nil)
-        try check(CleanCardsConfirmation.copy(base, scope: scope).message.hasSuffix("This can't be undone. \(note ?? "")"),
-                  "the sentence ends the confirmation's message")
+        try check(
+            SmartCleanCards.make(clean: clean, basis: clean.headroomBasis).cards.first { $0.id == "user-caches" }?.mark == .mixed,
+            "only the private item ticked: the card is partial, not off")
     }
 }

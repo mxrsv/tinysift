@@ -3,7 +3,7 @@ import SwiftUI
 import TinyEngine
 
 // The board's Applications sheet (spec 2026-12-13-widget-board, track B; D97, D207 to D217; render "TinySift — Applications Sheet"), drawn
-// over the dimmed board while `WidgetBoardSwitch` is on, on the shared tool-sheet blocks (`BoardToolSheet.swift`). `BoardApplicationsSheet`
+// over the dimmed board on the shared tool-sheet blocks (`BoardToolSheet.swift`). `BoardApplicationsSheet`
 // (logic) holds its state and every press. The list has no summary card, no tick and no footer (D208, D209); the uninstall review, the
 // update review and the uninstall report take its place in the same frame (D97, D213; `BoardApplicationsReviews.swift`).
 //

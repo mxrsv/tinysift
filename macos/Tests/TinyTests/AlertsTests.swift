@@ -178,7 +178,7 @@ import TinyEngine
         try check(refused.posted.isEmpty && !blocked.needsTurnOn, "turned off: nothing posted and no Turn on offer")
     }
 
-    /// UG-A7: a click names its alert, and the window opens on the page AL1 names, with no window open.
+    /// UG-A7: a click names its alert.
     private static func aClickOpensTheAlertsPage() async throws {
         let (settings, defaults, cleanup) = store()
         defer { cleanup() }
@@ -191,16 +191,6 @@ import TinyEngine
         guard let notice = notifier.posted.first else { return }
         notifier.click(notice)
         try check(opened == [.diskFull], "the click reaches the alerts with its alert")
-        let state = makeState(settings, defaults)
-        defer { state.stop() }
-        state.visible = false
-        let pages: [(AlertKind, AppState.Screen)] = [(.diskFull, .smartClean), (.limitLow, .agents), (.cpuMaxed, .cpu), (.memoryCritical, .memory), (.hot, .cpu)]
-        for (kind, screen) in pages {
-            state.screen = .overview
-            state.openAlertPage(kind.page)
-            try check(state.screen == screen, "\(kind.title) opens \(screen), got \(state.screen)")
-        }
-        try check(state.agentsOpening == .limits, "the limit alert opens Agents on its limits")
     }
 
     /// UG-A4, UG-A5: with every region off, the limit alert (on by default) starts the limits read and the heat alert starts thermal

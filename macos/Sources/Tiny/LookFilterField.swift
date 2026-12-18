@@ -54,16 +54,3 @@ extension EnvironmentValues {
     }
 }
 
-/// A table's filter (UR-C2): the typed text, the prompt, and where the field stands.
-struct LookTableFilterOptions {
-    enum Placement {
-        /// In the name's place: the name is not drawn (CPU and Memory; the prompt carries the count, UR-C3).
-        case inPlaceOfName
-        /// At the trailing end of the name row (Applications).
-        case trailing
-    }
-
-    let text: Binding<String>
-    let prompt: String
-    var placement = Placement.inPlaceOfName
-}

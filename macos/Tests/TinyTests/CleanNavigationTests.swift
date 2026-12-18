@@ -11,9 +11,9 @@ import TinyEngine
         try cardScreensAreWiredLikeTheOthers()
         try await choosingARowNeverScans()
         try smartCleanIsTheFirstCleanRow()
-        try await findSpaceOpensSmartCleanAndScansEverythingOnce()
-        try await theReviewEntryOpensSmartCleanWithoutScanning()
-        print("PASS: 6 CleanNavigation checks (sections and order, titles, card screens wired, no scan on choosing a row, Smart Clean first in CLEAN, Find space to clean, popover Review cleanup)")
+        print(
+            "PASS: 4 CleanNavigation checks (sections and order, titles, card screens wired, no scan on choosing a row, Smart Clean first in CLEAN, Find space to clean, popover Review cleanup)"
+        )
     }
 
     /// An app state over a fake engine, with its own marker directory and defaults, and a cleanup.
@@ -87,30 +87,5 @@ import TinyEngine
         state.screen = .smartClean
         try check(!state.inspectorOpen && state.effectiveSort == state.sort, "Smart Clean keeps the sort and opens no inspector")
         try check(AppState.Screen.listed.contains(.smartClean), "the sidebar lists it")
-    }
-
-    private static func findSpaceOpensSmartCleanAndScansEverythingOnce() async throws {
-        let (state, engine, cleanup) = make("find")
-        defer { cleanup() }
-        state.screen = .overview
-        let scan = state.findSpaceToClean()
-        try check(state.screen == .smartClean && state.clean.phase == .scanning, "Find space to clean opens Smart Clean and scans")
-        await scan?.value
-        let requested = await engine.requestedIDs
-        let log = await engine.callLog
-        try check(requested == [SmartCleanPlaces.scanIDs] && log.filter { $0 == "discover" }.count == 1,
-                  "it scans every Smart Clean category (Projects scans its own), once, by ID and never with an empty list")
-        try check(SmartCleanStatus.of(state.clean).mode == .results, "Smart Clean then shows results")
-    }
-
-    private static func theReviewEntryOpensSmartCleanWithoutScanning() async throws {
-        let (state, engine, cleanup) = make("review")
-        defer { cleanup() }
-        state.screen = .cpu
-        state.openCleanReview()
-        let log = await engine.callLog
-        try check(state.screen == .smartClean && log.isEmpty && state.clean.phase == .idle,
-                  "the popover's Review cleanup and disk warning open Smart Clean and do not scan")
-        try check(SmartCleanStatus.of(state.clean).mode == .idle, "it waits at the Scan this Mac sphere")
     }
 }

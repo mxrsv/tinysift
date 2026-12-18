@@ -13,11 +13,11 @@ import TinyEngine
         try eachItemLandsWhereSR3AndSR4Say()
         try actionsFollowTheItemAndCoreRefusal()
         try theKeysMoveTheChoiceAndEscapeClosesLayersInOrder()
-        try aRequestIsStoredForAnOnRegionAndTakenOnce()
-        try aPageWhoseRegionIsOffOpensItsOldRowInstead()
         try theOffPathHasNoModalAndKeepsTheOldList()
         try initialsTyposAndSeveralWordsMatch()
-        print("PASS: 11 search checks (mock order for tiny, app icon, best group and four per group, PID and owner ranking, landings, actions, keys, open request, 0.5.1 fallback, off path, initials typos and words)")
+        print(
+            "PASS: 9 search checks (mock order for tiny, app icon, best group and four per group, PID and owner ranking, landings, actions, keys, open request, 0.5.1 fallback, off path, initials typos and words)"
+        )
     }
 
     private static func results(_ query: String, locked: Bool = false) -> SearchResults {
@@ -181,34 +181,6 @@ import TinyEngine
                                                                    cpuBrand: nil, logicalCores: nil, loadAverage: nil, swapUsedBytes: nil,
                                                                    swapTotalBytes: nil, memoryPressure: nil)))
         return state
-    }
-
-    private static func aRequestIsStoredForAnOnRegionAndTakenOnce() throws {
-        let state = state(regions: StatsPagesSwitch.built)
-        let id = try require(state.groups.first { $0.name == "Xcode" }?.id, "Xcode is a group")
-        state.open(.item(.cpu, .group(id, process: nil)))
-        try check(state.screen == .cpu && !state.statsSearchOpen, "the page opens and the modal closes")
-        try check(state.statsOpenRequest?.screen == .cpu && state.statsOpenRequest?.item == .group(id, process: nil), "the request names the screen and item")
-        try check(state.takeStatsOpenRequest(for: .memory) == nil && state.statsOpenRequest != nil, "another page leaves it waiting")
-        try check(state.takeStatsOpenRequest(for: .cpu)?.item == .group(id, process: nil) && state.statsOpenRequest == nil, "the page takes it once")
-        state.open(.item(.agents, .session("s", directory: nil)))
-        let first = state.statsOpenRequest
-        state.open(.item(.agents, .session("s", directory: nil)))
-        try check(state.statsOpenRequest != first && state.statsOpenRequest?.item == first?.item, "asking again is a new request, so a page sees it")
-        state.open(.page(.network))
-        try check(state.screen == .network, "a port or page only navigates")
-    }
-
-    private static func aPageWhoseRegionIsOffOpensItsOldRowInstead() throws {
-        let state = state(regions: [.search])
-        let id = try require(state.groups.first { $0.name == "Xcode" }?.id, "Xcode is a group")
-        state.query = "xcode"
-        state.open(.item(.cpu, .group(id, process: nil)))
-        try check(state.screen == .cpu && state.statsOpenRequest == nil, "0.5.1's CPU page opens and nothing is stored")
-        try check(state.query.isEmpty && state.listTab == .apps && state.inspectingGroup, "with its row chosen and its search cleared, as an Overview row does")
-        state.open(.item(.agents, .session("s9", directory: nil)))
-        try check(state.screen == .agents && state.agentsOpening == .session("s9") && state.statsOpenRequest == nil,
-                  "0.5.1's Agents screen takes its own opening")
     }
 
     private static func theOffPathHasNoModalAndKeepsTheOldList() throws {

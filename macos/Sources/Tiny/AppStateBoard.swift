@@ -30,8 +30,7 @@ enum BoardNotYet {
         "\(name(page)) isn’t on the board yet."
     }
 
-    /// A page as the board names it: `Applications`, which the sidebar window draws inside Storage, and `Memory`, the SYSTEM tile's word
-    /// for what the sidebar called RAM.
+    /// A page as the board names it: `Applications` for the apps screen, and `Memory`, the SYSTEM tile's word for RAM.
     static func name(_ page: AppState.Screen) -> String {
         switch page {
         case .apps: "Applications"
@@ -131,7 +130,6 @@ extension AppState {
     func boardLimits(now: Date, locale: Locale = .autoupdatingCurrent) -> [BoardAgents.Limit] {
         let history = statsFacts.limits.history
         return agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError).compactMap { tile in
-            if tile.tool == .claudeCode, !WidgetBoardSwitch.isOn { return nil }
             switch tile.content {
             case .windows(let windows):
                 guard let first = windows.first else { return nil }
@@ -174,25 +172,15 @@ extension AppState {
     func openFromPopoverBoard(_ target: BoardTarget) {
         switch target {
         case .smartClean, .smartCleanScan, .smartCleanStop, .cleanMore:
-            guard WidgetBoardSwitch.isOn else { return openCleanReview() }
             screen = .overview
             openReviewSheet(target == .cleanMore ? .more : .top)
         case .cleanGroup(let id):
-            guard WidgetBoardSwitch.isOn else { return openCleanReview(card: id) }
             screen = .overview
             openReviewSheet(.group(id))
         case .diskSheet:
-            guard WidgetBoardSwitch.isOn else {
-                screen = .storage
-                return
-            }
             screen = .overview
             openDiskSheet()
         case .popover(let kind):
-            guard WidgetBoardSwitch.isOn else {
-                screen = kind.page
-                return
-            }
             openBoardPopover(kind)
         case .session(let id): open(.item(.agents, .session(id, directory: agentSessions.first { $0.id == id }?.directory)))
         case .screen(.largeFiles): openLargeFiles()
@@ -411,6 +399,8 @@ extension AppState {
         boardAfterDisk = nil
         // From a tile, the chip, a toast, Search or the menu bar: a new trail (D154). A sheet's own Review follows (`boardFollow`).
         boardTrail = []
+        // After a scheduled scan, the first open ticks what a hand scan would have (CA2), so the sheet's figure is what Clean takes.
+        clean.applyDeferredStart()
         boardSheet = .review(focus)
     }
 

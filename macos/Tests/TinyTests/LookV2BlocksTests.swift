@@ -14,8 +14,9 @@ import SwiftUI
         try theHubFollowsItsPhase()
         try theHubCountsAndFlagsWithoutAGauge()
         try theHubSpeaksEveryPhase()
-        print("PASS: 9 look v2 block checks (stepped bar order, grouping, rest, bad values, folder hues, ramp steps; ring hub phases, "
-              + "counting and flagged phases, spoken values)")
+        print(
+            "PASS: 6 look v2 block checks (stepped bar order, grouping, rest, bad values, folder hues, ramp steps; ring hub phases, "
+                + "counting and flagged phases, spoken values)")
     }
 
     private static let gigabyte = 1_000_000_000.0

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 // The board's Smart Clean Review sheet (spec 2026-12-13-widget-board, D29, D30, D54, D55; render "Sift — Review Sheet"), drawn over the
-// dimmed board while `WidgetBoardSwitch` is on. `BoardReview` (logic) says what it shows; this file draws it and wires its one Clean.
+// dimmed board. `BoardReview` (logic) says what it shows; this file draws it and wires its one Clean.
 //
 // Public API
 //   BoardReviewSheetView(review:focus:actions:)   the header, the held line, the groups with the board's divider (one open with its

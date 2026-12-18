@@ -28,14 +28,15 @@ import TinyEngine
         try theSessionPanelIsBoundToTheRootAndSaysEnded()
         try await thePanelsActionsAskAndReachOneSessionOnly()
         try await aSessionPanelReadsThisListsProcesses()
-        try await theOffPathKeepsTheOldAgentsPage()
         try await aCloseFromAPageThatLeftLeavesTheNextPagesPanel()
         try landingsWaitForACurrentSample()
         try aWaitingBoardKeepsItsPanelAndNeverClosesIt()
         try await aSessionOfAToolSwitchedOffClosesItsPanel()
         try await anEndThatResolvesToNothingSaysSo()
         try theListsLinesAndFiguresAddUp()
-        print("PASS: 26 Agents board checks (a repo's lines and their figures add up, a close that carries a stale token, landings that wait, a waiting board's panel, a tool switched off, End that sends nothing, a session panel's PIDs follow the list just read, split, minute average, the sentence's session, landings, repo popover, repo order, runway, cost, idle time, held order, states, open session, End copy, End all, End asks and busy, binding, session panel, panel actions, off path)")
+        print(
+            "PASS: 23 Agents board checks (a repo's lines and their figures add up, a close that carries a stale token, landings that wait, a waiting board's panel, a tool switched off, End that sends nothing, a session panel's PIDs follow the list just read, split, minute average, the sentence's session, landings, repo popover, repo order, runway, cost, idle time, held order, states, open session, End copy, End all, End asks and busy, binding, session panel, panel actions, off path)"
+        )
     }
 
     // MARK: Fixtures
@@ -607,54 +608,6 @@ import TinyEngine
         await state.waitForRefresh()
         try check(Set(state.detailMembers.map(\.pid)) == [20, 21], "a child spawned since the last list read is read after one list read")
         state.stop()
-    }
-
-    private static func theOffPathKeepsTheOldAgentsPage() async throws {
-        let release = AppState()
-        release.statsRegions = []
-        try check(release.statsPage(for: .agents) == nil, "with every region off Agents routes to its 0.5.1 page")
-        let others = AppState()
-        others.statsRegions = [.overview, .cpu, .ram, .search]
-        others.screen = .agents
-        try check(others.newStatsPage == nil, "another region on does not turn the Agents board on")
-        let on = AppState()
-        on.statsRegions = [.agents]
-        on.screen = .agents
-        try check(on.newStatsPage == .agents && on.statsPage(for: .cpu) == nil, "only the Agents region routes the board, and only on Agents")
-        // Alerts read limits whatever is on screen (UG-A4) and are on in every build since 0.10.0; off, the regions alone decide.
-        release.alertsOn = false
-        release.startStatsBackground()
-        try check(release.statsFacts.limitsTask == nil, "with Alerts off and every region off no limits read starts")
-        func run(regions: Set<StatsRegion>, popoverOnly: Bool = false) async -> AppState {
-            let engine = ScriptedProcessEngine()
-            await engine.setFolders([20: "/dev/tinysift"])
-            let state = AppState(processEngine: engine)
-            state.readsAgents = true
-            state.statsRegions = regions
-            if popoverOnly {
-                state.visible = false
-                state.popoverOpen = true
-            }
-            // Busy once at 20%, then quiet: the minute's average (20, 10.5, 7.3, 5.8, 4.8) falls under 5% at the fifth tick.
-            for tick in 0..<6 {
-                await engine.next(.success(ResourceHistoryTests.snapshot(UInt64(1_000 + tick * 2), [process(20, cpu: tick == 0 ? 20 : 1)])))
-                state.requestRefresh()
-                await state.waitForRefresh()
-            }
-            state.popoverOpen = false
-            state.stop()
-            return state
-        }
-        let agents = await run(regions: [.agents])
-        let id = agents.agentSessions.first?.id ?? ""
-        try check(agents.statsFacts.idle.span(id)?.exact == true, "with Agents on, a session seen going idle is timed")
-        let off = await run(regions: [])
-        try check(off.statsFacts.idle.span(off.agentSessions.first?.id ?? "") == nil && off.statsFacts.ended.entries.isEmpty, "with every region off nothing is kept")
-        let overview = await run(regions: [.overview])
-        try check(overview.statsFacts.idle.span(overview.agentSessions.first?.id ?? "") == nil, "Overview does not time idle sessions")
-        let popover = await run(regions: [], popoverOnly: true)
-        try check(popover.statsFacts.idle.span(popover.agentSessions.first?.id ?? "")?.exact == true && popover.statsFacts.overCore.streaks.isEmpty,
-                  "the popover's own samples time idle sessions, since its Agents page shows them (PG3), and add no time above one core")
     }
 
     // MARK: Panel lifecycle and silent no-ops

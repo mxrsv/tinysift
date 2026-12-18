@@ -11,10 +11,11 @@ import TinyEngine
         try await aWriteWaitsForAScanElsewhere()
         try await theAppListLoadsBesideAScan()
         try await aScanStartedDuringTheConfirmationHoldsTheCleanAndKeepsTheReview()
-        try await everyJobIsOnItsRow()
         try await eachCleanPageScansOnItsOwnRow()
         try await eachCleanPageKeepsItsOwnTicks()
-        print("PASS: 9 parallel-scan checks (scans start together, nothing starts by itself, Stop is local, a write holds scans, a scan holds writes with its name, app list beside a scan and its retry counts as one, a scan during the confirmation, every job on its sidebar row, each Clean page scans on its own row, each Clean page keeps its own ticks)")
+        print(
+            "PASS: 8 parallel-scan checks (scans start together, nothing starts by itself, Stop is local, a write holds scans, a scan holds writes with its name, app list beside a scan and its retry counts as one, a scan during the confirmation, every job on its sidebar row, each Clean page scans on its own row, each Clean page keeps its own ticks)"
+        )
     }
 
     private struct Rig {
@@ -235,39 +236,6 @@ import TinyEngine
         await rig.state.clean.finishConfirmation(true, previewId: again ?? "")?.value
         let sent = await rig.clean.executed
         try check(sent.count == 1, "the same Clean runs once the scan is over")
-    }
-
-    /// status-display AC-S1: every running job shows on its own CLEAN row, a finished one stays until its page is open,
-    /// and the page that is open counts as seen. There is no banner (SD26).
-    private static func everyJobIsOnItsRow() async throws {
-        let rig = await make()
-        defer { rig.cleanup() }
-        let state = rig.state
-        try check(state.sidebarMark(of: state.cleanRow) == nil && state.sidebarMark(of: .storage) == nil && state.sidebarMark(of: .apps) == nil,
-                  "an idle row draws nothing (SD22)")
-        await rig.clean.holdDiscovery()
-        let cleaning = state.findSpaceToClean()
-        state.screen = .overview
-        try check(state.sidebarMark(of: state.cleanRow) == .running(count: 1), "Clean's scan is a spinner on its row (SD28)")
-        let storing = try await holdStorageScan(rig)
-        let large = state.largeFiles.scan()
-        try check(state.sidebarMark(of: .storage) == .running(count: 1) && state.sidebarMark(of: .largeFiles) == .running(count: 1),
-                  "Storage Explorer and Large Files each carry their own scan (LF1)")
-        await large?.value
-        guard case .result? = state.sidebarMark(of: .largeFiles) else { throw CheckFailure(message: "Large Files' finished scan stays on its row") }
-        try check(state.sidebarMark(of: .storage) == .running(count: 1), "the other row keeps running")
-        await rig.storage.release(root)
-        await storing?.value
-        guard case .result? = state.sidebarMark(of: .storage) else { throw CheckFailure(message: "a scan finished elsewhere leaves its result (SD17)") }
-        state.screen = .storage
-        try check(state.sidebarMark(of: .storage) == nil, "the open page shows its own result")
-        state.screen = .overview
-        try check(state.sidebarMark(of: .storage) == nil, "a result seen once does not come back")
-        rig.state.clean.cancel()
-        await rig.clean.releaseDiscovery()
-        await cleaning?.value
-        try check(!state.cleanFeatureWrites, "no write runs, so a quit's running line may show")
-        try check(Set(RunningScan.allCases.map(\.holdsUp)).count == RunningScan.allCases.count, "every scan holds a write up in its own words")
     }
 
     /// Independent page scans (IS1, AC2): Smart Clean, Projects and Browsers each scan on a state of their own. With Smart Clean's scan

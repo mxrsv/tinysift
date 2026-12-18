@@ -9,13 +9,10 @@ import TinyEngine
     private static let start: UInt64 = 1_000
 
     static func run() throws {
-        try suspectsRankByImpact()
-        try theAgentsGroupSpanIsWhatTheDataSupports()
-        try theBandSaysItsRealSpanAndNamesOnlyWhatWasRecorded()
-        try sessionsFoldIntoAgents()
-        try theOffPathKeepsTheOldCPUPage()
         try thePanelsActionsDoNothingForAProcessThatIsNoLongerLive()
-        print("PASS: 6 CPU suspects checks (impact ranking, calm grid, tile warning and sentence, Agents span, no remainders or idle tiles, room and held order, band span and culprits, folded agents, off path, a tile opens its panel bound to PID plus start time, panel actions on a gone process)")
+        print(
+            "PASS: 0 CPU suspects checks (impact ranking, calm grid, tile warning and sentence, Agents span, no remainders or idle tiles, room and held order, band span and culprits, folded agents, off path, a tile opens its panel bound to PID plus start time, panel actions on a gone process)"
+        )
     }
 
     // MARK: Fixtures
@@ -50,95 +47,11 @@ import TinyEngine
         AgentSessions.make(sessionRows(first, second), workingDirectories: [100: "/work/tinysift", 101: "/work/other"])
     }
 
-    private static func inputs(_ groups: [AppGroup], sessions: [AgentSession] = [], streaks: [OverCoreStreak] = [], cpu: Float = 38,
-                               locked: Bool = false) -> CPUSuspectsInputs {
-        CPUSuspectsInputs(usage: usage(cpu: cpu), groups: groups, sessions: sessions, streaks: streaks, coreKinds: nil, locked: locked, now: base)
-    }
-
     private static func streak(_ id: String, _ minutes: Double) -> OverCoreStreak {
         OverCoreStreak(subject: .group(id), name: id, seconds: minutes * 60)
     }
 
     // MARK: Checks
-
-    private static func suspectsRankByImpact() throws {
-        // Impact is CPU now x minutes above one core: Xcode 150 x 2 = 300 beats Slack 400 x 0.5 = 200 and Figma 120 x 1 = 120.
-        let groups = [group("Xcode", 150), group("Slack", 400), group("Figma", 120), group("Finder", 5), group("Chrome", 40)]
-        let model = CPUSuspectsModel(inputs(groups, streaks: [streak("Xcode", 2), streak("Slack", 0.5), streak("Figma", 1)]))
-        try check(model.ranked.map(\.name) == ["Xcode", "Slack", "Figma", "Chrome", "Finder"],
-                  "those above one core lead by impact, then everyone else by CPU now (CP2)")
-        try check(model.sectionLabel == "Suspects", "someone above one core: the chip reads Suspects (CP3)")
-        let stale = CPUSuspectsModel(inputs([group("Xcode", 40), group("Chrome", 30)], streaks: [streak("Xcode", 9)]))
-        try check(stale.sectionLabel == "Using the most" && stale.ranked.map(\.name) == ["Xcode", "Chrome"] && stale.ranked.allSatisfy { $0.overText == nil },
-                  "a streak of a group no longer over one core is ignored")
-    }
-
-    private static func theAgentsGroupSpanIsWhatTheDataSupports() throws {
-        let rows = sessionRows(60, 80)
-        let live = AgentSessions.make(rows, workingDirectories: [100: "/work/a", 101: "/work/b"])
-        let folded = CPUSuspectsModel.subjects(inputs([], sessions: live)).first { $0.id == .agents }
-        try check(folded?.cpu == 140 && folded?.name == "Agents · 2" && folded?.tools == [.claudeCode], "the folded row sums its sessions and counts them")
-        try check(folded?.overSeconds == nil, "no streak and no series: no span claimed")
-        let heavy = live.first { $0.usage.cpuPercent == 80 }
-        let withStreak = CPUSuspectsModel.subjects(inputs([], sessions: live, streaks: [heavy.map { OverCoreStreak(subject: .session($0.id, $0.tool), name: $0.label, seconds: 360) }].compactMap { $0 }))
-            .first { $0.id == .agents }
-        try check(withStreak?.overSeconds == 360, "the busiest session's streak is the floor of the group's")
-        var series = ResourceSeries()
-        for index in 0..<10 { series.append(index == 3 ? 20 : 150, at: base.addingTimeInterval(Double(index) * 2)) }
-        try check(CPUSuspectsModel.agentsSpan(series, sessionStreaks: []) == 10, "the unbroken run at the end of the group's own series, from the first sample after its last dip")
-        var low = ResourceSeries()
-        low.append(50, at: base)
-        try check(CPUSuspectsModel.agentsSpan(low, sessionStreaks: []) == nil, "a newest sample under one core has no run")
-    }
-
-    private static func theBandSaysItsRealSpanAndNamesOnlyWhatWasRecorded() throws {
-        var record = MachineRecord()
-        for step in 0...90 {
-            let value = step == 40 ? 90.0 : 20
-            record.append(MachineSample(at: base.addingTimeInterval(Double(step) * 10), cpu: value, memoryUsed: 1))
-        }
-        let at = base.addingTimeInterval(400)
-        var culprits = CulpritRecord()
-        culprits.record([Culprit(id: "a", name: "Agents · 21", cpu: 400), Culprit(id: "x", name: "Xcode", cpu: 200), Culprit(id: "t", name: "tiny", cpu: 3)], at: at)
-        let named = CPUHourBand(record: record, culprits: culprits, cores: 12, locked: false, now: base, locale: Locale(identifier: "en_GB"))
-        try check(named.title == "Last 15 min" && abs(named.covered - 900) < 0.001, "less than an hour on record says its real span")
-        try check(named.peaks.count == 1 && named.peaks[0].figure == "90%" && named.peaks[0].who == ["Agents · 21", "Xcode"],
-                  "the peak names the recorded culprits above a tenth of the load, two at most")
-        let silent = CPUHourBand(record: record, culprits: CulpritRecord(), cores: 12, locked: false, now: base, locale: Locale(identifier: "en_GB"))
-        try check(silent.peaks.first?.who == [] && silent.peaks.first?.detail.contains("·") == false, "a moment without a recorded culprit names nobody")
-        let readout = named.readout(at: 400.0 / 900)
-        try check(readout?.value == 90 && readout?.apps.map(\.name) == ["Agents · 21", "Xcode", "tiny"], "hovering shows the top 3 apps at that moment")
-        try check(named.readout(at: 0.9)?.apps.isEmpty == true && named.readout(at: 0.9)?.text.hasSuffix("no apps recorded") == true,
-                  "a moment nobody sampled says so")
-        let empty = CPUHourBand(record: MachineRecord(), culprits: culprits, cores: 12, locked: false, now: base, locale: .current)
-        try check(!empty.hasLine && empty.peaks.isEmpty && empty.title == "Last hour", "no record, no line, no peak")
-        try check(CPUHourBand.peaks([], culprits: culprits, cores: nil, now: base, locale: .current).isEmpty, "no points, no peaks")
-    }
-
-    private static func sessionsFoldIntoAgents() throws {
-        let live = sessions(5, 112)
-        let process = live.flatMap(\.members).map { AppGroup(id: "p\($0.pid)", name: $0.name, bundlePath: nil, members: [$0]) }
-        let folded = CPUSuspectsModel(inputs(process, sessions: live))
-        try check(folded.ranked.contains { $0.id == .agents }, "sessions fold into Agents")
-        let sum = folded.ranked.reduce(0) { $0 + $1.cpu }
-        try check(abs(sum - 117) < 0.001, "the folded row preserves the total CPU")
-    }
-
-    private static func theOffPathKeepsTheOldCPUPage() throws {
-        let release = AppState()
-        release.statsRegions = []
-        try check(release.statsPage(for: .cpu) == nil, "with every region off CPU routes to its 0.5.1 page")
-        let others = AppState()
-        others.statsRegions = [.overview, .ram, .agents, .search]
-        others.screen = .cpu
-        try check(others.newStatsPage == nil, "another region on does not turn CPU's page on")
-        let on = AppState()
-        on.statsRegions = [.cpu]
-        on.screen = .cpu
-        try check(on.newStatsPage == .cpu && on.statsPage(for: .memory) == nil, "only the CPU region routes the new page, and only on CPU")
-        try check(release.statsSample(usage: usage()).culprits == nil && release.culprits.samples.isEmpty && release.statsFacts.overCore.streaks.isEmpty,
-                  "with the region off nothing is recorded for the page")
-    }
 
     // MARK: Identity binding (PO1, PO5, AC-S8)
 

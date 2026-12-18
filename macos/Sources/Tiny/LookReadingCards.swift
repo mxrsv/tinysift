@@ -1,47 +1,5 @@
+
 import SwiftUI
-
-/// One of Overview's four reading cards (NL-F11): symbol and label, the figure in `figure` type, one second line, and the line chart
-/// at its foot with the live dot. 129.5 pt tall in the mock (NL-U10); its padding 10 × 19 snaps to 8 × 20.
-struct LookReadingCard<Figure: View>: View {
-    let symbol: String
-    let label: String
-    let reading: LookReading
-    let color: Color
-    let format: (Double) -> String
-    /// Network draws its two rates in place of the figure and second line.
-    @ViewBuilder var figure: Figure
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Theme.Space.s2) {
-                Image(systemName: symbol).font(.icon(.medium))
-                Text(label).font(.scaled(.label, .title))
-                Spacer(minLength: 0)
-                LookStateIcon(severity: reading.unavailable ? .normal : reading.severity)
-            }
-            .frame(height: LookCardMetrics.titleLine)
-            figure
-            Spacer(minLength: 0)
-            LookLineChart(line: reading.line, color: color, format: format)
-                .frame(height: Self.chartHeight).padding(.horizontal, -Theme.Space.s2)
-        }
-        .padding(.vertical, Theme.Space.s2).padding(.horizontal, Theme.Space.s5)
-        .frame(height: Self.height).frame(maxWidth: .infinity)
-        .lookCard()
-        .accessibilityElement(children: .ignore).accessibilityLabel(reading.spoken(label))
-    }
-
-    static var height: CGFloat { 129.5 }
-    static var chartHeight: CGFloat { 34 }
-}
-
-extension LookReadingCard where Figure == LookReadingFigure {
-    init(symbol: String, label: String, reading: LookReading, color: Color, format: @escaping (Double) -> String) {
-        self.init(symbol: symbol, label: label, reading: reading, color: color, format: format) {
-            LookReadingFigure(reading: reading, step: .figure)
-        }
-    }
-}
 
 /// A reading's figure and second line: `figure` type on the reading cards, `total` on a page's usage card.
 struct LookReadingFigure: View {

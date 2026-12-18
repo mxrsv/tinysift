@@ -49,7 +49,7 @@ What each page does: [desktop guide](docs/user/desktop.md).
 
 ## Brand Commitments
 
-- Name: TinySift; the sidebar and site header wordmark is "Sift". App icon keeps its own blue.
+- Name: TinySift; the board's top bar wordmark is "TinySift" (widget board D3), the site header's is "Sift". App icon keeps its own blue.
 - Look: beautiful, calm and minimal, dark only. Visual rules and values in [DESIGN.md](DESIGN.md).
 - Agent logos: every AI agent appears with its own logo in its own brand colours, never recoloured.
 - Voice: plain, factual, states limits honestly ("at least" sizes, never zero for unreadable).

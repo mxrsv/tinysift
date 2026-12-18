@@ -47,9 +47,6 @@ import TinyEngine
     }
 
     private static func showAllProcessesOpensTheSheetOnItsMeasure() async throws {
-        let previous = WidgetBoardSwitch.override
-        defer { WidgetBoardSwitch.override = previous }
-        WidgetBoardSwitch.override = true
         let name = "tinysift-board-processes-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }

@@ -4,9 +4,7 @@ import Foundation
 /// Nothing here reads a protected folder, asks macOS about Finder or opens System Settings.
 @MainActor enum PermissionTests {
     static func run() async throws {
-        try await welcomeStepIsShownOnceAndRemembered()
-        try theBoardSkipsTheStepAndAsksAtTheFirstScan()
-        try await setUpOpensTheGuideWithoutRequesting()
+        try theLaunchAsksAtTheFirstScan()
         try await guideDismissalDoesNotHandleTheIntro()
         try fullDiskProbeReportsOnlyWhatItRead()
         try safariProbeReadsOnlySafarisContainer()
@@ -16,7 +14,9 @@ import Foundation
         try accessDenialIsRecognisedNarrowly()
         try copyDoesNotOverclaim()
         try settingsHostsTheSharedGuide()
-        print("PASS: 12 permission checks (Welcome step once, the board's skipped step, set up without requests, guide dismissal, Full Disk Access probe, Safari data probe, Finder statuses, explicit refresh, opening settings, denial matching, honest copy, Settings guide ownership)")
+        print(
+            "PASS: 10 permission checks (the launch asks at the first scan, guide dismissal, Full Disk Access probe, Safari data probe, Finder statuses, explicit refresh, opening settings, denial matching, honest copy, Settings guide ownership)"
+        )
     }
 
     private static func settingsHostsTheSharedGuide() throws {
@@ -61,64 +61,28 @@ import Foundation
         PermissionsState(defaults: defaults, probes: probes(log), open: opens)
     }
 
-    /// The Welcome page's permission step (R6, AC6): decided at launch from one Full Disk
-    /// Access read, shown once per app identity, never with access observed. The old trigger, a screen that uses a permission, is gone.
-    private static func welcomeStepIsShownOnceAndRemembered() async throws {
+    /// Widget board D33: the board has no welcome step. The launch reads Full Disk Access once and counts the introduction as handled,
+    /// so the first scan asks (R7); with access observed nothing asks at all.
+    private static func theLaunchAsksAtTheFirstScan() throws {
         let defaults = suite()
         let log = Log()
         let first = state(defaults, log: log)
-        try check(!first.welcomeStep && !first.introHandled && first.sheet == nil, "a new state shows nothing until the launch asks")
+        try check(!first.introHandled && first.sheet == nil, "a new state shows nothing until the launch asks")
         first.beginLaunch()
-        try check(first.welcomeStep && first.sheet == nil, "the first launch without access shows the step in the page, not a sheet")
-        try check(log.count(.fullDiskAccess) == 1 && log.count(.finderAutomation) == 0, "the launch reads Full Disk Access once and Finder never")
-        first.skipWelcomeStep()
-        try check(!first.welcomeStep && first.introHandled && first.sheet == nil, "Not Now, Escape and a closed window are remembered")
+        try check(
+            first.sheet == nil && log.count(.fullDiskAccess) == 1 && log.count(.finderAutomation) == 0,
+            "the launch reads Full Disk Access once, Finder never, and shows no sheet")
+        try check(first.introHandled && first.asksBeforeScan, "the introduction counts as handled, so the first scan asks")
         let relaunch = state(defaults)
         relaunch.beginLaunch()
-        try check(!relaunch.welcomeStep, "a relaunch or update does not repeat it")
+        try check(relaunch.asksBeforeScan, "a relaunch still asks until the question is answered")
+        relaunch.scanWithoutAccess()
+        try check(!relaunch.asksBeforeScan, "Scan Without It ends the question")
         let other = state(suite())
         try check(!other.introHandled, "another app identity keeps its own flag")
         let granted = PermissionsState(defaults: suite(), probes: probes(log, fullDisk: .observed("read")), open: { _ in true })
         granted.beginLaunch()
-        try check(!granted.welcomeStep && granted.introHandled && !granted.asksBeforeScan, "access observed at launch skips the step and the first scan's question")
-        let earlier = suite()
-        earlier.set(true, forKey: PermissionsState.introKey)
-        let upgraded = state(earlier)
-        upgraded.beginLaunch()
-        try check(!upgraded.welcomeStep, "an install that handled the old introduction is not asked at launch")
-    }
-
-    /// Widget board D33: the board has no welcome step. The launch counts it as skipped, so the first scan asks (R7); with access
-    /// observed nothing asks at all.
-    private static func theBoardSkipsTheStepAndAsksAtTheFirstScan() throws {
-        let defaults = suite()
-        let first = state(defaults)
-        first.beginLaunch(offersWelcomeStep: false)
-        try check(!first.welcomeStep && first.sheet == nil, "the board's first launch shows no step and no sheet")
-        try check(first.introHandled && first.asksBeforeScan, "the step counts as skipped, so the first scan asks")
-        let relaunch = state(defaults)
-        relaunch.beginLaunch(offersWelcomeStep: false)
-        try check(!relaunch.welcomeStep && relaunch.asksBeforeScan, "a relaunch still asks until the question is answered")
-        relaunch.scanWithoutAccess()
-        try check(!relaunch.asksBeforeScan, "Scan Without It ends the question")
-        let granted = PermissionsState(defaults: suite(), probes: probes(Log(), fullDisk: .observed("read")), open: { _ in true })
-        granted.beginLaunch(offersWelcomeStep: false)
-        try check(!granted.welcomeStep && !granted.asksBeforeScan, "access observed at launch asks nothing")
-    }
-
-    private static func setUpOpensTheGuideWithoutRequesting() async throws {
-        let defaults = suite()
-        let log = Log()
-        var opened: [URL] = []
-        let permissions = state(defaults, log: log) { opened.append($0); return true }
-        permissions.beginLaunch()
-        permissions.setUpFromWelcomeStep()
-        try check(!permissions.welcomeStep && permissions.sheet == .guide(.fullDiskAccess) && permissions.introHandled,
-                  "Set Up Permissions hands over to the guide over the app")
-        try check(opened.isEmpty && log.count(.finderAutomation) == 0, "setting up requests nothing and opens nothing")
-        try check(!permissions.asksBeforeScan, "Set Up Permissions is no skip, so the first scan does not ask")
-        permissions.skipWelcomeStep()
-        try check(permissions.sheet == .guide(.fullDiskAccess), "a late Not Now never closes the guide")
+        try check(granted.introHandled && !granted.asksBeforeScan, "access observed at launch asks nothing")
     }
 
     private static func guideDismissalDoesNotHandleTheIntro() async throws {

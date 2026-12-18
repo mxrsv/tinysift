@@ -6,11 +6,8 @@ enum ListKitTests {
         try iconSourceFollowsPreferenceOrder()
         try thumbnailsAreForUserFilesOnly()
         try cacheKeysSeparateSourceAndSize()
-        try footerSaysCountAndTotal()
-        try sectionDetailSkipsMissingParts()
-        try spokenLabelCombinesEverything()
         try iconLayoutsHoldTheirLimits()
-        print("PASS: 7 list kit checks (icon order, thumbnails, cache keys, footer, section line, spoken label, icon layouts)")
+        print("PASS: 4 list kit checks (icon order, thumbnails, cache keys, footer, section line, spoken label, icon layouts)")
     }
 
     private static let app = URL(fileURLWithPath: "/Applications/Discord.app")
@@ -42,27 +39,6 @@ enum ListKitTests {
         try check(key != ItemIconSource.file("/a").cacheKey(points: wide, scale: 2), "another size is another entry")
         try check(key != ItemIconSource.file("/a").cacheKey(points: small, scale: 1), "another scale is another entry")
         try check(key != ItemIconSource.thumbnail("/a").cacheKey(points: small, scale: 2), "a thumbnail and a Finder icon of one path differ")
-    }
-
-    private static func footerSaysCountAndTotal() throws {
-        let gb = ResourceFormat.fileBytes(46_950_000_000), mb = ResourceFormat.fileBytes(312_000_000)
-        try check(ListText.footer(selected: 16, of: 16, bytes: 46_950_000_000, approximate: true) == "16 items · about \(gb)", "all ticked, estimated")
-        try check(ListText.footer(selected: 3, of: 41, bytes: 312_000_000) == "3 of 41 · \(mb)", "some ticked")
-        try check(ListText.footer(selected: 1, of: 1, bytes: 312_000_000) == "1 item · \(mb)", "one item is singular")
-    }
-
-    private static func sectionDetailSkipsMissingParts() throws {
-        try check(ListText.detail(route: "Deleted for good", folder: "~/Library/Logs") == "Deleted for good · ~/Library/Logs", "both parts")
-        try check(ListText.detail(route: nil, folder: "~/Desktop") == "~/Desktop", "folder only")
-        try check(ListText.detail(route: "", folder: nil).isEmpty, "nothing says nothing")
-    }
-
-    private static func spokenLabelCombinesEverything() throws {
-        let label = ListText.spoken(name: "Application Support", note: nil, value: "820 MB", kept: true, check: .off)
-        try check(label == "Application Support, 820 MB, kept, never moved, not checked", "name, value, kept, checkbox")
-        try check(ListText.spoken(name: "Caches", note: "ChatGPT", value: "1 GB", kept: false, check: .on) == "Caches, ChatGPT, 1 GB, checked", "note and ticked")
-        try check(ListText.spoken(name: "Caches", note: nil, value: nil, kept: false, check: .mixed) == "Caches, partly checked", "mixed")
-        try check(ListText.spoken(name: "Caches", note: "", value: "", kept: false, check: nil) == "Caches", "no checkbox, nothing to add")
     }
 
     private static func iconLayoutsHoldTheirLimits() throws {

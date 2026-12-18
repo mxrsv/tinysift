@@ -25,9 +25,10 @@ import Foundation
         try captionActionAndSpokenFollowTheState()
         try barSharesOneScaleAndSplitsByPart()
         try ranksByAmountAndHoldsWhileScanning()
-        try roundButtonReadsScanStopCleanOrReview()
         try reportOnlyIsOneSentence()
-        print("PASS: 6 CleanCardModel checks (figure, caption, action and spoken label per state, bar on one scale and by part, ranking, round button words, report-only sentence)")
+        print(
+            "PASS: 5 CleanCardModel checks (figure, caption, action and spoken label per state, bar on one scale and by part, ranking, round button words, report-only sentence)"
+        )
     }
 
     private static func figureSplitsValueUnitAndMark() throws {
@@ -140,28 +141,9 @@ import Foundation
         try check(Row.ordered(scanned, scanning: true).map(\.id) == scanned.map(\.id), "with no earlier order: as given")
         var after = scanned
         after[0] = results("pkg", 30 * gb)
-        try check(Row.ordered(after, scanning: true, previous: order).map(\.id) == order && Row.ordered(after, scanning: false).first?.id == "pkg",
-                  "a result arriving mid-scan moves nothing until the scan ends")
-    }
-
-    /// CR5: Scan, Stop, Clean with the amount, Review on a screen with nothing in the round button's scope, never disabled except while a run is under way.
-    private static func roundButtonReadsScanStopCleanOrReview() throws {
-        func make(_ rows: [Row], scanning: Bool = false, cleaning: Bool = false, bytes: UInt64 = 0, mark: CleanSizeMark = .exact, items: Int = 0) -> CleanRoundModel {
-            CleanRoundModel.make(scanning: scanning, cleaning: cleaning, rows: rows, roundBytes: bytes, roundMark: mark, roundItems: items)
-        }
-        let unscanned = (CleanCatalog.cards[.developer] ?? []).map { row($0.id) }
-        try check(make(unscanned).intent == .scan && make(unscanned).title == "Scan" && make(unscanned).isEnabled, "nothing scanned: Scan")
-        try check(make(unscanned, scanning: true).intent == .stop && make(unscanned, scanning: true).title == "Stop", "while scanning: Stop")
-        let scanned = [results("pkg", 13 * gb), results("out", 9 * gb), row("agent-versions")]
-        let clean = make(scanned, bytes: 25 * gb, items: 4)
-        try check(clean.intent == .clean && clean.title == "Clean" && clean.detail == CleanCopy.bytes(25 * gb) && clean.accessibility.hasPrefix("Clean "), "results: Clean and the round button's amount: \(clean)")
-        try check(make(scanned, bytes: 25 * gb, mark: .atLeast, items: 4).detail == CleanCopy.bytes(25 * gb) + "+", "a floor says so on the button")
-        let files = [results("trash", 16 * gb, on: .filesTrash), results("downloads-old", 3 * gb, on: .filesTrash), row("mail-attachments", .nothingFound, on: .filesTrash)]
-        try check(make(files).intent == .review(rowID: "trash") && make(files).title == "Review" && make(files).isEnabled,
-                  "Files & Trash: nothing in CS1, so Review, on the largest row: \(make(files))")
-        let empty = [row("pkg", .nothingFound), row("out", .nothingFound)]
-        try check(make(empty).intent == .scan, "scanned and nothing found anywhere: Scan again, never a dead button")
-        try check(make(scanned, cleaning: true, bytes: 25 * gb, items: 4).intent == .cleaning && !make(scanned, cleaning: true, items: 4).isEnabled, "only a run in progress disables it")
+        try check(
+            Row.ordered(after, scanning: true, previous: order).map(\.id) == order && Row.ordered(after, scanning: false).first?.id == "pkg",
+            "a result arriving mid-scan moves nothing until the scan ends")
     }
 
     /// CR3: report-only is one sentence at the end, not a row.

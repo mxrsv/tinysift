@@ -44,14 +44,15 @@ DMG from [tinysift.app](https://tinysift.app) or the
 
 | Screen | What you get |
 | --- | --- |
-| **Overview** | CPU, memory and disk at a glance, the processes using the most, and what can be cleaned. |
-| **CPU and Memory** | Every app and background process ranked by what it uses, with Quit and Force Quit ([desktop guide](docs/user/desktop.md#cpu-and-ram)). |
-| **Agents** | Every Claude Code, Codex, Antigravity and OpenCode session, grouped by repository, with CPU, memory and limits. |
+| **The board** | One window of live tiles: CPU, memory and the startup disk, what Smart Clean can free, your tools, apps and agent sessions ([desktop guide](docs/user/desktop.md#the-board)). |
+| **CPU and Memory** | A popover under each tile: the last hour and the top apps and agents, with Quit. |
+| **Agents** | Every Claude Code, Codex, Antigravity and OpenCode session, with CPU, memory and limits. |
 | **Menu bar** | The same readings in a popover; right-click for Smart Clean, Settings and updates. |
 | **Smart Clean** | Developer caches, logs and leftovers: Xcode DerivedData, simulators, `node_modules`, npm, pnpm, cargo and [more](docs/user/clean.md#categories). |
-| **Browsers** | Per-profile browser cache cleanup and open tab inspection. |
-| **Large Files** | Review the large files taking space. Only the ones you pick move to the Trash ([contract](docs/internals/clean.md#large-files)). |
-| **Storage** | Measure the startup disk, explore its folders and open the Applications table for Homebrew updates or reviewed uninstalls ([desktop guide](docs/user/desktop.md#storage)). |
+| **Startup disk** | What fills the disk, by group, one level down into each group's largest items. |
+
+Large Files, Duplicates, Projects, Browsers, Applications (Uninstall), Login Items and the full process list are not on the
+board yet ([desktop guide](docs/user/desktop.md#not-on-the-board-yet)); the `sift` command covers most of them.
 
 ## Safe by design
 
