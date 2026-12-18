@@ -932,7 +932,7 @@ holds its ceilings.
 | --- | --- | --- | --- |
 | System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment | Data; text on a row or sheet, which reads under 4.5:1 (a row's `Show N more` draws white with a chevron; owner 2026-12-16, spec D85) |
 | Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps in the children's order; owner 2026-12-14, spec D56), a 6 pt dot before a CLEAN child's caption, and the Result sheet's freed figure when it leads (spec D72, D76) | Any other size (rejected: too much green lost its meaning) |
-| Cyan | `#3CD3FE` | CPU: the tile's ring glyph and the popover's usage line | |
+| Cyan | `#3CD3FE` | CPU: the tile's ring glyph, the popover's usage line, and the Processes sheet's lane; its breakdown takes two lighter solid tints (`#94E7FE`, `#CEF4FE`, `Board.cpuParts`) for agents and macOS, each over 3:1 on the sheet, with the bar's 1 pt gaps and the legend's words telling them apart (spec D224); Idle keeps the track's fill and an outlined legend swatch | Faded opacities for the parts (`StatsCategory.shade`) |
 | Purple | `#AF52DE` | Memory: the ring glyph, the Pressure line, and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
 | Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); a tile's "Scan failed" triangle; the held-app triangle of the Review sheet and of any board sheet whose app must quit (the Browsers sheet's `<browser> is open` line; spec D204) and a group's "in use by" line; on the Agents tab a limit at 10% or less and a repo's "N above one core" pill (with a small filled triangle), and a limit bar's run-out tick with a 1 pt gap each side (spec D137) | Errors in the top-bar chip |
 | Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
@@ -1099,6 +1099,10 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   A tool's review and its report take the sheet's place in the same frame, never a second sheet (D97): a round Back, the app's icon when
   there is one, the title, Close, and the confirm in the same rimmed footer; Close is refused while a move runs (Applications,
   [`BoardApplicationsReviews.swift`](macos/Sources/Tiny/BoardApplicationsReviews.swift), scenes `board-applications*`).
+  The Processes sheet (D99, D218 to D227; [`BoardProcessesSheetView.swift`](macos/Sources/Tiny/BoardProcessesSheetView.swift)) is no tool sheet: the same frame, header and 52 pt rows, but a
+  `CPU · Memory` switch, the lane and range across the width, one 8 pt Breakdown bar in solid tints, and a table whose rows end in a chevron and
+  open a level in place (crumb `Processes › <name>`, [`BoardProcessesLevelView.swift`](macos/Sources/Tiny/BoardProcessesLevelView.swift)); a level's footer holds Force Quit on the destructive fill and Quit
+  on System Blue, neither ending in `…` (scenes `board-processes*`).
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
   the lead at `figure` and the rest at `title`, 1 pt rules between them, freed green only when it leads, `moved to the Trash` with a

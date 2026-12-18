@@ -97,7 +97,7 @@ struct LookLaneChart: View {
 /// The axis labels, each at its tick: the first at the leading edge, the last at the trailing edge, the ones between centred on their
 /// share of the width. `10` sits a third of the way along a 15 minute axis whatever the labels' widths; spread by the room left
 /// between them, it sat 40 s of the axis to the right of its time.
-private struct LookAxisLabels: Layout {
+struct LookAxisLabels: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
         return CGSize(width: proposal.width ?? sizes.reduce(0) { $0 + $1.width }, height: sizes.map(\.height).max() ?? 0)

@@ -541,7 +541,7 @@ struct LookBar: View {
 }
 
 /// A row's last five minutes as a small line, every row on one scale (`[I 37]`).
-private struct LookTrend: View {
+struct LookTrend: View {
     let values: [Double]
     let color: Color
     /// The line's width.

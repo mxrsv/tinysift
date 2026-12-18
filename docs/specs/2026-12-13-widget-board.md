@@ -975,3 +975,30 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   mark for Applications. Logic checks in `BoardApplicationsSheetTests`. Outstanding runtime checks: a real-window screenshot against the
   renders (AC3), a real quit through the D210 dialog, Finder Automation refused, the columns at the narrowest window, VoiceOver and Tab
   through the row actions. Scenes `board-applications*` (renders, not the running app).
+- 2026-12-18, track B build: the Processes sheet on `feat/board-processes-sheet` (D27, D53, D67, D99 to D101, D127, D218 to D227), behind
+  `WidgetBoardSwitch`, in the board sheet frame, header, crumb and 52 pt rows of `BoardToolSheet.swift` but not in the tool-sheet card and
+  footer recipe: a table with a `CPU · Memory` switch, the range control (`15m · 1h · 6h · 24h`, one range for both measures, a step with too
+  little history dimmed with `Available after …`), the lane across the width with `Since HH:MM` as its left end label and `Now` at its right,
+  the Breakdown as one 8 pt bar with a one-line legend, the filter, the kind chips, sortable column titles and rows ending in a chevron.
+  Ways in: the CPU and Memory popovers' `Show all processes` (`AppState.openProcessesSheet`, a new trail on the popover's measure; before, a
+  toast). Search's Open and the menu bar's app rows still land on the popover (D67, Kept). Refresh (⌘R) and `⋯` (Open in Activity Monitor,
+  Monitor Settings…) are in the header (D221). A row opens its level in place (click, Return, the chevron, View Details in the right-click
+  menu with Reveal in Finder; ↑ and ↓ move): an app, background process or fold (`StatsDetailPanelModel`, `ProcessDetailClustersModel.app`)
+  or an agent session (`.session`, D220) with the crumb `Processes › <name>` and Back (⌘[), today's figures (`% of one core` with `of this
+  Mac`, the stats, `5 min` the signed memory change), the 5-minute strip on CPU, the process tree in today's kind groups opening inside their
+  52 pt row as 36 pt rows with no `Show N more` (D222), CPU and Memory on every process (D223), each live process's `⋯` (Quit, Force Quit,
+  Copy PID), Ports as `:<port> ↗` chips, and the footer: Reveal in Finder (Open folder, Copy path for a session), Force Quit on
+  `Theme.destructiveFill` and Quit on System Blue, `Quit all N` and `Force Quit all N` on a fold, no label ending in `…` (D226). Every action
+  goes through `StatsDetailActions` and `AgentsDetailActions`, which only ask through `ConfirmDialog`, bound to PID plus start time; the
+  sheet claims the same `ActionState`; no new route. CPU's breakdown takes solid cyan tints (`Board.cpuParts`, D224, DESIGN.md colour
+  table). Inferred, agent: the table's rows keep today's sub-line (`N processes`, not the render's `Agent · N processes` or `macOS`; the
+  kind is the chip's); `Last 5 min` sorts by the mean of its trend (today's column does not sort; D99 says each sorts); rows keep their order
+  while the pointer is inside them (`LookRowHold`'s rule); `Agents turned off` is today's `No apps in Agents`; a 5-minute memory growth at
+  the critical line reads in the board's orange, not red (red is irreversible); the ports error line is `AppState.listenersError`; the
+  figures' columns head the level's list (`CPU`, `Memory`); a measure's switch moves within the open sheet (`BoardSheet.processes(kind)`).
+  `BoardToolRow` gained `accessory`, `lit` and `indent`; `LookTrend` and `LookAxisLabels` lost `private`. Not built: the tile's 2 pt ring
+  while its sheet is open, drag to `Drop to quit` (dropped, D67), a scene of the `⋯` menus open. Outstanding runtime checks: a real-window
+  screenshot against the renders (AC3), a real Quit and Force Quit from a level, the level of an app with real roles (kind groups), the
+  agent session's level on a live session, Esc and ⌘[ with the keyboard, VoiceOver on rows and sorts, the 5-second age tick. Scenes
+  `board-processes`, `-memory`, `-detail`, `-detail-memory`, `-session`, `-fold`, `-refused`, `-ended`, `-first`, `-unavailable`, `-nomatch`
+  and `-worst` (renders, not the running app).
