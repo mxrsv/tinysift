@@ -648,8 +648,6 @@ struct BoardBrowsersSheetHost: View {
         .onChange(of: browsers.report == nil && windowVisible, initial: true) { _, shows in
             if shows { browsers.discover() }
         }
-        // Another screen's run emptied the Trash (Smart Clean's Trash row): the backup Undo restores from went with it.
-        .onChange(of: state.clean.reportRun) { _, _ in state.noteTrashEmptied() }
         // The Open tabs line lasts while the sheet is open (D203); a close that answered after the sheet went leaves none behind.
         .onAppear { browsers.tabs.endNotice() }
         .onDisappear {

@@ -24,12 +24,13 @@ import TinyEngine
         try await theTabsLineIsTheLastCloseAndEndsWithTheSheet()
         try await aGoneBackupEndsUndoWithAnExit()
         try await aRunElsewhereThatEmptiedTheTrashEndsUndo()
+        try await aSmartCleanThatEmptiedTheTrashEndsUndoWithNoBrowsersView()
         try await aRowsSizeIsWhatItsTickedPartsTake()
         try await theExtensionsMoreLineNamesItsSize()
         try await aStandingUndoChangesTheHeldLineAndHoldsNoScanOnOpen()
-        print("PASS: 15 board Browsers sheet checks (caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
+        print("PASS: 16 board Browsers sheet checks (caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
               + "a running browser's offline data has no tick, Scan Again ends a standing Undo, a failed Undo holds it, Empty Trash ends Undo, "
-              + "a Clean that quits a browser waits for Undo, the held line, the tabs line is the last close, a gone backup ends Undo with a ×, a run elsewhere that emptied the Trash ends Undo, "
+              + "a Clean that quits a browser waits for Undo, the held line, the tabs line is the last close, a gone backup ends Undo with a ×, a run elsewhere that emptied the Trash ends Undo, a Smart Clean run (home or folder) ends it with no Browsers view, "
               + "a row's size is its ticked parts, Show N more names its size, a held line says what holds the Clean)")
     }
 
@@ -283,6 +284,65 @@ import TinyEngine
         state.trashEmptied(by: FakeCleanEngine.everyOutcome(stopped: nil))
         let after = try unwrap(BoardBrowsersSheet.Result.of(state, finderOff: false), "the line after")
         try check(!state.offersUndo && after.dismissable && after.actions.isEmpty, "an emptied Trash ends Undo and the line gets its ×")
+    }
+
+    /// Smart Clean's runs (the home's, a folder's) end Browsers' Undo when they empty the Trash, whether or not the Browsers view exists:
+    /// the hook is on the clean state, not on a view. A run that left the Trash alone leaves Undo.
+    private static func aSmartCleanThatEmptiedTheTrashEndsUndoWithNoBrowsersView() async throws {
+        let name = "tinysift-board-browsers-\(UUID().uuidString)"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let defaults = UserDefaults(suiteName: name)!
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: name)
+        }
+        let pair = FakeFolderCleanEngine()
+        let engine = pair.home
+        await engine.useCategories(P.categories() + [T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1")])])
+        await pair.folder.useCategories([T.category("rust-targets", candidates: [T.candidate("f1", size: 500, path: NSHomeDirectory() + "/Developer/x/target")])])
+        let app = AppState(cleanEngine: pair, browsersEngine: FakeBrowsersEngine(report: P.report()), markerDirectory: directory,
+                           cleanDefaults: defaults)
+        app.browsers.safariData = { .observed("readable") }
+        await app.browsers.scan()?.value
+        untickSpace(app.browsers)
+        app.browsers.toggle(.privacy, of: work)
+        try await clean(app.browsers)
+        try check(app.browsers.offersUndo, "the privacy clean offers Undo")
+
+        func smartClean(_ report: FfiRemovalReport) async throws {
+            await engine.answerRemoval(with: report)
+            await app.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            app.clean.setTicks(in: Set(app.clean.categories.map(\.id)), to: [])
+            app.clean.toggle(card: "user-caches")
+            var started: Task<Void, Never>?
+            BoardReviewClean.request(clean: app.clean, busy: false, started: { started = app.boardCleanStarted($0) },
+                                     present: { _, _, _, decide in decide(true) })
+            // The preview is built first: the run starts when it arrives.
+            let before = app.clean.reportRun
+            for _ in 0..<400 where started == nil { try await Task.sleep(for: .milliseconds(5)) }
+            await started?.value
+            try check(app.clean.reportRun != nil && app.clean.reportRun != before, "the Smart Clean run ended with a report")
+        }
+        var untouched = FakeCleanEngine.everyOutcome(stopped: nil)
+        untouched.results = untouched.results.filter { if case .trashEmptied = $0.outcome { false } else { true } }
+        try await smartClean(untouched)
+        try check(app.browsers.offersUndo, "a Smart Clean that did not empty the Trash leaves Undo")
+        try await smartClean(FakeCleanEngine.everyOutcome(stopped: nil))
+        try check(!app.browsers.offersUndo, "a Smart Clean that emptied the Trash ends Undo with no Browsers view")
+
+        // The folder's own clean state ends it the same way.
+        await app.browsers.scan()?.value
+        untickSpace(app.browsers)
+        app.browsers.toggle(.privacy, of: work)
+        try await clean(app.browsers)
+        try check(app.browsers.offersUndo, "a second privacy clean offers Undo")
+        app.clean.reportArrived(untouched)
+        try check(app.browsers.offersUndo, "the shared hook ignores a run that left the Trash")
+        let folder = NSHomeDirectory() + "/Developer"
+        await app.openSmartClean(folder: folder, fromStorage: false)?.value
+        let scoped = try unwrap(app.smartCleanFolder?.clean, "the folder's clean state")
+        scoped.reportArrived(FakeCleanEngine.everyOutcome(stopped: nil))
+        try check(!app.browsers.offersUndo, "a folder Smart Clean that emptied the Trash ends Undo")
     }
 
     /// D104: the row's figure is exactly what its ticked parts take, and it is gray only when nothing is ticked.

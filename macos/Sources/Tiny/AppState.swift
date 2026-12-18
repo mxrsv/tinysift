@@ -566,6 +566,8 @@ final class AppState {
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
+        // Browsers' Undo restores from a backup in the Trash: any run on the shared state that emptied it ends the Undo, on screen or not.
+        clean.reportArrived = { [weak self] in self?.browsers.trashEmptied(by: $0) }
         clean.writeElsewhere = { [weak self] in self?.runningWrite(besides: .clean) != nil || self?.smartCleanFolderBusy == true }
         // The disk measurement and a folder scan share Storage's scan slot in core: each waits for the other.
         storage.writeElsewhere = { [weak self] in self?.runningWrite(besides: .storage) != nil || self?.breakdown.holdsSlot == true }
