@@ -461,6 +461,13 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     var columns = BoardToolRowColumns()
     /// Where the open details start; nil puts them under the name of a row with a tick and a picture.
     var detailsInset: CGFloat?
+    /// A quiet graphic or control after the size and before the chevron, always shown, one width in every row of a list (the Processes
+    /// sheet's `Last 5 min` line and a process's `⋯`). Nil draws none.
+    var accessory: AnyView?
+    /// The row is lit as if under the pointer: its part of a bar is (Processes' breakdown).
+    var lit = false
+    /// How far a row of a tree sits in from the list's edge (a session's process tree).
+    var indent: CGFloat = 0
     var focus: FocusState<String?>.Binding
     /// Space on the row; nil where the row has nothing to look at.
     var quickLook: (() -> Void)?
@@ -498,7 +505,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
             }
         }
         .clipped()
-        .background(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .background(hovering || lit ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
         .contextMenu {
@@ -558,6 +565,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 .foregroundStyle(sizeQuiet ? Theme.Look.Board.caption : Theme.Look.Board.value)
                 .frame(minWidth: columns.sizeWidth, alignment: .trailing)
                 .accessibilityHidden(true)
+            if let accessory { accessory }
             if let disclose {
                 BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: Self.discloseLabel(open: open, name: name),
                                  size: BoardLayout.rowButton, action: disclose)
@@ -582,7 +590,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     private var label: some View {
         HStack(spacing: Theme.Space.s3) {
             if pictureWidth > 0 {
-                picture().frame(width: pictureWidth, height: BoardLayout.sheetPicture).accessibilityHidden(true)
+                picture().frame(width: pictureWidth, height: BoardLayout.sheetPicture).accessibilityHidden(true).padding(.leading, indent)
             }
             VStack(alignment: .leading, spacing: 2) {
                 if let detail, !detail.isEmpty {

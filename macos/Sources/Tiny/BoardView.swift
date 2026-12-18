@@ -103,6 +103,7 @@ struct BoardWindow: View {
         case .docker: BoardDockerSheetHost(state: state)
         case .browsers: BoardBrowsersSheetHost(state: state)
         case .applications: BoardApplicationsSheetHost(state: state)
+        case .processes(let measure): BoardProcessesSheetHost(state: state, measure: measure)
         }
     }
 
@@ -159,9 +160,10 @@ private struct BoardSystemHost: View {
         BoardSystemStrip(tiles: state.boardSystemTiles, open: open, asked: Bindable(state).boardPopoverAsked) { kind, close in
             let actions = BoardPopoverActions(
                 close: close,
+                // The Processes sheet on this popover's measure, as a new trail (D99, D154).
                 showAll: {
                     close()
-                    state.actions.post(BoardNotYet.processList)
+                    state.openProcessesSheet(kind)
                 },
                 activityMonitor: {
                     close()
