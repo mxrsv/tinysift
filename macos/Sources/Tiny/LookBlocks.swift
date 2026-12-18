@@ -64,6 +64,7 @@ struct LookSegmented<ID: Hashable>: View {
         var help: String?
         /// A count after the title in quieter type (`Installed 16`).
         var count: String?
+        var spinning = false
         /// What VoiceOver says for the step when the title and count do not say it.
         var spoken: String?
     }
@@ -90,6 +91,7 @@ struct LookSegmented<ID: Hashable>: View {
                 let on = item.id == picked
                 let spoken = LookKeyboard.spoken(title: item.spoken ?? [item.title, item.count].compactMap { $0 }.joined(separator: " "), enabled: item.enabled, opens: item.help)
                 HStack(spacing: Theme.Space.s1) {
+                    if item.spinning { ProgressView().controlSize(.mini) }
                     Text(item.title).font(.scaled(font, .value))
                     if let count = item.count {
                         Text(count).font(.scaled(.caption, .value)).numerals().foregroundStyle(on ? Theme.Look.pickedCount : Theme.Look.ink3)

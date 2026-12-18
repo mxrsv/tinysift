@@ -1,0 +1,162 @@
+import Foundation
+
+/// The two surfaces read the same windows. Only the tab lists the longer ones and the local Claude setup offer.
+extension BoardAgents.Limit {
+    static func readings(_ tiles: [AgentLimitTile], history: LimitHistory, now: Date, locale: Locale,
+                         tab: Bool) -> [Self] {
+        tiles.flatMap { tile -> [Self] in
+            var empty = Self(tool: tile.tool, window: nil, percentLeft: 0, share: 0,
+                             removable: tile.removable, note: tile.note)
+            switch tile.content {
+            case .offer(_, let hidesHints):
+                empty.offerHidesHints = hidesHints
+                return tab ? [empty] : []
+            case .waiting:
+                empty.waiting = true
+                return [empty]
+            case .unavailable:
+                return [empty]
+            case .windows(let windows):
+                return windows.prefix(tab ? windows.count : 1).map { window in
+                    let value = OverviewLimit(tool: tile.tool, window: window, now: now, locale: locale)
+                    let projection = LimitWindowID(tool: tile.tool, label: window.label).flatMap { history.runOut($0, at: now) }
+                    return Self(tool: tile.tool, window: value.window, percentLeft: value.percentLeft, share: value.share,
+                                resets: window.resetsAt.map { OverviewLimit.clock($0, now: now, locale: locale) } ?? "in \(window.resetsIn)",
+                                runsOut: projection.map { OverviewLimit.clock($0.runsOutAt, now: now, locale: locale) },
+                                age: window.age, removable: tile.removable, note: tile.note)
+                }
+            }
+        }
+    }
+
+    var explanation: String {
+        guard let window else {
+            if missingReading { return "TinySift hasn’t found a current limit reading from \(tool.displayName)." }
+            return waiting ? "Waiting for \(tool.displayName)’s next reply." : BoardReason.unreadableLimit(tool)
+        }
+        var parts = ["\(percentLeft)% of \(window.lowercased()) limit left"]
+        if let runsOut { parts.append("Out ~\(runsOut)") }
+        if let resets { parts.append("Resets \(resets)") }
+        parts.append(age.map { "Read \($0)" } ?? "Read less than 2 min ago")
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct AgentsTabModel {
+    let tiles: [BoardTileContent]
+    let sessions: AgentsSessionsModel
+    let empty: String?
+    let off: Bool
+
+    init(_ inputs: AgentsBoardInputs) {
+        let board = AgentsBoardModel(inputs)
+        sessions = board.sessions
+        off = inputs.tools.isEmpty
+        if off || board.locked {
+            tiles = []
+            empty = off ? LookAgentsStatus.off : LookAgentsStatus.waiting
+            return
+        }
+        let counts = AgentsTabCounts(board)
+        empty = board.waiting ? LookAgentsStatus.waiting : counts.live == 0 ? AgentsPresentation.noSessions(on: inputs.tools) : nil
+        var total = BoardTileContent(id: "agents-total", label: "Sessions", glyph: .symbol("terminal"), width: .two,
+                                     state: board.waiting ? .warming : .value(String(counts.live)))
+        total.caption = "\(counts.working) working · \(counts.idle) idle"
+        var readings = BoardAgents.Limit.readings(inputs.limits, history: inputs.history, now: inputs.now, locale: inputs.locale, tab: true)
+        // The shared reader omits missing and expired readings. A running tool with a source still gets a reason (D150).
+        let live = Set((inputs.sessions ?? []).map(\.tool))
+        for tool in [AgentTool.claudeCode, .codex] where live.contains(tool) && !readings.contains(where: { $0.tool == tool }) {
+            readings.append(BoardAgents.Limit(tool: tool, window: nil, percentLeft: 0, share: 0, missingReading: true))
+        }
+        tiles = [total] + BoardAgents.limitTiles(readings, tab: true)
+    }
+
+    static func columns(width: CGFloat) -> Int {
+        let room = width - 2 * BoardLayout.stripPadding + BoardLayout.gap
+        return max(1, Int(room / (BoardLayout.Width.two.points + BoardLayout.gap)))
+    }
+
+    /// Match End's live eligibility before promising any memory back. AppState checks again at the click.
+    static func endable(_ sessions: [AgentSession]) -> [AgentSession] {
+        AgentsEnd.eligible(sessions).filter { !AgentWork.isBusy($0) }
+    }
+
+    var endable: [AgentSession] { Self.endable(sessions.idleSessions) }
+
+    var back: String? {
+        let memory = AgentsMemory(endable)
+        guard !endable.isEmpty, !memory.unread else { return nil }
+        return (memory.partial ? "at least " : "about ") + memory.tabSize + " back"
+    }
+
+    static func cores(_ sessions: [AgentSession]) -> String {
+        let values = sessions.compactMap(\.usage.cpuPercent)
+        guard !values.isEmpty else { return PopoverReadings.unavailable }
+        let partial = values.count < sessions.count || sessions.contains { $0.usage.cpuIsPartial }
+        let figure = ResourceFormat.decimal(values.reduce(0, +) / 100, digits: 1)
+        return CleanSizeMark.floor(partial).write(figure) + " cores"
+    }
+}
+
+extension AppState {
+    /// A menu can outlive a sample. Resolve only the identities the menu showed, through the existing confirmations.
+    func endOnAgentsTab(_ ids: [String], scope: AgentsEndScope) {
+        guard agentSampleReady else {
+            actions.post(ActionNotice(tone: .info, text: LookAgentsStatus.waiting))
+            return
+        }
+        endIdleSessions(ids, scope: scope)
+    }
+
+    func actOnAgentsTab(_ action: PopoverAction, session: AgentSession) {
+        guard agentSampleReady else {
+            actions.post(ActionNotice(tone: .info, text: LookAgentsStatus.waiting))
+            return
+        }
+        performAgents(action, on: session.root)
+    }
+
+    func changeBoardLimits(_ action: AgentLimitTile.Action) {
+        Task {
+            await claudeLimits(action)
+            if action != .notNow, let error = claudeLimitsError {
+                actions.post(ActionNotice(tone: .failure, text: error))
+            }
+        }
+    }
+}
+
+extension AgentsMemory {
+    var tabSize: String {
+        bytes < 1 << 30 ? ResourceFormat.decimal(Double(bytes) / 1_048_576, digits: 0) + " MB" : AgentsFormat.memory(bytes)
+    }
+
+    var tabText: String { unread ? PopoverReadings.unavailable : mark.write(tabSize) }
+}
+
+/// Live sessions as the Sessions tile counts them, from the rows the panel lists so the two cannot disagree (BM7). Working
+/// sessions include those above one core: the pill counts them again in the row, the tile does not.
+struct AgentsTabCounts: Equatable {
+    let working: Int
+    let idle: Int
+
+    init(_ board: AgentsBoardModel) {
+        working = board.sessions.repos.reduce(0) { $0 + $1.working + $1.aboveOneCore }
+        idle = board.sessions.repos.reduce(0) { $0 + $1.idle }
+    }
+
+    var live: Int { working + idle }
+}
+
+/// The tab's words that the sidebar's Agents page used to hold.
+enum AgentsTabCopy {
+    static let turnOff = "Turn off Claude limits"
+    static let settings = "Agents Settings…"
+
+    /// The one question TinySift asks before it touches Claude Code's settings.
+    static func offer(hidesHints: Bool) -> String {
+        hidesHints
+            ? "Show your 5-hour and weekly limits. TinySift adds a small status line to Claude Code and saves four numbers, never your chats. Claude Code then hides its footer hints, such as esc to interrupt, while a status line is set."
+            : "Show your 5-hour and weekly limits. TinySift adds a small step to Claude Code's status line, keeps yours working, and saves four numbers, never your chats."
+    }
+}

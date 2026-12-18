@@ -1,0 +1,128 @@
+import Foundation
+import TinyEngine
+
+@MainActor enum AgentsTabTests {
+    static func run() async throws {
+        let previous = AgentsTabSwitch.override
+        defer { AgentsTabSwitch.override = previous }
+        AgentsTabSwitch.override = true
+        try strip()
+        try windows()
+        try await confirmations()
+        print("PASS: Agents tab states and wrapping, window readings and age, board routing and session confirmations")
+    }
+
+    private static func strip() throws {
+        let waiting = AgentsTabModel(AgentsBoardInputs(sessions: nil))
+        let empty = AgentsTabModel(AgentsBoardInputs(sessions: []))
+        let off = AgentsTabModel(AgentsBoardInputs(sessions: nil, tools: []))
+        try check(waiting.tiles.first?.state == .warming && waiting.empty == LookAgentsStatus.waiting, "no false zero before a sample")
+        try check(empty.tiles.count == 1 && empty.tiles[0].figure == "0" && empty.tiles[0].target == nil, "an inert Sessions tile")
+        try check(off.tiles.isEmpty && off.empty == LookAgentsStatus.off, "tools off hides readings")
+        try check(AgentsTabModel.columns(width: 984) == 4 && AgentsTabModel.columns(width: 1110) == 5, "wrap inside the strip")
+        let offer = AgentLimitTile(tool: .claudeCode, content: .offer(collapsed: true, hidesHints: true))
+        let model = AgentsTabModel(AgentsBoardInputs(sessions: [], limits: [offer, .init(tool: .codex, content: .unavailable)]))
+        try check(model.tiles[1].limit?.offerHidesHints == true && model.tiles[1].captionText == "Show limits", "retain the offer after Not now")
+        try check(model.tiles[2].limit?.explanation == BoardReason.unreadableLimit(.codex), "the unavailable reason, with no invented retry")
+    }
+
+    private static func windows() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let reset = now.addingTimeInterval(3600)
+        var history = LimitHistory()
+        var source: [AgentLimitTile] = []
+        for (age, used) in [(3720.0, 50.0), (120.0, 90.0)] {
+            let reading = AgentLimitReading(tool: .claudeCode, windows: [
+                .init(minutes: 300, usedPercent: used, resetsAt: reset),
+                .init(minutes: 10080, usedPercent: 20, resetsAt: reset.addingTimeInterval(86400)),
+            ], readAt: now.addingTimeInterval(-age))
+            history.record(reading)
+            source = AgentLimitReads(claudeCode: .reading(reading), claudeSetup: .installed).tiles(at: now)
+        }
+        let tab = AgentsTabModel(AgentsBoardInputs(sessions: [], limits: source, history: history, now: now))
+        try check(tab.tiles.count == 3 && Set(tab.tiles.map(\.id)).count == 3, "one distinct tile per window after Sessions")
+        let short = tab.tiles[1], long = tab.tiles[2]
+        try check(short.lowLimit && !long.lowLimit && short.figure == "10%" && long.figure == "80%", "inclusive low threshold")
+        try check(short.limit?.runsOut != nil && short.limit?.resets != nil && long.limit?.runsOut == nil, "project only the rising window")
+        try check(short.spoken.contains("2m ago") && long.limit?.removable == true, "age and local tap controls on each window")
+        let board = BoardAgents.Limit.readings(source, history: history, now: now, locale: .current, tab: false)
+        try check(board.count == 1 && board.first == short.limit, "the board takes the same shortest window and its age")
+    }
+
+    private static func confirmations() async throws {
+        let engine = ScriptedProcessEngine()
+        await engine.setFolders([20: "/dev/repo", 30: "/dev/repo", 40: "/dev/other"])
+        let suite = "tinysift-agents-tab-" + UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        guard let defaults = UserDefaults(suiteName: suite) else { throw CheckFailure(message: "fixture defaults") }
+        let recorder = AgentsBoardTests.EndRecorder()
+        let state = AppState(processEngine: engine, markerDirectory: directory, cleanDefaults: defaults,
+                             limitReader: { _ in AgentLimitReads() }, limitsHome: directory,
+                             terminate: recorder.terminate, quitApp: { _ in .exited })
+        defer {
+            state.stop()
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        state.readsAgents = true
+        state.statsRegions = [.agents]
+        state.screen = .agents
+        try check(state.boardShowsAgents && state.screen == .overview && state.actions.notice == nil, "an Agents landing selects the tab")
+        state.open(.page(.overview))
+        try check(!state.boardShowsAgents, "Overview in Search returns to the Board segment")
+        state.screen = .agents
+        state.openDiskSheet()
+        state.showBoardPopover(.cpu)
+        try check(!state.boardShowsAgents && state.boardSheet == nil && state.boardPopoverAsked == .cpu, "the SYSTEM tile is present for a popover")
+        state.boardPopoverAsked = nil
+        state.screen = .agents
+        func row(_ pid: UInt32, _ cpu: Float) -> FfiProcessInfo {
+            FfiProcessInfo(pid: pid, name: "claude", user: "me", isCurrentUser: true, parentPid: 1, startTime: UInt64(pid),
+                           cpuPercent: cpu, cpuMeasured: true, memoryBytes: 310 << 20, executablePath: "/bin/claude", cpuTimeNs: nil, refusal: nil)
+        }
+        await engine.next(.success(ResourceHistoryTests.snapshot(1000, [row(20, 110), row(30, 0), row(40, 0)])))
+        state.requestRefresh()
+        await state.waitForRefresh()
+        let tab = AgentsTabModel(state.agentsBoardInputs(held: nil, locked: false, now: Date()))
+        guard let repo = tab.sessions.repos.first, let working = repo.workingSessions.first, let idle = repo.idleSessions.first else {
+            throw CheckFailure(message: "the live repo holds two sessions")
+        }
+        let missing = AgentsTabModel(AgentsBoardInputs(sessions: [working]))
+        try check(missing.tiles.last?.state == .unavailable && missing.tiles.last?.limit?.missingReading == true,
+                  "a live tool without a current reading explains the gap")
+        try check(tab.tiles[0].caption == "1 working · 2 idle" && tab.back == "about 620 MB back", "idle memory agrees with the header")
+        try check(AgentsTabModel.cores(repo.workingSessions) == ResourceFormat.decimal(1.1, digits: 1) + " cores", "cores, including over one")
+        state.endOnAgentsTab([idle.id, working.id], scope: .repo(repo.name))
+        guard case .processes(let roots)? = state.actions.pending?.target else { throw CheckFailure(message: "End must ask") }
+        try check(roots.map(\.identity) == [idle.root] && state.actions.running == nil, "only the listed idle identity reaches confirmation")
+        state.actions.cancel()
+        state.actOnAgentsTab(.quit, session: working)
+        guard case .process(let root, .graceful)? = state.actions.pending?.target else { throw CheckFailure(message: "Quit must ask") }
+        try check(root.identity == working.root, "Quit targets the session root")
+        state.actions.cancel()
+        state.actOnAgentsTab(.forceQuit, session: working)
+        try check(state.actions.pending?.isDestructive == true, "Force Quit opens a destructive confirmation")
+        state.actions.cancel()
+        state.endOnAgentsTab([idle.id], scope: .session)
+        guard let pending = state.actions.pending else { throw CheckFailure(message: "idle at the time of the question") }
+        await engine.next(.success(ResourceHistoryTests.snapshot(1025, [row(20, 110), row(30, 80), row(40, 0)])))
+        state.requestRefresh()
+        await state.waitForRefresh()
+        try check(state.actions.confirm(pending) == nil && state.actions.pending == nil && state.actions.running == nil,
+                  "a session that went back to work while the dialog was open is left alone")
+        guard let other = tab.endable.first(where: { $0.root.pid == 40 }) else { throw CheckFailure(message: "another idle session") }
+        state.actions.onFinish = {}
+        state.endOnAgentsTab([other.id], scope: .session)
+        guard let valid = state.actions.pending, let task = state.actions.confirm(valid) else { throw CheckFailure(message: "still idle") }
+        await task.value
+        try check(recorder.calls.map(\.pid) == [other.root.pid] && recorder.calls.first?.startTime == other.root.startTime,
+                  "only the confirmed, still idle session reaches the fake once")
+        state.endOnAgentsTab([other.id], scope: .session)
+        guard let next = state.actions.pending else { throw CheckFailure(message: "another End asks") }
+        state.apply(ResourceHistoryTests.snapshot(1050, [row(40, 100)]))
+        try check(state.actions.confirm(next) == nil, "a newer process list invalidates the old sessions before folders arrive")
+        state.visible = false
+        state.endOnAgentsTab([other.id], scope: .session)
+        try check(state.actions.pending == nil, "a stale menu cannot start an End")
+    }
+}

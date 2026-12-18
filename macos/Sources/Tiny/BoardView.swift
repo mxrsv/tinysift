@@ -55,7 +55,8 @@ struct BoardWindow: View {
             clean: { BoardCleanHost(state: state, open: open) },
             toolsAndApps: { BoardToolsAndAppsHost(state: state, open: open) },
             agents: { BoardAgentsHost(state: state, open: open) },
-            tray: { BoardTrayHost(state: state) }
+            tray: { BoardTrayHost(state: state) },
+            agentsTab: state.boardShowsAgents && AgentsTabSwitch.isOn ? { width, proxy in AnyView(AgentsTabHost(state: state, width: width, proxy: proxy)) } : nil
         )
         // A sheet covers the board, dimmed behind it (D31). It enters on its own (`BoardSheetFrame`) and fades out as it closes, or as
         // another sheet takes its place (D74). The sheets it was opened from stay drawn behind it, hidden and inert, so Back finds each
@@ -130,7 +131,7 @@ private struct BoardRescanKey: View {
     let state: AppState
 
     var body: some View {
-        MenuShortcut(key: "r", disabled: !state.boardRescans, action: { state.boardScanSmartClean() })
+        MenuShortcut(key: "r", disabled: state.boardShowsAgents || !state.boardRescans, action: { state.boardScanSmartClean() })
     }
 }
 
@@ -147,7 +148,12 @@ private struct BoardTopBarHost: View {
                                       level: state.settings.alertLevels[.diskFull])
         // Search waits while a sheet covers the board, in the menu as on ⌘K: it would open over the sheet. So does Edit Board.
         BoardTopBar(chip: chip, searchable: state.shows(.search) && state.boardSheet == nil, openChip: openChip, openSearch: openSearch,
-                    openSettings: openSettings, edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil)
+                    openSettings: openSettings, edit: state.boardSheet == nil ? {
+                        state.boardShowsAgents = false
+                        state.boardEditor.begin()
+                    } : nil, tab: state.boardShowsAgents ? .agents : .board,
+                    scanning: state.boardShowsAgents && !state.runningScans.isEmpty,
+                    pick: { state.boardShowsAgents = $0 == .agents })
     }
 }
 
@@ -249,7 +255,9 @@ private struct BoardAgentsHost: View {
     var body: some View {
         BoardArranged(strip: .agents, tiles: state.boardAgentTiles) { tiles in
             BoardTilesStrip(label: BoardAgents.label, tiles: tiles, open: open) { tile, close in
-                BoardReasonHost(state: state, tile: tile, close: close)
+                if let limit = tile.limit {
+                    AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) })
+                }
             }
         }
     }
@@ -360,6 +368,7 @@ struct BoardView<TopBar: View, System: View, Clean: View, ToolsAndApps: View, Ag
     /// A scene's open popover, drawn over the strips under the tile it hangs from (`BoardPopoverAnchor`); nil in the window, where macOS
     /// draws the popover in its own window.
     var inlinePopover: AnyView? = nil
+    var agentsTab: ((CGFloat, ScrollViewProxy) -> AnyView)? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -370,38 +379,59 @@ struct BoardView<TopBar: View, System: View, Clean: View, ToolsAndApps: View, Ag
             }
             // The strips scroll only when the window is shorter than them: at the minimum width APPS wraps below TOOLS and the board
             // takes five rows (D42, D52). The top bar stays.
-            ScrollView(.vertical) {
-                VStack(spacing: BoardLayout.stripGap) {
-                    ForEach(editor?.arrangement.rowOrder ?? BoardRowID.allCases, id: \.self) { row in
-                        switch row {
-                        case .system: system()
-                        case .clean: clean()
-                        case .toolsAndApps: toolsAndApps()
-                        case .agents: agents()
+            BoardScroll(inlinePopover: inlinePopover) { width, proxy in
+                if let agentsTab {
+                    agentsTab(width, proxy)
+                } else {
+                    VStack(spacing: BoardLayout.stripGap) {
+                        ForEach(editor?.arrangement.rowOrder ?? BoardRowID.allCases, id: \.self) { row in
+                            switch row {
+                            case .system: system()
+                            case .clean: clean()
+                            case .toolsAndApps: toolsAndApps()
+                            case .agents: agents()
+                            }
                         }
+                        if editor?.editing == true { tray() }
                     }
-                    if editor?.editing == true { tray() }
+                    .frame(maxWidth: .infinity)
+                    .boardArrowKeys()
                 }
-                .frame(maxWidth: .infinity)
-                .boardArrowKeys()
-                .overlayPreferenceValue(BoardPopoverAnchor.self, alignment: .topLeading) { anchor in
-                    if let anchor, let inlinePopover {
-                        GeometryReader { geometry in
-                            let tile = geometry[anchor]
-                            let shift = BoardInlinePopover<EmptyView>.shift(tileMidX: geometry.frame(in: .global).minX + tile.midX)
-                            BoardInlinePopover(arrowShift: -shift) { inlinePopover }
-                                .offset(x: tile.midX - BoardLayout.Popover.width / 2 + shift, y: tile.maxY + BoardLayout.Popover.below)
-                        }
-                    }
-                }
-                .padding(BoardLayout.stripGap)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .id(agentsTab != nil)
         }
         .background(Theme.Look.Board.window)
         // ⌘K opens Search from anywhere on the board (D23); the `…` menu shows the key.
         .background(MenuShortcut(key: "k", disabled: !searchable || editor?.editing == true, action: openSearch))
         .environment(\.boardEditor, editor)
+    }
+}
+
+/// Both tabs keep their top bar pinned and share a single vertical scroll and scene popover layer.
+struct BoardScroll<Content: View>: View {
+    var inlinePopover: AnyView? = nil
+    @ViewBuilder let content: (CGFloat, ScrollViewProxy) -> Content
+
+    var body: some View {
+        GeometryReader { window in
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    content(window.size.width - 2 * BoardLayout.stripGap, proxy)
+                        .overlayPreferenceValue(BoardPopoverAnchor.self, alignment: .topLeading) { anchor in
+                            if let anchor, let inlinePopover {
+                                GeometryReader { geometry in
+                                    let tile = geometry[anchor]
+                                    let shift = BoardInlinePopover<EmptyView>.shift(tileMidX: geometry.frame(in: .global).minX + tile.midX)
+                                    BoardInlinePopover(arrowShift: -shift) { inlinePopover }
+                                        .offset(x: tile.midX - BoardLayout.Popover.width / 2 + shift, y: tile.maxY + BoardLayout.Popover.below)
+                                }
+                            }
+                        }
+                        .padding(BoardLayout.stripGap)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+        }
     }
 }
 
@@ -499,7 +529,7 @@ private struct BoardTilesStrip<Reason: View>: View {
     var body: some View {
         BoardStrip(label: label) {
             ForEach(tiles) { tile in
-                if tile.target == .reason {
+                if tile.target == .reason || tile.limit != nil {
                     BoardTile(content: tile, open: { shown = shown == tile.id ? nil : tile.id }, selected: shown == tile.id || inline == tile.id)
                         .popover(isPresented: presented(tile), arrowEdge: .bottom) { reason(tile) { shown = nil } }
                         .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
@@ -511,13 +541,15 @@ private struct BoardTilesStrip<Reason: View>: View {
         }
         // A tile that no longer fails forgets its open reason, so a later failure never reopens it by itself.
         .onChange(of: tiles) { _, now in
-            if let open = shown, now.first(where: { $0.id == open })?.target != .reason { shown = nil }
+            if let open = shown, !now.contains(where: { $0.id == open && ($0.target == .reason || $0.limit != nil) }) {
+                shown = nil
+            }
         }
     }
 
     /// Open while its tile still fails: a scan or a read started elsewhere closes it.
     private func presented(_ tile: BoardTileContent) -> Binding<Bool> {
-        Binding(get: { shown == tile.id && tile.target == .reason }, set: { if !$0, shown == tile.id { shown = nil } })
+        Binding(get: { shown == tile.id && (tile.target == .reason || tile.limit != nil) }, set: { if !$0, shown == tile.id { shown = nil } })
     }
 }
 
@@ -617,7 +649,7 @@ private struct BoardSystemStrip<Popover: View>: View {
 }
 
 /// Where a scene's popover hangs: the bounds of the tile it opened from.
-private struct BoardPopoverAnchor: PreferenceKey {
+struct BoardPopoverAnchor: PreferenceKey {
     static let defaultValue: Anchor<CGRect>? = nil
 
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
@@ -655,8 +687,8 @@ private struct BoardInlinePopover<Content: View>: View {
 }
 
 /// The top bar (D2, D3, D23, D45): the TinySift wordmark after the window's buttons, `Board · Agents` in the middle, then the disk chip
-/// and the round `…` with Edit Board, Search and Settings…. The Agents tab is not built yet, so its step is off.
-private struct BoardTopBar: View {
+/// and the round `…` with Edit Board, Search and Settings….
+struct BoardTopBar: View {
     let chip: String?
     let searchable: Bool
     let openChip: () -> Void
@@ -664,6 +696,12 @@ private struct BoardTopBar: View {
     let openSettings: () -> Void
     /// Opens Edit Board; nil on a board with no editor (a scene of something else).
     var edit: (() -> Void)? = nil
+
+    var tab: Tab = .board
+    /// Draws `Board · Agents` (`AgentsTabSwitch`); off, the bar has no tab control and the board is the window.
+    var tabs = AgentsTabSwitch.isOn
+    var scanning = false
+    var pick: (Tab) -> Void = { _ in }
 
     enum Tab: Hashable { case board, agents }
 
@@ -680,10 +718,13 @@ private struct BoardTopBar: View {
                     .help("More")
                     .padding(.trailing, Theme.Space.s4)
             }
-            LookSegmented(items: [LookSegmented<Tab>.Item(id: .board, title: "Board"),
-                                  LookSegmented<Tab>.Item(id: .agents, title: "Agents", enabled: false, help: "Not built yet")],
-                          picked: .board, label: "View", compact: true) { _ in }
-                .fixedSize()
+            if tabs {
+                LookSegmented(items: [LookSegmented<Tab>.Item(id: .board, title: "Board", spinning: scanning,
+                                                              spoken: scanning ? "Board, scanning" : nil),
+                                      LookSegmented<Tab>.Item(id: .agents, title: "Agents")],
+                              picked: tab, label: "View", compact: true, pickedFill: Theme.Look.Board.action, pick: pick)
+                    .fixedSize()
+            }
         }
         .frame(height: BoardLayout.topBar)
     }

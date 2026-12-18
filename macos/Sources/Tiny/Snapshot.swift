@@ -45,6 +45,15 @@ extension Main {
         case dialog = "blocks-confirm-dialogs", newLookToast = "blocks-toast",
              statsPagesLogos = "blocks-logos", lookBlocksNotice = "blocks-notice", lookBlocksSurfaces = "blocks-surfaces",
              lookV2Broom = "blocks-broom", boardTiles = "blocks-board-tiles"
+        // The board's Agents tab (AgentsTabSwitch)
+        case agentsTab = "agents-tab"
+        case agentsTabEmpty = "agents-tab-empty"
+        case agentsTabOff = "agents-tab-off"
+        case agentsTabWaiting = "agents-tab-waiting"
+        case agentsTabOffer = "agents-tab-offer"
+        case agentsTabLimit = "agents-tab-limit"
+        case agentsTabUnavailable = "agents-tab-unavailable"
+        case agentsTabWorst = "agents-tab-worst"
         // The widget board
         case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask",
              boardScanning = "board-scanning"
@@ -144,6 +153,8 @@ extension Main {
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
+        // The Agents tab stays behind its switch: every other scene draws the board the released app draws.
+        AgentsTabSwitch.override = agentsTabScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
@@ -195,6 +206,10 @@ extension Main {
         }
         if searchScenes.contains(scene) {
             try await renderSearch(scene, to: url)
+            return
+        }
+        if agentsTabScenes.contains(scene) {
+            try await renderAgentsTab(scene, to: url)
             return
         }
         if menuBarCloseNoticeScenes.contains(scene) {

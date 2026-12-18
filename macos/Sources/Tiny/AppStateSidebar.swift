@@ -61,6 +61,8 @@ extension AppState {
         if NavigationSections.developmentOnly.contains(screen), !NavigationSections.listed.contains(screen) { screen = .overview }
         // The Docker sheet goes with its page's switch, open or waiting in the trail (it would stay fully working otherwise).
         if !DockerPageSwitch.isOn { boardDrop(.docker) }
+        // The Agents tab goes with its switch; the board takes the window back.
+        if !AgentsTabSwitch.isOn { boardShowsAgents = false }
     }
 
     var listedScreens: [Screen] {

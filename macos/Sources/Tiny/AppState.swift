@@ -137,6 +137,7 @@ final class AppState {
         }
     }
     var listTab: ListTab = .apps
+    var boardShowsAgents = false
     /// Smart Clean's first-scan Full Disk Access popover is open under its tile (widget-board D32), from the tile or another way in.
     var boardScanAsking = false
     /// The board's CPU or Memory popover asked from outside the board (a toast, a notification, the menu bar popover's tile); the SYSTEM
@@ -152,6 +153,8 @@ final class AppState {
             // Setting `screen` here runs this observer again (Observation); the flag keeps that pass from acting as a page change, which
             // would close the board's open sheet.
             if bouncingToBoard { return }
+            // Both segments share Overview. An explicit Overview landing (Search, menu bar) selects Board.
+            if screen == .overview { boardShowsAgents = false }
             if screen != .overview {
                 let page = screen
                 bouncingToBoard = true
@@ -451,6 +454,9 @@ final class AppState {
     @ObservationIgnored private var totalsTask: Task<Void, Never>?
     /// Bumped by each list read's `apply`: a totals or PID read that began before it is older than what it applied, and is dropped.
     @ObservationIgnored private(set) var listGeneration = 0
+    // The list arrives before the folders. An Agents tab action must wait for roots from that same list.
+    @ObservationIgnored private var agentGeneration: Int?
+    var agentSampleReady: Bool { readsAgents && snapshotIsCurrent && agentGeneration == listGeneration }
     /// The clock `tick` decides by; a check replaces it to step through 25 s without waiting.
     @ObservationIgnored var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     @ObservationIgnored private var visibleInterval = 0
@@ -1256,12 +1262,14 @@ final class AppState {
 
     /// Sessions from the sample just applied. Only the roots' folders are read; a read that began before the readers changed is dropped.
     private func refreshAgentSessions(interval: Int) async {
+        let sample = listGeneration
         let rows = processes
         let tools = settings.agentToolsOn
         let roots = AgentSessions.roots(in: rows, tools: tools).map(\.row.pid)
         let folders = roots.isEmpty ? [:] : await processEngine.workingDirectories(roots)
         guard !Task.isCancelled, interval == visibleInterval else { return }
         sampledSessions = AgentSessions.make(rows, workingDirectories: folders, tools: tools)
+        agentGeneration = sample
         // Core remembers the repos these sessions work in, only when the set of sessions changes and without running git (FU39).
         if projectsReadWorktrees { worktrees.remember(sampledSessions) }
         // `apply` read the panel's members before these sessions replaced the last ones: a session's panel reads this list's processes.

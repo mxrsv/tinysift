@@ -128,24 +128,8 @@ extension AppState {
     /// (D136), a waiting or unreadable source as such; an offer to show Claude's limits is no tile. Claude's limit shows only while
     /// the board is on (D128, D141), so the released popover keeps none.
     func boardLimits(now: Date, locale: Locale = .autoupdatingCurrent) -> [BoardAgents.Limit] {
-        let history = statsFacts.limits.history
-        return agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError).compactMap { tile in
-            switch tile.content {
-            case .windows(let windows):
-                guard let first = windows.first else { return nil }
-                let limit = OverviewLimit(tool: tile.tool, window: first, now: now, locale: locale)
-                let runOut = LimitWindowID(tool: tile.tool, label: first.label).flatMap { history.runOut($0, at: now) }
-                return BoardAgents.Limit(tool: tile.tool, window: limit.window, percentLeft: limit.percentLeft, share: limit.share,
-                                         resets: first.resetsAt.map { OverviewLimit.clock($0, now: now, locale: locale) },
-                                         runsOut: runOut.map { OverviewLimit.clock($0.runsOutAt, now: now, locale: locale) })
-            case .unavailable:
-                return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0)
-            case .waiting:
-                return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0, waiting: true)
-            case .offer:
-                return nil
-            }
-        }
+        let tiles = agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError)
+        return BoardAgents.Limit.readings(tiles, history: statsFacts.limits.history, now: now, locale: locale, tab: false)
     }
 
     /// TOOLS' standing per scan-backed page: its phase, its kept total and, while it scans, its count so far (D153).
@@ -204,6 +188,7 @@ extension AppState {
     @discardableResult
     func boardScanSmartClean() -> Task<Void, Never>? {
         if boardScanAsks {
+            boardShowsAgents = false
             boardScanAsking = true
             return nil
         }
@@ -373,6 +358,19 @@ extension AppState {
             boardAfterDisk = nil
             boardTrail = []
             boardSheet = .applications
+            return true
+        case .agents where AgentsTabSwitch.isOn:
+            // An external landing must leave a running uninstall and its Stop control in front.
+            if uninstall.phase == .executing {
+                takeStatsOpenRequest(for: .agents)
+                actions.post(ActionNotice(tone: .info, text: "Wait for the uninstall to finish before opening Agents."))
+                return true
+            }
+            boardTrail = []
+            boardAfterDisk = nil
+            boardSheet = nil
+            boardEditor.done()
+            boardShowsAgents = true
             return true
         // Search's Open and the menu bar's app rows land on the tile's popover (D67, Kept: "Open lands on the tile's popover or
         // sheet"). The popover lists the top five apps, so a searched app may not be among them; a request for its row is dropped.

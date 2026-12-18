@@ -184,7 +184,11 @@ import TinyEngine
         do {
             let (state, engine, cleanup) = make(fullDisk: .blocked("blocked"))
             defer { cleanup() }
-            try check(state.findSpaceToClean() == nil && state.boardScanAsking && state.screen == .overview && state.actions.notice == nil,
+            let tab = AgentsTabSwitch.override
+            AgentsTabSwitch.override = true
+            defer { AgentsTabSwitch.override = tab }
+            state.screen = .agents
+            try check(state.findSpaceToClean() == nil && state.boardScanAsking && !state.boardShowsAgents && state.screen == .overview && state.actions.notice == nil,
                       "while the question stands, Find space opens the popover on the board")
             let log = await engine.callLog
             try check(log.isEmpty, "and scans nothing")

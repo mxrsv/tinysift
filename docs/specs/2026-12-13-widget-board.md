@@ -882,6 +882,7 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   `swapLine` draws it from the first reading to the newest. Logic checks in `BoardKeysTests`; scenes `board` and `board-worst` show the
   line. The keys were driven in an off-screen window of a development build (focus moves, Return opens the tile); Tab order with the
   strips' own focus stop and VoiceOver were not.
+- 2026-12-18, track C item 4 of 5 on `feat/board-agents-tab` (D124–D139, D150, D220), off for release behind its own `AgentsTabSwitch` (Develop menu: Agents Tab), since #201 put the board in every build. The [Agents tab](../../macos/Sources/Tiny/AgentsTab.swift) groups sessions by repo, shows every limit window and rechecks idle targets at confirmation. Both strips show the reading age from two minutes and mark projected run-out. The Claude action removes only TinySift’s status-line step. Settings owns the server switch. Session lines have no click action until item 5. [Logic checks](../../macos/Tests/TinyTests/AgentsTabTests.swift) and `agents-tab*` scene renders cover the tab. Real-window review, VoiceOver and owner acceptance remain open.
 - 2026-12-17, track B build 1 of 7 on `feat/board-track-b-build`: the Large Files sheet (D90 to D94, D104 to D112, renders D109),
   behind `WidgetBoardSwitch`, on the shared tool-sheet blocks in `BoardToolSheet.swift` that the next sheets reuse. The tile, Search,
   the menu bar, the disk sheet's Find Large Files and a relaunch's resumed scan open the sheet; D68's toast is gone for this tile.
