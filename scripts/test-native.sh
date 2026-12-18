@@ -735,6 +735,8 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CPUSuspectsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsCategoriesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsDetailPanelTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/ProcessKindGroupsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DropToQuitTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppRelaunchTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DetailPanelOutsideClickTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BackgroundMouseMovesTests.swift" \

@@ -186,6 +186,8 @@ import TinyEngine
             try CPUSuspectsTests.run()
             try StatsCategoriesTests.run()
             try await StatsDetailPanelTests.run()
+            try ProcessKindGroupsTests.run()
+            try DropToQuitTests.run()
             try await AppRelaunchTests.run()
             try DetailPanelOutsideClickTests.run()
             try BackgroundMouseMovesTests.run()
