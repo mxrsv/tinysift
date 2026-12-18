@@ -114,7 +114,19 @@ extension AppState {
             actions.post(AgentsEnd.nothingSent(asked: asked, found: found ?? idle.count, idle: idle.count))
             return
         }
-        actions.request(request)
+        guard case .processes(let roots) = request.target else {
+            actions.request(request)
+            return
+        }
+        // The user can leave the question open across samples. Refuse the whole End if its copied targets no longer qualify.
+        let identities = Set(roots.map(\.identity))
+        actions.request(request) { [weak self] in
+            guard let self, agentSampleReady,
+                  identities.isSubset(of: Set(AgentsEnd.eligible(agentSessions.filter(isEndable)).map(\.root))) else {
+                return ActionNotice(tone: .info, text: "The idle sessions changed. Nothing was sent. Check the list and try again.")
+            }
+            return nil
+        }
     }
 
     /// A Quit the core refuses has no request: say so instead of doing nothing.

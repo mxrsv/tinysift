@@ -103,6 +103,7 @@ struct BoardWindow: View {
         case .browsers: BoardBrowsersSheetHost(state: state)
         case .applications: BoardApplicationsSheetHost(state: state)
         case .processes(let measure): BoardProcessesSheetHost(state: state, measure: measure)
+        case .agents: AgentsSheetHost(state: state)
         }
     }
 
@@ -249,7 +250,9 @@ private struct BoardAgentsHost: View {
     var body: some View {
         BoardArranged(strip: .agents, tiles: state.boardAgentTiles) { tiles in
             BoardTilesStrip(label: BoardAgents.label, tiles: tiles, open: open) { tile, close in
-                BoardReasonHost(state: state, tile: tile, close: close)
+                if let limit = tile.limit {
+                    AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) })
+                }
             }
         }
     }
@@ -370,7 +373,7 @@ struct BoardView<TopBar: View, System: View, Clean: View, ToolsAndApps: View, Ag
             }
             // The strips scroll only when the window is shorter than them: at the minimum width APPS wraps below TOOLS and the board
             // takes five rows (D42, D52). The top bar stays.
-            ScrollView(.vertical) {
+            BoardScroll(inlinePopover: inlinePopover) { _, _ in
                 VStack(spacing: BoardLayout.stripGap) {
                     ForEach(editor?.arrangement.rowOrder ?? BoardRowID.allCases, id: \.self) { row in
                         switch row {
@@ -384,24 +387,42 @@ struct BoardView<TopBar: View, System: View, Clean: View, ToolsAndApps: View, Ag
                 }
                 .frame(maxWidth: .infinity)
                 .boardArrowKeys()
-                .overlayPreferenceValue(BoardPopoverAnchor.self, alignment: .topLeading) { anchor in
-                    if let anchor, let inlinePopover {
-                        GeometryReader { geometry in
-                            let tile = geometry[anchor]
-                            let shift = BoardInlinePopover<EmptyView>.shift(tileMidX: geometry.frame(in: .global).minX + tile.midX)
-                            BoardInlinePopover(arrowShift: -shift) { inlinePopover }
-                                .offset(x: tile.midX - BoardLayout.Popover.width / 2 + shift, y: tile.maxY + BoardLayout.Popover.below)
-                        }
-                    }
-                }
-                .padding(BoardLayout.stripGap)
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
         .background(Theme.Look.Board.window)
         // ⌘K opens Search from anywhere on the board (D23); the `…` menu shows the key.
         .background(MenuShortcut(key: "k", disabled: !searchable || editor?.editing == true, action: openSearch))
         .environment(\.boardEditor, editor)
+    }
+}
+
+/// A vertical scroll with the scenes' popover layer (`BoardPopoverAnchor`): the board's strips, and the Agents sheet's limits and sessions.
+/// `content` gets the width inside the padding and the scroll's proxy.
+struct BoardScroll<Content: View>: View {
+    var inlinePopover: AnyView? = nil
+    var padding = BoardLayout.stripGap
+    @ViewBuilder let content: (CGFloat, ScrollViewProxy) -> Content
+
+    var body: some View {
+        GeometryReader { window in
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    content(window.size.width - 2 * padding, proxy)
+                        .overlayPreferenceValue(BoardPopoverAnchor.self, alignment: .topLeading) { anchor in
+                            if let anchor, let inlinePopover {
+                                GeometryReader { geometry in
+                                    let tile = geometry[anchor]
+                                    let shift = BoardInlinePopover<EmptyView>.shift(tileMidX: geometry.frame(in: .global).minX + tile.midX)
+                                    BoardInlinePopover(arrowShift: -shift) { inlinePopover }
+                                        .offset(x: tile.midX - BoardLayout.Popover.width / 2 + shift, y: tile.maxY + BoardLayout.Popover.below)
+                                }
+                            }
+                        }
+                        .padding(padding)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+        }
     }
 }
 
@@ -499,7 +520,7 @@ private struct BoardTilesStrip<Reason: View>: View {
     var body: some View {
         BoardStrip(label: label) {
             ForEach(tiles) { tile in
-                if tile.target == .reason {
+                if tile.target == .reason || tile.limit != nil {
                     BoardTile(content: tile, open: { shown = shown == tile.id ? nil : tile.id }, selected: shown == tile.id || inline == tile.id)
                         .popover(isPresented: presented(tile), arrowEdge: .bottom) { reason(tile) { shown = nil } }
                         .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
@@ -511,13 +532,15 @@ private struct BoardTilesStrip<Reason: View>: View {
         }
         // A tile that no longer fails forgets its open reason, so a later failure never reopens it by itself.
         .onChange(of: tiles) { _, now in
-            if let open = shown, now.first(where: { $0.id == open })?.target != .reason { shown = nil }
+            if let open = shown, !now.contains(where: { $0.id == open && ($0.target == .reason || $0.limit != nil) }) {
+                shown = nil
+            }
         }
     }
 
     /// Open while its tile still fails: a scan or a read started elsewhere closes it.
     private func presented(_ tile: BoardTileContent) -> Binding<Bool> {
-        Binding(get: { shown == tile.id && tile.target == .reason }, set: { if !$0, shown == tile.id { shown = nil } })
+        Binding(get: { shown == tile.id && (tile.target == .reason || tile.limit != nil) }, set: { if !$0, shown == tile.id { shown = nil } })
     }
 }
 
@@ -617,7 +640,7 @@ private struct BoardSystemStrip<Popover: View>: View {
 }
 
 /// Where a scene's popover hangs: the bounds of the tile it opened from.
-private struct BoardPopoverAnchor: PreferenceKey {
+struct BoardPopoverAnchor: PreferenceKey {
     static let defaultValue: Anchor<CGRect>? = nil
 
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
@@ -654,8 +677,8 @@ private struct BoardInlinePopover<Content: View>: View {
     }
 }
 
-/// The top bar (D2, D3, D23, D45): the TinySift wordmark after the window's buttons, `Board · Agents` in the middle, then the disk chip
-/// and the round `…` with Edit Board, Search and Settings…. The Agents tab is not built yet, so its step is off.
+/// The top bar (D2 as amended on 2026-12-18, D3, D23, D45): the TinySift wordmark after the window's buttons, then the disk chip and the
+/// round `…` with Edit Board, Search and Settings…. Agents is a sheet, not a segment: the bar has no `Board · Agents` control.
 private struct BoardTopBar: View {
     let chip: String?
     let searchable: Bool
@@ -664,8 +687,6 @@ private struct BoardTopBar: View {
     let openSettings: () -> Void
     /// Opens Edit Board; nil on a board with no editor (a scene of something else).
     var edit: (() -> Void)? = nil
-
-    enum Tab: Hashable { case board, agents }
 
     var body: some View {
         ZStack {
@@ -680,10 +701,6 @@ private struct BoardTopBar: View {
                     .help("More")
                     .padding(.trailing, Theme.Space.s4)
             }
-            LookSegmented(items: [LookSegmented<Tab>.Item(id: .board, title: "Board"),
-                                  LookSegmented<Tab>.Item(id: .agents, title: "Agents", enabled: false, help: "Not built yet")],
-                          picked: .board, label: "View", compact: true) { _ in }
-                .fixedSize()
         }
         .frame(height: BoardLayout.topBar)
     }

@@ -414,7 +414,7 @@ import TinyEngine
 
     /// A fake `processTerminate`: records each target once, answers per PID. Like core up to `8e5f65e`, whose session gate
     /// is held through the settle, a call that overlaps another is refused with `Busy`.
-    @MainActor private final class EndRecorder {
+    @MainActor final class EndRecorder {
         var calls: [FfiTerminateTarget] = []
         var results: [UInt32: FfiTerminateOutcome] = [:]
         private var settling = false

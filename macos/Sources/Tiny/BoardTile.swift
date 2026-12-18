@@ -74,7 +74,7 @@ struct BoardTile: View {
         }
         .overlay(alignment: .bottomLeading) {
             if let share = content.barShare, BoardLayout.limitCaptionUnder {
-                BoardBar(share: share)
+                BoardBar(share: share, projected: content.limit?.runsOut != nil)
                     .padding(.horizontal, BoardLayout.tileSideInset)
                     .padding(.bottom, BoardLayout.scanBarDrop)
             }
@@ -99,8 +99,12 @@ struct BoardTile: View {
             } else {
                 labelText
             }
-            // A reading in warning (menu bar spec M14): the severity's own symbol in the tone, the line triangle for a warning and the
-            // filled octagon for critical (DESIGN.md, App colour).
+            if content.lowLimit { AgentsSheetWarning() }
+            if let age = content.limit?.age {
+                Spacer(minLength: 0)
+                Text(age).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption).fixedSize()
+            }
+            // The menu bar keeps its own severity symbols (M14).
             if content.severity != .normal {
                 Image(systemName: content.severity.symbol).font(.icon(.micro)).foregroundStyle(content.severity.lookInk)
                     .accessibilityHidden(true)
@@ -182,6 +186,7 @@ struct BoardTile: View {
 
     /// White; green for Smart Clean's found total (D8); a reading in warning takes its tone (menu bar spec M14).
     private var valueColor: Color {
+        if content.lowLimit { return Theme.Look.Board.warning }
         if content.severity != .normal { return content.severity.lookInk }
         return content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value
     }
@@ -297,13 +302,22 @@ private struct BoardTileGraphic: View {
 /// foot (D34), and the same scan in its sheet's body (D153).
 struct BoardBar: View {
     let share: Double
+    var projected = false
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.Look.Board.barTrack)
-                Capsule().fill(Theme.Look.Board.value).frame(width: geometry.size.width * min(max(share, 0), 1))
+                Capsule().fill(Theme.Look.Board.barTrack).frame(height: BoardLayout.bar)
+                let end = geometry.size.width * min(max(share, 0), 1)
+                Capsule().fill(Theme.Look.Board.value).frame(width: end, height: BoardLayout.bar)
+                if projected {
+                    // As on the Agents page, the mark is at the share left. Leave 1 pt of clear tile on each side.
+                    Theme.Look.Board.warning.frame(width: 2, height: BoardLayout.bar + 4)
+                        .padding(.horizontal, 1).background(Theme.Look.Board.tile)
+                        .offset(x: end - 2)
+                }
             }
+            .frame(height: BoardLayout.bar)
         }
         .frame(height: BoardLayout.bar)
         .accessibilityHidden(true)
