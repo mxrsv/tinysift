@@ -553,6 +553,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/DockerPageSwitch.swift"
   # The board's Agents sheet's switch
   "$ROOT/macos/Sources/Tiny/AgentsSheetSwitch.swift"
+  # An agent session's popover's switch
+  "$ROOT/macos/Sources/Tiny/SessionPopoverSwitch.swift"
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
@@ -563,6 +565,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardArrangement.swift"
   "$ROOT/macos/Sources/Tiny/BoardFocusMove.swift"
   "$ROOT/macos/Sources/Tiny/BoardPopoverModel.swift"
+  "$ROOT/macos/Sources/Tiny/BoardSessionPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardDiskSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewItems.swift"
@@ -684,6 +687,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardKeysTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardPopoverTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardSessionPopoverTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
