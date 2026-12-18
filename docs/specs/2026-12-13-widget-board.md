@@ -1007,6 +1007,16 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   agent session's level on a live session, Esc and ⌘[ with the keyboard, VoiceOver on rows and sorts, the 5-second age tick. Scenes
   `board-processes`, `-memory`, `-detail`, `-detail-memory`, `-session`, `-fold`, `-refused`, `-ended`, `-first`, `-unavailable`, `-nomatch`
   and `-worst` (renders, not the running app).
+- 2026-12-18, Track B built: all seven sheets (#200, #202 to #207) behind `WidgetBoardSwitch`. The final cross-sheet review
+  (`code-reviewer`) found no critical or high issue; this fix moves Browsers' Undo ending out of the sheet view so a Smart Clean
+  that empties the Trash ends it wherever it runs. Accepted as page fixes, which also reach the released pages with the board off:
+  a partly moved hard-linked duplicate leaves the Duplicates list as core already treats it (`DuplicatesState.apply`); Large
+  Files' Empty Trash ends its line only when the Trash was emptied, and an emptied Trash ends the Browsers page's Undo
+  (`LargeFilesTrash.outcome`, `LargeFilesScreen`); a Browsers Undo whose backup is gone stops holding Scan
+  (`BrowsersState.backupGone`). Left as debt: `BoardToolRow` sets size width, details inset and extra columns two or three ways
+  each (fold into `BoardToolRowColumns`); `openOnBoard` repeats the new-trail lines per sheet. Not built in track B: Login Items
+  and the Startup disk folder level (questions first, D201), the tile's 2 pt ring while its sheet is open. Outstanding for the
+  owner: real-window screenshots of each sheet against its renders (AC3).
 - 2026-12-18: cut over (owner: yes, no release yet). The board is the only main window in every build: `WidgetBoardSwitch` and its
   `DevFlag`, the sidebar window, every page view only it drew, the Welcome page and its permission step, the `--stage` tour, their
   scenes and their checks are deleted; "behind `WidgetBoardSwitch`" in the lines above now means on in every build. Until each sheet

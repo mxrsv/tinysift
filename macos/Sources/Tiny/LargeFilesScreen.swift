@@ -28,11 +28,6 @@ extension AppState {
     }
 }
 
-extension AppState {
-    /// A finished run on the shared clean state emptied the Trash (its Trash row's outcome): Browsers' Undo ends with the backup in it.
-    func noteTrashEmptied() { browsers.trashEmptied(by: clean.report) }
-}
-
 private struct FindLargeFilesKey: EnvironmentKey { static let defaultValue: (@MainActor () -> Void)? = nil }
 
 extension EnvironmentValues {
