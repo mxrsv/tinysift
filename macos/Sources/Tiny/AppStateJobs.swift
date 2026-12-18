@@ -127,25 +127,6 @@ extension AppState {
         }
     }
 
-    /// The row's mark: the page that is open counts as seen. With the background check, Applications counts only in a visible window,
-    /// so a check that ends while the window is hidden still shows its mark (UP5).
-    func sidebarMark(of screen: Screen) -> SidebarMark? {
-        // Storage carries the Applications marks too:
-        // its update count and its uninstall or update running, beside Storage's own; Applications counts as seen on its level only.
-        if screen == .storage {
-            let apps = sidebarOutcome(of: .apps)
-            let appsSeen = (showsApplications && (visible || !appUpdatesOn)) || apps?.id == seenOutcomes[.apps]
-            let own = sidebarOutcome(of: .storage)
-            let ownSeen = self.screen == .storage || own?.id == seenOutcomes[.storage]
-            return SidebarMark.merged(.make(jobs: sidebarJobs(of: .apps), outcome: apps, seen: appsSeen),
-                                      .make(jobs: sidebarJobs(of: .storage), outcome: own, seen: ownSeen))
-        }
-        let outcome = sidebarOutcome(of: screen)
-        let shown = self.screen == screen && (visible || !appUpdatesOn || screen != .apps)
-        let seen = shown || outcome?.id == seenOutcomes[screen]
-        return .make(jobs: sidebarJobs(of: screen), outcome: outcome, seen: seen)
-    }
-
     /// A Clean, Large Files, uninstall or Homebrew run is under way: its row shows it, so the running banner does not.
     /// Only runs that hold the shared action guard count: a Quit cannot overlap them, so the running action is theirs. A Large
     /// Files preview or a Kept rule does not take the guard, and a Quit beside it keeps its line.

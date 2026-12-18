@@ -17,7 +17,6 @@ import TinyEngine
 //   SmartCleanRefreshRunPlan(clean:)        built when a run starts: the card of every item, and the figure the person confirmed
 //   SmartCleanRefreshRun(meter:plan:at:)    the band (bytes so far of the total, N of M, percent) and each card's status
 //   SmartCleanRefreshRun.Status             waiting, running(done, total), done; a card with nothing in the run has none
-//   SmartCleanRefreshRunEnd                 the run's last moment in place: the groups it emptied leave, then Done (SC-F62, SC-M05)
 //   SmartCleanRefreshDone.make(clean:appName:)   Complete or Stopped, freed (FG2), and `Left to clean`: the results table as it is now
 //   SmartCleanRefreshDone.lines(_:)         today's done facts under the band: the Trash and Empty Trash, causes but in-use, macOS holding space
 
@@ -106,7 +105,7 @@ enum SmartCleanRefreshConfirmation {
         CleanCardsConfirmation.copy(base, scope: scope(removal: removal, clean: clean))
     }
 
-    /// Smart Clean's Clean: today's hooks (`SmartCleanReviewFlow.hooks`, the panel closes as the run starts), and the run it started
+    /// Smart Clean's Clean: today's hooks, and the run it started
     /// marked as Smart Clean's own, so the page shows Cleaning and Done for that run and for no other.
     /// The run keeps what a Stop never reached ticked (SR-2), and a confirmed Clean that `CleanState` then refused puts the ticks back
     /// (`CleanRowsHooks.restoresTicksWithoutRun`).

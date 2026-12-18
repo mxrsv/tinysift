@@ -11,7 +11,6 @@ import TinyEngine
 //   SmartCleanScanTracker       the scanning line, bytes found and the bar's parts per screen, the places done, from core's progress callbacks
 //   SmartCleanDisk              `CleanDiskReading`: the startup disk's capacity and free space, in the signed bytes the Headroom reading takes
 //   SmartCleanButton            the round button's face: Clean and the selection's amount, Pick a card, or Scan
-//   SmartCleanResults           the cards (SmartCleanCards.swift) + the Headroom reading + the round button's face, scope and ring
 
 // MARK: Places
 

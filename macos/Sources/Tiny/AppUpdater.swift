@@ -230,7 +230,6 @@ import TinyEngine
         machine = MachineRecorder(engine: engine, dayStore: LookDayRecordStore.standard(), daySaveEvery: 5)
 #endif
         super.init()
-        state.sidebarWidth = AppState.savedSidebarWidth
 #if !TINY_LOGIC_CHECKS
         if state.alertsOn { makeAlerts() }
         // Login Items lists TinySift's own Open at login item with the switch Settings › General shows.

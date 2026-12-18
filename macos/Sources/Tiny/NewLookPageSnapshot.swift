@@ -157,7 +157,6 @@ enum NewLookPageFixture {
                                  return reads
                              }, limitsHome: FileManager.default.homeDirectoryForCurrentUser)
         state.readsAgents = true
-        state.sidebarWidth = AppState.clampSidebar(ProcessInfo.processInfo.environment["TINY_SNAPSHOT_SIDEBAR_WIDTH"].flatMap(Double.init) ?? 200)
         // Five minutes of list reads at the 25 s pace, for the tables' order and `Last 5 min`.
         for _ in 0..<NewLookProcessEngine.reads {
             state.requestRefresh()

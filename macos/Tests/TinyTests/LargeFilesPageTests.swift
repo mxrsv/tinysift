@@ -81,8 +81,5 @@ import TinyEngine
         let listed = state.largeFiles.files.count
         try check(strip == 2 && listed == 4, "the strip counts 2 of the 4 listed rows: \(strip) of \(listed)")
         try check(AppState.largeFilesSidebarCount(state.largeFiles) == strip, "the row says the strip's \(strip)")
-        // The real mark follows it.
-        try check(state.sidebarMark(of: .largeFiles) == .result("\(strip) large files"),
-                  "the row says \(strip): \(String(describing: state.sidebarMark(of: .largeFiles)))")
     }
 }

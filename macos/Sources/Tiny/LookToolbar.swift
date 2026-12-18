@@ -7,8 +7,7 @@ private struct LookToolbarLeadingKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Room the window keeps at the toolbar's leading edge: the window buttons and Show Sidebar while the sidebar is hidden
-    /// (`LookWindowChrome.swift`). 0 everywhere else, scenes included.
+    /// Room the window keeps at the toolbar's leading edge. 0 everywhere today, scenes included.
     var lookToolbarLeading: CGFloat {
         get { self[LookToolbarLeadingKey.self] }
         set { self[LookToolbarLeadingKey.self] = newValue }

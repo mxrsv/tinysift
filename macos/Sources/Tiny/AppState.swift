@@ -198,21 +198,8 @@ final class AppState {
     var statsOpenRequest: StatsOpenRequest?
     /// Where each card screen is open (its cards, a group or a category); one for the app, so a screen reopens where it was left.
     let cleanNavigation = CleanCardsNavigation()
-    /// The sidebar opens at `openingSidebarWidth` and its right edge drags between the limits; `TinyAppDelegate` restores the
-    /// width the last drag left, the one thing kept between runs.
-    /// The column before any drag (`LookWindowChrome.swift`): the 8 pt inset and the mock's 204 pt card (`.nsb`).
-    static let openingSidebarWidth: CGFloat = Theme.Space.s2 + 204
-    /// The 240 pt column the welcome page's preview draws its sidebar in, and the width component scenes leave out of the window.
+    /// The 240 pt column the welcome page's preview drew its sidebar in, and the width component scenes leave out of the window.
     static let defaultSidebarWidth: CGFloat = 240
-    static let sidebarWidths: ClosedRange<CGFloat> = 180...320
-    static let sidebarWidthKey = "sidebarWidth"
-    static func clampSidebar(_ width: CGFloat) -> CGFloat { min(max(width, sidebarWidths.lowerBound), sidebarWidths.upperBound) }
-    static var savedSidebarWidth: CGFloat {
-        (UserDefaults.standard.object(forKey: sidebarWidthKey) as? Double).map { clampSidebar(CGFloat($0)) } ?? openingSidebarWidth
-    }
-    var sidebarWidth = AppState.openingSidebarWidth
-    /// Look v2's Hide Sidebar button hid the sidebar (LV-B2, `LookWindowChrome.swift`); for this run of the app.
-    var sidebarHidden = false
     private(set) var groups: [AppGroup] = [] { didSet { groupsVersion &+= 1 } }
     @ObservationIgnored private(set) var groupsVersion = 0
     /// Overview's "Using the most" order, advanced once per sample so it holds steady between them.

@@ -176,31 +176,6 @@ extension AppState {
         guard let used = systemUsage?.memoryUsedBytes, let total = systemUsage?.memoryTotalBytes else { return nil }
         return (ResourceFormat.bytes(Double(used)), ResourceFormat.bytes(Double(total)))
     }
-
-    /// "16.8 GB of 24 GB"; before the first sample, that it is still connecting.
-    var memoryUsedText: String {
-        memoryUsedParts.map { "\($0.used) of \($0.total)" } ?? (sampledAt == nil && listError == nil ? "Connecting…" : "System memory is unavailable")
-    }
-
-    /// The muted line beside a screen title.
-    var screenSubtitle: String {
-        let usage = systemUsage
-        if sampledAt == nil, [.cpu, .memory, .network].contains(screen) { return "Connecting…" }
-        switch screen {
-        case .cpu:
-            let cores = usage?.logicalCores.map { "\($0) logical cores" }
-            return [usage?.cpuBrand, cores].compactMap { $0 }.joined(separator: " · ").nonEmpty ?? "Processor details unavailable"
-        case .memory:
-            guard let total = usage?.memoryTotalBytes else { return "System memory is unavailable" }
-            let unified = usage?.cpuBrand?.hasPrefix("Apple") == true
-            return "\(ResourceFormat.bytes(Double(total))) \(unified ? "unified memory" : "memory")"
-        case .overview:
-            if snapshotIsCurrent { return "Live on this Mac" }
-            if listError != nil { return sampledAt == nil ? "Readings unavailable" : "Showing last-known readings" }
-            return sampledAt == nil ? "Checking this Mac…" : windowReads ? "Updating readings…" : "Sampling paused"
-        case .agents, .network, .battery, .clean, .storage, .apps, .cachesLogs, .developer, .filesTrash, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker, .loginItems: return screen.subtitle
-        }
-    }
 }
 
 extension String {

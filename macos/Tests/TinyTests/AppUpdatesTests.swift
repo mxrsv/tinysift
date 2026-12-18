@@ -114,7 +114,6 @@ import TinyEngine
         try check(calls == ["homebrew", "refresh", "homebrew", "outdated"], "launch: one refresh, then one list read: \(calls)")
         let listed = await first.uninstall.calls
         try check(listed == ["list"], "Installed is read once after launch: \(listed)")
-        try check(first.state.sidebarMark(of: .apps) == .result("3 updates"), "the row says 3 updates: \(String(describing: first.state.sidebarMark(of: .apps)))")
         try check(first.state.appUpdates.schedule.lastRefreshAttempt == first.clock.now && first.state.appUpdates.schedule.lastListRead == first.clock.now,
                   "both times are stored")
 
@@ -124,7 +123,6 @@ import TinyEngine
         try await launch(again)
         let relaunched = await again.cask.calls
         try check(relaunched == ["homebrew", "homebrew", "outdated"], "a relaunch within a day reads the list only: \(relaunched)")
-        try check(again.state.sidebarMark(of: .apps) == .result("3 updates"), "the count stays until Applications is opened")
         let asked = await again.cask.previewCount + again.cask.executeCount
         try check(asked == 0, "the check never asks for a preview or a run (UP7)")
     }
@@ -137,13 +135,11 @@ import TinyEngine
         await rig.cask.useRefresh(.deferred)
         try await launch(rig)
         try check(rig.state.appUpdates.schedule.lastRefreshAttempt == nil, "a deferred refresh is not an attempt")
-        try check(rig.state.sidebarMark(of: .apps) == .result("3 updates"), "the launch still reads the list")
         await rig.cask.useRefresh(.ended)
         await rig.cask.failList(with: CaskEngineError.refused(problem: "Homebrew reported an error.", recovery: "Try again."))
         await rig.state.appUpdates.check(launch: false).value
         try check(rig.state.appUpdates.schedule.lastRefreshAttempt == rig.clock.now, "a refresh that ended (a timeout, Homebrew's failure) is an attempt")
         try check(!rig.state.appUpdates.schedule.refreshDue(at: rig.clock.now.addingTimeInterval(60)), "a failed list read does not make it due again")
-        try check(rig.state.sidebarMark(of: .apps) == .failed, "a failed list read is the orange triangle")
     }
 
     /// AC-U4 native half, UP2, UP4: no refresh while a review is open; while it runs, a review does not open (the button names the
@@ -206,7 +202,6 @@ import TinyEngine
         try await launch(rig)
         let calls = await rig.cask.calls
         try check(calls == ["homebrew"], "no list, no refresh: \(calls)")
-        try check(rig.state.sidebarMark(of: .apps) == nil && rig.state.appUpdates.schedule == .never, "no mark, nothing stored")
     }
 
     /// UP4: a check asked while one runs is that one.
@@ -276,9 +271,7 @@ import TinyEngine
         rig.clock.now = rig.clock.now.addingTimeInterval(day + 1)
         await rig.cask.failList(with: CaskEngineError.busy)
         await rig.state.appUpdates.check(launch: false).value
-        try check(rig.state.cask.updates.count == 3 && rig.state.sidebarMark(of: .apps) == .result("3 updates"),
-                  "contention is no failure: \(String(describing: rig.state.sidebarMark(of: .apps)))")
+        try check(rig.state.cask.updates.count == 3, "contention is no failure")
         await rig.state.cask.loadOutdated()?.value
-        try check(rig.state.sidebarMark(of: .apps) == .failed, "a read the person asked for still says it could not read")
     }
 }

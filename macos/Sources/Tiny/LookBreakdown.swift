@@ -66,7 +66,7 @@ struct LookBreakdown: Equatable {
         return percents
     }
 
-    /// CPU (NL-F26, `[I 36]`): `split` is `CPUSuspectsModel.categories`, each category a percent of the whole Mac, macOS holding what
+    /// CPU (NL-F26, `[I 36]`): `split` holds each category as a percent of the whole Mac, macOS holding what
     /// no row accounts for (DS33); Idle is 100 minus the split's total, never below zero.
     static func cpu(_ split: StatsSplit?) -> LookBreakdown? {
         guard let split else { return nil }

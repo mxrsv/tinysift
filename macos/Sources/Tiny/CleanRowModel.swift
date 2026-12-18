@@ -6,7 +6,6 @@ import Foundation
 // Public API
 //   struct CleanRowModel      one ranked row: words, state, the amount its Clean removes, its bar parts, its one action
 //   CleanRowModel.ordered     ranking by amount, still while a scan runs
-//   struct CleanRoundModel    what the docked round button says and does (CR5)
 //   struct CleanReportLine    the one sentence for a report-only category (CR3)
 
 /// One part of a row's bar: the part the round button also removes (full tone) or only the row's own Clean removes (`own`).

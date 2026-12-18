@@ -16,8 +16,7 @@ struct EndedSession: Equatable, Identifiable, Sendable {
     var ran: TimeInterval { max(endedAt.timeIntervalSince(startedAt), 0) }
 }
 
-/// Every session that ended since launch, newest first, until Quit. `AgentsPageModel` keeps only the chosen session after it ends;
-/// this keeps them all. Fed one current sample at a time, so a sample that is not current never ends a session.
+/// Every session that ended since launch, newest first, until Quit, so a session that ended stays listed. Fed one current sample at a time, so a sample that is not current never ends a session.
 struct EndedSessions: Equatable, Sendable {
     /// Bounded so a long run of short sessions cannot grow without end.
     static let capacity = 200
