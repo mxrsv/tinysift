@@ -79,6 +79,20 @@ struct AgentsTabModel {
         return max(1, Int(room / (BoardLayout.Width.two.points + BoardLayout.gap)))
     }
 
+    /// Each session's name in its repo's list (owner, 2026-12-18). `AgentSessions.make` numbers a folder's sessions per tool, so a
+    /// Claude Code and a Codex session in one folder both read `tinysift`; the list numbers them again across tools, oldest first, so
+    /// no two lines of a repo read the same: `tinysift`, `tinysift (2)`.
+    static func labels(_ sessions: [AgentSession]) -> [String: String] {
+        let oldest = sessions.sorted { ($0.root.startTime, $0.root.pid) < ($1.root.startTime, $1.root.pid) }
+        var seen: [String: Int] = [:]
+        return Dictionary(uniqueKeysWithValues: oldest.map { session in
+            let name = session.folder ?? AgentSessions.unknownFolder
+            let count = seen[name, default: 0] + 1
+            seen[name] = count
+            return (session.id, count == 1 ? name : "\(name) (\(count))")
+        })
+    }
+
     /// Match End's live eligibility before promising any memory back. AppState checks again at the click.
     static func endable(_ sessions: [AgentSession]) -> [AgentSession] {
         AgentsEnd.eligible(sessions).filter { !AgentWork.isBusy($0) }

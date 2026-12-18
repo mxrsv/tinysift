@@ -9,7 +9,7 @@ import TinyEngine
         try strip()
         try windows()
         try await confirmations()
-        print("PASS: Agents tab states and wrapping, window readings and age, board routing and session confirmations")
+        print("PASS: Agents tab states and wrapping, numbered names, window readings and age, board routing, session confirmations and its switch")
     }
 
     private static func strip() throws {
@@ -24,8 +24,23 @@ import TinyEngine
         let model = AgentsTabModel(AgentsBoardInputs(sessions: [], limits: [offer, .init(tool: .codex, content: .unavailable)]))
         try check(model.tiles[1].limit?.offerHidesHints == true && model.tiles[1].captionText == "Show limits", "retain the offer after Not now")
         try check(model.tiles[2].limit?.explanation == BoardReason.unreadableLimit(.codex), "the unavailable reason, with no invented retry")
+        try labels()
         try check(AgentsMemory.tabSize(1010 << 20, locale: Locale(identifier: "vi_VN")) == "1010 MB"
                   && AgentsMemory.tabSize(1010 << 20, locale: Locale(identifier: "en_US")) == "1010 MB", "no thousands separator under a gigabyte")
+    }
+
+    /// Two tools in one folder: `AgentSessions.make` numbers per tool, the tab's list numbers across them, oldest first.
+    private static func labels() throws {
+        func row(_ pid: UInt32, _ tool: String) -> FfiProcessInfo {
+            FfiProcessInfo(pid: pid, name: tool, user: "me", isCurrentUser: true, parentPid: 1, startTime: UInt64(pid),
+                           cpuPercent: 0, cpuMeasured: true, memoryBytes: 310 << 20, executablePath: "/bin/\(tool)", cpuTimeNs: nil, refusal: nil)
+        }
+        let sessions = AgentSessions.make([row(30, "codex"), row(20, "claude"), row(40, "claude")],
+                                          workingDirectories: [20: "/dev/tinysift", 30: "/dev/tinysift", 40: "/dev/tinysift"])
+        try check(Set(sessions.map(\.tool)) == [.claudeCode, .codex], "the fixture holds both tools")
+        let labels = AgentsTabModel.labels(sessions)
+        let byPid = Dictionary(uniqueKeysWithValues: sessions.map { ($0.root.pid, labels[$0.id] ?? "") })
+        try check(byPid == [20: "tinysift", 30: "tinysift (2)", 40: "tinysift (3)"], "one name per line across tools: \(byPid)")
     }
 
     private static func windows() throws {
@@ -140,5 +155,15 @@ import TinyEngine
         state.visible = false
         state.endOnAgentsTab([other.id], scope: .session)
         try check(state.actions.pending == nil, "a stale menu cannot start an End")
+        // Off for release (`AgentsTabSwitch`): the Develop menu takes the tab back, and no landing reaches it.
+        state.visible = true
+        state.screen = .agents
+        try check(state.boardShowsAgents, "the tab is shown before its switch turns off")
+        AgentsTabSwitch.override = false
+        defer { AgentsTabSwitch.override = true }
+        state.devFlagsChanged()
+        try check(!state.boardShowsAgents, "turning the switch off returns the window to the board")
+        state.screen = .agents
+        try check(!state.boardShowsAgents && state.screen == .overview, "with the switch off an Agents landing stays on the board")
     }
 }

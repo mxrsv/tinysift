@@ -75,7 +75,10 @@ struct AgentsTabView: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        VStack(spacing: BoardLayout.stripGap) {
+        // One column as wide as five tiles, or as many as fit (1024 pt: four): the strip and the panel share its leading edge, and a
+        // strip of fewer tiles stays on it (owner, 2026-12-18) instead of centring above a wider panel.
+        let column = BoardLayout.stripWidth(Array(repeating: .two, count: min(5, AgentsTabModel.columns(width: width))))
+        VStack(alignment: .leading, spacing: BoardLayout.stripGap) {
             if !model.tiles.isEmpty {
                 BoardStrip(label: BoardAgents.label) {
                     let columns = AgentsTabModel.columns(width: width)
@@ -109,11 +112,10 @@ struct AgentsTabView: View {
                     .padding(.leading, BoardLayout.stripPadding).accessibilityAddTraits(.isHeader)
                 panel
             }
-            // As wide as the strip's rows of tiles, so both share their edges when the strip wraps (1024 pt: four columns).
-            .frame(maxWidth: BoardLayout.stripWidth(Array(repeating: .two, count: min(5, AgentsTabModel.columns(width: width))))
-                - 2 * BoardLayout.stripPadding)
+            .frame(maxWidth: column - 2 * BoardLayout.stripPadding)
             .padding(.horizontal, BoardLayout.stripPadding)
         }
+        .frame(width: column, alignment: .leading)
         .frame(maxWidth: .infinity)
         .font(.scaled(.label))
         .foregroundStyle(Theme.Look.Board.caption)
@@ -259,8 +261,9 @@ private struct AgentsRepoRow: View {
         .overlay { shape.strokeBorder(Theme.Look.Board.tileRimHover, lineWidth: 1).opacity(hovering ? 1 : 0) }
         .onHover { hovering = $0 }
         if expanded {
+            let labels = AgentsTabModel.labels(row.sessions)
             ForEach(row.sessions) { session in
-                sessionLine(session, working: row.workingSessions.contains { $0.id == session.id })
+                sessionLine(session, label: labels[session.id] ?? session.label, working: row.workingSessions.contains { $0.id == session.id })
             }
         }
     }
@@ -278,7 +281,7 @@ private struct AgentsRepoRow: View {
         ]
     }
 
-    private func sessionLine(_ session: AgentSession, working: Bool) -> some View {
+    private func sessionLine(_ session: AgentSession, label: String, working: Bool) -> some View {
         let line = AgentsSessionLine(session, working: working, idleSeconds: row.idleSeconds[session.id], lowerBound: row.lowerBound.contains(session.id))
         let allowed = !AgentsEnd.eligible([session]).isEmpty && actions.held == nil
         let canAct = allowed && (working || !AgentWork.isBusy(session))
@@ -290,7 +293,7 @@ private struct AgentsRepoRow: View {
         return HStack(spacing: BoardLayout.gap) {
             ToolLogo(tool: session.tool, size: BoardLayout.glyph)
                 .accessibilityLabel(session.tool.displayName)
-            Text(line.label).lineLimit(1).truncationMode(.middle).mayCutOff()
+            Text(label).lineLimit(1).truncationMode(.middle).mayCutOff()
                 .foregroundStyle(Theme.Look.Board.label).frame(maxWidth: .infinity, alignment: .leading)
             AgentsColumns(status: line.state, cpu: working ? AgentsTabModel.cores([session]) : line.figure, memory: line.memory.tabText, quiet: !working)
             HStack(spacing: BoardLayout.gap) {
@@ -299,8 +302,8 @@ private struct AgentsRepoRow: View {
                 }
                 .disabled(!canAct)
                 .help(canAct ? (working ? "Quit…" : "End…") : actions.held ?? (allowed ? "Session is busy again" : "This session cannot be ended"))
-                LookMenuButton(items: menu, label: "More for \(line.label)", boxed: true, height: BoardLayout.rowButton)
-                    .help("More for \(line.label)")
+                LookMenuButton(items: menu, label: "More for \(label)", boxed: true, height: BoardLayout.rowButton)
+                    .help("More for \(label)")
             }
             .frame(width: AgentsColumns.controls, alignment: .trailing)
         }
