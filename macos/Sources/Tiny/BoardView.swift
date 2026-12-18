@@ -102,6 +102,7 @@ struct BoardWindow: View {
         case .projects: BoardProjectsSheetHost(state: state)
         case .docker: BoardDockerSheetHost(state: state)
         case .browsers: BoardBrowsersSheetHost(state: state)
+        case .applications: BoardApplicationsSheetHost(state: state)
         }
     }
 

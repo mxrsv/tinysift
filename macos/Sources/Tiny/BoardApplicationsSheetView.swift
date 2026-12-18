@@ -1,0 +1,477 @@
+import AppKit
+import SwiftUI
+import TinyEngine
+
+// The board's Applications sheet (spec 2026-12-13-widget-board, track B; D97, D207 to D217; render "TinySift — Applications Sheet"), drawn
+// over the dimmed board while `WidgetBoardSwitch` is on, on the shared tool-sheet blocks (`BoardToolSheet.swift`). `BoardApplicationsSheet`
+// (logic) holds its state and every press. The list has no summary card, no tick and no footer (D208, D209); the uninstall review, the
+// update review and the uninstall report take its place in the same frame (D97, D213; `BoardApplicationsReviews.swift`).
+//
+// Public API
+//   BoardApplicationsSheetView(sheet:...)   the face the sheet shows now: the list, a review or the report
+//   BoardApplicationsSheetHost(state:)      the sheet on the window's live state
+
+struct BoardApplicationsSheetView: View {
+    let sheet: BoardApplicationsSheet
+    /// Bundle paths of the apps running now.
+    var running: Set<String> = []
+    /// The running app's group for a bundle path in the last process list: what a row's Quit and the review's banner quit.
+    var group: @MainActor (String) -> AppGroup? = { _ in nil }
+    var stopMeasurement: () -> Void = {}
+    var close: () -> Void = {}
+    /// The sheets this one was opened from (D154): the crumb under the header names them.
+    var trail: [BoardCrumbStep] = []
+    var trailBack: (Int) -> Void = { _ in }
+    /// A scene's row drawn as under the pointer (a bundle path); the running app never sets it.
+    var pointed: String?
+
+    var body: some View {
+        switch sheet.face {
+        case .list: list
+        case .review: BoardUninstallReview(sheet: sheet, group: group, close: close)
+        case .updates: BoardUpdateReview(sheet: sheet, close: close)
+        case .report:
+            if let payoff = sheet.uninstall.payoff, let report = payoff.report {
+                BoardUninstallReport(sheet: sheet, payoff: payoff, report: report, close: close)
+            }
+        }
+    }
+
+    private var list: some View {
+        let rows = sheet.rows(running: running)
+        return VStack(alignment: .leading, spacing: 0) {
+            BoardToolHeader(title: BoardApplicationsSheet.title,
+                            caption: BoardApplicationsSheet.caption(listing: sheet.uninstall.listing, sizing: sheet.uninstall.sizing),
+                            offersScan: false, scanAgain: {}, stop: {}, close: close, trail: trail, trailBack: trailBack) {
+                LookMenuButton(items: menu, label: "More", boxed: true, height: BoardLayout.sheetButton).help("More")
+            }
+            if let line = sheet.line { resultLine(line) }
+            content(rows)
+        }
+    }
+
+    /// `⋯`: the page's own menu, `Refresh Apps` and `Check for Updates`.
+    private var menu: [LookMenuItem] {
+        let uninstall = sheet.uninstall, cask = sheet.cask
+        let settled = switch uninstall.listing {
+        case .loaded, .failed: uninstall.sizing == nil
+        case .idle, .loading, .waiting: false
+        }
+        return [LookMenuItem(title: "Refresh Apps", enabled: settled && !uninstall.isOpen) { uninstall.list() },
+                LookMenuItem(title: "Check for Updates", enabled: sheet.homebrewOn && !cask.isOpen && !cask.refreshing && !cask.isExecuting) {
+                    cask.loadOutdated()
+                }]
+    }
+
+    private func resultLine(_ line: BoardApplicationsSheet.Line) -> some View {
+        var actions: [BoardToolResult.Action] = []
+        switch line.action {
+        case nil: break
+        case .stopMeasurement?: actions = [.init(title: "Stop", run: stopMeasurement)]
+        case .stopUpdate(let enabled)?:
+            actions = [.init(title: enabled ? "Stop" : "Stopping…", enabled: enabled, run: { sheet.cask.cancel() })]
+        case .done?: actions = [.init(title: "Done", run: { _ = sheet.finishRun() })]
+        case .showDetails?:
+            actions = [.init(title: "Show Details", help: "Every item of this run and what happened to it", run: { sheet.showDetails() })]
+        }
+        return BoardToolResult(mark: line.mark, title: line.updated.map(CaskCopy.updatedSpoken) ?? line.title, detail: line.detail, actions: actions,
+                               dismiss: line.dismiss.map { what in { sheet.dismiss(what) } })
+    }
+
+    @ViewBuilder private func content(_ rows: [AppsTableRow]) -> some View {
+        let uninstall = sheet.uninstall
+        switch uninstall.listing {
+        case .failed(let message) where !sheet.sizing:
+            messageBody(title: "Couldn’t read your apps", text: message) {
+                BoardActionButton(title: "Try Again") { uninstall.list() }
+            }
+        case .loaded(let apps) where apps.isEmpty:
+            messageBody(title: "No apps found in /Applications.") { EmptyView() }
+        case .waiting(let operation):
+            messageBody(title: UninstallCopy.listWaiting(operation), spinning: true) { EmptyView() }
+        case .idle, .loading where !sheet.sizing:
+            messageBody(title: "Reading your apps…", spinning: true) { EmptyView() }
+        default:
+            toolbar
+            homebrewLine
+            BoardApplicationsColumnTitles(sheet: sheet)
+            BoardToolList(ids: rows.map(\.app.path), rows: rows.count, lazy: true, focus: $focus, path: { _ in nil },
+                          rowID: BoardApplicationsSheet.rowID(of:), content: {
+                if rows.isEmpty, !sheet.query.isEmpty {
+                    BoardToolMessage(title: AppsTableCopy.noMatch(sheet.query)) { EmptyView() }
+                } else {
+                    ForEach(rows) { row in
+                        BoardApplicationsRow(sheet: sheet, row: row, group: group(row.app.path), focus: $focus,
+                                             pointed: pointed == row.app.path)
+                            .id(row.app.path)
+                    }
+                }
+            })
+        }
+    }
+
+    @FocusState private var focus: String?
+
+    private func messageBody<Actions: View>(title: String, text: String? = nil, spinning: Bool = false,
+                                         @ViewBuilder actions: () -> Actions) -> some View {
+        let buttons = actions()
+        return VStack(spacing: 0) {
+            BoardToolMessage(title: title, text: text, spinning: spinning) { buttons }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// The filter and `Update All (N)…` beside it (D207).
+    private var toolbar: some View {
+        @Bindable var sheet = sheet
+        let control = sheet.updateAllControl
+        return HStack(spacing: Theme.Space.s3) {
+            LookFilterField(text: $sheet.query, prompt: LookInstalled.filterPrompt)
+            Spacer(minLength: Theme.Space.s3)
+            BoardSheetButton(title: AppsTableCopy.updateAll(sheet.updates.count)) { sheet.updateAllPressed() }
+                .disabled(!control.enabled)
+                .help(control.help)
+                .pressWhileDisabled(control.waits ? { sheet.waitPressed = true } : nil, help: control.help)
+        }
+        .padding(.horizontal, BoardLayout.sheetInset)
+        .padding(.bottom, Theme.Space.s3)
+    }
+
+    /// Homebrew missing or the update check failed: one line with what recovers it, in the page's words.
+    @ViewBuilder private var homebrewLine: some View {
+        let cask = sheet.cask
+        if cask.homebrew == .missing {
+            HStack(spacing: Theme.Space.s2) {
+                Text("Install Homebrew to see and run app updates here.").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Theme.Space.s2)
+                BoardSheetButton(title: CaskCopy.openBrewSite) {
+                    NSWorkspace.shared.open(URL(string: "https://brew.sh")!)
+                }
+                    .help("Open brew.sh in your browser")
+                BoardSheetButton(title: "Check Again") { cask.loadOutdated() }.disabled(cask.outdated == .loading)
+            }
+            .padding(.horizontal, BoardLayout.sheetInset)
+            .padding(.bottom, Theme.Space.s3)
+        } else if case .failed(let message) = cask.outdated {
+            BoardToolNotice(text: "\(AppsTableCopy.checkFailed). \(message)") {
+                BoardSheetButton(title: "Try Again") { cask.loadOutdated() }.disabled(cask.refreshing)
+            }
+        }
+    }
+}
+
+// MARK: Columns
+
+/// One place for the columns' widths, so the titles and every row line up: Name takes the rest; Kind, Last Used, Size and the row
+/// actions' reserved slot are fixed, so sizes end on one edge and nothing shifts on hover.
+private struct BoardApplicationsColumns<Name: View, Kind: View, Last: View, Size: View>: View {
+    @ViewBuilder let name: Name
+    @ViewBuilder let kind: Kind
+    @ViewBuilder let last: Last
+    @ViewBuilder let size: Size
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s2) {
+            name.frame(maxWidth: .infinity, alignment: .leading)
+            kind.frame(width: BoardLayout.appsKind, alignment: .leading)
+            last.frame(width: BoardLayout.appsLastUsed, alignment: .leading)
+            size.frame(width: BoardLayout.appsSize, alignment: .trailing)
+        }
+    }
+}
+
+/// The column titles: a click sorts by one, and only the sorted column shows its arrow. While sizes arrive the rows keep name order, so
+/// no arrow shows and a click does nothing.
+private struct BoardApplicationsColumnTitles: View {
+    let sheet: BoardApplicationsSheet
+
+    var body: some View {
+        BoardApplicationsColumns {
+            title("Name", .name).padding(.leading, BoardLayout.sheetPicture + Theme.Space.s3)
+        } kind: {
+            title("Kind", .kind)
+        } last: {
+            title("Last Used", .lastUsed)
+        } size: {
+            title("Size", .size)
+        }
+        .padding(.leading, BoardLayout.sheetInset + BoardLayout.sheetRowInset)
+        .padding(.trailing, BoardLayout.sheetInset + BoardLayout.sheetRowInset + BoardLayout.appsActions + Theme.Space.s3)
+        .padding(.bottom, Theme.Space.s2)
+    }
+
+    private func title(_ text: String, _ column: AppsTableSort.Column) -> some View {
+        let on = !sheet.sizing && sheet.sort.column == column
+        return HStack(spacing: Theme.Space.s1) {
+            Text(text).foregroundStyle(on ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1).fixedSize()
+            if on {
+                Image(systemName: sheet.sort.ascending ? "chevron.up" : "chevron.down").font(.icon(.micro, .value))
+                    .foregroundStyle(Theme.Look.Board.label).accessibilityHidden(true)
+            }
+        }
+        .font(.scaled(.caption, .value))
+        .statsActivatable(cornerRadius: Theme.Radius.small) { if !sheet.sizing { sheet.sort = sheet.sort.picking(column) } }
+        .help(sheet.sizing ? "Sorting waits until every size is in" : "Sort by \(text)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Sort by \(text)")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+// MARK: A row
+
+/// One app (D208, D211, D214): its icon, its name with its update, Kind, Last Used and Size on one line, the reason it cannot be uninstalled on the line under
+/// them (`Running` sits after the name), and its actions in a reserved slot, shown under the pointer or with keyboard focus, in its
+/// context menu and as accessibility actions.
+private struct BoardApplicationsRow: View {
+    let sheet: BoardApplicationsSheet
+    let row: AppsTableRow
+    let group: AppGroup?
+    var focus: FocusState<String?>.Binding
+    let pointed: Bool
+    @State private var hovering = false
+
+    /// The row's own focus id is its bundle path; each action's is the path and its name, so the actions stay while Tab is on one.
+    private var id: String { row.app.path }
+    private func actionID(_ name: String) -> String { "\(id)#\(name)" }
+    private var focused: Bool {
+        guard let focused = focus.wrappedValue else { return false }
+        return focused == id || focused.hasPrefix(id + "#")
+    }
+    private var active: Bool { hovering || pointed || focused }
+    private var isThisApp: Bool { LookInstalled.isThisApp(path: row.app.path, group: group) }
+    private var quitTarget: AppGroup? { row.running && !isThisApp ? group : nil }
+
+    var body: some View {
+        let caption = BoardApplicationsSheet.caption(of: row, active: active)
+        // A blocked row keeps its caption line, so the name does not move when the reason appears; the others are centred.
+        let reserves = row.app.blockedReason != nil
+        HStack(spacing: Theme.Space.s3) {
+            HStack(spacing: Theme.Space.s3) {
+                ItemIcon(source: .app(URL(fileURLWithPath: row.app.path)), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
+                    .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    BoardApplicationsColumns {
+                        HStack(spacing: Theme.Space.s2) {
+                            Text(verbatim: row.app.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                                .lineLimit(1).truncationMode(.middle).mayCutOff()
+                            if row.running {
+                                Text("Running").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
+                            }
+                            if let update = row.update { updatePill(update) }
+                        }
+                    } kind: {
+                        Text(AppsTableModel.kindTitle(row.kind)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                    } last: {
+                        lastUsed
+                    } size: {
+                        size
+                    }
+                    if reserves {
+                        Text(verbatim: caption ?? " ").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                            .lineLimit(1).mayCutOff()
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            // A click or Return puts the focus on the row, which shows its actions; the row itself opens nothing.
+            .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id) {
+                focus.wrappedValue = id
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(spoken)
+            .accessibilityActions { menuItems }
+            actions
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .frame(minHeight: BoardLayout.sheetRow)
+        .background(hovering || pointed ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .onHover { hovering = $0 }
+        .contextMenu { menuItems }
+    }
+
+    private var spoken: String {
+        var parts = [row.app.name]
+        if row.running { parts.append("Running") }
+        if let reason = row.app.blockedReason { parts.append(UninstallCopy.blocked(reason)) }
+        if !row.loading, !row.unread { parts.append(ResourceFormat.fileBytes(row.size ?? 0)) }
+        return parts.joined(separator: ", ")
+    }
+
+    @ViewBuilder private func updatePill(_ update: CaskUpdate) -> some View {
+        if sheet.isUpdating(update) {
+            HStack(spacing: Theme.Space.s1) {
+                ProgressView().controlSize(.mini)
+                Text("Updating…").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.label)
+            }
+            .fixedSize()
+        } else {
+            let control = sheet.rowUpdateControl(row, update)
+            BoardRowButton(title: "Update") { sheet.updatePressed(row, update) }
+                .fixedSize()
+                .disabled(!control.enabled)
+                .opacity(control.enabled ? 1 : Theme.Look.Board.dimmed)
+                .help(control.help)
+                .pressWhileDisabled(control.waits ? { sheet.waitPressed = true } : nil, help: control.help)
+        }
+    }
+
+    @ViewBuilder private var lastUsed: some View {
+        if let date = row.lastUsed {
+            // The locale's short date, two-digit year, never `N days ago` (D214).
+            Text(date.formatted(.dateTime.day().month(.defaultDigits).year(.twoDigits))).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
+                .numerals().lineLimit(1).mayCutOff()
+        } else if row.loading {
+            ProgressView().controlSize(.mini).accessibilityLabel("Calculating")
+        } else {
+            Text("—").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).help("macOS has no last-used date for this app")
+        }
+    }
+
+    @ViewBuilder private var size: some View {
+        if row.loading {
+            Text("Calculating…").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
+        } else if row.unread {
+            Text("—").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).help("The size could not be read")
+        } else {
+            Text(ResourceFormat.fileBytes(row.size ?? 0)).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)
+                .numerals().lineLimit(1).fixedSize()
+        }
+    }
+
+    /// The reserved slot: the same width whether the actions show or not.
+    private var actions: some View {
+        let control = sheet.uninstallControl(row)
+        let inFlight = sheet.quitting == row.app.path
+        let shown = active || inFlight
+        return HStack(spacing: Theme.Space.s1) {
+            if row.running {
+                if let quitTarget {
+                    BoardApplicationsRowAction(symbol: "power", label: AppQuitLabel.spoken(for: row.app.name), focus: focus, id: actionID("quit")) {
+                        quit(quitTarget)
+                    }
+                } else {
+                    Color.clear.frame(width: BoardLayout.rowButton, height: 1)
+                }
+            } else {
+                BoardApplicationsRowAction(symbol: "arrow.up.forward.app", label: "Open \(row.app.name)", focus: focus, id: actionID("open"), action: open)
+            }
+            BoardApplicationsRowAction(symbol: "folder", label: "Reveal in Finder", focus: focus, id: actionID("reveal"), action: reveal)
+            BoardApplicationsRowAction(title: inFlight ? "Quitting…" : "Uninstall…", label: "Uninstall \(row.app.name)",
+                                       enabled: control.enabled, help: help(control), focus: focus, id: actionID("uninstall")) {
+                sheet.uninstallPressed(row)
+            }
+        }
+        .frame(width: BoardLayout.appsActions, alignment: .trailing)
+        .opacity(shown ? 1 : 0)
+    }
+
+    private func help(_ control: AppsTableControl) -> String {
+        row.app.blockedReason.map(UninstallCopy.blocked) ?? control.help
+    }
+
+    @ViewBuilder private var menuItems: some View {
+        if let quitTarget {
+            Button(AppQuitLabel.spoken(for: row.app.name)) { quit(quitTarget) }
+        } else if !row.running {
+            Button("Open \(row.app.name)", action: open)
+        }
+        Button("Reveal in Finder", action: reveal)
+        Button("Copy Path") { Finder.copy(row.app.path) }
+        Divider()
+        Button("Uninstall…") { sheet.uninstallPressed(row) }.disabled(row.app.blockedReason != nil)
+    }
+
+    private func quit(_ group: AppGroup) {
+        let actions = sheet.actions
+        Task { _ = await AppQuitControl.quit(group, actions: actions) }
+    }
+
+    private func open() {
+        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: row.app.path), configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    private func reveal() { Finder.reveal(row.app.path) }
+}
+
+/// One action of a row: a round 24 pt symbol or a 24 pt capsule with its words. It takes focus through `statsActivatable` under an id of
+/// its row, so the row's actions stay drawn while the keyboard is on one. Off, it is gray, a press on a wait is still heard (the sheet
+/// names the wait), and its tooltip says why.
+private struct BoardApplicationsRowAction: View {
+    var symbol: String?
+    var title: String?
+    let label: String
+    var enabled = true
+    var help: String?
+    var focus: FocusState<String?>.Binding
+    let id: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Group {
+            if let symbol {
+                Image(systemName: symbol).font(.icon(.micro, .value)).frame(width: BoardLayout.rowButton, height: BoardLayout.rowButton)
+            } else if let title {
+                Text(title).font(.scaled(.caption, .value)).lineLimit(1).fixedSize()
+                    .padding(.horizontal, Theme.Space.s2).frame(height: BoardLayout.rowButton)
+            }
+        }
+        .foregroundStyle(enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
+        .background(hovering && enabled ? Theme.Look.Board.buttonHover : Theme.Look.Board.button, in: Capsule())
+        .statsActivatable(cornerRadius: BoardLayout.rowButton / 2, focus: focus, id: id, action: action)
+        .onHover { hovering = $0 }
+        .help(help ?? label)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(enabled ? "" : help ?? "")
+    }
+}
+
+// MARK: Host
+
+/// The sheet on the window's state. The list loads on its own, as the page's does (D94); opening the sheet uninstalls, updates and quits
+/// nothing. A review open when the sheet leaves the screen is closed with it.
+struct BoardApplicationsSheetHost: View {
+    let state: AppState
+    @State private var sheet: BoardApplicationsSheet
+
+    init(state: AppState) {
+        self.state = state
+        _sheet = State(initialValue: BoardApplicationsSheet(
+            uninstall: state.uninstall, cask: state.cask, actions: state.actions,
+            measuring: { state.breakdown.holdsSlot },
+            resolveQuit: { path, name in await state.resolveUninstallQuit(path: path, name: name) }))
+    }
+
+    var body: some View {
+        let uninstall = state.uninstall, cask = state.cask
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            BoardSheetFrame(close: close) {
+                BoardApplicationsSheetView(sheet: sheet, running: state.runningBundlePaths,
+                                           group: { path in state.groups.first { $0.bundlePath == path } },
+                                           stopMeasurement: { state.breakdown.cancel() }, close: close,
+                                           trail: state.boardCrumb(now: context.date), trailBack: { state.boardBack(steps: $0) })
+            }
+        }
+        .task(id: uninstall.isWaitingToList) { uninstall.loadAutomatically() }
+        .task { cask.loadOutdatedIfNeeded() }
+        // `initial`: a run that finished while no sheet drew it ends in the list and its result line (D97).
+        .onChange(of: uninstall.phase, initial: true) { _, phase in if phase == .finished { uninstall.close() } }
+        .onChange(of: sheet.wait == nil) { _, free in if free { sheet.waitPressed = false } }
+        .onAppear {
+            sheet.isShown = { state.boardSheet?.kind == .applications }
+            sheet.finishRun = { AppsFlows.finish(cask: cask, uninstall: uninstall) }
+            sheet.updateAfterRun = { AppsFlows.updateAfterRun($0, cask: cask, uninstall: uninstall) }
+        }
+        .onDisappear { _ = sheet.close() }
+    }
+
+    private func close() {
+        guard sheet.close() else { return }
+        state.boardSheet = nil
+    }
+}

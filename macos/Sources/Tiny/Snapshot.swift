@@ -251,6 +251,15 @@ extension Main {
              boardBrowsersEmpty = "board-browsers-empty", boardBrowsersNone = "board-browsers-none", boardBrowsersFailed = "board-browsers-failed",
              boardBrowsersWorst = "board-browsers-worst", boardBrowsersExtensions = "board-browsers-extensions",
              boardBrowsersTabs = "board-browsers-tabs", boardBrowsersTabsAsk = "board-browsers-tabs-ask"
+        case boardApplications = "board-applications", boardApplicationsBlocked = "board-applications-blocked",
+             boardApplicationsMany = "board-applications-many", boardApplicationsCalculating = "board-applications-calculating",
+             boardApplicationsFirst = "board-applications-first", boardApplicationsEmpty = "board-applications-empty",
+             boardApplicationsFailed = "board-applications-failed", boardApplicationsWaiting = "board-applications-waiting",
+             boardApplicationsNoMatch = "board-applications-no-match", boardApplicationsNoHomebrew = "board-applications-no-homebrew",
+             boardApplicationsQuitRefused = "board-applications-quit-refused", boardApplicationsUpdating = "board-applications-updating",
+             boardApplicationsUpdates = "board-applications-updates", boardApplicationsUninstall = "board-applications-uninstall",
+             boardApplicationsUninstallRunning = "board-applications-uninstall-running",
+             boardApplicationsUninstalled = "board-applications-uninstalled", boardApplicationsReport = "board-applications-report"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -308,6 +317,7 @@ extension Main {
         WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene) || boardReviewScenes.contains(scene)
             || boardResultScenes.contains(scene) || boardLargeFilesScenes.contains(scene) || boardDuplicatesScenes.contains(scene)
             || boardProjectsScenes.contains(scene) || boardDockerScenes.contains(scene) || boardBrowsersScenes.contains(scene)
+            || boardApplicationsScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
@@ -338,6 +348,10 @@ extension Main {
         }
         if boardBrowsersScenes.contains(scene) {
             try await renderBoardBrowsers(scene, markers: markers, to: url)
+            return
+        }
+        if boardApplicationsScenes.contains(scene) {
+            try await renderBoardApplications(scene, markers: markers, to: url)
             return
         }
         if boardResultScenes.contains(scene) {

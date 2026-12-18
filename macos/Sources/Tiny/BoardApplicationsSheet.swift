@@ -1,0 +1,326 @@
+import AppKit
+import Observation
+import TinyEngine
+
+// What the board's Applications sheet shows and does (spec 2026-12-13-widget-board, track B; D97, D207 to D217; renders "TinySift —
+// Applications Sheet" and "— Uninstall"), from `UninstallState`, `CaskState` and the Applications table's own logic (`AppsTableModel`).
+// Logic only. It adds no route: an uninstall goes through `UninstallState`, an update through `CaskState` and `AppsFlows`, a quit through
+// `AppQuitControl` and the app's one confirmation.
+//
+// Public API
+//   BoardApplicationsSheet         the sheet's state: its face, filter and sort, the row and toolbar presses, Back and Close
+//   BoardApplicationsSheet.Line    the result line under the header: an update running or done, an uninstall's result, a refused quit, a wait
+//   BoardApplicationsSheet.caption the header's caption: how many apps, in the tile's words
+
+@MainActor @Observable
+final class BoardApplicationsSheet {
+    /// What fills the sheet's frame. One at a time: the review, the update review and the report take the list's place (D97, D213).
+    enum Face: Equatable { case list, review, updates, report }
+
+    /// The result line under the header.
+    struct Line: Equatable {
+        enum Action: Equatable {
+            case stopMeasurement
+            case stopUpdate(enabled: Bool)
+            case done
+            case showDetails
+        }
+
+        let mark: BoardToolMark
+        var title = ""
+        /// An update run that ended with every app updated: how many, which the view words (`CaskCopy.updatedSpoken`).
+        var updated: Int?
+        var detail: String?
+        var action: Action?
+        /// What the line's × clears; nil draws no ×.
+        var dismiss: Dismiss?
+
+        enum Dismiss: Equatable { case wait, quit, payoff }
+    }
+
+    static let title = "Applications"
+
+    /// `128 apps`: the tile's count in the tile's words (D209); empty until the names are in.
+    static func caption(listing: UninstallState.Listing, sizing: [FfiInstalledApp]?) -> String {
+        let count: Int
+        if let sizing {
+            count = sizing.count
+        } else if case .loaded(let apps) = listing {
+            count = apps.count
+        } else {
+            return ""
+        }
+        return "\(count) \(count == 1 ? "app" : "apps")"
+    }
+
+    var query = ""
+    var sort = AppsTableSort()
+    /// The bundle path of the app whose quit question or quit is under way (D210).
+    private(set) var quitting: String?
+    /// Apps whose quit was asked for and did not happen: their next `Uninstall…` opens the review, with its app-running banner (D216).
+    private(set) var failedQuits: Set<String> = []
+    /// What the result line says about a quit that did not happen (D216).
+    private(set) var quitLine: String?
+    /// A press on a control held by other work: the result line names the wait while it lasts.
+    var waitPressed = false
+    /// Show Details was pressed: the report takes the sheet's place while the run's result stands (D213).
+    private(set) var reportOpen = false
+
+    @ObservationIgnored let uninstall: UninstallState
+    @ObservationIgnored let cask: CaskState
+    @ObservationIgnored let actions: ActionState
+    @ObservationIgnored private let measuring: @MainActor () -> Bool
+    @ObservationIgnored private let isLive: @MainActor (String) -> Bool
+    @ObservationIgnored private let resolveQuit: (_ path: String, _ name: String) async -> AppQuit.Resolution
+    /// Done on a finished update run (`AppsFlows.finish`): the lists it changed are read again. Set by the host.
+    @ObservationIgnored var finishRun: () -> Task<Void, Never>? = { nil }
+    /// A row's `Update` while a finished run's result still stands (`AppsFlows.updateAfterRun`). Set by the host.
+    @ObservationIgnored var updateAfterRun: (String) -> Task<Void, Never>? = { _ in nil }
+    /// False once the sheet has left the screen: a quit that ends later opens no review behind it.
+    @ObservationIgnored var isShown: () -> Bool = { true }
+
+    init(uninstall: UninstallState, cask: CaskState, actions: ActionState, measuring: @escaping @MainActor () -> Bool,
+         isLive: @escaping @MainActor (String) -> Bool = { BoardApplicationsSheet.isRunning(path: $0) },
+         resolveQuit: @escaping (_ path: String, _ name: String) async -> AppQuit.Resolution) {
+        self.uninstall = uninstall
+        self.cask = cask
+        self.actions = actions
+        self.measuring = measuring
+        self.isLive = isLive
+        self.resolveQuit = resolveQuit
+    }
+
+    static func isRunning(path: String) -> Bool {
+        NSWorkspace.shared.runningApplications.contains { !$0.isTerminated && $0.bundleURL?.standardizedFileURL.path == path }
+    }
+
+    var face: Face {
+        if uninstall.isOpen { return .review }
+        if case .reviewing(.updates) = cask.flow { return .updates }
+        if reportOpen, uninstall.payoff?.report != nil { return .report }
+        return .list
+    }
+
+    // MARK: List
+
+    var homebrewOn: Bool { cask.homebrew != .missing }
+    var updates: [CaskUpdate] { homebrewOn ? cask.updates : [] }
+    var sizing: Bool { uninstall.sizing != nil }
+
+    func rows(running: Set<String>) -> [AppsTableRow] {
+        let all = AppsTableModel.rows(listed: uninstall.sizing ?? uninstall.apps, sizing: sizing, kinds: uninstall.kinds,
+                                      details: uninstall.details, failed: uninstall.detailsFailed, running: running, updates: updates)
+        return AppsTableModel.ordered(all, sort: sort, query: query, sizing: sizing)
+    }
+
+    /// The second line under a row's name, kept for a blocked row: why TinySift will not uninstall it while the row is under the pointer
+    /// or has keyboard focus (D211). `Running` sits inline after the name (`BoardApplicationsRow`), not here.
+    static func caption(of row: AppsTableRow, active: Bool) -> String? {
+        if active, let reason = row.app.blockedReason { return UninstallCopy.blocked(reason) }
+        return nil
+    }
+
+    /// The names of a row's actions, after `#` in their focus ids.
+    static let actionNames = ["quit", "open", "reveal", "uninstall"]
+
+    /// The row a focus id belongs to: a row's own id is its bundle path, an action's is the path, `#` and its name.
+    static func rowID(of focusID: String) -> String {
+        for name in actionNames where focusID.hasSuffix("#" + name) { return String(focusID.dropLast(name.count + 1)) }
+        return focusID
+    }
+
+    // MARK: Holds
+
+    /// What holds every write the sheet starts: the disk measurement first (its line offers Stop), then another feature's scan.
+    var wait: AppsTableWait? {
+        if measuring() { return .measurement }
+        if let scan = uninstall.scanElsewhere() { return .other(scan) }
+        return nil
+    }
+
+    var uninstallBusy: Bool {
+        quitting != nil || uninstall.isOpen || uninstall.isReplacingListing || uninstall.actions.isRunning || actions.pending != nil
+            || cask.isExecuting
+    }
+
+    /// A quit for an uninstall holds the update controls too: the review it opens must not land over an update flow (D213).
+    var updateBusy: Bool { cask.holdsReview || cask.actions.isRunning || cask.refreshing || uninstall.isOpen || quitting != nil }
+
+    func uninstallControl(_ row: AppsTableRow) -> AppsTableControl {
+        AppsTableModel.uninstall(picked: row, busy: uninstallBusy, wait: wait, quitFailed: failedQuits.contains(row.app.path))
+    }
+
+    var updateAllControl: AppsTableControl {
+        let failed = if case .failed = cask.outdated { true } else { false }
+        let checking = cask.outdated == .loading || cask.outdated == .idle
+        return AppsTableModel.updateAll(count: updates.count, homebrewMissing: !homebrewOn, checkFailed: failed, checking: checking,
+                                        busy: updateBusy, wait: wait)
+    }
+
+    func rowUpdateControl(_ row: AppsTableRow, _ update: CaskUpdate) -> AppsTableControl {
+        AppsTableModel.rowUpdate(update, name: row.app.name, busy: updateBusy, wait: wait)
+    }
+
+    func isUpdating(_ update: CaskUpdate) -> Bool { cask.isExecuting && cask.currentToken == update.id }
+
+    // MARK: Presses
+
+    /// A row's `Uninstall…`. A running app is asked to quit first, through the app's confirmation (D210); the review opens once it has
+    /// quit. An app whose quit did not happen opens its review at once, with the app-running banner (D216). Returns the work, for checks.
+    @discardableResult
+    func uninstallPressed(_ row: AppsTableRow) -> Task<Void, Never>? {
+        let control = uninstallControl(row)
+        guard control.enabled else {
+            if control.waits { waitPressed = true }
+            return nil
+        }
+        quitLine = nil
+        let path = row.app.path
+        let target = URL(fileURLWithPath: path).standardizedFileURL.path
+        guard isLive(target), !failedQuits.contains(path) else { return openReview(path: path, name: row.app.name) }
+        quitting = path
+        let name = row.app.name
+        return Task {
+            defer { quitting = nil }
+            let resolution = await resolveQuit(target, name)
+            guard isShown() else { return }
+            if wait != nil { waitPressed = true; return }
+            switch await AppQuitControl.quit(resolution, actions: actions, postsRefusal: false,
+                                                  ask: ActionCopy.requestBeforeUninstall(app:)) {
+            case .gone:
+                guard isShown() else { return }
+                // `uninstallBusy` counts this very quit; the review's own guards decide whether it can open.
+                quitting = nil
+                await openReview(path: path, name: name)?.value
+            case .stillOpen:
+                failedQuits.insert(path)
+                quitLine = AppsTableCopy.quitRefused(name)
+                actions.dismissNotice()  // the quit's own toast: the sheet's line says it once
+            case .refused(let why):
+                failedQuits.insert(path)
+                quitLine = why
+            case .unconfirmed:
+                failedQuits.insert(path)
+                quitLine = actions.notice?.text ?? AppsTableCopy.quitRefused(name)
+                actions.dismissNotice()
+            case .declined, .blocked:
+                break
+            }
+        }
+    }
+
+    /// The review of the listed app at `path`: a relist gives it new ids, so the row is read again.
+    private func openReview(path: String, name: String) -> Task<Void, Never>? {
+        // An update flow that opened meanwhile keeps the sheet's place; the app has quit and the list shows it (D213).
+        guard !cask.holdsReview else { return nil }
+        let listed = (uninstall.sizing ?? uninstall.apps).first { $0.path == path }
+        guard let listed, let review = uninstall.openReview(listed) else {
+            actions.post(ActionNotice(tone: .warning, text: UninstallCopy.reviewAfterQuitUnavailable(name)))
+            return nil
+        }
+        failedQuits.remove(path)
+        reportOpen = false
+        return review
+    }
+
+    /// `Update All (N)…`: after a finished run it closes the result as Done does, then opens the review of what is still outdated.
+    @discardableResult
+    func updateAllPressed() -> Task<Void, Never>? {
+        let control = updateAllControl
+        guard control.enabled else {
+            if control.waits { waitPressed = true }
+            return nil
+        }
+        reportOpen = false
+        guard cask.report != nil else { return cask.openUpdate(updates.map(\.id)) }
+        let reload = finishRun()
+        let cask = cask
+        return Task {
+            await reload?.value
+            if cask.openUpdate(cask.updates.map(\.id)) == nil, let reason = cask.waitReason {
+                cask.actions.post(ActionNotice(tone: .info, text: reason))
+            }
+        }
+    }
+
+    /// A row's `Update`.
+    @discardableResult
+    func updatePressed(_ row: AppsTableRow, _ update: CaskUpdate) -> Task<Void, Never>? {
+        let control = rowUpdateControl(row, update)
+        guard control.enabled else {
+            if control.waits { waitPressed = true }
+            return nil
+        }
+        reportOpen = false
+        if cask.report != nil { return updateAfterRun(update.id) }
+        return cask.openUpdate([update.id])
+    }
+
+    // MARK: Back and Close
+
+    func showDetails() {
+        guard uninstall.payoff?.report != nil else { return }
+        reportOpen = true
+    }
+
+    /// Back and Esc: the face that took the list's place goes and the list is back. A move under way stays (its Esc is Stop).
+    func back() {
+        switch face {
+        case .list: break
+        case .review: uninstall.close()
+        case .updates: cask.close()
+        case .report: reportOpen = false
+        }
+    }
+
+    /// Close, a click on the dimmed board, or the sheet leaving the screen: an open review goes with the sheet, so none waits unseen with
+    /// a live preview. False while a move runs: the sheet stays, as the page's sheet does.
+    func close() -> Bool {
+        guard uninstall.phase != .executing else { return false }
+        if uninstall.isOpen { uninstall.close() }
+        if case .reviewing = cask.flow { cask.close() }
+        reportOpen = false
+        return true
+    }
+
+    // MARK: Result line
+
+    var line: Line? {
+        if waitPressed, let wait {
+            return Line(mark: .running, title: "\(wait.text).", action: wait == .measurement ? .stopMeasurement : nil, dismiss: .wait)
+        }
+        if case .updates? = cask.subject, let stage = cask.stage {
+            let queue = (cask.updatePreview?.updates ?? []).filter { cask.selection.contains($0.id) }
+            let current = queue.firstIndex { $0.id == cask.currentToken }
+            let name = current.map { queue[$0].name } ?? "apps"
+            return Line(mark: .running, title: "Updating \(name)…",
+                        detail: current.map { "\($0 + 1) of \(queue.count)" + (stage == .downloading ? " · downloading" : "") },
+                        action: .stopUpdate(enabled: !cask.stopping))
+        }
+        if let quitLine { return Line(mark: .warning, title: quitLine, dismiss: .quit) }
+        if case .updates? = cask.subject, let report = cask.report {
+            let failed = report.failed.count
+            guard failed > 0 else { return Line(mark: .symbol("checkmark"), updated: report.done.count, action: .done) }
+            return Line(mark: .warning, title: "\(failed) \(failed == 1 ? "update" : "updates") failed",
+                        detail: report.failed.first.map { "\($0.problem) \($0.recovery)" }, action: .done)
+        }
+        if let payoff = uninstall.payoff {
+            if let figures = payoff.figures, payoff.report != nil {
+                return Line(mark: figures.notMoved.count > 0 ? .warning : .symbol("trash"),
+                            title: UninstallCopy.payoffCaption(payoff.appName, figures: figures),
+                            detail: "\(CleanCopy.bytes(figures.movedBytes)) moved to the Trash", action: .showDetails, dismiss: .payoff)
+            }
+            return Line(mark: .warning, title: UninstallCopy.payoffCaption(payoff.appName, figures: nil), detail: payoff.unknownDetail,
+                        dismiss: .payoff)
+        }
+        return nil
+    }
+
+    func dismiss(_ what: Line.Dismiss) {
+        switch what {
+        case .wait: waitPressed = false
+        case .quit: quitLine = nil
+        case .payoff: uninstall.dismissPayoff()
+        }
+    }
+}

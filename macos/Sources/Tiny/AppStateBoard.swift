@@ -6,7 +6,7 @@ import Foundation
 // Public API
 //   BoardNotYet.notice(_:)           the toast for a page the board has no sheet for yet, which stays shut (D68)
 //   AppState.openOnBoard(_:)         a page the board draws its own way: Smart Clean's Review sheet, Storage's Startup disk sheet,
-//                                    Large Files', Duplicates', Projects', Docker's and Browsers' sheets, CPU's and Memory's popovers
+//                                    Large Files', Duplicates', Projects', Docker's, Browsers' and Applications' sheets, CPU's and Memory's popovers
 //   AppState.boardClean(now:)        the CLEAN strip: Smart Clean, its four largest groups and More
 //   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
@@ -81,9 +81,11 @@ enum BoardSheet: Equatable, Sendable {
     case docker
     /// The Browsers sheet (track B, D96, D202 to D206).
     case browsers
+    /// The Applications sheet (track B, D97, D207 to D217): the app list, with its reviews and report in the same frame.
+    case applications
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications }
 
     var kind: Kind {
         switch self {
@@ -95,6 +97,7 @@ enum BoardSheet: Equatable, Sendable {
         case .projects: .projects
         case .docker: .docker
         case .browsers: .browsers
+        case .applications: .applications
         }
     }
 }
@@ -308,6 +311,7 @@ extension AppState {
             case .projects: BoardProjectsSheet.title
             case .docker: Screen.docker.title
             case .browsers: BoardBrowsersSheet.title
+            case .applications: BoardApplicationsSheet.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
         }
@@ -373,6 +377,12 @@ extension AppState {
             boardAfterDisk = nil
             boardTrail = []
             boardSheet = .browsers
+            return true
+        // The tile, Search and the menu bar land on the Applications sheet, as a new trail (D154); it uninstalls and updates nothing by opening.
+        case .apps:
+            boardAfterDisk = nil
+            boardTrail = []
+            boardSheet = .applications
             return true
         // Search's Open and the menu bar's app rows land on the tile's popover (D67, Kept: "Open lands on the tile's popover or
         // sheet"). The popover lists the top five apps, so a searched app may not be among them; a request for its row is dropped.
