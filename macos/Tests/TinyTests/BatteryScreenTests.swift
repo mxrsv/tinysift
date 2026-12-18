@@ -9,7 +9,7 @@ import TinyEngine
         try await theSidebarValueIsTheLevel()
         try rowsJoinTheRankingToTheTable()
         try everyRankedRowHasItsPaneAndTargets()
-        print("PASS: 4 battery screen checks (listing, sidebar value, fallback, energy reads, rows, panes, chart, facts and notes)")
+        print("PASS: 2 battery screen checks (listing, sidebar value, fallback, energy reads, rows, panes, chart, facts and notes)")
     }
 
     // MARK: Fixtures

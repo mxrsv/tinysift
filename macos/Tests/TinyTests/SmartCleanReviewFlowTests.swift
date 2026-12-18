@@ -8,6 +8,7 @@ import TinyEngine
     private typealias T = CleanTests
 
     static func run() async throws {
+        try thePageLeavesRoomForThePanel()
         print(
             "PASS: 0 Smart Clean Review flow checks (the page's trailing padding is the panel and its insets, Review on another card swaps it, a run or a card leaving the grid closes it while a scan that keeps the cards keeps it, Cancel keeps the panel and the ticks, confirm closes it and an emptied card stays closed)"
         )
@@ -31,6 +32,15 @@ import TinyEngine
 
     private static func cards(_ clean: CleanState) -> [SmartCleanCard] {
         SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).cards
+    }
+
+    /// AC-R1: the page pads by the panel's width and both insets, so no card sits under it.
+    private static func thePageLeavesRoomForThePanel() throws {
+        try check(StatsDetailPanelLayout.pagePadding(isOpen: true) == StatsDetailPanelLayout.width + 2 * StatsDetailPanelLayout.inset
+                  && StatsDetailPanelLayout.pagePadding(isOpen: true) == 424 && StatsDetailPanelLayout.pagePadding(isOpen: false) == 0,
+                  "open: 400 pt and two 12 pt insets; closed: nothing")
+        // The page at the 1024 pt window (784 pt of content) keeps one column of cards beside the panel.
+        try check(SmartCleanCards.columns(width: 784 - 424) == 1, "one column of cards at the window's minimum")
     }
 
     private static func removal(_ ids: [String]) -> FfiRemovalReport {

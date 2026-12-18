@@ -100,6 +100,9 @@ final class CleanState {
     /// The run `report` came from (its operation ID); nil from the moment any run starts until its report arrives. A run that throws
     /// leaves the earlier report but not this, so a page never takes that report for the run it started or for one before it.
     private(set) var reportRun: UUID?
+    /// Called with each run's report as it arrives, on the shared state and on a folder's: what must follow a run wherever the person is
+    /// (a run that emptied the Trash ends Browsers' Undo), with no view needed. Not called for a run that threw.
+    @ObservationIgnored var reportArrived: (FfiRemovalReport) -> Void = { _ in }
     /// The run Smart Clean's own Clean started (its operation ID, `markSmartCleanRun()`): a run started elsewhere (Large Files' Empty
     /// Trash, a card screen) never is, so Smart Clean's new page never shows it as its own.
     private(set) var smartCleanRun: UUID?
@@ -791,6 +794,7 @@ final class CleanState {
                 report = try await engine.cleanRemove(preview.previewId, token: token, progress: relay)
                 reportRun = id
                 if let report {
+                    reportArrived(report)
                     runRecorder.finish(report, at: now())
                     runFreed(report.bytesFreed, report.bytesFreedIsUpperBound)
                     // Clears the run's ticks, so Last scan follows them (HC27) and never offers what the run took.

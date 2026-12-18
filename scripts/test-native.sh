@@ -634,6 +634,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanProtectionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanLastScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanStageTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/CleanRowLineTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanHeroCopyTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanRunOutcomeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshRunTests.swift" \
@@ -648,6 +649,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/SidebarFoundTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanCardsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanFigureRuleTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanManualTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanPhase2Tests.swift" \
@@ -660,6 +662,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanRoundButtonTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ReadingHueTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StorageTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/StorageRowsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookStorageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DiskBreakdownTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StorageMergeTests.swift" \
@@ -672,6 +675,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/FolderScopeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersTableHeroTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DockerPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DevFlagsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
@@ -691,6 +695,8 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DuplicatesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LookLargeFilesHubTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/ScanHeroTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesFilterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardLargeFilesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDuplicatesSheetTests.swift" \
@@ -716,13 +722,17 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/TypeScaleTests.swift" \
   "$ROOT/macos/Tests/TinyTests/NewLookTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookOverviewTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LookCleanupTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookRangeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookPagesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LookProcessTableTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LookAppsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookRealDataTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookInteractionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CulpritRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DiskRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ChangeArrowTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DenseListTests.swift" \
   "$ROOT/macos/Tests/TinyTests/PopoverContentTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AttentionRulesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ActiveWarningsTests.swift" \
@@ -734,6 +744,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/SearchIndexTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CPUSuspectsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsCategoriesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/RAMCardsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsDetailPanelTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProcessKindGroupsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DropToQuitTests.swift" \
@@ -744,7 +755,9 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/AgentWorktreesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentWorktreesMoveTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsLandingTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/StatsPanelRulesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/PermissionTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/PermissionWarningsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppSettingsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanStatsReporterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/GitHubStarTests.swift" \
@@ -767,6 +780,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/FirstRunLookTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProblemReportTests.swift" \
   "$ROOT/macos/Tests/TinyTests/UninstallTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/AppsTableTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SceneSurfaceTests.swift" \
   -o "$BIN/native-checks"
 "$BIN/native-checks"

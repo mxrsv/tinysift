@@ -19,6 +19,7 @@ import TinyEngine
         try await theOldFullScanKeepsItsBehaviour()
         try await theEngineRefusesOnlyWhatARescanReplaced()
         try await aSelectionStaysInItsScope()
+        try await overlapsAreCountedOnce()
         try await aRunRecordSurvivesAScanOfAnotherCategory()
         try await aMissingRequestedCategoryFoundNothing()
         try await reportOnlyCategoriesAreNeverSelectable()
@@ -359,6 +360,38 @@ import TinyEngine
         try check(!clean.canReview && clean.preview == nil, "one category scope shows no one else's tick and drops the old preview")
         clean.setScope(nil)
         try check(clean.selectedCandidates.map(\.id) == ["vscode-0"], "no scope is the old whole-discovery behaviour")
+    }
+
+    /// AC5, CS3: a path counted by two categories, or inside another selected path, counts once and is marked.
+    private static func overlapsAreCountedOnce() async throws {
+        let (clean, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.useCategories([
+            cat("cargo", ["/h/dev/shared"], size: 1000), cat("pnpm", ["/h/dev/shared"], size: 1000), cat("npm", ["/h/dev/shared/pkg"], size: 400),
+            cat("yarn", ["/h/dev/other"], size: 50), cat("gradle-maven", status: .appRunning(app: "Gradle"))])
+        await clean.scanAll(screen: .developer)?.value
+        let packages: Set<String> = ["cargo", "pnpm", "npm", "yarn"]
+        let figures = clean.figures(in: packages)
+        try check(figures.selected.count == 2 && figures.selected.bytes == 1050 && figures.selected.lostOverlap && figures.selected.mark == .exact,
+                  "duplicate and nested paths count once, with no mark (HC30): \(figures.selected)")
+        try check(figures.available == figures.selected, "the whole is deduplicated the same way")
+        clean.setScope(packages)
+        try check(clean.selectedBytes == 1050 && clean.effectiveSelection.count == 2, "the button's figure agrees")
+        let apart = clean.figures(in: ["yarn"])
+        try check(apart.selected == CleanScopeTotals(count: 1, bytes: 50), "no overlap: no mark, and rows never add up shared paths")
+        let prune = T.category("uv", risk: .review, candidates: [T.candidate("uv-cache", risk: .review, size: 700, path: "/u/.cache/uv")], comesBack: .redownload, prunes: true)
+        await engine.useCategories([cat("yarn", ["/h/dev/other"], size: 50), prune])
+        await clean.scan(screen: .developer, requesting: ["yarn", "uv"])?.value
+        let pruned = clean.figures(in: ["yarn", "uv"]).selected
+        try check(pruned.bytes == 50 && pruned.pruneBytes == 700 && pruned.count == 2, "a pruned cache is counted apart, not as freed: \(pruned)")
+        await engine.useCategories([
+            cat("cargo", ["/h/dev/shared"], size: 1000), cat("pnpm", ["/h/dev/shared"], size: 1000), cat("npm", ["/h/dev/shared/pkg"], size: 400),
+            cat("yarn", ["/h/dev/other"], size: 50), cat("gradle-maven", status: .appRunning(app: "Gradle"))])
+        await clean.scanAll(screen: .developer)?.value
+        clean.setScope(packages)
+        let withBrowser = clean.figures(in: packages.union(["gradle-maven"]))
+        try check(withBrowser.selected.isFloor && withBrowser.selected.mark == .atLeast && withBrowser.selected.bytes == 1050,
+                  "an app's folders left out make the figure a floor: \(withBrowser.selected)")
     }
 
     /// CS5, SN2: what a run cleaned stays cleaned through a scan of other categories; a rescan of its own category starts over.

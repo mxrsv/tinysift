@@ -24,6 +24,7 @@ import TinyEngine
         try await undoPutsTheFilesBackWhereTheyWere()
         try await aHeldFileLeavesThePicksAndAStalePreviewClearsTheList()
         try await emptyTrashAsksInRedThroughTheTrashRow()
+        try await stopEndsTheMoveBeforeTheNextFile()
         print(
             "PASS: 13 Large Files checks (no scan on init, Installers in core's order, the three groups in GR1 order with Pick all on Installers only and N more, scan failures, picks and Pick all, inexact figures, confirmation of the largest five then N more, one preview run once with its run report, cancel spends nothing, causes for files that stay, Undo, held and stale previews, red Empty Trash, Stop ends a move before the next file with the notice's words and Undo for what moved)"
         )
@@ -299,6 +300,59 @@ import TinyEngine
         try check(
             earlier.state.lastMove?.moveID == "lm1" && earlier.state.canUndo && earlier.state.notice == LargeFilesCopy.moveFailed,
             "a later run that moved nothing keeps the earlier Undo: \(String(describing: earlier.state.lastMove?.moveID))")
+    }
+
+    /// UR-L1: while files move the notice says so, with a running mark; Stop cancels the move's token, what moved stays in the Trash with
+    /// its Undo, and the files that were never reached are said to be not moved (never "stayed where they were").
+    private static func stopEndsTheMoveBeforeTheNextFile() async throws {
+        let files = [file(0, 600), file(1, 300), file(2, 150)]
+        let rig = await make(files)
+        defer { rig.cleanup() }
+        await rig.engine.movesOneThenWaitsForStop()
+        await rig.state.scan()?.value
+        rig.state.stopMove()
+        try check(!rig.state.stopping && rig.state.moving == nil, "Stop with no move running does nothing")
+        rig.state.toggle("l1-0")
+        rig.state.toggle("l1-1")
+        var shown: [(ConfirmationCopy, String)] = []
+        await rig.state.requestMove { shown.append(($0, $1)) }?.value
+        try check(rig.state.moving == nil && LargeFilesToast.of(rig.state) == nil, "a preview is not a move: no moving notice yet")
+        let run = rig.state.finishConfirmation(true, previewId: shown[0].1)
+        let moving = LargeFilesToast.of(rig.state)
+        try check(rig.state.moving == 2 && moving == LargeFilesToast(mark: .running, title: "Large Files is moving 2 files to the Trash…", detail: nil),
+                  "from the moment the move starts the notice says so, with the running mark: \(String(describing: moving))")
+        try check(LargeFilesCopy.moving(1) == "Large Files is moving 1 file to the Trash…", "the singular")
+        rig.state.stopMove()
+        rig.state.stopMove()
+        try check(rig.state.stopping, "Stop is taken once")
+        await run?.value
+        try check(rig.state.moving == nil && !rig.state.stopping && !rig.state.isWorking, "the notice ends with the move")
+        let move = rig.state.lastMove
+        try check(move?.moved == 1 && move?.stayed == 0 && move?.notAttempted == 1 && move?.moveID == "lm1" && rig.state.canUndo,
+                  "what moved before the stop has its Undo: \(String(describing: move))")
+        try check(rig.state.files.map(\.id) == ["l1-1", "l1-2"] && rig.state.picked == ["l1-1"], "the file never reached stays listed and picked")
+        let toast = LargeFilesToast.of(rig.state)
+        try check(toast?.title == "1 file in the Trash · frees \(size(600)) once it is emptied"
+                  && toast?.detail == "The move was stopped. 1 file was not moved." && toast?.mark == .warning,
+                  "the stopped notice counts the file as not moved: \(String(describing: toast))")
+        try check(!(toast?.detail ?? "").contains("stayed"), "and never as one that stayed where it was")
+        // A stop before anything moved: no Undo, nothing claimed.
+        let none = await make(files)
+        defer { none.cleanup() }
+        await none.engine.answerMove(FfiLargeFilesMoveReport(
+            moveId: nil, results: files.prefix(2).map {
+                FfiLargeFileMoveResult(fileId: $0.id, path: $0.path, outcome: .notAttempted, cause: nil, rawError: nil, bytesMoved: 0,
+                                       bytesMovedIsUpperBound: false, trashedPath: nil)
+            }, bytesMovedToTrash: 0, bytesMovedIsUpperBound: false, movedCount: 0, failedCount: 0, skippedCount: 0, notAttemptedCount: 2, stopped: .cancelled))
+        await none.state.scan()?.value
+        none.state.toggle("l1-0")
+        none.state.toggle("l1-1")
+        var again: [(ConfirmationCopy, String)] = []
+        await none.state.requestMove { again.append(($0, $1)) }?.value
+        await none.state.finishConfirmation(true, previewId: again[0].1)?.value
+        try check(none.state.lastMove == nil && !none.state.canUndo && none.state.notice == LargeFilesCopy.moveFailed
+                  && none.state.problem == "The move was stopped. 2 files were not moved." && none.state.files.count == 3,
+                  "a stop before the first file leaves no Undo and keeps every file: \(String(describing: none.state.problem))")
     }
 
     private static func undoPutsTheFilesBackWhereTheyWere() async throws {

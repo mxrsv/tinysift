@@ -21,6 +21,7 @@ import TinyEngine
         try theDayRecordKeepsAMinuteAndBreaksAtGaps()
         try await theDayRecordOutlivesAQuit()
         try theRangeOpensTwentyFourHoursAfterSix()
+        try tableRowsReadAShareOfTheMacAndSort()
         try readingCardsSayCoresAndNeverZero()
         print(
             "PASS: 13 new Overview checks (eleven rows, Storage parts add up with Apps as read, Apps asked again once a Waiting list can be read and after an update, system volumes, bounded diskutil, tool table with OpenCode, Antigravity by its agy process, least-left window, sidebar counts what the card counts, day record minutes and gaps, day record across Quit, 24h opens after 6h, table share and sort, reading cards)"
@@ -414,6 +415,22 @@ import TinyEngine
         let runs = history.runs(last: LookRange.day.span, of: .cpu)
         try check(runs.count == 1 && (runs.first?.count ?? 0) >= 8 * 60, "24h draws the minutes on disk and the live end, one run")
         try check(history.since(for: .day) == start, "eight hours of a day: `Since` its start")
+    }
+
+    private static func tableRowsReadAShareOfTheMacAndSort() throws {
+        try check(LookTableRows.macShare(380, cores: 12).map { ($0 * 10).rounded() / 10 } == 31.7, "380% of one core on 12 cores is 31.7% of the Mac")
+        try check(LookTableRows.macShare(5000, cores: 12) == 100, "no row reads more than the Mac")
+        try check(LookTableRows.macShare(nil, cores: 12) == nil, "unmeasured stays unmeasured, never zero")
+        let row = { (id: String, value: Double, last: Double?) in
+            LookTableRow(id: id, name: id, processes: 1, icon: .none, category: .apps, figure: nil, share: nil, last: .text(nil), value: value, lastValue: last)
+        }
+        let ranked = [row("b", 30, 100), row("a", 20, nil), row("c", 10, 300)]
+        try check(LookTableSort.main.apply(to: ranked).map(\.id) == ["b", "a", "c"], "by CPU: the page's ranking as it is")
+        let byMemory = LookTableSort.main.picking(.last)
+        try check(byMemory.apply(to: ranked).map(\.id) == ["c", "b", "a"], "by Memory: largest first, an unread figure last")
+        try check(byMemory.picking(.last).apply(to: ranked).map(\.id) == ["b", "c", "a"], "a second click turns it round; unread stays last")
+        try check(LookTableSort.main.picking(.name).apply(to: ranked).map(\.id) == ["a", "b", "c"], "by name: A to Z first")
+        try check(LookTableRows.tabs([row("t", 1, nil)]) == [nil, .apps, .agents, .macOS], "no Tools tab without a Tools row; never System or Containers")
     }
 
     // MARK: Table and readings

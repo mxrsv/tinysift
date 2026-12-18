@@ -38,6 +38,7 @@ import TinyEngine
         try await group5IsLastHasNoPickAndNeverMoves()
         try figuresAndIcons()
         try detailsSaySomethingCheckedForEachKind()
+        try theMainActionOpensTheOwningApp()
         print(
             "PASS: 3 Large Files elsewhere checks (group 5 last with no pick, no total and no Pick all, never picked or previewed for a move; 0 MB for a file that frees nothing and the item's picture with the app as a mark; panel sentences from core's facts for a VM, a recording and a clone with and without a known partner; the main action opens the app)"
         )
@@ -125,5 +126,16 @@ import TinyEngine
                   "without a known partner no sentence names one or offers an app: \(alone.ifRemoved)")
         let installed = LargeFilesDetails(file: installer(), modified: nil, now: now)
         try check(installed.openTitle == nil && installed.onDisk == nil, "other groups gain no group 5 line")
+    }
+
+    private static func theMainActionOpensTheOwningApp() throws {
+        var opened: [URL] = []
+        try check(LargeFilesOwnerApp.open(vm(), opener: { opened.append($0) }) && opened == [URL(fileURLWithPath: "/Applications/UTM.app")],
+                  "Open in UTM opens the app core found")
+        var none: [URL] = []
+        var unknown = iso(sharedWith: nil, app: nil)
+        unknown = FfiLargeFile(id: unknown.id, path: unknown.path, name: unknown.name, group: unknown.group, reason: unknown.reason, freesBytes: 0,
+                               freesIsExact: true, matchedAppPath: nil)
+        try check(!LargeFilesOwnerApp.open(unknown, opener: { none.append($0) }) && none.isEmpty, "with no app known nothing opens (the view falls back to Reveal in Finder)")
     }
 }

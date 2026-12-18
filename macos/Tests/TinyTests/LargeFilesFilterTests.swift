@@ -16,11 +16,14 @@ import TinyEngine
         try await chipsCountTheRowsTheyShowAndGroupFiveShowsOnlyUnderVirtualMachines()
         try await aHiddenPickIsStillAPickAndMoveTakesWhatTheToolbarSays()
         try await theStripIgnoresTheKindAndGroupFive()
+        try await theNoticeSaysWhenFinderIsOff()
         try copiesOfArchivesAndDownloadsNameTheirFacts()
         try await aFileThatFreesNothingFollowsTheSizeFilterWhenTheWalkFoundIt()
         try await aMoveOfHiddenPicksNamesThemFirst()
         try await aCopyPickedWithWhatMustStayIsNamedBeforeAnythingIsAsked()
         try await aNewScanShowsEveryKindAndKeepsTheSize()
+        try theChipRowWrapsLeftToRight()
+        try await allAndTheSizeChipFollowTheFilters()
         print(
             "PASS: 9 Large Files filter checks (the notice with Finder switched off and after a refused Empty Trash, the chip row keeps one height with the panel open or closed, scan at core's floor, size filter on groups 3 and 4 and in look v2 on the walk's frees-nothing rows, chip counts equal the rows shown with group 5 only under Virtual machines, hidden picks stay picks and Move takes the toolbar's figure, the strip ignores kind and group 5 and the table's footer counts as it does, toolbar status and floating notice, archive and download facts, a walk's frees-nothing row follows the size filter, the confirmation names hidden picks first, a copy picked with what stays is named, a new scan resets the kind and keeps the size)"
         )
@@ -154,6 +157,42 @@ import TinyEngine
         try check(state.summary.footer(picked: state.pickLine.picked) == "None of 5 picked", "and the footer's total with it")
     }
 
+    /// R4: with Finder switched off the move's notice says so and offers the Automation pane
+    /// where Empty Trash was; after a refused Empty Trash it says the Trash wasn't emptied; access granted brings Empty Trash back.
+    private static func theNoticeSaysWhenFinderIsOff() async throws {
+        let (state, engine, folder) = await make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        state.toggle("i1")
+        await engine.answerMove(FfiLargeFilesMoveReport(
+            moveId: "lm2",
+            results: [FfiLargeFileMoveResult(fileId: "i1", path: found[0].path, outcome: .movedToTrash, cause: nil, rawError: nil, bytesMoved: 800 * megabyte,
+                                             bytesMovedIsUpperBound: false, trashedPath: "/Users/alice/.Trash/i1.bin")],
+            bytesMovedToTrash: 800 * megabyte, bytesMovedIsUpperBound: false, movedCount: 1, failedCount: 0, skippedCount: 0, notAttemptedCount: 0,
+            stopped: nil))
+        var previewId: String?
+        await state.requestMove { previewId = $1 }?.value
+        if let previewId { await state.finishConfirmation(true, previewId: previewId)?.value }
+        let asked = LargeFilesToast.of(state, finder: .notVerified("not asked"))
+        try check(asked?.finderOff == false && asked?.detail == LargeFilesToast.undoLine, "Finder never asked: Empty Trash as today")
+        let off = LargeFilesToast.of(state, finder: .blocked("off"))
+        try check(off?.finderOff == true && off?.detail == "macOS has turned off TinySift’s control of Finder.",
+                  "Finder off: the reason replaces the Undo line: \(String(describing: off?.detail))")
+        state.noteEmptyTrashRefused()
+        let refused = LargeFilesToast.of(state, finder: .blocked("off"))
+        try check(refused?.title == "The Trash wasn’t emptied: macOS hasn’t let TinySift ask Finder to empty it." && refused?.finderOff == true
+                    && refused?.mark == .warning && state.canUndo, "a refused run keeps the notice, its Undo and the way to the pane")
+        await engine.failUndo(.Io(detail: "The Trash is busy"))
+        await state.undo()?.value
+        let undoFailed = LargeFilesToast.of(state, finder: .blocked("off"))
+        try check(state.problem != nil && undoFailed?.detail == state.problem,
+                  "a failed Undo shows under the refusal, never hidden: \(String(describing: undoFailed))")
+        let granted = LargeFilesToast.of(state, finder: .observed("allowed"))
+        try check(granted?.finderOff == false && granted?.title.contains("in the Trash") == true, "access granted: Empty Trash again")
+        try check(!LargeFilesTrash.finderRefused(nil), "no run, no refusal")
+        state.dismissNotice()
+        try check(!state.emptyTrashRefused && LargeFilesToast.of(state, finder: .blocked("off")) == nil, "closing the notice forgets it")
+    }
+
     private static func copiesOfArchivesAndDownloadsNameTheirFacts() throws {
         let archive = FfiLargeFile(id: "a", path: "/Users/alice/Downloads/Projects-2025.zip", name: "Projects-2025", group: "copies",
                                    reason: "Its contents sit unpacked beside it in Projects-2025", freesBytes: 1_310 * megabyte, freesIsExact: true,
@@ -256,5 +295,38 @@ import TinyEngine
         state.setSizeFilter(1_000 * megabyte)
         await state.scan()?.value
         try check(state.filter.kind == nil && state.filter.minBytes == 1_000 * megabyte, "the chip resets, the size stays: \(state.filter)")
+    }
+
+    /// UR-L3: while no kind filters only `All` reads pressed; a kind chip presses itself instead and unpresses `All`; `All` clears the kind
+    /// and leaves the size filter alone; pressing the filtering chip again clears it, as before. UR-L2: the size chip's label is the floor.
+    private static func allAndTheSizeChipFollowTheFilters() async throws {
+        let kinds = LargeFilesLens.allCases
+        func allPressed(_ shown: LargeFilesLens?) -> Bool { LookKindChipsRows.allPressed(shown: shown) }
+        func pressed(_ kind: LargeFilesLens, _ shown: LargeFilesLens?) -> Bool { LookKindChipsRows.kindPressed(kind, shown: shown) }
+        func next(_ shown: LargeFilesLens?, _ tapped: LargeFilesLens) -> LargeFilesLens? { LookKindChipsRows.next(after: shown, tapped: tapped) }
+        try check(LookKindChipsRows.allTitle == "All" && allPressed(nil) && kinds.allSatisfy { !pressed($0, nil) },
+                  "with every kind shown only All reads pressed")
+        try check(!allPressed(.video) && pressed(.video, .video) && kinds.filter { $0 != .video }.allSatisfy { !pressed($0, .video) },
+                  "a kind picked presses that chip alone and unpresses All")
+        try check(next(nil, .video) == .video && next(.video, .audio) == .audio && next(.video, .video) == nil,
+                  "a kind picks itself; pressing the filtering chip again clears it")
+        let (state, _, folder) = await make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try check(state.filter.floorLabel == "\(CleanCopy.bytes(500 * megabyte).replacingOccurrences(of: " ", with: "\u{00A0}")) or larger",
+                  "the size chip names the floor: \(state.filter.floorLabel)")
+        state.showKind(next(state.filter.kind, .video))
+        state.setSizeFilter(1_000 * megabyte)
+        state.showKind(nil)
+        try check(state.filter.kind == nil && state.filter.minBytes == 1_000 * megabyte && state.filter.floorLabel.hasSuffix("or larger"),
+                  "All clears the kind and leaves the size filter alone: \(state.filter)")
+    }
+
+    /// The kind chips pack left to right and wrap when the next one does not fit.
+    private static func theChipRowWrapsLeftToRight() throws {
+        let gap: CGFloat = 8
+        let full: [CGFloat] = [86, 123, 108, 174, 88, 88]
+        try check(LookKindChipsRows.lines(full, width: 707, spacing: gap) == [[0, 1, 2, 3, 4, 5]]
+                    && LookKindChipsRows.lines(full, width: 706, spacing: gap).count == 2,
+                  "chips pack left to right and wrap when the next one does not fit")
     }
 }

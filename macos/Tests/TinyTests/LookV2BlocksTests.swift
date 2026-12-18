@@ -11,6 +11,9 @@ import SwiftUI
         try nothingDrawableIsDropped()
         try foldersTakeAHueEachThenIdle()
         try aRampTakesItsPartSteps()
+        try theHubFollowsItsPhase()
+        try theHubCountsAndFlagsWithoutAGauge()
+        try theHubSpeaksEveryPhase()
         print(
             "PASS: 6 look v2 block checks (stepped bar order, grouping, rest, bad values, folder hues, ramp steps; ring hub phases, "
                 + "counting and flagged phases, spoken values)")
@@ -74,5 +77,54 @@ import SwiftUI
         try check(steps.segments.map(\.tone) == [Theme.Look.Ramp.memory(.main), Theme.Look.Ramp.memory(.lightest), Theme.Look.Ramp.memory(.darkest)],
                   "a category's parts are its main tone, the lightest, then the darkest (mock PART)")
         try check(steps.rest?.tone == Theme.Look.idle, "the remainder takes the tone the caller names")
+    }
+
+    private static func theHubFollowsItsPhase() throws {
+        typealias Phase = LookRingHub<LookRingSymbol>.Phase
+        try check(Phase.idle.share == 0 && !Phase.idle.showsCheck, "idle: an empty ring and the mark")
+        try check(Phase.scanning(0.4).share == 0.4 && Phase.scanning(0.4).tone == Theme.Look.ink2, "scanning fills in neutral ink")
+        try check(Phase.cleaning(0.62).tone == Theme.Look.action, "cleaning fills in the action blue")
+        try check(Phase.done(freed: true).share == 1 && Phase.done(freed: true).tone == Theme.Look.ok && Phase.done(freed: true).showsCheck,
+                  "done: full, green, with a check")
+        try check(Phase.done(freed: false).tone == Theme.Look.idle && Phase.done(freed: false).markTone == Theme.Look.ink3,
+                  "done with nothing freed stays neutral")
+        try check(Phase.cleaning(.nan).share == 0 && Phase.scanning(1.5).share == 1 && Phase.scanning(-1).share == 0,
+                  "a share that is not a number or out of range is held to 0...1")
+    }
+
+    private static func theHubCountsAndFlagsWithoutAGauge() throws {
+        typealias Phase = LookRingHub<LookRingSymbol>.Phase
+        let counting = Phase.counting
+        try check(counting.share == 0 && counting.turns, "counting fills nothing: its only arc is the one that turns")
+        try check(counting.tone == Theme.Look.ink2 && counting.markTone == Theme.Look.ink && !counting.showsCheck,
+                  "counting turns in neutral ink, the mark in ink, no check")
+        for (flag, tone) in [(LookRingFlag.warning, Theme.Look.warning), (.critical, Theme.Look.critical)] {
+            let flagged = Phase.flagged(flag)
+            try check(flagged.share == 0 && !flagged.turns, "flagged \(flag): the track only, no arc")
+            try check(flagged.markTone == tone && flagged.tone == tone, "flagged \(flag): the mark in its state colour")
+            try check(!flagged.showsCheck, "flagged \(flag): the mark stays, no check")
+        }
+        let others: [Phase] = [.idle, .scanning(0.4), .cleaning(0.4), .done(freed: true), .done(freed: false), .flagged(.warning)]
+        try check(others.allSatisfy { !$0.turns }, "only counting turns")
+        try check(([.idle, .scanning(0.4), .cleaning(0.4), .counting, .flagged(.warning), .flagged(.critical)] as [Phase]).allSatisfy { !$0.showsCheck },
+                  "only done draws the check")
+    }
+
+    private static func theHubSpeaksEveryPhase() throws {
+        typealias Phase = LookRingHub<LookRingSymbol>.Phase
+        let own: [(Phase, String)] = [
+            (.idle, "Not scanned"), (.scanning(0.4), "Scanning, \(ResourceFormat.percent(40))"), (.cleaning(0.62), "Cleaning, \(ResourceFormat.percent(62))"),
+            (.done(freed: true), "Done"), (.done(freed: false), "Done, nothing freed"), (.counting, "Scanning"),
+            (.flagged(.warning), "Needs attention"), (.flagged(.critical), "Failed"),
+        ]
+        for (phase, words) in own {
+            try check(phase.spoken == words && phase.value(nil) == words && phase.value("") == words,
+                      "\(phase) says \"\(words)\" with no words, or empty words, from the caller")
+        }
+        try check(Phase.counting.value("18,420 checked") == "18,420 checked", "counting speaks the caller's count")
+        try check(Phase.flagged(.warning).value("Some folders couldn't be read") == "Some folders couldn't be read",
+                  "flagged speaks the caller's words")
+        try check(!Phase.counting.spoken.contains("%") && !Phase.counting.value("18,420 checked").contains("%"),
+                  "counting never says a percentage (A16)")
     }
 }

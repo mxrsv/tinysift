@@ -9,6 +9,7 @@ import TinyEngine
     private static let start: UInt64 = 1_000
 
     static func run() throws {
+        try thePanelsActionsDoNothingForAProcessThatIsNoLongerLive()
         print(
             "PASS: 0 CPU suspects checks (impact ranking, calm grid, tile warning and sentence, Agents span, no remainders or idle tiles, room and held order, band span and culprits, folded agents, off path, a tile opens its panel bound to PID plus start time, panel actions on a gone process)"
         )
@@ -67,5 +68,30 @@ import TinyEngine
     /// Only a confirmation is waiting, for this one process and kind: nothing runs before `ConfirmDialog` answers.
     private static func asks(_ actions: ActionState, _ process: FfiProcessInfo, _ kind: FfiTerminateKind) -> Bool {
         actions.pending?.target == .process(process, kind) && actions.running == nil && actions.notice == nil
+    }
+
+    /// The panel's Quit and Force Quit only ask, and only for the process it opened on while it is still live (PO5).
+    private static func thePanelsActionsDoNothingForAProcessThatIsNoLongerLive() throws {
+        let rows = [process(200, "worker", 5), process(201, "other", 3)]
+        let live = state(rows)
+        let group = try require(live.cpuGroups(locked: false).first { $0.name == "worker" }, "worker is a group")
+        let worker = try require(group.members.first, "worker has a process")
+        let reused = AppGroup(id: group.id, name: group.name, bundlePath: nil,
+                              members: [FfiProcessInfo(pid: worker.pid, name: "worker", user: "me", isCurrentUser: true, parentPid: 1,
+                                                       startTime: worker.startTime + 1, cpuPercent: 1, cpuMeasured: true, memoryBytes: 1,
+                                                       executablePath: nil, refusal: nil)])
+        let left = state([rows[1]])
+        for (action, kind) in [(StatsDetailAction.quit, FfiTerminateKind.graceful), (.forceQuit, .force)] {
+            let name = action.title
+            func perform(_ opened: AppGroup, on state: AppState) -> ActionState {
+                // One question at a time: the last pass's question is answered (Cancel) before this one asks.
+                state.actions.cancel()
+                StatsDetailActions.perform(action, opened: opened, current: opened, state: state)
+                return state.actions
+            }
+            try check(asks(perform(group, on: live), worker, kind), "the panel's \(name) for a live process opens its confirmation")
+            try check(untouched(perform(group, on: left)), "the panel's \(name) for a process that left the sample does nothing")
+            try check(untouched(perform(reused, on: state(rows))), "the panel's \(name) for a reused PID does nothing")
+        }
     }
 }

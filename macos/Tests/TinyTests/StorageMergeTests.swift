@@ -9,7 +9,7 @@ import TinyEngine
         try oneStorageSwitchWithTheUpgradeRule()
         try oneRowCarriesBothFeaturesMarks()
         try backAndCrumbsGoUpAndLightTheRowLeft()
-        print("PASS: 6 Storage navigation checks")
+        print("PASS: 3 Storage navigation checks")
     }
 
     private static func make(storage: FakeStorageEngine = FakeStorageEngine()) -> (AppState, () -> Void) {

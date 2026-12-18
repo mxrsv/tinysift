@@ -26,9 +26,11 @@ import TinyEngine
         try await endAllAsksFirstAndHonoursBusy()
         try await actionsAreBoundToTheRootsPIDAndStartTime()
         try theSessionPanelIsBoundToTheRootAndSaysEnded()
+        try await thePanelsActionsAskAndReachOneSessionOnly()
         try await aSessionPanelReadsThisListsProcesses()
         try await aCloseFromAPageThatLeftLeavesTheNextPagesPanel()
         try landingsWaitForACurrentSample()
+        try aWaitingBoardKeepsItsPanelAndNeverClosesIt()
         try await aSessionOfAToolSwitchedOffClosesItsPanel()
         try await anEndThatResolvesToNothingSaysSo()
         try theListsLinesAndFiguresAddUp()
@@ -528,6 +530,65 @@ import TinyEngine
         try check(panel(refused.session, rows: refused.rows).strong.isEmpty, "a root core refuses has no Quit or Force Quit")
     }
 
+    private static func thePanelsActionsAskAndReachOneSessionOnly() async throws {
+        let engine = ScriptedProcessEngine()
+        await engine.setFolders([20: "/dev/tinysift", 30: "/dev/tinysift", 40: "/dev/tinysift"])
+        let state = AppState(processEngine: engine)
+        state.readsAgents = true
+        state.statsRegions = [.agents]
+        await engine.next(.success(ResourceHistoryTests.snapshot(1_000, [row(20, cpu: 80), row(21, "node", parent: 20, cpu: 3), row(30, cpu: 0), row(40, cpu: 0)])))
+        state.requestRefresh()
+        await state.waitForRefresh()
+        state.stop()
+        let live = state.agentSessions
+        let working = try require(live.first(where: { $0.root.pid == 20 }), "the working session is in the sample")
+        let page = model(live) { $0.idle = AgentIdleTracker() }
+        let shown = AgentsDetailPanelModel.session(working, ports: [], ended: false, branch: nil, now: now, limit: nil, parent: nil, live: state.processes)
+        // Quit and Force Quit on the panel ask about this session's root alone, and send nothing.
+        AgentsDetailActions.perform(.quit, panel: shown, state: state)
+        guard case .process(let quit, .graceful)? = state.actions.pending?.target else { throw CheckFailure(message: "Quit asks about the root") }
+        try check(quit.identity == working.root && state.actions.running == nil, "Quit is bound to the root's PID plus start time and only asks")
+        state.actions.cancel()
+        AgentsDetailActions.perform(.forceQuit, panel: shown, state: state)
+        guard case .process(let force, .force)? = state.actions.pending?.target else { throw CheckFailure(message: "Force Quit asks about the root") }
+        try check(force.identity == working.root, "Force Quit is bound to the same root")
+        state.actions.cancel()
+        // A line reaches its own PID: the node the session started.
+        let child = try require(shown.lines.first(where: { $0.pid == 21 }), "the node is a line")
+        AgentsDetailActions.perform(.quit, line: child, panel: shown, state: state)
+        guard case .process(let node, .graceful)? = state.actions.pending?.target else { throw CheckFailure(message: "a line asks about its PID") }
+        try check(node.pid == 21, "a line's Quit reaches that process only")
+        state.actions.cancel()
+        // A panel for a root that was renumbered (same PID, another start time) receives nothing.
+        let stale = AgentSession(id: working.id, tool: working.tool, root: ProcessIdentity(pid: 20, startTime: working.root.startTime + 1), folder: working.folder,
+                                 directory: working.directory, label: working.label, usage: working.usage)
+        AgentsDetailActions.perform(.quit, panel: AgentsDetailPanelModel.session(stale, ports: [], ended: false, branch: nil, now: now, limit: nil, parent: nil, live: []),
+                                    state: state)
+        try check(state.actions.pending == nil, "a renumbered root never receives Quit through the panel")
+        // The repo's panel: End all reaches the idle sessions, never the working one; a line's End reaches its session only.
+        let row = try require(page.sessions.repos.first, "one repo holds the three sessions")
+        let repo = AgentsDetailPanelModel.repo(row, limit: nil)
+        try check(repo.subject == .repo(row.id) && repo.bound == nil && repo.linesNoun == "Sessions" && repo.lines.count == 3, "the repo's panel lists its sessions")
+        try check(repo.strong == [.endAll(2)] && repo.quiet == [.openFolder, .copyPath], "End all N idle and the folder actions")
+        AgentsDetailActions.perform(.endAll(2), panel: repo, state: state)
+        guard case .processes(let roots)? = state.actions.pending?.target else { throw CheckFailure(message: "End all asks about the idle sessions") }
+        try check(Set(roots.map(\.pid)) == [30, 40] && state.actions.running == nil, "End all asks once for the idle sessions and leaves the working one out")
+        state.actions.cancel()
+        let idleLine = try require(repo.lines.first(where: { $0.pid == 30 }), "an idle session has a line")
+        try check(idleLine.actions == [.end] && repo.lines.first(where: { $0.pid == 20 })?.actions == [.quit], "idle lines offer End, the working one Quit")
+        try check(Set(repo.lines.map(\.identity)) == Set(row.sessions.map(\.root)) && repo.lines.allSatisfy { $0.pid == $0.identity.pid },
+                  "each line carries its own session's root, not one paired by position")
+        AgentsDetailActions.perform(.end, line: idleLine, panel: repo, state: state)
+        guard case .processes(let one)? = state.actions.pending?.target else { throw CheckFailure(message: "End on a line asks about its session") }
+        try check(one.map(\.pid) == [30], "End on a line reaches that session only")
+        state.actions.cancel()
+        // Opening binds the panel's PID reads to the session's processes; closing (× or Esc) drops them.
+        state.openDetailPanel(bound: working.root)
+        try check(state.detailBound == working.root && Set(state.detailMembers.map(\.pid)) == [20, 21], "the panel reads the session's processes")
+        state.closeDetailPanel()
+        try check(state.detailBound == nil && state.detailMembers.isEmpty && state.detailReads.isEmpty, "closing clears the binding and the reads")
+    }
+
     /// A child the session spawned since the last list read is among the panel's PIDs as soon as the next list is read, not one read later.
     private static func aSessionPanelReadsThisListsProcesses() async throws {
         let engine = ScriptedProcessEngine()
@@ -593,6 +654,19 @@ import TinyEngine
         try check(current.step(for: AgentsOpening.repo("nope"), sessions: live) == .drop && current.step(for: AgentsOpening.session("gone"), sessions: live) == .drop
                   && current.step(for: AgentsOpening.limits, sessions: live) == .drop, "what the page does not show is dropped, not kept")
         try check(current.step(for: StatsOpenRequest.Item.session(id, directory: nil)) == .open(.repo(repo.id)), "a search landing opens it too")
+    }
+
+    private static func aWaitingBoardKeepsItsPanelAndNeverClosesIt() throws {
+        let live = sessions([(1, "x", 1)])
+        let panel = AgentsDetailPanelModel.session(live[0], ports: [], ended: false, branch: nil, now: now, limit: nil, parent: nil, live: [])
+        let keep = AgentsPanelKeep()
+        try check(keep.shown(fresh: panel, waiting: false) == panel, "a current board shows the fresh panel")
+        try check(keep.shown(fresh: nil, waiting: true) == panel, "a waiting board keeps the last panel, no flicker")
+        try check(!AgentsPanelKeep.closes(open: .session(live[0].id), shown: nil, waiting: true), "a waiting board never closes the panel")
+        try check(AgentsPanelKeep.closes(open: .session(live[0].id), shown: nil, waiting: false), "a current board with nothing to show does")
+        try check(!AgentsPanelKeep.closes(open: nil, shown: nil, waiting: false), "nothing open, nothing to close")
+        keep.reset()
+        try check(keep.shown(fresh: nil, waiting: true) == nil, "another open or a close drops the kept panel")
     }
 
     private static func aSessionOfAToolSwitchedOffClosesItsPanel() async throws {

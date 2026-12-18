@@ -594,6 +594,8 @@ final class AppState {
             self?.runningScan(besides: .largeFiles)?.holdsUp ?? (self?.largeFilesFolderScanning == true ? RunningScan.largeFiles.holdsUp : nil)
         }
         // A folder's Duplicates scan shares the home's scan slot in core: each waits for the other.
+        // Browsers' Undo restores from a backup in the Trash: any run on the shared state that emptied it ends the Undo, on screen or not.
+        clean.reportArrived = { [weak self] in self?.browsers.trashEmptied(by: $0) }
         duplicates.editsAfterMove = { true }
         duplicates.writeElsewhere = { [weak self] in self?.runningWrite(besides: .duplicates) != nil || self?.duplicatesFolderBusy == true }
         duplicates.scanElsewhere = { [weak self] in

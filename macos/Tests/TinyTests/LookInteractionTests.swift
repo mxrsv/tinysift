@@ -12,6 +12,7 @@ import TinyEngine
         try await theDarkWindowKeepsItsSheetsAndDialogs()
         try theMenuHoldsHoweverItOpened()
         try arrowsMoveWithinControlsAndLists()
+        try sortsKeepUnreadLastAndTiesStable()
         try focusMovingRowToRowKeepsTheHold()
         try theWindowLettingGoEndsThePointerHold()
         try aDimmedStepSaysWhenItOpens()
@@ -185,6 +186,27 @@ import TinyEngine
                                share: nil, last: .text(nil), value: cpu ?? -1, lastValue: memory)
         row.rank = cpu
         return row
+    }
+
+    /// The review: CPU ascending was `rows.reversed()`, so unread rows came first; the name sort had no tie-break, so two
+    /// `Claude Code · tinysift` sessions swapped whenever their CPU order flipped.
+    private static func sortsKeepUnreadLastAndTiesStable() throws {
+        let ranked = LookRowOrder.ranked([row("w", "Warm", cpu: 5, memory: 3), row("u", "Unread", cpu: nil, memory: nil),
+                                          row("x", "Xcode", cpu: 1, memory: 9), row("b", "Busy", cpu: 1, memory: 1)])
+        try check(ranked.map(\.id) == ["w", "b", "x", "u"], "descending: unread last, equal figures by name")
+        let ascending = LookTableSort.main.picking(.main).apply(to: ranked)
+        try check(ascending.map(\.id) == ["b", "x", "w", "u"], "CPU ascending: lowest first, ties by name, unread still last: \(ascending.map(\.id))")
+        let byMemory = LookTableSort.main.picking(.last)
+        try check(byMemory.apply(to: ranked).map(\.id) == ["x", "w", "b", "u"], "last column descending, unread last")
+        try check(byMemory.picking(.last).apply(to: ranked).map(\.id) == ["b", "w", "x", "u"], "and ascending, unread last")
+
+        let one = row("agent:300:1", "Claude Code · tinysift", cpu: 2, memory: 1), two = row("agent:301:1", "Claude Code · tinysift", cpu: 3, memory: 1)
+        let byName = LookTableSort.main.picking(.name)
+        try check(byName.apply(to: [one, two]).map(\.id) == byName.apply(to: [two, one]).map(\.id), "two sessions of one name keep one order")
+        let reversed = byName.picking(.name)
+        try check(reversed.apply(to: [one, two]).map(\.id) == reversed.apply(to: [two, one]).map(\.id), "Z to A too")
+        let sameMemory = byMemory.apply(to: [one, two]).map(\.id)
+        try check(sameMemory == byMemory.apply(to: [two, one]).map(\.id), "equal last figures keep one order")
     }
 
     // MARK: 6. Focus

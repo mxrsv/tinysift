@@ -6,7 +6,7 @@ import Foundation
     static func run() throws {
         try everyBuildTurnsEveryRegionOn()
         try aReleaseDrawsTheLogosAsDevelopmentDoes()
-        print("PASS: 2 stats pages switch checks (every region on in a release, routing per region, ⌘F owner, release glyph)")
+        print("PASS: 0 stats pages switch checks (every region on in a release, routing per region, ⌘F owner, release glyph)")
     }
 
     private static func everyBuildTurnsEveryRegionOn() throws {

@@ -8,6 +8,7 @@ import TinyEngine
     static func run() throws {
         try cpuAndMemoryStatusesUseTheAppsWords()
         try networkSaysHeavyOnlyOverTheConstant()
+        try theLaneAxisDividesTheDrawnSpan()
         try aBreakdownKeepsEachPartsStep()
         print(
             "PASS: 3 look v2 CPU, Memory and Network checks (status words, the 100 MB/s constant, lane axis, breakdown steps, Network figures and span)"
@@ -50,6 +51,25 @@ import TinyEngine
         try check(LookRegionStatus.network(unread) == nil, "rates that could not be read say nothing")
         let words = [LookRegionStatus.network(usage()), LookRegionStatus.network(usage(down: 200_000_000))].compactMap { $0?.text }
         try check(!words.contains { $0.contains("Connected") || $0.contains("Offline") }, "the app cannot tell: no Connected, no Offline")
+    }
+
+    private static func theLaneAxisDividesTheDrawnSpan() throws {
+        try check(LookLaneAxis.relative(span: 900) == ["15 min ago", "10", "5", "Now"], "15 minutes in thirds")
+        try check(LookLaneAxis.relative(span: 3600) == ["60 min ago", "45", "30", "15", "Now"], "an hour in quarters")
+        try check(LookLaneAxis.relative(span: 21_600) == ["6 h ago", "4", "2", "Now"], "six hours in thirds")
+        try check(LookLaneAxis.relative(span: 86_400) == ["24 h ago", "18", "12", "6", "Now"], "a day in quarters")
+        try check(LookLaneAxis.relative(span: 380) == ["6 min ago", "4", "2", "Now"], "a short history labels what is drawn, not the range")
+        try check(LookLaneAxis.relative(span: 40) == ["40 s ago", "Now"], "under 90 s: seconds")
+        try check(LookLaneAxis.relative(span: 0).isEmpty && LookLaneAxis.relative(span: .nan).isEmpty, "nothing drawn, no labels")
+        let newest = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let clock = LookLaneAxis.clock(span: 3600, newest: newest)
+        try check(clock.count == 6 && Set(clock).count == 6, "six clock labels, each its own time")
+        try check(LookLaneAxis.clock(span: 3600, newest: nil).isEmpty, "no record, no clock labels")
+        // A record of a few minutes puts several ticks in one minute: each time is printed once, the other ticks stay blank in place.
+        let short = LookLaneAxis.clock(span: 120, newest: newest)
+        let said = short.filter { !$0.isEmpty }
+        try check(short.count == 6 && said.count < 6 && Set(said).count == said.count && short.last?.isEmpty == false,
+                  "a short record never repeats a time, and keeps the newest: \(short)")
     }
 
     private static func aBreakdownKeepsEachPartsStep() throws {

@@ -10,6 +10,8 @@ import TinyEngine
         try memoryBreakdownAddsUpToTheRAM()
         try memoryAreasAreInProportion()
         try memoryRowsBarIsAShareOfTheRAM()
+        try cpuBreakdownIsOneReadAndNeverNegative()
+        try cpuRowsShareOneScaleAndTopThree()
         try theSidebarSaysMemoryWithTheNewLook()
         try everyCPURowRecordsItsLastFiveMinutes()
         try areasNeverCutTheirNameOrFigure()
@@ -91,6 +93,35 @@ import TinyEngine
         let code = try unwrap(model.rows.first, "Code first")
         try check(code.name == "Code" && abs((code.share ?? 0) - 6.1 / 24) < 1e-6, "the bar is the app's memory ÷ total RAM")
         try check(LookTableColumns(main: "Memory", last: nil).last == nil, "Process and Memory only: no Compressed column (DS79)")
+    }
+
+    private static func cpuBreakdownIsOneReadAndNeverNegative() throws {
+        let model = LookCPUModel(usage: usage(cpu: 36, usedGiB: 14.8), listCPU: 36, history: LookHistory(MachineRecord()), range: .quarter,
+                                 ranked: ranked(by: .cpu), sessions: [], series: [:])
+        let breakdown = try unwrap(model.breakdown, "a Breakdown")
+        try check(abs(breakdown.parts.reduce(0) { $0 + $1.value } - 100) < 1e-6, "the parts and Idle add up to 100% of the Mac")
+        try check(breakdown.parts.last.map { $0.name == "Idle" && abs($0.value - 64) < 1e-6 } == true, "Idle = 100 − the list read's CPU")
+        // AC-C2: the Mac's total fell below what the apps read between two reads; the parts shrink, none goes negative.
+        let spike = try unwrap(LookCPUModel.breakdown(model.rows, listCPU: 20), "a Breakdown in a spike")
+        try check(spike.parts.allSatisfy { $0.value >= 0 } && abs(spike.parts.reduce(0) { $0 + $1.value } - 100) < 1e-6,
+                  "no part negative when the total falls below the apps' sum: \(spike.parts.map(\.value))")
+        try check(LookCPUModel.breakdown(model.rows, listCPU: nil) == nil, "no list read: a grey ring, never a guess")
+    }
+
+    private static func cpuRowsShareOneScaleAndTopThree() throws {
+        let ranked = ranked(by: .cpu)
+        let series = Dictionary(uniqueKeysWithValues: ranked.prefix(2).enumerated().map { index, group in (group.id, index == 0 ? [100.0, 456] : [50.0, 192]) })
+        let model = LookCPUModel(usage: usage(cpu: 36, usedGiB: 14.8), listCPU: 36, history: LookHistory(MachineRecord()), range: .quarter,
+                                 ranked: ranked, sessions: [], series: series)
+        guard case .trend(let first) = model.rows[0].last, case .trend(let second) = model.rows[1].last else {
+            throw CheckFailure(message: "the CPU page's last column is `Last 5 min`")
+        }
+        try check(first == [100.0 / 456, 1] && second == [50.0 / 456, 192.0 / 456], "every row on one scale, the highest value any row reached")
+        guard case .trend(let none) = model.rows[2].last else { throw CheckFailure(message: "a row without a record") }
+        try check(none.isEmpty, "a row with nothing recorded draws no line, never a flat zero")
+        try check(model.top.map(\.name) == ["Code", "Chrome", "Discord"], "Top by CPU: the table's first three: \(model.top.map(\.name))")
+        try check(model.rows.allSatisfy { ($0.share ?? 0) <= 1 } && abs((model.rows[0].share ?? 0) - 456.0 / 12 / 100) < 1e-6,
+                  "a row's bar is its share of the Mac, never above it")
     }
 
     // MARK: CPU
