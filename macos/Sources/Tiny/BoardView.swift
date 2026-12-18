@@ -30,6 +30,8 @@ struct BoardShownPopover: Equatable {
         case scanAsk
         /// A failed or unavailable tile's reason (D150, D151).
         case reason(BoardReason)
+        /// An AGENTS session tile's popover (D127).
+        case session(BoardSessionPopover)
     }
 
     let tile: String
@@ -117,6 +119,8 @@ struct BoardWindow: View {
         case .smartCleanStop: state.boardStopSmartClean()
         case .cleanGroup(let id): state.openReviewSheet(.group(id))
         case .cleanMore: state.openReviewSheet(.more)
+        // With `SessionPopoverSwitch` on, AGENTS' strip opens a session's popover itself (`BoardTileContent.sessionPopover`); this is the
+        // switch off: the Agents sheet at the session's repo.
         case .session(let id):
             state.open(.item(.agents, .session(id, directory: state.agentSessions.first { $0.id == id }?.directory)))
         case .diskSheet: state.openDiskSheet()
@@ -252,6 +256,9 @@ private struct BoardAgentsHost: View {
             BoardTilesStrip(label: BoardAgents.label, tiles: tiles, open: open) { tile, close in
                 if let limit = tile.limit {
                     AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) })
+                } else if let id = tile.sessionPopover {
+                    // A session tile opens its popover under itself (D127), behind `SessionPopoverSwitch`; off, it opens the Agents sheet.
+                    BoardSessionPopoverHost(state: state, id: id, close: close)
                 }
             }
         }
@@ -450,6 +457,7 @@ extension BoardView where TopBar == AnyView, System == AnyView, Clean == AnyView
             case .memory(let model): AnyView(BoardMemoryPopoverView(model: model, pointedRow: shown.pointedRow))
             case .scanAsk: AnyView(BoardScanAskView())
             case .reason(let reason): AnyView(BoardReasonPopoverView(reason: reason))
+            case .session(let model): AnyView(BoardSessionPopoverView(model: model, pointedRow: shown.pointedRow))
             }
         }
         clean = {
@@ -507,7 +515,7 @@ private struct BoardToolsAndAppsRow<Reason: View>: View {
 }
 
 /// TOOLS, APPS and AGENTS: a tile opens what it holds through `open`, and a failed or unavailable tile its reason popover under it, the
-/// board not dimmed, the tile showing the selected ring (D150; D27's recipe).
+/// board not dimmed, the tile showing the selected ring (D150; D27's recipe); so do a limit tile (D136) and a session tile (D127).
 private struct BoardTilesStrip<Reason: View>: View {
     let label: String
     let tiles: [BoardTileContent]
@@ -520,7 +528,7 @@ private struct BoardTilesStrip<Reason: View>: View {
     var body: some View {
         BoardStrip(label: label) {
             ForEach(tiles) { tile in
-                if tile.target == .reason || tile.limit != nil {
+                if tile.opensPopover {
                     BoardTile(content: tile, open: { shown = shown == tile.id ? nil : tile.id }, selected: shown == tile.id || inline == tile.id)
                         .popover(isPresented: presented(tile), arrowEdge: .bottom) { reason(tile) { shown = nil } }
                         .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
@@ -530,17 +538,18 @@ private struct BoardTilesStrip<Reason: View>: View {
                 }
             }
         }
-        // A tile that no longer fails forgets its open reason, so a later failure never reopens it by itself.
+        // A tile that no longer fails forgets its open reason, so a later failure never reopens it by itself; a session that left the
+        // strip (ended, or no longer among the busiest) forgets its popover.
         .onChange(of: tiles) { _, now in
-            if let open = shown, !now.contains(where: { $0.id == open && ($0.target == .reason || $0.limit != nil) }) {
+            if let open = shown, !now.contains(where: { $0.id == open && $0.opensPopover }) {
                 shown = nil
             }
         }
     }
 
-    /// Open while its tile still fails: a scan or a read started elsewhere closes it.
+    /// Open while its tile still fails: a scan or a read started elsewhere closes it, as the Develop menu turning the session popover off does.
     private func presented(_ tile: BoardTileContent) -> Binding<Bool> {
-        Binding(get: { shown == tile.id && (tile.target == .reason || tile.limit != nil) }, set: { if !$0, shown == tile.id { shown = nil } })
+        Binding(get: { shown == tile.id && tile.opensPopover }, set: { if !$0, shown == tile.id { shown = nil } })
     }
 }
 

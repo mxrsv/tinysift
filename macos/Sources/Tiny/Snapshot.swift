@@ -54,6 +54,10 @@ extension Main {
         case agentsSheetLimit = "agents-sheet-limit"
         case agentsSheetUnavailable = "agents-sheet-unavailable"
         case agentsSheetWorst = "agents-sheet-worst"
+        // An agent session's popover (SessionPopoverSwitch)
+        case agentsSheetSessionPopover = "agents-sheet-session-popover"
+        case boardSessionPopover = "board-session-popover"
+        case boardSessionPopoverWorst = "board-session-popover-worst"
         // The widget board
         case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask",
              boardScanning = "board-scanning"
@@ -155,6 +159,12 @@ extension Main {
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
         // The Agents sheet stays behind its switch: every other scene draws the board the released app draws.
         AgentsSheetSwitch.override = agentsSheetScenes.contains(scene)
+        // So does the session popover: only its own scenes draw a session tile or line that opens one.
+        SessionPopoverSwitch.override = boardSessionPopoverScenes.contains(scene) || scene == .agentsSheetSessionPopover
+        if boardSessionPopoverScenes.contains(scene) {
+            try await renderBoardSessionPopover(scene, to: url)
+            return
+        }
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
