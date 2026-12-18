@@ -15,7 +15,7 @@ import TinyEngine
 enum BoardPopoverKind: String, Equatable, Sendable {
     case cpu, memory
 
-    /// "Show all processes" opens the page that lists them until the full process list's sheet is designed (D60).
+    /// The page the sidebar window draws for this popover's measure; on the board "Show all processes" opens the Processes sheet instead (D99).
     var page: AppState.Screen {
         switch self {
         case .cpu: .cpu

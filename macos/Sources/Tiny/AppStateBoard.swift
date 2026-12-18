@@ -7,6 +7,7 @@ import Foundation
 //   BoardNotYet.notice(_:)           the toast for a page the board has no sheet for yet, which stays shut (D68)
 //   AppState.openOnBoard(_:)         a page the board draws its own way: Smart Clean's Review sheet, Storage's Startup disk sheet,
 //                                    Large Files', Duplicates', Projects', Docker's, Browsers' and Applications' sheets, CPU's and Memory's popovers
+//   AppState.openProcessesSheet(_:)  the popovers' Show all processes: the Processes sheet on that measure (D99)
 //   AppState.boardClean(now:)        the CLEAN strip: Smart Clean, its four largest groups and More
 //   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
@@ -38,10 +39,6 @@ enum BoardNotYet {
         default: page.title
         }
     }
-
-    /// The CPU and Memory popovers' `Show all processes`: the full process list has no sheet yet (track B), while CPU and Memory
-    /// themselves open their popovers (`openOnBoard`).
-    static let processList = ActionNotice(tone: .info, text: "The full process list isn’t on the board yet.")
 
     static func notice(_ page: AppState.Screen) -> ActionNotice { ActionNotice(tone: .info, text: text(page)) }
 
@@ -83,9 +80,12 @@ enum BoardSheet: Equatable, Sendable {
     case browsers
     /// The Applications sheet (track B, D97, D207 to D217): the app list, with its reviews and report in the same frame.
     case applications
+    /// The Processes sheet (track B, D99 to D101, D218 to D227), on the popover's measure: CPU or Memory. A new measure moves within the open
+    /// sheet, as a new focus does on the Review sheet.
+    case processes(BoardPopoverKind)
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes }
 
     var kind: Kind {
         switch self {
@@ -98,6 +98,7 @@ enum BoardSheet: Equatable, Sendable {
         case .docker: .docker
         case .browsers: .browsers
         case .applications: .applications
+        case .processes: .processes
         }
     }
 }
@@ -301,6 +302,7 @@ extension AppState {
             case .docker: Screen.docker.title
             case .browsers: BoardBrowsersSheet.title
             case .applications: BoardApplicationsSheet.title
+            case .processes: BoardProcessesSheet.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
         }
@@ -382,6 +384,14 @@ extension AppState {
         default:
             return false
         }
+    }
+
+    /// The CPU or Memory popover's `Show all processes` (D27, D99): the Processes sheet on that measure, as a new trail (D154). It reads
+    /// what the window already holds and starts nothing.
+    func openProcessesSheet(_ kind: BoardPopoverKind) {
+        boardAfterDisk = nil
+        boardTrail = []
+        boardSheet = .processes(kind)
     }
 
     /// Opens the Smart Clean Review sheet over the board. It scans nothing and ticks nothing: it lists what the selection already holds.

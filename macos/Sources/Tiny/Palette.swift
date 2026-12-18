@@ -992,7 +992,9 @@ extension Theme.Look {
         static let freeDot = Color.white.opacity(0.14)
         /// The 14 pt ring glyph's track, and its arc for CPU and Memory (Stitch's cyan and purple).
         static let ringTrack = Color.white.opacity(0.10)
-        static let cpu = Color(hex: 0x3CD3FE)
+        /// The CPU cyan as a hex, for a mark that takes a `ReadingHue` (the level's 5-minute strip) and must stay `cpu`.
+        static let cpuHex: UInt32 = 0x3CD3FE
+        static let cpu = Color(hex: cpuHex)
         static let memory = Color(hex: 0xAF52DE)
         /// Green marks only the Smart Clean total and a cleanable dot (D8); blue is the board's buttons and selection (D40).
         static let cleanable = Color(nsColor: .systemGreen)
@@ -1041,6 +1043,9 @@ extension Theme.Look {
         /// Memory's "Where it went" (D53): apps in the Memory purple, compressed and macOS in two lighter tints of it, each over 3:1 on the
         /// popover (Stitch's fainter 70% and 45% shades read 2.8:1 and 1.8:1); 2 pt gaps and the legend's words tell them apart too.
         static let memoryParts: [Color] = [memory, Color(hex: 0xCB8FEA), Color(hex: 0xE3C2F3)]
+        /// CPU's breakdown on the Processes sheet (D224): apps in the CPU cyan, agents and macOS in two lighter solid tints of it, as Memory's
+        /// parts are, each over 3:1 on the sheet; never the faded opacities `StatsCategory.shade` drew. Idle keeps the track's fill.
+        static let cpuParts: [Color] = [cpu, Color(hex: 0x94E7FE), Color(hex: 0xCEF4FE)]
 
         /// A sheet row's 8 pt swatch and its summary bar's ends: 2 pt and half the 10 pt bar.
         static let swatchRadius: CGFloat = 2

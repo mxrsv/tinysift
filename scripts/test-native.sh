@@ -402,11 +402,13 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/LookRowOrder.swift"
   "$ROOT/macos/Sources/Tiny/LookOverviewModel.swift"
   "$ROOT/macos/Sources/Tiny/LookTableRows.swift"
+  "$ROOT/macos/Sources/Tiny/LookProcessTableWords.swift"
   "$ROOT/macos/Sources/Tiny/LookKeyboard.swift"
   "$ROOT/macos/Sources/Tiny/LookDayRecord.swift"
   "$ROOT/macos/Sources/Tiny/LookStorageSplit.swift"
   "$ROOT/macos/Sources/Tiny/LookToolRun.swift"
   "$ROOT/macos/Sources/Tiny/LookMemoryModel.swift"
+  "$ROOT/macos/Sources/Tiny/LookCPUModel.swift"
   "$ROOT/macos/Sources/Tiny/LookAppsModel.swift"
   "$ROOT/macos/Sources/Tiny/CulpritRecord.swift"
   "$ROOT/macos/Sources/Tiny/DiskRecord.swift"
@@ -448,6 +450,10 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SearchSampleData.swift"
   "$ROOT/macos/Sources/Tiny/RAMCardsModel.swift"
   "$ROOT/macos/Sources/Tiny/StatsDetailPanelModel.swift"
+  "$ROOT/macos/Sources/Tiny/ProcessKind.swift"
+  "$ROOT/macos/Sources/Tiny/ProcessKindGroups.swift"
+  "$ROOT/macos/Sources/Tiny/CPUScale.swift"
+  "$ROOT/macos/Sources/Tiny/ProcessDetailClustersModel.swift"
   "$ROOT/macos/Sources/Tiny/DropToQuitModel.swift"
   "$ROOT/macos/Sources/Tiny/AppStateDetailPanel.swift"
   "$ROOT/macos/Sources/Tiny/Finder.swift"
@@ -533,6 +539,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardDockerSheet.swift"
   "$ROOT/macos/Sources/Tiny/BoardBrowsersSheet.swift"
   "$ROOT/macos/Sources/Tiny/BoardApplicationsSheet.swift"
+  "$ROOT/macos/Sources/Tiny/BoardProcessesSheet.swift"
   "$ROOT/macos/Sources/Tiny/LookKindChipsRows.swift"
   # End of look v2 region large-files
   # Look v2 region browsers: the page's model, ticks, words and Clean
@@ -691,6 +698,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardDockerSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardBrowsersSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardApplicationsSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardProcessesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SidebarJobsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ListKitTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsBlocksTests.swift" \

@@ -59,8 +59,8 @@ extension AppState {
         switch page {
         case .smartClean: openCleanReview()
         case .agents: openAgents(.limits)
-        // On the board CPU and Memory are their popovers under their tiles, as the menu bar's tiles open them: the full process list
-        // has no sheet yet (D60).
+        // On the board CPU and Memory are their popovers under their tiles, as the menu bar's tiles open them; the popover's Show all
+        // processes opens the Processes sheet (D27, D99).
         case .cpu: openProcessAlert(.cpu)
         case .ram: openProcessAlert(.memory)
         }

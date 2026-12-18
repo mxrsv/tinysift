@@ -184,7 +184,7 @@ All decisions are the owner's, 2026-12-13, on Stitch renders, unless dated other
 | D221 | The sheet's `⋯` holds Open in Activity Monitor and Monitor Settings…, beside a Refresh button (⌘R) in the header, as today's CPU and Memory pages' `⋯` (owner, 2026-12-17, Q4). | Both items reachable from the sheet. | AC12 |
 | D222 | An app's detail level lists its processes in today's kind groups (Tabs & web pages, Graphics, Extensions, Background; `ProcessKindGroups`), each a 52 pt row that opens inside itself as D91, with no `Show N more`; not the render's flat list cut at six (owner, 2026-12-17, Processes Q1). | The process tree keeps its groups; no cut in the list. | AC8, AC12 |
 | D223 | A row of the detail level's process list shows both CPU and Memory in fixed columns, sorted by the measure the sheet shows; today's panel shows only that measure (owner, 2026-12-17, Q2). | Both figures on every process row, each column on one right edge. | AC8 |
-| D224 | CPU's breakdown draws its parts in solid cyan tints, as Memory's purple ones, so each part reaches 3:1 on the sheet and against its neighbour; never faded opacities (today's `StatsCategories.shade`). Idle keeps the track's fill and its legend swatch is outlined (owner, 2026-12-17, Q3). | No breakdown part is an opacity of the data colour. | AC12 |
+| D224 | CPU's breakdown draws its parts in solid cyan tints, as Memory's purple ones, so each part reaches 3:1 on the sheet; parts are told apart by the 2 pt gap and the legend, as Memory's purple tints are; never faded opacities (today's `StatsCategories.shade`). Idle keeps the track's fill and its legend swatch is outlined (owner, 2026-12-17, Q3). | No breakdown part is an opacity of the data colour. | AC12 |
 | D225 | A table row ends in a chevron-right and opens its level on click or Return; arrow keys move between rows; a right-click holds today's View Details and Reveal in Finder (`LookTableRows.menu`), which the header's `⋯` (D221) does not (owner, 2026-12-17, Q4). | Every row reaches its level and its menu. | AC12 |
 | D226 | A level's footer follows DESIGN.md's Quit and Force Quit: Force Quit takes the destructive fill, Quit the footer's blue button, and neither label ends in `…`, since both ask through `ConfirmDialog`. Amends D220's `Quit…` (owner, 2026-12-17, Q5). | Force Quit is red on every level; no Quit label ends in `…`. | AC12 |
 | D227 | "TinySift — Processes Sheet", "— Memory" and "— Detail" are approved as the comparison for the Processes sheet's build, with the review's findings as build lines, as D109 (owner, 2026-12-17, Q6). | The build matches the renders except where a spec line says otherwise. | AC3 |
@@ -975,8 +975,40 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   mark for Applications. Logic checks in `BoardApplicationsSheetTests`. Outstanding runtime checks: a real-window screenshot against the
   renders (AC3), a real quit through the D210 dialog, Finder Automation refused, the columns at the narrowest window, VoiceOver and Tab
   through the row actions. Scenes `board-applications*` (renders, not the running app).
+- 2026-12-18, track B build: the Processes sheet on `feat/board-processes-sheet` (D27, D53, D67, D99 to D101, D127, D218 to D227), behind
+  `WidgetBoardSwitch`, in the board sheet frame, header, crumb and 52 pt rows of `BoardToolSheet.swift` but not in the tool-sheet card and
+  footer recipe: a table with a `CPU · Memory` switch, the range control (`15m · 1h · 6h · 24h`, one range for both measures, a step with too
+  little history dimmed with `Available after …`), the lane across the width with `Since HH:MM` as its left end label and `Now` at its right,
+  the Breakdown as one 8 pt bar with a one-line legend, the filter, the kind chips, sortable column titles and rows ending in a chevron.
+  Ways in: the CPU and Memory popovers' `Show all processes` (`AppState.openProcessesSheet`, a new trail on the popover's measure; before, a
+  toast). Search's Open and the menu bar's app rows still land on the popover (D67, Kept). Refresh (⌘R) and `⋯` (Open in Activity Monitor,
+  Monitor Settings…) are in the header (D221). A row opens its level in place (click, Return, the chevron, View Details in the right-click
+  menu with Reveal in Finder; ↑ and ↓ move): an app, background process or fold (`StatsDetailPanelModel`, `ProcessDetailClustersModel.app`)
+  or an agent session (`.session`, D220) with the crumb `Processes › <name>` and Back (⌘[), today's figures (`% of one core` with `of this
+  Mac`, the stats, `5 min` the signed memory change), the 5-minute strip on CPU, the process tree in today's kind groups opening inside their
+  52 pt row as 36 pt rows with no `Show N more` (D222), CPU and Memory on every process (D223), each live process's `⋯` (Quit, Force Quit,
+  Copy PID), Ports as `:<port> ↗` chips, and the footer: Reveal in Finder (Open folder, Copy path for a session), Force Quit on
+  `Theme.destructiveFill` and Quit on System Blue, `Quit all N` and `Force Quit all N` on a fold, no label ending in `…` (D226). Every action
+  goes through `StatsDetailActions` and `AgentsDetailActions`, which only ask through `ConfirmDialog`, bound to PID plus start time; the
+  sheet claims the same `ActionState`; no new route. CPU's breakdown takes solid cyan tints (`Board.cpuParts`, D224, DESIGN.md colour
+  table). A table row's hover lights its kind's part of the Breakdown and a
+  part's hover lights its rows (DESIGN.md › Board); the rows are direct children of the list's lazy stack, so a long table builds only what
+  scrolls into view; a kind group's row says the real process names on hover (PD-U03). Inferred, agent: the table's sub-line follows the
+  approved render (D227): an agent session `Agent · N processes`, a macOS process `macOS`, an app `N processes`; `Last 5 min` sorts by the
+  mean of its trend (today's column does not sort; D99 says each sorts); the rows keep their order while the pointer is inside the list, in
+  the table and in a level (`LookRowHold`'s rule, `[I 4]`, D219: `BoardProcessesLevel.holding`); `Agents turned off` keeps today's words, `No
+  apps in Agents`; the crumb `Processes › <name>` repeats the level's title, by D99 and the render (an exception to D158); the agent session
+  level keeps CPU as its lead and the tree's order even when opened from Memory, as today's session panel does; a 5-minute memory growth at
+  the critical line and a low `Spends` line read in the board's orange, not red (red is irreversible); the ports error line is `AppState.listenersError`; the
+  figures' columns head the level's list (`CPU`, `Memory`); a measure's switch moves within the open sheet (`BoardSheet.processes(kind)`).
+  `BoardToolRow` gained `accessory`, `lit` and `indent`; `LookTrend` and `LookAxisLabels` lost `private`. Not built: the tile's 2 pt ring
+  while its sheet is open, drag to `Drop to quit` (dropped, D67), a scene of the `⋯` menus open. Outstanding runtime checks: a real-window
+  screenshot against the renders (AC3), a real Quit and Force Quit from a level, the level of an app with real roles (kind groups), the
+  agent session's level on a live session, Esc and ⌘[ with the keyboard, VoiceOver on rows and sorts, the 5-second age tick. Scenes
+  `board-processes`, `-memory`, `-detail`, `-detail-memory`, `-session`, `-fold`, `-refused`, `-ended`, `-first`, `-unavailable`, `-nomatch`
+  and `-worst` (renders, not the running app).
 - 2026-12-18: cut over (owner: yes, no release yet). The board is the only main window in every build: `WidgetBoardSwitch` and its
   `DevFlag`, the sidebar window, every page view only it drew, the Welcome page and its permission step, the `--stage` tour, their
   scenes and their checks are deleted; "behind `WidgetBoardSwitch`" in the lines above now means on in every build. Until each sheet
-  ships, users lose Login Items, the full process list, the Agents page and Storage's folder levels: their tiles and links keep D68's
+  ships, users lose Login Items, the Agents page and Storage's folder levels: their tiles and links keep D68's
   toast. The page states stay for those sheets.

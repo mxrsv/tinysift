@@ -130,6 +130,30 @@ struct LookBar: View {
     static let sliver = 0.04
 }
 
+/// A row's last five minutes as a small line, every row on one scale (`[I 37]`).
+struct LookTrend: View {
+    let values: [Double]
+    let color: Color
+    /// The line's width.
+    static let lineWidth: CGFloat = 1.4
+
+    var body: some View {
+        GeometryReader { geometry in
+            let points = values.enumerated().map { index, value in
+                CGPoint(x: values.count > 1 ? CGFloat(index) / CGFloat(values.count - 1) * geometry.size.width : geometry.size.width,
+                        y: geometry.size.height - CGFloat(min(max(value, 0), 1)) * geometry.size.height)
+            }
+            Path { path in
+                guard let first = points.first else { return }
+                path.move(to: first)
+                for point in points.dropFirst() { path.addLine(to: point) }
+            }
+            .stroke(color, style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round, lineJoin: .round))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 extension View {
     /// Scrolls a list of rows the way `LookTable(scrolls: true)` does, for a list that draws its own rows; `rows` is how many it holds
     /// (the scene check reads it), `target` the row id to bring into view (Up and Down).

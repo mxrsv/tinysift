@@ -22,7 +22,7 @@ The SwiftUI app's main window is the [board](../../macos/Sources/Tiny/BoardView.
 `BoardWindow` and nothing else. The sidebar window, its pages, their scenes and `WidgetBoardSwitch` are deleted. `AppState.screen`
 ([`AppState`](../../macos/Sources/Tiny/AppState.swift)) still names a page, so the menu bar, notifications and Search can ask for one;
 its observer puts the window back on the board, opens the board's own drawing where there is one (`openOnBoard`: Smart Clean's Review
-sheet, the Startup disk sheet, the tool sheets for Large Files, Duplicates, Projects, Docker, Browsers and Applications, the CPU and
+sheet, the Startup disk sheet, the tool sheets for Large Files, Duplicates, Projects, Docker, Browsers, Applications and Processes, the CPU and
 Memory popovers) and otherwise posts `<Page> isn’t on the board yet.` ([`BoardNotYet`](../../macos/Sources/Tiny/AppStateBoard.swift)).
 The tool sheets reuse parts of the old page views and their states (`LargeFilesState`, `DuplicatesState`, `BrowsersState`,
 `ProjectsState`, `DockerState`, uninstall and Homebrew). Severity (warning and critical) is computed in [`Severity.swift`](../../macos/Sources/Tiny/Severity.swift).

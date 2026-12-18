@@ -200,3 +200,78 @@ struct StatsDetailLine: Equatable, Identifiable, Sendable {
     }
 }
 
+/// Which tile's panel a page has open (PO1, PO5, SP87): the tile highlighted and the group as it was when the panel opened, which fixes
+/// the process the panel is bound to. One panel at a time: another tile switches it, × or Esc closes it. Opening and closing tell
+/// `AppState`, which reads the list at once and then the panel's PIDs at the totals' pace (SP96).
+struct StatsDetailSelection {
+    /// The highlighted tile's group id now: a fold forming or breaking around the bound process renames it (SP86).
+    private(set) var tile: String?
+    /// The group as it was at the click; never replaced by a successor.
+    private(set) var opened: AppGroup?
+    /// The agent session whose panel is open in place of a group's, as it was at the click: a session's row opens the panel Agents opens
+    /// on it, on the page the row is on, instead of sending the user to Agents.
+    private(set) var session: AgentSession?
+    /// The token `AppState` gave this page's last opening: the page's close is honoured only while it is still the panel's (see
+    /// `AppState.closeDetailPanel(owner:)`), so a page that left never clears the next page's panel.
+    private var owner: UUID?
+
+    var isOpen: Bool { opened != nil || session != nil }
+
+    /// The process the panel is bound to: the group's oldest at the moment it opened.
+    @MainActor var bound: ProcessIdentity? { opened.flatMap { RAMGroupActions.main(of: $0) }?.identity }
+
+    @MainActor mutating func open(_ group: AppGroup, in state: AppState) {
+        tile = group.id
+        session = nil
+        opened = group
+        owner = state.openDetailPanel(bound: bound)
+    }
+
+    /// A click on a session's row: its panel opens on the session's root, unless it is already the open one. Returns whether it opened.
+    @MainActor mutating func choose(session picked: AgentSession, in state: AppState) -> Bool {
+        guard tile != picked.usage.id else { return false }
+        tile = picked.usage.id
+        opened = nil
+        session = picked
+        owner = state.openDetailPanel(bound: picked.root)
+        return true
+    }
+
+    /// A click on a tile: the panel opens on it, unless it is already the open tile, which stays as it is (reopening would restart the
+    /// panel's reads for nothing). Returns whether it opened.
+    @MainActor mutating func choose(_ group: AppGroup, in state: AppState) -> Bool {
+        guard tile != group.id else { return false }
+        open(group, in: state)
+        return true
+    }
+
+    /// A table row's click on Overview, CPU and Memory: the detail panel on the row's own group, the id the table picks
+    /// (`LookTableActions`), or a session's panel in place. Returns the row to mark as picked: `nil` when its app has left since the
+    /// row was drawn (NL-F89).
+    @MainActor mutating func choose(row id: String, ranked: [AppGroup], sessions: [AgentSession], in state: AppState) -> String? {
+        switch LookTableActions.target(of: id, groups: ranked, sessions: sessions) {
+        case .session(let session):
+            _ = choose(session: session, in: state)
+            return id
+        case .group(let group):
+            _ = choose(group, in: state)
+            return id
+        case .gone:
+            return nil
+        }
+    }
+
+    @MainActor mutating func close(in state: AppState) {
+        let token = owner
+        tile = nil
+        opened = nil
+        session = nil
+        owner = nil
+        state.closeDetailPanel(owner: token)
+    }
+
+    /// The bound process now sits in the tile `id`: the highlight follows, the panel stays bound to the same process.
+    mutating func follow(to id: String) {
+        if opened != nil { tile = id }
+    }
+}

@@ -97,6 +97,12 @@ extension Main {
              boardApplicationsUpdates = "board-applications-updates", boardApplicationsUninstall = "board-applications-uninstall",
              boardApplicationsUninstallRunning = "board-applications-uninstall-running",
              boardApplicationsUninstalled = "board-applications-uninstalled", boardApplicationsReport = "board-applications-report"
+        case boardProcesses = "board-processes", boardProcessesMemory = "board-processes-memory", boardProcessesDetail = "board-processes-detail",
+             boardProcessesDetailMemory = "board-processes-detail-memory", boardProcessesSession = "board-processes-session",
+             boardProcessesFold = "board-processes-fold", boardProcessesRefused = "board-processes-refused",
+             boardProcessesEnded = "board-processes-ended", boardProcessesFirst = "board-processes-first",
+             boardProcessesUnavailable = "board-processes-unavailable", boardProcessesNoMatch = "board-processes-nomatch",
+             boardProcessesWorst = "board-processes-worst"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -172,6 +178,10 @@ extension Main {
         }
         if boardApplicationsScenes.contains(scene) {
             try await renderBoardApplications(scene, markers: markers, to: url)
+            return
+        }
+        if boardProcessesScenes.contains(scene) {
+            try await renderBoardProcesses(scene, markers: markers, to: url)
             return
         }
         if boardResultScenes.contains(scene) {

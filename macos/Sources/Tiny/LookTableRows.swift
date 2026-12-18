@@ -154,6 +154,19 @@ enum LookTableRows {
     }
 }
 
+/// The table's filter field (UR-C2): the rows whose name holds what the user typed.
+enum LookTableFilter {
+    /// Case and diacritic blind `contains` on the row's name; an empty (or blank) query keeps every row, in order.
+    static func matching(_ rows: [LookTableRow], query: String) -> [LookTableRow] {
+        let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !wanted.isEmpty else { return rows }
+        return rows.filter { $0.name.range(of: wanted, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    /// A query that is typed: only then can an empty list be `No matches`.
+    static func isActive(_ query: String) -> Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
 /// What a table row opens and what the table's `⋯` acts on (NL-F34, NL-F38, NL-F89): one identity, the row's own id, for the row, the
 /// pick, the detail panel and the menu. The panel opens on the row's own group from the list the table ranks (a folded background row's
 /// `name:` group, not the first process of that name), so the panel's id is the row's and the pick can never be drawn on another row.

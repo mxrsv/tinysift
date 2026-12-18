@@ -132,3 +132,41 @@ struct AgentsRepoPanel: Equatable, Sendable {
     var endAllTitle: String { "End all \(idleCount) idle…" }
 }
 
+/// Runs the Agents panel's actions. Each only asks: `ConfirmDialog` shows before anything runs (PO5), and every action on a session is bound
+/// to its root's PID plus start time, found again in the newest sample, so a session that ended or was renumbered receives nothing.
+@MainActor enum AgentsDetailActions {
+    /// The bar's buttons.
+    static func perform(_ action: StatsDetailAction, panel: AgentsDetailPanelModel, state: AppState) {
+        if let root = panel.bound {
+            switch action {
+            case .quit: state.performAgents(.quit, on: root)
+            case .forceQuit: state.performAgents(.forceQuit, on: root)
+            case .openFolder: state.performAgents(.openFolder, on: root)
+            case .copyPath: state.performAgents(.copyPath, on: root)
+            default: break
+            }
+            return
+        }
+        switch action {
+        case .openFolder: state.performAgents(.openFolder, repo: panel.sessionIDs)
+        case .copyPath: state.performAgents(.copyPath, repo: panel.sessionIDs)
+        case .endSession: state.endIdleSessions(panel.idleIDs, scope: .session)
+        case .endAll: state.endIdleSessions(panel.idleIDs, scope: .repo(panel.title))
+        default: break
+        }
+    }
+
+    /// One line's menu. A session's processes go through the shared line actions (that PID only); a repo's lines are sessions, found by
+    /// their root, so a Quit reaches the root and an End only a session that is still idle.
+    static func perform(_ action: StatsDetailLineAction, line: StatsDetailLine, panel: AgentsDetailPanelModel, state: AppState) {
+        guard case .repo = panel.subject else {
+            StatsDetailActions.perform(action, line: line, state: state)
+            return
+        }
+        switch action {
+        case .quit: state.performAgents(.quit, on: line.identity)
+        case .end: if let id = state.agentSessions.first(where: { $0.root == line.identity })?.id { state.endIdleSessions([id], scope: .session) }
+        case .forceQuit, .copyPID: break
+        }
+    }
+}

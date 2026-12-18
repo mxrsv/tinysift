@@ -334,6 +334,30 @@ struct LookIconFace: View {
     }
 }
 
+/// A neutral chip (open question 7): Cleanup's `1.8 GB found`, a `Running` chip.
+struct LookChip: View {
+    let text: String
+    /// A symbol before the words, for a chip that had one.
+    var symbol: String?
+    /// Monospaced type, for a port or a path.
+    var mono = false
+    /// What VoiceOver says when it differs from `text` (a floor's `+` is "at least").
+    var spoken: String?
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s1) {
+            if let symbol { Image(systemName: symbol).font(.icon(.small)).accessibilityHidden(true) }
+            Text(text).font(.scaled(.caption, .value)).fontDesign(mono ? .monospaced : .default).lineLimit(1)
+                .accessibilityLabel(spoken ?? text)
+        }
+        .foregroundStyle(Theme.Look.ink2)
+        .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
+        // Look v2 controls (mock match, 2026-11-22; mock diff S6): a capsule.
+        .background(Theme.Look.quiet, in: RoundedRectangle(cornerRadius: Theme.Radius.pill))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.pill).strokeBorder(Theme.Look.controlEdge))
+    }
+}
+
 /// NL-F06, NL-U53: a reading in a state shows a coloured state icon beside its label, never colour alone.
 struct LookStateIcon: View {
     let severity: Severity

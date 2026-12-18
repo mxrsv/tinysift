@@ -173,12 +173,9 @@ import TinyEngine
                   "Search's Open and the menu bar's app rows land on CPU's popover, not a toast (D67, Kept)")
         state.statsOpenRequest = StatsOpenRequest(screen: .memory, item: .group("com.example", process: nil))
         state.screen = .memory
-        try check(
-            state.boardPopoverAsked == .memory && state.statsOpenRequest == nil && state.actions.notice == shown,
-            "Memory too, and a request for a row the popover may not list is dropped")
-        try check(
-            BoardNotYet.text(.memory) == "Memory isn’t on the board yet." && BoardNotYet.processList.text.contains("full process list"),
-            "a toast names Memory as the board does, never RAM, and Show all processes names the list")
+        try check(state.boardPopoverAsked == .memory && state.statsOpenRequest == nil && state.actions.notice == shown,
+                  "Memory too, and a request for a row the popover may not list is dropped")
+        try check(BoardNotYet.text(.memory) == "Memory isn’t on the board yet.", "a toast names Memory as the board does, never RAM")
     }
 
     /// D68: with the board on, every way to Smart Clean's scan (Find space, the menu bar, the Review sheet) scans on the board, or opens
