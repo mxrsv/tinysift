@@ -222,7 +222,7 @@ private struct BoardProcessesBreakdownView: View {
                     ForEach(drawn) { part in
                         tone(part).frame(width: room * CGFloat(min(max(part.share, 0), 1)))
                             .opacity(isLit(part) ? 1 : LookRing.dim)
-                            .onHover { inside in lit = inside ? part.category : (lit == part.category ? nil : lit) }
+                            .onHover { inside in lit = BoardProcessesSheet.lighting(lit, part: part.category, inside: inside) }
                     }
                     Spacer(minLength: 0)
                 }
@@ -241,7 +241,7 @@ private struct BoardProcessesBreakdownView: View {
                         }
                         .opacity(isLit(part) ? 1 : LookRing.dim)
                         .contentShape(Rectangle())
-                        .onHover { inside in lit = inside ? part.category : (lit == part.category ? nil : lit) }
+                        .onHover { inside in lit = BoardProcessesSheet.lighting(lit, part: part.category, inside: inside) }
                     }
                     Spacer(minLength: 0)
                 }
@@ -294,6 +294,8 @@ struct BoardProcessesTableView: View {
     @Binding var lit: StatsCategory?
     /// The rows keep their order while the pointer is inside them (`LookRowHold`'s rule): the ids at entry; nil outside.
     @Binding var held: [String]?
+    /// The row under the pointer, so a pointer moving to the next row of the same kind keeps its part lit whichever hover ends first.
+    @State private var hoveredRow: String?
     var trail: [BoardCrumbStep] = []
     var actions = Actions()
     var pickTab: (StatsCategory?) -> Void = { _ in }
@@ -313,6 +315,8 @@ struct BoardProcessesTableView: View {
                 controls
                 tableRows
             })
+            // The rows keep their order while the pointer is inside the list (`LookRowHold`'s rule).
+            .onHover { inside in held = inside ? rows.map(\.id) : nil }
         }
     }
 
@@ -384,10 +388,8 @@ struct BoardProcessesTableView: View {
         if let empty {
             Text(empty.text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).frame(maxWidth: .infinity, minHeight: BoardLayout.sheetRow)
         }
-        VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
-            ForEach(rows) { row in processRow(row) }
-        }
-        .onHover { inside in held = inside ? rows.map(\.id) : nil }
+        // Direct children of the list's lazy stack, so a long table builds only the rows that scroll into view.
+        ForEach(rows) { row in processRow(row) }
     }
 
     private func processRow(_ row: LookTableRow) -> some View {
@@ -397,13 +399,23 @@ struct BoardProcessesTableView: View {
                 .frame(width: BoardProcessesLayout.sparkline.width, height: BoardProcessesLayout.sparkline.height)
                 .accessibilityHidden(true))
         } else { nil }
-        return BoardToolRow(id: row.id, name: row.name, reason: row.secondLine, size: figure,
+        return BoardToolRow(id: row.id, name: row.name, reason: BoardProcessesSheet.subline(row), size: figure,
                             sizeSpoken: [row.figureMark.spokenLead, row.figure ?? "unavailable"].filter { !$0.isEmpty }.joined(separator: " "),
                             reservesTick: false, columns: BoardToolRowColumns(sizeWidth: figureWidth), accessory: sparkline,
                             lit: lit != nil && BoardProcessesSheet.part(of: row.category, measure: kind) == lit, focus: $focus,
                             actions: actions.menu(row), disclose: { actions.open(row) },
                             picture: { StatsRowIconView(icon: row.icon, size: BoardLayout.sheetPicture) },
                             hover: { EmptyView() }, details: { EmptyView() })
+            .onHover { inside in
+                let part = BoardProcessesSheet.part(of: row.category, measure: kind)
+                if inside {
+                    hoveredRow = row.id
+                    lit = BoardProcessesSheet.lighting(lit, part: part, inside: true)
+                } else if hoveredRow == row.id {
+                    hoveredRow = nil
+                    lit = BoardProcessesSheet.lighting(lit, part: part, inside: false)
+                }
+            }
     }
 }
 

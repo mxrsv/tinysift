@@ -16,7 +16,10 @@ import TinyEngine
         try theBreakdownIsD101sPartsInSolidTints()
         try aLevelHoldsBothFiguresAndTheFootersButtons()
         try aProtectedOrEndedLevelOffersNoQuit()
-        print("PASS: 7 board Processes sheet checks (the caption's count and age, Collecting… and Unavailable in its place; Show all processes opens the sheet on its measure as a new trail and names it in a crumb; the table's kind, filter and sort, Last 5 min sorting by its trend and the words of an empty table; the lane's figure and caption, Since at its left end, the heat; CPU's four parts and Memory's three plus free in tints that reach 3:1; a level's CPU and Memory on every process, floors, Force Quit then Quit with no …; a protected or ended process offers none)")
+        try aRowAndItsPartLightEachOther()
+        try theRowsSublineFollowsTheRender()
+        try aLevelKeepsItsOrderUnderThePointer()
+        print("PASS: 10 board Processes sheet checks (the caption's count and age, Collecting… and Unavailable in its place; Show all processes opens the sheet on its measure as a new trail and names it in a crumb; the table's kind, filter and sort, Last 5 min sorting by its trend and the words of an empty table; the lane's figure and caption, Since at its left end, the heat; CPU's four parts and Memory's three plus free in tints that reach 3:1; a level's CPU and Memory on every process, floors, Force Quit then Quit with no …; a protected or ended process offers none; a row's hover lights its part and a part's its rows; the sub-line of an agent, macOS and app row; a level holds its order under the pointer)")
     }
 
     private static let gibibyte = Double(1 << 30)
@@ -225,5 +228,54 @@ import TinyEngine
         let (ended, _) = level(app, page: .cpu, live: [])
         try check(ended.model.ended && ended.forceQuit == nil && ended.quit == nil && ended.quiet.isEmpty, "an ended process offers nothing")
         try check(StatsDetailPanelModel.endedNote == "This process has ended.", "and says so, in today's words")
+    }
+
+    // MARK: Hover, sub-line, hold
+
+    /// DESIGN.md › Board asks both directions: a row's hover lights its kind's part (CPU's macOS part holds tools and the rest), and
+    /// leaving clears only what that row lit.
+    private static func aRowAndItsPartLightEachOther() throws {
+        let tools = BoardProcessesSheet.part(of: .tools, measure: .cpu)
+        try check(BoardProcessesSheet.lighting(nil, part: tools, inside: true) == .macOS, "a tools row lights CPU's macOS part")
+        try check(BoardProcessesSheet.lighting(.macOS, part: tools, inside: false) == nil, "leaving it clears the part")
+        try check(BoardProcessesSheet.lighting(.apps, part: tools, inside: false) == .apps, "leaving a row after another part was lit keeps that part")
+        let compressed = BoardProcessesSheet.part(of: .compressed, measure: .memory)
+        try check(BoardProcessesSheet.lighting(nil, part: compressed, inside: true) == .compressed, "on Memory a row lights its own kind's part")
+        try check(BoardProcessesSheet.lighting(.apps, part: nil, inside: true) == nil, "a part with no kind (free, idle) lights no row")
+    }
+
+    /// D227, the approved render: `Agent · 3 processes`, `macOS`, and an app's process count.
+    private static func theRowsSublineFollowsTheRender() throws {
+        func row(_ category: StatsCategory, processes: Int) -> LookTableRow {
+            LookTableRow(id: "x", name: "x", processes: processes, icon: .none, category: category, figure: "1%", share: 0.1, last: .text(nil), value: 1)
+        }
+        try check(BoardProcessesSheet.subline(row(.agents, processes: 3)) == "Agent · 3 processes", "an agent session: \(String(describing: BoardProcessesSheet.subline(row(.agents, processes: 3))))")
+        try check(BoardProcessesSheet.subline(row(.agents, processes: 1)) == "Agent · 1 process", "one agent process")
+        try check(BoardProcessesSheet.subline(row(.macOS, processes: 1)) == "macOS" && BoardProcessesSheet.subline(row(.macOS, processes: 4)) == "macOS",
+                  "a macOS process says macOS, whatever its count")
+        try check(BoardProcessesSheet.subline(row(.apps, processes: 12)) == "12 processes" && BoardProcessesSheet.subline(row(.apps, processes: 1)) == nil,
+                  "an app says its process count, nothing for one")
+    }
+
+    /// `[I 4]` (D219): while the pointer is in the list the rows keep the order they had at entry, each open group's processes too; a refresh
+    /// that changes the ranking moves nothing until the pointer leaves.
+    private static func aLevelKeepsItsOrderUnderThePointer() throws {
+        func group(main: Double, helper: Double) -> AppGroup {
+            let bundle = "/Applications/Example.app"
+            return AppGroup(id: "app:\(bundle)", name: "Example", bundlePath: bundle, members: [
+                process(10, "Example", megabytes: main, cpu: 1, path: "\(bundle)/Contents/MacOS/Example"),
+                process(11, "Example Helper", megabytes: helper, cpu: 1, role: .renderer, parent: 10, path: "\(bundle)/Helper"),
+                process(12, "Example Helper", megabytes: helper, cpu: 1, role: .renderer, parent: 10, path: "\(bundle)/Helper")])
+        }
+        let (before, _) = level(group(main: 100, helper: 500), page: .memory)
+        let (after, _) = level(group(main: 2_000, helper: 500), page: .memory)
+        try check(before.rows.count > 1 && before.rows.map(\.id) != after.rows.map(\.id), "the fixture's refresh reorders the rows: \(before.rows.map(\.id)) then \(after.rows.map(\.id))")
+        let held = before.order
+        try check(after.holding(held).rows.map(\.id) == before.rows.map(\.id), "held, the rows keep the order the pointer entered on")
+        try check(after.holding(nil).rows.map(\.id) == after.rows.map(\.id), "no hold, the measure's order")
+        let reversed = ProcessDetailHeldOrder(rows: held.rows, children: held.children.mapValues { Array($0.reversed()) })
+        for row in after.holding(reversed).rows {
+            try check(row.children.map(\.id) == (reversed.children[row.id] ?? []), "an open group's processes keep their held order")
+        }
     }
 }

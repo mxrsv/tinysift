@@ -104,6 +104,23 @@ enum BoardProcessesSheet {
         sorted ? "Sorted by \(title), \(ascending ? "least" : "most") first. Sort the other way" : "Sort by \(title)"
     }
 
+    /// The line under a table row's name (D227, the approved render): an agent session `Agent · 3 processes`, a macOS process `macOS`, an
+    /// app its process count (nothing for one process), as `LookTableRow.secondLine` writes it for the pages' tables.
+    static func subline(_ row: LookTableRow) -> String? {
+        switch row.category {
+        case .agents: "Agent · \(ResourceFormat.processes(row.processes))"
+        case .macOS: row.note ?? "macOS"
+        case .apps, .tools, .other, .compressed: row.secondLine
+        }
+    }
+
+    /// What lights after a pointer enters or leaves `part`'s bar segment, legend entry or a row of that part (DESIGN.md › Board, both
+    /// directions): entering lights it; leaving clears it only if it is still the one lit, so a pointer that moved on to another part keeps
+    /// that part's light.
+    static func lighting(_ current: StatsCategory?, part: StatsCategory?, inside: Bool) -> StatsCategory? {
+        inside ? part : (current == part ? nil : current)
+    }
+
     /// The breakdown part a row's hover lights, and the rows a part lights (DESIGN.md › Board): CPU's macOS part holds the tools and the
     /// other processes, as `LookBreakdown.cpu` folds them.
     static func part(of category: StatsCategory, measure: BoardPopoverKind) -> StatsCategory {
@@ -245,13 +262,31 @@ struct BoardProcessesLevel: Equatable {
     }
 
     let model: ProcessDetailClustersModel
-    let rows: [Row]
+    private(set) var rows: [Row]
     /// The sheet's measure, which orders the rows.
     let measure: BoardPopoverKind
     /// The crumb's last step: an app's name, an agent session's `<Tool · folder>`.
     let crumb: String
 
     var title: String { model.title }
+
+    /// The level with its rows in the order they had when the pointer entered (`[I 4]`, D219), each open group's processes too; a row that
+    /// appeared since goes after them in the measure's order and one that left is gone. `nil` is the measure's order.
+    func holding(_ held: ProcessDetailHeldOrder?) -> BoardProcessesLevel {
+        guard let held else { return self }
+        var level = self
+        level.rows = ProcessKindGroups.holding(rows, key: \.id, order: held.rows).map { row in
+            Row(source: row.source, cpu: row.cpu, memory: row.memory,
+                children: ProcessKindGroups.holding(row.children, key: \.id, order: held.children[row.id]))
+        }
+        return level
+    }
+
+    /// The order `holding` keeps: the rows as drawn now.
+    var order: ProcessDetailHeldOrder {
+        ProcessDetailHeldOrder(rows: rows.map(\.id), children: Dictionary(rows.map { ($0.id, $0.children.map(\.id)) }, uniquingKeysWith: { first, _ in first }))
+    }
+
     /// `Quit` and `Force Quit` (or their `all N` forms) in the footer, in `strong`'s order: Force Quit first.
     var forceQuit: StatsDetailAction? { model.strong.first { Self.isForce($0) } }
     var quit: StatsDetailAction? { model.strong.first { !Self.isForce($0) } }

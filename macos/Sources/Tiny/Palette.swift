@@ -992,7 +992,9 @@ extension Theme.Look {
         static let freeDot = Color.white.opacity(0.14)
         /// The 14 pt ring glyph's track, and its arc for CPU and Memory (Stitch's cyan and purple).
         static let ringTrack = Color.white.opacity(0.10)
-        static let cpu = Color(hex: 0x3CD3FE)
+        /// The CPU cyan as a hex, for a mark that takes a `ReadingHue` (the level's 5-minute strip) and must stay `cpu`.
+        static let cpuHex: UInt32 = 0x3CD3FE
+        static let cpu = Color(hex: cpuHex)
         static let memory = Color(hex: 0xAF52DE)
         /// Green marks only the Smart Clean total and a cleanable dot (D8); blue is the board's buttons and selection (D40).
         static let cleanable = Color(nsColor: .systemGreen)

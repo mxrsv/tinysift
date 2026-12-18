@@ -69,6 +69,11 @@ struct ProcessDetailHeldOrder: Equatable, Sendable {
         children = Dictionary(rows.map { ($0.key, $0.children.map(\.id)) }, uniquingKeysWith: { first, _ in first })
     }
 
+    init(rows: [ProcessKindGroup.Key], children: [ProcessKindGroup.Key: [ProcessIdentity]]) {
+        self.rows = rows
+        self.children = children
+    }
+
     /// `rows` as drawn while the pointer is inside: held order first, each row's processes in their held order; `nil` is the measure's.
     static func apply(_ held: ProcessDetailHeldOrder?, to rows: [ProcessDetailRow]) -> [ProcessDetailRow] {
         guard let held else { return rows }

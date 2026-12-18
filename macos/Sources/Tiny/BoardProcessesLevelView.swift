@@ -34,17 +34,21 @@ struct BoardProcessesLevelView: View {
     var initiallyOpen: Set<ProcessKindGroup.Key> = []
     var actions = Actions()
     @State private var open: Set<ProcessKindGroup.Key>?
+    /// `[I 4]` (D219): the rows' order when the pointer entered the list; nil while it is outside, so a refresh never moves a row under it.
+    @State private var held: ProcessDetailHeldOrder?
     @FocusState private var focus: String?
 
     var body: some View {
-        let expanded = ProcessKindGroups.expanded(open ?? initiallyOpen, in: level.rows, key: \.id, count: { $0.source.count })
+        let shown = level.holding(held)
+        let expanded = ProcessKindGroups.expanded(open ?? initiallyOpen, in: shown.rows, key: \.id, count: { $0.source.count })
         VStack(alignment: .leading, spacing: 0) {
             header
-            BoardToolList(ids: level.rows.map { $0.id.rowID }, rows: level.rows.count, focus: $focus, path: { _ in nil }, content: {
+            BoardToolList(ids: shown.rows.map { $0.id.rowID }, rows: shown.rows.count, focus: $focus, path: { _ in nil }, content: {
                 figures
-                processes(expanded: expanded)
+                processes(shown, expanded: expanded)
                 portsSection
             })
+            .onHover { inside in held = inside ? shown.order : nil }
             footer
         }
         // [I 5]: a group that shrank to one process, or left, closes for good.
@@ -127,7 +131,7 @@ struct BoardProcessesLevelView: View {
             if level.measure == .cpu, !model.ended, let cpuSeries {
                 VStack(spacing: Theme.Space.s1) {
                     FiveMinuteStrip(series: cpuSeries, oneCore: true, height: BoardProcessesLayout.strip, insideCaptions: false)
-                        .environment(\.readingHue, ReadingHue(base: ReadingHue.Pair(dark: 0x3CD3FE, light: 0x3CD3FE)))
+                        .environment(\.readingHue, ReadingHue(base: ReadingHue.Pair(dark: Theme.Look.Board.cpuHex, light: Theme.Look.Board.cpuHex)))
                     HStack {
                         Text(verbatim: "5 min ago")
                         Spacer(minLength: Theme.Space.s2)
@@ -152,7 +156,7 @@ struct BoardProcessesLevelView: View {
 
     private var figureWidth: CGFloat { BoardProcessesLayout.cpuFigure }
 
-    private func processes(expanded: Set<ProcessKindGroup.Key>) -> some View {
+    private func processes(_ shown: BoardProcessesLevel, expanded: Set<ProcessKindGroup.Key>) -> some View {
         VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
             HStack(spacing: Theme.Space.s3) {
                 Text(BoardProcessesSheet.processesHeading).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
@@ -165,7 +169,7 @@ struct BoardProcessesLevelView: View {
             }
             .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
             .padding(.horizontal, BoardLayout.sheetRowInset)
-            ForEach(level.rows) { row in rowView(row, expanded: expanded) }
+            ForEach(shown.rows) { row in rowView(row, expanded: expanded) }
         }
     }
 
@@ -188,6 +192,8 @@ struct BoardProcessesLevelView: View {
                 }
                 .padding(.vertical, Theme.Space.s1)
             })
+        // The real process names (PD-U03), as today's panel's row says them.
+        .help(source.tooltip)
     }
 
     private func toggle(_ key: ProcessKindGroup.Key, expanded: Set<ProcessKindGroup.Key>) {
