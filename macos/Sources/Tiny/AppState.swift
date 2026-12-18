@@ -49,7 +49,7 @@ final class AppState {
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
         /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
         case projects = "Projects"
-        /// Docker, in CLEAN after Browsers (spec tiny-cli 2026-12-04-docker-page): development builds only (`DockerPageSwitch`).
+        /// Docker, the board's TOOLS tile and sheet: development builds only (`DockerPageSwitch`).
         case docker = "Docker"
         /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7).
         case loginItems = "Login Items"
@@ -160,30 +160,9 @@ final class AppState {
                 if !openOnBoard(page) { actions.post(BoardNotYet.notice(page)) }
                 return
             }
-            // Overview, the menu bar and Search use the same Applications destination.
-            let wasShowingApplications = oldValue == .storage && storageLevels.current == .applications
-            if screen == .apps {
-                screen = .storage
-                openApplicationsLevel()
-            }
-            guard screen != oldValue else { return }
-            // A board sheet belongs to the board: leaving it (Search, a tile that opens a page) closes it, so it never comes back alone.
-            boardSheet = nil
-            // CPU and RAM read the list at once on opening, not at the next 25 s read (SP96).
-            if [.cpu, .memory].contains(screen) { requestRefresh() }
-            // A CLEAN row's finished job stays on the row until its page is open (status-display SD17, SD19).
-            markSeen(oldValue)
-            markSeen(screen)
-            // Storage left or opened at its Applications level: that level's row counts too (UP5).
-            if wasShowingApplications || showsApplications { markSeen(.apps) }
-            if oldValue == .storage && screen != .storage { cancelPendingStorageFolder() }
-            // CA2: the first open of a Clean surface after a scheduled scan ticks what a hand scan would have.
-            if screen.isCleanSurface { clean.applyDeferredStart() }
-            // Projects lists the agent worktrees each time it opens, as the Agents page does. A turn later, so the Agents page's
-            // closing (its `onDisappear` drops a read still running) cannot drop this one.
-            if screen == .projects { Task { @MainActor [weak self] in await Task.yield(); self?.projects.open() } }
         }
     }
+
     /// The outcome each CLEAN row's page last showed (`AppStateJobs`).
     var seenOutcomes: [Screen: String] = [:]
     /// The stats pages by role that replace their 0.5.1 page (`StatsPagesSwitch`): a property for the same reason.
@@ -430,7 +409,7 @@ final class AppState {
     let browsers: BrowsersState
     /// The Projects page's state (every build lists the page; `ProjectsPageSwitch`). It scans, ticks and cleans on a `CleanState` of its own (IS1).
     let projects: ProjectsState
-    /// The Docker page's scan, ticks and removal (`DockerPageSwitch`).
+    /// Docker's scan, ticks and removal for the board's Docker sheet (`DockerPageSwitch`).
     let docker: DockerState
     /// The Login Items page: one read on opening and on Refresh, one switch at a time.
     let loginItems: LoginItemsState

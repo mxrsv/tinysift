@@ -30,8 +30,7 @@ enum BoardNotYet {
         "\(name(page)) isn’t on the board yet."
     }
 
-    /// A page as the board names it: `Applications`, which the sidebar window draws inside Storage, and `Memory`, the SYSTEM tile's word
-    /// for what the sidebar called RAM.
+    /// A page as the board names it: `Applications` for the apps screen, and `Memory`, the SYSTEM tile's word for RAM.
     static func name(_ page: AppState.Screen) -> String {
         switch page {
         case .apps: "Applications"

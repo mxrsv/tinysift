@@ -389,7 +389,7 @@ not checked in a running build), and where the board keeps it. **Decided** follo
 | Hide Sidebar (⌃⌘S) and the sidebar's width | Sidebar | Dropped with the sidebar | Decided, D1 |
 | Send Feedback | Sidebar foot | Help › Report a Problem… in the menu bar | Decided, D23 |
 | Settings… | Sidebar foot | "…" › Settings… (⌘,) | Decided, D23 |
-| Update box: "Update to <version>", up to date, couldn't check | Sidebar foot ([`SidebarRail.swift`](../../macos/Sources/Tiny/SidebarRail.swift)) | The app menu's Check for Updates… and Sparkle's own window; no mark on the board | Owner OK, drop (D67) |
+| Update box: "Update to <version>", up to date, couldn't check | Sidebar foot (`SidebarRail.swift` (deleted at cut-over)) | The app menu's Check for Updates… and Sparkle's own window; no mark on the board | Owner OK, drop (D67) |
 | Settings › Monitor › Sidebar pages | Settings | Edit Board's hide | Decided, D24, Settings spec S16 |
 | Search results' actions: Open in <page>, Quit…, Force Quit…, Copy PID, Reveal in Finder, Open repo | Search modal | Unchanged over the board; Open lands on the tile's popover or sheet | Owner OK (D67) |
 | Action toasts, the interrupted-action notice | Window foot | The board's foot (built: `ProcessesView` puts `actionToast` over `BoardWindow`) | Decided, built |
@@ -444,8 +444,8 @@ not checked in a running build), and where the board keeps it. **Decided** follo
 | Login Items: switches, Undo, locked reasons, System Settings | Login Items | The Login Items sheet | Decided, D60 |
 
 Not drawn today, so nothing to keep; the cut-over deletes them with the sidebar window (code reading, 2026-12-14):
-`LookOverviewGrid` and `LookOverviewReadingTile` ([`LookOverviewTiles.swift`](../../macos/Sources/Tiny/LookOverviewTiles.swift)),
-`LookAgentsCard` ([`LookOverviewCards.swift`](../../macos/Sources/Tiny/LookOverviewCards.swift)), the classic Smart Clean views
+`LookOverviewGrid` and `LookOverviewReadingTile` (`LookOverviewTiles.swift` (deleted at cut-over)),
+`LookAgentsCard` (`LookOverviewCards.swift` (deleted at cut-over)), the classic Smart Clean views
 (`SmartCleanRefreshRail`, `SmartCleanRefreshResultsView` with "Review Selected…", `SmartCleanRefreshIdleView`,
 `SmartCleanRefreshScanningView`, `SmartCleanRefreshDoneView`, `SmartCleanRefreshCleaningView`, `SmartCleanRefreshSelectedPanel`),
 `LookLargeFilesStage` and `KeptPathsButton`. Network, Battery and the three card screens are unlisted; Get Apps and Leftovers are
