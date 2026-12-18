@@ -155,7 +155,7 @@ import TinyEngine
                   && state.actions.notice?.text == "Login Items isn’t on the board yet.",
                   "a page with no sheet yet gets the toast: \(String(describing: state.actions.notice))")
         state.screen = .apps
-        try check(state.screen == .overview && state.boardSheet == .applications && state.actions.notice == BoardNotYet.notice(.duplicates),
+        try check(state.screen == .overview && state.boardSheet == .applications && state.actions.notice == BoardNotYet.notice(.loginItems),
                   "Applications, which the sidebar window draws inside Storage, opens its own sheet with no toast (track B)")
         state.boardSheet = nil
         try check(BoardNotYet.text(.apps) == "Applications isn’t on the board yet.", "Applications is still named as itself")

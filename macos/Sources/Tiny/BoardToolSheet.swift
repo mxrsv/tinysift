@@ -848,13 +848,11 @@ struct BoardRowButton: View {
 struct BoardToolList<Content: View>: View {
     let ids: [String]
     let rows: Int
-    /// Rows are built as they scroll into view, for a list whose length the app does not cap (Duplicates' groups).
+    /// Rows are built as they scroll into view, for a list whose length the app does not cap (Duplicates' groups, Applications' apps: no `Show N more`, D215).
     var lazy = false
     var focus: FocusState<String?>.Binding
     /// The path Quick Look follows for the focused row.
     var path: (String) -> String?
-    /// Rows are built as they scroll into view: a list that shows every item with no `Show N more` (Applications, D215).
-    var lazy = false
     /// The row a focus id belongs to, for a list whose rows hold more than one focus stop (an action's id is its row's id and a suffix).
     var rowID: (String) -> String = { $0 }
     @ViewBuilder var content: () -> Content

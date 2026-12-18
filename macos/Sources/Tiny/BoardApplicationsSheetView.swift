@@ -95,7 +95,7 @@ struct BoardApplicationsSheetView: View {
             toolbar
             homebrewLine
             BoardApplicationsColumnTitles(sheet: sheet)
-            BoardToolList(ids: rows.map(\.app.path), rows: rows.count, focus: $focus, path: { _ in nil }, lazy: true,
+            BoardToolList(ids: rows.map(\.app.path), rows: rows.count, lazy: true, focus: $focus, path: { _ in nil },
                           rowID: BoardApplicationsSheet.rowID(of:), content: {
                 if rows.isEmpty, !sheet.query.isEmpty {
                     BoardToolMessage(title: AppsTableCopy.noMatch(sheet.query)) { EmptyView() }
