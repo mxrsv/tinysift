@@ -51,7 +51,6 @@ extension AppState {
     func showBoardPopover(_ kind: BoardPopoverKind) {
         boardAfterDisk = nil
         boardSheet = nil
-        boardShowsAgents = false
         boardPopoverAsked = kind
     }
 

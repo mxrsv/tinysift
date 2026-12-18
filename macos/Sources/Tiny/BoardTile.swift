@@ -99,7 +99,7 @@ struct BoardTile: View {
             } else {
                 labelText
             }
-            if content.lowLimit { AgentsTabWarning() }
+            if content.lowLimit { AgentsSheetWarning() }
             if let age = content.limit?.age {
                 Spacer(minLength: 0)
                 Text(age).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption).fixedSize()

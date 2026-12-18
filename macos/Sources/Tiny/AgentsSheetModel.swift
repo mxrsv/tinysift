@@ -43,11 +43,18 @@ extension BoardAgents.Limit {
     }
 }
 
-struct AgentsTabModel {
+struct AgentsSheetModel {
+    /// The Sessions tile, then one tile per limit window: the model's checks read the count where the board's strip shows it.
     let tiles: [BoardTileContent]
     let sessions: AgentsSessionsModel
     let empty: String?
     let off: Bool
+    /// The header's caption under `Agents`: `8 sessions · 0 working · 8 idle`, the Sessions tile's words; empty while there is nothing to count.
+    let caption: String
+
+    /// What the sheet's LIMITS strip draws: the limit windows, not the Sessions tile, whose count the header already says.
+    var limitTiles: [BoardTileContent] { tiles.filter { $0.id != Self.totalID } }
+    static let totalID = "agents-total"
 
     init(_ inputs: AgentsBoardInputs) {
         let board = AgentsBoardModel(inputs)
@@ -56,11 +63,13 @@ struct AgentsTabModel {
         if off || board.locked {
             tiles = []
             empty = off ? LookAgentsStatus.off : LookAgentsStatus.waiting
+            caption = ""
             return
         }
-        let counts = AgentsTabCounts(board)
+        let counts = AgentsSheetCounts(board)
         empty = board.waiting ? LookAgentsStatus.waiting : counts.live == 0 ? AgentsPresentation.noSessions(on: inputs.tools) : nil
-        var total = BoardTileContent(id: "agents-total", label: "Sessions", glyph: .symbol("terminal"), width: .two,
+        caption = board.waiting ? "" : "\(counts.live) \(counts.live == 1 ? "session" : "sessions") · \(counts.working) working · \(counts.idle) idle"
+        var total = BoardTileContent(id: Self.totalID, label: "Sessions", glyph: .symbol("terminal"), width: .two,
                                      state: board.waiting ? .warming : .value(String(counts.live)))
         total.caption = "\(counts.working) working · \(counts.idle) idle"
         var readings = BoardAgents.Limit.readings(inputs.limits, history: inputs.history, now: inputs.now, locale: inputs.locale, tab: true)
@@ -80,12 +89,11 @@ struct AgentsTabModel {
     }
 
     /// Each session's name in its repo's list (owner, 2026-12-18). `AgentSessions.make` numbers a folder's sessions per tool, so a
-    /// Claude Code and a Codex session in one folder both read `tinysift`; the list numbers them again across tools, oldest first, so
-    /// no two lines of a repo read the same: `tinysift`, `tinysift (2)`.
+    /// Claude Code and a Codex session in one folder both read `tinysift`; the list numbers them again across tools in the order it
+    /// shows them, so the lines read down `tinysift`, `tinysift (2)`, `tinysift (3)` and no two read the same.
     static func labels(_ sessions: [AgentSession]) -> [String: String] {
-        let oldest = sessions.sorted { ($0.root.startTime, $0.root.pid) < ($1.root.startTime, $1.root.pid) }
         var seen: [String: Int] = [:]
-        return Dictionary(uniqueKeysWithValues: oldest.map { session in
+        return Dictionary(uniqueKeysWithValues: sessions.map { session in
             let name = session.folder ?? AgentSessions.unknownFolder
             let count = seen[name, default: 0] + 1
             seen[name] = count
@@ -103,7 +111,7 @@ struct AgentsTabModel {
     var back: String? {
         let memory = AgentsMemory(endable)
         guard !endable.isEmpty, !memory.unread else { return nil }
-        return (memory.partial ? "at least " : "about ") + memory.tabSize + " back"
+        return (memory.partial ? "at least " : "about ") + memory.sheetSize + " back"
     }
 
     static func cores(_ sessions: [AgentSession]) -> String {
@@ -117,7 +125,7 @@ struct AgentsTabModel {
 
 extension AppState {
     /// A menu can outlive a sample. Resolve only the identities the menu showed, through the existing confirmations.
-    func endOnAgentsTab(_ ids: [String], scope: AgentsEndScope) {
+    func endOnAgentsSheet(_ ids: [String], scope: AgentsEndScope) {
         guard agentSampleReady else {
             actions.post(ActionNotice(tone: .info, text: LookAgentsStatus.waiting))
             return
@@ -125,7 +133,7 @@ extension AppState {
         endIdleSessions(ids, scope: scope)
     }
 
-    func actOnAgentsTab(_ action: PopoverAction, session: AgentSession) {
+    func actOnAgentsSheet(_ action: PopoverAction, session: AgentSession) {
         guard agentSampleReady else {
             actions.post(ActionNotice(tone: .info, text: LookAgentsStatus.waiting))
             return
@@ -144,25 +152,25 @@ extension AppState {
 }
 
 extension AgentsMemory {
-    var tabSize: String {
+    var sheetSize: String {
         // No thousands separator: `1.010 MB` reads as one megabyte in a dot-grouping locale.
-        Self.tabSize(bytes)
+        Self.sheetSize(bytes)
     }
 
-    static func tabSize(_ bytes: UInt64, locale: Locale = .autoupdatingCurrent) -> String {
+    static func sheetSize(_ bytes: UInt64, locale: Locale = .autoupdatingCurrent) -> String {
         bytes < 1 << 30
             ? (Double(bytes) / 1_048_576).formatted(.number.precision(.fractionLength(0)).grouping(.never).locale(locale)) + " MB"
             : AgentsFormat.memory(bytes)
     }
 
-    var tabText: String { unread ? PopoverReadings.unavailable : mark.write(tabSize) }
+    var sheetText: String { unread ? PopoverReadings.unavailable : mark.write(sheetSize) }
 }
 
-extension AgentsTabModel {
+extension AgentsSheetModel {
     /// A repo row as VoiceOver says it: `tinysift, 1 above one core, 1 working, 1 idle, CPU 1,1 cores, RAM 1,1 GB`.
     static func spoken(_ row: AgentsSessionRow) -> String {
         let cpu = row.dimmed ? row.cpuIdleText : "CPU \(cores(row.workingSessions))"
-        return [row.name, row.pillText, row.tabWords, cpu, "RAM \(row.memory.tabText)"]
+        return [row.name, row.pillText, row.sheetWords, cpu, "RAM \(row.memory.sheetText)"]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
@@ -170,7 +178,7 @@ extension AgentsTabModel {
 extension AgentsSessionRow {
     /// The tab's STATUS: every working session, the ones the pill counts too, so the column adds up to the Sessions tile
     /// (`1 working, 1 idle` beside `1 above one core`, as the render shows).
-    var tabWords: String {
+    var sheetWords: String {
         let busy = working + aboveOneCore
         return [busy > 0 ? "\(busy) working" : nil, idle > 0 ? "\(idle) idle" : nil].compactMap { $0 }.joined(separator: ", ")
     }
@@ -178,7 +186,7 @@ extension AgentsSessionRow {
 
 /// Live sessions as the Sessions tile counts them, from the rows the panel lists so the two cannot disagree (BM7). Working
 /// sessions include those above one core: the pill counts them again in the row, the tile does not.
-struct AgentsTabCounts: Equatable {
+struct AgentsSheetCounts: Equatable {
     let working: Int
     let idle: Int
 
@@ -191,7 +199,9 @@ struct AgentsTabCounts: Equatable {
 }
 
 /// The tab's words that the sidebar's Agents page used to hold.
-enum AgentsTabCopy {
+enum AgentsSheetCopy {
+    static let title = "Agents"
+    static let limits = "Limits"
     static let turnOff = "Turn off Claude limits"
     static let settings = "Agents Settings…"
 

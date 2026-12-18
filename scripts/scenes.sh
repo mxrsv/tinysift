@@ -25,8 +25,8 @@ POPOVER_SCENES=(menu-bar-close-notice menu-bar-close-notice-light menu-bar-toast
 # Shared blocks and specimens.
 BLOCKS_SCENES=(blocks-logos blocks-logos-light blocks-toast blocks-notice blocks-surfaces blocks-notice-glass
   blocks-surfaces-glass blocks-broom blocks-board-tiles)
-# The widget board (the Agents tab behind AgentsTabSwitch).
-BOARD_SCENES=(agents-tab agents-tab-empty agents-tab-off agents-tab-waiting agents-tab-offer agents-tab-limit agents-tab-unavailable agents-tab-worst
+# The widget board (the Agents sheet behind AgentsSheetSwitch).
+BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-waiting agents-sheet-offer agents-sheet-limit agents-sheet-unavailable agents-sheet-worst
   board board-first-scan board-first-scan-ask board-scanning board-cleaning board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
   board-review-never board-review-nothing board-empty-trash

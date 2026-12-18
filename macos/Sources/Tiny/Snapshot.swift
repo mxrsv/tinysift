@@ -45,15 +45,15 @@ extension Main {
         case dialog = "blocks-confirm-dialogs", newLookToast = "blocks-toast",
              statsPagesLogos = "blocks-logos", lookBlocksNotice = "blocks-notice", lookBlocksSurfaces = "blocks-surfaces",
              lookV2Broom = "blocks-broom", boardTiles = "blocks-board-tiles"
-        // The board's Agents tab (AgentsTabSwitch)
-        case agentsTab = "agents-tab"
-        case agentsTabEmpty = "agents-tab-empty"
-        case agentsTabOff = "agents-tab-off"
-        case agentsTabWaiting = "agents-tab-waiting"
-        case agentsTabOffer = "agents-tab-offer"
-        case agentsTabLimit = "agents-tab-limit"
-        case agentsTabUnavailable = "agents-tab-unavailable"
-        case agentsTabWorst = "agents-tab-worst"
+        // The board's Agents sheet (AgentsSheetSwitch)
+        case agentsSheet = "agents-sheet"
+        case agentsSheetEmpty = "agents-sheet-empty"
+        case agentsSheetOff = "agents-sheet-off"
+        case agentsSheetWaiting = "agents-sheet-waiting"
+        case agentsSheetOffer = "agents-sheet-offer"
+        case agentsSheetLimit = "agents-sheet-limit"
+        case agentsSheetUnavailable = "agents-sheet-unavailable"
+        case agentsSheetWorst = "agents-sheet-worst"
         // The widget board
         case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask",
              boardScanning = "board-scanning"
@@ -153,8 +153,8 @@ extension Main {
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
-        // The Agents tab stays behind its switch: every other scene draws the board the released app draws.
-        AgentsTabSwitch.override = agentsTabScenes.contains(scene)
+        // The Agents sheet stays behind its switch: every other scene draws the board the released app draws.
+        AgentsSheetSwitch.override = agentsSheetScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
@@ -208,8 +208,8 @@ extension Main {
             try await renderSearch(scene, to: url)
             return
         }
-        if agentsTabScenes.contains(scene) {
-            try await renderAgentsTab(scene, to: url)
+        if agentsSheetScenes.contains(scene) {
+            try await renderAgentsSheet(scene, to: url)
             return
         }
         if menuBarCloseNoticeScenes.contains(scene) {

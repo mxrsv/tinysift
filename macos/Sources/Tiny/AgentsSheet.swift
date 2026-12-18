@@ -1,55 +1,94 @@
 import SwiftUI
 
-/// A single strip and a list on the widget board (D124–139). A session line has no destination until the Processes level (D220).
-struct AgentsTabHost: View {
+/// The Agents sheet (track C item 4; D124 to D139, drawn as a sheet since the owner chose one on 2026-12-18): the tool sheets' header, then
+/// the limit windows and the sessions by repo. The AGENTS strip's Sessions, More and session tiles, Search and the menu bar open it as a new
+/// trail; a session's landing opens its repo. A session line has no destination until the session popover (D127, item 5).
+struct AgentsSheetHost: View {
     let state: AppState
-    let width: CGFloat
-    let proxy: ScrollViewProxy
     @State private var held = AgentsHeldOrder()
     @State private var collapsed = Set<String>()
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        let now = Date()
-        let inputs = state.agentsBoardInputs(held: held, locked: false, now: now)
-        let model = AgentsTabModel(inputs)
-        let ids = model.sessions.repos.map(\.id)
-        AgentsTabView(model: model, width: width, collapsed: $collapsed, actions: .live(state))
-            .onChange(of: ids, initial: true) { _, ids in
-                held = held.extended(with: ids)
-                if inputs.sessions != nil { collapsed.formIntersection(ids) }
-                land(inputs)
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            BoardSheetFrame(close: close) {
+                let inputs = state.agentsBoardInputs(held: held, locked: false, now: context.date)
+                let model = AgentsSheetModel(inputs)
+                let ids = model.sessions.repos.map(\.id)
+                VStack(spacing: 0) {
+                    AgentsSheetHeader(caption: model.caption, close: close, settings: settings,
+                                      trail: state.boardCrumb(now: context.date), trailBack: { state.boardBack(steps: $0) })
+                    BoardScroll(padding: BoardLayout.sheetInset) { width, proxy in
+                        AgentsSheetView(model: model, width: width, collapsed: $collapsed, actions: .live(state))
+                            .onChange(of: ids, initial: true) { _, ids in
+                                held = held.extended(with: ids)
+                                if inputs.sessions != nil { collapsed.formIntersection(ids) }
+                                land(inputs, proxy: proxy)
+                            }
+                            .onChange(of: state.statsOpenRequest, initial: true) { land(inputs, proxy: proxy) }
+                            .onChange(of: state.agentsOpening, initial: true) { land(inputs, proxy: proxy) }
+                            .onChange(of: inputs.sessions == nil) { land(inputs, proxy: proxy) }
+                    }
+                }
             }
-            .onChange(of: state.statsOpenRequest, initial: true) { land(inputs) }
-            .onChange(of: state.agentsOpening, initial: true) { land(inputs) }
-            .onChange(of: inputs.sessions == nil) { land(inputs) }
-            .onDisappear {
-                state.takeStatsOpenRequest(for: .agents)
-                state.agentsOpening = nil
-            }
+        }
+        .onDisappear {
+            state.takeStatsOpenRequest(for: .agents)
+            state.agentsOpening = nil
+        }
     }
 
-    private func land(_ inputs: AgentsBoardInputs) {
+    private func close() { state.boardSheet = nil }
+
+    private func settings() {
+        SettingsRoute.shared.section = .agents
+        openSettings()
+    }
+
+    private func land(_ inputs: AgentsBoardInputs, proxy: ScrollViewProxy) {
         if case .limits? = state.agentsOpening {
-            proxy.scrollTo(AgentsTabView.top, anchor: .top)
+            proxy.scrollTo(AgentsSheetView.top, anchor: .top)
             state.agentsOpening = nil
         }
         guard let live = inputs.sessions else { return }
         let board = AgentsBoardModel(inputs)
         if let request = state.takeStatsOpenRequest(for: .agents), case .repo(let id) = board.landing(for: request.item) {
-            reveal(id)
+            reveal(id, proxy: proxy)
         }
         if let opening = state.agentsOpening {
-            if case .open(.repo(let id)) = board.step(for: opening, sessions: live) { reveal(id) }
+            if case .open(.repo(let id)) = board.step(for: opening, sessions: live) { reveal(id, proxy: proxy) }
             state.agentsOpening = nil
         }
     }
-    private func reveal(_ id: String) {
+
+    private func reveal(_ id: String, proxy: ScrollViewProxy) {
         collapsed.remove(id)
         proxy.scrollTo(id, anchor: .top)
     }
 }
 
-struct AgentsTabActions {
+/// The tool sheets' header (D90): `Agents` over its sessions' count, the `⋯` with Agents Settings…, and Close with Esc. Nothing scans,
+/// so there is no Scan Again; the crumb names the sheets it was opened from (D158).
+struct AgentsSheetHeader: View {
+    let caption: String
+    let close: () -> Void
+    var settings: () -> Void = {}
+    var trail: [BoardCrumbStep] = []
+    var trailBack: (Int) -> Void = { _ in }
+
+    var body: some View {
+        BoardToolHeader(title: AgentsSheetCopy.title, caption: caption, offersScan: false, scanAgain: Self.noScan, stop: Self.noScan, close: close,
+                        trail: trail, trailBack: trailBack) {
+            LookMenuButton(items: [LookMenuItem(title: AgentsSheetCopy.settings, action: settings)], label: "More", boxed: true,
+                           height: BoardLayout.sheetButton).help("More")
+        }
+    }
+
+    /// The sheet reads what the window samples and scans nothing: the header's scan controls are never drawn.
+    private static func noScan() {}
+}
+
+struct AgentsSheetActions {
     var end: ([String], AgentsEndScope) -> Void = { _, _ in }
     var session: (PopoverAction, AgentSession) -> Void = { _, _ in }
     var repo: (PopoverAction, [String]) -> Void = { _, _ in }
@@ -57,35 +96,35 @@ struct AgentsTabActions {
     var held: String?
 
     @MainActor static func live(_ state: AppState) -> Self {
-        Self(end: { state.endOnAgentsTab($0, scope: $1) },
-             session: { state.actOnAgentsTab($0, session: $1) },
+        Self(end: { state.endOnAgentsSheet($0, scope: $1) },
+             session: { state.actOnAgentsSheet($0, session: $1) },
              repo: { state.performAgents($0, repo: $1) },
              limits: { state.changeBoardLimits($0) }, held: state.actions.blocker?.text)
     }
 }
 
-struct AgentsTabView: View {
-    static let top = "agents-tab-strip"
-    let model: AgentsTabModel
+struct AgentsSheetView: View {
+    static let top = "agents-sheet-strip"
+    let model: AgentsSheetModel
     let width: CGFloat
     @Binding var collapsed: Set<String>
-    var actions = AgentsTabActions()
+    var actions = AgentsSheetActions()
     var inline: String?
     @State private var shown: String?
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        // One column as wide as five tiles, or as many as fit (1024 pt: four): the strip and the panel share its leading edge, and a
-        // strip of fewer tiles stays on it (owner, 2026-12-18) instead of centring above a wider panel.
-        let column = BoardLayout.stripWidth(Array(repeating: .two, count: min(5, AgentsTabModel.columns(width: width))))
+        // The sheet's width: the LIMITS strip keeps the panel's leading edge however few tiles it holds (owner, 2026-12-18), and wraps
+        // inside itself when its windows pass the sheet's width.
+        let tiles = model.limitTiles
         VStack(alignment: .leading, spacing: BoardLayout.stripGap) {
-            if !model.tiles.isEmpty {
-                BoardStrip(label: BoardAgents.label) {
-                    let columns = AgentsTabModel.columns(width: width)
+            if !tiles.isEmpty {
+                BoardStrip(label: AgentsSheetCopy.limits) {
+                    let columns = AgentsSheetModel.columns(width: width)
                     VStack(alignment: .leading, spacing: BoardLayout.gap) {
-                        ForEach(Array(stride(from: 0, to: model.tiles.count, by: columns)), id: \.self) { start in
+                        ForEach(Array(stride(from: 0, to: tiles.count, by: columns)), id: \.self) { start in
                             HStack(spacing: BoardLayout.gap) {
-                                ForEach(model.tiles.dropFirst(start).prefix(columns)) { tile in
+                                ForEach(tiles.dropFirst(start).prefix(columns)) { tile in
                                     if let limit = tile.limit {
                                         BoardTile(content: tile, open: { shown = tile.id }, selected: shown == tile.id || inline == tile.id)
                                             .popover(isPresented: presented(tile.id), arrowEdge: .bottom) {
@@ -102,7 +141,7 @@ struct AgentsTabView: View {
                 }
                 .boardArrowKeys()
                 .id(Self.top)
-                .onChange(of: model.tiles.map(\.id)) { _, ids in
+                .onChange(of: tiles.map(\.id)) { _, ids in
                     if let shown, !ids.contains(shown) { self.shown = nil }
                 }
             }
@@ -112,11 +151,8 @@ struct AgentsTabView: View {
                     .padding(.leading, BoardLayout.stripPadding).accessibilityAddTraits(.isHeader)
                 panel
             }
-            .frame(maxWidth: column - 2 * BoardLayout.stripPadding)
-            .padding(.horizontal, BoardLayout.stripPadding)
         }
-        .frame(width: column, alignment: .leading)
-        .frame(maxWidth: .infinity)
+        .frame(width: width, alignment: .leading)
         .font(.scaled(.label))
         .foregroundStyle(Theme.Look.Board.caption)
     }
@@ -132,7 +168,7 @@ struct AgentsTabView: View {
                 HStack {
                     Text(empty)
                     if model.off {
-                        BoardSheetButton(title: AgentsTabCopy.settings) {
+                        BoardSheetButton(title: AgentsSheetCopy.settings) {
                             SettingsRoute.shared.section = .agents
                             openSettings()
                         }
@@ -205,9 +241,10 @@ private struct AgentsColumns: View {
 
     var body: some View {
         HStack(spacing: BoardLayout.gap) {
-            Text(status).frame(width: 174, alignment: .leading)
-            Text(cpu).frame(width: 110, alignment: .trailing)
-            Text(memory).frame(width: 86, alignment: .trailing)
+            // Sized for the 760 pt sheet: `2 working, 12 idle`, `idle 2h 05m` and `1010 MB` fit, and a repo's name keeps about 160 pt.
+            Text(status).frame(width: 140, alignment: .leading)
+            Text(cpu).frame(width: 90, alignment: .trailing)
+            Text(memory).frame(width: 70, alignment: .trailing)
         }
         .lineLimit(1)
         .foregroundStyle(heading || quiet ? Theme.Look.Board.caption : Theme.Look.Board.label)
@@ -217,7 +254,7 @@ private struct AgentsColumns: View {
 private struct AgentsRepoRow: View {
     let row: AgentsSessionRow
     let expanded: Bool
-    let actions: AgentsTabActions
+    let actions: AgentsSheetActions
     let toggle: () -> Void
     @State private var hovering = false
 
@@ -227,19 +264,20 @@ private struct AgentsRepoRow: View {
             HStack(spacing: BoardLayout.gap) {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.icon(.micro)).frame(width: BoardLayout.glyph)
                 Image(systemName: "folder").font(.icon(.small))
-                Text(row.name).font(.scaled(.label, .title)).lineLimit(1).truncationMode(.middle).mayCutOff()
-                if let pill = row.pillText {
-                    HStack(spacing: Theme.Space.s1) {
-                        AgentsTabWarning()
-                        Text(pill).font(.scaled(.caption, .value))
+                // The name over its warning, as a tool sheet's row puts a reason under its name: the sheet has no room for a pill beside it.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name).font(.scaled(.label, .title)).lineLimit(1).truncationMode(.middle).mayCutOff()
+                    if let pill = row.pillText {
+                        HStack(spacing: Theme.Space.s1) {
+                            AgentsSheetWarning()
+                            Text(pill).font(.scaled(.caption, .value)).lineLimit(1)
+                        }
+                        .foregroundStyle(Theme.Look.Board.warning)
                     }
-                    .fixedSize().foregroundStyle(Theme.Look.Board.warning)
-                    .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
-                    .background(Theme.Look.warningWash, in: Capsule())
                 }
-                Spacer(minLength: 0)
-                AgentsColumns(status: row.tabWords, cpu: row.dimmed ? row.cpuIdleText : AgentsTabModel.cores(row.workingSessions),
-                              memory: row.memory.tabText, quiet: row.dimmed)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                AgentsColumns(status: row.sheetWords, cpu: row.dimmed ? row.cpuIdleText : AgentsSheetModel.cores(row.workingSessions),
+                              memory: row.memory.sheetText, quiet: row.dimmed)
             }
             .foregroundStyle(Theme.Look.Board.value)
             .padding(.leading, BoardLayout.sheetRowInset)
@@ -249,7 +287,7 @@ private struct AgentsRepoRow: View {
             .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, action: toggle)
             .handCursor()
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(AgentsTabModel.spoken(row))
+            .accessibilityLabel(AgentsSheetModel.spoken(row))
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             .accessibilityAddTraits(.isButton)
             LookMenuButton(items: repoMenu, label: "More for \(row.name)", boxed: true, height: BoardLayout.rowButton)
@@ -261,7 +299,7 @@ private struct AgentsRepoRow: View {
         .overlay { shape.strokeBorder(Theme.Look.Board.tileRimHover, lineWidth: 1).opacity(hovering ? 1 : 0) }
         .onHover { hovering = $0 }
         if expanded {
-            let labels = AgentsTabModel.labels(row.sessions)
+            let labels = AgentsSheetModel.labels(row.sessions)
             ForEach(row.sessions) { session in
                 sessionLine(session, label: labels[session.id] ?? session.label, working: row.workingSessions.contains { $0.id == session.id })
             }
@@ -270,7 +308,7 @@ private struct AgentsRepoRow: View {
 
     private var repoMenu: [LookMenuItem] {
         let ids = row.sessions.map(\.id)
-        let idle = AgentsTabModel.endable(row.idleSessions).map(\.id)
+        let idle = AgentsSheetModel.endable(row.idleSessions).map(\.id)
         let folder = row.sessions.first?.directory != nil
         return [
             LookMenuItem(title: "Open Folder", enabled: folder) { actions.repo(.openFolder, ids) },
@@ -295,7 +333,7 @@ private struct AgentsRepoRow: View {
                 .accessibilityLabel(session.tool.displayName)
             Text(label).lineLimit(1).truncationMode(.middle).mayCutOff()
                 .foregroundStyle(Theme.Look.Board.label).frame(maxWidth: .infinity, alignment: .leading)
-            AgentsColumns(status: line.state, cpu: working ? AgentsTabModel.cores([session]) : line.figure, memory: line.memory.tabText, quiet: !working)
+            AgentsColumns(status: line.state, cpu: working ? AgentsSheetModel.cores([session]) : line.figure, memory: line.memory.sheetText, quiet: !working)
             HStack(spacing: BoardLayout.gap) {
                 BoardRowButton(title: working ? "Quit…" : "End…") {
                     if working { actions.session(.quit, session) } else { actions.end([session.id], .session) }
@@ -314,7 +352,7 @@ private struct AgentsRepoRow: View {
 }
 
 /// D137 is the board's single exception to the line triangle.
-struct AgentsTabWarning: View {
+struct AgentsSheetWarning: View {
     var body: some View {
         Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
     }
@@ -335,7 +373,7 @@ struct AgentsLimitPopover: View {
                 Spacer()
                 BoardSheetButton(symbol: "xmark", label: "Close", size: BoardLayout.Popover.close, action: close)
             }
-            Text(limit.offerHidesHints.map { AgentsTabCopy.offer(hidesHints: $0) } ?? limit.explanation)
+            Text(limit.offerHidesHints.map { AgentsSheetCopy.offer(hidesHints: $0) } ?? limit.explanation)
                 .fixedSize(horizontal: false, vertical: true)
             if let note = limit.note { Text(note).fixedSize(horizontal: false, vertical: true) }
             if limit.tool == .claudeCode {
@@ -348,13 +386,13 @@ struct AgentsLimitPopover: View {
                         BoardPopoverButton(title: "Show Claude limits", filled: true) { choose(.turnOn) }
                     } else {
                         // A server reading can exist with no status-line step. Only Settings owns the network switch (S11).
-                        BoardPopoverButton(title: AgentsTabCopy.settings, filled: false) {
+                        BoardPopoverButton(title: AgentsSheetCopy.settings, filled: false) {
                             close()
                             SettingsRoute.shared.section = .agents
                             openSettings()
                         }
                         if limit.removable {
-                            BoardPopoverButton(title: AgentsTabCopy.turnOff, filled: false) { choose(.turnOff) }
+                            BoardPopoverButton(title: AgentsSheetCopy.turnOff, filled: false) { choose(.turnOff) }
                         }
                     }
                 }

@@ -92,7 +92,7 @@ import TinyEngine
             try BoardTests.run()
             try DevFlagsTests.run()
             try BoardStripsTests.run()
-            try await AgentsTabTests.run()
+            try await AgentsSheetTests.run()
             try BoardEditTests.run()
             try await BoardKeysTests.run()
             try await BoardPopoverTests.run()

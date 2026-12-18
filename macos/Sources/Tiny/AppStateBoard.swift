@@ -82,9 +82,11 @@ enum BoardSheet: Equatable, Sendable {
     /// The Processes sheet (track B, D99 to D101, D218 to D227), on the popover's measure: CPU or Memory. A new measure moves within the open
     /// sheet, as a new focus does on the Review sheet.
     case processes(BoardPopoverKind)
+    /// The Agents sheet (track C item 4, D124 to D139 as a sheet, owner 2026-12-18): limits, then sessions by repo, behind `AgentsSheetSwitch`.
+    case agents
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents }
 
     var kind: Kind {
         switch self {
@@ -98,6 +100,7 @@ enum BoardSheet: Equatable, Sendable {
         case .browsers: .browsers
         case .applications: .applications
         case .processes: .processes
+        case .agents: .agents
         }
     }
 }
@@ -188,7 +191,6 @@ extension AppState {
     @discardableResult
     func boardScanSmartClean() -> Task<Void, Never>? {
         if boardScanAsks {
-            boardShowsAgents = false
             boardScanAsking = true
             return nil
         }
@@ -287,6 +289,7 @@ extension AppState {
             case .browsers: BoardBrowsersSheet.title
             case .applications: BoardApplicationsSheet.title
             case .processes: BoardProcessesSheet.title
+            case .agents: AgentsSheetCopy.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
         }
@@ -359,18 +362,12 @@ extension AppState {
             boardTrail = []
             boardSheet = .applications
             return true
-        case .agents where AgentsTabSwitch.isOn:
-            // An external landing must leave a running uninstall and its Stop control in front.
-            if uninstall.phase == .executing {
-                takeStatsOpenRequest(for: .agents)
-                actions.post(ActionNotice(tone: .info, text: "Wait for the uninstall to finish before opening Agents."))
-                return true
-            }
-            boardTrail = []
+        // The AGENTS strip's Sessions, More and session tiles, Search and the menu bar open the Agents sheet as a new trail (D154); a
+        // session's landing opens its repo there (`statsOpenRequest`). Behind its switch until the owner turns it on for release.
+        case .agents where AgentsSheetSwitch.isOn:
             boardAfterDisk = nil
-            boardSheet = nil
-            boardEditor.done()
-            boardShowsAgents = true
+            boardTrail = []
+            boardSheet = .agents
             return true
         // Search's Open and the menu bar's app rows land on the tile's popover (D67, Kept: "Open lands on the tile's popover or
         // sheet"). The popover lists the top five apps, so a searched app may not be among them; a request for its row is dropped.

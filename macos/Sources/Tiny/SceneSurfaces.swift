@@ -73,9 +73,9 @@ enum SceneSurface: Equatable {
                         (.specimen(["LookFloatingNotice", "ActionToast"]), ["blocks-notice"]),
         (.specimen(["LookButton", "LookIconButton", "LookTickBox", "LookBar"]), ["blocks-surfaces"]),
                                         (.specimen(["GlyphImage"]), ["blocks-broom"]),
-        // The board's Agents tab, behind `AgentsTabSwitch`.
-        (.view("AgentsTabView"), ["agents-tab", "agents-tab-empty", "agents-tab-off", "agents-tab-waiting",
-            "agents-tab-offer", "agents-tab-limit", "agents-tab-unavailable", "agents-tab-worst"]),
+        // The board's Agents sheet, behind `AgentsSheetSwitch`.
+        (.view("AgentsSheetView"), ["agents-sheet", "agents-sheet-empty", "agents-sheet-off", "agents-sheet-waiting",
+            "agents-sheet-offer", "agents-sheet-limit", "agents-sheet-unavailable", "agents-sheet-worst"]),
                         // The widget board: the main window.
         (.view("BoardView"), ["board", "board-first-scan", "board-first-scan-ask", "board-scanning", "board-cleaning", "board-worst",
                               "board-scan-failed", "board-reason-worst"]),
