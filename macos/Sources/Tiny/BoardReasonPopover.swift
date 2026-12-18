@@ -83,6 +83,12 @@ struct BoardReasonPopoverView: View {
             BoardRingGlyph(tone: tone, level: level).frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
         case .broom:
             BroomGlyph(icon: .medium).foregroundStyle(Theme.Look.Board.label)
+        case .app(let bundleID, let fallback):
+            if let image = BoardAppIcon.image(bundleID) {
+                Image(nsImage: image).resizable().interpolation(.high).frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+            } else {
+                Image(systemName: fallback).font(.icon(.medium)).foregroundStyle(Theme.Look.Board.label)
+            }
         }
     }
 }

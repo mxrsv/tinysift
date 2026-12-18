@@ -41,6 +41,8 @@ final class DockerState {
     private(set) var marks: [FfiDockerObject: Mark] = [:]
     private(set) var done: Done?
     private(set) var problem: String?
+    /// When the last scan of this session finished with a report; nil before one. The board sheet's `scanned <age>`.
+    private(set) var scannedAt: Date?
 
     /// A removal failed after the dialog, which spends core's scan: only a new scan opens Clean again.
     private(set) var spent = false
@@ -86,10 +88,20 @@ final class DockerState {
 
     var picked: [DockerModel.Row] { DockerModel.picked(rows, ticks: ticks) }
 
+    /// A row of many objects shows the worst of them, then what is still going.
+    func mark(of row: DockerModel.Row) -> Mark? {
+        let found = row.objects.compactMap { marks[$0] }
+        if let kept = found.first(where: { if case .kept = $0 { true } else { false } }) { return kept }
+        if found.contains(.removing) { return .removing }
+        if found.contains(.waiting) { return .waiting }
+        return found.first
+    }
+
     @discardableResult
     func scan() -> Task<Void, Never>? {
         guard scanHeld == nil else { return nil }
         phase = .scanning
+        scannedAt = nil
         marks = [:]
         done = nil
         problem = nil
@@ -104,6 +116,7 @@ final class DockerState {
             if case .ready(let report) = scan {
                 ticks = DockerModel.settled(DockerModel.startingTicks(report).union(carried), in: report)
                 carried = []
+                scannedAt = Date()
                 phase = .ready(report)
             } else {
                 phase = .unavailable(scan)

@@ -14,6 +14,8 @@ struct BoardTileContent: Equatable, Identifiable {
         case tool(AgentTool)
         /// Smart Clean's broom (`BroomGlyph`): SF Symbols has none, and `paintbrush.pointed` only stood in for it (owner, 2026-12-17).
         case broom
+        /// An installed app's own icon, where the tile is one app (Docker, D12); `fallback` is the SF Symbol while it is not on this Mac.
+        case app(bundleID: String, fallback: String)
     }
 
     /// What the value slot holds. A figure only when the code produced one (D17); otherwise a state.
@@ -51,6 +53,8 @@ struct BoardTileContent: Equatable, Identifiable {
         case stop
         /// A limit's bar under the value: the share left, 0 to 1.
         case bar(Double)
+        /// Pressure's swap line (D129): swap in use since launch, up to the machine record's six hours.
+        case line(LookLine)
     }
 
     /// The value's colour: white, or green for Smart Clean's found total only (D8).
@@ -188,11 +192,13 @@ struct BoardSystem: Equatable {
 
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.
-    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool) {
+    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, swap: LookLine = .empty) {
         let missing: BoardTileContent.State = sampling ? .warming : .unavailable
         cpu = Self.cpu(usage, missing: missing)
         memory = Self.memory(usage, missing: missing)
         pressure = Self.pressure(usage, missing: missing)
+        // Only beside a word, and only once a stretch has two readings to join. The board alone passes `swap`.
+        if pressure.figure != nil, swap.runs.contains(where: { $0.count >= 2 }) { pressure.graphic = .line(swap) }
         disk = Self.disk(capacity, missing: awaitsDisk ? .warming : .unavailable)
         // CPU and Memory open their popovers, Pressure Memory's (D22, D27); the disk opens its sheet (D31).
         cpu.target = .popover(.cpu)
@@ -231,7 +237,7 @@ struct BoardSystem: Equatable {
         return tile
     }
 
-    /// macOS's pressure word (`LookMemoryModel.word`) and the swap in use; no pressure history exists, so no line yet. Memory's chip, since
+    /// macOS's pressure word (`LookMemoryModel.word`) and the swap in use; no pressure history exists, so its line is the swap's (D129). Memory's chip, since
     /// the tile opens Memory's popover (D22; owner, 2026-12-17).
     static func pressure(_ usage: FfiSystemUsage?, missing: BoardTileContent.State) -> BoardTileContent {
         var tile = BoardTileContent(id: "pressure", label: "Pressure", glyph: .symbol("memorychip"), width: .two, state: missing)

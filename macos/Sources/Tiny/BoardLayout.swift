@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// The widget board's geometry (spec 2026-12-13-widget-board, D9, D10; DESIGN.md "Board › Geometry"). A tile is always 100 pt tall
 /// and one of four widths; the widths include the 10 pt gaps they span, so tiles of any class line up in a strip. The 10 pt strip
@@ -66,8 +67,23 @@ enum BoardLayout {
     static let halfDotColumns = 10
     static let halfDot: CGFloat = 4
     static let halfDotGap: CGFloat = 2
+    /// Pressure's swap line beside its value group (D129).
+    static let tileLine = CGSize(width: 64, height: 24)
+    static let tileLineWidth: CGFloat = 1.5
     /// A tile whose popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
     static let selectedRing: CGFloat = 2
+
+    /// Edit Board (D24, D120): the `−`, `+` and row arrows' 20 pt hit area, how far a badge overhangs its tile's corner, the 2 pt
+    /// insertion line, the lifted tile's scale, and the HIDDEN tray's dashed rim and line width before it wraps.
+    enum Edit {
+        static let hit: CGFloat = 20
+        static let badgeOut: CGFloat = 6
+        static let line: CGFloat = 2
+        static let lift: CGFloat = 1.03
+        static let dragStart: CGFloat = 4
+        static let dash = StrokeStyle(lineWidth: 1, dash: [4, 4])
+        static let trayRoom = Width.four.points + gap + Width.two.points
+    }
 
     /// The CPU and Memory popovers (D27, the Stitch renders): 360 pt wide, a 16 pt inset and 12 pt between parts (`Theme.Space`), the
     /// header's 16 pt glyph and 28 pt close button, a 56 pt line chart, Memory's 8 pt bar with 8 pt legend swatches, 32 pt rows with
@@ -216,6 +232,24 @@ enum BoardLayout {
     /// An item inside an open Review row: 36 pt tall; `Show N more` 32 pt (render "TinySift — Review Sheet — App Caches").
     static let sheetItemRow: CGFloat = 36
     static let sheetItemMore: CGFloat = 32
+    /// A tool sheet's filter chip (28 pt) and the picture in its rows (28 pt; render "TinySift — Large Files Sheet").
+    static let sheetChip: CGFloat = 28
+    static let sheetPicture: CGFloat = 28
+    /// A tool sheet's state column (Projects: the page's own 130 pt) and its size column, wide enough for `640 MB of 3.2 GB`.
+    static let sheetStateColumn: CGFloat = 130
+    static let sheetSizeColumn: CGFloat = 104
+    /// The app icon over a tool sheet's message (40 pt; render "TinySift — Docker Sheet — Not running").
+    static let sheetMessagePicture: CGFloat = 40
+    /// The Browsers sheet: a browser's icon on its group line, and the slot an extension row keeps for `Remove in <browser>`.
+    static let sheetGroupIcon: CGFloat = 16
+    static let sheetExtensionControl: CGFloat = 196
+    /// The Applications sheet's fixed columns (render "TinySift — Applications Sheet"): Kind, Last Used, Size, and the slot its row
+    /// actions keep whether they show or not; the uninstall review's tag column.
+    static let appsKind: CGFloat = 84
+    static let appsLastUsed: CGFloat = 58
+    static let appsSize: CGFloat = 72
+    static let appsActions: CGFloat = 148
+    static let appsTag: CGFloat = 48
     /// The summary's bar: 10 pt tall, its parts 1 pt apart.
     static let sheetBar: CGFloat = 10
     static let sheetBarGap: CGFloat = 1

@@ -773,7 +773,14 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   2026-12-16, spec D75), 760 pt wide, 30 pt top radius, a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A sheet's title carries no symbol
   (spec D157). A level opens in place with a
-  crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse.
+  crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse. A sheet opened
+  from another sheet takes its place the same way (spec D154, D158; `AppState.boardFollow`): the one it came from waits behind it,
+  drawn and hidden, so Back finds it at its level, open group and scroll. One crumb line per sheet (`BoardSheetCrumb`), under the
+  disk sheet's summary or under the header of a sheet with no summary: the round Back (⌘[), then where the person came from in
+  caption gray, each a link, and the current level in white only where it is not the title (`‹ Macintosh HD`); a sheet opened
+  from a tile has none, and the disk sheet at its own level with no trail draws none. Back goes one step: a level first, then
+  the sheet. A link to a sheet already in the trail goes back to it, so the trail never loops; Esc and the dimmed board close it
+  all (scenes `board-review-from-disk`, `board-disk-after-clean`).
   It enters as a panel (D74, `BoardSheetMotion`): the dim fades in while the card fades in and rises `distance` (16 pt), within
   `slow`; it leaves, or gives way to another sheet, as one fade within `base`. Reduced motion keeps only the fades, within `base`;
   a scene render shows it settled. A new focus inside the open Review sheet moves no sheet. It still needs the Motion review.
@@ -803,11 +810,34 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   stays under the pointer: opening a group below the open one fades that one's items out in place within `quick`, closes it while
   the list holds the clicked line where it was on screen, then only the new items open; `Show fewer` holds its line the same way (owner, 2026-12-17). A held or report-only item has no tick, and why follows the items in caption gray. The Trash lists its five
   largest with no tick, then the rest in one line. A child tile opens the sheet with its group open (D79).
+  The tool sheets (track B, D90 to D94, D104 to D111; first built: Large Files, [`BoardLargeFilesSheet.swift`](macos/Sources/Tiny/BoardLargeFilesSheet.swift) on the shared blocks
+  of [`BoardToolSheet.swift`](macos/Sources/Tiny/BoardToolSheet.swift)): the header's title over `<scope> · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; a summary card with the figure, `<size> selected` and one bar; a row of chips
+  (`All` with no count, only kinds that have files, the size floor's menu pinned last, wrapping rather than scrolling); one flat list of
+  52 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; a footer
+  over a 1 pt rim with `N of M selected` and the blue button naming its size (scenes `board-large-files*`). Rows that belong to a
+  row (a project's worktrees, [`BoardProjectsSheetView.swift`](macos/Sources/Tiny/BoardProjectsSheetView.swift)) sit indented under it, their ticks in one column under its symbol; a row that
+  cannot be ticked has a lock in the tick's place and says why on hover and keyboard focus; a row's state is gray words, no dot (D114; scenes `board-projects*`).
+  A tool sheet whose rows have nothing to open draws no chevron and keeps its column; a row that cannot be ticked shows a lock, or
+  nothing where it only informs, in the tick's place. A group of one kind of thing carries its symbol in the rows' picture column and
+  what removing it means under its name. Once a removal that ends the list's use has run, the footer's one button is Scan Again
+  (Docker, D117; [`BoardDockerSheet.swift`](macos/Sources/Tiny/BoardDockerSheet.swift); scenes `board-docker*`).
+  A tool sheet with several lists puts a compact segmented control, its selected segment System Blue, under its header, and ticks exist only under the segment that
+  cleans; a running app's line carries the orange triangle and its Quit; a result line with no Undo has a × (Browsers,
+  [`BoardBrowsersSheetView.swift`](macos/Sources/Tiny/BoardBrowsersSheetView.swift), scenes `board-browsers*`).
+  A tool's review and its report take the sheet's place in the same frame, never a second sheet (D97): a round Back, the app's icon when
+  there is one, the title, Close, and the confirm in the same rimmed footer; Close is refused while a move runs (Applications,
+  [`BoardApplicationsReviews.swift`](macos/Sources/Tiny/BoardApplicationsReviews.swift), scenes `board-applications*`).
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
   the lead at `figure` and the rest at `title`, 1 pt rules between them, freed green only when it leads, `moved to the Trash` with a
-  quiet Empty Trash; `Free now <x> · was <y>` and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
-  orange line triangle, the sentence wrapping, its action); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
+  quiet Empty Trash; `Free now <x> · was <y>` in plain digits with a quiet `Show Disk` in Empty Trash's face (spec D155; the disk
+  sheet takes its place, measures nothing, and while its measurement predates the clean reads `Measured before this clean` over
+  Measure Again, D159) and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
+  orange line triangle, the sentence wrapping, its action, a round disclosure that opens the cause's paths inside the row: a 1 pt
+  rule, then 36 pt lines largest first with the name, the folder as one caption line cut in the middle and the size, Show in Finder
+  on hover or keyboard focus, no tick, `Gone · <folder>` and no Show in Finder for a path gone since the run, a hovered line in
+  `rowHover` in place of the row's 5%, and after ten `Show N more · <size>`; the parts between the header and Left to clean scroll once
+  they pass the sheet's share; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
   the blue Review over a 1 pt rim. The Review sheet carries `Last clean: …` with Show Result while the run's report stands.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.

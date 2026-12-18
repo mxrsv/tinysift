@@ -59,6 +59,8 @@ extension AppState {
     /// A page the Develop menu just took off (`DevFlags`) yields to Overview when it is on screen, as a page switched off in Settings does (MO3).
     func devFlagsChanged() {
         if NavigationSections.developmentOnly.contains(screen), !NavigationSections.listed.contains(screen) { screen = .overview }
+        // The Docker sheet goes with its page's switch, open or waiting in the trail (it would stay fully working otherwise).
+        if !DockerPageSwitch.isOn { boardDrop(.docker) }
     }
 
     var listedScreens: [Screen] {

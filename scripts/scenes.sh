@@ -26,12 +26,28 @@ POPOVER_SCENES=(menu-bar-close-notice menu-bar-close-notice-light menu-bar-toast
 BLOCKS_SCENES=(blocks-logos blocks-logos-light blocks-toast blocks-notice blocks-surfaces blocks-notice-glass
   blocks-surfaces-glass blocks-broom blocks-board-tiles)
 # The widget board.
-BOARD_SCENES=(board board-first-scan board-first-scan-ask board-scanning board-cleaning board-worst board-cpu board-memory
-  board-memory-worst board-disk board-disk-never board-disk-group board-disk-not-measured board-disk-worst
-  board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst board-review-never
-  board-review-nothing board-empty-trash board-review-items board-review-items-worst board-review-items-models board-result
-  board-result-clean board-result-trash board-result-worst board-review-after-clean board-scan-failed board-reason-worst
-  board-review-held board-review-scanning board-disk-held)
+BOARD_SCENES=(board board-first-scan board-first-scan-ask board-scanning board-cleaning board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
+  board-disk-group board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
+  board-review-never board-review-nothing board-empty-trash
+  board-review-items board-review-items-worst board-review-items-models
+  board-result board-result-clean board-result-trash board-result-worst board-review-after-clean
+  board-scan-failed board-reason-worst board-review-held board-review-scanning board-disk-held board-edit board-edit-reset
+  board-review-from-disk board-disk-after-clean board-result-stayed-open
+  board-large-files board-large-files-moved board-large-files-never board-large-files-scanning board-large-files-none board-large-files-failed
+  board-large-files-more board-large-files-from-disk
+  board-duplicates board-duplicates-moved board-duplicates-skipped board-duplicates-family board-duplicates-more
+  board-duplicates-never board-duplicates-scanning board-duplicates-none board-duplicates-blocked board-duplicates-failed
+  board-projects board-projects-confirm board-projects-confirm-for-good board-projects-cleaned board-projects-freed board-projects-sleeping board-projects-worktree
+  board-projects-worktrees-off board-projects-never board-projects-scanning board-projects-empty board-projects-failed board-projects-more
+  board-docker board-docker-removing board-docker-done board-docker-not-running board-docker-first board-docker-empty board-docker-failed
+  board-docker-more
+  board-browsers board-browsers-held board-browsers-cleaned board-browsers-perm board-browsers-first board-browsers-scanning
+  board-browsers-empty board-browsers-none board-browsers-failed board-browsers-worst board-browsers-extensions board-browsers-tabs
+  board-browsers-tabs-ask
+  board-applications board-applications-blocked board-applications-many board-applications-calculating board-applications-first
+  board-applications-empty board-applications-failed board-applications-waiting board-applications-no-match board-applications-no-homebrew
+  board-applications-quit-refused board-applications-updating board-applications-updates board-applications-uninstall
+  board-applications-uninstall-running board-applications-uninstalled board-applications-report)
 SCENE_GROUPS=(search settings popover blocks board)
 ALL_SCENES=("${SEARCH_SCENES[@]}" "${SETTINGS_SCENES[@]}" "${POPOVER_SCENES[@]}" "${BLOCKS_SCENES[@]}"
   "${BOARD_SCENES[@]}")

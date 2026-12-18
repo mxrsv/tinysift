@@ -45,6 +45,8 @@ enum BrowsersCopy {
     static let trackers = "Trackers"
     static let notUsed = "Not used in 90 days"
     static let kept = "Kept"
+    /// Why a running browser's parts wait: the quit line's second line, and the board sheet's offline part.
+    static func quitToClean(_ browser: String) -> String { "Quit \(browser) to clean it." }
     static let scanTitle = "See what each browser keeps"
     static let noBrowsers = "No browsers found"
     /// A scan under way with no list yet: before core names a browser, then the browser it reads, in the toolbar's words.

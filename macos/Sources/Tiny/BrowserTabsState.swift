@@ -19,7 +19,7 @@ import os
 //                                                the tabs of every browser the page has opened
 //   BrowserTabsState.Phase                       one browser's card: checking, the Allow gate, asking, denied, loading, the list,
 //                                                not open, or a problem
-//   open(_:) / allow(_:) / close(_:in:) / undo() / dismissNotice() / toggleExpanded(_:)
+//   open(_:) / allow(_:) / close(_:in:replacing:) / undo() / dismissNotice() / endNotice() / toggleExpanded(_:)
 //   canClose(_:)                                 whether a row's Close can start now (no other action, no close or read under way)
 //   BrowserTabsState.notice                      "Closed <title>" with Undo, nil when nothing was closed
 //   BrowserTabsState.onPastDeadline              what a check waits on for a close or a reopen past its deadline; unset in the app
@@ -87,6 +87,8 @@ final class BrowserTabsState {
     private(set) var closed: [Closed] = []
     private(set) var undoProblem: String?
     private(set) var reopening = false
+    /// The notice was ended while its Undo ran (`endNotice`): it goes once the browsers have answered.
+    @ObservationIgnored private var endsAfterReopen = false
 
     @ObservationIgnored private let source: any BrowserTabSource
     /// The app's one guard for changes: a close and an Undo hold it, so no Clean, Quit or other write runs beside them.
@@ -202,8 +204,9 @@ final class BrowserTabsState {
     }
 
     /// Closes the tab at once (B14, no confirmation); the notice offers Undo. Another action holding the app's guard refuses it with a line.
+    /// `replacing` is the board sheet's close (widget-board D203): the notice then holds this close alone, so Undo reopens the last one.
     @discardableResult
-    func close(_ tab: BrowserTab, in target: BrowserTabsTarget) -> Task<Void, Never>? {
+    func close(_ tab: BrowserTab, in target: BrowserTabsTarget, replacing: Bool = false) -> Task<Void, Never>? {
         guard !closing.contains(tab.address), settled(target.kind) else { return nil }
         let marker = UUID()
         guard actions.beginTracked(marker, summary: BrowsersCopy.closeSummary(tab.name, in: target.name)) else {
@@ -241,18 +244,19 @@ final class BrowserTabsState {
             // The change is over once the browser answered: the guard goes, and the list is read again for the next close.
             actions.endTracked(marker)
             guard let answer else { return }
-            answered(item, closed: answer)
+            answered(item, closed: answer, replacing: replacing)
             await reload(target)
         }
     }
 
     /// The browser answered: a closed tab leaves the list and joins Undo; a tab no longer where it was listed is said, and nothing
     /// closed.
-    private func answered(_ item: Closed, closed done: Bool) {
+    private func answered(_ item: Closed, closed done: Bool, replacing: Bool) {
         let kind = item.target.kind
         if done {
             remove(item.tab, from: kind)
             undoProblem = nil
+            if replacing { closed = [] }
             closed.append(item)
             problems[kind] = nil
         } else {
@@ -302,8 +306,9 @@ final class BrowserTabsState {
                 }
             }
             actions.endTracked(marker)
-            closed = left
-            undoProblem = left.isEmpty ? nil : BrowsersCopy.reopenFailed(left.count)
+            closed = endsAfterReopen ? [] : left
+            undoProblem = closed.isEmpty ? nil : BrowsersCopy.reopenFailed(left.count)
+            endsAfterReopen = false
             reopening = false
             var targets: [BrowserTabsTarget] = []
             for item in items where !left.contains(item) && !targets.contains(item.target) { targets.append(item.target) }
@@ -317,6 +322,11 @@ final class BrowserTabsState {
         guard !reopening else { return }
         closed = []
         undoProblem = nil
+    }
+
+    /// The notice goes now, or, while its Undo runs, once the browsers have answered: the board sheet's close (widget-board D203).
+    func endNotice() {
+        if reopening { endsAfterReopen = true } else { dismissNotice() }
     }
 
     // MARK: Words for a failure

@@ -186,3 +186,49 @@ struct PermissionStatusBlock: View {
     }
 }
 
+/// Above Move to Trash: why macOS may ask about Finder, or that it is switched off. It never asks by itself;
+/// the system prompt appears only when the confirmed run first controls Finder. Hidden once access is observed.
+struct FinderConsentNote: View {
+    var removesForGood = false
+    var emptiesTrash = false
+    @Environment(\.permissions) private var permissions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let permissions {
+                switch permissions.observation(.finderAutomation) {
+                case .observed: EmptyView()
+                case .blocked:
+                    Label(PermissionCopy.finderConsent(blocked: true, removesForGood: removesForGood, emptiesTrash: emptiesTrash),
+                          systemImage: "lock.shield")
+                    Button("Open Automation Settings") { permissions.openSystemSettings(.finderAutomation) }
+                        .buttonStyle(PillButtonStyle()).foregroundStyle(Theme.text)
+                case .checking, .notVerified:
+                    Label(PermissionCopy.finderConsent(blocked: false, removesForGood: removesForGood, emptiesTrash: emptiesTrash),
+                          systemImage: "folder.badge.gearshape")
+                }
+            }
+        }
+        .font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+        .task { permissions?.refresh([.finderAutomation]) }
+    }
+}
+
+/// After a run stopped on a Finder denial: the way to the Automation pane. Opening it replays nothing.
+struct FinderRecoveryAction: View {
+    @Environment(\.permissions) private var permissions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let permissions {
+                Button("Open Automation Settings") { permissions.openSystemSettings(.finderAutomation) }
+                    .buttonStyle(PillButtonStyle()).foregroundStyle(Theme.text)
+                if permissions.settingsOpenFailed == .finderAutomation {
+                    Text(PermissionCopy.openedSettingsFallback(.finderAutomation)).font(Theme.caption)
+                        .foregroundStyle(Theme.warning.text).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .task { permissions?.noteAutomationDenied() }
+    }
+}

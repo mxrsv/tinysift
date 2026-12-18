@@ -8,6 +8,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case dockerPage = "TinyDevDockerPage"
     /// The alerts' toasts under the menu bar item (`MenuBarToastSwitch`).
     case menuBarToasts = "TinyDevMenuBarToasts"
+    /// Agent worktrees on the board's Projects sheet (`AgentWorktreesSwitch`).
+    case agentWorktrees = "TinyDevAgentWorktrees"
 
     var id: String { rawValue }
 
@@ -15,6 +17,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         switch self {
         case .dockerPage: "Docker Page"
         case .menuBarToasts: "Menu Bar Toasts"
+        case .agentWorktrees: "Agent Worktrees"
         }
     }
 }

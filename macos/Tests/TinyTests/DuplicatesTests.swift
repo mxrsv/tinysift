@@ -307,9 +307,14 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
     private var scanError: FfiError?
     private var stalls = false
     private var keeperChangedGroups: Set<String> = []
+    private var evaluateError: FfiError?
     private var previews: [String: FfiDuplicatesPreview] = [:]
     private var previewCount = 0
     private var lastMove: [FfiDuplicatePreviewItem] = []
+    /// Groups whose moved copy has a second link that stays: a copy with a link in the Trash and one out of it, as a hard-linked copy.
+    private var partlyMoved: Set<String> = []
+    /// Core's rule: a copy any of whose links reached the Trash is gone, and a selection naming it is refused.
+    private var gone: Set<String> = []
     private(set) var calls: [String] = []
     private(set) var scanRoots: [String?] = []
     private(set) var evaluations: [FfiDuplicatesSelection] = []
@@ -319,11 +324,13 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
     func use(_ specs: [DuplicatesTests.Spec]) { self.specs = specs }
     func shareGroups(_ count: UInt64) { shared = count }
     func failScan(_ error: FfiError) { scanError = error }
+    func failEvaluate(_ error: FfiError) { evaluateError = error }
     /// The next scans wait for Stop.
     func stallScans() { stalls = true }
     func resumeScans() { stalls = false }
     /// The keeper of `group` changes before the move: every copy of it is skipped as core's must_remain check does.
     func keeperChanges(in group: String) { keeperChangedGroups.insert(group) }
+    func movesOnlyOneLink(in group: String) { partlyMoved.insert(group) }
 
     private func bytes(_ spec: DuplicatesTests.Spec) -> UInt64 { spec.megabytes * 1_000_000 }
 
@@ -381,6 +388,7 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
 
     func duplicatesEvaluate(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesEvaluation {
         calls.append("evaluate")
+        if let evaluateError { throw evaluateError }
         evaluations.append(contentsOf: selections)
         var groups: [FfiDuplicateGroupEvaluation] = []
         for selection in selections {
@@ -403,6 +411,9 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
         for selection in selections {
             guard let spec = specs.first(where: { $0.id == selection.groupId }), let keeper = index(spec, selection.keeperId) else {
                 throw FfiError.PreviewInvalid(detail: "unknown group")
+            }
+            if gone.contains("\(spec.id)/\(selection.keeperId)") || selection.memberIds.contains(where: { gone.contains("\(spec.id)/\($0)") }) {
+                throw FfiError.PreviewInvalid(detail: "a copy of the group is gone")
             }
             for id in selection.memberIds {
                 guard let at = index(spec, id) else { continue }
@@ -435,13 +446,20 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
                                                       rawError: nil, bytesMoved: 0, bytesMovedIsUpperBound: false, trashedPath: nil))
             } else {
                 moved.append(item)
+                gone.insert("\(item.groupId)/\(item.memberId)")
+                if partlyMoved.contains(item.groupId) {
+                    results.append(FfiDuplicateMoveResult(groupId: item.groupId, memberId: item.memberId, path: item.path + ".link",
+                                                          outcome: .skipped(reason: .changed, detail: nil), cause: .changedSinceScan,
+                                                          rawError: nil, bytesMoved: 0, bytesMovedIsUpperBound: false, trashedPath: nil))
+                }
                 bytes += size
                 results.append(FfiDuplicateMoveResult(groupId: item.groupId, memberId: item.memberId, path: item.path, outcome: .movedToTrash,
                                                       cause: nil, rawError: nil, bytesMoved: size, bytesMovedIsUpperBound: false,
                                                       trashedPath: "/Users/alice/.Trash/\(item.memberId)"))
             }
         }
-        lastMove = moved
+        // Core replaces its Undo only with a move that left something in the Trash.
+        if !moved.isEmpty { lastMove = moved }
         let skipped = UInt64(results.count - moved.count)
         return FfiDuplicatesMoveReport(moveId: moved.isEmpty ? nil : "dm1", results: results, bytesMovedToTrash: bytes,
                                        bytesMovedIsUpperBound: false, movedCount: UInt64(moved.count), failedCount: 0, skippedCount: skipped,
@@ -453,6 +471,7 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
         let results = lastMove.map {
             FfiDuplicateUndoResult(groupId: $0.groupId, memberId: $0.memberId, path: $0.path, outcome: .restored)
         }
+        for item in lastMove { gone.remove("\(item.groupId)/\(item.memberId)") }
         lastMove = []
         return FfiDuplicatesUndoReport(results: results, restoredCount: UInt64(results.count))
     }

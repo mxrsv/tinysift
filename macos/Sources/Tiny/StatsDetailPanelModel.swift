@@ -66,3 +66,137 @@ struct StatsDetailLine: Equatable, Identifiable, Sendable {
     var note: String? { isApp ? rootNote : nil }
 }
 
+/// PO1, PO2, PO5, SP87–SP91: what the detail panel shows and offers for one app, background process or `×N` fold, the page's measure
+/// leading. Pure rules: the view draws them and `StatsDetailActions` runs them.
+@MainActor struct StatsDetailPanelModel: Equatable, Sendable {
+    /// The lead, the other measure and the facts (Path, Ports; no PID, which the process lines show, and no Parent: SP92), from the shared popover content.
+    let content: ProcessPopoverModel
+    let title: String
+    /// `App · 5 processes`, `Background · 9 processes`.
+    let kind: String
+    /// The `×N` beside a fold's name; `nil` for an app or one process.
+    let foldCount: Int?
+    let page: PopoverLead
+    let lines: [StatsDetailLine]
+    /// The quiet button (Reveal in Finder), then the two strong ones (Force Quit, Quit); empty strong set once ended or refused.
+    let quiet: [StatsDetailAction]
+    let strong: [StatsDetailAction]
+    /// The process the panel is bound to: the group's oldest at the moment it opened (PO1).
+    let bound: ProcessIdentity?
+    /// The bound process has ended or its PID was reused: the panel says so and offers no action.
+    let ended: Bool
+
+    static let endedNote = "This process has ended."
+
+    var measureHeader: String { page == .cpu ? "CPU" : "Memory" }
+
+    /// `opened` is the group as it was when the panel opened, which fixes the bound process; `current` is the group now (its lines
+    /// refresh), or `nil` when the tile left the list. `live` is the sampler's processes now.
+    static func make(opened: AppGroup, current: AppGroup?, page: PopoverLead, cpu: ResourceSeries?, memory: ResourceSeries?,
+                     totalMemory: UInt64?, ports: [UInt16], live: [FfiProcessInfo]) -> StatsDetailPanelModel {
+        let bound = RAMGroupActions.main(of: opened)?.identity
+        let ended = bound.flatMap { PopoverBinding.live($0, in: live) } == nil
+        let group = current ?? opened
+        let isFold = !group.isApplication && group.foldedCount > 1
+        let content = ProcessPopoverModel.make(group, lead: page, cpu: cpu, memory: memory, totalMemory: totalMemory, parent: nil,
+                                               ports: ended ? [] : ports, ended: ended)
+        let alive = Dictionary(live.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
+        let main = RAMGroupActions.main(of: group)?.identity
+        let lines = group.members(sortedBy: page == .cpu ? .cpu : .memory).map {
+            line($0, group: group, page: page, isApp: group.isApplication && $0.identity == main, live: alive[$0.identity], panelEnded: ended)
+        }
+        return StatsDetailPanelModel(
+            content: content, title: group.name,
+            kind: isFold ? "Background · \(ResourceFormat.processes(group.members.count))" : content.kind,
+            foldCount: isFold ? group.foldedCount : nil, page: page, lines: lines,
+            quiet: ended ? [] : quiet(group), strong: ended ? [] : strong(group, isFold: isFold, alive: alive),
+            bound: bound, ended: ended)
+    }
+
+    /// A process joined to the app by its responsible process: it has no place in the app's bundle, and macOS names a member of the
+    /// group (same PID and start time) as responsible for it.
+    static func isHelper(_ process: FfiProcessInfo, in group: AppGroup) -> Bool {
+        guard let bundle = group.bundlePath, let pid = process.responsiblePid, let start = process.responsibleStartTime,
+              group.members.contains(where: { $0.pid == pid && $0.startTime == start }) else { return false }
+        return AppGroups.bundlePath(for: process.executablePath) != bundle
+    }
+
+    private static func line(_ member: FfiProcessInfo, group: AppGroup, page: PopoverLead, isApp: Bool, live: FfiProcessInfo?,
+                             panelEnded: Bool) -> StatsDetailLine {
+        let reading = live ?? member
+        let figure = page == .cpu ? AgentsFormat.cpu(reading).map { "\(ProcessPopoverModel.cpuFigure($0))%" }
+            : reading.memoryBytes.map(AgentsFormat.memory)
+        let refusal = reading.refusal.map(ActionCopy.refusal)
+        let actions: [StatsDetailLineAction] = if live == nil || panelEnded || isApp { [] }
+            else if refusal != nil { [.copyPID] } else { [.quit, .forceQuit, .copyPID] }
+        return StatsDetailLine(identity: member.identity, name: member.name, pid: member.pid, figure: figure ?? PopoverReadings.unavailable,
+                               isHelper: isHelper(member, in: group), isApp: isApp, refusal: refusal, isLive: live != nil, actions: actions)
+    }
+
+    private static func quiet(_ group: AppGroup) -> [StatsDetailAction] {
+        let main = RAMGroupActions.main(of: group)
+        return (group.bundlePath != nil || main?.executablePath != nil ? [.revealInFinder] : [])
+    }
+
+    /// Force Quit then Quit for an app or one process, unless core refuses it; `Quit all N` and `Force Quit all N` for a fold, over the
+    /// members core does not refuse.
+    private static func strong(_ group: AppGroup, isFold: Bool, alive: [ProcessIdentity: FfiProcessInfo]) -> [StatsDetailAction] {
+        if isFold {
+            let count = foldTargets(group, live: Array(alive.values)).count
+            return count == 0 ? [] : [.forceQuitAll(count), .quitAll(count)]
+        }
+        guard let main = RAMGroupActions.main(of: group), (alive[main.identity] ?? main).refusal == nil else { return [] }
+        return [.forceQuit, .quit]
+    }
+
+    /// The members a fold's Quit all reaches: each as the sampler reads it now, none that ended or core refuses.
+    static func foldTargets(_ group: AppGroup, live: [FfiProcessInfo]) -> [FfiProcessInfo] {
+        let alive = Dictionary(live.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
+        return group.members.compactMap { alive[$0.identity] }.filter { $0.refusal == nil }.sorted { $0.pid < $1.pid }
+    }
+}
+
+/// Runs the panel's actions. Each only asks: `ActionState` shows `ConfirmDialog` before anything runs (PO5), and every Quit is bound to
+/// the PID plus start time it was read with, so an ended or renumbered process never receives one.
+@MainActor enum StatsDetailActions {
+    /// The fold's Quit all or Force Quit all, over its members as they stand now: copied once, so the confirmation covers exactly those.
+    static func foldRequest(_ group: AppGroup, kind: FfiTerminateKind, live: [FfiProcessInfo]) -> ActionRequest? {
+        let members = StatsDetailPanelModel.foldTargets(group, live: live)
+        return members.isEmpty ? nil : ActionCopy.request(group: members, name: group.name, kind: kind)
+    }
+
+    /// `opened` is the group the panel opened on; the app or process behind it is the one the panel names, never a successor.
+    static func perform(_ action: StatsDetailAction, opened: AppGroup, current: AppGroup?, state: AppState) {
+        switch action {
+        case .quit: RAMGroupActions.quit(opened, state: state)
+        case .forceQuit: RAMGroupActions.forceQuit(opened, state: state)
+        case .revealInFinder: RAMGroupActions.perform(.revealInFinder, group: opened, state: state)
+        case .quitAll: askFold(current ?? opened, kind: .graceful, state: state)
+        case .forceQuitAll: askFold(current ?? opened, kind: .force, state: state)
+        // A session's and a repo's own: `AgentsDetailActions` runs them.
+        case .openFolder, .copyPath, .endSession, .endAll: break
+        }
+    }
+
+    private static func askFold(_ group: AppGroup, kind: FfiTerminateKind, state: AppState) {
+        if let request = foldRequest(group, kind: kind, live: state.processes) { state.actions.request(request) }
+    }
+
+    /// One line's action: it reaches that PID only, and only while it is still the process the line named.
+    static func perform(_ action: StatsDetailLineAction, line: StatsDetailLine, state: AppState) {
+        switch action {
+        case .copyPID:
+            Finder.copy(String(line.pid))
+        case .end:
+            break
+        case .quit, .forceQuit:
+            guard let process = PopoverBinding.live(line.identity, in: state.processes) else { return }
+            if let reason = ActionCopy.eligibility(process) {
+                state.actions.post(ActionNotice(tone: .warning, text: reason))
+            } else {
+                state.actions.request(process, kind: action == .quit ? .graceful : .force)
+            }
+        }
+    }
+}
+

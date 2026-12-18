@@ -263,11 +263,12 @@ struct BoardTools: Equatable {
         case unavailable(String)
     }
 
-    init(listed: [AppState.Screen], found: [AppState.Screen: Found], docker: Docker?, largeFilesFloor: String, now: Date) {
+    /// `dockerApp` is the bundle id of the app whose icon stands on Docker's tile (D12); nil draws the page's symbol.
+    init(listed: [AppState.Screen], found: [AppState.Screen: Found], docker: Docker?, dockerApp: String? = nil, largeFilesFloor: String, now: Date) {
         var tiles: [BoardTileContent] = []
         for screen in BoardLayout.toolScreens where listed.contains(screen) {
             if screen == .docker {
-                if let docker { tiles.append(Self.docker(docker)) }
+                if let docker { tiles.append(Self.docker(docker, app: dockerApp)) }
                 continue
             }
             var tile = BoardTileContent(id: screen.rawValue, label: screen.title, glyph: .symbol(screen.icon),
@@ -340,9 +341,10 @@ struct BoardTools: Equatable {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private static func docker(_ docker: Docker) -> BoardTileContent {
+    private static func docker(_ docker: Docker, app: String?) -> BoardTileContent {
         let screen = AppState.Screen.docker
-        var tile = BoardTileContent(id: screen.rawValue, label: screen.title, glyph: .symbol(screen.icon), width: .one, state: .neverScanned,
+        let glyph: BoardTileContent.Glyph = app.map { .app(bundleID: $0, fallback: screen.icon) } ?? .symbol(screen.icon)
+        var tile = BoardTileContent(id: screen.rawValue, label: screen.title, glyph: glyph, width: .one, state: .neverScanned,
                                     target: .screen(screen))
         switch docker {
         case .idle: break

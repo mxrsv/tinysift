@@ -375,6 +375,52 @@ struct LookMenuItem {
     }
 }
 
+/// How a table is sorted (`[I 21]`): by its main measure (the page's ranking, the figure the row shows), by the last column's figure,
+/// or by name. A logic type: the checks read it.
+struct LookTableSort: Equatable {
+    enum Key: Equatable { case name, main, last }
+
+    var key = Key.main
+    var ascending = false
+
+    static let main = LookTableSort()
+
+    /// A click on a column: the same column turns round; another starts descending, a name ascending.
+    func picking(_ next: Key) -> LookTableSort {
+        next == key ? LookTableSort(key: key, ascending: !ascending) : LookTableSort(key: next, ascending: next == .name)
+    }
+
+    /// `rows` (ranked by the main figure, `LookRowOrder.ranked`) in this sort. An unread figure (`—`) sorts last in every direction,
+    /// never as zero; rows that read the same figure, or the same name, keep one order by name and then id, so two sessions of one tool
+    /// in one folder never swap places when only their CPU order flips.
+    func apply(to rows: [LookTableRow]) -> [LookTableRow] {
+        switch key {
+        case .main:
+            guard ascending else { return rows }
+            return Self.figureFirst(rows, value: { $0.rankKey >= 0 ? $0.rankKey : nil }, ascending: true)
+        case .last:
+            return Self.figureFirst(rows, value: \.lastValue, ascending: ascending)
+        case .name:
+            let byName = rows.sorted(by: Self.byName)
+            return ascending ? byName : byName.reversed()
+        }
+    }
+
+    /// Read rows by `value` in the direction asked, ties by name; unread rows after them, by name.
+    private static func figureFirst(_ rows: [LookTableRow], value: (LookTableRow) -> Double?, ascending: Bool) -> [LookTableRow] {
+        let read = rows.compactMap { row in value(row).map { (row, $0) } }.sorted { first, second in
+            first.1 != second.1 ? (ascending ? first.1 < second.1 : first.1 > second.1) : byName(first.0, second.0)
+        }.map(\.0)
+        return read + rows.filter { value($0) == nil }.sorted(by: byName)
+    }
+
+    /// By name A to Z, then by id: a total order, so equal names never depend on the order the rows came in.
+    private static func byName(_ first: LookTableRow, _ second: LookTableRow) -> Bool {
+        let order = first.name.localizedStandardCompare(second.name)
+        return order == .orderedSame ? first.id < second.id : order == .orderedAscending
+    }
+}
+
 /// The table's column widths (NL-U21, NL-U23): logo 20 (`Theme.LookSize.rowMark`), the name's column and the main column share what is left 1.3 : 1 (the main
 /// column at least 136), the last column 84. Only the name's column gives width as the window narrows; nothing reflows.
 struct LookTableLayout {

@@ -1,6 +1,39 @@
+
 import AppKit
 import SwiftUI
 import TinyEngine
+
+/// The row just left, lit on the level shown again (A11): about a second, then it fades; under Reduce Motion it goes without a fade.
+private struct StorageLitRow: ViewModifier {
+    let levels: StorageLevels
+    let id: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: Theme.Radius.listRow).fill(Theme.Look.litRow)
+                    .overlay { RoundedRectangle(cornerRadius: Theme.Radius.listRow).strokeBorder(Theme.Look.litRowEdge) }
+                    .opacity(levels.lit?.row == id ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+            .task(id: levels.lit) {
+                guard let lit = levels.lit, lit.row == id else { return }
+                try? await Task.sleep(for: .seconds(StorageLevels.litSeconds))
+                guard !Task.isCancelled else { return }
+                if reduceMotion {
+                    levels.fade(lit)
+                } else {
+                    withAnimation(Theme.Motion.slow) { levels.fade(lit) }
+                }
+            }
+    }
+}
+
+extension View {
+    /// Lights this row when Storage comes back to it (A11).
+    func storageLit(_ levels: StorageLevels, id: String) -> some View { modifier(StorageLitRow(levels: levels, id: id)) }
+}
 
 /// A macOS category's icon as System Settings › Storage draws it (A10, DESIGN.md "macOS category icons are System Settings tiles"): a white
 /// `.fill` symbol on a grey rounded tile at the row-mark size. The tile is the one permanent box the rulebook allows here.

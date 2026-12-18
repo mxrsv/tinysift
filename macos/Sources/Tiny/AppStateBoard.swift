@@ -6,12 +6,15 @@ import Foundation
 // Public API
 //   BoardNotYet.notice(_:)           the toast for a page the board has no sheet for yet, which stays shut (D68)
 //   AppState.openOnBoard(_:)         a page the board draws its own way: Smart Clean's Review sheet, Storage's Startup disk sheet,
-//                                    CPU's and Memory's popovers
+//                                    Large Files', Duplicates', Projects', Docker's, Browsers' and Applications' sheets, CPU's and Memory's popovers
 //   AppState.boardClean(now:)        the CLEAN strip: Smart Clean, its four largest groups and More
 //   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
 //   AppState.openDiskSheet()         the Startup disk tile's and the disk chip's click: the sheet, and no measurement (D31, AC11)
 //   AppState.openReviewSheet(_:)     CLEAN's arrow, children and More: the Smart Clean Review sheet at its top, a group or the rest (D29, D30)
+//   AppState.boardFollow(_:)         a sheet opened from the open one, which waits behind it for Back (D154)
+//   AppState.boardBack(steps:)       Back, ⌘[ or a crumb step: the sheet it came from, where it was (D154, D158)
+//   AppState.boardCrumb(now:)        the open sheet's crumb: where the person came from, oldest first (D158)
 //   AppState.boardCleanStarted(_:)   a Clean confirmed on the board started: its sheet closes, and the Result sheet opens when it ends (D70)
 //   AppState.boardResult(now:)       the Result sheet for Smart Clean's last run, while its report stands (D39, D71 to D77, D83, D84)
 //   AppState.boardEmptyTrash()       the Result sheet's Empty Trash: the Trash row's own scan, preview and red confirmation (D28)
@@ -54,7 +57,13 @@ struct BoardAfterDisk: Equatable {
     let sheet: BoardSheet
 }
 
-/// A sheet over the board. One at a time.
+/// One step of a sheet's crumb (D158): the sheet's name and how many steps back it is.
+struct BoardCrumbStep: Equatable {
+    let name: String
+    let steps: Int
+}
+
+/// A sheet over the board: one shows at a time, the ones it was opened from wait behind it (`AppState.boardTrail`, D154).
 enum BoardSheet: Equatable, Sendable {
     /// The Startup disk sheet (D31).
     case disk
@@ -62,15 +71,33 @@ enum BoardSheet: Equatable, Sendable {
     case review(BoardReviewFocus)
     /// The Smart Clean Result sheet (D39, D70): what Smart Clean's last run freed, moved and left.
     case result
+    /// The Large Files sheet (track B, D90 to D94, D109): the first tool sheet, on the shared blocks of `BoardToolSheet.swift`.
+    case largeFiles
+    /// The Duplicates sheet (track B, D95, D110 to D113).
+    case duplicates
+    /// The Projects sheet (track B, D90 to D94, D114 to D116, D124).
+    case projects
+    /// The Docker sheet (track B, D117 to D119, D200), behind `DockerPageSwitch` as its tile is.
+    case docker
+    /// The Browsers sheet (track B, D96, D202 to D206).
+    case browsers
+    /// The Applications sheet (track B, D97, D207 to D217): the app list, with its reviews and report in the same frame.
+    case applications
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications }
 
     var kind: Kind {
         switch self {
         case .disk: .disk
         case .review: .review
         case .result: .result
+        case .largeFiles: .largeFiles
+        case .duplicates: .duplicates
+        case .projects: .projects
+        case .docker: .docker
+        case .browsers: .browsers
+        case .applications: .applications
         }
     }
 }
@@ -220,9 +247,67 @@ extension AppState {
     }
 
     /// Opens the Startup disk sheet over the board. It reads the last measurement and starts none: only its Measure button does (AC11).
+    /// Opened from a tile or the chip, it starts a new trail (D154).
     func openDiskSheet() {
+        boardTrail = []
         boardSheet = .disk
     }
+
+    /// A sheet opened from the open one (D154): it takes that one's place, which waits behind it, drawn and hidden, for Back. Following a
+    /// link to a sheet already in the trail goes back to it, so the trail never loops: it holds each kind of sheet at most once. Opens
+    /// nothing new, measures nothing and scans nothing (AC11).
+    func boardFollow(_ next: BoardSheet) {
+        // With the Docker page's switch off the sheet is not reachable from another sheet either.
+        if next.kind == .docker, !DockerPageSwitch.isOn { return }
+        // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84), as `openReviewSheet` does.
+        // So does Find Large Files, which asks for something else and keeps a waiting result on the Review sheet's line (D84).
+        if next.kind == .review || next.kind == .largeFiles { boardAfterDisk = nil }
+        guard let current = boardSheet, current.kind != next.kind else {
+            boardSheet = next
+            return
+        }
+        if let index = boardTrail.firstIndex(where: { $0.kind == next.kind }) {
+            boardTrail.removeSubrange(index...)
+        } else {
+            boardTrail.append(current)
+        }
+        boardSheet = next
+    }
+
+    /// A sheet that has nothing left to show (the Result sheet once the next scan drops its report): open, it closes with its trail, as it
+    /// did alone; waiting in the trail, it leaves the trail and the open sheet stays.
+    func boardDrop(_ kind: BoardSheet.Kind) {
+        if boardSheet?.kind == kind { boardSheet = nil } else { boardTrail.removeAll { $0.kind == kind } }
+    }
+
+    /// Back (⌘[, the crumb's chevron) or a crumb step: the sheet `steps` back in the trail, where it was. Does nothing with no trail.
+    func boardBack(steps: Int = 1) {
+        guard steps > 0, boardTrail.count >= steps else { return }
+        let target = boardTrail[boardTrail.count - steps]
+        boardTrail.removeLast(steps)
+        boardSheet = target
+    }
+
+    /// The crumb of the open sheet (D158): where the person came from, oldest first, each step a link `steps` back. Empty with no trail.
+    func boardCrumb(now: Date) -> [BoardCrumbStep] {
+        boardTrail.enumerated().map { index, sheet in
+            let name = switch sheet.kind {
+            case .disk: boardDiskName
+            case .review: BoardReview.title
+            case .result: boardResult(now: now)?.title ?? BoardResult.completeTitle
+            case .largeFiles: BoardLargeFilesSheet.title
+            case .duplicates: BoardDuplicatesSheet.title
+            case .projects: BoardProjectsSheet.title
+            case .docker: Screen.docker.title
+            case .browsers: BoardBrowsersSheet.title
+            case .applications: BoardApplicationsSheet.title
+            }
+            return BoardCrumbStep(name: name, steps: boardTrail.count - index)
+        }
+    }
+
+    /// The startup disk's name as the disk sheet titles it (`Macintosh HD`).
+    var boardDiskName: String { (storage.diskCapacity ?? machine?.disk).map(StorageState.diskTitle) ?? "Startup disk" }
 
     /// The Startup disk sheet's Close (its button, Esc, a click on the dimmed board): a run that ended while it was open opens what it
     /// would have opened with no sheet open (D70), its Result sheet, or the Review sheet that says why it threw. `openingWaiting` false
@@ -250,6 +335,44 @@ extension AppState {
         case .storage:
             openDiskSheet()
             return true
+        // The tile, Search and the menu bar land on the sheet, which scans nothing (D94), as a new trail (D154); the disk sheet's Find Large
+        // Files follows (`boardFollow`). A folder's list stays where the page keeps it (`openLargeFiles`).
+        case .largeFiles:
+            boardAfterDisk = nil
+            boardTrail = []
+            boardSheet = .largeFiles
+            return true
+        // As Large Files: the tile, Search and the menu bar, over the whole home's list or the folder's. It scans nothing (D94).
+        case .duplicates:
+            boardAfterDisk = nil
+            boardTrail = []
+            boardSheet = .duplicates
+            return true
+        // As Large Files: the sheet scans nothing (D94), and a tile, Search or the menu bar starts a new trail (D154).
+        case .projects:
+            boardAfterDisk = nil
+            boardTrail = []
+            boardSheet = .projects
+            return true
+        // The tile, Search and the menu bar, as a new trail; the sheet scans nothing (D94). With the Docker page's switch off the page is
+        // listed nowhere and has no sheet either.
+        case .docker where DockerPageSwitch.isOn:
+            boardAfterDisk = nil
+            boardTrail = []
+            boardSheet = .docker
+            return true
+        // As Large Files: the tile, Search and the menu bar open the sheet as a new trail, and it scans nothing (D94, D96).
+        case .browsers:
+            boardAfterDisk = nil
+            boardTrail = []
+            boardSheet = .browsers
+            return true
+        // The tile, Search and the menu bar land on the Applications sheet, as a new trail (D154); it uninstalls and updates nothing by opening.
+        case .apps:
+            boardAfterDisk = nil
+            boardTrail = []
+            boardSheet = .applications
+            return true
         // Search's Open and the menu bar's app rows land on the tile's popover (D67, Kept: "Open lands on the tile's popover or
         // sheet"). The popover lists the top five apps, so a searched app may not be among them; a request for its row is dropped.
         case .cpu, .memory:
@@ -265,6 +388,8 @@ extension AppState {
     func openReviewSheet(_ focus: BoardReviewFocus = .top) {
         // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84).
         boardAfterDisk = nil
+        // From a tile, the chip, a toast, Search or the menu bar: a new trail (D154). A sheet's own Review follows (`boardFollow`).
+        boardTrail = []
         boardSheet = .review(focus)
     }
 
@@ -303,9 +428,12 @@ extension AppState {
             return
         }
         guard boardSheet == nil || boardSheet?.kind == .review else { return }
+        // Opened by the run, not by a link: no crumb back to the sheets from before it (D154).
         if clean.reportRun == mark, SmartCleanRefreshDone.make(clean: clean) != nil {
+            boardTrail = []
             boardSheet = .result
         } else if clean.error != nil {
+            boardTrail = []
             boardSheet = .review(.top)
         }
     }
@@ -341,10 +469,17 @@ extension AppState {
             return figure
         }()
         let observed: Bool = if case .observed = permissions.observation(.fullDiskAccess) { true } else { false }
-        return BoardDiskSheet.Inputs(diskName: capacity.map(StorageState.diskTitle) ?? "Startup disk", report: breakdown.result?.report,
+        return BoardDiskSheet.Inputs(diskName: boardDiskName, report: breakdown.result?.report,
                                      measuredAt: breakdown.result?.at, measuredWithAccess: breakdown.result?.measuredWithAccess ?? false,
                                      measuring: breakdown.isMeasuring, progress: breakdown.progress, failure: failure, capacity: capacity,
                                      record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
-                                     measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, now: now)
+                                     measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt, now: now)
+    }
+
+    /// When Smart Clean's last run ended, while its report stands (the Result sheet's run): a measurement from before it is out of date
+    /// (D159). Nil with no such report.
+    var boardLastCleanAt: Date? {
+        guard clean.phase != .executing, SmartCleanRefreshState.ranHere(clean), SmartCleanRefreshDone.make(clean: clean) != nil else { return nil }
+        return clean.runRecorder.current?.finishedAt
     }
 }

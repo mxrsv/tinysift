@@ -51,9 +51,16 @@ enum AppQuitResult: Equatable {
     /// running app) says why it asks.
     static func quit(_ group: AppGroup, actions: ActionState, resolve: Resolve = live,
                      ask: (AppQuitTarget) -> ActionRequest = ActionCopy.request(app:)) async -> AppQuitResult {
-        switch resolve(group) {
+        await quit(resolve(group), actions: actions, ask: ask)
+    }
+
+    /// The same Quit for a caller that already resolved the app (the board's Applications sheet reads it from the process list first).
+    /// `postsRefusal: false` for a caller that says a refusal on a line of its own (the board's Applications sheet): no toast for it.
+    static func quit(_ resolution: AppQuit.Resolution, actions: ActionState, postsRefusal: Bool = true,
+                     ask: (AppQuitTarget) -> ActionRequest = ActionCopy.request(app:)) async -> AppQuitResult {
+        switch resolution {
         case .unavailable(let why):
-            actions.post(ActionNotice(tone: .warning, text: why))
+            if postsRefusal { actions.post(ActionNotice(tone: .warning, text: why)) }
             return .refused(why)
         case .ready(let target):
             let request = ask(target)

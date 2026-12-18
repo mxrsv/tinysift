@@ -14,7 +14,8 @@ struct MachineSample: Equatable, Sendable {
     /// Whole-machine bytes per second over the Mac's ports. `nil` is not measured (warming up or unreadable), never zero.
     var networkReceived: Double? = nil
     var networkSent: Double? = nil
-    /// Bytes of swap in use, for RAM's 1 hour change (DA2). `nil` is not recorded (the RAM page is off) or unreadable, never zero.
+    /// Bytes of swap in use, for RAM's 1 hour change (DA2) and the board's Pressure line. `nil` is not recorded (neither is on) or
+    /// unreadable, never zero.
     var swapUsed: UInt64? = nil
 }
 

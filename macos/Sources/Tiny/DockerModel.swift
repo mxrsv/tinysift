@@ -187,6 +187,19 @@ enum DockerModel {
         CleanSizeMark(unreadable: picked.contains { !$0.sized }, upperBound: picked.contains { $0.kind == .cache })
     }
 
+    /// The line under a row's name: its turn in a run, else why it waits, else what the engine says of it.
+    static func words(_ row: Row, mark: DockerState.Mark?) -> String {
+        switch mark {
+        case .waiting: return "Waiting"
+        case .removing: return "Removing…"
+        case .removed: return "Removed"
+        case .kept(let reason): return "Not removed: \(reason)"
+        case nil:
+            if case .needs(let name) = row.lock { return "Tick \(name) first" }
+            return row.status
+        }
+    }
+
     static func size(_ row: Row) -> String { row.sized ? CleanFigure.sizeText(row.bytes) : "size unknown" }
 
     /// Nothing at all to list: bytes alone would hide an empty volume.

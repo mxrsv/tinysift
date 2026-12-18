@@ -1,0 +1,504 @@
+import AppKit
+import SwiftUI
+import TinyEngine
+
+// What takes the Applications sheet's place in its frame (spec 2026-12-13-widget-board, D97, D212, D213; render "TinySift — Applications
+// Sheet — Uninstall"): the uninstall review and its run, Homebrew's update review and the uninstall report, each with Back and Esc to the
+// list. The words are today's (`UninstallCopy`, `CaskCopy`) and so is every step: Move goes through `UninstallState.requestMove` and
+// `ConfirmDialog.confirmMove`, Update through `CaskState.update`; the report only reads the run's kept result.
+//
+// Public API
+//   BoardUninstallReview(sheet:group:close:)        one app and its leftovers before anything moves, then the move with Stop
+//   BoardUpdateReview(sheet:close:)                 the updates to run, ticked, and Update
+//   BoardUninstallReport(sheet:payoff:report:close:)   Show Details: each item of the run and what happened to it
+
+/// The header of what took the list's place: Back, the app's icon when there is one, the title over one sentence, and Close. Esc is Back
+/// (⌘[ too); with no way back (a move under way) neither shows and Close waits.
+private struct BoardApplicationsFaceHeader: View {
+    var appPath: String?
+    let title: String
+    let text: String
+    let back: (() -> Void)?
+    let close: () -> Void
+
+    static let backTitle = "Back to Applications"
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Theme.Space.s3) {
+            if let back {
+                BoardSheetButton(symbol: "chevron.left", label: Self.backTitle, action: back)
+                    .keyboardShortcut(.cancelAction)
+                    .help(Self.backTitle)
+                    .background { MenuShortcut(key: "[", disabled: false, action: back) }
+            }
+            if let appPath {
+                Image(nsImage: InstalledAppIcons.icon(for: appPath)).resizable()
+                    .frame(width: BoardLayout.sheetButton, height: BoardLayout.sheetButton).accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                Text(title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff().accessibilityAddTraits(.isHeader)
+                Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Theme.Space.s3)
+            BoardSheetButton(symbol: "xmark", label: "Close", action: close)
+                .disabled(back == nil)
+                .help("Close")
+        }
+        .padding(.horizontal, BoardLayout.sheetInset)
+        .padding(.top, BoardLayout.sheetInset - BoardLayout.handleTop - BoardLayout.handleHeight)
+        .padding(.bottom, Theme.Space.s4)
+    }
+}
+
+/// A group's or a list's own line: its name over what to expect.
+private struct BoardApplicationsGroupTitle: View {
+    let title: String
+    var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
+            if !text.isEmpty {
+                Text(text).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, Theme.Space.s2)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One row's face in a review or the report: the board's row fill, 52 pt or as tall as its words.
+extension View {
+    fileprivate func boardApplicationsRow() -> some View {
+        padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s2)
+            .frame(maxWidth: .infinity, minHeight: BoardLayout.sheetRow, alignment: .leading)
+            .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+    }
+}
+
+/// A warning with its step (a running app, an expired review, a refusal): the orange triangle, the sentence, the buttons.
+private struct BoardApplicationsBanner<Actions: View>: View {
+    let text: String
+    var symbol = Severity.warning.symbol
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+            Image(systemName: symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning).accessibilityHidden(true)
+            Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            Spacer(minLength: Theme.Space.s2)
+            actions
+        }
+        .boardApplicationsRow()
+        .accessibilityElement(children: .contain)
+    }
+}
+
+// MARK: Uninstall
+
+struct BoardUninstallReview: View {
+    let sheet: BoardApplicationsSheet
+    let group: @MainActor (String) -> AppGroup?
+    let close: () -> Void
+    /// Why the banner's Quit was refused, in the running banner until the next check.
+    @State private var quitRefusal: String?
+    @FocusState private var focus: String?
+
+    private var uninstall: UninstallState { sheet.uninstall }
+    private var appName: String { uninstall.app?.name ?? "app" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            switch uninstall.phase {
+            // Finished only for the moment before the host closes the review: the run shows as complete, never as a report.
+            case .executing, .finished: moving
+            case .reviewing, .closed: review
+            }
+        }
+        .onChange(of: uninstall.previewLoading) { _, loading in if loading { quitRefusal = nil } }
+    }
+
+    @ViewBuilder private var review: some View {
+        BoardApplicationsFaceHeader(appPath: uninstall.app?.path, title: "Uninstall \(appName)",
+                                    text: "Choose what moves to the Trash. It stays there until you empty the Trash; nothing is deleted here.",
+                                    back: { sheet.back() }, close: close)
+        if let preview = uninstall.preview {
+            groups(preview)
+            footer(preview)
+        } else {
+            VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { banners }
+                .padding(.horizontal, BoardLayout.sheetInset)
+            if uninstall.previewLoading {
+                BoardToolMessage(title: "Checking \(appName) and the files it leaves behind…", spinning: true) { EmptyView() }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder private var banners: some View {
+        if let preview = uninstall.preview {
+            switch preview.runState {
+            case .running:
+                BoardApplicationsBanner(text: quitRefusal ?? UninstallCopy.running(appName)) {
+                    if let running = uninstall.app.flatMap({ group($0.path) }) {
+                        // The one Quit path: it asks through the app's confirmation; once the app has quit, the review checks again.
+                        BoardSheetButton(title: AppQuitLabel.title(for: appName)) { quit(running) }
+                            .disabled(uninstall.previewLoading || uninstall.actions.blocker != nil)
+                            .help(AppQuitLabel.spoken(for: appName))
+                    }
+                    checkAgain
+                }
+            case .unknown(let detail):
+                BoardApplicationsBanner(text: UninstallCopy.runStateUnknown(appName, detail: detail), symbol: "questionmark.circle.fill") { checkAgain }
+            case .notRunning: EmptyView()
+            }
+            if !preview.leftoversSearched {
+                BoardApplicationsBanner(text: UninstallCopy.leftoversNotSearched(preview.leftoversSkippedReason), symbol: "magnifyingglass") { EmptyView() }
+            }
+        }
+        if let message = uninstall.message {
+            BoardApplicationsBanner(text: message.text) {
+                switch uninstall.recovery {
+                case .none: EmptyView()
+                case .reviewAgain:
+                    BoardSheetButton(title: "Review Again") { uninstall.requestPreview(keepingMessage: false) }.disabled(uninstall.previewLoading)
+                case .listAgain:
+                    BoardSheetButton(title: "Close and Refresh") {
+                        uninstall.close()
+                        uninstall.list()
+                    }
+                }
+            }
+        }
+    }
+
+    private var checkAgain: some View {
+        BoardSheetButton(title: "Check Again") { uninstall.requestPreview(keepingMessage: false) }.disabled(uninstall.previewLoading)
+    }
+
+    private func quit(_ group: AppGroup) {
+        let uninstall = uninstall
+        Task {
+            switch await AppQuitControl.quit(group, actions: uninstall.actions) {
+            case .declined, .blocked: break
+            case .refused(let why): quitRefusal = why
+            case .gone, .stillOpen, .unconfirmed: uninstall.requestPreview(keepingMessage: false)
+            }
+        }
+    }
+
+    private func groups(_ preview: FfiUninstallPreview) -> some View {
+        let locked = preview.runState != .notRunning
+        return BoardToolList(ids: [], rows: preview.items.count, focus: $focus, path: { _ in nil }, content: {
+            banners
+            ForEach(UninstallCopy.Group.allCases, id: \.self) { kind in
+                let items = preview.items.filter { UninstallCopy.group(of: $0) == kind }
+                if !items.isEmpty {
+                    BoardApplicationsGroupTitle(title: kind.title, text: kind.subtitle)
+                    ForEach(items, id: \.itemId) { item in
+                        BoardUninstallItemRow(item: item, kind: kind, uninstall: uninstall, locked: locked)
+                    }
+                }
+            }
+        })
+    }
+
+    /// The code's footer and button words (D212).
+    private func footer(_ preview: FfiUninstallPreview) -> some View {
+        let data = preview.items.filter { $0.ownership == .data }
+        let caption = UninstallCopy.selectionCaption(dataSelected: data.filter { uninstall.selection.contains($0.itemId) }.count,
+                                                     hasData: !data.isEmpty, expires: uninstall.expiresAt)
+        return HStack(alignment: .center, spacing: Theme.Space.s4) {
+            VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                Text(UninstallCopy.selectionSummary(count: uninstall.selection.count, bytes: uninstall.selectedBytes))
+                    .font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals()
+                Text(caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals()
+                    .fixedSize(horizontal: false, vertical: true)
+                // A running or unknown app is explained in the banner above.
+                if preview.runState == .notRunning, let blocked = uninstall.moveBlockedReason {
+                    Text(blocked).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.warning).fixedSize(horizontal: false, vertical: true)
+                }
+                FinderConsentNote()
+            }
+            Spacer(minLength: Theme.Space.s2)
+            BoardActionButton(title: UninstallCopy.moveTitle(uninstall.selection.count), action: confirm).disabled(!uninstall.canMove)
+        }
+        .padding(.horizontal, BoardLayout.sheetInset)
+        .padding(.vertical, Theme.Space.s4)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
+    }
+
+    private func confirm() {
+        let uninstall = uninstall
+        guard let copy = uninstall.requestMove(), let previewId = uninstall.pendingConfirmation else { return }
+        ConfirmDialog.confirmMove(copy, unavailable: { uninstall.confirmationUnavailable(previewId) },
+                                  finish: { uninstall.finishConfirmation($0, previewId: previewId) })
+    }
+
+    // MARK: The move
+
+    @ViewBuilder private var moving: some View {
+        let update = uninstall.progress
+        let total = max(update?.total ?? UInt64(uninstall.executedItems.count), 1)
+        let done = uninstall.phase == .finished ? total : min(update?.completed ?? 0, total)
+        BoardApplicationsFaceHeader(appPath: uninstall.app?.path, title: "Moving to the Trash", text: progressLine(update, done: done, total: total),
+                                    back: nil, close: {})
+        VStack(alignment: .leading, spacing: Theme.Space.s4) {
+            ProgressView(value: Double(done), total: Double(total)).progressViewStyle(.linear).accessibilityLabel("Uninstall progress")
+            HStack(spacing: Theme.Space.s3) {
+                BoardSheetButton(title: uninstall.stopping ? "Stopping…" : "Stop") { uninstall.stop() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(uninstall.phase != .executing || uninstall.stopping)
+                Text("Stopping finishes the current item; the rest are not attempted.").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, BoardLayout.sheetInset)
+        Spacer(minLength: 0)
+    }
+
+    private func progressLine(_ update: FfiProgress?, done: UInt64, total: UInt64) -> String {
+        let current = update.map(\.message).flatMap { $0.hasPrefix("/") ? ($0 as NSString).lastPathComponent : nil }
+            ?? uninstall.executedItems.first.map { ($0.path as NSString).lastPathComponent } ?? appName
+        return "Checking \(current) again before it moves… \(done) of \(total) done"
+    }
+}
+
+/// One item of the review: its tick (the app's is fixed, an item that never moves keeps the slot empty so paths line up), the path over
+/// what it holds or why it stays, its tag and its size. Selection goes through `UninstallState.toggle`.
+private struct BoardUninstallItemRow: View {
+    let item: FfiUninstallItem
+    let kind: UninstallCopy.Group
+    let uninstall: UninstallState
+    let locked: Bool
+
+    private var name: String { (item.path as NSString).lastPathComponent }
+    private var included: Bool { uninstall.selection.contains(item.itemId) }
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            tick.frame(width: LookTickBox.side)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: CleanReviewPresentation.abbreviate(item.path)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff().help(item.path)
+                if item.kind == .appBundle, item.selectable { note("Always included") }
+                if let held = item.heldBy { note(CleanCopy.protection(held), warns: !CleanCopy.protectionIsPlainFact(held)) }
+                if let words = UninstallCopy.note(for: item) { note(words) }
+            }
+            Spacer(minLength: Theme.Space.s2)
+            if let held = item.heldBy {
+                Text(CleanCopy.protectionPill(held)).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label)
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, Theme.Space.s2).frame(height: BoardLayout.rowButton)
+                    .background(Theme.Look.Board.button, in: Capsule())
+            }
+            Text(kind.tag).font(.scaled(.micro, .value)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
+                .frame(minWidth: BoardLayout.appsTag, alignment: .trailing)
+            Text(CleanCopy.bytes(item.sizeBytes)).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+                .foregroundStyle(included ? Theme.Look.Board.value : Theme.Look.Board.caption)
+                .frame(minWidth: BoardLayout.appsSize, alignment: .trailing)
+        }
+        .boardApplicationsRow()
+        .accessibilityElement(children: .contain)
+    }
+
+    private func note(_ text: String, warns: Bool = false) -> some View {
+        Text(text).font(.scaled(.caption)).foregroundStyle(warns ? Theme.Look.Board.warning : Theme.Look.Board.caption)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var tick: some View {
+        if item.selectable, item.kind == .appBundle {
+            // The app is always part of an uninstall: a solid tick, not a disabled box that reads as unavailable.
+            LookTickBox(mark: .on)
+                .help("Always included")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(name), always included")
+        } else if item.selectable {
+            SmartCleanRefreshTick(check: included ? .on : .off, label: "Move \(name), \(CleanCopy.bytes(item.sizeBytes))",
+                                  locked: locked || uninstall.pendingConfirmation != nil) { uninstall.toggle(item.itemId) }
+        } else {
+            Color.clear.frame(height: 1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(name) is never moved")
+        }
+    }
+}
+
+// MARK: Updates
+
+struct BoardUpdateReview: View {
+    let sheet: BoardApplicationsSheet
+    let close: () -> Void
+    @FocusState private var focus: String?
+
+    private var cask: CaskState { sheet.cask }
+    private var updates: [CaskUpdate] { cask.updatePreview?.updates ?? [] }
+    private var chosen: Int { updates.filter { cask.selection.contains($0.id) }.count }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BoardApplicationsFaceHeader(title: CaskCopy.updateSheetTitle(cask.updatePreview?.updates.count), text: CaskCopy.updateLine,
+                                        back: { sheet.back() }, close: close)
+            if let preview = cask.updatePreview {
+                BoardToolList(ids: [], rows: preview.updates.count, focus: $focus, path: { _ in nil }) {
+                    message
+                    ForEach(preview.updates) { update in row(update) }
+                    ForEach(Array(preview.warnings.enumerated()), id: \.offset) { warning in
+                        BoardApplicationsBanner(text: CaskCopy.envWarning(warning.element)) { EmptyView() }
+                    }
+                }
+                footer
+            } else {
+                VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { message }
+                    .padding(.horizontal, BoardLayout.sheetInset)
+                if cask.previewLoading {
+                    BoardToolMessage(title: CaskCopy.checkingUpdates, spinning: true) { EmptyView() }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    /// The state's notice with the one step it offers: a fresh review, or closing to read the list again.
+    @ViewBuilder private var message: some View {
+        if let notice = cask.message {
+            BoardApplicationsBanner(text: notice.text) {
+                switch cask.recovery {
+                case .none: EmptyView()
+                case .reviewAgain: BoardSheetButton(title: CaskCopy.reviewAgain) { cask.reviewAgain() }
+                case .listAgain:
+                    BoardSheetButton(title: CaskCopy.closeAndRefresh) {
+                        cask.close()
+                        cask.loadOutdated()
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ update: CaskUpdate) -> some View {
+        let ticked = cask.selection.contains(update.id)
+        return HStack(spacing: Theme.Space.s3) {
+            SmartCleanRefreshTick(check: ticked ? .on : .off, label: CaskCopy.updateRowSpoken(update), locked: false) { cask.toggle(update.id) }
+                .frame(width: LookTickBox.side)
+            CaskIconView(token: update.id, name: update.name, icon: AppsFlows.icon(cask), size: BoardLayout.sheetPicture)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Text(verbatim: update.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                        .lineLimit(1).truncationMode(.middle).mayCutOff()
+                    Text(verbatim: update.id).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                }
+                // Both versions on a line of their own, so neither is cut off.
+                Text(CaskCopy.versions(update)).font(.scaled(.caption, design: .monospaced)).foregroundStyle(Theme.Look.Board.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                if update.isRunning { warning(CaskCopy.quitFirst) }
+                if update.appMissing { warning(CaskCopy.appMissingNote) }
+                if let refusal = update.refusal { warning(CaskStateCopy.refusal(refusal)) }
+            }
+            Spacer(minLength: Theme.Space.s2)
+        }
+        .boardApplicationsRow()
+        .accessibilityElement(children: .contain)
+    }
+
+    private func warning(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
+            Image(systemName: Severity.warning.symbol).font(.icon(.micro)).accessibilityHidden(true)
+            Text(text).font(.scaled(.caption)).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Theme.Look.Board.warning)
+    }
+
+    private var footer: some View {
+        HStack(spacing: Theme.Space.s4) {
+            VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                Text(CaskCopy.selected(chosen, of: updates.count)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals()
+                Text(CaskCopy.needsNetwork).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+                if let blocked = cask.updateBlockedReason {
+                    Text(blocked).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.warning).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: Theme.Space.s2)
+            if cask.updateBlockedByRunning && !cask.previewLoading {
+                BoardSheetButton(title: CaskCopy.reviewAgain) { cask.reviewAgain() }
+            }
+            BoardActionButton(title: CaskCopy.updateForward(chosen)) { cask.update() }.disabled(!cask.canUpdate)
+        }
+        .padding(.horizontal, BoardLayout.sheetInset)
+        .padding(.vertical, Theme.Space.s4)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
+    }
+}
+
+// MARK: Report
+
+struct BoardUninstallReport: View {
+    let sheet: BoardApplicationsSheet
+    let payoff: UninstallPayoff
+    let report: FfiUninstallReport
+    let close: () -> Void
+    @FocusState private var focus: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BoardApplicationsFaceHeader(appPath: payoff.appPath, title: UninstallCopy.reportTitle(report, app: payoff.appName),
+                                        text: UninstallCopy.payoffRecovery(report), back: { sheet.back() }, close: close)
+            BoardToolList(ids: [], rows: report.results.count, focus: $focus, path: { _ in nil }) {
+                if let stopped = UninstallCopy.stopped(report.stopped) {
+                    BoardApplicationsBanner(text: stopped) {
+                        if report.stopped == .automationDenied { FinderRecoveryAction() }
+                    }
+                }
+                ForEach(report.results, id: \.itemId) { result in row(result) }
+                if payoff.unselectedCount > 0 {
+                    Text(UninstallCopy.notSelected(payoff.unselectedCount)).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, Theme.Space.s2)
+                }
+            }
+            HStack(spacing: Theme.Space.s4) {
+                Text("Nothing is retried automatically.").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                Spacer(minLength: Theme.Space.s2)
+                BoardActionButton(title: "Done") { sheet.back() }
+            }
+            .padding(.horizontal, BoardLayout.sheetInset)
+            .padding(.vertical, Theme.Space.s4)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
+        }
+    }
+
+    private func row(_ result: FfiUninstallItemResult) -> some View {
+        let outcome: ReportOutcome = switch result.outcome {
+        case .movedToTrash: .moved
+        case .failed: .failed
+        case .skipped: .skipped
+        case .notAttempted: .notAttempted
+        }
+        let warns = outcome == .failed || outcome == .skipped
+        return HStack(spacing: Theme.Space.s3) {
+            Image(systemName: outcome.symbol).font(.icon(.small, .value))
+                .foregroundStyle(warns ? Theme.Look.Board.warning : Theme.Look.Board.label)
+                .frame(width: BoardLayout.sheetPicture).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: CleanReviewPresentation.abbreviate(result.path)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff().help(result.path)
+                if outcome != .moved {
+                    Text(UninstallCopy.outcome(result.outcome)).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: Theme.Space.s2)
+            Text(outcome == .moved ? "Moved to Trash" : outcome.title).font(.scaled(.caption, .value))
+                .foregroundStyle(warns ? Theme.Look.Board.warning : Theme.Look.Board.label).lineLimit(1).fixedSize()
+            Text(CleanCopy.bytes(result.sizeBytes)).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+                .foregroundStyle(Theme.Look.Board.caption)
+                .frame(minWidth: BoardLayout.appsSize, alignment: .trailing)
+        }
+        .boardApplicationsRow()
+        .accessibilityElement(children: .combine)
+    }
+}

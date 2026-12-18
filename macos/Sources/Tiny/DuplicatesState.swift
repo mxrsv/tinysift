@@ -177,7 +177,7 @@ final class DuplicatesState {
         /// The move's confirmation is open.
         case confirming
         case moving
-        /// A move finished: the list is read-only until the next scan or Undo.
+        /// A move finished: the list is read-only until the next scan or Undo, except where `editsAfterMove` answers true (the board's sheet).
         case done
         case failed(message: String)
     }
@@ -204,12 +204,25 @@ final class DuplicatesState {
     private(set) var lastRun: DuplicatesRunSummary?
     /// Groups a run left with a warning mark, drawn first.
     private(set) var skippedGroups: Set<String> = []
+    /// The groups whose copies stayed in the latest move, with why: the source of every row warning, so a later move that moved nothing
+    /// shows its own and not the earlier move's.
+    private(set) var skippedNow: [DuplicatesSkippedGroup] = []
+    /// How many groups the last scan listed: an empty list with some was moved away, an empty list with none is a scan that found nothing.
+    private(set) var foundGroups = 0
     private(set) var notice: String?
     private(set) var problem: String?
     /// The group whose copies the modal shows; nil while it is closed. A row click, › or Return opens it.
     private(set) var detailsGroup: String?
     /// The startup volume's free space, read once when a scan, a move or an Undo ends (never polled): the legend's `Free now`.
     private(set) var freeSpace: Int64?
+    /// When the listed scan finished, this session; nil before one. The board sheet's `scanned <age>`.
+    private(set) var scannedAt: Date?
+    /// macOS refused TinySift's control of Finder when Empty Trash ran from the board's result line.
+    private(set) var emptyTrashRefused = false
+
+    /// The list stays editable after a move, and Undo keeps to the last move that left something in the Trash (widget-board D110). Set by
+    /// `AppState` to the board's switch; off, the page's list is read-only after a move as before.
+    @ObservationIgnored var editsAfterMove: () -> Bool = { false }
 
     /// A write on another screen holds core's gate alone and refuses this scan as busy. Set by `AppState`.
     @ObservationIgnored var writeElsewhere: () -> Bool = { false }
@@ -243,7 +256,7 @@ final class DuplicatesState {
     /// A preview, a move or an Undo runs, or the confirmation is open: a folder's list stays on its page meanwhile.
     var holdsFolderPage: Bool { isWorking || previewed != nil }
     /// Rows take ticks and keeper changes only while the list is under review.
-    var canEdit: Bool { phase == .results && !isWorking }
+    var canEdit: Bool { (phase == .results || (phase == .done && editsAfterMove())) && !isWorking }
 
     // MARK: Scan
 
@@ -302,6 +315,7 @@ final class DuplicatesState {
     private func take(_ scan: FfiDuplicatesScan) {
         beforeScan = nil
         groups = scan.groups.map(DuplicatesGroup.init).sorted(by: Self.largestFirst)
+        foundGroups = scan.groups.count
         kind = nil
         sharedGroups = Int(clamping: scan.sharedGroupCount)
         unreadableFolders = scan.unreadableFolders
@@ -309,10 +323,13 @@ final class DuplicatesState {
         filesChecked = scan.filesChecked
         lastRun = nil
         skippedGroups = []
+        skippedNow = []
         beforeMove = []
         movedOut = []
         notice = nil
         detailsGroup = nil
+        emptyTrashRefused = false
+        scannedAt = now()
         freeSpace = readFreeSpace()
         phase = groups.isEmpty ? .empty : .results
     }
@@ -356,7 +373,7 @@ final class DuplicatesState {
 
     /// Ticked groups behind a chip the current filter hides; 0 on All, on the chip shown, and while the filter is All.
     func hiddenTicked(_ chip: DuplicatesKind?) -> Int {
-        guard phase != .done, let chip, let kind, chip != kind else { return 0 }
+        guard phase != .done || editsAfterMove(), let chip, let kind, chip != kind else { return 0 }
         return groups.filter { $0.kind == chip && $0.isTicked }.count
     }
 
@@ -598,8 +615,9 @@ final class DuplicatesState {
     }
 
     private func apply(_ report: FfiDuplicatesMoveReport) {
-        beforeMove = groups
-        // A copy moved once every one of its links did; any link that stayed keeps the copy listed.
+        let before = groups
+        // Core lists a copy no more once any one of its links reached the Trash and refuses a selection that names it, so a partly moved
+        // copy leaves the list here too; a copy none of whose links moved stays listed.
         var outcomes: [String: [FfiItemOutcome]] = [:]
         for result in report.results { outcomes["\(result.groupId)/\(result.memberId)", default: []].append(result.outcome) }
         var gone: [String: Set<String>] = [:]
@@ -608,7 +626,7 @@ final class DuplicatesState {
         for (key, results) in outcomes {
             let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
             guard parts.count == 2 else { continue }
-            if results.allSatisfy({ $0 == .movedToTrash }) {
+            if results.contains(.movedToTrash) {
                 gone[parts[0], default: []].insert(parts[1])
             } else if results.contains(.notAttempted) {
                 notAttempted += 1
@@ -634,17 +652,25 @@ final class DuplicatesState {
             return group.members.count > 1 ? group : nil
         }
         skippedGroups = Set(skipped.map(\.groupID))
+        skippedNow = skipped
         groups.sort { a, b in
             let sa = skippedGroups.contains(a.id), sb = skippedGroups.contains(b.id)
             return sa != sb ? sa : Self.largestFirst(a, b)
         }
-        movedOut = Set(gone.flatMap { group, members in members.map { "\(group)/\($0)" } })
         let movedCopies = gone.values.reduce(0) { $0 + $1.count }
+        // Core replaces its Undo only with a move that left a link in the Trash. A later move that left none keeps the earlier move's
+        // Undo, so what Undo lists again stays that move's.
+        let keepsEarlierUndo = editsAfterMove() && report.moveId == nil && movedCopies == 0 && lastRun?.moveID != nil
+        if !keepsEarlierUndo {
+            beforeMove = before
+            movedOut = Set(gone.flatMap { group, members in members.map { "\(group)/\($0)" } })
+        }
         let summary = DuplicatesRunSummary(
             moveID: report.moveId, movedCopies: movedCopies, movedGroups: gone.count,
             freed: LargeFilesFigure(bytes: report.bytesMovedToTrash, isExact: !report.bytesMovedIsUpperBound),
             skipped: skipped, notAttempted: notAttempted, stopped: report.stopped != nil, totalCopies: moved.total)
-        if movedCopies > 0 { lastRun = summary }
+        if movedCopies > 0 || (editsAfterMove() && report.moveId != nil) { lastRun = summary }
+        emptyTrashRefused = false
         if let open = detailsGroup, !groups.contains(where: { $0.id == open }) { detailsGroup = nil }
         freeSpace = readFreeSpace()
         phase = .done
@@ -680,21 +706,36 @@ final class DuplicatesState {
                     linksOut[key] = (linksOut[key] ?? false) || result.outcome != .restored
                 }
                 let back = Set(linksOut.filter { !$0.value }.keys)
-                restore(back)
+                let picks = restore(back)
+                let unkept = await keepAgain(picks)
+                emptyTrashRefused = false
                 lastRun = linksOut.values.contains(true) ? run : nil
                 notice = DuplicatesCopy.undone(back.count, stayed: linksOut.values.filter { $0 }.count)
-                problem = nil
+                problem = unkept.isEmpty ? nil : unkept.joined(separator: "\n")
             } catch {
                 problem = Self.refusal(error)
             }
         }
     }
 
-    /// Lists again the copies Undo put back, from the groups as they were before the move.
-    private func restore(_ back: Set<String>) {
+    /// Lists again the copies Undo put back, from the groups as they were before the move. Where the list could be edited after the move,
+    /// a group the move never touched stays as it is now, and a touched group's later keeper is returned for `keepAgain`.
+    private func restore(_ back: Set<String>) -> [String: String] {
+        let current = editsAfterMove() ? Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0) }) : [:]
+        let touched = Set(movedOut.map { String($0.prefix(while: { $0 != "/" })) })
+        var picks: [String: String] = [:]
         movedOut.subtract(back)
         var restored: [DuplicatesGroup] = []
         for before in beforeMove {
+            if let now = current[before.id] {
+                guard touched.contains(before.id) else {
+                    var kept = now
+                    kept.picked = []
+                    restored.append(kept)
+                    continue
+                }
+                if now.keeper != before.keeper { picks[before.id] = now.keeper }
+            }
             var group = before
             group.picked = []
             group.members = before.members.filter { !movedOut.contains("\(before.id)/\($0.id)") }
@@ -704,9 +745,32 @@ final class DuplicatesState {
         }
         groups = restored.sorted(by: Self.largestFirst)
         skippedGroups = []
+        skippedNow = []
         freeSpace = readFreeSpace()
         phase = groups.isEmpty ? .empty : .results
+        return picks
     }
+
+    /// The copies the user chose to keep after the move, asked of core again now that Undo listed their groups as they were before it. A
+    /// refusal leaves the group on its earlier keeper, unticked, and is returned in words: a kept copy never changes back unsaid.
+    private func keepAgain(_ picks: [String: String]) async -> [String] {
+        var unkept: [String] = []
+        for (id, member) in picks {
+            guard let group = group(id), group.keeper != member, group.members.contains(where: { $0.id == member }) else { continue }
+            let selection = FfiDuplicatesSelection(groupId: id, keeperId: member, memberIds: group.members.map(\.id).filter { $0 != member })
+            let evaluation = try? await engine.duplicatesEvaluate([selection])
+            guard let index = groups.firstIndex(where: { $0.id == id }) else { continue }
+            guard let figures = evaluation?.groups.first(where: { $0.groupId == id }) else {
+                unkept.append(DuplicatesCopy.keepLost(name: groups[index].name))
+                continue
+            }
+            groups[index].figures = DuplicatesFigures(keeper: member, evaluation: figures)
+        }
+        return unkept.sorted()
+    }
+
+    /// Empty Trash from the board's result line stopped on macOS refusing Finder Automation: the line stays and says so.
+    func noteEmptyTrashRefused() { emptyTrashRefused = true }
 
     /// Dismisses the run's notice; Undo goes with it.
     func dismissNotice() {
@@ -714,6 +778,7 @@ final class DuplicatesState {
         lastRun = nil
         notice = nil
         problem = nil
+        emptyTrashRefused = false
         if phase == .done { phase = groups.isEmpty ? .empty : .results }
     }
 

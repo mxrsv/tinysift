@@ -1,0 +1,322 @@
+import Foundation
+import TinyEngine
+
+/// The board's Applications sheet (spec 2026-12-13-widget-board, D97, D207 to D217; `BoardApplicationsSheet`): the header counts the apps
+/// in the tile's words, `Uninstall…` on a running app asks before anything quits and opens the review only after the quit, a refused quit
+/// is said and the next press reviews, a blocked app says why, the review, the update review and the report take the list's place with
+/// Back to it, Close drops an open review and waits while a move runs, and a finished run leaves its result line. Fake engines answer.
+@MainActor enum BoardApplicationsSheetTests {
+    static func run() async throws {
+        try await theCaptionCountsTheAppsAsTheTileDoes()
+        try await aQuietAppOpensItsReviewAtOnce()
+        try await aRunningAppIsAskedFirstAndCancelChangesNothing()
+        try await theReviewOpensOnlyAfterTheAppQuit()
+        try await aRefusedQuitIsSaidAndTheNextPressReviews()
+        try await aSheetClosedDuringTheQuitOpensNoReview()
+        try await aBlockedAppSaysWhyAndOpensNothing()
+        try await aHeldPressNamesTheWait()
+        try await closeDropsAnOpenReviewAndWaitsForAMove()
+        try await aFinishedRunLeavesItsLineAndShowDetails()
+        try await theUpdateReviewTakesTheListsPlace()
+        try await aQuitForAnUninstallHoldsTheUpdatesAndOpensNoReviewOverOne()
+        try await aRefusedQuitIsReportedOnTheLineAlone()
+        try theFocusIdOfAnActionNamesItsRow()
+        try theTileOpensTheSheet()
+        print("PASS: 15 board Applications sheet checks (the caption's app count, a quiet app's review at once, a running app asked before it quits with nothing sent on Cancel, the review only after the quit, a refused quit said and reviewed on the next press, no review after the sheet closed, a blocked app's reason, a held press naming the wait with Stop for the measurement, Close dropping a review and refused mid-move, the result line with Show Details and the report in place, the update review in place with Back, a quit for an uninstall holding the update controls and opening no review over an update flow, a refused quit said once on the line with no toast, an action's focus id mapped to its row, the tile opening the sheet)")
+    }
+
+    private static let discord = "/Applications/Discord.app"
+    private static let target = AppQuitTarget(name: "Discord", bundlePath: discord, pid: 42, launchDate: Date(timeIntervalSince1970: 10))
+
+    /// What a check's quit requests did: how many were sent and what AppKit answered.
+    @MainActor private final class Quits {
+        var sent = 0
+        var answer = AppQuitOutcome.exited
+    }
+
+    private struct Rig {
+        let sheet: BoardApplicationsSheet
+        let uninstall: FakeUninstallEngine
+        let cask: FakeCaskEngine
+        let actions: ActionState
+        let quits: Quits
+        let cleanup: () -> Void
+    }
+
+    private static func make(live: Bool = false, measuring: Bool = false, resolution: AppQuit.Resolution? = nil) async -> Rig {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-board-apps-\(UUID().uuidString)")
+        let marker = InFlightMarker(directory: directory)
+        let quits = Quits()
+        let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in
+            quits.sent += 1
+            return quits.answer
+        }, marker: marker)
+        let engine = FakeUninstallEngine(marker: marker), caskEngine = FakeCaskEngine(marker: marker)
+        let uninstall = UninstallState(engine: engine, actions: actions), cask = CaskState(engine: caskEngine, actions: actions)
+        let sheet = BoardApplicationsSheet(uninstall: uninstall, cask: cask, actions: actions, measuring: { measuring },
+                                           isLive: { _ in live }, resolveQuit: { _, _ in resolution ?? .ready(target) })
+        await uninstall.list()?.value
+        return Rig(sheet: sheet, uninstall: engine, cask: caskEngine, actions: actions, quits: quits,
+                   cleanup: { try? FileManager.default.removeItem(at: directory) })
+    }
+
+    private static func row(_ rig: Rig, _ name: String) throws -> AppsTableRow {
+        guard let row = rig.sheet.rows(running: [discord]).first(where: { $0.app.name == name }) else { throw CheckFailure(message: "no row \(name)") }
+        return row
+    }
+
+    private static func until(_ what: String, _ condition: @MainActor () -> Bool) async throws {
+        for _ in 0..<400 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+        try check(condition(), "timed out waiting for \(what)")
+    }
+
+    private static func theCaptionCountsTheAppsAsTheTileDoes() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let listing = rig.sheet.uninstall.listing
+        try check(BoardApplicationsSheet.caption(listing: listing, sizing: nil) == "2 apps", "the loaded count")
+        let tile = BoardApps(installed: .count(rig.sheet.uninstall.apps.count), updates: nil, loginItemsOn: .reading).tiles[0]
+        try check(tile.state == .value("2") && tile.caption == "apps", "the tile gives the same count")
+        try check(BoardApplicationsSheet.caption(listing: .loaded(Array(rig.sheet.uninstall.apps.prefix(1))), sizing: nil) == "1 app", "one app")
+        try check(BoardApplicationsSheet.caption(listing: .loading, sizing: rig.sheet.uninstall.apps) == "2 apps", "names are in while sizes load")
+        for state: UninstallState.Listing in [.idle, .loading, .waiting(nil), .failed("no")] {
+            try check(BoardApplicationsSheet.caption(listing: state, sizing: nil).isEmpty, "no invented count: \(state)")
+        }
+    }
+
+    private static func aQuietAppOpensItsReviewAtOnce() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        try check(rig.sheet.face == .list, "the sheet opens on the list")
+        await rig.sheet.uninstallPressed(try row(rig, "Discord"))?.value
+        try check(rig.sheet.face == .review && rig.sheet.uninstall.phase == .reviewing && rig.sheet.uninstall.preview != nil, "the review takes the list's place")
+        try check(rig.actions.pending == nil && rig.quits.sent == 0, "nothing was asked or quit")
+        let executed = await rig.uninstall.executeCount
+        try check(executed == 0, "opening the review moves nothing")
+        rig.sheet.back()
+        try check(rig.sheet.face == .list && rig.sheet.uninstall.phase == .closed && rig.sheet.uninstall.preview == nil, "Back returns to the list and drops the preview")
+    }
+
+    private static func aRunningAppIsAskedFirstAndCancelChangesNothing() async throws {
+        let rig = await make(live: true)
+        defer { rig.cleanup() }
+        let task = rig.sheet.uninstallPressed(try row(rig, "Discord"))
+        try await until("the question") { rig.actions.pending != nil }
+        let asked = rig.actions.pending
+        try check(asked?.title == "Quit “Discord” to uninstall it?" && asked?.confirmLabel == "Quit" && asked?.isDestructive == false,
+                  "the question is requestBeforeUninstall's: \(String(describing: asked?.title))")
+        try check(rig.sheet.quitting == discord && rig.quits.sent == 0 && rig.sheet.face == .list, "nothing quits and nothing opens before the answer")
+        rig.actions.cancel()
+        await task?.value
+        let previews = await rig.uninstall.previewCount
+        try check(rig.quits.sent == 0 && previews == 0 && rig.sheet.face == .list && rig.sheet.quitting == nil && rig.sheet.failedQuits.isEmpty && rig.sheet.line == nil,
+                  "Cancel sends nothing, previews nothing and leaves no line")
+    }
+
+    private static func theReviewOpensOnlyAfterTheAppQuit() async throws {
+        let rig = await make(live: true)
+        defer { rig.cleanup() }
+        let task = rig.sheet.uninstallPressed(try row(rig, "Discord"))
+        try await until("the question") { rig.actions.pending != nil }
+        var previews = await rig.uninstall.previewCount
+        try check(previews == 0, "no preview while the question stands")
+        guard let request = rig.actions.pending else { throw CheckFailure(message: "no question") }
+        rig.actions.confirm(request)
+        await task?.value
+        previews = await rig.uninstall.previewCount
+        try check(rig.quits.sent == 1 && previews == 1 && rig.sheet.face == .review, "one confirmed quit, then the review")
+    }
+
+    private static func aRefusedQuitIsSaidAndTheNextPressReviews() async throws {
+        let rig = await make(live: true)
+        defer { rig.cleanup() }
+        rig.quits.answer = .stillRunning
+        let task = rig.sheet.uninstallPressed(try row(rig, "Discord"))
+        try await until("the question") { rig.actions.pending != nil }
+        guard let request = rig.actions.pending else { throw CheckFailure(message: "no question") }
+        rig.actions.confirm(request)
+        await task?.value
+        var previews = await rig.uninstall.previewCount
+        try check(previews == 0 && rig.sheet.face == .list, "an app that did not quit gets no review by itself")
+        try check(rig.sheet.line == BoardApplicationsSheet.Line(mark: .warning, title: "Discord didn’t quit. It may be asking to save a document.", dismiss: .quit),
+                  "the result line says so: \(String(describing: rig.sheet.line))")
+        try check(rig.sheet.failedQuits == [discord], "the failed quit is remembered")
+        try check(rig.actions.notice == nil, "and no toast says it again: \(String(describing: rig.actions.notice))")
+        await rig.sheet.uninstallPressed(try row(rig, "Discord"))?.value
+        previews = await rig.uninstall.previewCount
+        try check(previews == 1 && rig.sheet.face == .review && rig.quits.sent == 1 && rig.actions.pending == nil,
+                  "the next Uninstall… opens the review without asking again")
+        try check(rig.sheet.line == nil && rig.sheet.failedQuits.isEmpty, "and the line goes")
+    }
+
+    private static func aSheetClosedDuringTheQuitOpensNoReview() async throws {
+        let rig = await make(live: true)
+        defer { rig.cleanup() }
+        var shown = true
+        rig.sheet.isShown = { shown }
+        let task = rig.sheet.uninstallPressed(try row(rig, "Discord"))
+        try await until("the question") { rig.actions.pending != nil }
+        guard let request = rig.actions.pending else { throw CheckFailure(message: "no question") }
+        shown = false
+        rig.actions.confirm(request)
+        await task?.value
+        let previews = await rig.uninstall.previewCount
+        try check(previews == 0 && rig.sheet.uninstall.phase == .closed, "a quit that ends after the sheet left opens no review behind it")
+    }
+
+    private static func aBlockedAppSaysWhyAndOpensNothing() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let safari = try row(rig, "Safari")
+        try check(!rig.sheet.uninstallControl(safari).enabled, "Uninstall… is off")
+        try check(BoardApplicationsSheet.caption(of: safari, active: true) == "Part of macOS. TinySift never uninstalls it.", "the reason is words on hover or focus")
+        try check(BoardApplicationsSheet.caption(of: safari, active: false) == nil, "and not otherwise")
+        let discordRow = try row(rig, "Discord")
+        try check(BoardApplicationsSheet.caption(of: discordRow, active: false) == nil && BoardApplicationsSheet.caption(of: discordRow, active: true) == nil,
+                  "a running app has no caption line: Running sits after its name")
+        let press = rig.sheet.uninstallPressed(safari)
+        try check(press == nil && !rig.sheet.waitPressed, "a press does nothing")
+        let previews = await rig.uninstall.previewCount
+        try check(previews == 0 && rig.sheet.face == .list, "no preview")
+    }
+
+    private static func aHeldPressNamesTheWait() async throws {
+        let rig = await make(measuring: true)
+        defer { rig.cleanup() }
+        let held = rig.sheet.uninstallPressed(try row(rig, "Discord"))
+        try check(held == nil && rig.sheet.waitPressed, "a press while the disk is measured is heard")
+        try check(rig.sheet.line == BoardApplicationsSheet.Line(mark: .running, title: "Waiting for the disk measurement to finish.", action: .stopMeasurement, dismiss: .wait),
+                  "the line names the wait with Stop: \(String(describing: rig.sheet.line))")
+        rig.sheet.dismiss(.wait)
+        try check(rig.sheet.line == nil, "its × takes it away")
+        let scanning = await make()
+        defer { scanning.cleanup() }
+        scanning.sheet.uninstall.scanElsewhere = { "Clean is scanning" }
+        _ = scanning.sheet.uninstallPressed(try row(scanning, "Discord"))
+        try check(scanning.sheet.line == BoardApplicationsSheet.Line(mark: .running, title: "Clean is scanning.", dismiss: .wait),
+                  "another feature's scan is named, with no Stop: \(String(describing: scanning.sheet.line))")
+    }
+
+    private static func closeDropsAnOpenReviewAndWaitsForAMove() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let uninstall = rig.sheet.uninstall
+        await rig.sheet.uninstallPressed(try row(rig, "Discord"))?.value
+        try check(rig.sheet.close() && uninstall.phase == .closed && uninstall.preview == nil, "Close drops the review and its preview")
+        await rig.sheet.uninstallPressed(try row(rig, "Discord"))?.value
+        await rig.uninstall.holdExecute()
+        guard uninstall.requestMove() != nil, let id = uninstall.pendingConfirmation else { throw CheckFailure(message: "no confirmation") }
+        let run = uninstall.finishConfirmation(true, previewId: id)
+        for _ in 0..<400 {
+            if await rig.uninstall.heldCount == 1 { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try check(uninstall.phase == .executing && rig.sheet.face == .review, "the move runs in the review's place")
+        try check(!rig.sheet.close(), "Close waits while a move runs")
+        rig.sheet.back()
+        try check(uninstall.phase == .executing, "Back cannot end a move either")
+        await rig.uninstall.release(report: UninstallTests.report([("app", .movedToTrash), ("cache", .movedToTrash)], stopped: nil))
+        await run?.value
+    }
+
+    private static func aFinishedRunLeavesItsLineAndShowDetails() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let uninstall = rig.sheet.uninstall
+        await rig.sheet.uninstallPressed(try row(rig, "Discord"))?.value
+        guard uninstall.requestMove() != nil, let id = uninstall.pendingConfirmation else { throw CheckFailure(message: "no confirmation") }
+        await uninstall.finishConfirmation(true, previewId: id)?.value
+        let executions = await rig.uninstall.executions
+        try check(executions.count == 1 && Set(executions[0].items) == ["app", "cache"], "exactly the ticked ids move: \(executions)")
+        // What the host does when a run finishes.
+        uninstall.close()
+        let line = rig.sheet.line
+        try check(rig.sheet.face == .list && line?.action == .showDetails && line?.dismiss == .payoff && line?.title == "Discord uninstalled"
+                    && line?.detail?.hasSuffix(" moved to the Trash") == true, "the list shows the result line with Show Details: \(String(describing: line))")
+        rig.sheet.showDetails()
+        try check(rig.sheet.face == .report, "the report takes the list's place")
+        rig.sheet.back()
+        try check(rig.sheet.face == .list && rig.sheet.line != nil, "Back keeps the line")
+        rig.sheet.dismiss(.payoff)
+        try check(rig.sheet.line == nil && uninstall.payoff == nil, "its × drops the result")
+    }
+
+    private static func theUpdateReviewTakesTheListsPlace() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        try check(!rig.sheet.updateAllControl.enabled, "Update All is off before the check has read anything")
+        await rig.sheet.cask.loadOutdated()?.value
+        try check(rig.sheet.updateAllControl.enabled && AppsTableCopy.updateAll(rig.sheet.updates.count) == "Update All (3)…", "three updates")
+        await rig.sheet.updateAllPressed()?.value
+        try check(rig.sheet.face == .updates && rig.sheet.cask.updatePreview != nil, "the update review takes the list's place")
+        let executed = await rig.cask.executeCount
+        try check(executed == 0, "opening it updates nothing")
+        rig.sheet.back()
+        try check(rig.sheet.face == .list && !rig.sheet.cask.isOpen, "Back returns to the list")
+        await rig.sheet.updateAllPressed()?.value
+        try check(rig.sheet.close() && !rig.sheet.cask.isOpen, "Close drops the update review")
+    }
+
+    private static func aQuitForAnUninstallHoldsTheUpdatesAndOpensNoReviewOverOne() async throws {
+        let rig = await make(live: true)
+        defer { rig.cleanup() }
+        await rig.sheet.cask.loadOutdated()?.value
+        try check(rig.sheet.updateAllControl.enabled, "Update All is on before the press")
+        let discordRow = try row(rig, "Discord")
+        let task = rig.sheet.uninstallPressed(discordRow)
+        try await until("the question") { rig.actions.pending != nil }
+        try check(!rig.sheet.updateAllControl.enabled, "Update All is held while the quit runs")
+        if let update = rig.sheet.updates.first, let updateRow = rig.sheet.rows(running: [discord]).first(where: { $0.update?.id == update.id }) {
+            try check(!rig.sheet.rowUpdateControl(updateRow, update).enabled, "so is a row's Update")
+        }
+        // An update flow that opens by another way meanwhile (the control is held here, not the model).
+        _ = rig.sheet.cask.openUpdate(rig.sheet.updates.map(\.id))
+        guard let request = rig.actions.pending else { throw CheckFailure(message: "no question") }
+        rig.actions.confirm(request)
+        await task?.value
+        let previews = await rig.uninstall.previewCount
+        try check(rig.quits.sent == 1 && previews == 0 && !rig.sheet.uninstall.isOpen && rig.sheet.face == .updates,
+                  "the app quit and no uninstall review opens over the update review")
+        try check(rig.actions.notice?.tone != .warning, "and no warning toast is posted for it")
+    }
+
+    private static func aRefusedQuitIsReportedOnTheLineAlone() async throws {
+        let rig = await make(live: true, resolution: .unavailable("Discord can’t be quit from here."))
+        defer { rig.cleanup() }
+        await rig.sheet.uninstallPressed(try row(rig, "Discord"))?.value
+        try check(rig.sheet.line == BoardApplicationsSheet.Line(mark: .warning, title: "Discord can’t be quit from here.", dismiss: .quit),
+                  "the line carries the reason: \(String(describing: rig.sheet.line))")
+        try check(rig.actions.notice == nil, "and no toast repeats it: \(String(describing: rig.actions.notice))")
+        // The page keeps its toast: the same quit with the default still posts.
+        let page = await make(live: true)
+        defer { page.cleanup() }
+        let outcome = await AppQuitControl.quit(.unavailable("No."), actions: page.actions)
+        try check(outcome == .refused("No.") && page.actions.notice?.text == "No.", "AppQuitControl posts a refusal unless told not to")
+    }
+
+    private static func theFocusIdOfAnActionNamesItsRow() throws {
+        let path = "/Applications/Discord.app"
+        try check(BoardApplicationsSheet.rowID(of: path) == path, "a row's own id is itself")
+        for name in BoardApplicationsSheet.actionNames {
+            try check(BoardApplicationsSheet.rowID(of: "\(path)#\(name)") == path, "\(name) maps to its row")
+        }
+        try check(BoardApplicationsSheet.rowID(of: "/Applications/C#.app") == "/Applications/C#.app", "a # in a name is not an action")
+        try check(BoardApplicationsSheet.rowID(of: "/Applications/C#.app#uninstall") == "/Applications/C#.app", "and an action after it still maps")
+    }
+
+    private static func theTileOpensTheSheet() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-board-apps-state-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let marker = InFlightMarker(directory: directory)
+        let state = AppState(uninstallEngine: FakeUninstallEngine(marker: marker), caskEngine: FakeCaskEngine(marker: marker), markerDirectory: directory)
+        state.openDiskSheet()
+        state.boardFollow(.largeFiles)
+        state.screen = .apps
+        try check(state.screen == .overview && state.boardSheet == .applications && state.boardTrail.isEmpty && state.actions.notice == nil,
+                  "the tile, Search and the menu bar open the sheet as a new trail, with no toast: \(String(describing: state.boardSheet))")
+        try check(!state.uninstall.isOpen && !state.cask.isOpen, "opening it reviews nothing")
+        state.boardSheet = nil
+        state.openFromPopoverBoard(.screen(.apps))
+        try check(state.boardSheet == .applications, "the menu bar popover's tile opens it too")
+    }
+}

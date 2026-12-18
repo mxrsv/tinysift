@@ -32,6 +32,8 @@ enum ProjectsModel {
         let mark: Mark
         /// What the row's tick takes (D15): its cleanable folders plus its unlocked worktrees whose size is known.
         let bytes: UInt64
+        /// The ticked part of `bytes`, for a partly ticked row's `1.2 of 3.2 GB` on the board's sheet.
+        let tickedBytes: UInt64
         /// Over the cleanable folders and the unlocked worktrees.
         let tick: Tick
         /// The clean candidates the row's tick takes or leaves: its cleanable folders.
@@ -209,6 +211,12 @@ enum ProjectsModel {
         cleanable(project).reduce(UInt64(0)) { $0 + $1.sizeBytes } + takeable(attached).reduce(UInt64(0)) { $0 + ($1.row.bytes ?? 0) }
     }
 
+    /// The part of `takes` that is ticked now.
+    static func tickedTakes(_ project: FfiProject, ticked: Set<String>, attached: [Attached], tickedWorktrees: Set<String>) -> UInt64 {
+        cleanable(project).filter { $0.candidateId.map(ticked.contains) ?? false }.reduce(UInt64(0)) { $0 + $1.sizeBytes }
+            + takeable(attached).filter { tickedWorktrees.contains($0.row.id) }.reduce(UInt64(0)) { $0 + ($1.row.bytes ?? 0) }
+    }
+
     /// The rows, largest first by what each row's tick takes (core's order breaks a tie).
     static func rows(_ projects: [FfiProject], ticked: Set<String>, filter: Filter, worktrees: [String: [Attached]] = [:],
                      tickedWorktrees: Set<String> = [], home: String = NSHomeDirectory(), now: Date = Date()) -> [Row] {
@@ -218,7 +226,8 @@ enum ProjectsModel {
             let attached = worktrees[project.root] ?? []
             let state = tick(project, ticked: ticked, attached: attached, tickedWorktrees: tickedWorktrees)
             rows.append(Row(id: project.root, name: project.name, detail: detail(project, home: home), when: whenText(project, now: now),
-                            mark: mark(project), bytes: takes(project, attached: attached), tick: state,
+                            mark: mark(project), bytes: takes(project, attached: attached),
+                            tickedBytes: tickedTakes(project, ticked: ticked, attached: attached, tickedWorktrees: tickedWorktrees), tick: state,
                             candidateIDs: cleanable(project).compactMap(\.candidateId), worktreeIDs: takeable(attached).map(\.row.id),
                             worktrees: worktreeRows(attached, project: project.root, ticked: tickedWorktrees), sleeping: project.sleeping))
         }
@@ -353,6 +362,34 @@ enum ProjectsModel {
     }
 
     // MARK: Words
+
+    /// What a project with nothing to list says, on the page's hub and the board's sheet.
+    enum Hub {
+        static let idleTitle = "Find your projects' build output and agent worktrees"
+        static let idleText = "Checks your project folders for node_modules, target, .next, Pods, build folders, virtualenvs and agent worktrees. Nothing is removed until you clean."
+        static let scanningTitle = "Scanning your projects…"
+        static let failedTitle = "Could not read your projects"
+        static let emptyTitle = "No projects found"
+        static let emptyText = "Nothing in node_modules, target, .next, Pods, build folders, virtualenvs or agent worktrees was found."
+        static let startScan = "Start Scan"
+        static let scanAgain = "Scan Again"
+        static let noneSleeping = "No sleeping projects"
+        static let filterNote = "Sleeping: untouched for 90 days or more"
+    }
+
+    /// What a project's detail says about its activity.
+    static func lastActivity(_ project: FfiProject, now: Date) -> String {
+        let when = whenText(project, now: now)
+        if when == "Uncommitted" { return "Has uncommitted changes, so it counts as active." }
+        return project.lastActivityAt == nil ? "No activity could be read." : "Last touched \(when.lowercased())."
+    }
+
+    /// One folder's line in a project's detail: what brings it back, after its place in the project when that is not just its name
+    /// (`packages/web/node_modules`), since the project's row already names its path.
+    static func folderLine(_ folder: Folder, in project: FfiProject) -> String {
+        let inside = folder.id.hasPrefix(project.root + "/") ? String(folder.id.dropFirst(project.root.count + 1)) : folder.path
+        return [inside == folder.kind ? nil : inside, folder.note].compactMap { $0 }.joined(separator: " · ")
+    }
 
     /// `~/Code/app · node_modules, .next`, or `~/Code/app · Kept: git tracks files inside it`; `not in git` when core could not prove
     /// the activity; `in use by <app>` for a folder a process held at the scan.

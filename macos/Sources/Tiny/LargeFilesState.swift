@@ -66,6 +66,8 @@ final class LargeFilesState {
     private(set) var checked: UInt64 = 0
     /// The latest move, until the next scan: what it did, with Undo while core still holds it.
     private(set) var lastMove: LargeFilesMoveSummary?
+    /// When the last scan of this session finished with a list; nil before one. The board sheet's `scanned <age>`.
+    private(set) var scannedAt: Date?
     /// What the last move or Undo says, in one sentence.
     private(set) var notice: String?
     /// A refusal or failure from the last request (a preview, a move, an Undo), in words.
@@ -137,6 +139,7 @@ final class LargeFilesState {
         phase = .scanning
         found = []
         picked = []
+        scannedAt = nil
         // A new list starts on every kind: a chip picked for the last list would hide rows of this one with nothing picked to say so.
         // The size filter stays: it is where the person wants groups 3 and 4 to start, not a view of one list.
         filter = LargeFilesFilter(kind: nil, minBytes: filter.minBytes)
@@ -157,6 +160,7 @@ final class LargeFilesState {
                 guard generation == id else { return }
                 found = scan.files
                 unreadableFolders = scan.unreadableFolders
+                scannedAt = now()
                 phase = .found
             } catch {
                 guard generation == id else { return }
@@ -485,6 +489,21 @@ extension LargeFilesMoveSummary {
             }))
         if let confirm { operations.showConfirmation = confirm }
         operations.emptyTrash()
+    }
+
+    /// What a confirmed Empty Trash came to, for the result line it was pressed on: `emptied` ends the line and its Undo (the Trash is
+    /// empty, nothing is left to put back); `refused` keeps them and says Finder said no; `notEmptied` keeps them as they were, since a
+    /// run that never started, threw, stopped or failed on an item left the Trash as it was or only partly emptied.
+    enum Outcome: Equatable { case emptied, refused, notEmptied }
+
+    /// `ran`: this confirmation produced a report of its own (an earlier run's report never counts).
+    static func outcome(ran: Bool, report: FfiRemovalReport?) -> Outcome {
+        guard ran, let report else { return .notEmptied }
+        if finderRefused(report) { return .refused }
+        let emptied = report.results.contains { $0.outcome == .trashEmptied }
+        let failed = report.stopped != nil || report.failedCount > 0
+            || report.results.contains { if case .failed = $0.outcome { true } else { false } }
+        return emptied && !failed ? .emptied : .notEmptied
     }
 
     /// The run stopped on macOS refusing Finder Automation, or one of its items failed for it (R4).

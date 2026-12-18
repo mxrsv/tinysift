@@ -59,10 +59,44 @@ extension Main {
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models"
+        case boardEdit = "board-edit", boardEditReset = "board-edit-reset"
         case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash",
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
         case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",
              boardReviewScanning = "board-review-scanning", boardDiskHeld = "board-disk-held"
+        case boardReviewFromDisk = "board-review-from-disk", boardDiskAfterClean = "board-disk-after-clean",
+             boardResultStayedOpen = "board-result-stayed-open",
+             boardLargeFiles = "board-large-files", boardLargeFilesMoved = "board-large-files-moved", boardLargeFilesNever = "board-large-files-never",
+             boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesNone = "board-large-files-none",
+             boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more",
+             boardLargeFilesFromDisk = "board-large-files-from-disk",
+             boardDuplicates = "board-duplicates", boardDuplicatesMoved = "board-duplicates-moved", boardDuplicatesSkipped = "board-duplicates-skipped",
+             boardDuplicatesFamily = "board-duplicates-family", boardDuplicatesMore = "board-duplicates-more", boardDuplicatesNever = "board-duplicates-never",
+             boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",
+             boardDuplicatesBlocked = "board-duplicates-blocked", boardDuplicatesFailed = "board-duplicates-failed",
+             boardProjects = "board-projects", boardProjectsConfirm = "board-projects-confirm", boardProjectsConfirmForGood = "board-projects-confirm-for-good",
+             boardProjectsCleaned = "board-projects-cleaned", boardProjectsFreed = "board-projects-freed",
+             boardProjectsSleeping = "board-projects-sleeping",
+             boardProjectsWorktree = "board-projects-worktree", boardProjectsWorktreesOff = "board-projects-worktrees-off",
+             boardProjectsNever = "board-projects-never", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
+             boardProjectsFailed = "board-projects-failed", boardProjectsMore = "board-projects-more"
+        case boardDocker = "board-docker", boardDockerRemoving = "board-docker-removing", boardDockerDone = "board-docker-done",
+             boardDockerNotRunning = "board-docker-not-running", boardDockerFirst = "board-docker-first", boardDockerEmpty = "board-docker-empty",
+             boardDockerFailed = "board-docker-failed", boardDockerMore = "board-docker-more"
+        case boardBrowsers = "board-browsers", boardBrowsersHeld = "board-browsers-held", boardBrowsersCleaned = "board-browsers-cleaned",
+             boardBrowsersPerm = "board-browsers-perm", boardBrowsersFirst = "board-browsers-first", boardBrowsersScanning = "board-browsers-scanning",
+             boardBrowsersEmpty = "board-browsers-empty", boardBrowsersNone = "board-browsers-none", boardBrowsersFailed = "board-browsers-failed",
+             boardBrowsersWorst = "board-browsers-worst", boardBrowsersExtensions = "board-browsers-extensions",
+             boardBrowsersTabs = "board-browsers-tabs", boardBrowsersTabsAsk = "board-browsers-tabs-ask"
+        case boardApplications = "board-applications", boardApplicationsBlocked = "board-applications-blocked",
+             boardApplicationsMany = "board-applications-many", boardApplicationsCalculating = "board-applications-calculating",
+             boardApplicationsFirst = "board-applications-first", boardApplicationsEmpty = "board-applications-empty",
+             boardApplicationsFailed = "board-applications-failed", boardApplicationsWaiting = "board-applications-waiting",
+             boardApplicationsNoMatch = "board-applications-no-match", boardApplicationsNoHomebrew = "board-applications-no-homebrew",
+             boardApplicationsQuitRefused = "board-applications-quit-refused", boardApplicationsUpdating = "board-applications-updating",
+             boardApplicationsUpdates = "board-applications-updates", boardApplicationsUninstall = "board-applications-uninstall",
+             boardApplicationsUninstallRunning = "board-applications-uninstall-running",
+             boardApplicationsUninstalled = "board-applications-uninstalled", boardApplicationsReport = "board-applications-report"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -114,6 +148,30 @@ extension Main {
         }
         if boardReviewScenes.contains(scene) {
             try await renderBoardReview(scene, markers: markers, to: url)
+            return
+        }
+        if boardLargeFilesScenes.contains(scene) {
+            try await renderBoardLargeFiles(scene, markers: markers, to: url)
+            return
+        }
+        if boardDuplicatesScenes.contains(scene) {
+            try await renderBoardDuplicates(scene, markers: markers, to: url)
+            return
+        }
+        if boardProjectsScenes.contains(scene) {
+            try await renderBoardProjects(scene, markers: markers, to: url)
+            return
+        }
+        if boardDockerScenes.contains(scene) {
+            try await renderBoardDocker(scene, markers: markers, to: url)
+            return
+        }
+        if boardBrowsersScenes.contains(scene) {
+            try await renderBoardBrowsers(scene, markers: markers, to: url)
+            return
+        }
+        if boardApplicationsScenes.contains(scene) {
+            try await renderBoardApplications(scene, markers: markers, to: url)
             return
         }
         if boardResultScenes.contains(scene) {

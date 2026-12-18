@@ -185,11 +185,11 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 
 ### Not on the board yet
 
-The sidebar pages the board replaced are gone, and some have no sheet yet: **Large Files**, **Duplicates**, **Projects**,
-**Browsers**, **Applications** (and Uninstall), **Login Items**, the **full process list**, **Docker** and Storage's folder levels. A
-tile, a menu bar item, a notification or Search that would open one of them keeps the board and shows a toast,
-`<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)). The command-line tool `sift` still covers
-scans, Large Files, Duplicates and uninstall ([CLI guide](../README.md#user-guides)).
+Large Files, Duplicates, Projects, Docker, Browsers and Applications (with Uninstall and Homebrew updates) open as sheets over the
+board. The other sidebar pages are gone and have no sheet yet: **Login Items**, the **full process list**, the **Agents** page and
+Storage's folder levels. A tile, a menu bar item, a notification or Search that would open one of them keeps the board and shows a
+toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)). The command-line tool `sift` still
+covers login items and scans ([CLI guide](../README.md#user-guides)).
 
 
 ## Permissions

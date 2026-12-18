@@ -21,13 +21,32 @@ import TinyEngine
 /// Applications' reason open, a long message and Try Again, beside an unreadable Codex limit, at the minimum width.
 extension Main {
     static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardCleaning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
-                                                  .boardMemoryWorst, .boardScanFailed, .boardReasonWorst]
+                                                  .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
         switch scene {
         case .boardTiles:
             try await render(BoardTilesSpecimen().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),
                              size: NSSize(width: 1200, height: 780), to: url)
+        case .boardEdit, .boardEditReset:
+            let suite = "tiny-snapshot-\(scene.rawValue)-\(UUID().uuidString)"
+            guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileWriteUnknown) }
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let editor = BoardEditor(defaults: defaults)
+            editor.begin()
+            if scene == .boardEdit {
+                editor.change { $0.hide(keys: [BoardArrangement.key(of: .docker), BoardArrangement.key(of: .browsers)]) }
+            } else {
+                // After a reset, with every APPS tile hidden since: Undo Reset in the bar, APPS as its label and an empty slot.
+                editor.change { $0.hide(keys: ["cpu"]) }
+                editor.reset()
+                editor.change { $0.hide(keys: ["applications", "login-items"]) }
+            }
+            let listed = NavigationSections.listed
+            let width = BoardLayout.defaultWindow(listed: listed).width
+            try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), editor: editor, openSearch: {}, openSettings: {})
+                                                .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
+                                           size: NSSize(width: width, height: BoardLayout.height(rows: 6)), to: url)
         default:
             let worst = scene == .boardWorst || scene == .boardReasonWorst
             let content: BoardContent = switch scene {
@@ -120,7 +139,8 @@ extension BoardFixture {
     ]
 
     static func system(free: Double = 69.5) -> BoardSystem {
-        BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: free), sampling: false, awaitsDisk: false)
+        BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: free), sampling: false,
+                    awaitsDisk: false, swap: swapLine(gib: Array(repeating: 0, count: 24)))
     }
 
     static var listed: [AppState.Screen] { NavigationSections.listed }
@@ -130,6 +150,16 @@ extension BoardFixture {
                          BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 28, share: 0.28, resets: "16:10", runsOut: "13:50")]
 
     /// `board`: a scan from 2 days ago, every tool scanned, Claude's and Codex's limits and five sessions.
+    /// Pressure's line through the record's own derivation, ten seconds a reading.
+    static func swapLine(gib: [Double]) -> LookLine {
+        var record = MachineRecord()
+        for (index, value) in gib.enumerated() {
+            record.append(MachineSample(at: Date(timeIntervalSince1970: 1_797_000_000 + Double(index) * 10), cpu: nil, memoryUsed: nil,
+                                        swapUsed: UInt64(value * gibibyte)))
+        }
+        return MachineRecorder.swapLine(record)
+    }
+
     static func busy() -> BoardContent {
         BoardContent(
             system: system(),
@@ -195,7 +225,7 @@ extension BoardFixture {
         let worstDisk = disk(freeGB: 3.2)
         return BoardContent(
             system: BoardSystem(usage: usage(cpu: nil, memoryGiB: nil, pressure: .critical, swapGiB: 6.4), capacity: worstDisk, sampling: false,
-                                awaitsDisk: false),
+                                awaitsDisk: false, swap: swapLine(gib: [1.1, 1.3, 1.2, 2.0, 2.4, 2.3, 3.1, 3.6, 4.4, 4.2, 5.0, 5.6, 6.4])),
             clean: BoardClean(phase: .results, cards: cards(long), lastScan: lastScan(long, at: now.addingTimeInterval(-6 * 24 * 3600)), pills: pills,
                               now: now),
             tools: BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .lost, kept: nil), .duplicates: found(1_234_567_890_123),

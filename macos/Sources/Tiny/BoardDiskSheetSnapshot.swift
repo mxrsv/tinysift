@@ -13,7 +13,7 @@ import TinyEngine
 /// could not finish, and why. `board-disk-held` (D152): Smart Clean's Clean runs, so Measure Again is off and the status line says why.
 extension Main {
     static let boardDiskScenes: Set<SnapshotScene> = [.boardDisk, .boardDiskNever, .boardDiskGroup, .boardDiskNotMeasured, .boardDiskWorst,
-                                                      .boardDiskMeasuring, .boardDiskFailed, .boardDiskHeld]
+                                                      .boardDiskMeasuring, .boardDiskFailed, .boardDiskHeld, .boardDiskAfterClean]
 
     @MainActor static func renderBoardDisk(_ scene: SnapshotScene, to url: URL) async throws {
         let worst = scene == .boardDiskWorst
@@ -39,7 +39,10 @@ extension Main {
                 ? FfiProgress(operation: "disk-breakdown", completed: 1_284_312, total: 9_500_000, message: "Library") : nil,
             failure: scene == .boardDiskFailed ? "The disk could not be read." : nil,
             capacity: BoardFixture.disk(freeGB: 69.5),
-            record: BoardDiskFixture.record(freeGB: 69.5, usedInDayGB: 3.2), smartCleanFound: found, measureHeld: held, now: BoardFixture.now)
+            record: BoardDiskFixture.record(freeGB: 69.5, usedInDayGB: 3.2), smartCleanFound: found, measureHeld: held,
+            cleanedAt: scene == .boardDiskAfterClean ? BoardFixture.now.addingTimeInterval(-120) : nil, now: BoardFixture.now)
+        // Show Disk from the Result sheet (D155): the crumb goes back to it.
+        let trail = scene == .boardDiskAfterClean ? [BoardCrumbStep(name: BoardResult.completeTitle, steps: 1)] : []
         let sheet = BoardDiskSheet(inputs: inputs, level: level)
         let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
@@ -47,7 +50,7 @@ extension Main {
         let notice = worst ? DiskBreakdownState.busyMessage : nil
         try await renderInTitledWindow(
             BoardView(content: board, openSearch: {}, openSettings: {})
-                .overlay { BoardSheetFrame(close: {}) { BoardDiskSheetView(sheet: sheet, measureHeld: held, notice: notice) } }
+                .overlay { BoardSheetFrame(close: {}) { BoardDiskSheetView(sheet: sheet, trail: trail, measureHeld: held, notice: notice) } }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             size: size, to: url)
         print("Rendered \(scene.rawValue) on fixture readings to \(url.path)")

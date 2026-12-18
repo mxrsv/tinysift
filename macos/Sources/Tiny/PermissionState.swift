@@ -337,3 +337,25 @@ struct ScanAccessAsk {
         }, allow: { permissions.allowAccess(thenScan: pending) })
     }
 }
+
+/// What a page whose scan left folders unread says about Full Disk Access (R8, spec PM3):
+/// evidence before blame. Blocked names Full Disk Access as a possible fix and offers the guide; Not verified offers the guide without
+/// naming it; Observed, or a probe that has not answered yet, keeps the pill and the sentence alone.
+enum UnreadAccess: Equatable {
+    case blocked, notVerified, observed, unknown
+
+    init(_ observation: PermissionObservation) {
+        switch observation {
+        case .blocked: self = .blocked
+        case .notVerified: self = .notVerified
+        case .observed: self = .observed
+        case .checking: self = .unknown
+        }
+    }
+
+    /// `Review Permissions` in the toolbar (R1, R2, R3): only where the guide has something to do.
+    var offersReview: Bool { self == .blocked || self == .notVerified }
+
+    /// "Full Disk Access may fix that." after the sentence: only when the probe was refused.
+    var blamesAccess: Bool { self == .blocked }
+}

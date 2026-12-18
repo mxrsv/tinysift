@@ -24,7 +24,7 @@ struct BoardTile: View {
     var body: some View {
         if let open {
             face
-                .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius) { open() }
+                .boardTileFocus(id: content.id, open: open)
                 .handCursor()
                 .onHover { hovering = $0 }
                 .accessibilityElement(children: .ignore)
@@ -224,6 +224,12 @@ private struct BoardGlyph: View {
             ToolLogo(tool: tool, size: BoardLayout.glyph)
         case .broom:
             BroomGlyph(icon: .small, weight: TypeScale.weight(.value)).foregroundStyle(Theme.Look.Board.value)
+        case .app(let bundleID, let fallback):
+            if let image = BoardAppIcon.image(bundleID) {
+                Image(nsImage: image).resizable().interpolation(.high).frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+            } else {
+                Image(systemName: fallback).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+            }
         }
     }
 }
@@ -278,6 +284,8 @@ private struct BoardTileGraphic: View {
                 .frame(width: BoardLayout.goButton, height: BoardLayout.goButton)
                 .background(Theme.Look.Board.stopFill, in: Circle())
                 .accessibilityHidden(true)
+        case .line(let line):
+            BoardTileLine(line: line)
         case .bar:
             // Drawn in `captionLine` via `content.barShare`, not trailing the value group.
             EmptyView()
@@ -336,6 +344,23 @@ private struct BoardDotGrid: View {
             }
         }
         .frame(width: CGFloat(columns) * step - gap, height: CGFloat(rows) * step - gap)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Pressure's swap line (D129): the reading's runs in Memory's purple, no fill, no dot and no hover, since the tile is one button.
+private struct BoardTileLine: View {
+    let line: LookLine
+
+    var body: some View {
+        let size = BoardLayout.tileLine
+        ZStack {
+            ForEach(Array(line.runs.enumerated()), id: \.offset) { _, run in
+                LookLinePaths.curve(run, in: size, inset: BoardLayout.tileLineWidth)
+                    .stroke(Theme.Look.Board.memory, style: StrokeStyle(lineWidth: BoardLayout.tileLineWidth, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .frame(width: size.width, height: size.height)
         .accessibilityHidden(true)
     }
 }

@@ -194,8 +194,21 @@ final class AppState {
     let lookStorage: LookStorageSplitState
     /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
     var statsSearchOpen = false
-    /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open.
-    var boardSheet: BoardSheet?
+    /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open. Closing it closes
+    /// the whole trail behind it (D154: Esc and a click on the dimmed board close every sheet).
+    var boardSheet: BoardSheet? {
+        didSet { if boardSheet == nil { boardTrail = [] } }
+    }
+    /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.
+    /// Empty for a sheet opened from a tile, the chip, a toast, Search or the menu bar.
+    var boardTrail: [BoardSheet] = []
+    /// The board's saved layout and its Edit Board session.
+    @ObservationIgnored lazy var boardEditor: BoardEditor = {
+        let editor = BoardEditor(defaults: defaults)
+        // Before the board's first frame, so no hidden page's tile is drawn first (D123).
+        editor.seed(hiddenPages: settings.hiddenSidebarPages)
+        return editor
+    }()
     /// Smart Clean's run a Clean confirmed on the board started, until its report arrives and the Result sheet opens (widget-board D70).
     @ObservationIgnored var boardCleanRun: UUID?
     /// What that run was confirmed with, read as it started (its ticks are cleared when the report arrives): the tile's `of` (D78).
@@ -437,6 +450,9 @@ final class AppState {
     /// Agent worktrees on the Agents page (§3.2) and their Move to Trash: development builds only
     /// until the owner approves it (W17). A property so the checks can run both.
     var agentWorktreesOn = AgentWorktreesSwitch.built
+    /// The Projects state reads the agent worktree list: with the Agents page's card, or for the board's Projects sheet while its
+    /// own switch is on (widget-board D124). Without the board the Projects page reads none.
+    var projectsReadWorktrees: Bool { agentWorktreesOn || AgentWorktreesSwitch.isOn }
     /// The worktrees card's list, ticks, sizes and move; core runs git and moves, this only asks.
     let worktrees: AgentWorktreesState
     @ObservationIgnored private let catalog = AppCatalog()
@@ -578,6 +594,7 @@ final class AppState {
             self?.runningScan(besides: .largeFiles)?.holdsUp ?? (self?.largeFilesFolderScanning == true ? RunningScan.largeFiles.holdsUp : nil)
         }
         // A folder's Duplicates scan shares the home's scan slot in core: each waits for the other.
+        duplicates.editsAfterMove = { true }
         duplicates.writeElsewhere = { [weak self] in self?.runningWrite(besides: .duplicates) != nil || self?.duplicatesFolderBusy == true }
         duplicates.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicatesFolderScanning == true ? RunningScan.duplicates.holdsUp : nil)
@@ -591,7 +608,7 @@ final class AppState {
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
-        projects.readsWorktrees = { [weak self] in self?.agentWorktreesOn == true }
+        projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.
@@ -650,9 +667,10 @@ final class AppState {
     /// Opens the Large Files page on the whole home: Storage's `Find Large Files`. Like the sidebar row, it
     /// starts no scan; unlike it, a folder on the page goes first, as its ✕ takes it (folder-scope FS8). A running preview, move or Undo
     /// or an open move confirmation keeps the folder (`holdsFolderPage`), and so does a last move whose Undo is still offered: only the
-    /// chip's ✕ gives that Undo up, so the popover's Large Files then opens the folder's page.
+    /// chip's ✕ gives that Undo up, so the popover's Large Files then opens the folder's page. With the board on, the sheet opens over
+    /// the folder as it is, its scan, list and ticks kept, as Search's route does (D94: a scan runs on when the sheet closes); only the
+    /// sheet's own `Whole Home` leaves it.
     func openLargeFiles() {
-        if largeFilesFolder?.files.lastMove?.moveID == nil { leaveLargeFilesFolder() }
         screen = .largeFiles
     }
 
@@ -723,10 +741,13 @@ final class AppState {
             // `findSpaceToClean` scans on the board (widget-board D32, D34, D68).
             return findSpaceToClean()
         case .storageHome:
-            // The board has no Storage or Large Files sheet yet (D68): a scan nobody could see would hold core's scan slot. None starts.
+            // The board has no Storage sheet yet (D68): a scan nobody could see would hold core's scan slot. None starts.
             return nil
         case .largeFilesHome:
-            return nil
+            // The Large Files sheet opens and shows the scan.
+            openLargeFiles()
+            guard largeFilesFolder == nil else { return nil }
+            return largeFiles.scan(in: nil)
         }
     }
 
@@ -1274,7 +1295,7 @@ final class AppState {
         guard !Task.isCancelled, interval == visibleInterval else { return }
         sampledSessions = AgentSessions.make(rows, workingDirectories: folders, tools: tools)
         // Core remembers the repos these sessions work in, only when the set of sessions changes and without running git (FU39).
-        if agentWorktreesOn { worktrees.remember(sampledSessions) }
+        if projectsReadWorktrees { worktrees.remember(sampledSessions) }
         // `apply` read the panel's members before these sessions replaced the last ones: a session's panel reads this list's processes.
         refreshDetailMembers()
         if ranksAfterSessions { advanceOverviewRanking() }

@@ -8,6 +8,12 @@ enum AgentWorktreesSwitch {
     /// Off in every build since 2026-12-06 (owner): the Agents page no longer lists worktrees, so the card is not drawn and nothing asks core
     /// about them. They move to the Projects page; its work turns this back on where it needs the list. The card, its model and the move stay.
     static let built = false
+
+    nonisolated(unsafe) static var override: Bool?
+
+    /// The board's Projects sheet lists and moves worktrees (widget-board D124), behind its own switch: on in development and canary
+    /// builds, where the Develop menu turns it off and on at once (`DevFlags`), off in a release. The Agents page stays on `built`.
+    static var isOn: Bool { override ?? DevFlags.shared.isOn(.agentWorktrees) }
 }
 
 /// What the worktrees card asks of core; `Engine` in the app, a fake in checks. Core runs git, never Swift (UG-W7).

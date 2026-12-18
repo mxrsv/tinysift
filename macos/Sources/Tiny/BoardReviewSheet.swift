@@ -21,10 +21,14 @@ struct BoardReviewSheetView: View {
         var manual: (SmartCleanManualLine) -> Void = { _ in }
         /// Opens the Result sheet of Smart Clean's last run again (D84).
         var showResult: () -> Void = {}
+        /// Back to the sheet `steps` back in the trail (D154).
+        var trailBack: (Int) -> Void = { _ in }
     }
 
     let review: BoardReview
     var focus: BoardReviewFocus = .top
+    /// The sheets this one was opened from (D154): the crumb under the header names them.
+    var trail: [BoardCrumbStep] = []
     /// `Last clean: 17.1 GB freed · 1.1 GB stayed` while the last run's report stands (D84); nil otherwise.
     var lastClean: String?
     /// The items of a group, read only for the one open row (D80); nil for a group the Review panel does not know.
@@ -47,10 +51,12 @@ struct BoardReviewSheetView: View {
     @State private var places = BoardReviewPlaces()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(review: BoardReview, focus: BoardReviewFocus = .top, lastClean: String? = nil, items: @escaping (String) -> BoardReviewItems? = { _ in nil },
-         ticked: Set<String> = [], expanded: Bool = false, actions: Actions = Actions()) {
+    init(review: BoardReview, focus: BoardReviewFocus = .top, trail: [BoardCrumbStep] = [], lastClean: String? = nil,
+         items: @escaping (String) -> BoardReviewItems? = { _ in nil }, ticked: Set<String> = [], expanded: Bool = false,
+         actions: Actions = Actions()) {
         self.review = review
         self.focus = focus
+        self.trail = trail
         self.lastClean = lastClean
         self.items = items
         self.ticked = ticked
@@ -62,6 +68,11 @@ struct BoardReviewSheetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            // The one crumb line, under the header of a sheet with no summary (D158).
+            if !trail.isEmpty {
+                BoardSheetCrumb(steps: BoardSheetCrumb.trail(trail, back: actions.trailBack), back: { actions.trailBack(1) })
+                    .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+            }
             if let lastClean { lastCleanLine(lastClean) }
             if let notice = review.notice { noticeLine(notice) }
             if let held = review.heldLine { heldLine(held) }
@@ -456,8 +467,9 @@ struct BoardReviewSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let review = BoardReview.make(clean: state.clean, busy: state.actions.isRunning, now: context.date)
             BoardSheetFrame(close: close) {
-                BoardReviewSheetView(review: review, focus: focus, lastClean: state.boardResult(now: context.date)?.lastClean,
-                                     items: items, ticked: state.clean.selection, actions: actions)
+                BoardReviewSheetView(review: review, focus: focus, trail: state.boardCrumb(now: context.date),
+                                     lastClean: state.boardResult(now: context.date)?.lastClean, items: items,
+                                     ticked: state.clean.selection, actions: actions)
             }
             // The held line's Quit asks about the apps running now, through the app's one confirmation (UR-M3).
             .environment(\.smartCleanHeldQuit, SmartCleanHeldQuit(groups: { state.groups }, actions: state.actions))
@@ -503,7 +515,9 @@ struct BoardReviewSheetHost: View {
                 case .copyCommand(let command): SmartCleanManual.copy(command, to: .general)
                 }
             },
-            showResult: { state.boardSheet = .result }
+            // The run's Result sheet in this one's place, which waits behind it for Back (D154).
+            showResult: { state.boardFollow(.result) },
+            trailBack: { state.boardBack(steps: $0) }
         )
     }
 }

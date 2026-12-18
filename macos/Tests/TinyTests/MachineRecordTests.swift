@@ -44,7 +44,7 @@ private final class FakeLoginItem: LoginItem {
         try await recorderReadsDiskEverySixthTick()
         try await almostFullNeedsACriticalReading()
         try await batteryJoinsTheRecord()
-        try await swapJoinsTheRecordForRAMOnly()
+        try await swapJoinsEverySample()
         try await diskSamplesFollowTheOverviewRegion()
         try dockFollowsTheMainWindow()
         try launchAtLoginShowsTheSystemsAnswer()
@@ -168,8 +168,8 @@ private final class FakeLoginItem: LoginItem {
         try check(recorder.latest?.cpuPercent == 30, "the newest reading is kept for the popover")
     }
 
-    /// Swap is recorded for the RAM page's 1 hour change (DA2, RA1); a release keeps the sample it always had (AC-S11).
-    private static func swapJoinsTheRecordForRAMOnly() async throws {
+    /// Swap is recorded at every sample, for the board's swap line (D129) and the RAM page's 1 hour change (DA2, RA1).
+    private static func swapJoinsEverySample() async throws {
         func record(regions: Set<StatsRegion>, swap: UInt64?) async -> [UInt64?] {
             let engine = FakeMachineEngine()
             engine.usages = [usage(cpu: 10, swap: swap), usage(cpu: 10, swap: swap.map { $0 + 5 })]
@@ -182,10 +182,8 @@ private final class FakeLoginItem: LoginItem {
         try check(on == [2_000, 2_005], "the RAM region records swap used at every sample")
         let unreadable = await record(regions: [.ram], swap: nil)
         try check(unreadable == [nil, nil], "an unreadable swap is nil, never zero")
-        for regions: Set<StatsRegion> in [[], [.overview, .cpu, .agents, .search]] {
-            let off = await record(regions: regions, swap: 2_000)
-            try check(off == [nil, nil], "without the RAM region the sample carries no swap (\(regions.count) regions)")
-        }
+        let board = await record(regions: [], swap: 2_000)
+        try check(board == [2_000, 2_005], "the board's Pressure tile records swap with no region on (D129)")
     }
 
     /// One disk sample about every ten minutes from the reads the recorder already makes, in a file across Quit, only while the

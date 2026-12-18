@@ -121,14 +121,33 @@ import TinyEngine
     private static func noPageOpensOnTheBoard() throws {
         let (state, _, cleanup) = make(fullDisk: .observed("read"))
         defer { cleanup() }
+        // Large Files has its sheet: every way in opens it with no toast and no scan (D68, D94).
         state.openDiskSheet()
+        state.boardFollow(.largeFiles)
+        try check(state.screen == .overview && state.boardSheet == .largeFiles && state.boardTrail == [.disk] && state.actions.notice == nil
+                  && state.largeFiles.phase == .idle && state.boardCrumb(now: Date()).map(\.steps) == [1],
+                  "Find Large Files follows to the Large Files sheet, the disk sheet behind it for Back, and scans nothing: \(state.screen) \(String(describing: state.boardSheet))")
+        state.boardBack()
+        try check(state.boardSheet == .disk && state.boardTrail.isEmpty, "Back from Large Files returns to the disk sheet")
+        state.boardFollow(.largeFiles)
         state.openLargeFiles()
-        try check(state.screen == .overview && state.boardSheet == .disk, "Find Large Files leaves the board and its sheet as they were: \(state.screen) \(String(describing: state.boardSheet))")
-        try check(state.actions.notice == BoardNotYet.notice(.largeFiles) && state.actions.notice?.text == "Large Files isn’t on the board yet.",
-                  "and the toast names the page: \(String(describing: state.actions.notice))")
+        try check(state.boardSheet == .largeFiles && state.boardTrail.isEmpty, "a tile, Search or the menu bar starts a new trail (D154)")
+        state.boardSheet = nil
+        // So has Duplicates.
+        state.screen = .duplicates
+        try check(state.screen == .overview && state.boardSheet == .duplicates && state.boardTrail.isEmpty && state.actions.notice == nil
+                  && state.duplicates.phase == .notScanned, "Duplicates opens its sheet, with no toast and no scan: \(String(describing: state.boardSheet))")
+        state.boardSheet = nil
+        // A page with no board drawing yet leaves the board as it was, with a toast that names the page.
+        state.screen = .loginItems
+        try check(state.screen == .overview && state.boardSheet == nil && state.actions.notice == BoardNotYet.notice(.loginItems)
+                  && state.actions.notice?.text == "Login Items isn’t on the board yet.",
+                  "a page with no sheet yet gets the toast: \(String(describing: state.actions.notice))")
         state.screen = .apps
-        try check(state.screen == .overview && state.actions.notice?.text == "Applications isn’t on the board yet.",
-                  "Applications, which the sidebar window draws inside Storage, is named as itself")
+        try check(state.screen == .overview && state.boardSheet == .applications && state.actions.notice == BoardNotYet.notice(.loginItems),
+                  "Applications, which the sidebar window draws inside Storage, opens its own sheet with no toast (track B)")
+        state.boardSheet = nil
+        try check(BoardNotYet.text(.apps) == "Applications isn’t on the board yet.", "Applications is still named as itself")
         // A page the board draws its own way opens that, never the toast: every way to Smart Clean (a notification, Search, a toast's
         // Review, the menu) opens the Review sheet, a card its own row, Storage the Startup disk sheet, CPU's and Memory's alerts their
         // popovers. Only a page with no board drawing yet keeps the toast.
@@ -163,7 +182,7 @@ import TinyEngine
     }
 
     /// D68: with the board on, every way to Smart Clean's scan (Find space, the menu bar, the Review sheet) scans on the board, or opens
-    /// the first-scan popover while the question stands; a relaunch's Storage or Large Files scan starts nothing it could not show.
+    /// the first-scan popover while the question stands; a relaunch's Storage scan starts nothing it could not show, and Large Files' opens its sheet.
     private static func everyScanWayStaysOnTheBoard() async throws {
         do {
             let (state, engine, cleanup) = make(fullDisk: .blocked("blocked"))
@@ -180,8 +199,12 @@ import TinyEngine
             try check(state.screen == .overview && state.clean.phase == .scanning && state.actions.notice == nil && !state.boardScanAsking,
                       "Find space scans on the board, with no toast")
             await scan?.value
-            try check(state.resumeScan(.storageHome) == nil && state.resumeScan(.largeFilesHome) == nil && state.screen == .overview
-                      && state.storage.phase == .idle, "a relaunch's Storage or Large Files scan starts nothing the board cannot show")
+            try check(state.resumeScan(.storageHome) == nil && state.screen == .overview && state.storage.phase == .idle,
+                      "a relaunch's Storage scan starts nothing the board cannot show")
+            let large = state.resumeScan(.largeFilesHome)
+            try check(state.screen == .overview && state.boardSheet == .largeFiles && state.largeFiles.isScanning,
+                      "a relaunch's Large Files scan opens its sheet, which shows it")
+            large?.cancel()
         }
     }
 

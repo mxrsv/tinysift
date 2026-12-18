@@ -56,6 +56,9 @@ struct CleanFailureGroup: Equatable, Identifiable {
     /// At least one item is held by a running process that is not its own app (a shell working in the folder, a background
     /// helper): the sentence then stops promising that quitting an app frees it. Only the in-use group carries it.
     var heldByProcess = false
+    /// Each path's own leftover, in `paths`' order, from the same report figure `bytes` adds up (widget-board D156): the Result sheet's
+    /// Stayed row lists them largest first. Empty where a group was built without the report (scenes, older checks).
+    var sizes: [UInt64] = []
 
     var id: Kind { kind }
 
@@ -97,18 +100,21 @@ struct CleanFailureGroup: Equatable, Identifiable {
     /// The report's results that carry a cause, by cause, largest first. A result without one (removed, moved, requested, kept by
     /// a saved rule, or not attempted because the person pressed Stop) is in no group. `trashRows`: the Trash row's candidate IDs.
     static func groups(_ report: FfiRemovalReport, trashRows: Set<String>) -> [CleanFailureGroup] {
-        var counts: [Kind: Int] = [:], bytes: [Kind: UInt64] = [:], paths: [Kind: [String]] = [:]
+        var counts: [Kind: Int] = [:], bytes: [Kind: UInt64] = [:], paths: [Kind: [String]] = [:], sizes: [Kind: [UInt64]] = [:]
         var byProcess = false
         for result in report.results {
             guard let kind = kind(of: result, trashRows: trashRows) else { continue }
             if kind == .inUse, isHeldByProcess(result) { byProcess = true }
             counts[kind, default: 0] += 1
-            bytes[kind] = bytes[kind, default: 0].saturatingAdd(left(result))
+            let leftover = left(result)
+            bytes[kind] = bytes[kind, default: 0].saturatingAdd(leftover)
             paths[kind, default: []].append(result.path)
+            sizes[kind, default: []].append(leftover)
         }
         return Kind.allCases.compactMap { kind in
             counts[kind].map {
-                CleanFailureGroup(kind: kind, count: $0, bytes: bytes[kind] ?? 0, paths: paths[kind] ?? [], heldByProcess: kind == .inUse && byProcess)
+                CleanFailureGroup(kind: kind, count: $0, bytes: bytes[kind] ?? 0, paths: paths[kind] ?? [], heldByProcess: kind == .inUse && byProcess,
+                                  sizes: sizes[kind] ?? [])
             }
         }
         .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : Kind.allCases.firstIndex(of: $0.kind)! < Kind.allCases.firstIndex(of: $1.kind)! }

@@ -42,7 +42,7 @@ NO_HAND="$(grep -rnE '\.buttonStyle\(\.(plain|bordered|borderedProminent|borderl
 [ -z "$NO_HAND" ] || { echo "$NO_HAND" >&2; echo "FAIL: use .handPlain and the other .hand* button styles" >&2; exit 1; }
 echo "PASS: system button styles carry the hand cursor"
 # Smart Clean's Review only ticks: the toolbar's Clean is the only Clean. The modal's one `Done` only closes it (RM7).
-PANEL_CLEAN="$(grep -nE '"(Done|Clean[^"]*)"|requestClean|onClean|cleanRoundButton' "$ROOT"/macos/Sources/Tiny/CleanReviewPanelRows.swift |
+PANEL_CLEAN="$(grep -nE '"(Done|Clean[^"]*)"|requestClean|onClean|cleanRoundButton' "$ROOT"/macos/Sources/Tiny/CleanReviewPanel.swift "$ROOT"/macos/Sources/Tiny/CleanReviewPanelRows.swift |
   grep -vE 'title: "Done",.*action: close\)$' || true)"
 [ -z "$PANEL_CLEAN" ] || { echo "$PANEL_CLEAN" >&2; echo "FAIL: the Review panel has a Clean control or a Done that does more than close" >&2; exit 1; }
 echo "PASS: the Review panel has no Clean control and its Done only closes"
@@ -111,7 +111,11 @@ BOARD_SYMBOLS="$(grep -nE '"exclamationmark\.(triangle\.fill|circle)"|"paintbrus
 echo "PASS: board surfaces take the severity symbols and Smart Clean's broom"
 # `Font.fitted` is the one door for a size that follows a frame (a glyph inside a ring or an icon tile, a key that shrinks to fit).
 # Each file that uses it is listed here and in DESIGN.md; a new one needs a frame to follow, not a number it prefers.
-FITTED_FONT_FILES='ItemIcon'
+FITTED_FONT_FILES='CaskIcon|ItemIcon|StorageStage'
+# Look v2 blocks B: the mark inside look v2's ring (`LookRingMark`: Smart Clean's hub, Large Files' summary strip).
+FITTED_FONT_FILES+='|LookRingHub'
+# The Browsers page's profile avatar: the letter inside its circle (`LookProfileAvatar`).
+FITTED_FONT_FILES+='|LookProfileAvatar'
 # The menu bar item's value and label: two lines that share the menu bar's 22 pt.
 FITTED_FONT_FILES+='|MenuBarItemImage'
 FITTED_FONT="$(grep -rnE '\.fitted\(|TypeScale\.size\(fitted:' "${FONT_SOURCES[@]}" --include='*.swift' |
@@ -158,6 +162,11 @@ GLASS_CALLS="$(grep -nE '\bglassEffect|NSGlassEffect(Container)?View|GlassEffect
 [ -z "$GLASS_CALLS" ] ||
   { echo "$GLASS_CALLS" >&2; echo "FAIL: the system's glass is called outside LookSurface.swift; name a surface role instead" >&2; exit 1; }
 echo "PASS: the system's glass is called only in LookSurface.swift"
+# Get apps stays off until its rows have their icons (2026-10-28): the install-count request is compiled in, so only this keeps it unreachable.
+if grep -E 'static let shown' "$ROOT/macos/Sources/Tiny/AppsTabs.swift" | grep -q 'getApps'; then
+  echo "FAIL: AppsTab.shown offers Get apps, whose Homebrew install-count request must not run in a release" >&2; exit 1
+fi
+echo "PASS: Get apps is not offered, so its install-count request cannot run"
 # The Battery screen's energy reads start, tick and stop from view modifiers the native checks cannot drive (criteria 11, 17).
 for call in syncBatteryWindow refreshBatteryWindow stopBatteryWindow leaveBatteryIfUnlisted; do
   grep -q "state\.$call()" "$ROOT/macos/Sources/Tiny/ProcessesView.swift" || { echo "FAIL: ProcessesView.swift no longer calls $call" >&2; exit 1; }
@@ -365,6 +374,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CleanReviewPanelCopy.swift"
   "$ROOT/macos/Sources/Tiny/CleanReviewPanelKeep.swift"
   "$ROOT/macos/Sources/Tiny/CleanReviewIcon.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanReviewFlow.swift"
+  "$ROOT/macos/Sources/Tiny/StatsDetailPanelLayout.swift"
   "$ROOT/macos/Sources/Tiny/DetailPanelOutsideClick.swift"
   "$ROOT/macos/Sources/Tiny/BackgroundMouseMoves.swift"
   "$ROOT/macos/Sources/Tiny/CleanDoneModel.swift"
@@ -376,6 +387,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CleanScopeSelection.swift"
   "$ROOT/macos/Sources/Tiny/CleanConsentGuard.swift"
   "$ROOT/macos/Sources/Tiny/CleanHeadroom.swift"
+  "$ROOT/macos/Sources/Tiny/LeftoversModel.swift"
   "$ROOT/macos/Sources/Tiny/CleanXcodePresence.swift"
   "$ROOT/macos/Sources/Tiny/CleanOpenAppName.swift"
   "$ROOT/macos/Sources/Tiny/CleanCardsNavigation.swift"
@@ -395,6 +407,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/LookStorageSplit.swift"
   "$ROOT/macos/Sources/Tiny/LookToolRun.swift"
   "$ROOT/macos/Sources/Tiny/LookMemoryModel.swift"
+  "$ROOT/macos/Sources/Tiny/LookAppsModel.swift"
   "$ROOT/macos/Sources/Tiny/CulpritRecord.swift"
   "$ROOT/macos/Sources/Tiny/DiskRecord.swift"
   "$ROOT/macos/Sources/Tiny/AppStateStatsRecording.swift"
@@ -439,6 +452,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateDetailPanel.swift"
   "$ROOT/macos/Sources/Tiny/Finder.swift"
   "$ROOT/macos/Sources/Tiny/ResourceActions.swift"
+  "$ROOT/macos/Sources/Tiny/RAMGroupActions.swift"
   "$ROOT/macos/Sources/Tiny/AppStateCPUSuspects.swift"
   "$ROOT/macos/Sources/Tiny/AgentIdleTracker.swift"
   "$ROOT/macos/Sources/Tiny/AgentsEnd.swift"
@@ -474,10 +488,13 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/MachineChartModel.swift"
   "$ROOT/macos/Sources/Tiny/UninstallCopy.swift"
   "$ROOT/macos/Sources/Tiny/UninstallState.swift"
+  "$ROOT/macos/Sources/Tiny/AppsTableModel.swift"
   "$ROOT/macos/Sources/Tiny/HeroFigures.swift"
   # Look v2 blocks B: the stepped bar's parts, the ring hub's states, and the arc that
   # turns for work that measures nothing
   "$ROOT/macos/Sources/Tiny/LookSteps.swift"
+  "$ROOT/macos/Sources/Tiny/LookRingHub.swift"
+  "$ROOT/macos/Sources/Tiny/LookTurningArc.swift"
   # End of look v2 blocks B
   # Look v2 broom shape and screen symbol glyph
   "$ROOT/macos/Sources/Tiny/BroomGlyph.swift"
@@ -506,11 +523,22 @@ SOURCES=(
   # End of look v2 region settings
   # Look v2 region large-files: the filters, the toolbar status and the floating notice's words
   "$ROOT/macos/Sources/Tiny/LargeFilesFilter.swift"
+  "$ROOT/macos/Sources/Tiny/LargeFilesPageStatus.swift"
   # Large Files' hub while the page has no list: each state's ring, words, actions and foot
+  "$ROOT/macos/Sources/Tiny/LookLargeFilesHubModel.swift"
+  "$ROOT/macos/Sources/Tiny/BoardToolSheetModel.swift"
+  "$ROOT/macos/Sources/Tiny/BoardLargeFilesSheet.swift"
+  "$ROOT/macos/Sources/Tiny/BoardDuplicatesSheet.swift"
+  "$ROOT/macos/Sources/Tiny/BoardProjectsSheet.swift"
+  "$ROOT/macos/Sources/Tiny/BoardDockerSheet.swift"
+  "$ROOT/macos/Sources/Tiny/BoardBrowsersSheet.swift"
+  "$ROOT/macos/Sources/Tiny/BoardApplicationsSheet.swift"
+  "$ROOT/macos/Sources/Tiny/LookKindChipsRows.swift"
   # End of look v2 region large-files
   # Look v2 region browsers: the page's model, ticks, words and Clean
   "$ROOT/macos/Sources/Tiny/BrowsersEngine.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersModel.swift"
+  "$ROOT/macos/Sources/Tiny/BrowsersTableModel.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersCopy.swift"
   "$ROOT/macos/Sources/Tiny/PageCleanRun.swift"
   "$ROOT/macos/Sources/Tiny/BrowsersState.swift"
@@ -522,6 +550,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
+  "$ROOT/macos/Sources/Tiny/BoardArrangement.swift"
+  "$ROOT/macos/Sources/Tiny/BoardFocusMove.swift"
   "$ROOT/macos/Sources/Tiny/BoardPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardDiskSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewModel.swift"
@@ -533,6 +563,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/MenuBarBoardModel.swift"
   "$ROOT/macos/Sources/Tiny/DockerModel.swift"
   "$ROOT/macos/Sources/Tiny/DockerState.swift"
+  "$ROOT/macos/Sources/Tiny/DockerFixture.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsPageSwitch.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsModel.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsState.swift"
@@ -555,6 +586,8 @@ SOURCES=(
   # End of Duplicates
   # Scan-prep heroes: what each hub draws before and during a scan, the hero's ring and Browsers' hub
   "$ROOT/macos/Sources/Tiny/ScanHeroModel.swift"
+  "$ROOT/macos/Sources/Tiny/LookScanHero.swift"
+  "$ROOT/macos/Sources/Tiny/LookBrowsersHubModel.swift"
   # End of scan-prep heroes
 )
 "${SWIFTC[@]}" "$BIN"/TinyEngine.build/*.o "${SOURCES[@]}" \
@@ -635,6 +668,8 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DevFlagsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardKeysTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardPopoverTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \
@@ -650,6 +685,12 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DuplicatesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesFilterTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardLargeFilesSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardDuplicatesSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardProjectsSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardDockerSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardBrowsersSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardApplicationsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SidebarJobsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ListKitTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsBlocksTests.swift" \

@@ -19,7 +19,10 @@ import TinyEngine
         try await theNextScanDropsTheResult()
         try await theLeadFigureFollowsWhatTheRunDid()
         try await stayedHasOneRowPerCauseAndTheInviteWaits()
-        print("PASS: 10 board Result sheet checks (a confirmed run opens it by itself while the tile shows the run with its Stop, a run that "
+        try await sheetsOpenedFromSheetsGoBackOneStep()
+        try await aStayedRowListsItsPathsLargestFirst()
+        print("PASS: 12 board Result sheet checks (a sheet opened from a sheet takes its place with a crumb and Back, never a loop, Show Disk "
+              + "measures nothing and the disk sheet knows the clean; a Stayed row's paths largest first, adding up to its figure; a confirmed run opens it by itself while the tile shows the run with its Stop, a run that "
               + "threw opens the Review sheet, the Startup disk sheet stays and the result follows it, a popover or Find Large Files forgets it, a run that threw under the disk sheet opens the Review sheet after it, a refused Clean says why, a Review sheet opened mid-run turns into the result, the next scan drops it, the lead figure and its colour, one Stayed row per cause and the GitHub invite's rule)")
     }
 
@@ -305,5 +308,74 @@ import TinyEngine
     private static func require<Value>(_ value: Value?, _ message: String) throws -> Value {
         guard let value else { throw CheckFailure(message: message) }
         return value
+    }
+
+    /// D154, D155, D158: a sheet opened from another takes its place, which waits behind it; the crumb names where the person came from;
+    /// Back goes one step; a link to a sheet already in the trail goes back to it, so the trail never loops; closing closes the trail; a
+    /// sheet from a tile starts with none. Show Disk measures nothing, and the disk sheet knows the clean its measurement predates (D159).
+    private static func sheetsOpenedFromSheetsGoBackOneStep() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.answerRemoval(with: report(mixed))
+        pressClean(state)
+        try await until { state.boardSheet == .result }
+        try check(state.boardTrail.isEmpty, "the run's Result sheet opens with no crumb")
+        let disk = state.boardDiskName
+        state.boardFollow(.disk)
+        try check(state.boardSheet == .disk && state.boardTrail == [.result]
+                  && state.boardCrumb(now: Date()) == [BoardCrumbStep(name: BoardResult.completeTitle, steps: 1)],
+                  "Show Disk: the disk sheet in the Result sheet's place, its crumb the Result: \(state.boardTrail)")
+        try check(!state.breakdown.isMeasuring && state.boardDiskInputs(now: Date()).cleanedAt == state.boardLastCleanAt
+                  && state.boardLastCleanAt != nil, "Show Disk measures nothing and the sheet knows the clean (D159)")
+        state.boardFollow(.review(.top))
+        try check(state.boardTrail == [.result, .disk]
+                  && state.boardCrumb(now: Date()).map(\.name) == [BoardResult.completeTitle, disk]
+                  && state.boardCrumb(now: Date()).map(\.steps) == [2, 1], "Review from the disk sheet: two steps back")
+        state.boardBack()
+        try check(state.boardSheet == .disk && state.boardTrail == [.result], "Back goes one step: \(String(describing: state.boardSheet))")
+        state.boardFollow(.review(.top))
+        state.boardBack(steps: 2)
+        try check(state.boardSheet == .result && state.boardTrail.isEmpty, "a crumb step goes back to its sheet")
+        state.boardFollow(.review(.top))
+        state.boardFollow(.disk)
+        state.boardFollow(.result)
+        try check(state.boardSheet == .result && state.boardTrail.isEmpty, "a link to a sheet in the trail goes back to it, never a loop")
+        state.boardFollow(.disk)
+        state.boardDrop(.result)
+        try check(state.boardSheet == .disk && state.boardTrail.isEmpty, "a dropped Result behind the disk sheet leaves the trail only")
+        state.boardFollow(.review(.top))
+        state.boardSheet = nil
+        try check(state.boardTrail.isEmpty, "closing the open sheet closes the trail")
+        state.openDiskSheet()
+        state.boardFollow(.review(.top))
+        state.openReviewSheet(.top)
+        try check(state.boardTrail.isEmpty, "a sheet from a tile starts with no crumb")
+    }
+
+    /// D156: a Stayed row lists its cause's paths largest first, each with its size from the report, which add up to the row's figure; the
+    /// ten largest, then `Show N more · <size>`.
+    private static func aStayedRowListsItsPathsLargestFirst() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        let failed = FfiRemovalOutcome.failed(reason: .deleteFailed, detail: "Operation not permitted", sourceStillPresent: true)
+        let outcomes = (1...12).map {
+            Outcome(id: "p\($0)", category: "user-logs", size: UInt64($0) * 100, outcome: failed, extent: .notRemoved, left: UInt64($0) * 100,
+                    cause: .noPermission)
+        }
+        let groups = CleanFailureGroup.groups(report(outcomes), trashRows: [])
+        guard let group = groups.first, groups.count == 1 else { throw CheckFailure(message: "one cause: \(groups.map(\.kind))") }
+        try check(group.sizes.reduce(0, +) == group.bytes && group.sizes.count == group.paths.count,
+                  "each path keeps its size, adding up to the cause's: \(group.sizes)")
+        let table = SmartCleanRefreshResults.make(clean: state.clean)
+        let done = SmartCleanRefreshDone(stopped: false, freedBytes: 0, freedMark: .exact, summary: CleanDoneModel(freedBytes: 0, failures: groups),
+                                         table: table)
+        let result = BoardResult.make(done: done, freeSpace: nil, left: nil, finishedAt: nil, now: Date(), home: "/x")
+        let row = try require(result.stayed.first, "the cause's row")
+        try check(row.items.map(\.name) == (1...12).reversed().map { "p\($0)" } && row.items.first?.folder == "~",
+                  "largest first, the folder from the home: \(row.items.map(\.name))")
+        try check(row.items.reduce(UInt64(0)) { $0 + $1.bytes } == group.bytes && row.items.first?.size == CleanCopy.bytes(1_200),
+                  "the sizes add up to the row's figure")
+        try check(row.shown(expanded: false).count == 10 && row.shown(expanded: true).count == 12
+                  && row.more == "Show 2 more · \(CleanCopy.bytes(300))", "the ten largest, then the rest: \(String(describing: row.more))")
     }
 }

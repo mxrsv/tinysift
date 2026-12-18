@@ -810,3 +810,25 @@ extension FfiPreviewExclusion {
     }
 }
 
+/// The four ways an uninstall item can end, in report order, each with a label and a symbol so colour never carries it alone.
+enum ReportOutcome: CaseIterable {
+    case moved, failed, skipped, notAttempted
+
+    var title: String {
+        switch self {
+        case .moved: "Moved"
+        case .failed: "Failed"
+        case .skipped: "Skipped"
+        case .notAttempted: "Not attempted"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .moved: "checkmark"
+        case .failed: "xmark"
+        case .skipped: "arrow.turn.up.right"
+        case .notAttempted: "circle.dashed"
+        }
+    }
+}

@@ -65,6 +65,14 @@ struct DetailPopoverActions: Equatable, Sendable {
     static let none = DetailPopoverActions(primary: nil, menu: [])
 }
 
+/// A popover is opened for one process and stays bound to it (PO1, PO5): a renumbered or ended row never receives its actions.
+enum PopoverBinding {
+    /// The process still running as the one the popover was opened for, or `nil` once it ended or its PID was reused.
+    static func live(_ identity: ProcessIdentity, in processes: [FfiProcessInfo]) -> FfiProcessInfo? {
+        processes.first { $0.identity == identity }
+    }
+}
+
 /// PO2: an app or a process, opened from CPU, RAM or Search.
 struct ProcessPopoverModel: Equatable, Sendable {
     let title: String
