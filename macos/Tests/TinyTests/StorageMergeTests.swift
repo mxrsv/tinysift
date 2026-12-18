@@ -17,30 +17,21 @@ import TinyEngine
         let suite = "tiny-storage-merge-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let state = AppState(storageEngine: storage, markerDirectory: directory, cleanDefaults: defaults, settings: AppSettings(defaults: defaults))
-        return (
-            state,
-            {
-                try? FileManager.default.removeItem(at: directory)
-                UserDefaults.standard.removePersistentDomain(forName: suite)
-            }
-        )
+        return (state, {
+            try? FileManager.default.removeItem(at: directory)
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        })
     }
 
     /// AC7: CLEAN is `[.smartClean, .largeFiles, .storage]` plus Browsers; `.storage` is titled `Storage`.
     private static func cleanListsStorageOnceAndNamesIt() throws {
         let clean = NavigationSections.sections[1]
-        try check(
-            clean.title == NavigationSections.cleanTitle
-                && clean.screens == [.smartClean, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems],
-            "CLEAN lists Smart Clean, Large Files, Duplicates, Projects, Browsers, Storage and Login Items, no Applications")
-        try check(
-            clean.screens.filter { ![.browsers, .duplicates, .projects, .loginItems].contains($0) } == [.smartClean, .largeFiles, .storage],
-            "without Browsers CLEAN is the three pages of A8")
-        try check(
-            AppState.Screen.storage.navigationTitle == "Storage" && AppState.Screen.storage.title == "Storage", "Storage Explorer is renamed Storage")
-        try check(
-            !NavigationSections.listed.contains(.apps) && !NavigationSections.switchable(hasBattery: false).contains(.apps),
-            "Applications is neither listed nor switchable")
+        try check(clean.title == NavigationSections.cleanTitle && clean.screens == [.smartClean, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems],
+                  "CLEAN lists Smart Clean, Large Files, Duplicates, Projects, Browsers, Storage and Login Items, no Applications")
+        try check(clean.screens.filter { ![.browsers, .duplicates, .projects, .loginItems].contains($0) } == [.smartClean, .largeFiles, .storage], "without Browsers CLEAN is the three pages of A8")
+        try check(AppState.Screen.storage.navigationTitle == "Storage" && AppState.Screen.storage.title == "Storage", "Storage Explorer is renamed Storage")
+        try check(!NavigationSections.listed.contains(.apps) && !NavigationSections.switchable(hasBattery: false).contains(.apps),
+                  "Applications is neither listed nor switchable")
         try check(FolderScopeCopy.backToStorage == "Back to Storage", "Smart Clean's way back says Back to Storage")
     }
 
@@ -52,9 +43,8 @@ import TinyEngine
         try check(pages.indices.contains(storage + 1) && pages[storage + 1] == .apps, "search lists Applications right after Storage")
         try check(state.searchSources(locked: false).pages.contains { $0.screen == .apps && $0.title == "Applications" }, "under its own name")
         state.settings.hiddenSidebarPages = [.storage, .apps]
-        try check(
-            !state.searchSources(locked: false).pages.contains { $0.screen == .apps || $0.screen == .storage },
-            "hiding Storage hides Applications from search with it")
+        try check(!state.searchSources(locked: false).pages.contains { $0.screen == .apps || $0.screen == .storage },
+                  "hiding Storage hides Applications from search with it")
     }
 
     /// A8 Inferred: one `Storage` switch; a person who hid one of the two old pages keeps Storage; hidden only when both were.
@@ -89,20 +79,15 @@ import TinyEngine
         state.storageBack()
         try check(state.storageLevels.atTop && state.storageLevels.lit == nil, "back at the top does nothing")
         state.openStorageLevel(.applications)
-        try check(
-            state.storageCrumbs.map(\.name).suffix(1) == ["Applications"] && state.storageCrumbs.first?.target == .top,
-            "the crumb is the disk, then Applications")
+        try check(state.storageCrumbs.map(\.name).suffix(1) == ["Applications"] && state.storageCrumbs.first?.target == .top,
+                  "the crumb is the disk, then Applications")
         state.storageBack()
-        try check(
-            state.storageLevels.atTop && state.storageLevels.lit?.row == "group:Applications", "back returns to the breakdown and lights Applications"
-        )
+        try check(state.storageLevels.atTop && state.storageLevels.lit?.row == "group:Applications", "back returns to the breakdown and lights Applications")
         state.openStorageLevel(.group(.developer))
         state.openStorageLevel(.notMeasured)
         guard let top = state.storageCrumbs.first else { throw CheckFailure(message: "the crumb has a first step") }
         state.openStorageCrumb(top)
-        try check(
-            state.storageLevels.atTop && state.storageLevels.lit?.row == "group:Developer",
-            "the disk's crumb jumps two levels and lights the row left")
+        try check(state.storageLevels.atTop && state.storageLevels.lit?.row == "group:Developer", "the disk's crumb jumps two levels and lights the row left")
         let lit = state.storageLevels.lit
         state.storageLevels.light("gap")
         if let lit { state.storageLevels.fade(lit) }

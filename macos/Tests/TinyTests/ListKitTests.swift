@@ -22,16 +22,13 @@ enum ListKitTests {
     }
 
     private static func thumbnailsAreForUserFilesOnly() throws {
-        try check(
-            ItemIconSource.resolve(appBundle: nil, symbol: nil, path: "/s.png", isUserFile: true) == .thumbnail("/s.png"),
-            "a user file asks for a thumbnail")
-        try check(
-            ItemIconSource.resolve(appBundle: app, symbol: nil, path: "/s.png", isUserFile: true) == .app(app),
-            "an owning app still beats a thumbnail")
+        try check(ItemIconSource.resolve(appBundle: nil, symbol: nil, path: "/s.png", isUserFile: true) == .thumbnail("/s.png"),
+                  "a user file asks for a thumbnail")
+        try check(ItemIconSource.resolve(appBundle: app, symbol: nil, path: "/s.png", isUserFile: true) == .app(app),
+                  "an owning app still beats a thumbnail")
         try check(!ItemIconSource.symbol("globe").needsLoading && ItemIconSource.file("/p").needsLoading, "only a symbol skips the loader")
-        try check(
-            ItemIconSource.thumbnail("/s.png").size == ListMetrics.thumbnail && ItemIconSource.file("/p").size == ListMetrics.icon,
-            "a thumbnail is 32 × 20, other icons 20 × 20")
+        try check(ItemIconSource.thumbnail("/s.png").size == ListMetrics.thumbnail && ItemIconSource.file("/p").size == ListMetrics.icon,
+                  "a thumbnail is 32 × 20, other icons 20 × 20")
     }
 
     private static func cacheKeysSeparateSourceAndSize() throws {

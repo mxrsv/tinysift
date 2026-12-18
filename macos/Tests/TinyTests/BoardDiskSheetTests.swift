@@ -14,21 +14,16 @@ import TinyEngine
         try aLevelReplacesTheList()
         try theChangeAndTheDaysToFull()
         try measuringShowsTheWalkAndKeepsNoLevel()
-        print(
-            "PASS: 8 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, the change and days to full, measuring)"
-        )
+        print("PASS: 8 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, the change and days to full, measuring)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
     private static let apps = LookDiskApps { _ in nil }
 
-    private static func inputs(
-        report: FfiDiskBreakdown? = DiskBreakdownTests.report(), capacity: FfiDiskCapacity? = nil,
-        record: DiskRecord = DiskRecord(), found: String? = nil
-    ) -> BoardDiskSheet.Inputs {
-        BoardDiskSheet.Inputs(
-            diskName: "Macintosh HD", report: report, measuredAt: report == nil ? nil : now.addingTimeInterval(-2 * 86_400),
-            capacity: capacity, record: record, smartCleanFound: found, now: now)
+    private static func inputs(report: FfiDiskBreakdown? = DiskBreakdownTests.report(), capacity: FfiDiskCapacity? = nil,
+                               record: DiskRecord = DiskRecord(), found: String? = nil) -> BoardDiskSheet.Inputs {
+        BoardDiskSheet.Inputs(diskName: "Macintosh HD", report: report, measuredAt: report == nil ? nil : now.addingTimeInterval(-2 * 86_400),
+                              capacity: capacity, record: record, smartCleanFound: found, now: now)
     }
 
     /// AC11: the tile's click opens the sheet over the board; nothing reaches the engine and the breakdown stays idle.
@@ -55,11 +50,8 @@ import TinyEngine
 
     /// D31: the Startup disk tile and the disk chip (`BoardView`'s `openChip`) both open the sheet, not the Storage page.
     private static func theTileAndTheChipOpenTheSheet() throws {
-        let disk = BoardSystem(
-            usage: nil,
-            capacity: FfiDiskCapacity(
-                name: "Macintosh HD", mountPoint: "/", totalBytes: 494_400_000_000,
-                availableBytes: 69_500_000_000), sampling: false, awaitsDisk: false)
+        let disk = BoardSystem(usage: nil, capacity: FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 494_400_000_000,
+                                                                     availableBytes: 69_500_000_000), sampling: false, awaitsDisk: false)
         try check(disk.tiles.last?.target == .diskSheet, "the Startup disk tile opens the sheet: \(String(describing: disk.tiles.last?.target))")
     }
 
@@ -69,9 +61,8 @@ import TinyEngine
         let report = DiskBreakdownTests.report()
         let live = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 494_400_000_000, availableBytes: 12_000_000_000)
         let sheet = BoardDiskSheet(inputs: inputs(report: report, capacity: live, found: "39.92 GB"), apps: apps)
-        try check(
-            sheet.free == "\(BoardSystem.size(report.availableBytes)) free" && sheet.total == "of \(BoardSystem.size(report.containerBytes))",
-            "free and whole come from the measurement: \(sheet.free ?? "nil") \(sheet.total ?? "nil")")
+        try check(sheet.free == "\(BoardSystem.size(report.availableBytes)) free" && sheet.total == "of \(BoardSystem.size(report.containerBytes))",
+                  "free and whole come from the measurement: \(sheet.free ?? "nil") \(sheet.total ?? "nil")")
         let sum = sheet.parts.reduce(UInt64(0)) { $0 + $1.bytes }
         try check(sum == report.containerBytes, "the bar adds up to the disk: \(sum) of \(report.containerBytes)")
         try check(sheet.parts.last?.fill == .free && sheet.parts.dropLast().last?.fill == .hatched, "Not measured hatched, then free")
@@ -85,9 +76,7 @@ import TinyEngine
         let live = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 494_400_000_000, availableBytes: 69_500_000_000)
         let sheet = BoardDiskSheet(inputs: inputs(report: nil, capacity: live), apps: apps)
         try check(sheet.body == .intro(title: BoardDiskSheet.introTitle, text: LookStorageIntro.text(diskName: "Macintosh HD")), "the intro")
-        try check(
-            sheet.free == "\(BoardSystem.size(69_500_000_000)) free" && sheet.total == "of \(BoardSystem.size(494_400_000_000))",
-            "the live reading the tile shows")
+        try check(sheet.free == "\(BoardSystem.size(69_500_000_000)) free" && sheet.total == "of \(BoardSystem.size(494_400_000_000))", "the live reading the tile shows")
         try check(sheet.parts.map(\.name) == ["Used", BoardDiskSheet.freeName], "used then free: \(sheet.parts.map(\.name))")
         let unread = BoardDiskSheet(inputs: inputs(report: nil, capacity: nil), apps: apps)
         try check(unread.free == nil && unread.parts.isEmpty, "no reading, no figure and no bar")
@@ -104,9 +93,8 @@ import TinyEngine
         let sizes = DiskBreakdownTests.report().groups.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }.map { LookDiskGroups.name($0.group) }
         try check(groups.map(\.name) == sizes, "largest first: \(groups.map(\.name))")
         try check(groups.enumerated().allSatisfy { $1.fill == .shade($0) }, "each in its rank's shade")
-        try check(
-            rows.last?.name == BoardDiskSheet.notMeasured && rows.last?.opens == .notMeasured && rows.last?.quietSize == true
-                && rows.last?.fill == .hatched, "Not measured last, hatched, quiet")
+        try check(rows.last?.name == BoardDiskSheet.notMeasured && rows.last?.opens == .notMeasured && rows.last?.quietSize == true
+                  && rows.last?.fill == .hatched, "Not measured last, hatched, quiet")
         try check(rows.allSatisfy { $0.detail != nil }, "every row says what it holds")
         let whole = BoardDiskSheet(inputs: inputs(report: DiskBreakdownTests.report(privacy: false, notMeasuredGB: 0)), apps: apps)
         guard case .rows(let measured) = whole.body else { throw CheckFailure(message: "rows expected") }
@@ -124,9 +112,8 @@ import TinyEngine
         let gap = BoardDiskSheet(inputs: inputs(), level: .notMeasured, apps: apps)
         guard case .rows(let causes) = gap.body else { throw CheckFailure(message: "rows expected") }
         try check(causes.map(\.name) == ["Closed by macOS privacy", "Other accounts", "Only macOS can read"], "the causes: \(causes.map(\.name))")
-        try check(
-            causes.first?.warning == true && gap.action == .grantAccess && gap.footnote == LookDiskGap.snapshotsLine,
-            "privacy is the warning and Allow Full Disk Access the action")
+        try check(causes.first?.warning == true && gap.action == .grantAccess && gap.footnote == LookDiskGap.snapshotsLine,
+                  "privacy is the warning and Allow Full Disk Access the action")
         var observed = inputs()
         observed.accessObserved = true
         try check(BoardDiskSheet(inputs: observed, level: .notMeasured, apps: apps).action == .measureAgain, "with access, Measure Again")
@@ -148,16 +135,13 @@ import TinyEngine
         var day = DiskRecord()
         day.append(DiskSample(at: now.addingTimeInterval(-86_400), free: 72_700_000_000, total: 494_400_000_000))
         day.append(DiskSample(at: now, free: 69_500_000_000, total: 494_400_000_000))
-        try check(
-            BoardDiskSheet.change(day) == "Last 24 hours: \(BoardSystem.size(3_200_000_000)) more used",
-            "a day: \(BoardDiskSheet.change(day) ?? "nil")")
+        try check(BoardDiskSheet.change(day) == "Last 24 hours: \(BoardSystem.size(3_200_000_000)) more used", "a day: \(BoardDiskSheet.change(day) ?? "nil")")
         try check(BoardDiskSheet.fullIn(day) == "Full in about 22 days", "days to full: \(BoardDiskSheet.fullIn(day) ?? "nil")")
         var short = DiskRecord()
         short.append(DiskSample(at: now.addingTimeInterval(-7 * 3_600), free: 60_000_000_000, total: 494_400_000_000))
         short.append(DiskSample(at: now, free: 61_100_000_000, total: 494_400_000_000))
-        try check(
-            BoardDiskSheet.change(short) == "Last 7 hours: \(BoardSystem.size(1_100_000_000)) freed" && BoardDiskSheet.fullIn(short) == nil,
-            "a shorter record keeps its span, freeing says no days to full: \(BoardDiskSheet.change(short) ?? "nil")")
+        try check(BoardDiskSheet.change(short) == "Last 7 hours: \(BoardSystem.size(1_100_000_000)) freed" && BoardDiskSheet.fullIn(short) == nil,
+                  "a shorter record keeps its span, freeing says no days to full: \(BoardDiskSheet.change(short) ?? "nil")")
         var hour = DiskRecord()
         hour.append(DiskSample(at: now.addingTimeInterval(-3_600), free: 61_100_000_000, total: 494_400_000_000))
         hour.append(DiskSample(at: now, free: 61_100_000_000, total: 494_400_000_000))
@@ -169,20 +153,16 @@ import TinyEngine
     private static func measuringShowsTheWalkAndKeepsNoLevel() throws {
         var measuring = inputs()
         measuring.measuring = true
-        measuring.progress = FfiProgress(
-            operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
+        measuring.progress = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
         let sheet = BoardDiskSheet(inputs: measuring, level: .group(.developer), apps: apps)
         try check(sheet.measure == .stop && sheet.level == .disk, "Stop, at the disk")
         try check(sheet.status == "Measuring · \(LookDiskRows.walked(measuring.progress!))", "the walk's count: \(sheet.status)")
-        try check(
-            sheet.body == .measuring(sheet.status, share: 1_300_000.0 / 9_500_000.0),
-            "the list waits for the walk, its words and the share walked (D153): \(sheet.body)")
-        measuring.progress = FfiProgress(
-            operation: "disk", completed: 1_284_551, total: nil, message: "", foundBytes: nil, category: nil,
-            currentCategory: nil)
+        try check(sheet.body == .measuring(sheet.status, share: 1_300_000.0 / 9_500_000.0),
+                  "the list waits for the walk, its words and the share walked (D153): \(sheet.body)")
+        measuring.progress = FfiProgress(operation: "disk", completed: 1_284_551, total: nil, message: "", foundBytes: nil, category: nil,
+                                         currentCategory: nil)
         let counting = BoardDiskSheet(inputs: measuring, apps: apps)
-        try check(
-            counting.body == .measuring("Measuring · \(LookDiskRows.walked(measuring.progress!))", share: nil),
-            "before the volume's count is known there is no share, so no bar: \(counting.body)")
+        try check(counting.body == .measuring("Measuring · \(LookDiskRows.walked(measuring.progress!))", share: nil),
+                  "before the volume's count is known there is no share, so no bar: \(counting.body)")
     }
 }

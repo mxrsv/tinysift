@@ -17,11 +17,10 @@ extension Main {
         case permissionsFullDisk = "permissions-fda", permissionsFinder = "permissions-finder",
              permissionsSettings = "permissions-settings"
         // Settings
-        case settingsPermissions = "settings-permissions", settingsClean = "settings-clean",
-             settingsUpdates = "settings-updates", settingsAbout = "settings-about", settingsKept = "settings-kept",
-             settingsPermissionsBusy = "settings-permissions-busy", settingsCleanTrash = "settings-clean-trash",
-             settingsCleanBusy = "settings-clean-busy", settingsUpdatesReady = "settings-updates-ready",
-             settingsUpdatesChecking = "settings-updates-checking",
+        case settingsPermissions = "settings-permissions", settingsClean = "settings-clean", settingsUpdates = "settings-updates",
+             settingsAbout = "settings-about", settingsKept = "settings-kept", settingsPermissionsBusy = "settings-permissions-busy",
+             settingsCleanTrash = "settings-clean-trash", settingsCleanBusy = "settings-clean-busy",
+             settingsUpdatesReady = "settings-updates-ready", settingsUpdatesChecking = "settings-updates-checking",
              settingsPermissionsObserved = "settings-permissions-observed", settingsKeptEmpty = "settings-kept-empty",
              settingsKeptUnavailable = "settings-kept-unavailable", settingsGeneral = "settings-general",
              settingsGeneralLoginOff = "settings-general-login-off", settingsGeneralShortcut = "settings-general-shortcut",
@@ -34,9 +33,9 @@ extension Main {
              settingsPermissionsNotifications = "settings-permissions-notifications", settingsPanes = "settings-panes",
              settingsGeneralApproval = "settings-general-approval"
         // Menu bar popover
-        case menuBarCloseNotice = "menu-bar-close-notice", menuBarToasts = "menu-bar-toasts", popoverCalm = "popover-calm",
-             popoverWarning = "popover-warning", popoverShort = "popover-short", popoverFirstOpen = "popover-first-open",
-             popoverSearchTyping = "popover-search-typing", popoverSearchOne = "popover-search-one",
+        case menuBarCloseNotice = "menu-bar-close-notice", menuBarToasts = "menu-bar-toasts", popoverCalm = "popover-calm", popoverWarning = "popover-warning",
+             popoverShort = "popover-short",
+             popoverFirstOpen = "popover-first-open", popoverSearchTyping = "popover-search-typing", popoverSearchOne = "popover-search-one",
              popoverSearchNone = "popover-search-none", popoverSearchWorst = "popover-search-worst",
              popoverSearchWaiting = "popover-search-waiting", popoverSearchRefused = "popover-search-refused",
              popoverSearchUnmeasured = "popover-search-unmeasured", popoverSearchLeft = "popover-search-left",
@@ -62,9 +61,8 @@ extension Main {
              boardReviewItemsModels = "board-review-items-models"
         case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash",
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
-        case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst",
-             boardReviewHeld = "board-review-held", boardReviewScanning = "board-review-scanning",
-             boardDiskHeld = "board-disk-held"
+        case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",
+             boardReviewScanning = "board-review-scanning", boardDiskHeld = "board-disk-held"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.

@@ -16,13 +16,10 @@ import TinyEngine
         if !condition { throw NSError(domain: "AgentsPageTests", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
     }
 
-    private static func row(
-        _ pid: UInt32, _ name: String, parent: UInt32?, start: UInt64 = 100, cpu: Float? = 1, memory: UInt64? = 1_000,
-        path: String? = nil
-    ) -> FfiProcessInfo {
-        FfiProcessInfo(
-            pid: pid, name: name, user: nil, isCurrentUser: true, parentPid: parent, startTime: start,
-            cpuPercent: cpu, cpuMeasured: cpu != nil, memoryBytes: memory, executablePath: path, refusal: nil)
+    private static func row(_ pid: UInt32, _ name: String, parent: UInt32?, start: UInt64 = 100, cpu: Float? = 1, memory: UInt64? = 1_000,
+                            path: String? = nil) -> FfiProcessInfo {
+        FfiProcessInfo(pid: pid, name: name, user: nil, isCurrentUser: true, parentPid: parent, startTime: start,
+                       cpuPercent: cpu, cpuMeasured: cpu != nil, memoryBytes: memory, executablePath: path, refusal: nil)
     }
 
     private static let older = row(20, "claude", parent: 1, start: 100, cpu: 5)
@@ -55,8 +52,7 @@ import TinyEngine
         let digits = CharacterSet(charactersIn: "0123456789")
         for (bytes, unit) in [(UInt64(50 * 1_048_576), " MB"), (UInt64(640 * 1_048_576), " GB"), (UInt64(2_362_232_012), " GB")] {
             let text = AgentsFormat.memory(bytes)
-            try require(
-                text.hasSuffix(unit) && text.count <= 6 && text.unicodeScalars.first.map(digits.contains) == true, "memory fits its column: \(text)")
+            try require(text.hasSuffix(unit) && text.count <= 6 && text.unicodeScalars.first.map(digits.contains) == true, "memory fits its column: \(text)")
         }
         let child = row(21, "node", parent: 20, start: 150)
         try require(AgentsPresentation.parentText(child) { _ in older } == "claude (20)", "names a parent")

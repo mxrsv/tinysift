@@ -27,8 +27,7 @@ import TinyEngine
     }
 
     private static func make(_ report: FfiBrowsersReport = BrowsersPageTests.report(), found: [FfiCleanCategory] = BrowsersPageTests.categories())
-        async -> (BrowsersState, FakeBrowsersEngine, FakeCleanEngine, () -> Void)
-    {
+        async -> (BrowsersState, FakeBrowsersEngine, FakeCleanEngine, () -> Void) {
         let (clean, engine, _, cleanup) = T.make()
         await engine.useCategories(found)
         await engine.streamRemoval()
@@ -67,15 +66,13 @@ import TinyEngine
         let work = try unwrap(state.page.profile(chromeA))
         try check(work.rowTickable && state.rowMark(of: work) == .mixed, "Work starts with Space ticked and Privacy not: mixed")
         state.toggleRow(chromeA)
-        try check(
-            state.page.profile(chromeA).map(state.rowMark(of:)) == .off && state.page.plan(chromeA).isEmpty,
-            "a press on mixed unticks both: Work's Clean takes nothing")
+        try check(state.page.profile(chromeA).map(state.rowMark(of:)) == .off && state.page.plan(chromeA).isEmpty,
+                  "a press on mixed unticks both: Work's Clean takes nothing")
         state.toggleRow(chromeA)
         let ticked = try unwrap(state.page.profile(chromeA))
         let plan = state.page.plan(chromeA)
-        try check(
-            state.rowMark(of: ticked) == .on && plan.itemIDs == ["a-cache", "a-code", "a-gpu"] && plan.privacy[chromeA]?.cookies == 420,
-            "a press on off ticks Space and Privacy: \(plan.itemIDs) \(plan.cookies)")
+        try check(state.rowMark(of: ticked) == .on && plan.itemIDs == ["a-cache", "a-code", "a-gpu"] && plan.privacy[chromeA]?.cookies == 420,
+                  "a press on off ticks Space and Privacy: \(plan.itemIDs) \(plan.cookies)")
         try check(!state.isTicked(.offline, of: ticked), "offline site data stays the panel's alone")
         state.toggle(.privacy, of: chromeA)
         try check(state.page.profile(chromeA).map(state.rowMark(of:)) == .mixed, "Privacy unticked in the panel: mixed")
@@ -103,14 +100,12 @@ import TinyEngine
         let (state, _, _, cleanup) = await make(found: found)
         defer { cleanup() }
         let home = try unwrap(state.page.profile(chromeB))
-        try check(
-            !home.canTick(.space) && home.canTick(.privacy) && home.rowTickable && state.rowMark(of: home) == .off,
-            "Home has no cache but 3 cookies: tickable, off at the start")
+        try check(!home.canTick(.space) && home.canTick(.privacy) && home.rowTickable && state.rowMark(of: home) == .off,
+                  "Home has no cache but 3 cookies: tickable, off at the start")
         state.toggleRow(chromeB)
         let plan = state.page.plan(chromeB)
-        try check(
-            state.page.profile(chromeB).map(state.rowMark(of:)) == .on && plan.itemIDs.isEmpty && plan.privacy[chromeB]?.cookies == 3,
-            "ticked, its plan is its Privacy: \(plan)")
+        try check(state.page.profile(chromeB).map(state.rowMark(of:)) == .on && plan.itemIDs.isEmpty && plan.privacy[chromeB]?.cookies == 3,
+                  "ticked, its plan is its Privacy: \(plan)")
         try check(state.page.plan.privacy[chromeB] != nil, "Clean All takes it too")
     }
 
@@ -148,9 +143,8 @@ import TinyEngine
         try check(quitAsked == ["Google Chrome"] && cleanedAtQuit.isEmpty, "one quit, asked before anything was written")
         try check(scansAfter == scansBefore + 1, "the page scanned again after the quit: \(scansAfter - scansBefore)")
         try check(asked.count == 1 && asked[0].message.contains("420 cookies"), "then the Clean's own confirmation, naming the cookies")
-        try check(
-            Set(previews.last ?? []).isSuperset(of: ["a-cache", "a-code", "a-gpu"]) && !(previews.last ?? []).contains("s-cache"),
-            "Work's folders, offered now Chrome is closed, are in the consent; unticked Safari is not: \(previews.last ?? [])")
+        try check(Set(previews.last ?? []).isSuperset(of: ["a-cache", "a-code", "a-gpu"]) && !(previews.last ?? []).contains("s-cache"),
+                  "Work's folders, offered now Chrome is closed, are in the consent; unticked Safari is not: \(previews.last ?? [])")
         try check(cleaned == ["7 chrome Default"], "Work's privacy write ran after the quit: \(cleaned)")
         try check(state.quitThenClean == nil && !state.isWorking, "nothing waits any more")
     }
@@ -173,9 +167,8 @@ import TinyEngine
             let scansAfter = await browsers.scans
             let previews = await cleanEngine.previewRequests
             let cleaned = await browsers.cleaned
-            try check(
-                start == .asking && asked == 0 && previews.isEmpty && cleaned.isEmpty && scansAfter == scansBefore,
-                "\(answer): nothing is asked, scanned or cleaned")
+            try check(start == .asking && asked == 0 && previews.isEmpty && cleaned.isEmpty && scansAfter == scansBefore,
+                      "\(answer): nothing is asked, scanned or cleaned")
             try check(state.quitThenClean == nil && !state.isWorking && state.notice == nil, "\(answer): nothing is left pending")
             try check(state.page.plan.quitFirst.map(\.kind) == [.chrome], "\(answer): the ticks stay for the next press")
         }
@@ -210,9 +203,8 @@ import TinyEngine
         await state.quitting?.value
         for _ in 0..<400 where asked.count < 2 || state.quitThenClean != nil { try await Task.sleep(for: .milliseconds(5)) }
         let cleaned = await browsers.cleaned
-        try check(
-            asked.count == 2 && cleaned.isEmpty && state.notice?.detail == BrowsersCopy.quitButNothingCleaned([asked[0]]),
-            "the declined second quit says the first browser was quit: \(state.notice?.detail ?? "nil")")
+        try check(asked.count == 2 && cleaned.isEmpty && state.notice?.detail == BrowsersCopy.quitButNothingCleaned([asked[0]]),
+                  "the declined second quit says the first browser was quit: \(state.notice?.detail ?? "nil")")
 
         let (one, engine, found, done) = await makeRunning()
         defer { done() }
@@ -225,9 +217,8 @@ import TinyEngine
         }
         one.requestClean(profile: chromeA, quit: nothingLeft) { _, decide in decide(true) }
         await one.quitting?.value
-        try check(
-            one.notice?.detail == BrowsersCopy.quitButNothingCleaned(["Chrome"]),
-            "nothing left after the quit says so: \(one.notice?.detail ?? "nil")")
+        try check(one.notice?.detail == BrowsersCopy.quitButNothingCleaned(["Chrome"]),
+                  "nothing left after the quit says so: \(one.notice?.detail ?? "nil")")
     }
 
     /// D2: core still counts a process of the browser after its quit: no Clean is asked for (core would refuse it), and the notice says so.
@@ -256,13 +247,11 @@ import TinyEngine
         state.openDetail(chromeB)
         try check(state.detail == chromeB, "a click opens the panel on the profile")
         let first = BrowsersPageTests.report()
-        let without = FfiBrowsersReport(
-            generation: 8,
-            browsers: first.browsers.map { browser in
-                var browser = browser
-                browser.profiles = browser.profiles.filter { $0.id != chromeB.profileID }
-                return browser
-            })
+        let without = FfiBrowsersReport(generation: 8, browsers: first.browsers.map { browser in
+            var browser = browser
+            browser.profiles = browser.profiles.filter { $0.id != chromeB.profileID }
+            return browser
+        })
         await engine.use(without)
         // The page's categories no longer name the profile either (its items were cleaned or are gone).
         let gone = BrowsersPageTests.categories().map { category -> FfiCleanCategory in

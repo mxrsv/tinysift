@@ -29,31 +29,20 @@ import TinyEngine
         let whole = { (value: Double) in ResourceFormat.decimal(value, digits: 0) }
         let tenths = { (value: Double) in ResourceFormat.decimal(value, digits: 1) }
         try check(words(45_250_000_000) == "\(whole(45)) GB", "an exact figure rounds to the nearest: 45 GB")
-        try check(
-            words(3_900_000_000, .atLeast) == "\(whole(3)) GB+" && words(3_900_000_000, .upTo) == "up to \(whole(4)) GB"
-                && words(3_900_000_000) == "\(whole(4)) GB", "3,9 GB: a floor rounds down, a ceiling up, an exact figure to the nearest")
+        try check(words(3_900_000_000, .atLeast) == "\(whole(3)) GB+" && words(3_900_000_000, .upTo) == "up to \(whole(4)) GB"
+                  && words(3_900_000_000) == "\(whole(4)) GB", "3,9 GB: a floor rounds down, a ceiling up, an exact figure to the nearest")
         try check(words(19_400_000_000, .upTo) == "up to \(whole(20)) GB", "up to 19,4 GB reads up to 20 GB, never under what it bounds")
-        try check(
-            words(1_240_000_000_000, .upTo) == "up to \(tenths(1.3)) TB" && words(1_240_000_000_000, .atLeast) == "\(tenths(1.2)) TB+"
-                && words(1_240_000_000_000) == "\(tenths(1.2)) TB", "1,24 TB: one decimal, rounded toward the mark")
-        try check(
-            words(1_000_000_000_000, .atLeast) == "\(tenths(1.0)) TB+" && words(1_000_000_000_000, .upTo) == "up to \(tenths(1.0)) TB",
-            "1 TB is on the boundary: no mark moves it")
-        try check(
-            words(1_284_900_000_000) == "\(tenths(1.3)) TB" && words(1_284_900_000_000, .upTo) == "up to \(tenths(1.3)) TB",
-            "one decimal in TB, the mark kept")
-        try check(
-            words(999_600_000_000) == "\(tenths(1.0)) TB" && words(999_600_000_000, .upTo) == "up to \(tenths(1.0)) TB"
-                && words(999_600_000_000, .atLeast) == "\(whole(999)) GB+",
-            "999,6 GB rounds up into TB for an exact figure and a ceiling, never 1000 GB; a floor stays 999 GB")
-        try check(
-            words(1_000_000_000, .atLeast) == "\(whole(1)) GB+" && words(1_000_000_000, .upTo) == "up to \(whole(1)) GB", "1 GB is on the boundary")
-        try check(
-            words(999_000_000, .atLeast) == "\(whole(999)) MB+" && words(999_000_000, .upTo) == "up to \(whole(999)) MB"
-                && words(999_000_000) == "\(whole(999)) MB", "999 MB: whole MB under every mark")
-        try check(
-            words(999_400_000, .upTo) == "up to \(whole(1)) GB" && words(999_600_000) == "\(whole(1)) GB",
-            "a ceiling or a nearest that reaches 1000 MB reads in GB")
+        try check(words(1_240_000_000_000, .upTo) == "up to \(tenths(1.3)) TB" && words(1_240_000_000_000, .atLeast) == "\(tenths(1.2)) TB+"
+                  && words(1_240_000_000_000) == "\(tenths(1.2)) TB", "1,24 TB: one decimal, rounded toward the mark")
+        try check(words(1_000_000_000_000, .atLeast) == "\(tenths(1.0)) TB+" && words(1_000_000_000_000, .upTo) == "up to \(tenths(1.0)) TB",
+                  "1 TB is on the boundary: no mark moves it")
+        try check(words(1_284_900_000_000) == "\(tenths(1.3)) TB" && words(1_284_900_000_000, .upTo) == "up to \(tenths(1.3)) TB", "one decimal in TB, the mark kept")
+        try check(words(999_600_000_000) == "\(tenths(1.0)) TB" && words(999_600_000_000, .upTo) == "up to \(tenths(1.0)) TB"
+                  && words(999_600_000_000, .atLeast) == "\(whole(999)) GB+", "999,6 GB rounds up into TB for an exact figure and a ceiling, never 1000 GB; a floor stays 999 GB")
+        try check(words(1_000_000_000, .atLeast) == "\(whole(1)) GB+" && words(1_000_000_000, .upTo) == "up to \(whole(1)) GB", "1 GB is on the boundary")
+        try check(words(999_000_000, .atLeast) == "\(whole(999)) MB+" && words(999_000_000, .upTo) == "up to \(whole(999)) MB"
+                  && words(999_000_000) == "\(whole(999)) MB", "999 MB: whole MB under every mark")
+        try check(words(999_400_000, .upTo) == "up to \(whole(1)) GB" && words(999_600_000) == "\(whole(1)) GB", "a ceiling or a nearest that reaches 1000 MB reads in GB")
         try check(words(600_000) == CleanFigure.sizeText(600_000) && words(0) == "0 KB", "under a MB it reads as the page does")
         try check(!words(1_284_900_000_000).contains("1.284") && !words(1_284_900_000_000).contains("1,284"), "no thousands separator in a GB count")
     }
@@ -66,16 +55,12 @@ import TinyEngine
         let total = UInt64(order.count)
         var sum: UInt64 = 0, updates: [FfiProgress] = []
         for (index, id) in order.enumerated() {
-            updates.append(
-                FfiProgress(
-                    operation: "scan", completed: UInt64(index), total: total, message: "Label \(id)", foundBytes: sum,
-                    category: index == 0 ? nil : order[index - 1], currentCategory: id))
+            updates.append(FfiProgress(operation: "scan", completed: UInt64(index), total: total, message: "Label \(id)", foundBytes: sum,
+                                       category: index == 0 ? nil : order[index - 1], currentCategory: id))
             sum += found(index)
         }
-        updates.append(
-            FfiProgress(
-                operation: "scan", completed: total, total: total, message: "Discovery complete", foundBytes: sum,
-                category: order.last, currentCategory: nil))
+        updates.append(FfiProgress(operation: "scan", completed: total, total: total, message: "Discovery complete", foundBytes: sum,
+                                   category: order.last, currentCategory: nil))
         return updates
     }
 
@@ -96,22 +81,13 @@ import TinyEngine
             T.category("cargo", candidates: [item("cargo-1", 300, "/d/cargo")]),
             T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
             T.category("agent-releases", candidates: [item("ar-1", 50, "/h/agent-releases")], comesBack: .redownload),
-            T.category(
-                "android-sdk", risk: .review, desktop: .removeWithTool,
-                candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
-                comesBack: .redownload, prunes: true),
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
+                       comesBack: .redownload, prunes: true),
             T.category("downloads-old", risk: .review, candidates: [item("dl-1", 2000, "/u/dl", risk: .review)], comesBack: .trashOnly),
-            T.category(
-                "trash", risk: .destructive, desktop: .emptyTrash,
-                candidates: [
-                    item(
-                        "trash-1", 3000, "/u/.Trash",
-                        evidence: [
-                            .trashEntry(name: "a.mov", bytes: 2000, addedAt: nil),
-                            .trashRest(count: 9, bytes: 1000),
-                        ])
-                ],
-                comesBack: .notRecoverable),
+            T.category("trash", risk: .destructive, desktop: .emptyTrash,
+                       candidates: [item("trash-1", 3000, "/u/.Trash", evidence: [.trashEntry(name: "a.mov", bytes: 2000, addedAt: nil),
+                                                                               .trashRest(count: 9, bytes: 1000)])],
+                       comesBack: .notRecoverable),
         ]
     }
 
@@ -138,28 +114,23 @@ import TinyEngine
         defer { cleanup() }
         let shown = results(clean)
         let added = shown.layout.cards.reduce(UInt64(0)) { $0 + $1.selectedBytes }
-        try check(
-            shown.band.bytes == 300 + 300 + 50 && shown.band.bytes == added && shown.band.bytes == shown.layout.sumBytes,
-            "FG4/HC32: the band is the selected groups' figures added up: \(shown.band.bytes)")
-        try check(
-            shown.band.figureText == CleanFigure.amount(650, mark: .exact) && shown.band.cleanTitle == "Clean \(shown.band.figureText)…"
-                && shown.band.canClean && SmartCleanBand.label == "Ready to clean", "the band reads the figure, its label and Clean <figure>")
+        try check(shown.band.bytes == 300 + 300 + 50 && shown.band.bytes == added && shown.band.bytes == shown.layout.sumBytes,
+                  "FG4/HC32: the band is the selected groups' figures added up: \(shown.band.bytes)")
+        try check(shown.band.figureText == CleanFigure.amount(650, mark: .exact) && shown.band.cleanTitle == "Clean \(shown.band.figureText)…"
+                  && shown.band.canClean && SmartCleanBand.label == "Ready to clean", "the band reads the figure, its label and Clean <figure>")
         clean.toggle(card: "android-sdk")
         let prune = results(clean).band
-        try check(
-            prune.figure.mark == .upTo && prune.figureText.hasPrefix("up to ") && prune.cleanTitle == "Clean \(prune.figureText)…"
-                && prune.bytes == 650 + 5_000, "FG5: a ticked prune makes the band and Clean read up to: \(prune.cleanTitle)")
+        try check(prune.figure.mark == .upTo && prune.figureText.hasPrefix("up to ") && prune.cleanTitle == "Clean \(prune.figureText)…"
+                  && prune.bytes == 650 + 5_000, "FG5: a ticked prune makes the band and Clean read up to: \(prune.cleanTitle)")
         for row in results(clean).rows where row.check != .off { clean.toggle(card: row.id) }
         let none = results(clean).band
-        try check(
-            none.figureText == "0 KB" && none.cleanTitle == "Clean" && !none.canClean && none.sidebarWords == nil,
-            "nothing ticked: 0 KB and a Clean that does nothing")
+        try check(none.figureText == "0 KB" && none.cleanTitle == "Clean" && !none.canClean && none.sidebarWords == nil,
+                  "nothing ticked: 0 KB and a Clean that does nothing")
         let (held, _, cleanupHeld) = await scanned(universe() + [T.category("browser-caches", status: .appRunning(app: "Google Chrome"))])
         defer { cleanupHeld() }
         let floor = results(held)
-        try check(
-            floor.band.figure.mark == .atLeast && floor.band.figureText.hasSuffix("+"),
-            "FG5: a group an open app kept from the scan makes the band a floor: \(floor.band.figureText)")
+        try check(floor.band.figure.mark == .atLeast && floor.band.figureText.hasSuffix("+"),
+                  "FG5: a group an open app kept from the scan makes the band a floor: \(floor.band.figureText)")
         try check(floor.heldLine == "Quit Google Chrome to scan Browser Caches.", "SC-U32: the held-back line is today's (HC35–HC38)")
     }
 
@@ -167,55 +138,41 @@ import TinyEngine
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let shown = results(clean)
-        try check(
-            shown.rows.map(\.id) == ["android-sdk", "agent-versions", "trash", "downloads-old", "user-caches", "pkg"]
-                && shown.rows.map(\.id) == shown.layout.cards.map(\.id), "SL4: one row per group with something found, largest first")
+        try check(shown.rows.map(\.id) == ["android-sdk", "agent-versions", "trash", "downloads-old", "user-caches", "pkg"]
+                  && shown.rows.map(\.id) == shown.layout.cards.map(\.id), "SL4: one row per group with something found, largest first")
         let caches = try row(shown, "user-caches")
-        try check(
-            caches.name == "App Caches" && caches.line == .caption("Apps recreate these when needed") && caches.items == "2 items"
-                && caches.check == .on && caches.figure == CleanFigure.amount(300, mark: .exact) && caches.of == nil,
-            "a row: name, the catalogue's caption, its items, its figure, ticked")
-        try check(
-            caches.outcome == "Rebuilds itself" && !caches.outcomeWarns
-                && caches.found?.names == "two \(CleanCopy.bytes(200)) · one \(CleanCopy.bytes(100))" && caches.found?.more == nil,
-            "a row says what cleaning it costs and names its largest items, largest first: \(caches.outcome), \(caches.foundLine)")
+        try check(caches.name == "App Caches" && caches.line == .caption("Apps recreate these when needed") && caches.items == "2 items"
+                  && caches.check == .on && caches.figure == CleanFigure.amount(300, mark: .exact) && caches.of == nil,
+                  "a row: name, the catalogue's caption, its items, its figure, ticked")
+        try check(caches.outcome == "Rebuilds itself" && !caches.outcomeWarns
+                  && caches.found?.names == "two \(CleanCopy.bytes(200)) · one \(CleanCopy.bytes(100))" && caches.found?.more == nil,
+                  "a row says what cleaning it costs and names its largest items, largest first: \(caches.outcome), \(caches.foundLine)")
         let ai = try row(shown, "agent-versions")
-        try check(
-            ai.check == .mixed && ai.figure == CleanFigure.amount(50, mark: .exact) && ai.of == "of \(CleanFigure.amount(4_050, mark: .exact))",
-            "SL5: a partly ticked group reads x of y: \(ai.figure) \(ai.of ?? "")")
+        try check(ai.check == .mixed && ai.figure == CleanFigure.amount(50, mark: .exact) && ai.of == "of \(CleanFigure.amount(4_050, mark: .exact))",
+                  "SL5: a partly ticked group reads x of y: \(ai.figure) \(ai.of ?? "")")
         let sdk = try row(shown, "android-sdk")
         try check(sdk.figure.hasPrefix("up to ") && sdk.check == .off, "FG5: a prune reads up to and starts unticked (HC13)")
         let trash = try row(shown, "trash"), packages = try row(shown, "pkg")
-        try check(
-            trash.itemCount == 10 && packages.items == "1 item",
-            "the Trash counts its top-level items, as Review lists them; a folder group its folders")
-        try check(
-            trash.outcome == "Can’t undo" && trash.outcomeWarns && trash.found == nil && trash.foundLine == "10 items",
-            "the Trash warns and names nothing: its line is its count")
-        try check(
-            packages.found?.text == "cargo" && packages.outcome == "Downloads again",
-            "one item alone is named without its size, which is the row's figure: \(packages.foundLine)")
-        try check(
-            ai.found?.names == "codex \(CleanCopy.bytes(4_000)) · agent-releases \(CleanCopy.bytes(50))" && ai.found?.more == nil,
-            "a partly ticked row names what a tick on it takes, the whole of its `of`: \(ai.foundLine)")
+        try check(trash.itemCount == 10 && packages.items == "1 item",
+                  "the Trash counts its top-level items, as Review lists them; a folder group its folders")
+        try check(trash.outcome == "Can’t undo" && trash.outcomeWarns && trash.found == nil && trash.foundLine == "10 items",
+                  "the Trash warns and names nothing: its line is its count")
+        try check(packages.found?.text == "cargo" && packages.outcome == "Downloads again",
+                  "one item alone is named without its size, which is the row's figure: \(packages.foundLine)")
+        try check(ai.found?.names == "codex \(CleanCopy.bytes(4_000)) · agent-releases \(CleanCopy.bytes(50))" && ai.found?.more == nil,
+                  "a partly ticked row names what a tick on it takes, the whole of its `of`: \(ai.foundLine)")
         let many = SmartCleanFound(largest: [("a", "3 GB"), ("b", "2 GB"), ("c", "1 GB")], count: 9)
-        try check(
-            many?.names == "a 3 GB · b 2 GB" && many?.more == "7 more" && many?.text == "a 3 GB · b 2 GB · 7 more"
-                && SmartCleanFound(largest: [], count: 0) == nil, "two items are named, the rest are counted")
+        try check(many?.names == "a 3 GB · b 2 GB" && many?.more == "7 more" && many?.text == "a 3 GB · b 2 GB · 7 more"
+                  && SmartCleanFound(largest: [], count: 0) == nil, "two items are named, the rest are counted")
         // Owner, 2026-12-12: a cache its tool prunes is named with `up to`, since the row's figure leaves it out.
-        let mixed = [
-            T.category("cargo", candidates: [T.candidate("cargo-1", size: 700, path: "/d/cargo")], comesBack: .redownload),
-            T.category(
-                "pnpm", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("pnpm-1", risk: .review, size: 1_300, path: "/d/pnpm")],
-                comesBack: .redownload, prunes: true),
-        ]
+        let mixed = [T.category("cargo", candidates: [T.candidate("cargo-1", size: 700, path: "/d/cargo")], comesBack: .redownload),
+                     T.category("pnpm", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("pnpm-1", risk: .review, size: 1_300, path: "/d/pnpm")],
+                                comesBack: .redownload, prunes: true)]
         let line = SmartCleanFound.make(click: CleanRemoval(candidateIDs: ["cargo-1", "pnpm-1"]), categories: mixed, count: 2, mode: .permanent)
-        try check(
-            line?.names == "pnpm up to \(CleanCopy.bytes(1_300)) · cargo \(CleanCopy.bytes(700))",
-            "a pruned cache reads up to its size, a measured one its size: \(line?.names ?? "nil")")
-        try check(
-            shown.allCheck == .mixed && shown.selectedCount == 3 && shown.footer == "3 of 6 selected · \(shown.band.figureText)"
-                && shown.canReviewSelected, "the footer: N of M selected · the band's figure")
+        try check(line?.names == "pnpm up to \(CleanCopy.bytes(1_300)) · cargo \(CleanCopy.bytes(700))",
+                  "a pruned cache reads up to its size, a measured one its size: \(line?.names ?? "nil")")
+        try check(shown.allCheck == .mixed && shown.selectedCount == 3 && shown.footer == "3 of 6 selected · \(shown.band.figureText)"
+                  && shown.canReviewSelected, "the footer: N of M selected · the band's figure")
     }
 
     /// SL4, SC-U31: Size ranks by what a tick takes (`y`), so a partly ticked row that leads with its part (`x of y`) keeps its place, and
@@ -225,21 +182,18 @@ import TinyEngine
         defer { cleanup() }
         let shown = results(clean)
         let order = shown.rows.map(\.id)
-        try check(
-            shown.rows(sortedBy: .size).map(\.id) == order && SmartCleanSort.size.title == "Sort by Size",
-            "Sort by Size is the model's order")
+        try check(shown.rows(sortedBy: .size).map(\.id) == order && SmartCleanSort.size.title == "Sort by Size",
+                  "Sort by Size is the model's order")
         let ai = try row(shown, "agent-versions")
-        try check(
-            ai.check == .mixed && order.firstIndex(of: "agent-versions") == 1,
-            "a partly ticked group ranks by its whole, not by the part it leads with: \(ai.figure) \(ai.of ?? "")")
+        try check(ai.check == .mixed && order.firstIndex(of: "agent-versions") == 1,
+                  "a partly ticked group ranks by its whole, not by the part it leads with: \(ai.figure) \(ai.of ?? "")")
         clean.toggle(card: "agent-versions")
         clean.toggle(card: "user-caches")
         clean.toggle(card: "android-sdk")
         try check(results(clean).rows.map(\.id) == order, "SL4: ticks never move a row: \(results(clean).rows.map(\.id))")
         let names = results(clean).rows(sortedBy: .name).map(\.name)
-        try check(
-            names == ["Android SDK", "App Caches", "Old Agent Versions", "Old Downloads", "Package Caches", "Trash"]
-                && SmartCleanSort.name.title == "Sort by Name", "Sort by Name: A to Z: \(names)")
+        try check(names == ["Android SDK", "App Caches", "Old Agent Versions", "Old Downloads", "Package Caches", "Trash"]
+                  && SmartCleanSort.name.title == "Sort by Name", "Sort by Name: A to Z: \(names)")
     }
 
     private static func theChevronOpensReviewAndTicksNothing() async throws {
@@ -248,22 +202,17 @@ import TinyEngine
         let before = clean.selection
         var opened: [String] = []
         for row in results(clean).rows { SmartCleanRefreshResults.perform(row.click, in: clean) { opened.append($0) } }
-        try check(
-            opened == results(clean).rows.map(\.id) && clean.selection == before,
-            "RM3: a row's `›` and Return (`row.click`) open Review on that group and change no tick (the page wires a click anywhere else on the row, and Space, to the tick box, RM2)"
-        )
+        try check(opened == results(clean).rows.map(\.id) && clean.selection == before,
+                  "RM3: a row's `›` and Return (`row.click`) open Review on that group and change no tick (the page wires a click anywhere else on the row, and Space, to the tick box, RM2)")
         let shown = try row(results(clean), "user-caches")
         try check(shown.itemsAction == "Show items", "RM3: the `›` tooltip reads Show items")
         let output = try row(results(clean), "user-caches")
         SmartCleanRefreshResults.perform(output.tickBox, in: clean) { opened.append($0) }
         let clicked = try row(results(clean), "user-caches")
-        try check(
-            clean.selection.isDisjoint(with: ["uc-1", "uc-2"]) && clean.selection.contains("cargo-1") && clicked.check == .off
-                && opened.count == results(clean).rows.count,
-            "SL6, RM2: the tick box, which a click anywhere on the row now is, clears a ticked group and opens nothing")
+        try check(clean.selection.isDisjoint(with: ["uc-1", "uc-2"]) && clean.selection.contains("cargo-1") && clicked.check == .off && opened.count == results(clean).rows.count,
+                  "SL6, RM2: the tick box, which a click anywhere on the row now is, clears a ticked group and opens nothing")
         SmartCleanRefreshResults.perform(output.tickBox, in: clean) { _ in }
-        try check(
-            clean.selection.isSuperset(of: ["uc-1", "uc-2", "cargo-1"]), "and ticks what its figure counts again while keeping the other groups")
+        try check(clean.selection.isSuperset(of: ["uc-1", "uc-2", "cargo-1"]), "and ticks what its figure counts again while keeping the other groups")
         await engine.holdDiscovery()
         let rescan = clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
         let locked = clean.selection
@@ -277,27 +226,23 @@ import TinyEngine
     /// B7: the `›` of `Browser Caches` opens the Browsers page in place of Review and ticks nothing; its tick box, and a click on the row,
     /// still tick what its figure counts.
     private static func browserCachesOpensTheBrowsersPage() async throws {
-        let caches = T.category(
-            "browser-caches", risk: .review,
-            candidates: [
-                item("bc-default", 300, "/Users/alice/Library/Caches/Google/Chrome/Default/Cache", risk: .review),
-                item("bc-work", 200, "/Users/alice/Library/Caches/Google/Chrome/Profile 1/Cache", risk: .review),
-            ])
+        let caches = T.category("browser-caches", risk: .review, candidates: [
+            item("bc-default", 300, "/Users/alice/Library/Caches/Google/Chrome/Default/Cache", risk: .review),
+            item("bc-work", 200, "/Users/alice/Library/Caches/Google/Chrome/Profile 1/Cache", risk: .review),
+        ])
         let (clean, _, cleanup) = await scanned(universe() + [caches])
         defer { cleanup() }
         let browsers = try row(results(clean), "browser-caches")
         try check(browsers.click == .open(.browsers) && browsers.itemsAction == "Open Browsers", "Browser Caches' `›` opens Browsers (RM3)")
-        try check(
-            results(clean).rows.filter { $0.id != "browser-caches" }.allSatisfy { $0.click == .review(cardID: $0.id) },
-            "every other group still opens Review")
+        try check(results(clean).rows.filter { $0.id != "browser-caches" }.allSatisfy { $0.click == .review(cardID: $0.id) },
+                  "every other group still opens Review")
         let before = clean.selection
         var pages: [AppState.Screen] = [], reviewed: [String] = []
         SmartCleanRefreshResults.perform(browsers.click, in: clean, openPage: { pages.append($0) }, openReview: { reviewed.append($0) })
         try check(pages == [.browsers] && reviewed.isEmpty && clean.selection == before, "the click opens Browsers, no Review, no tick")
         try check(browsers.check == .on && Set(["bc-default", "bc-work"]).isSubset(of: before), "the scan ticked both profiles' caches ahead")
         SmartCleanRefreshResults.perform(browsers.tickBox, in: clean, openPage: { pages.append($0) }, openReview: { reviewed.append($0) })
-        try check(
-            clean.selection.isDisjoint(with: ["bc-default", "bc-work"]) && pages == [.browsers], "the tick box clears the group and opens nothing")
+        try check(clean.selection.isDisjoint(with: ["bc-default", "bc-work"]) && pages == [.browsers], "the tick box clears the group and opens nothing")
         SmartCleanRefreshResults.perform(browsers.tickBox, in: clean) { _ in }
         let ticked = try row(results(clean), "browser-caches")
         try check(ticked.check == .on && ticked.figure == CleanFigure.amount(500, mark: .exact), "and ticks its figure again: \(ticked.figure)")
@@ -308,15 +253,13 @@ import TinyEngine
         defer { cleanup() }
         results(clean).tickAll(in: clean)
         let all = results(clean)
-        try check(
-            all.allCheck == .on && all.rows.allSatisfy { $0.check == .on } && clean.selection.isSuperset(of: ["cx-1", "ar-1", "sdk-1", "trash-1"]),
-            "from mixed, tick-all ticks every group whole: \(all.rows.map { "\($0.id) \($0.check)" })")
+        try check(all.allCheck == .on && all.rows.allSatisfy { $0.check == .on } && clean.selection.isSuperset(of: ["cx-1", "ar-1", "sdk-1", "trash-1"]),
+                  "from mixed, tick-all ticks every group whole: \(all.rows.map { "\($0.id) \($0.check)" })")
         try check(all.band.bytes == all.layout.cards.reduce(UInt64(0)) { $0 + $1.selectedBytes }, "and the band follows")
         all.tickAll(in: clean)
         let cleared = results(clean)
-        try check(
-            cleared.allCheck == .off && cleared.rows.allSatisfy { $0.check == .off } && cleared.selectedCount == 0
-                && !cleared.canReviewSelected, "with every group ticked, tick-all clears them all")
+        try check(cleared.allCheck == .off && cleared.rows.allSatisfy { $0.check == .off } && cleared.selectedCount == 0
+                  && !cleared.canReviewSelected, "with every group ticked, tick-all clears them all")
         cleared.tickAll(in: clean)
         try check(results(clean).allCheck == .on, "from none, it ticks them all")
     }
@@ -328,16 +271,13 @@ import TinyEngine
         await clean.requestPreview()?.value
         guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "preview and confirmation") }
         let results = [
-            FfiRemovalResult(
-                candidateId: "uc-1", categoryId: "user-caches", path: "/c/a/one", sizeBytes: 100,
-                outcome: .skipped(reason: .appRunning, detail: "Slack"), extent: .notRemoved, cause: .inUse),
-            FfiRemovalResult(
-                candidateId: "uc-2", categoryId: "user-caches", path: "/c/a/two", sizeBytes: 200, outcome: .deleted,
-                extent: .removed, bytesFreed: 200),
-            FfiRemovalResult(
-                candidateId: "cargo-1", categoryId: "cargo", path: "/d/cargo", sizeBytes: 300,
-                outcome: .failed(reason: .deleteFailed, detail: "Resource busy", sourceStillPresent: true), extent: .notRemoved,
-                cause: .inUse),
+            FfiRemovalResult(candidateId: "uc-1", categoryId: "user-caches", path: "/c/a/one", sizeBytes: 100,
+                             outcome: .skipped(reason: .appRunning, detail: "Slack"), extent: .notRemoved, cause: .inUse),
+            FfiRemovalResult(candidateId: "uc-2", categoryId: "user-caches", path: "/c/a/two", sizeBytes: 200, outcome: .deleted,
+                             extent: .removed, bytesFreed: 200),
+            FfiRemovalResult(candidateId: "cargo-1", categoryId: "cargo", path: "/d/cargo", sizeBytes: 300,
+                             outcome: .failed(reason: .deleteFailed, detail: "Resource busy", sourceStillPresent: true), extent: .notRemoved,
+                             cause: .inUse),
         ]
         var report = T.removal(results.map(\.outcome))
         report.results = results
@@ -345,22 +285,18 @@ import TinyEngine
         await clean.finishConfirmation(true, previewId: preview.previewId)?.value
         let after = Self.results(clean)
         let caches = try row(after, "user-caches"), packages = try row(after, "pkg"), untouched = try row(after, "downloads-old")
-        try check(
-            caches.line == .inUse("\(CleanCopy.bytes(100)) in use by Slack"),
-            "HC4/SC-U71: what an open app kept reads <size> in use by <app>: \(caches.line.text)")
-        try check(
-            packages.line == .inUse("\(CleanCopy.bytes(300)) in use by an open app"),
-            "a busy item with no app named reads an open app")
-        try check(
-            untouched.line == .caption("Not opened for 30+ days · moves to the Trash"),
-            "a group the run did not touch keeps its caption")
+        try check(caches.line == .inUse("\(CleanCopy.bytes(100)) in use by Slack"),
+                  "HC4/SC-U71: what an open app kept reads <size> in use by <app>: \(caches.line.text)")
+        try check(packages.line == .inUse("\(CleanCopy.bytes(300)) in use by an open app"),
+                  "a busy item with no app named reads an open app")
+        try check(untouched.line == .caption("Not opened for 30+ days · moves to the Trash"),
+                  "a group the run did not touch keeps its caption")
         let named = SmartCleanRefreshResults.make(clean: clean, appName: OpenAppName { $0 == "Slack" ? "Slack Beta" : nil })
         let renamed = try row(named, "user-caches")
         try check(renamed.line.text.hasSuffix("in use by Slack Beta"), "apps read by their Dock name (HC36)")
-        try check(
-            SmartCleanRefreshResults.heldBy("launchd_sim", needsAdmin: true, appName: .processNames) == "Xcode or a simulator"
-                && CleanCopy.simulatorBusy.hasPrefix(SmartCleanRefreshResults.simulatorHolder),
-            "a root-owned simulator cache skipped as busy names Xcode or a simulator, never launchd_sim (CleanCopy.outcome)")
+        try check(SmartCleanRefreshResults.heldBy("launchd_sim", needsAdmin: true, appName: .processNames) == "Xcode or a simulator"
+                  && CleanCopy.simulatorBusy.hasPrefix(SmartCleanRefreshResults.simulatorHolder),
+                  "a root-owned simulator cache skipped as busy names Xcode or a simulator, never launchd_sim (CleanCopy.outcome)")
         try check(SmartCleanRefreshResults.heldBy("Slack", needsAdmin: false, appName: .processNames) == "Slack", "any other item names its app")
     }
 
@@ -369,31 +305,23 @@ import TinyEngine
         defer { cleanup() }
         let opened = results(clean)
         let list = SmartCleanSelectedToClean(opening: opened)
-        try check(
-            list.cardIDs == ["agent-versions", "user-caches", "pkg"], "SC-F40: exactly the groups selected when it opened, in the table's order")
+        try check(list.cardIDs == ["agent-versions", "user-caches", "pkg"], "SC-F40: exactly the groups selected when it opened, in the table's order")
         let sections = list.sections(in: opened, clean: clean)
-        try check(
-            sections.map(\.row.id) == list.cardIDs && sections.allSatisfy { $0.review.cardID == $0.row.id },
-            "each a section with its folders as Review builds them")
-        try check(
-            Set(sections.first { $0.row.id == "agent-versions" }?.review.sections.flatMap(\.rows).map(\.id) ?? []) == ["cx-1", "ar-1"],
-            "a section lists its group's items, ticked or not")
-        try check(
-            list.footer(in: opened, clean: clean) == "4 of 5 folders · \(opened.band.figureText)",
-            "the footer: N of M folders · the band's figure")
+        try check(sections.map(\.row.id) == list.cardIDs && sections.allSatisfy { $0.review.cardID == $0.row.id },
+                  "each a section with its folders as Review builds them")
+        try check(Set(sections.first { $0.row.id == "agent-versions" }?.review.sections.flatMap(\.rows).map(\.id) ?? []) == ["cx-1", "ar-1"],
+                  "a section lists its group's items, ticked or not")
+        try check(list.footer(in: opened, clean: clean) == "4 of 5 folders · \(opened.band.figureText)",
+                  "the footer: N of M folders · the band's figure")
         let packages = try row(opened, "pkg")
         SmartCleanRefreshResults.perform(packages.tickBox, in: clean) { _ in }
         let unticked = results(clean)
         let kept = list.sections(in: unticked, clean: clean)
-        try check(
-            kept.map(\.row.id) == list.cardIDs && kept.first { $0.row.id == "pkg" }?.row.check == .off,
-            "a group unticked there keeps its section until the panel closes")
-        try check(
-            list.footer(in: unticked, clean: clean) == "3 of 5 folders · \(unticked.band.figureText)"
-                && SmartCleanSelectedToClean(opening: unticked).cardIDs == ["agent-versions", "user-caches"], "only a new opening drops it")
-        guard let ai = kept.first(where: { $0.row.id == "agent-versions" }),
-            let model = ai.review.sections.flatMap(\.rows).first(where: { $0.id == "cx-1" })
-        else {
+        try check(kept.map(\.row.id) == list.cardIDs && kept.first { $0.row.id == "pkg" }?.row.check == .off,
+                  "a group unticked there keeps its section until the panel closes")
+        try check(list.footer(in: unticked, clean: clean) == "3 of 5 folders · \(unticked.band.figureText)"
+                  && SmartCleanSelectedToClean(opening: unticked).cardIDs == ["agent-versions", "user-caches"], "only a new opening drops it")
+        guard let ai = kept.first(where: { $0.row.id == "agent-versions" }), let model = ai.review.sections.flatMap(\.rows).first(where: { $0.id == "cx-1" }) else {
             throw CheckFailure(message: "the model's row")
         }
         ai.review.toggle(model, in: clean)
@@ -426,9 +354,8 @@ import TinyEngine
         try check(page(clean) == .results && R.showsRescan(state: page(clean)), "Results: the header's rescan")
         await engine.holdDiscovery()
         R.scan(clean)
-        try check(
-            clean.phase == .scanning && page(clean) == .scanning && !R.showsRescan(state: page(clean)),
-            "while the rescan runs the page is the hero, as a first scan")
+        try check(clean.phase == .scanning && page(clean) == .scanning && !R.showsRescan(state: page(clean)),
+                  "while the rescan runs the page is the hero, as a first scan")
         R.scan(clean)
         try check(clean.queuedScanIDs.isEmpty, "a second press queues nothing: \(clean.queuedScanIDs.count) queued")
         clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)

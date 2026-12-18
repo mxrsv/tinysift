@@ -44,9 +44,8 @@ import TinyEngine
         let both: [FolderScopeEntry.Tool: String?] = [.smartClean: nil, .largeFiles: nil]
         let entry = try unwrap(FolderScopeEntry.of(path: "/Users/alice/dev", isDirectory: true, opaque: false, held: both, home: home))
         try check(entry.label == FolderScopeCopy.insideLabel && !entry.explains, "a folder in the home: `Clean inside this folder`")
-        try check(
-            entry.rows.map(\.tool) == [.smartClean, .largeFiles] && entry.rows.allSatisfy { $0.enabled && $0.help == nil },
-            "both rows run, Smart Clean first")
+        try check(entry.rows.map(\.tool) == [.smartClean, .largeFiles] && entry.rows.allSatisfy { $0.enabled && $0.help == nil },
+                  "both rows run, Smart Clean first")
 
         let outside = try unwrap(FolderScopeEntry.of(path: "/Applications", isDirectory: true, opaque: false, held: both, home: home))
         try check(outside.label == FolderScopeCopy.homeOnly && outside.explains, "outside the home the label is the home-only sentence")
@@ -58,28 +57,22 @@ import TinyEngine
 
         let held: [FolderScopeEntry.Tool: String?] = [.smartClean: .some("Wait for Smart Clean to finish"), .largeFiles: nil]
         let busy = try unwrap(FolderScopeEntry.of(path: "/Users/alice/dev", isDirectory: true, opaque: false, held: held, home: home))
-        try check(
-            busy.rows[0] == .init(tool: .smartClean, enabled: false, help: "Wait for Smart Clean to finish") && busy.rows[1].enabled,
-            "a running scan dims only its own tool's row, with today's reason")
+        try check(busy.rows[0] == .init(tool: .smartClean, enabled: false, help: "Wait for Smart Clean to finish") && busy.rows[1].enabled,
+                  "a running scan dims only its own tool's row, with today's reason")
 
-        let largeOnly = try unwrap(
-            FolderScopeEntry.of(
-                path: "/Users/alice/dev", isDirectory: true, opaque: false,
-                held: [.largeFiles: nil], home: home))
+        let largeOnly = try unwrap(FolderScopeEntry.of(path: "/Users/alice/dev", isDirectory: true, opaque: false,
+                                                       held: [.largeFiles: nil], home: home))
         try check(largeOnly.rows.map(\.tool) == [.largeFiles], "a page hidden from the sidebar has no row")
-        try check(
-            FolderScopeEntry.of(path: "/Users/alice/a.mov", isDirectory: false, opaque: false, held: both, home: home) == nil,
-            "a file keeps today's actions")
-        try check(
-            FolderScopeEntry.of(path: "/Users/alice/dev", isDirectory: true, opaque: false, held: [:], home: home) == nil,
-            "neither page listed: no block")
+        try check(FolderScopeEntry.of(path: "/Users/alice/a.mov", isDirectory: false, opaque: false, held: both, home: home) == nil,
+                  "a file keeps today's actions")
+        try check(FolderScopeEntry.of(path: "/Users/alice/dev", isDirectory: true, opaque: false, held: [:], home: home) == nil,
+                  "neither page listed: no block")
     }
 
     private static func confirmationNamesTheFolder() throws {
         let base = ConfirmationCopy(title: "Clean?", message: "Rebuilt items are deleted.", confirmLabel: "Clean", isDestructive: true)
-        var scope = CleanControlScope(
-            name: "Smart Clean", candidateIDs: [], categoryIDs: ["node-modules"],
-            totals: CleanScopeTotals(count: 14, bytes: 3 * gigabyte))
+        var scope = CleanControlScope(name: "Smart Clean", candidateIDs: [], categoryIDs: ["node-modules"],
+                                      totals: CleanScopeTotals(count: 14, bytes: 3 * gigabyte))
         scope.folder = "~/dev"
         let copy = CleanCardsConfirmation.copy(base, scope: scope)
         try check(copy.message.hasPrefix("14 items in ~/dev."), "the confirmation's scope sentence names the folder: \(copy.message)")
@@ -101,9 +94,8 @@ import TinyEngine
         try check(state.runningScans.contains(.clean), "the folder scan holds Smart Clean's slot")
         state.leaveSmartCleanFolder()
         try check(state.smartCleanFolder == nil, "✕ during the scan goes back to the whole home")
-        try check(
-            state.runningScans.contains(.clean) && state.smartCleanFolderHeldReason != nil,
-            "until core ends the stopped scan, Smart Clean's slot still counts as held")
+        try check(state.runningScans.contains(.clean) && state.smartCleanFolderHeldReason != nil,
+                  "until core ends the stopped scan, Smart Clean's slot still counts as held")
         await rig.clean.folder.releaseDiscovery()
         await scan?.value
         await state.folderDiscard?.value
@@ -137,16 +129,13 @@ import TinyEngine
         var refused = false
         var trash = CleanState.options
         trash.categories = ["trash"]
-        do { _ = try await engine.cleanDiscover(trash, token: CancellationToken(), progress: ProgressRelay { _ in }) } catch FfiError.InvalidInput {
-            refused = true
-        }
+        do { _ = try await engine.cleanDiscover(trash, token: CancellationToken(), progress: ProgressRelay { _ in }) } catch FfiError.InvalidInput { refused = true }
         let roots = await rig.clean.roots
         try check(refused && roots == [folderPath], "a Trash scan on a folder's state is refused before core: it would clear the folder's results")
         try check(folder.clean.discovery?.categories.map(\.id) == ["node-modules"], "and the folder's results stay")
         let folderCards = folder.clean.smartCards.map(\.card.id), homeCards = rig.state.clean.smartCards.map(\.card.id)
-        try check(
-            folderCards.contains("out") && folderCards.contains("recent") && folder.clean.smartScanSet.contains("node-modules"),
-            "a folder's Smart Clean keeps its build-output cards, whatever the Projects page does: \(folderCards)")
+        try check(folderCards.contains("out") && folderCards.contains("recent") && folder.clean.smartScanSet.contains("node-modules"),
+                  "a folder's Smart Clean keeps its build-output cards, whatever the Projects page does: \(folderCards)")
         try check(ProjectsPageSwitch.isOn == !homeCards.contains("out"), "the whole home's drops them only while the Projects page is on")
     }
 
@@ -155,44 +144,31 @@ import TinyEngine
         for open in ["/Users/alice/clients/acme", "/Users/alice/LibraryProjects/app", "/Users/alice/dev/site.v2", "/Users/alice"] {
             try check(FolderScopePath.smartCleanAllows(open, home: home, isPackage: apps), "Smart Clean may scan \(open)")
         }
-        for refused in [
-            "/Users/alice/Library", "/Users/alice/Library/Python/3.13", "/Users/alice/library/Caches", "/Users/alice/.vscode/extensions",
-            "/Users/alice/.cursor", "/Users/alice/.codex/worktrees/app", "/Users/alice/.x/y/z", "/Users/alice/Applications/Foo.app",
-            "/Users/alice/dev/Tool.app/Contents/Resources", "/Applications/Xcode.app",
-        ] {
+        for refused in ["/Users/alice/Library", "/Users/alice/Library/Python/3.13", "/Users/alice/library/Caches", "/Users/alice/.vscode/extensions",
+                        "/Users/alice/.cursor", "/Users/alice/.codex/worktrees/app", "/Users/alice/.x/y/z", "/Users/alice/Applications/Foo.app",
+                        "/Users/alice/dev/Tool.app/Contents/Resources", "/Applications/Xcode.app"] {
             try check(!FolderScopePath.smartCleanAllows(refused, home: home, isPackage: apps), "Smart Clean never scans \(refused) (FS15)")
         }
         let both: [FolderScopeEntry.Tool: String?] = [.smartClean: nil, .largeFiles: nil]
-        let library = try unwrap(
-            FolderScopeEntry.of(
-                path: "/Users/alice/Library/Python", isDirectory: true, opaque: false, held: both, home: home,
-                isPackage: apps))
-        try check(
-            library.label == FolderScopeCopy.insideLabel && !library.explains && library.note == FolderScopeCopy.toolFolder,
-            "a folder in Library keeps the block's label and says why under it")
-        try check(
-            library.rows == [
-                .init(tool: .smartClean, enabled: false, help: FolderScopeCopy.toolFolder),
-                .init(tool: .largeFiles, enabled: true, help: nil),
-            ],
-            "its Smart Clean row dims; Large Files still runs: \(library.rows)")
-        let app = try unwrap(
-            FolderScopeEntry.of(
-                path: "/Users/alice/Applications/Foo.app", isDirectory: true, opaque: false, held: both, home: home,
-                isPackage: apps))
+        let library = try unwrap(FolderScopeEntry.of(path: "/Users/alice/Library/Python", isDirectory: true, opaque: false, held: both, home: home,
+                                                     isPackage: apps))
+        try check(library.label == FolderScopeCopy.insideLabel && !library.explains && library.note == FolderScopeCopy.toolFolder,
+                  "a folder in Library keeps the block's label and says why under it")
+        try check(library.rows == [.init(tool: .smartClean, enabled: false, help: FolderScopeCopy.toolFolder),
+                                   .init(tool: .largeFiles, enabled: true, help: nil)],
+                  "its Smart Clean row dims; Large Files still runs: \(library.rows)")
+        let app = try unwrap(FolderScopeEntry.of(path: "/Users/alice/Applications/Foo.app", isDirectory: true, opaque: false, held: both, home: home,
+                                                 isPackage: apps))
         try check(app.note == FolderScopeCopy.toolFolder && !app.rows[0].enabled && app.rows[1].enabled, "an app is Large Files' only too")
-        let project = try unwrap(
-            FolderScopeEntry.of(
-                path: "/Users/alice/clients/acme", isDirectory: true, opaque: false, held: both, home: home,
-                isPackage: apps))
+        let project = try unwrap(FolderScopeEntry.of(path: "/Users/alice/clients/acme", isDirectory: true, opaque: false, held: both, home: home,
+                                                     isPackage: apps))
         try check(project.note == nil && project.rows.allSatisfy(\.enabled), "a project folder has no reason line")
         try check(FolderScopeCopy.toolFolder == "Smart Clean looks in project folders, not in Library, hidden folders or apps.", "FS15's sentence")
 
         let rig = try await makeApp()
         defer { rig.cleanup() }
-        try check(
-            rig.state.openSmartClean(folder: NSHomeDirectory() + "/Library/Python", fromStorage: true) == nil
-                && rig.state.smartCleanFolder == nil, "Smart Clean starts nothing in Library")
+        try check(rig.state.openSmartClean(folder: NSHomeDirectory() + "/Library/Python", fromStorage: true) == nil
+                  && rig.state.smartCleanFolder == nil, "Smart Clean starts nothing in Library")
         let roots = await rig.clean.roots
         try check(roots.isEmpty, "core is never asked")
     }
@@ -234,16 +210,14 @@ import TinyEngine
         await folder.requestPreview()?.value
         let modes = await rig.clean.home.previewModes
         try check(modes == [.permanent, .trash], "the folder's next preview asks core for the Trash: \(modes)")
-        try check(
-            folder.preview?.items.isEmpty == false && folder.preview?.items.allSatisfy { !$0.permanent } == true,
-            "nothing in it is deleted for good")
+        try check(folder.preview?.items.isEmpty == false && folder.preview?.items.allSatisfy { !$0.permanent } == true,
+                  "nothing in it is deleted for good")
 
         await rig.clean.folder.holdDiscovery()
         let rescan = folder.scan()
         try check(folder.phase == .scanning, "the folder scans again")
-        try check(
-            !state.clean.canChangeDeletionMode && !state.clean.canChangeIdleDays,
-            "while the folder's state scans, the Trash switch and the idle days wait")
+        try check(!state.clean.canChangeDeletionMode && !state.clean.canChangeIdleDays,
+                  "while the folder's state scans, the Trash switch and the idle days wait")
         state.clean.setTrashesRebuilt(false)
         try check(state.clean.trashesRebuilt && folder.trashesRebuilt, "a flip then changes neither state")
         await rig.clean.folder.releaseDiscovery()
@@ -254,9 +228,8 @@ import TinyEngine
         await rig.clean.folder.stopHeldDiscoveryWhenCancelled()
         let stopped = folder.scan()
         state.leaveSmartCleanFolder()
-        try check(
-            state.smartCleanFolder == nil && !state.clean.canChangeDeletionMode,
-            "a folder left while it scans holds the switch until core ends its scan")
+        try check(state.smartCleanFolder == nil && !state.clean.canChangeDeletionMode,
+                  "a folder left while it scans holds the switch until core ends its scan")
         await rig.clean.folder.releaseDiscovery()
         await stopped?.value
         await state.folderDiscard?.value
@@ -274,14 +247,12 @@ import TinyEngine
         _ = await folderResult(rig)
         let folder = try await openFolder(rig)
         let asked = await rig.clean.folder.requestedOptions.last?.buildOutputSafeDays
-        try check(
-            asked == UInt64(AppSettings.Default.buildOutputIdleDays), "the folder was scanned with the chosen days: \(String(describing: asked))")
+        try check(asked == UInt64(AppSettings.Default.buildOutputIdleDays), "the folder was scanned with the chosen days: \(String(describing: asked))")
 
         state.settings.buildOutputIdleDays = 30
         try await waitUntil("the change reaches the folder's state") { folder.error != nil }
-        try check(
-            folder.selection.isEmpty && folder.error?.needsRescan == true && !folder.canReview,
-            "the folder's ticks, scanned with the old number, go: only a new scan can Clean")
+        try check(folder.selection.isEmpty && folder.error?.needsRescan == true && !folder.canReview,
+                  "the folder's ticks, scanned with the old number, go: only a new scan can Clean")
 
         await rig.clean.folder.holdDiscovery()
         let rescan = folder.scan()
@@ -298,9 +269,8 @@ import TinyEngine
         let state = rig.state
         let scan = state.largeFiles.scan(in: nil)
         try check(state.largeFilesFolderHeldReason != nil, "a whole-home Large Files scan holds the folder entries")
-        try check(
-            state.openLargeFiles(folder: folderPath, fromStorage: false) == nil && state.largeFilesFolder == nil,
-            "Find Large Files Here and the rows start nothing then")
+        try check(state.openLargeFiles(folder: folderPath, fromStorage: false) == nil && state.largeFilesFolder == nil,
+                  "Find Large Files Here and the rows start nothing then")
         await scan?.value
     }
 
@@ -325,12 +295,10 @@ import TinyEngine
         let files = FakeLargeFilesEngine()
         let state = AppState(cleanEngine: clean, storageEngine: storage, largeFilesEngine: files, markerDirectory: markers, cleanDefaults: store)
         state.clean.runRecorder.readFreeSpace = { nil }
-        return App(
-            state: state, clean: clean, files: files, store: store,
-            cleanup: {
-                store.removePersistentDomain(forName: domain)
-                try? FileManager.default.removeItem(at: markers)
-            })
+        return App(state: state, clean: clean, files: files, store: store, cleanup: {
+            store.removePersistentDomain(forName: domain)
+            try? FileManager.default.removeItem(at: markers)
+        })
     }
 
     private static func waitUntil(_ what: String, _ condition: () async -> Bool) async throws {
@@ -360,10 +328,8 @@ actor FakeFolderCleanEngine: CleanFolderEngine {
         try await home.cleanDiscover(options, token: token, progress: progress)
     }
 
-    func cleanDiscoverIn(
-        _ root: String, options: FfiCleanOptions, token: CancellationToken,
-        progress: any ProgressListener
-    ) async throws -> FfiDiscovery {
+    func cleanDiscoverIn(_ root: String, options: FfiCleanOptions, token: CancellationToken,
+                         progress: any ProgressListener) async throws -> FfiDiscovery {
         roots.append(root)
         return try await folder.cleanDiscover(options, token: token, progress: progress)
     }

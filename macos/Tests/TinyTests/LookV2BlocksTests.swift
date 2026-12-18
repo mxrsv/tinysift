@@ -42,9 +42,8 @@ import SwiftUI
     }
 
     private static func theRestIsTrackAndCountsInTheWhole() throws {
-        let steps = LookSteps(
-            parts: parts([("a", 3 * gigabyte), ("b", 1 * gigabyte)]), tones: .action,
-            rest: LookSteps.Part(name: "Not selected", value: 4 * gigabyte))
+        let steps = LookSteps(parts: parts([("a", 3 * gigabyte), ("b", 1 * gigabyte)]), tones: .action,
+                              rest: LookSteps.Part(name: "Not selected", value: 4 * gigabyte))
         try check(steps.rest?.tone == Theme.Look.track && steps.rest?.isRest == true, "the unselected rest is the track")
         try check(steps.shown.map(\.name) == ["a", "b", "Not selected"], "the rest is drawn last")
         try check(steps.segments.first?.share == 0.375 && steps.rest?.share == 0.5, "shares are of the whole, the rest included")
@@ -54,9 +53,8 @@ import SwiftUI
     }
 
     private static func nothingDrawableIsDropped() throws {
-        let steps = LookSteps(
-            parts: parts([("zero", 0), ("nan", .nan), ("negative", -3), ("infinite", .infinity), ("real", 2)]),
-            tones: .action, rest: LookSteps.Part(name: "rest", value: .nan))
+        let steps = LookSteps(parts: parts([("zero", 0), ("nan", .nan), ("negative", -3), ("infinite", .infinity), ("real", 2)]),
+                              tones: .action, rest: LookSteps.Part(name: "rest", value: .nan))
         try check(steps.segments.map(\.name) == ["real"] && steps.rest == nil, "zero, negative and non-numbers draw nothing")
         try check(LookSteps(parts: [], tones: .action).isEmpty, "no parts and no rest: an empty bar")
         try check(LookSteps(parts: parts([("a", 1)]), tones: .steps([])).isEmpty, "no steps draw no parts")
@@ -71,12 +69,10 @@ import SwiftUI
     }
 
     private static func aRampTakesItsPartSteps() throws {
-        let steps = LookSteps(
-            parts: parts([("Apps", 9.8), ("Agents", 1.6), ("Compressed", 1.2)]), tones: .ramp(.memory),
-            rest: LookSteps.Part(name: "macOS", value: 2), restTone: Theme.Look.idle)
-        try check(
-            steps.segments.map(\.tone) == [Theme.Look.Ramp.memory(.main), Theme.Look.Ramp.memory(.lightest), Theme.Look.Ramp.memory(.darkest)],
-            "a category's parts are its main tone, the lightest, then the darkest (mock PART)")
+        let steps = LookSteps(parts: parts([("Apps", 9.8), ("Agents", 1.6), ("Compressed", 1.2)]), tones: .ramp(.memory),
+                              rest: LookSteps.Part(name: "macOS", value: 2), restTone: Theme.Look.idle)
+        try check(steps.segments.map(\.tone) == [Theme.Look.Ramp.memory(.main), Theme.Look.Ramp.memory(.lightest), Theme.Look.Ramp.memory(.darkest)],
+                  "a category's parts are its main tone, the lightest, then the darkest (mock PART)")
         try check(steps.rest?.tone == Theme.Look.idle, "the remainder takes the tone the caller names")
     }
 }

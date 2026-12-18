@@ -27,39 +27,23 @@ import TinyEngine
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
         let categories = [
-            T.category(
-                "rebuilt", risk: .review, candidates: [T.candidate("r-safe", path: "/c/a"), T.candidate("r-review", risk: .review, path: "/c/b")]),
-            T.category(
-                "build", risk: .review,
-                candidates: [
-                    T.candidate("b-idle", path: "/p/idle/target"),
-                    T.candidate("b-active", risk: .review, path: "/p/active/target"),
-                ],
-                comesBack: .rebuild(command: "cargo build"), section: .buildOutput),
-            T.category(
-                "old", risk: .review,
-                candidates: [
-                    T.candidate("f-safe", path: "/u/Downloads/a"),
-                    T.candidate("f-review", risk: .review, path: "/u/Downloads/b"),
-                ], comesBack: .trashOnly),
-            T.category(
-                "trash", risk: .destructive, desktop: .emptyTrash,
-                candidates: [T.candidate("t-row", risk: .destructive, path: "/u/.Trash")], comesBack: .notRecoverable),
-            T.category(
-                "keys", candidates: [T.candidate("p-key", path: "/k/key", evidence: [.sensitive(reason: "key")]), T.candidate("p-ok", path: "/k/ok")]),
+            T.category("rebuilt", risk: .review, candidates: [T.candidate("r-safe", path: "/c/a"), T.candidate("r-review", risk: .review, path: "/c/b")]),
+            T.category("build", risk: .review, candidates: [T.candidate("b-idle", path: "/p/idle/target"),
+                                                            T.candidate("b-active", risk: .review, path: "/p/active/target")],
+                       comesBack: .rebuild(command: "cargo build"), section: .buildOutput),
+            T.category("old", risk: .review, candidates: [T.candidate("f-safe", path: "/u/Downloads/a"),
+                                                          T.candidate("f-review", risk: .review, path: "/u/Downloads/b")], comesBack: .trashOnly),
+            T.category("trash", risk: .destructive, desktop: .emptyTrash,
+                       candidates: [T.candidate("t-row", risk: .destructive, path: "/u/.Trash")], comesBack: .notRecoverable),
+            T.category("keys", candidates: [T.candidate("p-key", path: "/k/key", evidence: [.sensitive(reason: "key")]), T.candidate("p-ok", path: "/k/ok")]),
         ]
         await engine.useCategories(categories)
         await clean.scan()?.value
-        try check(
-            clean.selection == ["r-safe", "r-review", "b-idle", "b-active", "p-ok"],
-            "Rebuilt automatically ticks Review items too; build output every project, active ones too; never Your files, the Trash row or a private-looking item"
-        )
+        try check(clean.selection == ["r-safe", "r-review", "b-idle", "b-active", "p-ok"],
+                  "Rebuilt automatically ticks Review items too; build output every project, active ones too; never Your files, the Trash row or a private-looking item")
         let discovery = FfiDiscovery(discoveryId: "d", categories: categories)
-        try check(
-            CleanState.preselected(discovery, held: ["r-review"]) == ["r-safe", "b-idle", "b-active", "p-ok"], "a held item is never preselected")
-        try check(
-            CleanState.preselected(discovery, held: ["b-idle"]) == ["r-safe", "r-review", "b-active", "p-ok"],
-            "a held idle project is not ticked either")
+        try check(CleanState.preselected(discovery, held: ["r-review"]) == ["r-safe", "b-idle", "b-active", "p-ok"], "a held item is never preselected")
+        try check(CleanState.preselected(discovery, held: ["b-idle"]) == ["r-safe", "r-review", "b-active", "p-ok"], "a held idle project is not ticked either")
     }
 
     /// SC24: a virtualenv is idle by its manifest's age alone outside git, so no scan ticks it; one in an idle repository and
@@ -94,25 +78,15 @@ import TinyEngine
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
         await engine.useCategories([
-            T.category(
-                "rebuilt",
-                candidates: [
-                    T.candidate("top", path: "/c"), T.candidate("mid", risk: .review, path: "/c/m"),
-                    T.candidate("other", path: "/c/other"), T.candidate("same", path: "/c/m/leaf"),
-                    T.candidate("holder", path: "/s"),
-                ]),
-            T.category(
-                "old", risk: .review,
-                candidates: [
-                    T.candidate("leaf", risk: .review, path: "/c/m/leaf"),
-                    T.candidate("private", path: "/s/key", evidence: [.sensitive(reason: "key")]),
-                ],
-                comesBack: .trashOnly),
-        ])
+            T.category("rebuilt", candidates: [T.candidate("top", path: "/c"), T.candidate("mid", risk: .review, path: "/c/m"),
+                                               T.candidate("other", path: "/c/other"), T.candidate("same", path: "/c/m/leaf"),
+                                               T.candidate("holder", path: "/s")]),
+            T.category("old", risk: .review, candidates: [T.candidate("leaf", risk: .review, path: "/c/m/leaf"),
+                                                          T.candidate("private", path: "/s/key", evidence: [.sensitive(reason: "key")])],
+                       comesBack: .trashOnly)])
         await clean.scan()?.value
-        try check(
-            clean.selection == ["other"],
-            "a path equal to or above an unticked Review item stays unticked, down the whole chain; so does one above a private-looking item")
+        try check(clean.selection == ["other"],
+                  "a path equal to or above an unticked Review item stays unticked, down the whole chain; so does one above a private-looking item")
     }
 
     /// A scan ticks nothing in Your files, but a click on a Safe row there ticks its Safe items.
@@ -120,18 +94,15 @@ import TinyEngine
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
         await engine.useCategories([
-            T.category(
-                "downloads", candidates: [T.candidate("safe-dl", path: "/u/Downloads/a"), T.candidate("old", risk: .review, path: "/u/Downloads/b")],
-                comesBack: .trashOnly)
-        ])
+            T.category("downloads", candidates: [T.candidate("safe-dl", path: "/u/Downloads/a"), T.candidate("old", risk: .review, path: "/u/Downloads/b")],
+                       comesBack: .trashOnly)])
         await clean.scan()?.value
         try check(clean.selection.isEmpty && !clean.canReview, "a scan ticks nothing in Your files")
         clean.toggle(category: "downloads")
         try check(clean.selection == ["safe-dl"], "a click on a Safe Your files row ticks its Safe items only")
         let discovery = FfiDiscovery(discoveryId: "d", categories: clean.categories)
-        try check(
-            CleanState.preselected(discovery, includingYourFiles: true) == ["safe-dl"]
-                && CleanState.preselected(discovery).isEmpty, "only the click rule adds Your files")
+        try check(CleanState.preselected(discovery, includingYourFiles: true) == ["safe-dl"]
+                  && CleanState.preselected(discovery).isEmpty, "only the click rule adds Your files")
     }
 
     /// The hero's button: the preview that already totals the selection is confirmed once, and only then does it run.
@@ -147,17 +118,15 @@ import TinyEngine
         guard clean.canConfirmPreview, let preview = clean.preview else { throw CheckFailure(message: "preview") }
         try check(Set(preview.items.map(\.candidateId)) == clean.selection, "the preview is of the whole default selection")
         guard let copy = clean.requestMove() else { throw CheckFailure(message: "confirmation") }
-        try check(
-            copy.message.hasPrefix(CleanCopy.rebuildsAgain) && copy.title.hasPrefix("Clean ")
-                && !copy.message.contains(CleanCopy.combinedSizeExplanation),
-            "everything ticked comes back, so the confirmation says so, with marks and no size caveat")
+        try check(copy.message.hasPrefix(CleanCopy.rebuildsAgain) && copy.title.hasPrefix("Clean ")
+                  && !copy.message.contains(CleanCopy.combinedSizeExplanation),
+                  "everything ticked comes back, so the confirmation says so, with marks and no size caveat")
         var executed = await engine.executed
         try check(executed.isEmpty, "nothing runs before the confirmation answers")
         try check(clean.finishConfirmation(false, previewId: preview.previewId) == nil, "cancel runs nothing")
         executed = await engine.executed
-        try check(
-            executed.isEmpty && clean.preview?.previewId == preview.previewId && clean.canConfirmPreview,
-            "after Cancel the preview and the button stay")
+        try check(executed.isEmpty && clean.preview?.previewId == preview.previewId && clean.canConfirmPreview,
+                  "after Cancel the preview and the button stay")
         guard clean.requestMove() != nil else { throw CheckFailure(message: "second confirmation") }
         await clean.finishConfirmation(true, previewId: preview.previewId)?.value
         executed = await engine.executed
@@ -176,9 +145,8 @@ import TinyEngine
         guard clean.canConfirmPreview, let preview = clean.preview else { throw CheckFailure(message: "preview") }
         try check(Set(preview.items.map(\.candidateId)) == clean.selection, "the preview is of the whole default selection, the runtime too")
         guard let copy = clean.requestMove() else { throw CheckFailure(message: "confirmation") }
-        try check(
-            !copy.message.hasPrefix(CleanCopy.rebuildsAgain) && copy.message.contains("of simulator runtimes in the background."),
-            "a runtime comes back only by hand, so the confirmation says macOS removes it: \(copy.message)")
+        try check(!copy.message.hasPrefix(CleanCopy.rebuildsAgain) && copy.message.contains("of simulator runtimes in the background."),
+                  "a runtime comes back only by hand, so the confirmation says macOS removes it: \(copy.message)")
         await clean.finishConfirmation(true, previewId: preview.previewId)?.value
         let executed = await engine.executed
         try check(executed == [preview.previewId], "confirm runs exactly the previewed selection, the runtime included")
@@ -226,13 +194,10 @@ import TinyEngine
         let after = await engine.previewCount
         try check(after == before + 1 && clean.error == nil, "one new preview is requested and no rescan is required")
         guard let fresh = clean.preview, let presented = shown.first else { throw CheckFailure(message: "fresh preview and dialog") }
-        try check(
-            fresh.previewId != stale && presented.id == fresh.previewId && shown.count == 1
-                && presented.copy
-                    == CleanCopy.confirmation(
-                        fresh, emptiesTrash: clean.previewEmptiesTrash, split: clean.selectionSplit,
-                        rebuildsAll: presented.copy.message.hasPrefix(CleanCopy.rebuildsAgain)),
-            "the dialog copy and its ID come from the fresh preview")
+        try check(fresh.previewId != stale && presented.id == fresh.previewId && shown.count == 1
+                  && presented.copy == CleanCopy.confirmation(fresh, emptiesTrash: clean.previewEmptiesTrash, split: clean.selectionSplit,
+                                                              rebuildsAll: presented.copy.message.hasPrefix(CleanCopy.rebuildsAgain)),
+                  "the dialog copy and its ID come from the fresh preview")
         try check(clean.finishConfirmation(false, previewId: presented.id) == nil, "cancel runs nothing")
         var executed = await engine.executed
         try check(executed.isEmpty, "nothing executed after Cancel")
@@ -254,9 +219,8 @@ import TinyEngine
         await engine.failPreview(with: .InvalidInput(detail: "x"))
         var shown = 0
         await clean.confirmPreview(present: { _, _ in shown += 1 })?.value
-        try check(
-            shown == 0 && clean.error != nil && clean.error?.needsRescan == false && clean.previewFailed && !clean.canConfirmPreview,
-            "the preview error shows, no rescan is forced, the button waits for a new selection")
+        try check(shown == 0 && clean.error != nil && clean.error?.needsRescan == false && clean.previewFailed && !clean.canConfirmPreview,
+                  "the preview error shows, no rescan is forced, the button waits for a new selection")
         try check(CleanHeroCopy.buttonHelp(canReview: true, loading: false, failed: true).contains("Change it"), "the tooltip says what to do")
         try check(CleanHeroCopy.buttonHelp(canReview: true, loading: true, failed: false) == "Checking the selection…", "and while loading")
     }

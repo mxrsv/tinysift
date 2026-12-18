@@ -42,33 +42,27 @@ import TinyEngine
     // MARK: Fixtures
 
     /// One category; item IDs are `<id>-<n>` (plus `-g<gen>` after the first generation), paths `/Users/alice/<id>/item` unless given.
-    private static func cat(
-        _ id: String, _ paths: [String] = [], size: UInt64 = 100, gen: Int = 1, risk: FfiRisk = .safe, itemRisk: FfiRisk? = nil,
-        desktop: FfiDesktopAction = .moveToTrash, status: FfiCategoryStatus = .found,
-        comesBack: FfiComesBack? = .appRecreates, sensitive: Bool = false, needsAdmin: Bool = false
-    ) -> FfiCleanCategory {
+    private static func cat(_ id: String, _ paths: [String] = [], size: UInt64 = 100, gen: Int = 1, risk: FfiRisk = .safe, itemRisk: FfiRisk? = nil,
+                            desktop: FfiDesktopAction = .moveToTrash, status: FfiCategoryStatus = .found,
+                            comesBack: FfiComesBack? = .appRecreates, sensitive: Bool = false, needsAdmin: Bool = false) -> FfiCleanCategory {
         let suffix = gen > 1 ? "-g\(gen)" : ""
         let items = (paths.isEmpty ? ["/Users/alice/\(id)/item"] : paths).enumerated().map { index, path in
-            T.candidate(
-                "\(id)-\(index)\(suffix)", risk: itemRisk ?? risk, size: size, path: path,
-                evidence: sensitive ? [.sensitive(reason: "key")] : [])
+            T.candidate("\(id)-\(index)\(suffix)", risk: itemRisk ?? risk, size: size, path: path,
+                        evidence: sensitive ? [.sensitive(reason: "key")] : [])
         }
-        return T.category(
-            id, risk: risk, desktop: desktop, status: status, candidates: status == .found ? items : [], comesBack: comesBack,
-            needsAdmin: needsAdmin)
+        return T.category(id, risk: risk, desktop: desktop, status: status, candidates: status == .found ? items : [], comesBack: comesBack,
+                          needsAdmin: needsAdmin)
     }
 
     /// The engine's categories in its provider order; `gen` renames the items so a tick has to survive by path.
     private static func universe(gen: Int = 1) -> [FfiCleanCategory] {
-        [
-            cat("user-caches", ["/c/a/one", "/c/a/two"], gen: gen), cat("browser-caches", gen: gen),
-            cat("quarantine", gen: gen, risk: .review), cat("downloads-old", risk: .review, comesBack: .trashOnly),
-            cat("trash", risk: .destructive, desktop: .emptyTrash, comesBack: .notRecoverable),
-            cat("cargo", gen: gen), cat("npm", gen: gen), cat("vscode", gen: gen),
-            cat("node-modules", risk: .review, itemRisk: .safe, comesBack: .rebuild(command: "npm install")),
-            cat("ollama-models", desktop: .reportOnly(reason: .notPerPathTrash)),
-            cat("system-simulator-caches", desktop: .reportOnly(reason: .notPerPathTrash)),
-        ]
+        [cat("user-caches", ["/c/a/one", "/c/a/two"], gen: gen), cat("browser-caches", gen: gen),
+         cat("quarantine", gen: gen, risk: .review), cat("downloads-old", risk: .review, comesBack: .trashOnly),
+         cat("trash", risk: .destructive, desktop: .emptyTrash, comesBack: .notRecoverable),
+         cat("cargo", gen: gen), cat("npm", gen: gen), cat("vscode", gen: gen),
+         cat("node-modules", risk: .review, itemRisk: .safe, comesBack: .rebuild(command: "npm install")),
+         cat("ollama-models", desktop: .reportOnly(reason: .notPerPathTrash)),
+         cat("system-simulator-caches", desktop: .reportOnly(reason: .notPerPathTrash))]
     }
 
     /// `partners` false: a scan names only what was asked for, which is what most checks here are about.
@@ -86,10 +80,9 @@ import TinyEngine
         let results = candidates.map {
             FfiRemovalResult(candidateId: $0.id, categoryId: categoryID, path: $0.path, sizeBytes: $0.sizeBytes, outcome: .deleted)
         }
-        return FfiRemovalReport(
-            results: results, bytesSelected: bytes, bytesFreed: bytes, bytesFreedIsUpperBound: false, bytesMovedToTrash: 0,
-            deletedCount: UInt64(candidates.count), movedCount: 0, failedCount: 0, skippedCount: 0, notAttemptedCount: 0,
-            stopped: nil, bytesRequested: 0, authenticationCancelled: false)
+        return FfiRemovalReport(results: results, bytesSelected: bytes, bytesFreed: bytes, bytesFreedIsUpperBound: false, bytesMovedToTrash: 0,
+                                deletedCount: UInt64(candidates.count), movedCount: 0, failedCount: 0, skippedCount: 0, notAttemptedCount: 0,
+                                stopped: nil, bytesRequested: 0, authenticationCancelled: false)
     }
 
     /// Preview, confirm and run what the current scope has ticked.
@@ -112,9 +105,8 @@ import TinyEngine
         try check(clean.scan(screen: .developer, requesting: []) == nil, "nothing requested is refused")
         let refused = await engine.requestedIDs
         try check(refused.isEmpty && clean.phase == .idle && clean.scopeLedger == CleanScopeLedger(), "a refusal sends nothing and changes nothing")
-        try check(
-            CleanState.scanRequest(screen: .developer, requested: ["npm", "cargo"]) == ["cargo", "npm"],
-            "the request keeps the screen's categories only, in catalogue order, and adds nothing")
+        try check(CleanState.scanRequest(screen: .developer, requested: ["npm", "cargo"]) == ["cargo", "npm"],
+                  "the request keeps the screen's categories only, in catalogue order, and adds nothing")
         await clean.scan(categoryIDs: ["cargo", "cargo", "npm"])?.value
         var expected = CleanState.options
         expected.categories = ["cargo", "npm"]
@@ -124,8 +116,7 @@ import TinyEngine
         await clean.scan(categoryIDs: ["app-orphans"])?.value
         await clean.scan()?.value
         let asked = await engine.requestedIDs
-        try check(
-            asked == [["cargo", "npm"], ["app-orphans"], []], "Leftovers may be asked for, and the old scan still sends the empty list: \(asked)")
+        try check(asked == [["cargo", "npm"], ["app-orphans"], []], "Leftovers may be asked for, and the old scan still sends the empty list: \(asked)")
         try check(clean.lastScan != nil, "the all-categories scan still writes the last total")
     }
 
@@ -141,27 +132,20 @@ import TinyEngine
         await clean.scan(screen: .cachesLogs, requesting: ["quarantine", "browser-caches"])?.value
         var asked = await engine.requestedIDs
         try check(asked.last == ["browser-caches", "quarantine"], "the scan names only what was asked: \(asked)")
-        try check(
-            clean.selection == ["user-caches-0", "browser-caches-0-g2"],
-            "the untick stays on the untouched category, the new one starts ticked ahead, Gatekeeper History does not: \(clean.selection.sorted())")
+        try check(clean.selection == ["user-caches-0", "browser-caches-0-g2"],
+                  "the untick stays on the untouched category, the new one starts ticked ahead, Gatekeeper History does not: \(clean.selection.sorted())")
         let before = clean.reading(of: "user-caches")
-        guard case .results(let summary) = before, summary.itemCount == 2, summary.bytes == 200 else {
-            throw CheckFailure(message: "user-caches reading \(before)")
-        }
-        try check(
-            clean.categories.map(\.id) == ["user-caches", "browser-caches", "quarantine"],
-            "the discovery is the merged set: \(clean.categories.map(\.id))")
+        guard case .results(let summary) = before, summary.itemCount == 2, summary.bytes == 200 else { throw CheckFailure(message: "user-caches reading \(before)") }
+        try check(clean.categories.map(\.id) == ["user-caches", "browser-caches", "quarantine"], "the discovery is the merged set: \(clean.categories.map(\.id))")
         clean.toggle(candidate: "quarantine-0-g2")
         await engine.useCategories(universe(gen: 3))
         await clean.scan(screen: .cachesLogs, requesting: ["font-quicklook-caches", "user-caches"])?.value
         asked = await engine.requestedIDs
         try check(asked.last == ["user-caches", "font-quicklook-caches"], "a rescan names only its categories: \(asked)")
-        try check(
-            clean.selection == ["user-caches-0-g3", "browser-caches-0-g2", "quarantine-0-g2"],
-            "a tick the user made on a replaced category is kept by path, the others stay: \(clean.selection.sorted())")
-        try check(
-            clean.reading(of: "font-quicklook-caches") == .nothingFound && clean.reading(of: "chat-caches") == .notScanned,
-            "an asked category with no result found nothing; one never asked is not scanned")
+        try check(clean.selection == ["user-caches-0-g3", "browser-caches-0-g2", "quarantine-0-g2"],
+                  "a tick the user made on a replaced category is kept by path, the others stay: \(clean.selection.sorted())")
+        try check(clean.reading(of: "font-quicklook-caches") == .nothingFound && clean.reading(of: "chat-caches") == .notScanned,
+                  "an asked category with no result found nothing; one never asked is not scanned")
     }
 
     /// SN2, AC3: Stop or a failed scan leaves every category with the result it had, ticks included.
@@ -174,25 +158,21 @@ import TinyEngine
         let result = clean.reading(of: "user-caches")
         await engine.holdDiscovery()
         let task = clean.scan(screen: .cachesLogs, requesting: ["browser-caches", "user-caches"])
-        try check(
-            clean.reading(of: "user-caches") == .scanning && clean.reading(of: "browser-caches") == .scanning
-                && clean.reading(of: "chat-caches") == .notScanned, "the asked categories read as scanning, the rest as before")
+        try check(clean.reading(of: "user-caches") == .scanning && clean.reading(of: "browser-caches") == .scanning
+                  && clean.reading(of: "chat-caches") == .notScanned, "the asked categories read as scanning, the rest as before")
         try check(clean.discovery != nil && clean.selection == kept, "a scan of some categories keeps the results on screen while it runs")
         await engine.failDiscover(with: .Cancelled)
         await engine.releaseDiscovery()
         await task?.value
         try check(clean.scanCancelled && clean.phase == .ready && clean.discovery != nil, "Stop leaves the discovery and a ready state")
         try check(clean.reading(of: "browser-caches") == .notScanned, "the new category is not scanned")
-        try check(
-            clean.reading(of: "user-caches") == result && clean.selection == kept,
-            "an earlier result and its ticks are unchanged: \(clean.reading(of: "user-caches"))")
+        try check(clean.reading(of: "user-caches") == result && clean.selection == kept, "an earlier result and its ticks are unchanged: \(clean.reading(of: "user-caches"))")
         clean.setScope(ids(.cachesLogs))
         try check(clean.canReview && clean.previewSelection == kept, "and still cleanable")
         await engine.failDiscover(with: .Busy)
         await clean.scan(screen: .developer, requesting: ["cargo"])?.value
-        try check(
-            clean.error != nil && !clean.scanCancelled && clean.phase == .ready && clean.reading(of: "cargo") == .notScanned
-                && clean.reading(of: "user-caches") == result && clean.selection == kept, "a failed scan changes nothing either")
+        try check(clean.error != nil && !clean.scanCancelled && clean.phase == .ready && clean.reading(of: "cargo") == .notScanned
+                  && clean.reading(of: "user-caches") == result && clean.selection == kept, "a failed scan changes nothing either")
     }
 
     /// AC3, SN2, SN5: a scan on screen A leaves B current, cleanable and ticked; nothing is ever out of date.
@@ -206,11 +186,9 @@ import TinyEngine
         let summaryB = CleanCategorySummary(bytes: 100, itemCount: 1, isLowerBound: false)
         await clean.scan(screen: .cachesLogs, requesting: ["user-caches"])?.value
         try check(clean.reading(of: "cargo") == .results(summaryB) && clean.reading(of: "npm") == .results(summaryB), "B still reads as results")
-        try check(
-            clean.selection == ["cargo-0", "npm-0", "user-caches-0", "user-caches-1"], "B's ticks stay beside A's: \(clean.selection.sorted())")
-        try check(
-            clean.canReview && clean.previewSelection == ["cargo-0", "npm-0"] && clean.figures(in: screenB).available.count == 2,
-            "with B in scope the clean button is on and counts only B")
+        try check(clean.selection == ["cargo-0", "npm-0", "user-caches-0", "user-caches-1"], "B's ticks stay beside A's: \(clean.selection.sorted())")
+        try check(clean.canReview && clean.previewSelection == ["cargo-0", "npm-0"] && clean.figures(in: screenB).available.count == 2,
+                  "with B in scope the clean button is on and counts only B")
         clean.toggle(candidate: "cargo-0")
         try check(clean.selection == ["npm-0", "user-caches-0", "user-caches-1"], "B's items can still be ticked")
         clean.toggle(candidate: "cargo-0")
@@ -226,9 +204,7 @@ import TinyEngine
             try check(detail.contains("cargo-0") && detail.hasSuffix("scan again"), "core refuses a replaced category's old ID: \(detail)")
         }
         clean.setScope(screenB)
-        try check(
-            clean.previewSelection == ["cargo-0-g2", "npm-0"],
-            "the rescanned item kept its tick by path, npm kept its own: \(clean.previewSelection.sorted())")
+        try check(clean.previewSelection == ["cargo-0-g2", "npm-0"], "the rescanned item kept its tick by path, npm kept its own: \(clean.previewSelection.sorted())")
     }
 
     /// SN2, CR4: in a completed scan a category reported skipped or failed reads so, and its earlier result is not kept.
@@ -236,16 +212,12 @@ import TinyEngine
         let (clean, engine, cleanup) = await make()
         defer { cleanup() }
         await clean.scan(screen: .developer, requesting: ["cargo", "npm", "vscode"])?.value
-        await engine.useCategories([
-            cat("cargo", status: .appRunning(app: "Xcode")), cat("npm", status: .failed(detail: "tool failed")), cat("vscode"),
-        ])
+        await engine.useCategories([cat("cargo", status: .appRunning(app: "Xcode")), cat("npm", status: .failed(detail: "tool failed")), cat("vscode")])
         await clean.scan(screen: .developer, requesting: ["cargo", "npm"])?.value
-        try check(
-            clean.reading(of: "cargo") == .skipped(app: "Xcode") && clean.reading(of: "npm") == .failed(reason: "tool failed"),
-            "skipped and failed, not the earlier result: \(clean.reading(of: "cargo")), \(clean.reading(of: "npm"))")
-        try check(
-            !clean.selection.contains("cargo-0") && !clean.selection.contains("npm-0") && clean.selection.contains("vscode-0"),
-            "their ticks went with their items, the untouched category kept its own: \(clean.selection.sorted())")
+        try check(clean.reading(of: "cargo") == .skipped(app: "Xcode") && clean.reading(of: "npm") == .failed(reason: "tool failed"),
+                  "skipped and failed, not the earlier result: \(clean.reading(of: "cargo")), \(clean.reading(of: "npm"))")
+        try check(!clean.selection.contains("cargo-0") && !clean.selection.contains("npm-0") && clean.selection.contains("vscode-0"),
+                  "their ticks went with their items, the untouched category kept its own: \(clean.selection.sorted())")
         await engine.useCategories(universe())
         await clean.scan(screen: .developer, requesting: ["cargo"])?.value
         try check(clean.selection.contains("cargo-0"), "a scan again after a skip starts like a first scan: \(clean.selection.sorted())")
@@ -262,9 +234,8 @@ import TinyEngine
         await clean.scan(screen: .cachesLogs, requesting: ["user-caches"])?.value
         await engine.holdDiscovery()
         let running = clean.scan(screen: .cachesLogs, requesting: ["browser-caches"])
-        try check(
-            clean.scan(screen: .developer, requesting: ["npm"]) == nil && clean.scan(categoryIDs: ["cargo", "npm"]) == nil
-                && clean.scan(screen: .filesTrash, requesting: ["downloads-old"]) == nil, "a press during a scan starts nothing")
+        try check(clean.scan(screen: .developer, requesting: ["npm"]) == nil && clean.scan(categoryIDs: ["cargo", "npm"]) == nil
+                  && clean.scan(screen: .filesTrash, requesting: ["downloads-old"]) == nil, "a press during a scan starts nothing")
         try check(clean.queuedScanIDs == ["npm", "cargo", "downloads-old"], "and waits: \(clean.queuedScanIDs.sorted())")
         try check(clean.scan() == nil && clean.queuedScanIDs.count == 3, "the old full scan is refused while busy, never queued")
         try check(clean.scan(categoryIDs: ["no-such-id"]) == nil && clean.queuedScanIDs.count == 3, "an unknown ID is not queued")
@@ -275,11 +246,8 @@ import TinyEngine
         let asked = await engine.requestedIDs
         try check(asked == [["user-caches"], ["browser-caches"], ["cargo", "npm", "downloads-old"]], "everything queued ran as one scan: \(asked)")
         try check(clean.queuedScanIDs.isEmpty && clean.phase == .ready, "the queue is empty afterwards")
-        try check(
-            ["user-caches", "browser-caches", "cargo", "npm", "downloads-old"].allSatisfy {
-                if case .results = clean.reading(of: $0) { true } else { false }
-            },
-            "all five have results")
+        try check(["user-caches", "browser-caches", "cargo", "npm", "downloads-old"].allSatisfy { if case .results = clean.reading(of: $0) { true } else { false } },
+                  "all five have results")
     }
 
     /// SN6: a Scan pressed during a clean waits for it; Stop empties the queue.
@@ -293,16 +261,14 @@ import TinyEngine
         await clean.requestPreview()?.value
         guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "no confirmation") }
         let run = clean.finishConfirmation(true, previewId: preview.previewId)
-        try check(
-            clean.phase == .executing && clean.scan(screen: .developer, requesting: ["cargo"]) == nil && clean.queuedScanIDs == ["cargo"],
-            "a press during a clean waits")
+        try check(clean.phase == .executing && clean.scan(screen: .developer, requesting: ["cargo"]) == nil && clean.queuedScanIDs == ["cargo"],
+                  "a press during a clean waits")
         await engine.releaseRemoval()
         await run?.value
         await settle(clean)
         var asked = await engine.requestedIDs
-        try check(
-            asked == [["user-caches"], ["cargo"]] && clean.queuedScanIDs.isEmpty && clean.reading(of: "cargo") != .notScanned,
-            "and runs when the clean ends: \(asked)")
+        try check(asked == [["user-caches"], ["cargo"]] && clean.queuedScanIDs.isEmpty && clean.reading(of: "cargo") != .notScanned,
+                  "and runs when the clean ends: \(asked)")
         try check(clean.rowOutcome(for: "user-caches") != nil, "the clean's record of the other category stays")
         await engine.holdDiscovery()
         let stopped = clean.scan(screen: .developer, requesting: ["npm"])
@@ -325,12 +291,8 @@ import TinyEngine
         await clean.scan(screen: .developer, requesting: ["cargo"])?.value
         await clean.scan()?.value
         let asked = await engine.requestedIDs
-        try check(
-            asked.last == [] && clean.categories.count == 11
-                && clean.selection
-                    == CleanState.preselected(FfiDiscovery(discoveryId: "d1", categories: clean.categories), mode: clean.deleteMode)
-                    .subtracting(clean.protection.heldIDs),
-            "a full scan replaces everything and starts from the old preselection")
+        try check(asked.last == [] && clean.categories.count == 11 && clean.selection == CleanState.preselected(FfiDiscovery(discoveryId: "d1", categories: clean.categories), mode: clean.deleteMode)
+                      .subtracting(clean.protection.heldIDs), "a full scan replaces everything and starts from the old preselection")
         await engine.holdDiscovery()
         let task = clean.scan()
         try check(clean.discovery == nil && clean.selection.isEmpty && clean.phase == .scanning, "it drops the discovery first")
@@ -372,15 +334,13 @@ import TinyEngine
         let (clean, engine, cleanup) = await make()
         defer { cleanup() }
         await clean.scanAll(screen: .developer)?.value
-        try check(
-            clean.selection == ["cargo-0", "npm-0", "vscode-0", "node-modules-0"],
-            "the start selection: packages, editors and the idle project folder (SL6): \(clean.selection)")
+        try check(clean.selection == ["cargo-0", "npm-0", "vscode-0", "node-modules-0"],
+                  "the start selection: packages, editors and the idle project folder (SL6): \(clean.selection)")
         // The rest is about scopes: leave the project folder out, as before Smart Clean selected idle projects.
         clean.setTicks(in: ["node-modules"], to: [])
         let packages: Set<String> = ["cargo", "npm", "pnpm", "yarn", "uv", "go-cache", "gradle-maven"]
         clean.setScope(packages)
-        try check(
-            clean.selectedCandidates.map(\.id) == ["cargo-0", "npm-0"] && clean.scopeFigures.selected.count == 2, "only the group's ticks count")
+        try check(clean.selectedCandidates.map(\.id) == ["cargo-0", "npm-0"] && clean.scopeFigures.selected.count == 2, "only the group's ticks count")
         try check(clean.figures(in: ["vscode"]).selected.count == 1, "another group still reads its own ticks")
         await clean.requestPreview()?.value
         var requests = await engine.previewRequests
@@ -388,9 +348,8 @@ import TinyEngine
         await engine.answerRemoval(with: removal(of: clean.selectedCandidates, in: "cargo"))
         guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "confirmation") }
         await clean.finishConfirmation(true, previewId: preview.previewId)?.value
-        try check(
-            Set(preview.items.map(\.candidateId)) == ["cargo-0", "npm-0"] && clean.selection == ["vscode-0"],
-            "the run took the group's items and left the editors' tick alone: \(clean.selection)")
+        try check(Set(preview.items.map(\.candidateId)) == ["cargo-0", "npm-0"] && clean.selection == ["vscode-0"],
+                  "the run took the group's items and left the editors' tick alone: \(clean.selection)")
         clean.setScope(["vscode"])
         try check(clean.previewSelection == ["vscode-0"] && clean.canReview, "the editors' clean button still has its tick")
         await clean.requestPreview()?.value
@@ -411,18 +370,14 @@ import TinyEngine
         await engine.answerRemoval(with: removal(of: [clean.selectedCandidates[0]], in: "user-caches"))
         try await runScope(clean)
         let left = CleanCategorySummary(bytes: 100, itemCount: 1, isLowerBound: false)
-        try check(
-            clean.reading(of: "user-caches") == .results(left), "after the run the reading counts what is left: \(clean.reading(of: "user-caches"))")
+        try check(clean.reading(of: "user-caches") == .results(left), "after the run the reading counts what is left: \(clean.reading(of: "user-caches"))")
         await clean.scan(screen: .developer, requesting: ["cargo"])?.value
-        try check(
-            clean.reading(of: "user-caches") == .results(left) && clean.cleanedIDs == ["user-caches-0"]
-                && clean.rowOutcome(for: "user-caches") != nil,
-            "a scan of another category keeps the cleaned item gone: \(clean.reading(of: "user-caches"))")
+        try check(clean.reading(of: "user-caches") == .results(left) && clean.cleanedIDs == ["user-caches-0"] && clean.rowOutcome(for: "user-caches") != nil,
+                  "a scan of another category keeps the cleaned item gone: \(clean.reading(of: "user-caches"))")
         await clean.scan(screen: .cachesLogs, requesting: ["user-caches"])?.value
-        try check(
-            clean.cleanedIDs.isEmpty && clean.rowOutcome(for: "user-caches") == nil
-                && clean.reading(of: "user-caches") == .results(CleanCategorySummary(bytes: 200, itemCount: 2, isLowerBound: false)),
-            "its own rescan replaces the record: \(clean.reading(of: "user-caches"))")
+        try check(clean.cleanedIDs.isEmpty && clean.rowOutcome(for: "user-caches") == nil
+                  && clean.reading(of: "user-caches") == .results(CleanCategorySummary(bytes: 200, itemCount: 2, isLowerBound: false)),
+                  "its own rescan replaces the record: \(clean.reading(of: "user-caches"))")
     }
 
     /// T0: core skips a provider that is absent; a requested ID that comes back missing was scanned and found nothing.
@@ -458,32 +413,25 @@ import TinyEngine
             clean.toggle(category: "ollama-models")
             clean.toggle(candidate: "ollama-models-0")
             clean.setScope(Set(reportOnly))
-            try check(
-                clean.selection == ["cargo-0"] && clean.previewSelection.isEmpty && !clean.canReview && clean.requestPreview() == nil,
-                "\(name): no click, scope or preview takes them")
+            try check(clean.selection == ["cargo-0"] && clean.previewSelection.isEmpty && !clean.canReview && clean.requestPreview() == nil,
+                      "\(name): no click, scope or preview takes them")
             try check(clean.figures(in: Set(reportOnly)).available.count == 0, "\(name): they are not in the clean figures")
             let readings = reportOnly.filter { id in categories.contains { $0.id == id } }.map { clean.reading(of: $0) }
-            try check(
-                readings.count >= 2 && readings.allSatisfy { if case .reportOnly = $0 { true } else { false } },
-                "\(name): they read as report only: \(readings)")
+            try check(readings.count >= 2 && readings.allSatisfy { if case .reportOnly = $0 { true } else { false } }, "\(name): they read as report only: \(readings)")
         }
     }
 
     /// Owner, 2026-11-30: `agent-releases` is ticked ahead, but only its Safe items; a Review one (Claude Code's `*.backup.*`) waits for the
     /// user, at a Smart Clean scan and by the old full scan's rule. Every other Rebuilt category keeps OC23: its Review items start ticked.
     private static func aReviewReleaseWaitsForYou() async throws {
-        let releases = T.category(
-            "agent-releases", risk: .review,
-            candidates: [
-                T.candidate("rel-new", risk: .safe, path: "/h/.local/share/claude/versions/2.1.329"),
-                T.candidate("rel-backup", risk: .review, path: "/h/.local/share/claude/versions/2.0.75.backup.1766426061077"),
-            ], comesBack: .redownload)
+        let releases = T.category("agent-releases", risk: .review, candidates: [
+            T.candidate("rel-new", risk: .safe, path: "/h/.local/share/claude/versions/2.1.329"),
+            T.candidate("rel-backup", risk: .review, path: "/h/.local/share/claude/versions/2.0.75.backup.1766426061077")], comesBack: .redownload)
         let (clean, _, cleanup) = await make([releases, cat("user-caches", ["/h/Library/Caches/com.example.App"], risk: .review)])
         defer { cleanup() }
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        try check(
-            clean.selection.contains("rel-new") && !clean.selection.contains("rel-backup"),
-            "a Safe release starts ticked, a Review one waits: \(clean.selection.sorted())")
+        try check(clean.selection.contains("rel-new") && !clean.selection.contains("rel-backup"),
+                  "a Safe release starts ticked, a Review one waits: \(clean.selection.sorted())")
         try check(clean.selection.contains("user-caches-0"), "OC23 everywhere else: a Review cache still starts ticked")
         let old = CleanState.preselected(FfiDiscovery(discoveryId: "d", categories: clean.categories), mode: clean.deleteMode)
         try check(!old.contains("rel-backup") && old.contains("rel-new"), "the old full scan's rule leaves it too")
@@ -493,35 +441,28 @@ import TinyEngine
     /// more than 90 days ago, Review when newer or when a device set could not be read. A scan ticks the Safe ones only; with the
     /// Settings switch on (`.trash`) none, since a runtime has no Trash route.
     private static func anUnusedRuntimeStartsTickedOnlyWhenOld() async throws {
-        let runtimes = T.category(
-            "simulator-runtimes", risk: .review, desktop: .requestRemoval,
-            candidates: [
-                T.candidate("rt-old", risk: .safe, size: 7_000_000_000, path: "<simulator-runtime:OLD>"),
-                T.candidate("rt-new", risk: .review, size: 8_000_000_000, path: "<simulator-runtime:NEW>"),
-            ], comesBack: .redownload)
+        let runtimes = T.category("simulator-runtimes", risk: .review, desktop: .requestRemoval, candidates: [
+            T.candidate("rt-old", risk: .safe, size: 7_000_000_000, path: "<simulator-runtime:OLD>"),
+            T.candidate("rt-new", risk: .review, size: 8_000_000_000, path: "<simulator-runtime:NEW>")], comesBack: .redownload)
         let (clean, _, cleanup) = await make([runtimes, cat("user-caches")])
         defer { cleanup() }
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        try check(
-            clean.selection.contains("rt-old") && !clean.selection.contains("rt-new"),
-            "an old unused runtime starts ticked, a recent one waits: \(clean.selection.sorted())")
+        try check(clean.selection.contains("rt-old") && !clean.selection.contains("rt-new"),
+                  "an old unused runtime starts ticked, a recent one waits: \(clean.selection.sorted())")
         let discovery = FfiDiscovery(discoveryId: "d", categories: clean.categories)
         let old = CleanState.preselected(discovery, mode: .permanent)
         try check(old.contains("rt-old") && !old.contains("rt-new"), "the old full scan's rule agrees")
-        try check(
-            CleanState.preselected(discovery, mode: .trash).isDisjoint(with: ["rt-old", "rt-new"]),
-            "with the switch on, no runtime starts ticked")
+        try check(CleanState.preselected(discovery, mode: .trash).isDisjoint(with: ["rt-old", "rt-new"]),
+                  "with the switch on, no runtime starts ticked")
         let round = clean.roundButton(screens: [.developer])
-        try check(
-            round.candidateIDs == ["rt-old"] && round.totals.bytes == 7_000_000_000,
-            "the round button counts the old runtime only: \(round.candidateIDs.sorted()) \(round.totals.bytes)")
+        try check(round.candidateIDs == ["rt-old"] && round.totals.bytes == 7_000_000_000,
+                  "the round button counts the old runtime only: \(round.candidateIDs.sorted()) \(round.totals.bytes)")
         let (trashMode, _, cleanupTrash) = await make([runtimes, cat("user-caches")])
         defer { cleanupTrash() }
         trashMode.setTrashesRebuilt(true)
         await trashMode.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        try check(
-            trashMode.selection.isDisjoint(with: ["rt-old", "rt-new"]) && trashMode.selection.contains("user-caches-0"),
-            "a Smart Clean scan with the switch on ticks no runtime: \(trashMode.selection.sorted())")
+        try check(trashMode.selection.isDisjoint(with: ["rt-old", "rt-new"]) && trashMode.selection.contains("user-caches-0"),
+                  "a Smart Clean scan with the switch on ticks no runtime: \(trashMode.selection.sorted())")
     }
 
     /// CS1 as amended by SL6, AC7: only the start set (ticked ahead plus idle build output), and only where the existing consent rules allow it.
@@ -530,25 +471,21 @@ import TinyEngine
             cat("cargo"), cat("npm", ["/h/.npm/_cacache"]), cat("pnpm", sensitive: true), cat("yarn"),
             cat("xcode-derived", desktop: .deleteAsAdministrator, needsAdmin: true), cat("xcode-archives"),
             cat("node-modules", risk: .review, itemRisk: .safe, comesBack: .rebuild(command: "npm install")),
-            cat("huggingface"), cat("uv", risk: .review),
-        ])
+            cat("huggingface"), cat("uv", risk: .review)])
         defer { cleanup() }
         await engine.configure { $0.addRule("/h/.npm/_cacache") }
         let others = await engine.currentCategories()
         await engine.useCategories(others + [cat("go-cache", ["/p"]), cat("codex-releases", ["/p/m"], risk: .review)])
         await clean.scanAll(screen: .developer)?.value
-        try check(
-            !clean.selection.contains("go-cache-0") && !clean.selection.contains("codex-releases-0"),
-            "a path above an unticked Review item of a category that is not ticked ahead is not ticked either: \(clean.selection.sorted())")
+        try check(!clean.selection.contains("go-cache-0") && !clean.selection.contains("codex-releases-0"),
+                  "a path above an unticked Review item of a category that is not ticked ahead is not ticked either: \(clean.selection.sorted())")
         await engine.useCategories(others)
         await clean.scanAll(screen: .developer)?.value
         let old = CleanState.preselected(FfiDiscovery(discoveryId: "d1", categories: clean.categories), mode: clean.deleteMode)
         try check(old.contains("node-modules-0") && old.contains("xcode-archives-0"), "the old rule ticks more")
         try check(!old.contains("huggingface-0"), "AM4: not a model, even by the old rule")
-        try check(
-            clean.selection == ["cargo-0", "yarn-0", "uv-0", "node-modules-0"],
-            "ticked ahead plus idle project folders (SL6): not archives or models, not a kept path, a private-looking item or administrator-owned: \(clean.selection.sorted())"
-        )
+        try check(clean.selection == ["cargo-0", "yarn-0", "uv-0", "node-modules-0"],
+                  "ticked ahead plus idle project folders (SL6): not archives or models, not a kept path, a private-looking item or administrator-owned: \(clean.selection.sorted())")
         try check(clean.selection.isSubset(of: old.subtracting(clean.protection.heldIDs)), "never more than the existing rule")
         await engine.configure { $0.unavailable = "unreadable" }
         await clean.scanAll(screen: .developer)?.value
@@ -559,11 +496,8 @@ import TinyEngine
         await engine.useCategories(universe())
         await clean.scan(screen: .cachesLogs, requesting: ["quarantine", "user-caches"])?.value
         await clean.scan(screen: .filesTrash, requesting: ["downloads-old", "trash"])?.value
-        try check(
-            clean.selection == ["user-caches-0", "user-caches-1"]
-                && clean.reading(of: "quarantine") == .results(CleanCategorySummary(bytes: 100, itemCount: 1, isLowerBound: false)),
-            "Files & Trash starts unticked, the Trash row included, Review risk is never ticked ahead, and the other screen keeps its ticks: \(clean.selection.sorted())"
-        )
+        try check(clean.selection == ["user-caches-0", "user-caches-1"] && clean.reading(of: "quarantine") == .results(CleanCategorySummary(bytes: 100, itemCount: 1, isLowerBound: false)),
+                  "Files & Trash starts unticked, the Trash row included, Review risk is never ticked ahead, and the other screen keeps its ticks: \(clean.selection.sorted())")
         await clean.scan(screen: .cachesLogs, requesting: ["quarantine", "user-caches"])?.value
         try check(clean.selection == ["user-caches-0", "user-caches-1"], "Gatekeeper History starts unticked: \(clean.selection.sorted())")
     }
@@ -572,16 +506,12 @@ import TinyEngine
     private static func pathsRemovedThroughOneCategoryAreGoneInTheOthers() async throws {
         func item(_ id: String, _ path: String) -> FfiCleanCandidate { T.candidate(id, path: path) }
         let items = [item("a", "/x/y"), item("b", "/x/y"), item("c", "/x/y/z"), item("d", "/x/other"), item("e", "/x/yy")]
-        try check(
-            CleanState.alreadyRemoved(in: items, done: ["a"], fates: ["a": .deleted]) == ["b", "c"],
-            "the same path and anything below it, by whole components")
-        try check(
-            CleanState.alreadyRemoved(in: items, done: ["a"], fates: ["a": .deleted, "b": .notCleaned(reason: "changed")]) == ["c"],
-            "an item with a result of its own keeps it")
-        let (clean, engine, cleanup) = await make([
-            cat("cargo", ["/h/dev/shared"]), cat("pnpm", ["/h/dev/shared"]), cat("npm", ["/h/dev/shared/pkg"]),
-            cat("yarn", ["/h/dev/other"]),
-        ])
+        try check(CleanState.alreadyRemoved(in: items, done: ["a"], fates: ["a": .deleted]) == ["b", "c"],
+                  "the same path and anything below it, by whole components")
+        try check(CleanState.alreadyRemoved(in: items, done: ["a"], fates: ["a": .deleted, "b": .notCleaned(reason: "changed")]) == ["c"],
+                  "an item with a result of its own keeps it")
+        let (clean, engine, cleanup) = await make([cat("cargo", ["/h/dev/shared"]), cat("pnpm", ["/h/dev/shared"]), cat("npm", ["/h/dev/shared/pkg"]),
+                                                    cat("yarn", ["/h/dev/other"])])
         defer { cleanup() }
         await engine.omitCovers(true)
         await clean.scanAll(screen: .developer)?.value
@@ -589,13 +519,10 @@ import TinyEngine
         await engine.answerRemoval(with: removal(of: clean.categories.filter { $0.id == "cargo" }.flatMap(\.candidates), in: "cargo"))
         try await runScope(clean)
         let outcomes = clean.itemOutcomes()
-        try check(
-            outcomes["cargo-0"] == .deleted && outcomes["pnpm-0"] == .alreadyRemoved && outcomes["npm-0"] == .alreadyRemoved
-                && outcomes["yarn-0"] == nil,
-            "the other categories' items at or below the removed path read as already removed: \(outcomes)")
-        try check(
-            clean.goneIDs == ["cargo-0", "pnpm-0", "npm-0"] && clean.figures(in: ids(.developer)).available.bytes == 100,
-            "they leave the figures, which keep only the folder nobody touched")
+        try check(outcomes["cargo-0"] == .deleted && outcomes["pnpm-0"] == .alreadyRemoved && outcomes["npm-0"] == .alreadyRemoved && outcomes["yarn-0"] == nil,
+                  "the other categories' items at or below the removed path read as already removed: \(outcomes)")
+        try check(clean.goneIDs == ["cargo-0", "pnpm-0", "npm-0"] && clean.figures(in: ids(.developer)).available.bytes == 100,
+                  "they leave the figures, which keep only the folder nobody touched")
         clean.toggle(candidate: "pnpm-0")
         try check(clean.previewSelection.isEmpty, "and an item already gone cannot be run again")
     }
@@ -650,49 +577,39 @@ import TinyEngine
     /// CS2, FFI consent: a scan of a category whose folders hold others' (user-caches lists Spotify's folder) also scans them while they have no
     /// result, so a path covering an unselected Review item is seen and left out; once they have a result it asks for the one category.
     private static func aScanAlsoAsksForTheCategoriesNestedInsideIt() async throws {
-        let (clean, engine, cleanup) = await make(
-            [
-                cat("user-caches", ["/c/a/com.spotify.client", "/c/a/other"]), cat("streaming-caches", ["/c/a/com.spotify.client"], risk: .review),
-                cat("browser-caches"), cat("user-logs", ["/c/l/DiagnosticReports"]), cat("crash-reports", ["/c/l/DiagnosticReports/one.ips"]),
-            ], partners: true)
+        let (clean, engine, cleanup) = await make([
+            cat("user-caches", ["/c/a/com.spotify.client", "/c/a/other"]), cat("streaming-caches", ["/c/a/com.spotify.client"], risk: .review),
+            cat("browser-caches"), cat("user-logs", ["/c/l/DiagnosticReports"]), cat("crash-reports", ["/c/l/DiagnosticReports/one.ips"])], partners: true)
         defer { cleanup() }
-        try check(
-            CleanState.withOverlapPartners(["cargo"], covered: []) == ["cargo"] && CleanState.withOverlapPartners([], covered: []).isEmpty,
-            "a category without partners, and the all-categories scan, are sent as they are")
-        try check(
-            CleanState.withOverlapPartners(["user-logs"], covered: ["jetbrains"]) == ["user-logs", "crash-reports"],
-            "a partner that already has a result is not asked for again")
+        try check(CleanState.withOverlapPartners(["cargo"], covered: []) == ["cargo"] && CleanState.withOverlapPartners([], covered: []).isEmpty,
+                  "a category without partners, and the all-categories scan, are sent as they are")
+        try check(CleanState.withOverlapPartners(["user-logs"], covered: ["jetbrains"]) == ["user-logs", "crash-reports"],
+                  "a partner that already has a result is not asked for again")
         await engine.holdDiscovery()
         let running = clean.scan(screen: .filesTrash, requesting: ["trash"])
-        try check(
-            clean.scan(screen: .cachesLogs, requesting: ["user-logs"]) == nil && clean.queuedScanIDs == ["user-logs"],
-            "a press during a scan waits as asked")
+        try check(clean.scan(screen: .cachesLogs, requesting: ["user-logs"]) == nil && clean.queuedScanIDs == ["user-logs"], "a press during a scan waits as asked")
         await engine.releaseDiscovery()
         await running?.value
         await settle(clean)
         var asked = await engine.requestedIDs
-        try check(
-            asked.last == ["user-logs", "crash-reports", "jetbrains"], "the queue's partners are added when it starts, not when it waits: \(asked)")
+        try check(asked.last == ["user-logs", "crash-reports", "jetbrains"], "the queue's partners are added when it starts, not when it waits: \(asked)")
         await clean.scan(screen: .cachesLogs, requesting: ["user-logs"])?.value
         asked = await engine.requestedIDs
         try check(asked.last == ["user-logs"], "and are not asked for again once they have a result: \(asked.last ?? [])")
         await clean.scan(screen: .cachesLogs, requesting: ["user-caches"])?.value
         asked = await engine.requestedIDs
-        try check(
-            asked.last == ["user-caches", "browser-caches", "chat-caches", "streaming-caches", "yarn", "go-cache"],
-            "user-caches comes with the categories inside ~/Library/Caches that have no result yet, in catalogue order: \(asked.last ?? [])")
+        try check(asked.last == ["user-caches", "browser-caches", "chat-caches", "streaming-caches", "yarn", "go-cache"],
+                  "user-caches comes with the categories inside ~/Library/Caches that have no result yet, in catalogue order: \(asked.last ?? [])")
         let removal = clean.ownClean(in: ["user-caches"])
-        try check(
-            !removal.candidateIDs.contains("user-caches-0") && removal.candidateIDs.contains("user-caches-1"),
-            "its Clean leaves out the folder that covers an unselected Review item of streaming-caches: \(removal.candidateIDs.sorted())")
+        try check(!removal.candidateIDs.contains("user-caches-0") && removal.candidateIDs.contains("user-caches-1"),
+                  "its Clean leaves out the folder that covers an unselected Review item of streaming-caches: \(removal.candidateIDs.sorted())")
     }
 
     /// CS5: a rescan after a run finds files recreated at a path the run removed; they are new items with results of their own, not
     /// "Already removed", while the items that really went with the removed folder stay gone.
     private static func filesRecreatedAfterARunAreNotAlreadyRemoved() async throws {
         let (clean, engine, cleanup) = await make([
-            cat("user-logs", ["/h/Logs/JetBrains"]), cat("jetbrains", ["/h/Logs/JetBrains/idea.log"]), cat("go-cache", ["/h/Caches/go-build"]),
-        ])
+            cat("user-logs", ["/h/Logs/JetBrains"]), cat("jetbrains", ["/h/Logs/JetBrains/idea.log"]), cat("go-cache", ["/h/Caches/go-build"])])
         defer { cleanup() }
         await engine.omitCovers(true)
         await clean.scan(screen: .cachesLogs, requesting: ["user-logs"])?.value
@@ -700,22 +617,17 @@ import TinyEngine
         clean.setScope(ids(.cachesLogs).union(ids(.developer)))
         await engine.answerRemoval(with: removal(of: clean.categories.filter { $0.id == "user-logs" }.flatMap(\.candidates), in: "user-logs"))
         try await runScope(clean)
-        try check(
-            clean.itemOutcomes()["jetbrains-0"] == .alreadyRemoved, "the log inside the removed folder is already removed: \(clean.itemOutcomes())")
-        await engine.useCategories([
-            cat("user-logs", ["/h/Logs/JetBrains"], gen: 2), cat("jetbrains", ["/h/Logs/JetBrains/new.log"], gen: 2),
-            cat("go-cache", ["/h/Caches/go-build"], gen: 2),
-        ])
+        try check(clean.itemOutcomes()["jetbrains-0"] == .alreadyRemoved, "the log inside the removed folder is already removed: \(clean.itemOutcomes())")
+        await engine.useCategories([cat("user-logs", ["/h/Logs/JetBrains"], gen: 2), cat("jetbrains", ["/h/Logs/JetBrains/new.log"], gen: 2),
+                                    cat("go-cache", ["/h/Caches/go-build"], gen: 2)])
         await clean.scan(screen: .developer, requesting: ["jetbrains"])?.value
         let outcomes = clean.itemOutcomes()
-        try check(
-            outcomes["jetbrains-0-g2"] == nil && outcomes["jetbrains-0"] == nil && outcomes["user-logs-0"] == .deleted,
-            "a rescan of the nested category finds a new file, which the run never saw: \(outcomes)")
+        try check(outcomes["jetbrains-0-g2"] == nil && outcomes["jetbrains-0"] == nil && outcomes["user-logs-0"] == .deleted,
+                  "a rescan of the nested category finds a new file, which the run never saw: \(outcomes)")
         let adapter = CleanCardsAdapter(clean: clean, screen: .developer)
         let editors = adapter.content(basis: clean.headroomBasis, disk: nil).rows.first { $0.id == "ed" }
-        try check(
-            editors?.state == .results && editors?.badge == nil && editors?.canClean == true && editors?.bytes == 100,
-            "its row has a Clean and its figure: \(String(describing: editors))")
+        try check(editors?.state == .results && editors?.badge == nil && editors?.canClean == true && editors?.bytes == 100,
+                  "its row has a Clean and its figure: \(String(describing: editors))")
         await clean.scan(screen: .developer, requesting: ["go-cache"])?.value
         try check(clean.itemOutcomes()["jetbrains-0-g2"] == nil, "and another scan changes nothing about it")
     }
@@ -730,8 +642,7 @@ import TinyEngine
         func start() async throws -> Task<Void, Never> {
             await engine.holdRemoval()
             await clean.requestPreview()?.value
-            guard let preview = clean.preview, clean.requestMove() != nil, let run = clean.finishConfirmation(true, previewId: preview.previewId)
-            else {
+            guard let preview = clean.preview, clean.requestMove() != nil, let run = clean.finishConfirmation(true, previewId: preview.previewId) else {
                 throw CheckFailure(message: "no confirmation")
             }
             return run
@@ -742,9 +653,8 @@ import TinyEngine
         await engine.holdDiscovery()
         await engine.releaseRemoval()
         await run.value
-        try check(
-            clean.phase == .scanning && clean.report != nil && clean.showsResult && clean.runSummary != nil,
-            "the queued scan is running and the clean's result line is still there: \(clean.phase)")
+        try check(clean.phase == .scanning && clean.report != nil && clean.showsResult && clean.runSummary != nil,
+                  "the queued scan is running and the clean's result line is still there: \(clean.phase)")
         await engine.releaseDiscovery()
         await settle(clean)
         try check(clean.report != nil && clean.showsResult, "and after the scan: it stays until the selection or a new press changes it")
@@ -758,15 +668,11 @@ import TinyEngine
         await engine.releaseRemoval()
         await run.value
         let failure = clean.error
-        try check(
-            clean.phase == .scanning && failure != nil && failure?.needsRescan == true,
-            "a failed clean's error is still shown while the queued scan runs: \(String(describing: failure))")
+        try check(clean.phase == .scanning && failure != nil && failure?.needsRescan == true, "a failed clean's error is still shown while the queued scan runs: \(String(describing: failure))")
         await engine.failDiscover(with: .Cancelled)
         await engine.releaseDiscovery()
         await settle(clean)
-        try check(
-            clean.error != nil && clean.error != failure && clean.scanCancelled,
-            "the new scan's own error replaces it: \(String(describing: clean.error))")
+        try check(clean.error != nil && clean.error != failure && clean.scanCancelled, "the new scan's own error replaces it: \(String(describing: clean.error))")
     }
 
     /// The Trash tick is dropped only when the Trash itself is rescanned (its contents may have changed); a scan of Leftovers keeps it.
@@ -786,8 +692,7 @@ import TinyEngine
     /// the other project's tick, on an item that needs no more care than before, stays.
     private static func aRescanDropsATickOnAnItemThatNowNeedsMoreCare() async throws {
         let paths = ["/p/app/node_modules", "/p/old/node_modules"]
-        let output = { (gen: Int) in cat("node-modules", paths, gen: gen, risk: .review, itemRisk: .safe, comesBack: .rebuild(command: "npm install"))
-        }
+        let output = { (gen: Int) in cat("node-modules", paths, gen: gen, risk: .review, itemRisk: .safe, comesBack: .rebuild(command: "npm install")) }
         let (clean, engine, cleanup) = await make([output(1)])
         defer { cleanup() }
         await clean.scan(screen: .developer, requesting: ["node-modules"])?.value
@@ -820,30 +725,21 @@ import TinyEngine
         await clean.scan(screen: .developer, requesting: ["node-modules"])?.value
         try check(clean.selection == ["node-modules-1"], "the item node holds is not ticked: \(clean.selection.sorted())")
         let own = clean.ownClean(in: ["node-modules"])
-        try check(
-            own.candidateIDs == ["node-modules-1"] && own.totals.bytes == 100,
-            "and the row's Clean does not count it: \(own.candidateIDs.sorted()) \(own.totals.bytes)")
-        try check(
-            clean.clickAdds(clean.categories[0]) == ["node-modules-1"],
-            "nor does a click on its row add it: \(clean.clickAdds(clean.categories[0]).sorted())")
+        try check(own.candidateIDs == ["node-modules-1"] && own.totals.bytes == 100, "and the row's Clean does not count it: \(own.candidateIDs.sorted()) \(own.totals.bytes)")
+        try check(clean.clickAdds(clean.categories[0]) == ["node-modules-1"], "nor does a click on its row add it: \(clean.clickAdds(clean.categories[0]).sorted())")
         await rescan(clean, engine, output(2, "node"))
         try check(clean.selection == ["node-modules-1-g2"], "a second scan that still finds it held leaves it out again: \(clean.selection.sorted())")
         await rescan(clean, engine, output(3, nil))
         let freed = clean.ownClean(in: ["node-modules"])
-        try check(
-            clean.selection == ["node-modules-1-g3"] && freed.candidateIDs == ["node-modules-0-g3", "node-modules-1-g3"],
-            "once the process has ended the row's Clean counts it again, and the rescan ticks nothing by itself: \(clean.selection.sorted()) \(freed.candidateIDs.sorted())"
-        )
+        try check(clean.selection == ["node-modules-1-g3"] && freed.candidateIDs == ["node-modules-0-g3", "node-modules-1-g3"],
+                  "once the process has ended the row's Clean counts it again, and the rescan ticks nothing by itself: \(clean.selection.sorted()) \(freed.candidateIDs.sorted())")
         clean.toggle(candidate: "node-modules-0-g3")
         await rescan(clean, engine, output(4, "node"))
-        try check(
-            clean.selection == ["node-modules-1-g4"], "a tick on a free item is dropped when a rescan finds it held: \(clean.selection.sorted())")
+        try check(clean.selection == ["node-modules-1-g4"], "a tick on a free item is dropped when a rescan finds it held: \(clean.selection.sorted())")
         clean.toggle(candidate: "node-modules-0-g4")
         try check(clean.selection.contains("node-modules-0-g4"), "a held item can be ticked by hand: \(clean.selection.sorted())")
         await rescan(clean, engine, output(5, "node"))
-        try check(
-            clean.selection == ["node-modules-0-g5", "node-modules-1-g5"],
-            "and that tick stays while the item is still held: \(clean.selection.sorted())")
+        try check(clean.selection == ["node-modules-0-g5", "node-modules-1-g5"], "and that tick stays while the item is still held: \(clean.selection.sorted())")
         // The user clears the row while one item is held: a rescan that finds it free must not tick it on its own.
         clean.toggle(candidate: "node-modules-0-g5")
         clean.toggle(candidate: "node-modules-1-g5")

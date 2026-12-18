@@ -34,15 +34,12 @@ import TinyEngine
     /// (CS1), 1,500 in all. Old Downloads (dl-1 900) starts unticked.
     private static func universe() -> [FfiCleanCategory] {
         [
-            T.category(
-                "user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1"), T.candidate("uc-2", size: 200, path: "/c/uc-2")]),
+            T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1"), T.candidate("uc-2", size: 200, path: "/c/uc-2")]),
             T.category("user-logs", candidates: [T.candidate("lg-1", size: 300, path: "/l/lg-1")]),
-            T.category(
-                "cargo", candidates: [T.candidate("cg-1", size: 400, path: "/d/cargo/cg-1"), T.candidate("cg-2", size: 500, path: "/d/cargo/cg-2")],
-                comesBack: .redownload),
-            T.category(
-                "downloads-old", risk: .review, candidates: [T.candidate("dl-1", risk: .review, size: 900, path: "/u/Downloads/dl-1")],
-                comesBack: .trashOnly),
+            T.category("cargo", candidates: [T.candidate("cg-1", size: 400, path: "/d/cargo/cg-1"), T.candidate("cg-2", size: 500, path: "/d/cargo/cg-2")],
+                       comesBack: .redownload),
+            T.category("downloads-old", risk: .review, candidates: [T.candidate("dl-1", risk: .review, size: 900, path: "/u/Downloads/dl-1")],
+                       comesBack: .trashOnly),
         ]
     }
 
@@ -50,29 +47,20 @@ import TinyEngine
     private static func confirmationUniverse() -> [FfiCleanCategory] {
         [
             T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1")]),
-            T.category(
-                "node-modules", risk: .review,
-                candidates: [
-                    T.candidate("nm-idle", size: 700, path: "/p/old/node_modules"),
-                    T.candidate("nm-active", risk: .review, size: 800, path: "/p/kit/node_modules"),
-                ],
-                comesBack: .rebuild(command: "npm install")),
-            T.category(
-                "android-sdk", risk: .review, desktop: .removeWithTool,
-                candidates: [T.candidate("sdk-1", risk: .review, size: 5_000, path: "/u/Library/Android/sdk/system-images")],
-                comesBack: .redownload, prunes: true),
-            T.category(
-                "trash", risk: .destructive, desktop: .emptyTrash,
-                candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")],
-                comesBack: .notRecoverable),
+            T.category("node-modules", risk: .review, candidates: [T.candidate("nm-idle", size: 700, path: "/p/old/node_modules"),
+                                                                  T.candidate("nm-active", risk: .review, size: 800, path: "/p/kit/node_modules")],
+                       comesBack: .rebuild(command: "npm install")),
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("sdk-1", risk: .review, size: 5_000, path: "/u/Library/Android/sdk/system-images")],
+                       comesBack: .redownload, prunes: true),
+            T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")],
+                       comesBack: .notRecoverable),
         ]
     }
 
     /// The Trash (tr-1 1,500), never ticked by the scan: Done's and Large Files' Empty Trash take it.
     private static func trash() -> FfiCleanCategory {
-        T.category(
-            "trash", risk: .destructive, desktop: .emptyTrash,
-            candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")], comesBack: .notRecoverable)
+        T.category("trash", risk: .destructive, desktop: .emptyTrash,
+                   candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")], comesBack: .notRecoverable)
     }
 
     private static func scanned(_ categories: [FfiCleanCategory]) async -> (CleanState, FakeCleanEngine, () -> Void) {
@@ -95,11 +83,9 @@ import TinyEngine
     /// The band's Clean on Smart Clean's path (staged preview, `ConfirmDialog`, run), with the dialog answered by `answer`.
     /// Returns the run once confirmed.
     /// Presses Smart Clean's Clean through the page's own hooks, so the run is marked as Smart Clean's (SR-2).
-    private static func pressClean(
-        _ clean: CleanState, scope: CleanControlScope,
-        onConfirmed: @escaping @MainActor () -> Void = {},
-        answer: @escaping @MainActor (ConfirmationCopy) -> Bool
-    ) async throws -> Task<Void, Never>? {
+    private static func pressClean(_ clean: CleanState, scope: CleanControlScope,
+                                   onConfirmed: @escaping @MainActor () -> Void = {},
+                                   answer: @escaping @MainActor (ConfirmationCopy) -> Bool) async throws -> Task<Void, Never>? {
         var run: Task<Void, Never>?
         var answered = false
         var hooks = SmartCleanRefreshConfirmation.hooks(clean: clean, close: {})
@@ -111,9 +97,7 @@ import TinyEngine
         }
         var operations = CleanCardsOperations(clean: clean, navigation: CleanCardsNavigation(), screen: .cachesLogs, hooks: hooks)
         operations.screenScoped = false
-        operations.showConfirmation = { _, copy, _, decide in
-            answered = true; decide(answer(copy))
-        }
+        operations.showConfirmation = { _, copy, _, decide in answered = true; decide(answer(copy)) }
         operations.requestClean(scope, rowID: nil, busy: false)
         try await until { answered }
         // Cancel puts the ticks back on a task of its own.
@@ -148,9 +132,7 @@ import TinyEngine
     }
 
     /// One case of `theConfirmationIsTodaysUnderTheGroupsName`: the page's confirmation for `cards` is today's copy under the new name.
-    private static func confirmationCopyIsTodays(_ clean: CleanState, cards: [String], expected: (ConfirmationCopy) -> Bool, what: String)
-        async throws
-    {
+    private static func confirmationCopyIsTodays(_ clean: CleanState, cards: [String], expected: (ConfirmationCopy) -> Bool, what: String) async throws {
         let today = "the selected cards", name = SmartCleanRefreshConfirmation.scopeName
         do {
             tick(cards, in: clean)
@@ -168,13 +150,11 @@ import TinyEngine
                 return false
             }
             guard let before, let after else { throw CheckFailure(message: "\(what): no confirmation") }
-            let renamed = ConfirmationCopy(
-                title: before.title.replacingOccurrences(of: today, with: name),
-                message: before.message.replacingOccurrences(of: today, with: name), confirmLabel: before.confirmLabel,
-                isDestructive: before.isDestructive, cancelLabel: before.cancelLabel, detail: before.detail)
-            try check(
-                after == renamed && after.message.contains("from \(name).") && !after.message.contains(today),
-                "\(what): today's copy under the new name:\n\(after)\nvs\n\(before)")
+            let renamed = ConfirmationCopy(title: before.title.replacingOccurrences(of: today, with: name),
+                                           message: before.message.replacingOccurrences(of: today, with: name), confirmLabel: before.confirmLabel,
+                                           isDestructive: before.isDestructive, cancelLabel: before.cancelLabel, detail: before.detail)
+            try check(after == renamed && after.message.contains("from \(name).") && !after.message.contains(today),
+                      "\(what): today's copy under the new name:\n\(after)\nvs\n\(before)")
             try check(built == after, "\(what): copy(_:removal:clean:) is what the dialog shows: \(String(describing: built))")
             try check(expected(after), "\(what): \(after)")
             try check(clean.selection == ticks, "\(what): Cancel leaves the ticks as they were")
@@ -188,16 +168,13 @@ import TinyEngine
         defer { ProjectsPageSwitch.override = nil }
         let (clean, _, cleanup) = await scanned(confirmationUniverse())
         defer { cleanup() }
-        try await confirmationCopyIsTodays(
-            clean, cards: ["out", "recent"], expected: { $0.message.hasSuffix("kit rebuilds on its next install or build.") },
-            what: "with Recent Projects")
+        try await confirmationCopyIsTodays(clean, cards: ["out", "recent"], expected: { $0.message.hasSuffix("kit rebuilds on its next install or build.") },
+                                           what: "with Recent Projects")
         try await boxIsTheDialogsLines(clean, cards: ["out", "recent"], what: "with Recent Projects")
         try await boxIsTheDialogsLines(clean, cards: ["user-caches", "out", "recent", "android-sdk", "trash"], what: "all of them, old cards")
         tick(["recent"], in: clean)
-        try check(
-            SmartCleanSelectedToClean.facts(removal: layout(clean).selection, clean: clean).last?.text
-                == "kit rebuilds on its next install or build.",
-            "Recent Projects' note closes the box")
+        try check(SmartCleanSelectedToClean.facts(removal: layout(clean).selection, clean: clean).last?.text == "kit rebuilds on its next install or build.",
+                  "Recent Projects' note closes the box")
     }
 
     /// SC-F40: `Selected to clean`'s box says what the band's Clean would confirm, before any preview: the dialog's message after its
@@ -212,11 +189,9 @@ import TinyEngine
         for (cards, what) in cases { try await boxIsTheDialogsLines(clean, cards: cards, what: what) }
         tick([], in: clean)
         try check(SmartCleanSelectedToClean.facts(removal: layout(clean).selection, clean: clean).isEmpty, "nothing ticked: no box")
-        let joined =
-            "Apps and tools make these again. 2.1\u{00A0}GB can’t be put back. Emptying the Trash also empties it on your other disks, and anything added meanwhile."
-        try check(
-            SmartCleanSelectedToClean.lines(of: joined).joined(separator: " ") == joined && SmartCleanSelectedToClean.lines(of: joined).count == 3,
-            "a decimal point never splits a line")
+        let joined = "Apps and tools make these again. 2.1\u{00A0}GB can’t be put back. Emptying the Trash also empties it on your other disks, and anything added meanwhile."
+        try check(SmartCleanSelectedToClean.lines(of: joined).joined(separator: " ") == joined && SmartCleanSelectedToClean.lines(of: joined).count == 3,
+                  "a decimal point never splits a line")
     }
 
     /// One case of `selectedToCleansBoxIsTheDialogsLines`: the box equals the lines the dialog shows after its count.
@@ -233,13 +208,11 @@ import TinyEngine
         guard let shown else { throw CheckFailure(message: "\(what): no confirmation") }
         let box = facts.map(\.text).joined(separator: " ")
         let count = shown.message.replacingOccurrences(of: " " + box, with: "")
-        try check(
-            !facts.isEmpty && shown.message.hasSuffix(" " + box) && count.hasSuffix("from \(name).")
-                && SmartCleanSelectedToClean.lines(of: count).count == 1,
-            "\(what): the box is the dialog's lines after its count:\n\(facts.map(\.text))\nvs\n\(shown.message)")
-        try check(
-            facts.filter(\.cannotBeUndone).map(\.text) == facts.map(\.text).filter { $0.hasSuffix("can’t be put back.") },
-            "\(what): only the line that can't be undone is bold: \(facts)")
+        try check(!facts.isEmpty && shown.message.hasSuffix(" " + box) && count.hasSuffix("from \(name).")
+                  && SmartCleanSelectedToClean.lines(of: count).count == 1,
+                  "\(what): the box is the dialog's lines after its count:\n\(facts.map(\.text))\nvs\n\(shown.message)")
+        try check(facts.filter(\.cannotBeUndone).map(\.text) == facts.map(\.text).filter { $0.hasSuffix("can’t be put back.") },
+                  "\(what): only the line that can't be undone is bold: \(facts)")
     }
 
     // MARK: Cleaning in place (SC-U60, SC-F60, AC-SC6)
@@ -258,30 +231,21 @@ import TinyEngine
         let (clean, _, cleanup) = await scanned(universe())
         defer { cleanup() }
         let plan = SmartCleanRefreshRunPlan(clean: clean)
-        try check(
-            plan.totalBytes == 1_500 && plan.totalMark == .exact && plan.totalBytes == layout(clean).sumBytes,
-            "the run's total is the band's figure when Clean was pressed: \(plan.totalBytes)")
-        try check(
-            plan.cardOf["uc-2"] == "user-caches" && plan.cardOf["lg-1"] == "logs" && plan.cardOf["cg-1"] == "pkg"
-                && plan.cardOf["dl-1"] == "downloads-old", "each item's group: \(plan.cardOf)")
-        let items = [
-            ("uc-1", "user-caches", 100, "/c/uc-1"), ("uc-2", "user-caches", 200, "/c/uc-2"), ("lg-1", "user-logs", 300, "/l/lg-1"),
-            ("cg-1", "cargo", 400, "/d/cargo/cg-1"), ("x-1", "unknown", 0, "/x/1"), ("cg-2", "cargo", 500, "/d/cargo/cg-2"),
-        ]
-        .map {
-            FfiPreviewItem(
-                candidateId: $0.0, categoryId: $0.1, path: $0.3, sizeBytes: UInt64($0.2), risk: .safe, covers: [], permanent: true, needsAdmin: false)
-        }
-        let preview = FfiPreview(
-            previewId: "p1", items: items, excluded: [], bytesSelected: 1_500, expiresInSeconds: 900, bytesToFree: 1_500,
-            bytesToFreeIsUpperBound: false, bytesToTrash: 0, bytesRequested: 0, bytesNeedingAdmin: 0)
+        try check(plan.totalBytes == 1_500 && plan.totalMark == .exact && plan.totalBytes == layout(clean).sumBytes,
+                  "the run's total is the band's figure when Clean was pressed: \(plan.totalBytes)")
+        try check(plan.cardOf["uc-2"] == "user-caches" && plan.cardOf["lg-1"] == "logs" && plan.cardOf["cg-1"] == "pkg"
+                  && plan.cardOf["dl-1"] == "downloads-old", "each item's group: \(plan.cardOf)")
+        let items = [("uc-1", "user-caches", 100, "/c/uc-1"), ("uc-2", "user-caches", 200, "/c/uc-2"), ("lg-1", "user-logs", 300, "/l/lg-1"),
+                     ("cg-1", "cargo", 400, "/d/cargo/cg-1"), ("x-1", "unknown", 0, "/x/1"), ("cg-2", "cargo", 500, "/d/cargo/cg-2")]
+            .map { FfiPreviewItem(candidateId: $0.0, categoryId: $0.1, path: $0.3, sizeBytes: UInt64($0.2), risk: .safe, covers: [], permanent: true, needsAdmin: false) }
+        let preview = FfiPreview(previewId: "p1", items: items, excluded: [], bytesSelected: 1_500, expiresInSeconds: 900, bytesToFree: 1_500,
+                                 bytesToFreeIsUpperBound: false, bytesToTrash: 0, bytesRequested: 0, bytesNeedingAdmin: 0)
         var meter = CleanRunMeter(preview: preview, startedAt: start)
         typealias S = SmartCleanRefreshRun.Status
         func read(_ expected: [String: S], done: Int, bytes: UInt64, _ what: String) throws {
             let run = SmartCleanRefreshRun(meter: meter, plan: plan, at: later)
-            try check(
-                run.statuses == expected && run.itemsDone == done && run.itemsTotal == 6 && run.processedBytes == bytes
-                    && run.line == "Cleaning… \(done) of 6", "\(what): \(run.statuses) \(run.itemsDone) \(run.processedBytes)")
+            try check(run.statuses == expected && run.itemsDone == done && run.itemsTotal == 6 && run.processedBytes == bytes
+                      && run.line == "Cleaning… \(done) of 6", "\(what): \(run.statuses) \(run.itemsDone) \(run.processedBytes)")
         }
         try read(["user-caches": .waiting, "logs": .waiting, "pkg": .waiting], done: 0, bytes: 0, "before the first event every group waits")
         meter = meter.folding(step(0, 6, "/c/uc-1"))
@@ -291,28 +255,22 @@ import TinyEngine
         meter = meter.folding(step(2, 6, "/l/lg-1"))
         try read(["user-caches": .done, "logs": .running(done: 0, total: 1), "pkg": .waiting], done: 2, bytes: 300, "App Caches is done")
         meter = meter.folding(step(3, 6, "/d/cargo/cg-1")).folding(step(4, 6, "/x/1"))
-        try read(
-            ["user-caches": .done, "logs": .done, "pkg": .waiting], done: 4, bytes: 1_000,
-            "core is on an item of no group: Downloaded packages, part done, waits for its turn")
+        try read(["user-caches": .done, "logs": .done, "pkg": .waiting], done: 4, bytes: 1_000,
+                 "core is on an item of no group: Downloaded packages, part done, waits for its turn")
         meter = meter.folding(step(5, 6, "/d/cargo/cg-2"))
         try read(["user-caches": .done, "logs": .done, "pkg": .running(done: 1, total: 2)], done: 5, bytes: 1_000, "its turn again: 1 of 2")
         meter = meter.folding(step(6, 6, "Done"))
         try read(["user-caches": .done, "logs": .done, "pkg": .done], done: 6, bytes: 1_500, "Done finishes every group")
         let full = SmartCleanRefreshRun(meter: meter, plan: plan, at: later)
-        try check(
-            full.percent == 100 && full.level == 1 && full.processedText == CleanFigure.amount(1_500, mark: .exact)
-                && full.ofTotal == "of \(CleanFigure.amount(1_500, mark: .exact))", "full: \(full.percent)% \(full.processedText) \(full.ofTotal)")
-        try check(
-            full.footer == "Cleaning 3 groups · \(CleanFigure.amount(1_500, mark: .exact))",
-            "the table's footer names the groups in the run: \(full.footer)")
+        try check(full.percent == 100 && full.level == 1 && full.processedText == CleanFigure.amount(1_500, mark: .exact)
+                  && full.ofTotal == "of \(CleanFigure.amount(1_500, mark: .exact))", "full: \(full.percent)% \(full.processedText) \(full.ofTotal)")
+        try check(full.footer == "Cleaning 3 groups · \(CleanFigure.amount(1_500, mark: .exact))", "the table's footer names the groups in the run: \(full.footer)")
         // A run the engine finished at once still fills in the meter's minimum time: 0.33 s of 1.2 s is 27.5%, the same share of the bytes.
         let paced = SmartCleanRefreshRun(meter: meter, plan: plan, at: start.addingTimeInterval(0.33))
-        try check(
-            paced.percent == 27 && paced.processedBytes == 412 && paced.itemsDone == 6,
-            "the figure and the percent follow the paced level, the count is core's: \(paced.percent)% \(paced.processedBytes)")
+        try check(paced.percent == 27 && paced.processedBytes == 412 && paced.itemsDone == 6,
+                  "the figure and the percent follow the paced level, the count is core's: \(paced.percent)% \(paced.processedBytes)")
         // The `of` is the confirmed figure with its mark: a prune's `up to` stays.
-        let upTo = SmartCleanRefreshRun(
-            meter: meter, plan: SmartCleanRefreshRunPlan(cardOf: plan.cardOf, totalBytes: 2_000, totalMark: .upTo), at: later)
+        let upTo = SmartCleanRefreshRun(meter: meter, plan: SmartCleanRefreshRunPlan(cardOf: plan.cardOf, totalBytes: 2_000, totalMark: .upTo), at: later)
         try check(upTo.ofTotal == "of \(CleanFigure.amount(2_000, mark: .upTo))" && upTo.processedBytes == 2_000, "a prune's total: \(upTo.ofTotal)")
     }
 
@@ -328,43 +286,34 @@ import TinyEngine
         await engine.streamRemoval(pausingAfter: 3)
         var plan: SmartCleanRefreshRunPlan?
         let removal = layout(clean).selection
-        let run = try await pressClean(
-            clean, scope: SmartCleanRefreshConfirmation.scope(removal: removal, clean: clean),
-            onConfirmed: { plan = SmartCleanRefreshRunPlan(clean: clean) }, answer: { _ in true })
+        let run = try await pressClean(clean, scope: SmartCleanRefreshConfirmation.scope(removal: removal, clean: clean),
+                                       onConfirmed: { plan = SmartCleanRefreshRunPlan(clean: clean) }, answer: { _ in true })
         try await until { await engine.streamPaused && clean.runMeter?.currentID == "cg-1" }
         guard let plan, let live = clean.runMeter.map({ SmartCleanRefreshRun(meter: $0, plan: plan, at: later) }) else {
             throw CheckFailure(message: "no run on the page")
         }
         try check(plan.totalBytes == 1_500, "the plan read when the run started keeps the confirmed figure: \(plan.totalBytes)")
-        try check(
-            live.itemsDone == 2 && live.statuses == ["user-caches": .done, "pkg": .running(done: 0, total: 2), "logs": .waiting],
-            "mid-run: \(live.itemsDone) of \(live.itemsTotal), \(live.statuses)")
+        try check(live.itemsDone == 2 && live.statuses == ["user-caches": .done, "pkg": .running(done: 0, total: 2), "logs": .waiting],
+                  "mid-run: \(live.itemsDone) of \(live.itemsTotal), \(live.statuses)")
         try check(SmartCleanRefreshDone.make(clean: clean) == nil, "no Done while the run goes")
         clean.cancel()
         await engine.resumeStream()
         await run?.value
-        guard let meter = clean.runMeter, let done = SmartCleanRefreshDone.make(clean: clean) else {
-            throw CheckFailure(message: "no Done after Stop")
-        }
+        guard let meter = clean.runMeter, let done = SmartCleanRefreshDone.make(clean: clean) else { throw CheckFailure(message: "no Done after Stop") }
         let ended = SmartCleanRefreshRun(meter: meter, plan: plan, at: later)
         try check(meter.settlement?.leftByStop == ["cg-1", "cg-2", "lg-1"], "core left the rest: \(String(describing: meter.settlement))")
-        try check(
-            ended.itemsDone == 2 && ended.statuses == ["user-caches": .done, "pkg": .waiting, "logs": .waiting],
-            "after Stop what was left is not processed and nothing runs: \(ended.statuses)")
-        try check(
-            done.stopped && done.title == "Cleanup Stopped" && done.freedBytes == 300
-                && done.freedLine == "\(CleanFigure.amount(300, mark: .exact)) cleaned",
-            "Done reads Cleanup Stopped with what was freed: \(done.title) \(done.freedLine)")
-        try check(
-            Set(done.table.rows.map(\.id)) == ["pkg", "logs", "downloads-old"]
-                && done.table.rows.allSatisfy { if case .caption = $0.line { true } else { false } },
-            "the emptied group left; what Stop left stays, with no cause: \(done.table.rows.map(\.id))")
+        try check(ended.itemsDone == 2 && ended.statuses == ["user-caches": .done, "pkg": .waiting, "logs": .waiting],
+                  "after Stop what was left is not processed and nothing runs: \(ended.statuses)")
+        try check(done.stopped && done.title == "Cleanup Stopped" && done.freedBytes == 300 && done.freedLine == "\(CleanFigure.amount(300, mark: .exact)) cleaned",
+                  "Done reads Cleanup Stopped with what was freed: \(done.title) \(done.freedLine)")
+        try check(Set(done.table.rows.map(\.id)) == ["pkg", "logs", "downloads-old"]
+                  && done.table.rows.allSatisfy { if case .caption = $0.line { true } else { false } },
+                  "the emptied group left; what Stop left stays, with no cause: \(done.table.rows.map(\.id))")
         try check(clean.selection == ["cg-1", "cg-2", "lg-1"], "SR-2: processed items unticked, unreached still ticked: \(clean.selection.sorted())")
         let rows = Dictionary(uniqueKeysWithValues: done.table.rows.map { ($0.id, $0.check) })
         try check(rows["pkg"] == .on && rows["logs"] == .on && rows["downloads-old"] == .off, "the groups Stop left are ticked: \(rows)")
-        try check(
-            done.table.band.canClean && done.table.band.cleanTitle == "Clean \(CleanFigure.amount(1_200, mark: .exact))…",
-            "Clean continues at once with what was left: \(done.table.band.cleanTitle)")
+        try check(done.table.band.canClean && done.table.band.cleanTitle == "Clean \(CleanFigure.amount(1_200, mark: .exact))…",
+                  "Clean continues at once with what was left: \(done.table.band.cleanTitle)")
         try check(done.lines.isEmpty, "a Stop names no cause: \(done.lines)")
         // The next Clean: a new preview of only what is ticked, and a new confirmation; Cancel runs nothing.
         for _ in 0..<20 { await Task.yield() }
@@ -376,9 +325,7 @@ import TinyEngine
             asked = $0
             return false
         }
-        try check(
-            asked?.message.hasPrefix("\(CleanCopy.items(3)) · ") == true,
-            "Clean asks again, for the three left: \(String(describing: asked?.message))")
+        try check(asked?.message.hasPrefix("\(CleanCopy.items(3)) · ") == true, "Clean asks again, for the three left: \(String(describing: asked?.message))")
         let runs = await engine.executed.count
         try check(runs == 1 && clean.selection == ["cg-1", "cg-2", "lg-1"], "Cancel runs nothing and keeps the ticks: \(runs) runs")
     }
@@ -387,28 +334,21 @@ import TinyEngine
     private static func onlyThePersonsStopKeepsTicks() async throws {
         let (clean, engine, cleanup) = await scanned(universe())
         defer { cleanup() }
-        let results = [
-            ("uc-1", "user-caches", 100), ("uc-2", "user-caches", 200), ("lg-1", "user-logs", 300), ("cg-1", "cargo", 400), ("cg-2", "cargo", 500),
-        ]
-        .enumerated().map { index, item in
-            FfiRemovalResult(
-                candidateId: item.0, categoryId: item.1, path: "/\(item.0)", sizeBytes: UInt64(item.2),
-                outcome: index == 0 ? .deleted : .notAttempted, extent: index == 0 ? .removed : nil, bytesFreed: index == 0 ? 100 : 0)
-        }
-        await engine.answerRemoval(
-            with: FfiRemovalReport(
-                results: results, bytesSelected: 1_500, bytesFreed: 100, bytesFreedIsUpperBound: false,
-                bytesMovedToTrash: 0, deletedCount: 1, movedCount: 0, failedCount: 0, skippedCount: 0,
-                notAttemptedCount: 4, stopped: .protectionChanged, bytesRequested: 0, authenticationCancelled: false))
+        let results = [("uc-1", "user-caches", 100), ("uc-2", "user-caches", 200), ("lg-1", "user-logs", 300), ("cg-1", "cargo", 400), ("cg-2", "cargo", 500)]
+            .enumerated().map { index, item in
+                FfiRemovalResult(candidateId: item.0, categoryId: item.1, path: "/\(item.0)", sizeBytes: UInt64(item.2),
+                                 outcome: index == 0 ? .deleted : .notAttempted, extent: index == 0 ? .removed : nil, bytesFreed: index == 0 ? 100 : 0)
+            }
+        await engine.answerRemoval(with: FfiRemovalReport(results: results, bytesSelected: 1_500, bytesFreed: 100, bytesFreedIsUpperBound: false,
+                                                          bytesMovedToTrash: 0, deletedCount: 1, movedCount: 0, failedCount: 0, skippedCount: 0,
+                                                          notAttemptedCount: 4, stopped: .protectionChanged, bytesRequested: 0, authenticationCancelled: false))
         let run = try await pressSmartClean(clean)
         await run?.value
         try check(clean.selection.isEmpty, "a run core stopped clears its ticks: \(clean.selection.sorted())")
         // It is not Complete either (audit U4, 2026-11-24): the page says Stopped, and why, since no other line does.
         let done = SmartCleanRefreshDone.make(clean: clean)
-        try check(
-            done?.stopped == true && done?.title == "Cleanup Stopped" && done?.lines.first?.warning == true
-                && done?.lines.first?.text == CleanCopy.stopped(.protectionChanged),
-            "a run core stopped says Stopped and why: \(String(describing: done?.lines))")
+        try check(done?.stopped == true && done?.title == "Cleanup Stopped" && done?.lines.first?.warning == true
+                  && done?.lines.first?.text == CleanCopy.stopped(.protectionChanged), "a run core stopped says Stopped and why: \(String(describing: done?.lines))")
     }
 
     // MARK: Done (SC-U70, SC-U71, SC-F62, AC-SC7)
@@ -417,9 +357,8 @@ import TinyEngine
     /// (the notice gives way to the Cleaning band) and the band showed a count that did not move. The band now says it, and Stop, which
     /// cannot reach the run there, is off with the reason.
     private static func theCleaningLineSaysTheRunWaitsForThePassword() throws {
-        try check(
-            SmartCleanRefreshRun.caption(nil, waitingForAuthentication: true) == CleanCopy.waitingForAuthentication,
-            "the wait wins over the count")
+        try check(SmartCleanRefreshRun.caption(nil, waitingForAuthentication: true) == CleanCopy.waitingForAuthentication,
+                  "the wait wins over the count")
         try check(SmartCleanRefreshRun.caption(nil, waitingForAuthentication: false).isEmpty, "no run read yet, no line")
     }
 
@@ -427,21 +366,15 @@ import TinyEngine
     /// finishes later, each cause but in-use with its action (in use is on the rows), and macOS holding part of the space when free space
     /// rose by less than half of what was freed.
     private static func doneLinesAreTodaysFactsButInUse() throws {
-        let failures = [
-            CleanFailureGroup(kind: .inUse, count: 1, bytes: 300, paths: ["/a"]),
-            CleanFailureGroup(kind: .noPermission, count: 1, bytes: 200, paths: ["/b"]),
-            CleanFailureGroup(kind: .alreadyGone, count: 1, bytes: 100, paths: ["/c"]),
-        ]
+        let failures = [CleanFailureGroup(kind: .inUse, count: 1, bytes: 300, paths: ["/a"]),
+                        CleanFailureGroup(kind: .noPermission, count: 1, bytes: 200, paths: ["/b"]),
+                        CleanFailureGroup(kind: .alreadyGone, count: 1, bytes: 100, paths: ["/c"])]
         let summary = CleanDoneModel(freedBytes: 4_000, trashBytes: 1_000, requestedBytes: 500, failures: failures, freeRise: 1_000)
         let lines = SmartCleanRefreshDone.lines(summary)
-        try check(
-            lines.map { Optional($0.text) } == [
-                summary.trashLine, summary.requestedLine, failures[1].sentence, failures[2].sentence, summary.holdsSpaceLine,
-            ],
-            "today's lines in today's order, in-use left out: \(lines.map(\.text))")
-        try check(
-            lines.map(\.action) == [.emptyTrash, nil, .cause(.allowAccess), nil, nil] && lines.map(\.warning) == [false, false, true, false, false],
-            "each with today's action; only a cause that failed warns: \(lines)")
+        try check(lines.map { Optional($0.text) } == [summary.trashLine, summary.requestedLine, failures[1].sentence, failures[2].sentence, summary.holdsSpaceLine],
+                  "today's lines in today's order, in-use left out: \(lines.map(\.text))")
+        try check(lines.map(\.action) == [.emptyTrash, nil, .cause(.allowAccess), nil, nil] && lines.map(\.warning) == [false, false, true, false, false],
+                  "each with today's action; only a cause that failed warns: \(lines)")
         try check(lines.first?.action?.title == "Empty Trash" && lines[2].action?.title == "Allow Full Disk Access", "the board's action words")
         try check(SmartCleanRefreshDone.lines(CleanDoneModel(freedBytes: 4_000, freeRise: 3_000)).isEmpty, "free space rose enough: no line")
     }
@@ -451,24 +384,16 @@ import TinyEngine
         let (clean, engine, cleanup) = await scanned(universe())
         defer { cleanup() }
         clean.setTrashesRebuilt(true)
-        let results = [
-            ("uc-1", "user-caches", 100), ("uc-2", "user-caches", 200), ("lg-1", "user-logs", 300), ("cg-1", "cargo", 400), ("cg-2", "cargo", 500),
-        ]
-        .map {
-            FfiRemovalResult(
-                candidateId: $0.0, categoryId: $0.1, path: "/\($0.0)", sizeBytes: UInt64($0.2), outcome: .movedToTrash, extent: .movedToTrash)
-        }
-        await engine.answerRemoval(
-            with: FfiRemovalReport(
-                results: results, bytesSelected: 1_500, bytesFreed: 0, bytesFreedIsUpperBound: false,
-                bytesMovedToTrash: 1_500, deletedCount: 0, movedCount: 5, failedCount: 0, skippedCount: 0,
-                notAttemptedCount: 0, stopped: nil, bytesRequested: 0, authenticationCancelled: false))
+        let results = [("uc-1", "user-caches", 100), ("uc-2", "user-caches", 200), ("lg-1", "user-logs", 300), ("cg-1", "cargo", 400), ("cg-2", "cargo", 500)]
+            .map { FfiRemovalResult(candidateId: $0.0, categoryId: $0.1, path: "/\($0.0)", sizeBytes: UInt64($0.2), outcome: .movedToTrash, extent: .movedToTrash) }
+        await engine.answerRemoval(with: FfiRemovalReport(results: results, bytesSelected: 1_500, bytesFreed: 0, bytesFreedIsUpperBound: false,
+                                                          bytesMovedToTrash: 1_500, deletedCount: 0, movedCount: 5, failedCount: 0, skippedCount: 0,
+                                                          notAttemptedCount: 0, stopped: nil, bytesRequested: 0, authenticationCancelled: false))
         let run = try await pressSmartClean(clean)
         await run?.value
         guard let done = SmartCleanRefreshDone.make(clean: clean) else { throw CheckFailure(message: "no Done after a move to the Trash") }
-        try check(
-            done.freedLine == "0 KB cleaned" && done.lines.map(\.text) == ["\(CleanCopy.bytes(1_500)) moved to the Trash"]
-                && done.lines.first?.action == .emptyTrash, "the Trash apart, with Empty Trash: \(done.freedLine) \(done.lines)")
+        try check(done.freedLine == "0 KB cleaned" && done.lines.map(\.text) == ["\(CleanCopy.bytes(1_500)) moved to the Trash"]
+                  && done.lines.first?.action == .emptyTrash, "the Trash apart, with Empty Trash: \(done.freedLine) \(done.lines)")
     }
 
     // MARK: Whose run (section 3.11, SC-F62; plan task 06b)
@@ -484,9 +409,7 @@ import TinyEngine
         var confirmed = false
         var hooks = SmartCleanRefreshConfirmation.hooks(clean: clean, close: {})
         let marks = hooks.cleanConfirmed
-        hooks.cleanConfirmed = {
-            run = $0.run; confirmed = true; marks($0)
-        }
+        hooks.cleanConfirmed = { run = $0.run; confirmed = true; marks($0) }
         var operations = CleanCardsOperations(clean: clean, navigation: CleanCardsNavigation(), screen: .cachesLogs, hooks: hooks)
         operations.screenScoped = false
         operations.showConfirmation = { _, _, _, decide in decide(true) }
@@ -504,9 +427,8 @@ import TinyEngine
         await engine.holdRemoval()
         let run = try await pressSmartClean(clean)
         try await until { await engine.removalHeld }
-        try check(
-            SmartCleanRefreshState.ranHere(clean) && clean.smartCleanRun == clean.operation && page(clean) == .cleaning,
-            "Smart Clean's own run is drawn in place: \(page(clean))")
+        try check(SmartCleanRefreshState.ranHere(clean) && clean.smartCleanRun == clean.operation && page(clean) == .cleaning,
+                  "Smart Clean's own run is drawn in place: \(page(clean))")
         try check(!SmartCleanRefreshPageRules.showsNotices(state: .cleaning, clean: clean), "its running line is the band's, not a notice")
         await engine.releaseRemoval()
         await run?.value
@@ -516,13 +438,11 @@ import TinyEngine
         await engine.failExecute(with: .PreviewInvalid(detail: "the folder changed"))
         let failed = try await pressSmartClean(clean)
         await failed?.value
-        try check(
-            clean.report == first && clean.report != nil && clean.reportRun != clean.smartCleanRun,
-            "the run that threw left the earlier report, which is not its own")
+        try check(clean.report == first && clean.report != nil && clean.reportRun != clean.smartCleanRun,
+                  "the run that threw left the earlier report, which is not its own")
         try check(page(clean) == .results, "a run that threw never shows the previous run's Done: \(page(clean))")
-        try check(
-            clean.error?.needsRescan == true && SmartCleanRefreshPageRules.showsNotices(state: page(clean), clean: clean),
-            "its error is today's notice on the page: \(String(describing: clean.error))")
+        try check(clean.error?.needsRescan == true && SmartCleanRefreshPageRules.showsNotices(state: page(clean), clean: clean),
+                  "its error is today's notice on the page: \(String(describing: clean.error))")
     }
 
     /// Large Files' Empty Trash runs through the same `CleanState` while Smart Clean's Done stands: the page shows Results with ticks locked
@@ -535,20 +455,17 @@ import TinyEngine
         try check(page(clean) == .done, "Smart Clean's own run ended in Done: \(page(clean))")
         await engine.holdRemoval()
         var finished = false
-        LargeFilesTrash.empty(
-            clean: clean, navigation: CleanCardsNavigation(),
-            confirm: { _, _, _, decide in decide(true) }, finished: { finished = true })
+        LargeFilesTrash.empty(clean: clean, navigation: CleanCardsNavigation(),
+                              confirm: { _, _, _, decide in decide(true) }, finished: { finished = true })
         try await until { await engine.removalHeld }
-        try check(
-            clean.phase == .executing && !SmartCleanRefreshState.ranHere(clean) && page(clean) == .results,
-            "another feature's run is Results on Smart Clean, never Cleaning: \(page(clean))")
+        try check(clean.phase == .executing && !SmartCleanRefreshState.ranHere(clean) && page(clean) == .results,
+                  "another feature's run is Results on Smart Clean, never Cleaning: \(page(clean))")
         try check(CleanReviewPanelModel.lockReason(clean) != nil, "the ticks are locked while it runs")
         try check(SmartCleanRefreshPageRules.showsNotices(state: page(clean), clean: clean), "today's running line says what runs")
         await engine.releaseRemoval()
         try await until { finished }
-        try check(
-            clean.report != nil && clean.reportRun != clean.smartCleanRun && page(clean) == .results,
-            "its report is not Smart Clean's: Results, never Done: \(page(clean))")
+        try check(clean.report != nil && clean.reportRun != clean.smartCleanRun && page(clean) == .results,
+                  "its report is not Smart Clean's: Results, never Done: \(page(clean))")
     }
 
     /// A run started elsewhere throws after Smart Clean's Done: no report is that run's, so the page shows Results with its error, never
@@ -558,27 +475,16 @@ import TinyEngine
     private static func aRunStartedElsewhereThatThrowsNeverShowsSmartCleansDone() async throws {
         typealias Start = @MainActor (CleanState, @escaping @MainActor () -> Void) -> Void
         let elsewhere: [(name: String, keepsReport: Bool, start: Start)] = [
-            (
-                "Large Files' Empty Trash", true,
-                { clean, finished in
-                    LargeFilesTrash.empty(
-                        clean: clean, navigation: CleanCardsNavigation(),
-                        confirm: { _, _, _, decide in decide(true) }, finished: finished)
-                }
-            ),
-            (
-                "a card screen's Trash row", true,
-                { clean, finished in
-                    let hooks = CleanRowsHooks(cleanConfirmed: { confirmed in
-                        Task {
-                            await confirmed.run?.value; finished()
-                        }
-                    })
-                    var row = CleanCardsOperations(clean: clean, navigation: CleanCardsNavigation(), screen: .filesTrash, hooks: hooks)
-                    row.showConfirmation = { _, _, _, decide in decide(true) }
-                    row.requestClean(row: CleanCardsOperations.trashID, busy: false)
-                }
-            ),
+            ("Large Files' Empty Trash", true, { clean, finished in
+                LargeFilesTrash.empty(clean: clean, navigation: CleanCardsNavigation(),
+                                      confirm: { _, _, _, decide in decide(true) }, finished: finished)
+            }),
+            ("a card screen's Trash row", true, { clean, finished in
+                let hooks = CleanRowsHooks(cleanConfirmed: { confirmed in Task { await confirmed.run?.value; finished() } })
+                var row = CleanCardsOperations(clean: clean, navigation: CleanCardsNavigation(), screen: .filesTrash, hooks: hooks)
+                row.showConfirmation = { _, _, _, decide in decide(true) }
+                row.requestClean(row: CleanCardsOperations.trashID, busy: false)
+            }),
         ]
         for (name, keepsReport, start) in elsewhere {
             let (clean, engine, cleanup) = await scanned(universe() + [trash()])
@@ -594,12 +500,10 @@ import TinyEngine
             let runs = await engine.executed.count
             try check(runs == 2 && clean.phase == .ready, "\(name): the run reached core and threw: \(runs) runs")
             try check(page(clean) == .results, "\(name): Results, never Smart Clean's earlier Done: \(page(clean))")
-            try check(
-                clean.reportRun == nil && (keepsReport ? clean.report == first : clean.report == nil),
-                "\(name): the report is the earlier one or none, and no run's")
-            try check(
-                clean.error?.needsRescan == true && SmartCleanRefreshPageRules.showsNotices(state: page(clean), clean: clean),
-                "\(name): its error is today's notice on the page: \(String(describing: clean.error))")
+            try check(clean.reportRun == nil && (keepsReport ? clean.report == first : clean.report == nil),
+                      "\(name): the report is the earlier one or none, and no run's")
+            try check(clean.error?.needsRescan == true && SmartCleanRefreshPageRules.showsNotices(state: page(clean), clean: clean),
+                      "\(name): its error is today's notice on the page: \(String(describing: clean.error))")
         }
     }
 
@@ -615,43 +519,33 @@ import TinyEngine
         }
         var asked = false
         var cancelled = SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: nil, close: {})
-        cancelled.showConfirmation = { _, _, _, decide in
-            asked = true; decide(false)
-        }
+        cancelled.showConfirmation = { _, _, _, decide in asked = true; decide(false) }
         cancelled.emptyTrash()
         try await until { asked }
         for _ in 0..<20 { await Task.yield() }
         var runs = await engine.executed.count
-        try check(
-            runs == 1 && page(clean) == .done && SmartCleanRefreshDone.make(clean: clean)?.freedBytes == before.freedBytes,
-            "Cancel leaves Done and what it freed: \(page(clean)), \(runs) runs")
+        try check(runs == 1 && page(clean) == .done && SmartCleanRefreshDone.make(clean: clean)?.freedBytes == before.freedBytes,
+                  "Cancel leaves Done and what it freed: \(page(clean)), \(runs) runs")
         // Nothing in the Trash: the scan finds no row, nothing asks, and Done stays.
         await engine.useCategories(universe())
         asked = false
         var empty = SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: nil, close: {})
-        empty.showConfirmation = { _, _, _, decide in
-            asked = true; decide(true)
-        }
+        empty.showConfirmation = { _, _, _, decide in asked = true; decide(true) }
         empty.emptyTrash()
         try await until { await engine.requestedIDs.count >= 3 && clean.phase == .ready }
         for _ in 0..<20 { await Task.yield() }
         runs = await engine.executed.count
         try check(!asked && runs == 1 && page(clean) == .done, "an empty Trash asks nothing and leaves Done: \(page(clean)), asked \(asked)")
-        try check(
-            clean.actions.notice?.text == CleanCopy.trashAlreadyEmpty, "and the press is answered: \(String(describing: clean.actions.notice?.text))")
+        try check(clean.actions.notice?.text == CleanCopy.trashAlreadyEmpty, "and the press is answered: \(String(describing: clean.actions.notice?.text))")
         // A Trash that could not be read is not an empty one: nothing says it is (code review, 2026-11-25).
         clean.actions.dismissNotice()
-        await engine.useCategories(
-            universe() + [T.category("trash", risk: .destructive, desktop: .emptyTrash, status: .failed(detail: "not permitted"))])
+        await engine.useCategories(universe() + [T.category("trash", risk: .destructive, desktop: .emptyTrash, status: .failed(detail: "not permitted"))])
         var unread = SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: nil, close: {})
-        unread.showConfirmation = { _, _, _, decide in
-            asked = true; decide(true)
-        }
+        unread.showConfirmation = { _, _, _, decide in asked = true; decide(true) }
         unread.emptyTrash()
         try await until { clean.actions.notice != nil }
-        try check(
-            !asked && clean.actions.notice?.text == CleanCopy.trashNotEmptiedHere && clean.actions.notice?.tone == .warning && page(clean) == .done,
-            "an unread Trash asks nothing, is never said to be empty, and the press is answered: \(String(describing: clean.actions.notice?.text))")
+        try check(!asked && clean.actions.notice?.text == CleanCopy.trashNotEmptiedHere && clean.actions.notice?.tone == .warning && page(clean) == .done,
+                  "an unread Trash asks nothing, is never said to be empty, and the press is answered: \(String(describing: clean.actions.notice?.text))")
     }
 
     /// The scan Done's Empty Trash runs keeps the run's report, and a queued scan keeps it too. A rescan pressed while that step scan
@@ -684,30 +578,24 @@ import TinyEngine
         await engine.useCategories(universe())
         await engine.failDiscover(with: .InvalidInput(detail: "no home folder"))
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        try check(
-            page(clean) == .idle && clean.error != nil && SmartCleanRefreshPageRules.showsNotices(state: .idle, clean: clean),
-            "a failed scan is Idle with its notice: \(String(describing: clean.error))")
+        try check(page(clean) == .idle && clean.error != nil && SmartCleanRefreshPageRules.showsNotices(state: .idle, clean: clean),
+                  "a failed scan is Idle with its notice: \(String(describing: clean.error))")
         await engine.failDiscover(with: nil)
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        try check(
-            page(clean) == .results && clean.error == nil && !SmartCleanRefreshPageRules.showsNotices(state: .results, clean: clean),
-            "a scan that works clears it")
+        try check(page(clean) == .results && clean.error == nil && !SmartCleanRefreshPageRules.showsNotices(state: .results, clean: clean),
+                  "a scan that works clears it")
         // A preview core refuses as out of date: its error asks for a rescan, so it outlasts the ticks going back.
         await engine.failPreview(with: .PreviewInvalid(detail: "a folder changed"))
-        var operations = CleanCardsOperations(
-            clean: clean, navigation: CleanCardsNavigation(), screen: .cachesLogs,
-            hooks: SmartCleanRefreshConfirmation.hooks(clean: clean, close: {}))
+        var operations = CleanCardsOperations(clean: clean, navigation: CleanCardsNavigation(), screen: .cachesLogs,
+                                              hooks: SmartCleanRefreshConfirmation.hooks(clean: clean, close: {}))
         operations.screenScoped = false
         var asked = false
-        operations.showConfirmation = { _, _, _, decide in
-            asked = true; decide(false)
-        }
+        operations.showConfirmation = { _, _, _, decide in asked = true; decide(false) }
         operations.requestClean(SmartCleanRefreshConfirmation.scope(removal: layout(clean).selection, clean: clean), rowID: nil, busy: false)
         try await until { clean.error != nil && !clean.previewLoading }
         for _ in 0..<20 { await Task.yield() }
         try check(!asked && clean.phase == .ready && clean.smartCleanRun == nil, "a failed preview asks nothing and runs nothing")
-        try check(
-            page(clean) == .results && clean.error?.needsRescan == true && SmartCleanRefreshPageRules.showsNotices(state: .results, clean: clean),
-            "a failed preview after Clean shows its notice over Results: \(String(describing: clean.error))")
+        try check(page(clean) == .results && clean.error?.needsRescan == true && SmartCleanRefreshPageRules.showsNotices(state: .results, clean: clean),
+                  "a failed preview after Clean shows its notice over Results: \(String(describing: clean.error))")
     }
 }

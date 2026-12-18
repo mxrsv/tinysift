@@ -27,17 +27,11 @@ import TinyEngine
     private static func file(_ path: String, _ gb: Double) -> FfiSpaceNode { StorageTests.file(path, UInt64(gb * Double(gigabyte))) }
 
     private static var homeReport: FfiStorageReport {
-        StorageTests.report(
-            home,
-            children: [
-                dir(
-                    "\(home)/Library", 60,
-                    children: [
-                        dir("\(home)/Library/Caches", 20), dir("\(home)/Library/Application Support", 30),
-                        dir("\(home)/Library/Containers", 6), dir("\(home)/Library/Logs", 4),
-                    ], omitted: 0),
-                dir("\(home)/Documents", 25), file("\(home)/backup.zip", 10), dir("\(home)/zeta", 5),
-            ], omittedCount: 40, omittedBytes: 100_000)
+        StorageTests.report(home, children: [
+            dir("\(home)/Library", 60, children: [dir("\(home)/Library/Caches", 20), dir("\(home)/Library/Application Support", 30),
+                                                 dir("\(home)/Library/Containers", 6), dir("\(home)/Library/Logs", 4)], omitted: 0),
+            dir("\(home)/Documents", 25), file("\(home)/backup.zip", 10), dir("\(home)/zeta", 5),
+        ], omittedCount: 40, omittedBytes: 100_000)
     }
 
     private static func disk(availableGB: UInt64) -> FfiDiskCapacity {

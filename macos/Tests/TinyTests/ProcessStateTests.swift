@@ -194,11 +194,9 @@ import TinyEngine
 
     private static func searchAndSortKeepUnavailableLast() throws {
         // Rows without an executable path are background groups; only the first has a bundle.
-        let rows = [
-            process(3, name: "Safari", user: "alice", cpu: 25, memory: 4096, executable: "/Applications/Safari.app/Contents/MacOS/Safari"),
-            process(1, name: "helper", user: "root", cpu: nil, memory: nil),
-            process(2, name: "worker", user: "alice", cpu: 150, memory: 0),
-        ]
+        let rows = [process(3, name: "Safari", user: "alice", cpu: 25, memory: 4096, executable: "/Applications/Safari.app/Contents/MacOS/Safari"),
+                    process(1, name: "helper", user: "root", cpu: nil, memory: nil),
+                    process(2, name: "worker", user: "alice", cpu: 150, memory: 0)]
         let state = AppState()
         state.apply(snapshot(rows))
         try check(state.listTab == .apps && state.visibleGroups.flatMap(\.members).map(\.pid) == [3], "Apps tab is the default")
@@ -242,9 +240,8 @@ import TinyEngine
         let appID = state.groups.first { $0.isApplication }!.id
         let processID = state.groups.first { !$0.isApplication }!.id
         state.toggleGroup(appID)
-        try check(
-            state.groupSelection == appID && !state.inspectorOpen && state.selection == nil,
-            "expanding an app shows actions without opening details")
+        try check(state.groupSelection == appID && !state.inspectorOpen && state.selection == nil,
+                  "expanding an app shows actions without opening details")
         try check(state.actions.pending == nil && !state.refreshing, "expansion neither quits nor requests process details")
         state.toggleGroup(processID)
         try check(state.groupSelection == processID && !state.inspectorOpen, "only the newly selected row stays expanded")
@@ -257,9 +254,8 @@ import TinyEngine
         state.inspectGroup(processID)
         try check(state.inspectorOpen && state.selection == background.identity, "background View Details selects that exact process")
         state.closeInspector()
-        try check(
-            !state.inspectorOpen && state.selection == nil && state.detail == nil,
-            "closing process details clears detail selection")
+        try check(!state.inspectorOpen && state.selection == nil && state.detail == nil,
+                  "closing process details clears detail selection")
         state.stop()
         state.apply(snapshot([process(20, start: 99)]))
         try check(state.selectedGroup == nil, "a reused PID does not inherit the expanded actions")
@@ -282,9 +278,8 @@ import TinyEngine
         state.acceptDetail(detail(process), for: process.identity, generation: 1)
         try check(state.detail != nil && state.inspectorOpen, "process detail loaded before closing")
         state.closeInspector()
-        try check(
-            state.selection == nil && state.detail == nil && state.groupSelection == groupID,
-            "closing loaded details clears them and retains inline actions")
+        try check(state.selection == nil && state.detail == nil && state.groupSelection == groupID,
+                  "closing loaded details clears them and retains inline actions")
         state.acceptDetail(detail(process), for: process.identity, generation: 1)
         try check(state.detail == nil && !state.inspectorOpen, "late response cannot reopen closed details")
         state.stop()
@@ -294,8 +289,8 @@ import TinyEngine
         let state = AppState()
         let first = process(10), next = process(20)
         state.apply(snapshot([first, next]))
-        state.select(first.identity)  // generation 1
-        state.select(next.identity)  // generation 2
+        state.select(first.identity) // generation 1
+        state.select(next.identity) // generation 2
         state.acceptDetail(detail(first), for: first.identity, generation: 1)
         try check(state.detail == nil, "late previous selection discarded")
         state.acceptDetail(detail(next), for: next.identity, generation: 2)
@@ -309,29 +304,24 @@ import TinyEngine
         let state = AppState()
         state.recordListError(CocoaError(.fileReadNoPermission))
         try check(state.listError != nil && state.sampledAt == nil, "first failure unavailable")
-        try check(
-            !state.snapshotIsCurrent && state.overviewRefreshStatus == state.listError
-                && state.overviewSampleContext == "CPU, RAM and app readings are unavailable.",
-            "Overview exposes the first failure without fabricated readings")
-        try check(
-            state.cpuReading == .text("Unavailable") && state.memoryReading == .text("Unavailable"),
-            "the first failed CPU and RAM sample says unavailable")
+        try check(!state.snapshotIsCurrent && state.overviewRefreshStatus == state.listError
+                  && state.overviewSampleContext == "CPU, RAM and app readings are unavailable.",
+                  "Overview exposes the first failure without fabricated readings")
+        try check(state.cpuReading == .text("Unavailable") && state.memoryReading == .text("Unavailable"),
+                  "the first failed CPU and RAM sample says unavailable")
         state.apply(snapshot([process(5)]))
         let sampledAt = state.sampledAt
         try check(state.snapshotIsCurrent && state.overviewRefreshStatus == nil, "a successful visible sample is current")
         state.recordListError(CocoaError(.fileReadNoPermission))
         try check(state.listError != nil && state.processes.map(\.pid) == [5], "failure retains last-good data")
-        try check(
-            !state.snapshotIsCurrent && state.sampledAt == sampledAt && !state.overviewGroups.isEmpty
-                && state.overviewRefreshStatus == state.listError
-                && state.overviewSampleContext?.contains("Last-known CPU, RAM and app readings from") == true
-                && state.overviewSampleCaption?.contains("Last known") == true,
-            "retained nonempty rows keep the error, last successful time and stale context visible")
+        try check(!state.snapshotIsCurrent && state.sampledAt == sampledAt && !state.overviewGroups.isEmpty
+                  && state.overviewRefreshStatus == state.listError && state.overviewSampleContext?.contains("Last-known CPU, RAM and app readings from") == true
+                  && state.overviewSampleCaption?.contains("Last known") == true,
+                  "retained nonempty rows keep the error, last successful time and stale context visible")
         state.apply(snapshot([process(6)]))
         try check(state.listError == nil && state.processes.map(\.pid) == [6], "successful retry clears stale")
-        try check(
-            state.snapshotIsCurrent && state.overviewRefreshStatus == nil && state.overviewSampleContext == nil,
-            "successful retry clears all stale presentation")
+        try check(state.snapshotIsCurrent && state.overviewRefreshStatus == nil && state.overviewSampleContext == nil,
+                  "successful retry clears all stale presentation")
     }
 
     private static func cancelledResponseCannotInstallDetail() throws {
@@ -356,9 +346,8 @@ import TinyEngine
             state.recordListError(CocoaError(.fileReadNoPermission))
             try check(state.selection == owner.identity, "a failed refresh retains the pending exact identity")
             state.apply(snapshot([previous, owner]))
-            try check(
-                state.selectedProcess?.identity == owner.identity && state.selectedGroup?.members.contains(owner) == true,
-                "Ports Inspect resolves a newly sampled owner, with or without a prior group")
+            try check(state.selectedProcess?.identity == owner.identity && state.selectedGroup?.members.contains(owner) == true,
+                      "Ports Inspect resolves a newly sampled owner, with or without a prior group")
             try check(state.inspectorOpen && state.detailError == nil, "resolved port owner opens its inspector")
         }
     }
@@ -383,17 +372,16 @@ import TinyEngine
         let previous = process(10), owner = process(20)
         let state = AppState()
         state.apply(snapshot([previous]))
-        state.select(previous.identity)  // generation 1
-        state.select(owner.identity)  // generation 2, waiting for its group
+        state.select(previous.identity) // generation 1
+        state.select(owner.identity) // generation 2, waiting for its group
         state.acceptDetail(detail(previous), for: previous.identity, generation: 1)
         try check(state.detail == nil, "an old group's response cannot replace pending port inspection")
         state.selectGroup(nil)
         state.stop()
         state.apply(snapshot([previous, owner]))
         state.acceptDetail(detail(owner), for: owner.identity, generation: 2)
-        try check(
-            state.selection == nil && state.groupSelection == nil && state.detail == nil,
-            "closing pending inspection cancels selection and rejects its late response")
+        try check(state.selection == nil && state.groupSelection == nil && state.detail == nil,
+                  "closing pending inspection cancels selection and rejects its late response")
     }
 
     private static func process(
@@ -405,12 +393,7 @@ import TinyEngine
             startTime: start, cpuPercent: cpu, cpuMeasured: cpu != nil, memoryBytes: memory, executablePath: executable, refusal: nil)
     }
     private static func snapshot(_ rows: [FfiProcessInfo]) -> FfiProcessSnapshot {
-        FfiProcessSnapshot(
-            processes: rows, sampledAt: 100, cpuMeasured: true,
-            systemUsage: FfiSystemUsage(
-                cpuPercent: nil, cpuWarmingUp: true, memoryUsedBytes: nil, memoryTotalBytes: nil, memoryAppsBytes: nil, memoryWiredBytes: nil,
-                memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil, logicalCores: nil, loadAverage: nil, swapUsedBytes: nil, swapTotalBytes: nil,
-                memoryPressure: nil))
+        FfiProcessSnapshot(processes: rows, sampledAt: 100, cpuMeasured: true, systemUsage: FfiSystemUsage(cpuPercent: nil, cpuWarmingUp: true, memoryUsedBytes: nil, memoryTotalBytes: nil, memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil, logicalCores: nil, loadAverage: nil, swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: nil))
     }
     private static func detail(_ row: FfiProcessInfo) -> FfiProcessDetail {
         FfiProcessDetail(process: row, parent: .none, children: [], ports: nil, portsError: "Unavailable")

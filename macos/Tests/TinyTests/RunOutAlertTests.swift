@@ -33,10 +33,8 @@ import TinyEngine
     }
 
     /// The record's ticks from `start` to `end`: each tick first takes the readings the tools wrote by then, then the alerts look.
-    private static func drive(
-        from start: Date, to end: Date, readings: (Date) -> [AgentLimitReading],
-        history: inout LimitHistory, episodes: inout AlertEpisodes
-    ) -> [(Date, AlertNotice)] {
+    private static func drive(from start: Date, to end: Date, readings: (Date) -> [AgentLimitReading],
+                              history: inout LimitHistory, episodes: inout AlertEpisodes) -> [(Date, AlertNotice)] {
         var posted: [(Date, AlertNotice)] = []
         var now = start
         while now <= end {
@@ -52,32 +50,23 @@ import TinyEngine
     /// window past its reset will not run out; a spent limit is the low-limit alert's.
     private static func theRuleNeedsTwentyMinutesAndFifteenMinutesOfLead() throws {
         let resets = base + 5 * hour
-        try check(
-            RunOutRule.forecast(points([(0, 10), (19 * minute, 40)]), resetsAt: resets, at: base + 19 * minute) == .unknown,
-            "19 minutes of readings is not enough")
+        try check(RunOutRule.forecast(points([(0, 10), (19 * minute, 40)]), resetsAt: resets, at: base + 19 * minute) == .unknown,
+                  "19 minutes of readings is not enough")
         guard case .runsOut(let early) = RunOutRule.forecast(points([(0, 10), (20 * minute, 40)]), resetsAt: resets, at: base + 20 * minute) else {
             throw CheckFailure(message: "20 minutes of readings at 90% an hour projects a run-out")
         }
         try check(abs(early.runsOutAt.timeIntervalSince(base + 60 * minute)) < 1 && early.resetsAt == resets, "40% at 90%/h is out 40 minutes later")
         let lead = RunOutRule.minimumLead
-        try check(
-            RunOutRule.forecast(points([(0, 10), (20 * minute, 40)]), resetsAt: base + 60 * minute + lead - 1, at: base + 20 * minute) == .wontRunOut,
-            "a run-out under 15 minutes before the reset is not one")
-        try check(
-            RunOutRule.forecast(points([(0, 10), (20 * minute, 40)]), resetsAt: base + 60 * minute + lead, at: base + 20 * minute) != .wontRunOut,
-            "15 minutes before the reset is one")
-        try check(
-            RunOutRule.forecast(points([(0, 40), (30 * minute, 40)]), resetsAt: resets, at: base + 30 * minute) == .wontRunOut,
-            "flat use will not run out")
-        try check(
-            RunOutRule.forecast(points([(0, 10), (30 * minute, 40)]), resetsAt: resets, at: resets) == .wontRunOut, "a window at its reset will not")
-        try check(
-            RunOutRule.forecast(points([(0, 10), (30 * minute, 100)]), resetsAt: resets, at: base + 30 * minute) == .unknown,
-            "a spent limit is not projected")
+        try check(RunOutRule.forecast(points([(0, 10), (20 * minute, 40)]), resetsAt: base + 60 * minute + lead - 1, at: base + 20 * minute) == .wontRunOut,
+                  "a run-out under 15 minutes before the reset is not one")
+        try check(RunOutRule.forecast(points([(0, 10), (20 * minute, 40)]), resetsAt: base + 60 * minute + lead, at: base + 20 * minute) != .wontRunOut,
+                  "15 minutes before the reset is one")
+        try check(RunOutRule.forecast(points([(0, 40), (30 * minute, 40)]), resetsAt: resets, at: base + 30 * minute) == .wontRunOut, "flat use will not run out")
+        try check(RunOutRule.forecast(points([(0, 10), (30 * minute, 40)]), resetsAt: resets, at: resets) == .wontRunOut, "a window at its reset will not")
+        try check(RunOutRule.forecast(points([(0, 10), (30 * minute, 100)]), resetsAt: resets, at: base + 30 * minute) == .unknown, "a spent limit is not projected")
         // Time without a reading is time without use: an hour later with nothing new, 90%/h has slowed to 30%/h, out after the reset.
-        try check(
-            RunOutRule.forecast(points([(0, 10), (20 * minute, 40)]), resetsAt: base + 2 * hour, at: base + 80 * minute) == .wontRunOut,
-            "an hour without a reading slows the pace")
+        try check(RunOutRule.forecast(points([(0, 10), (20 * minute, 40)]), resetsAt: base + 2 * hour, at: base + 80 * minute) == .wontRunOut,
+                  "an hour without a reading slows the pace")
     }
 
     /// AC-A3: a 1-point step 3 minutes into a window, which the window's 60-second forecast projects, posts nothing; nor does the same
@@ -86,18 +75,15 @@ import TinyEngine
         let resets = base + 4 * hour
         var history = LimitHistory()
         var episodes = AlertEpisodes()
-        let posted = drive(
-            from: base, to: base + hour,
-            readings: { now in
-                let elapsed = now.timeIntervalSince(base)
-                guard elapsed.truncatingRemainder(dividingBy: 3 * minute) == 0 else { return [] }
-                return [reading(used: elapsed == 0 ? 40 : 41, at: now, resets: resets)]
-            }, history: &history, episodes: &episodes)
+        let posted = drive(from: base, to: base + hour, readings: { now in
+            let elapsed = now.timeIntervalSince(base)
+            guard elapsed.truncatingRemainder(dividingBy: 3 * minute) == 0 else { return [] }
+            return [reading(used: elapsed == 0 ? 40 : 41, at: now, resets: resets)]
+        }, history: &history, episodes: &episodes)
         var screen = LimitHistory()
         screen.record([reading(used: 40, at: base, resets: resets), reading(used: 41, at: base + 3 * minute, resets: resets)])
-        try check(
-            screen.runOut(LimitWindowID(tool: .codex, minutes: 300), at: base + 3 * minute) != nil,
-            "the window's forecast does project the step (UG-A8 keeps it)")
+        try check(screen.runOut(LimitWindowID(tool: .codex, minutes: 300), at: base + 3 * minute) != nil,
+                  "the window's forecast does project the step (UG-A8 keeps it)")
         try check(posted.isEmpty, "the alert posts nothing, got \(posted.map(\.1.body))")
     }
 
@@ -108,18 +94,14 @@ import TinyEngine
         for (perDay, expected) in [(20.0, 1...1), (10.0, 0...1)] {
             var history = LimitHistory()
             var episodes = AlertEpisodes()
-            let posted = drive(
-                from: base, to: base + 4 * day,
-                readings: { now in
-                    let elapsed = now.timeIntervalSince(base)
-                    let dayIndex = (elapsed / day).rounded(.down)
-                    let intoDay = elapsed - dayIndex * day
-                    guard intoDay.truncatingRemainder(dividingBy: 3 * minute) == 0, intoDay <= 9 * hour else { return [] }
-                    return [reading(minutes: 10_080, used: perDay * (dayIndex + intoDay / (9 * hour)), at: now, resets: resets)]
-                }, history: &history, episodes: &episodes)
-            try check(
-                expected.contains(posted.count),
-                "\(Int(perDay))% a day: \(expected) notices, got \(posted.map { ($0.0.timeIntervalSince(base) / hour, $0.1.body) })")
+            let posted = drive(from: base, to: base + 4 * day, readings: { now in
+                let elapsed = now.timeIntervalSince(base)
+                let dayIndex = (elapsed / day).rounded(.down)
+                let intoDay = elapsed - dayIndex * day
+                guard intoDay.truncatingRemainder(dividingBy: 3 * minute) == 0, intoDay <= 9 * hour else { return [] }
+                return [reading(minutes: 10_080, used: perDay * (dayIndex + intoDay / (9 * hour)), at: now, resets: resets)]
+            }, history: &history, episodes: &episodes)
+            try check(expected.contains(posted.count), "\(Int(perDay))% a day: \(expected) notices, got \(posted.map { ($0.0.timeIntervalSince(base) / hour, $0.1.body) })")
             if perDay == 20 {
                 try check(posted.first.map { $0.0 < base + hour } == true, "the first notice comes the first morning")
                 try check(episodes.runOutsFired.map(\.minutes) == [10_080], "the episode is still on after three idle nights")
@@ -150,19 +132,16 @@ import TinyEngine
         let first = step(runOut, for: minute)
         try check(first.map(\.id) == ["limitRunOut.claudeCode.300"], "a projection notifies once, got \(first.map(\.id))")
         let clock = { OverviewLimit.clock($0, now: base) }
-        try check(
-            first.first?.title == "Agent limit runs out before reset"
-                && first.first?.body == "Claude Code 5-hour runs out ~\(clock(base + 2 * hour)), resets \(clock(resets))",
-            "title and body per UG-A2, got \(String(describing: first.first))")
-        try check(
-            step(.wontRunOut, for: 9 * minute + 50).isEmpty && step(.unknown, for: 5 * minute).isEmpty && step(runOut, for: minute).isEmpty,
-            "under 10 minutes of won't run out, and unknown, keep the episode")
+        try check(first.first?.title == "Agent limit runs out before reset"
+                  && first.first?.body == "Claude Code 5-hour runs out ~\(clock(base + 2 * hour)), resets \(clock(resets))",
+                  "title and body per UG-A2, got \(String(describing: first.first))")
+        try check(step(.wontRunOut, for: 9 * minute + 50).isEmpty && step(.unknown, for: 5 * minute).isEmpty && step(runOut, for: minute).isEmpty,
+                  "under 10 minutes of won't run out, and unknown, keep the episode")
         try check(episodes.runOutsFired.count == 1, "the episode is still fired")
         try check(step(.wontRunOut, for: 10 * minute + tick).isEmpty && episodes.runOutsFired.isEmpty, "10 minutes of won't run out end it")
         try check(step(runOut, for: minute).count == 1, "the next projection is a new episode")
-        try check(
-            episodes.evaluate(limitReadings(runOut, resets: resets), on: [], levels: [:], at: now).isEmpty && episodes.runOutsFired.isEmpty,
-            "switched off: nothing, and the episode is forgotten")
+        try check(episodes.evaluate(limitReadings(runOut, resets: resets), on: [], levels: [:], at: now).isEmpty && episodes.runOutsFired.isEmpty,
+                  "switched off: nothing, and the episode is forgotten")
     }
 
     /// UG-A3: a fired window's next period starts over, so its own projection notifies without waiting 10 minutes.
@@ -170,9 +149,7 @@ import TinyEngine
         let resets = base + hour
         var episodes = AlertEpisodes()
         let firstPeriod = RunOutForecast.runsOut(LimitRunOut(runsOutAt: base + 30 * minute, resetsAt: resets))
-        try check(
-            episodes.evaluate(limitReadings(firstPeriod, resets: resets), on: [.limitRunOut], levels: [:], at: base).count == 1,
-            "the first period fires")
+        try check(episodes.evaluate(limitReadings(firstPeriod, resets: resets), on: [.limitRunOut], levels: [:], at: base).count == 1, "the first period fires")
         let next = resets + 5 * hour
         let secondPeriod = RunOutForecast.runsOut(LimitRunOut(runsOutAt: resets + 2 * hour, resetsAt: next))
         let notices = episodes.evaluate(limitReadings(secondPeriod, resets: next), on: [.limitRunOut], levels: [:], at: resets + 30 * minute)
@@ -223,9 +200,7 @@ import TinyEngine
         func card(resetsIn: TimeInterval) -> AgentsLimitCardModel? {
             let resets = now + resetsIn
             var history = LimitHistory()
-            history.record([
-                reading(.claudeCode, used: 40.5, at: now - hour, resets: resets), reading(.claudeCode, used: 93, at: now, resets: resets),
-            ])
+            history.record([reading(.claudeCode, used: 40.5, at: now - hour, resets: resets), reading(.claudeCode, used: 93, at: now, resets: resets)])
             var window = AgentLimitWindow(label: "5-hour", percentLeft: 7, resetsIn: "28m")
             window.resetsAt = resets
             var inputs = AgentsBoardInputs(sessions: [], now: now, locale: Locale(identifier: "en_GB"))
@@ -235,13 +210,11 @@ import TinyEngine
         }
         // 52.5% an hour with 7% left is out in 8 minutes.
         let before = card(resetsIn: 28 * minute)
-        try check(
-            before?.say.hasPrefix("Out ~") == true && before?.say.contains(" · resets ") == true,
-            "out before the reset shows the forecast, got \(String(describing: before?.say))")
+        try check(before?.say.hasPrefix("Out ~") == true && before?.say.contains(" · resets ") == true,
+                  "out before the reset shows the forecast, got \(String(describing: before?.say))")
         let after = card(resetsIn: 5 * minute)
-        try check(
-            after?.runOut == nil && after?.say.hasPrefix("Resets ") == true,
-            "a reset before the run-out shows the reset only, got \(String(describing: after?.say))")
+        try check(after?.runOut == nil && after?.say.hasPrefix("Resets ") == true,
+                  "a reset before the run-out shows the reset only, got \(String(describing: after?.say))")
     }
 
     private static func require<T>(_ value: T?) throws -> T {

@@ -64,27 +64,22 @@ import TinyEngine
         try check(parts.allSatisfy { $0.drawn == $0.bytes }, "while they fit, the bar draws what the legend says")
         // APFS counts purgeable space as available, so the two read parts can exceed used: the bar shrinks them together into used and
         // Files is empty, but the legend says each as read, so Apps is the Applications page's total (AC-O3).
-        let tight = try unwrap(
-            LookStorage(FfiDiskCapacity(name: "HD", mountPoint: "/", totalBytes: 100, availableBytes: 70), apps: 25, system: 15)?.parts, "parts")
+        let tight = try unwrap(LookStorage(FfiDiskCapacity(name: "HD", mountPoint: "/", totalBytes: 100, availableBytes: 70), apps: 25, system: 15)?.parts, "parts")
         try check(tight.prefix(3).reduce(0) { $0 + $1.drawn } == 30 && tight[2].drawn == 0, "the bar is scaled to used: \(tight.map(\.drawn))")
         try check(tight.reduce(0) { $0 + $1.drawn } == 100, "the bar still adds up to the disk")
-        try check(
-            tight[0].bytes == 25 && tight[1].bytes == 15 && tight[2].bytes == 0, "the legend says Apps and System as read: \(tight.map(\.bytes))")
+        try check(tight[0].bytes == 25 && tight[1].bytes == 15 && tight[2].bytes == 0, "the legend says Apps and System as read: \(tight.map(\.bytes))")
         try check(LookStorage(disk, apps: nil, system: 27_800_000_000)?.parts == nil, "Apps unread: no split, never a guess")
         try check(LookStorage(disk, apps: 1, system: nil)?.parts == nil, "System unread: no split")
         let app = { (path: String, size: UInt64) in
             FfiInstalledApp(appId: path, name: path, bundleId: nil, path: path, sizeBytes: size, lastUsedDays: nil, blockedReason: nil)
         }
-        try check(
-            LookStorage.appsBytes([app("/Applications/A.app", 5), app("/Applications/Utilities/B.app", 7), app("/Users/me/Applications/C.app", 100)])
-                == 12,
-            "Apps counts what /Applications holds, as the Applications page lists it")
+        try check(LookStorage.appsBytes([app("/Applications/A.app", 5), app("/Applications/Utilities/B.app", 7), app("/Users/me/Applications/C.app", 100)]) == 12,
+                  "Apps counts what /Applications holds, as the Applications page lists it")
         try check(LookStorage.appsBytes([]) == nil, "no list read: unknown, never zero")
         let listed = [app("/Applications/A.app", 440_000_000_000)]
         let shown = try unwrap(LookStorage(disk, apps: LookStorage.appsBytes(listed), system: 27_800_000_000)?.parts?.first, "Apps")
-        try check(
-            shown.text == "\(LookOverviewModel.decimalGB(440_000_000_000)) GB" && shown.drawn < shown.bytes,
-            "Apps reads the Applications list's total even when the bar has to shrink it: \(shown.text)")
+        try check(shown.text == "\(LookOverviewModel.decimalGB(440_000_000_000)) GB" && shown.drawn < shown.bytes,
+                  "Apps reads the Applications list's total even when the bar has to shrink it: \(shown.text)")
     }
 
     /// A `diskutil` that never answers is stopped after the timeout; the reading clears and is tried again at the normal interval.
@@ -115,17 +110,9 @@ import TinyEngine
         let retry = split.refreshIfNeeded(now: now.addingTimeInterval(LookStorageSplitState.interval))
         try check(retry != nil, "the reading cleared: tried again at the normal interval")
         await retry?.value
-        let plist = try PropertyListSerialization.data(
-            fromPropertyList: [
-                "Containers": [
-                    [
-                        "Volumes": [
-                            ["DeviceIdentifier": "disk3s5", "Roles": ["Data"], "CapacityInUse": NSNumber(value: 9)],
-                            ["DeviceIdentifier": "disk3s1", "Roles": ["System"], "CapacityInUse": NSNumber(value: 7)],
-                        ]
-                    ]
-                ]
-            ], format: .xml, options: 0)
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["Containers": [["Volumes": [
+            ["DeviceIdentifier": "disk3s5", "Roles": ["Data"], "CapacityInUse": NSNumber(value: 9)],
+            ["DeviceIdentifier": "disk3s1", "Roles": ["System"], "CapacityInUse": NSNumber(value: 7)]]]]], format: .xml, options: 0)
         let read = await LookSystemVolumes.read(timeout: 2, device: { "disk3s5" }, run: { AnsweringTool(plist) })
         try check(read == 7, "a tool that answers is parsed: \(String(describing: read))")
         try check(LookProcessRun.environment == ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"], "a fixed, minimal environment")
@@ -165,24 +152,17 @@ import TinyEngine
         let volume = { (device: String, roles: [String], used: UInt64) -> [String: Any] in
             ["DeviceIdentifier": device, "Roles": roles, "CapacityInUse": NSNumber(value: used)]
         }
-        let plist: [String: Any] = [
-            "Containers": [
-                ["Volumes": [volume("disk1s1", ["Recovery"], 2_500_000_000)]],
-                [
-                    "Volumes": [
-                        volume("disk3s1", ["System"], 13_946_662_912), volume("disk3s2", ["Preboot"], 11_176_767_488),
-                        volume("disk3s3", ["Recovery"], 1_516_220_416), volume("disk3s4", ["Update"], 84_262_912),
-                        volume("disk3s5", ["Data"], 425_922_117_632), volume("disk3s6", ["VM"], 1_073_766_400),
-                        volume("disk3s7", [], 9_000_000_000),
-                    ]
-                ],
-            ]
-        ]
+        let plist: [String: Any] = ["Containers": [
+            ["Volumes": [volume("disk1s1", ["Recovery"], 2_500_000_000)]],
+            ["Volumes": [volume("disk3s1", ["System"], 13_946_662_912), volume("disk3s2", ["Preboot"], 11_176_767_488),
+                         volume("disk3s3", ["Recovery"], 1_516_220_416), volume("disk3s4", ["Update"], 84_262_912),
+                         volume("disk3s5", ["Data"], 425_922_117_632), volume("disk3s6", ["VM"], 1_073_766_400),
+                         volume("disk3s7", [], 9_000_000_000)]],
+        ]]
         let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
         let system = try unwrap(LookSystemVolumes.systemBytes(plist: data, dataDevice: "disk3s5"), "the Data volume's container")
-        try check(
-            system == 13_946_662_912 + 11_176_767_488 + 1_516_220_416 + 84_262_912 + 1_073_766_400,
-            "System, Preboot, Recovery, Update and VM of the startup container; not Data, not a user volume, not another container")
+        try check(system == 13_946_662_912 + 11_176_767_488 + 1_516_220_416 + 84_262_912 + 1_073_766_400,
+                  "System, Preboot, Recovery, Update and VM of the startup container; not Data, not a user volume, not another container")
         try check(LookSystemVolumes.systemBytes(plist: data, dataDevice: "disk9s9") == nil, "no such volume: unknown")
         try check(LookSystemVolumes.systemBytes(plist: Data("junk".utf8), dataDevice: "disk3s5") == nil, "a broken answer: unknown")
     }
@@ -218,34 +198,29 @@ import TinyEngine
         // Overview opens while something core knows of holds the gate and the app knows of nothing: one ask after a moment.
         await uninstall.failList(with: .Busy)
         await state.uninstall.list()?.value
-        try check(
-            state.uninstall.isWaitingToList && LookStorage.appsBytes(state.uninstall.apps) == nil, "Waiting: Apps falls back to the saved total")
+        try check(state.uninstall.isWaitingToList && LookStorage.appsBytes(state.uninstall.apps) == nil, "Waiting: Apps falls back to the saved total")
         let unknown = state.overviewAppsRetry
         try check(unknown == LookAppsRetry(waiting: true, held: false) && unknown.asksAgain, "no known holder: ask once more")
         let before = await lists()
         await state.retryAppsListForOverview(after: .milliseconds(1))
         let afterOne = await lists()
-        try check(
-            afterOne == before + 1 && state.overviewAppsRetry == unknown,
-            "Waiting again: one ask, and the same key, so the page's task does not run again (no loop)")
+        try check(afterOne == before + 1 && state.overviewAppsRetry == unknown,
+                  "Waiting again: one ask, and the same key, so the page's task does not run again (no loop)")
 
         // An update runs and holds the gate: nothing is asked until it ends, and its end changes the key.
         await cask.holdExecute()
         await state.cask.openUpdate(["ghostty"])?.value
         let run = state.cask.update()
         try await waitFor("the update to run") { state.cask.isExecuting }
-        try check(
-            state.overviewAppsRetry == LookAppsRetry(waiting: true, held: true) && !state.overviewAppsRetry.asksAgain, "a known write holds the gate")
+        try check(state.overviewAppsRetry == LookAppsRetry(waiting: true, held: true) && !state.overviewAppsRetry.asksAgain, "a known write holds the gate")
         let held = await lists()
         await state.retryAppsListForOverview(after: .milliseconds(1))
         let whileHeld = await lists()
         try check(whileHeld == held, "nothing is asked while the update holds the gate")
-        let ghostty = FfiInstalledApp(
-            appId: "a-ghostty", name: "Ghostty", bundleId: "com.mitchellh.ghostty", path: "/Applications/Ghostty.app",
-            sizeBytes: 900, lastUsedDays: 0, blockedReason: nil)
-        let discord = FfiInstalledApp(
-            appId: "a-discord", name: "Discord", bundleId: "com.hnc.Discord", path: "/Applications/Discord.app",
-            sizeBytes: 400, lastUsedDays: 0, blockedReason: nil)
+        let ghostty = FfiInstalledApp(appId: "a-ghostty", name: "Ghostty", bundleId: "com.mitchellh.ghostty", path: "/Applications/Ghostty.app",
+                                      sizeBytes: 900, lastUsedDays: 0, blockedReason: nil)
+        let discord = FfiInstalledApp(appId: "a-discord", name: "Discord", bundleId: "com.hnc.Discord", path: "/Applications/Discord.app",
+                                      sizeBytes: 400, lastUsedDays: 0, blockedReason: nil)
         await uninstall.failList(with: nil)
         await uninstall.useApps([discord, ghostty])
         await cask.release(report: CaskRunReport(done: ["ghostty"], failed: [], skipped: []))
@@ -256,9 +231,8 @@ import TinyEngine
         try check(!state.overviewAppsRetry.asksAgain, "loaded: nothing more to ask")
 
         // A later update in this run changes the apps again: the list is read again when it finishes, and Apps follows.
-        let grown = FfiInstalledApp(
-            appId: "a-ghostty", name: "Ghostty", bundleId: "com.mitchellh.ghostty", path: "/Applications/Ghostty.app",
-            sizeBytes: 1_100, lastUsedDays: 0, blockedReason: nil)
+        let grown = FfiInstalledApp(appId: "a-ghostty", name: "Ghostty", bundleId: "com.mitchellh.ghostty", path: "/Applications/Ghostty.app",
+                                    sizeBytes: 1_100, lastUsedDays: 0, blockedReason: nil)
         await uninstall.useApps([discord, grown])
         await state.cask.close()?.value
         await state.cask.openUpdate(["ghostty"])?.value
@@ -267,9 +241,8 @@ import TinyEngine
     }
 
     private static func process(_ pid: UInt32, _ name: String, parent: UInt32? = 1, path: String? = nil) -> FfiProcessInfo {
-        FfiProcessInfo(
-            pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: UInt64(pid), cpuPercent: 1, cpuMeasured: true,
-            memoryBytes: 1_000_000, executablePath: path, refusal: nil)
+        FfiProcessInfo(pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: UInt64(pid), cpuPercent: 1, cpuMeasured: true,
+                       memoryBytes: 1_000_000, executablePath: path, refusal: nil)
     }
 
     private static func agentsComeFromTheTableOfNames() throws {
@@ -277,10 +250,8 @@ import TinyEngine
         let opencode = process(30, "opencode", path: NSHomeDirectory() + "/.opencode/bin/opencode")
         try check(AgentTool.detect(opencode, among: AgentTool.names.map(\.tool)) == .openCode, "OpenCode by its process name, like the others")
         try check(AgentTool.allCases == [.claudeCode, .codex, .antigravity, .openCode], "every build recognises the four tools")
-        let rows = [
-            process(10, "zsh"), process(11, "claude", parent: 10), process(12, "node", parent: 11), process(20, "codex", parent: 10),
-            process(21, "codex", parent: 10), opencode,
-        ]
+        let rows = [process(10, "zsh"), process(11, "claude", parent: 10), process(12, "node", parent: 11), process(20, "codex", parent: 10),
+                    process(21, "codex", parent: 10), opencode]
         let all: Set<AgentTool> = [.claudeCode, .codex, .openCode]
         let sessions = AgentSessions.make(rows, workingDirectories: [11: "/w/tinysift", 20: "/w/core", 21: "/w/hub", 30: "/w/tinysift"], tools: all)
         try check(sessions.count == 4 && sessions.contains { $0.tool == .openCode }, "four sessions, one OpenCode: \(sessions.map(\.tool))")
@@ -289,27 +260,21 @@ import TinyEngine
         // work, and the title adds those up.
         let codexAtWork = try unwrap(sessions.first { $0.tool == .codex }, "a Codex session").id
         let claudeAtWork = try unwrap(sessions.first { $0.tool == .claudeCode }, "the Claude Code session").id
-        let agents = LookAgents(
-            sessions: sessions, tiles: [claude, AgentLimitTile(tool: .codex, content: .waiting)], working: [claudeAtWork, codexAtWork])
+        let agents = LookAgents(sessions: sessions, tiles: [claude, AgentLimitTile(tool: .codex, content: .waiting)], working: [claudeAtWork, codexAtWork])
         try check(agents.rows.map(\.tool) == [.claudeCode, .codex, .openCode], "a row per running tool, in the table's order")
         try check(agents.rows.map(\.sessions) == [1, 2, 1], "each with its count of sessions")
         try check(agents.rows.map(\.working) == [1, 1, 0], "and how many of them work: \(agents.rows.map(\.working))")
-        try check(
-            agents.working == agents.rows.reduce(0) { $0 + ($1.working ?? 0) } && agents.working == 2,
-            "the title is the rows' working sessions added up")
-        try check(
-            agents.rows.map(\.second) == ["1 session · 1 working", "2 sessions · 1 working", "1 session · 0 working"],
-            "each row says both, so the title reconciles by reading: \(agents.rows.map(\.second))")
+        try check(agents.working == agents.rows.reduce(0) { $0 + ($1.working ?? 0) } && agents.working == 2, "the title is the rows' working sessions added up")
+        try check(agents.rows.map(\.second) == ["1 session · 1 working", "2 sessions · 1 working", "1 session · 0 working"],
+                  "each row says both, so the title reconciles by reading: \(agents.rows.map(\.second))")
         try check(agents.rows[2].figure == .none && agents.rows[2].window == nil, "OpenCode has no limit to read: sessions, no bar")
         try check(agents.rows[1].figure == .waiting, "Codex before its first reading: no bar, no figure")
         try check(agents.rows[0].window == "5 h", "the shown window is named, under its figure")
         let unknown = LookAgents(sessions: sessions, tiles: [], working: nil)
-        try check(
-            unknown.working == nil && unknown.rows.map(\.second) == ["1 session", "2 sessions", "1 session"],
-            "no count in the title (sample not current): the rows say sessions only")
-        try check(
-            LookAgents(sessions: sessions.filter { $0.tool != .codex }, tiles: [], working: []).rows.map(\.tool) == [.claudeCode, .openCode],
-            "a tool that is not running has no row")
+        try check(unknown.working == nil && unknown.rows.map(\.second) == ["1 session", "2 sessions", "1 session"],
+                  "no count in the title (sample not current): the rows say sessions only")
+        try check(LookAgents(sessions: sessions.filter { $0.tool != .codex }, tiles: [], working: []).rows.map(\.tool) == [.claudeCode, .openCode],
+                  "a tool that is not running has no row")
         try check(LookAgents(sessions: [], tiles: [claude], working: []).rows.isEmpty, "no running tool: No agents")
     }
 
@@ -324,20 +289,16 @@ import TinyEngine
         // Gemini CLI runs as node, and a process row carries no command line: not recognised (AG-D1).
         try check(AgentTool.detect(process(47_436, "node", path: home + "/.nvm/versions/node/v24.16.0/bin/node")) == nil, "node is no agent")
         let tool = process(47_500, "node", parent: 47_434, path: "/opt/homebrew/bin/node")
-        let rows = [
-            shell, agy, tool, process(47_600, "claude", parent: 47_393, path: home + "/.local/bin/claude"),
-            process(47_700, "codex", parent: 47_393, path: "/opt/homebrew/bin/codex"),
-            process(47_800, "opencode", parent: 47_393, path: home + "/.opencode/bin/opencode"),
-        ]
+        let rows = [shell, agy, tool, process(47_600, "claude", parent: 47_393, path: home + "/.local/bin/claude"),
+                    process(47_700, "codex", parent: 47_393, path: "/opt/homebrew/bin/codex"),
+                    process(47_800, "opencode", parent: 47_393, path: home + "/.opencode/bin/opencode")]
         let directories: [UInt32: String] = [47_434: home + "/scratch/probe-folder", 47_600: "/w/tinysift", 47_700: "/w/core", 47_800: "/w/hub"]
         let sessions = AgentSessions.make(rows, workingDirectories: directories)
-        try check(
-            sessions.map(\.tool).sorted { $0.rawValue < $1.rawValue } == [.antigravity, .claudeCode, .codex, .openCode],
-            "one session for each of the four tools: \(sessions.map(\.tool))")
+        try check(sessions.map(\.tool).sorted { $0.rawValue < $1.rawValue } == [.antigravity, .claudeCode, .codex, .openCode],
+                  "one session for each of the four tools: \(sessions.map(\.tool))")
         let session = try unwrap(sessions.first { $0.tool == .antigravity }, "the Antigravity session")
-        try check(
-            session.label == "probe-folder" && session.members.map(\.pid) == [47_434, 47_500],
-            "named by its folder, with what it started: \(session.label) \(session.members.map(\.pid))")
+        try check(session.label == "probe-folder" && session.members.map(\.pid) == [47_434, 47_500],
+                  "named by its folder, with what it started: \(session.label) \(session.members.map(\.pid))")
         let off = AgentSessions.make(rows, workingDirectories: directories, tools: AgentTool.all.subtracting([.antigravity]))
         try check(off.count == 3 && !off.contains { $0.tool == .antigravity }, "switched off, agy starts no session (AT1, AG-03)")
         try check(AgentTool.antigravity.displayName == "Antigravity" && AgentTool.antigravity.sentenceName == "Antigravity", "its name (AG-D2)")
@@ -346,19 +307,13 @@ import TinyEngine
     private static func agentsShowTheWindowWithLeastLeft() throws {
         let rows = [process(11, "claude"), process(20, "codex")]
         let sessions = AgentSessions.make(rows, workingDirectories: [:], tools: [.claudeCode, .codex])
-        let claude = AgentLimitTile(
-            tool: .claudeCode,
-            windows: [
-                AgentLimitWindow(label: "5 h", percentLeft: 12, resetsIn: "2 h"),
-                AgentLimitWindow(label: "weekly", percentLeft: 9, resetsIn: "3 d"),
-            ])
+        let claude = AgentLimitTile(tool: .claudeCode, windows: [AgentLimitWindow(label: "5 h", percentLeft: 12, resetsIn: "2 h"),
+                                                                 AgentLimitWindow(label: "weekly", percentLeft: 9, resetsIn: "3 d")])
         let codex = AgentLimitTile(tool: .codex, windows: [AgentLimitWindow(label: "5 h", percentLeft: 77, resetsIn: "4 h")])
         let agents = LookAgents(sessions: sessions, tiles: [claude, codex], working: Set(sessions.map(\.id)))
-        try check(
-            agents.rows[0].figure == .left(percent: 9, share: 0.09, window: "weekly", severity: .critical),
-            "the weekly window, with less left, is the one shown, and named")
-        try check(
-            agents.rows[1].figure == .left(percent: 77, share: 0.77, window: "5 h", severity: .normal), "N% left = 100 − used; a bar filled to it")
+        try check(agents.rows[0].figure == .left(percent: 9, share: 0.09, window: "weekly", severity: .critical),
+                  "the weekly window, with less left, is the one shown, and named")
+        try check(agents.rows[1].figure == .left(percent: 77, share: 0.77, window: "5 h", severity: .normal), "N% left = 100 − used; a bar filled to it")
         try check(agents.working == 2, "the title counts working sessions")
     }
 
@@ -374,9 +329,7 @@ import TinyEngine
         await state.waitForRefresh()
         try check(state.agentSessions.count == 2 && state.workingAgentCount == 1, "two sessions, one at work: \(state.agentSessions.count)")
         let card = LookAgents(sessions: state.agentSessions, tiles: [], working: state.workingAgentIDs)
-        try check(
-            state.sidebarValue(of: .agents) == "\(card.working ?? -1) working",
-            "the item says the card's count, and what it counts: \(state.sidebarValue(of: .agents) ?? "nil")")
+        try check(state.sidebarValue(of: .agents) == "\(card.working ?? -1) working", "the item says the card's count, and what it counts: \(state.sidebarValue(of: .agents) ?? "nil")")
         try check(card.rows.map(\.second) == ["2 sessions · 1 working"], "the card's row reconciles with both: \(card.rows.map(\.second))")
     }
 
@@ -387,10 +340,8 @@ import TinyEngine
     private static func machine(_ seconds: ClosedRange<Int>, every step: Int = 10, cpu: Double = 30) -> MachineRecord {
         var record = MachineRecord()
         for second in stride(from: seconds.lowerBound, through: seconds.upperBound, by: step) {
-            record.append(
-                MachineSample(
-                    at: start.addingTimeInterval(Double(second)), cpu: cpu + Double(second % 60) / 10,
-                    memoryUsed: 8 << 30, networkReceived: 1000))
+            record.append(MachineSample(at: start.addingTimeInterval(Double(second)), cpu: cpu + Double(second % 60) / 10,
+                                        memoryUsed: 8 << 30, networkReceived: 1000))
         }
         return record
     }
@@ -408,12 +359,8 @@ import TinyEngine
         // Asleep: no machine samples, so no minute; the line breaks there.
         try check(!day.roll(machine(0...60), now: start.addingTimeInterval(600)), "nothing sampled in the minute (asleep): no sample, never zero")
         var long = LookDayRecord()
-        for minute in 0..<30 {
-            long.append(LookDaySample(at: start.addingTimeInterval(Double(minute) * 60), cpu: 10, memoryUsed: 1, networkReceived: 1))
-        }
-        for minute in 60..<90 {
-            long.append(LookDaySample(at: start.addingTimeInterval(Double(minute) * 60), cpu: 10, memoryUsed: 1, networkReceived: 1))
-        }
+        for minute in 0..<30 { long.append(LookDaySample(at: start.addingTimeInterval(Double(minute) * 60), cpu: 10, memoryUsed: 1, networkReceived: 1)) }
+        for minute in 60..<90 { long.append(LookDaySample(at: start.addingTimeInterval(Double(minute) * 60), cpu: 10, memoryUsed: 1, networkReceived: 1)) }
         let history = LookHistory(MachineRecord(), day: long)
         try check(history.runs(last: LookRange.day.span, of: .cpu).count == 2, "a half-hour silence is a break, never bridged")
         var old = LookDayRecord()
@@ -450,9 +397,8 @@ import TinyEngine
         let history = LookHistory(second.record, day: second.dayRecord)
         let runs = history.runs(last: LookRange.sixHours.span, of: .cpu)
         try check(runs.count == 2, "the time the app was not running is a gap: \(runs.count) runs")
-        try check(
-            history.covered > 2 * 3600 && history.since(for: .sixHours) == second.dayRecord.samples.first?.at,
-            "the history reaches back across the Quit; `Since` names its start")
+        try check(history.covered > 2 * 3600 && history.since(for: .sixHours) == second.dayRecord.samples.first?.at,
+                  "the history reaches back across the Quit; `Since` names its start")
         let none = MachineRecorder(engine: SteadyMachine(), now: { clock.now }, battery: { .absent }, regions: [], diskStore: nil, dayStore: nil)
         for _ in 0..<12 { await none.sampleOnce(); clock.now = clock.now.addingTimeInterval(10) }
         try check(none.dayRecord.samples.isEmpty, "without the new look (a release) nothing is kept or written")
@@ -463,9 +409,7 @@ import TinyEngine
         try check(!LookRange.day.isOpen(covered: 6 * 3600) && LookRange.day.isOpen(covered: 6 * 3600 + 1), "24h opens after six hours")
         try check(LookRange.effective(.day, covered: 2 * 3600) == .sixHours, "a closed 24h draws the longest open step")
         var day = LookDayRecord()
-        for minute in 0..<(8 * 60) {
-            day.append(LookDaySample(at: start.addingTimeInterval(Double(minute) * 60), cpu: 20, memoryUsed: 1, networkReceived: 1))
-        }
+        for minute in 0..<(8 * 60) { day.append(LookDaySample(at: start.addingTimeInterval(Double(minute) * 60), cpu: 20, memoryUsed: 1, networkReceived: 1)) }
         let history = LookHistory(machine(8 * 3600 - 300...8 * 3600), day: day)
         let runs = history.runs(last: LookRange.day.span, of: .cpu)
         try check(runs.count == 1 && (runs.first?.count ?? 0) >= 8 * 60, "24h draws the minutes on disk and the live end, one run")
@@ -477,15 +421,11 @@ import TinyEngine
     private static func readingCardsSayCoresAndNeverZero() throws {
         let usage = OverviewBoardFixtureValues.usage(cpu: 36, cores: 12)
         let cpu = LookOverviewModel.cpu(usage, line: .empty)
-        try check(
-            cpu.figure == ResourceFormat.percent(36) && cpu.second == "\(ResourceFormat.decimal(4.32, digits: 1)) of 12 cores",
-            "N of M cores = percent × M ÷ 100: \(cpu.second ?? "nil")")
+        try check(cpu.figure == ResourceFormat.percent(36) && cpu.second == "\(ResourceFormat.decimal(4.32, digits: 1)) of 12 cores",
+                  "N of M cores = percent × M ÷ 100: \(cpu.second ?? "nil")")
         try check(LookOverviewModel.cpu(nil, line: .empty).figureText == "—", "no reading yet: a dash, never 0")
-        try check(
-            LookOverviewModel.disk(
-                FfiDiskCapacity(name: "HD", mountPoint: "/", totalBytes: 494_000_000_000, availableBytes: 248_000_000_000),
-                record: DiskRecord(), span: 3600, now: Date()
-            ).second == "246 of 494 GB", "used = total − available")
+        try check(LookOverviewModel.disk(FfiDiskCapacity(name: "HD", mountPoint: "/", totalBytes: 494_000_000_000, availableBytes: 248_000_000_000),
+                                         record: DiskRecord(), span: 3600, now: Date()).second == "246 of 494 GB", "used = total − available")
         // Memory's line sits on 0 to the Mac's RAM: 8 of 16 GiB draws at half height.
         var record = MachineRecord()
         for second in stride(from: 0, through: 120, by: 10) {
@@ -516,10 +456,9 @@ import TinyEngine
 /// A usage reading for the checks, without the Overview board's snapshot fixture (scenes only).
 enum OverviewBoardFixtureValues {
     static func usage(cpu: Float, cores: UInt32) -> FfiSystemUsage {
-        FfiSystemUsage(
-            cpuPercent: cpu, cpuWarmingUp: false, memoryUsedBytes: 14_800_000_000, memoryTotalBytes: 24 << 30, memoryAppsBytes: 0,
-            memoryWiredBytes: 0, memoryCompressedBytes: 0, cpuCores: [], cpuBrand: "", logicalCores: cores,
-            loadAverage: FfiLoadAverage(one: 0, five: 0, fifteen: 0), swapUsedBytes: 0, swapTotalBytes: 0, memoryPressure: .normal,
-            network: FfiNetworkThroughput(receivedBytesPerSecond: 0, sentBytesPerSecond: 0), networkWarmingUp: false)
+        FfiSystemUsage(cpuPercent: cpu, cpuWarmingUp: false, memoryUsedBytes: 14_800_000_000, memoryTotalBytes: 24 << 30, memoryAppsBytes: 0,
+                       memoryWiredBytes: 0, memoryCompressedBytes: 0, cpuCores: [], cpuBrand: "", logicalCores: cores,
+                       loadAverage: FfiLoadAverage(one: 0, five: 0, fifteen: 0), swapUsedBytes: 0, swapTotalBytes: 0, memoryPressure: .normal,
+                       network: FfiNetworkThroughput(receivedBytesPerSecond: 0, sentBytesPerSecond: 0), networkWarmingUp: false)
     }
 }

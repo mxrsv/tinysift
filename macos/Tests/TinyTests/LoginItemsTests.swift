@@ -20,9 +20,8 @@ final class FakeLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
     init(items: [FfiLoginItem]) {
         report = FfiLoginItemsReport(items: items, openAtLoginAvailable: true, warnings: [])
         answer = { id, direction in
-            FfiLoginItemChange(
-                id: id, outcome: direction == .off ? .offAndStopped : .on, succeeded: true, enabled: direction == .on,
-                loaded: direction == .on, pid: nil, refusal: nil, detail: nil, recordError: nil)
+            FfiLoginItemChange(id: id, outcome: direction == .off ? .offAndStopped : .on, succeeded: true, enabled: direction == .on,
+                               loaded: direction == .on, pid: nil, refusal: nil, detail: nil, recordError: nil)
         }
     }
 
@@ -104,17 +103,14 @@ private final class OwnLoginItem: LoginItem {
         FfiLoginItemOwner(state: state, name: name, bundleId: name.map { "test.\($0)" }, appPath: name.map { "/Applications/\($0).app" })
     }
 
-    static func item(
-        _ id: String, _ name: String, kind: FfiLoginItemKind = .launchAgent, owner: FfiLoginItemOwner? = nil,
-        control: FfiLoginItemControl = .switchable, on: Bool = true, pid: UInt32? = nil, tinysift: Bool = false
-    ) -> FfiLoginItem {
-        FfiLoginItem(
-            id: id, kind: kind, location: kind == .openAtLogin ? .loginItemsList : .userLaunchAgents, domain: kind == .openAtLogin ? .session : .gui,
-            name: name, label: kind == .openAtLogin ? nil : "test.\(name)", plistPath: nil, program: nil,
-            appPath: kind == .openAtLogin ? "/Applications/\(name).app" : nil, owner: owner ?? Self.owner(name), start: .atLogin,
-            keepAlive: false, enabled: on, loaded: on, pid: pid, control: control, unreadable: control == .unreadable ? "mode 600" : nil,
-            notAppleSigned: false, signatureChecked: false, runsAppExecutable: false, turnedOffByTinysift: false, turnedBackOn: false,
-            isTinysift: tinysift)
+    static func item(_ id: String, _ name: String, kind: FfiLoginItemKind = .launchAgent, owner: FfiLoginItemOwner? = nil,
+                     control: FfiLoginItemControl = .switchable, on: Bool = true, pid: UInt32? = nil, tinysift: Bool = false) -> FfiLoginItem {
+        FfiLoginItem(id: id, kind: kind, location: kind == .openAtLogin ? .loginItemsList : .userLaunchAgents, domain: kind == .openAtLogin ? .session : .gui,
+                     name: name, label: kind == .openAtLogin ? nil : "test.\(name)", plistPath: nil, program: nil,
+                     appPath: kind == .openAtLogin ? "/Applications/\(name).app" : nil, owner: owner ?? Self.owner(name), start: .atLogin,
+                     keepAlive: false, enabled: on, loaded: on, pid: pid, control: control, unreadable: control == .unreadable ? "mode 600" : nil,
+                     notAppleSigned: false, signatureChecked: false, runsAppExecutable: false, turnedOffByTinysift: false, turnedBackOn: false,
+                     isTinysift: tinysift)
     }
 
     static let fixture: [FfiLoginItem] = [
@@ -150,29 +146,23 @@ private final class OwnLoginItem: LoginItem {
     // MARK: Checks
 
     private static func everyBuildListsLoginItemsRow() throws {
-        try check(
-            NavigationSections.listed.contains(.loginItems) && NavigationSections.listed.contains(.duplicates),
-            "every build's sidebar lists Login Items and Duplicates")
+        try check(NavigationSections.listed.contains(.loginItems) && NavigationSections.listed.contains(.duplicates), "every build's sidebar lists Login Items and Duplicates")
         try check(AppState.Screen.listed.contains(.loginItems), "and its search lists the page")
         let development = NavigationSections.sections(developmentPages: true)
-        try check(
-            development.last?.title == NavigationSections.cleanTitle
-                && development.last?.screens == [.smartClean, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems],
-            "Login Items sits last in CLEAN, after Storage (D7)")
+        try check(development.last?.title == NavigationSections.cleanTitle
+                  && development.last?.screens == [.smartClean, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems],
+                  "Login Items sits last in CLEAN, after Storage (D7)")
         try check(AppState.Screen.loginItems.title == "Login Items", "the row and the page read Login Items (D1)")
         try check(SceneSurface.window(.loginItems).unreachable == nil, "its scenes draw a page the app reaches")
     }
 
     private static func theTableGroupsAndOrdersAsTheMock() throws {
         let page = LoginItemsPage(rows: fixture.map { LoginItemRow($0) })
-        try check(
-            page.total == 10 && page.on == 9 && page.running == 3 && page.waiting == 6 && page.off == 1,
-            "the hero counts on, running, waiting and off (\(page.on), \(page.running), \(page.waiting), \(page.off))")
+        try check(page.total == 10 && page.on == 9 && page.running == 3 && page.waiting == 6 && page.off == 1,
+                  "the hero counts on, running, waiting and off (\(page.on), \(page.running), \(page.waiting), \(page.off))")
         let ids = page.lines.map(\.id)
-        let expected = [
-            "group:0", "login:better", "login:zen", "group:1", "gui:alt", "owner:test.Google Chrome", "gui:g1", "system:g2",
-            "owner:test.Docker", "system:sock", "system:dock", "system:px", "owner:unknown", "gui:cc", "gui:scout",
-        ]
+        let expected = ["group:0", "login:better", "login:zen", "group:1", "gui:alt", "owner:test.Google Chrome", "gui:g1", "system:g2",
+                        "owner:test.Docker", "system:sock", "system:dock", "system:px", "owner:unknown", "gui:cc", "gui:scout"]
         try check(ids == expected, "Open at login by name; owners by name, gone and unknown last, one-item owners as rows: \(ids)")
         try check(page.lines.contains(.group(.background, count: 8, locked: 4)), "In the background counts its items and its locked ones")
         guard case .owner(let docker) = page.lines[8] else { throw CheckFailure(message: "Docker is a sub-header") }
@@ -196,15 +186,13 @@ private final class OwnLoginItem: LoginItem {
         try check(state.notice?.text == "AltTab is off and stopped." && state.notice?.undoID == "gui:alt", "done says so and offers Undo")
         try check(state.sidebarFigure == String(state.rows.count), "the sidebar counts the items the page lists")
         await state.undo()?.value
-        try check(
-            row(state, "gui:alt")?.on == true && state.notice?.text == "AltTab is on again." && state.notice?.undoID == nil,
-            "Undo turns it on through the same path")
+        try check(row(state, "gui:alt")?.on == true && state.notice?.text == "AltTab is on again." && state.notice?.undoID == nil,
+                  "Undo turns it on through the same path")
         try check(engine.calls == ["off gui:alt", "on gui:alt"], "core ran one turn off and one turn on")
         await state.toggle("login:zen")?.value
         try check(state.notice?.text == "Zen is off and stopped.", "the fake's outcome words an app")
         engine.answer { id, _ in
-            FfiLoginItemChange(
-                id: id, outcome: .off, succeeded: true, enabled: false, loaded: false, pid: nil, refusal: nil, detail: nil, recordError: nil)
+            FfiLoginItemChange(id: id, outcome: .off, succeeded: true, enabled: false, loaded: false, pid: nil, refusal: nil, detail: nil, recordError: nil)
         }
         await state.toggle("login:better")?.value
         try check(state.notice?.text == "BetterDisplay won’t open at login.", "an app that opens at login says it won’t")
@@ -213,50 +201,42 @@ private final class OwnLoginItem: LoginItem {
     private static func aLockedPressSaysWhyAndRunsNothing() async throws {
         let (state, actions, engine) = await loaded()
         try check(state.toggle("system:g2") == nil && engine.calls.isEmpty && !actions.isRunning, "a locked switch runs nothing")
-        try check(
-            state.notice?.text == "Turn off Google Updater for all users in System Settings. It asks for an administrator."
-                && state.notice?.opensSettings == true, "a daemon's press names the administrator and offers Open Login Items")
+        try check(state.notice?.text == "Turn off Google Updater for all users in System Settings. It asks for an administrator."
+                  && state.notice?.opensSettings == true, "a daemon's press names the administrator and offers Open Login Items")
         var opened = false
         state.openSystemSettings = { opened = true }
         state.openLoginItems()
         try check(opened && state.notice == nil, "Open Login Items opens System Settings and closes the toast")
-        try check(
-            LoginItemsCopy.lockedHelp(.systemSettings).hasSuffix("System Settings shows its current state."),
-            "a locked tooltip ends with what System Settings shows")
+        try check(LoginItemsCopy.lockedHelp(.systemSettings).hasSuffix("System Settings shows its current state."),
+                  "a locked tooltip ends with what System Settings shows")
         let unavailable = LoginItemRow(item("login:a", "A", kind: .openAtLogin), listAvailable: false)
         try check(unavailable.lock == .listUnavailable, "without the Open at Login list its switches lock")
-        try check(
-            LoginItemsCopy.lockedPress("Daemon", lock: .admin, on: false) == "Change Daemon in System Settings. It asks for an administrator.",
-            "an already-off locked item says Change rather than Turn off")
+        try check(LoginItemsCopy.lockedPress("Daemon", lock: .admin, on: false) == "Change Daemon in System Settings. It asks for an administrator.",
+                  "an already-off locked item says Change rather than Turn off")
     }
 
     private static func theSwitchFollowsTheRealStateReadBack() async throws {
         let (state, _, engine) = await loaded()
         engine.answer { id, _ in
-            FfiLoginItemChange(
-                id: id, outcome: .offButStillRunning, succeeded: false, enabled: false, loaded: true, pid: 77, refusal: nil,
-                detail: "bootout failed", recordError: nil)
+            FfiLoginItemChange(id: id, outcome: .offButStillRunning, succeeded: false, enabled: false, loaded: true, pid: 77, refusal: nil,
+                               detail: "bootout failed", recordError: nil)
         }
         await state.toggle("gui:alt")?.value
         let alt = row(state, "gui:alt")
         try check(alt?.on == false && alt?.running == true, "a half state draws disabled and still running")
-        try check(
-            state.notice?.tone == .warning && state.notice?.undoID != nil
-                && state.notice?.text == "AltTab won’t start next time, but macOS did not stop it. It is still running. Bootout failed.",
-            "its orange toast says the real state and the reason")
+        try check(state.notice?.tone == .warning && state.notice?.undoID != nil
+                  && state.notice?.text == "AltTab won’t start next time, but macOS did not stop it. It is still running. Bootout failed.",
+                  "its orange toast says the real state and the reason")
         engine.answer { id, direction in
-            FfiLoginItemChange(
-                id: id, outcome: .notChanged, succeeded: false, enabled: direction == .off, loaded: false, pid: nil,
-                refusal: nil, detail: nil, recordError: nil)
+            FfiLoginItemChange(id: id, outcome: .notChanged, succeeded: false, enabled: direction == .off, loaded: false, pid: nil,
+                               refusal: nil, detail: nil, recordError: nil)
         }
         await state.toggle("gui:alt")?.value
-        try check(
-            row(state, "gui:alt")?.on == false && state.notice?.text == "Couldn’t turn on AltTab. Nothing changed.",
-            "a turn on that failed leaves the switch off with an orange toast")
+        try check(row(state, "gui:alt")?.on == false && state.notice?.text == "Couldn’t turn on AltTab. Nothing changed.",
+                  "a turn on that failed leaves the switch off with an orange toast")
         engine.answer { id, _ in
-            FfiLoginItemChange(
-                id: id, outcome: .unconfirmed, succeeded: false, enabled: false, loaded: false, pid: nil,
-                refusal: nil, detail: nil, recordError: nil)
+            FfiLoginItemChange(id: id, outcome: .unconfirmed, succeeded: false, enabled: false, loaded: false, pid: nil,
+                               refusal: nil, detail: nil, recordError: nil)
         }
         await state.toggle("gui:g1")?.value
         try check(row(state, "gui:g1")?.on == true, "an unconfirmed change leaves the row's switch untouched")
@@ -290,30 +270,25 @@ private final class OwnLoginItem: LoginItem {
         let (state, actions, engine) = await loaded()
         let own = OwnLoginItem()
         state.ownItem = LaunchAtLogin(item: own)
-        try check(
-            state.rows.filter(\.isTinySift).count == 1 && row(state, LoginItemsState.ownID)?.lock == nil,
-            "TinySift's own item is listed, switchable")
+        try check(state.rows.filter(\.isTinySift).count == 1 && row(state, LoginItemsState.ownID)?.lock == nil,
+                  "TinySift's own item is listed, switchable")
         await state.toggle(LoginItemsState.ownID)?.value
-        try check(
-            own.status == .notRegistered && row(state, LoginItemsState.ownID)?.on == false && !actions.isRunning,
-            "its switch is the same setting as Settings › General, through the guard")
+        try check(own.status == .notRegistered && row(state, LoginItemsState.ownID)?.on == false && !actions.isRunning,
+                  "its switch is the same setting as Settings › General, through the guard")
         try check(state.notice?.undoID == LoginItemsState.ownID, "and it has Undo")
         try check(engine.calls.isEmpty, "core is not asked to switch it")
         own.nextRegisterStatus = .requiresApproval
         await state.toggle(LoginItemsState.ownID)?.value
-        try check(
-            row(state, LoginItemsState.ownID)?.lock == .needsApproval
-                && state.notice?.tone == .warning && state.notice?.opensSettings == true && state.notice?.undoID == nil,
-            "turning TinySift on when macOS requires approval warns and offers Open Login Items")
+        try check(row(state, LoginItemsState.ownID)?.lock == .needsApproval
+                  && state.notice?.tone == .warning && state.notice?.opensSettings == true && state.notice?.undoID == nil,
+                  "turning TinySift on when macOS requires approval warns and offers Open Login Items")
         engine.set(items: fixture + [item("login:tiny", "TinySift", kind: .openAtLogin, tinysift: true)])
         await state.refresh()?.value
-        try check(
-            state.rows.filter(\.isTinySift).count == 1 && row(state, LoginItemsState.ownID) == nil,
-            "when core lists TinySift itself, its row is not drawn twice")
+        try check(state.rows.filter(\.isTinySift).count == 1 && row(state, LoginItemsState.ownID) == nil,
+                  "when core lists TinySift itself, its row is not drawn twice")
         await state.toggle("login:tiny")?.value
-        try check(
-            engine.calls == ["off login:tiny"],
-            "a core-discovered TinySift item switches through core, not SMAppService")
+        try check(engine.calls == ["off login:tiny"],
+                  "a core-discovered TinySift item switches through core, not SMAppService")
     }
 
     private static func aFailedFirstReadIsSaidAndALaterOneKeepsTheList() async throws {
@@ -327,13 +302,11 @@ private final class OwnLoginItem: LoginItem {
         try check(state.phase == .loaded && state.rows.count == fixture.count, "Refresh reads again")
         engine.set(items: fixture, warnings: ["launchctl print system failed (exit 1)"])
         await state.refresh()?.value
-        try check(
-            state.notice?.tone == .warning && (state.notice?.text.contains("Some login items could not be read.") == true),
-            "partial read warnings surface as a warning toast")
+        try check(state.notice?.tone == .warning && (state.notice?.text.contains("Some login items could not be read.") == true),
+                  "partial read warnings surface as a warning toast")
         engine.readError = .Busy
         await state.refresh()?.value
-        try check(
-            state.phase == .loaded && state.rows.count == fixture.count && state.notice?.tone == .warning,
-            "a later failed read keeps the list and says why")
+        try check(state.phase == .loaded && state.rows.count == fixture.count && state.notice?.tone == .warning,
+                  "a later failed read keeps the list and says why")
     }
 }

@@ -19,10 +19,8 @@ import TinyEngine
         try await theNextScanDropsTheResult()
         try await theLeadFigureFollowsWhatTheRunDid()
         try await stayedHasOneRowPerCauseAndTheInviteWaits()
-        print(
-            "PASS: 10 board Result sheet checks (a confirmed run opens it by itself while the tile shows the run with its Stop, a run that "
-                + "threw opens the Review sheet, the Startup disk sheet stays and the result follows it, a popover or Find Large Files forgets it, a run that threw under the disk sheet opens the Review sheet after it, a refused Clean says why, a Review sheet opened mid-run turns into the result, the next scan drops it, the lead figure and its colour, one Stayed row per cause and the GitHub invite's rule)"
-        )
+        print("PASS: 10 board Result sheet checks (a confirmed run opens it by itself while the tile shows the run with its Stop, a run that "
+              + "threw opens the Review sheet, the Startup disk sheet stays and the result follows it, a popover or Find Large Files forgets it, a run that threw under the disk sheet opens the Review sheet after it, a refused Clean says why, a Review sheet opened mid-run turns into the result, the next scan drops it, the lead figure and its colour, one Stayed row per cause and the GitHub invite's rule)")
     }
 
     private typealias T = CleanTests
@@ -50,25 +48,22 @@ import TinyEngine
     private static let mixed = [
         Outcome(id: "uc-1", category: "user-caches", size: 100, outcome: .deleted, extent: .removed, freed: 100),
         Outcome(id: "uc-2", category: "user-caches", size: 200, outcome: .movedToTrash, extent: .movedToTrash),
-        Outcome(
-            id: "lg-1", category: "user-logs", size: 300,
-            outcome: .failed(reason: .deleteFailed, detail: "Operation not permitted", sourceStillPresent: true), extent: .notRemoved,
-            left: 300, cause: .noPermission),
+        Outcome(id: "lg-1", category: "user-logs", size: 300,
+                outcome: .failed(reason: .deleteFailed, detail: "Operation not permitted", sourceStillPresent: true), extent: .notRemoved,
+                left: 300, cause: .noPermission),
     ]
 
     private static func report(_ outcomes: [Outcome], stopped: FfiStopReason? = nil) -> FfiRemovalReport {
         let results = outcomes.map {
-            FfiRemovalResult(
-                candidateId: $0.id, categoryId: $0.category, path: "/x/\($0.id)", sizeBytes: $0.size, outcome: $0.outcome,
-                extent: $0.extent, bytesFreed: $0.freed, bytesLeft: $0.left, cause: $0.cause)
+            FfiRemovalResult(candidateId: $0.id, categoryId: $0.category, path: "/x/\($0.id)", sizeBytes: $0.size, outcome: $0.outcome,
+                             extent: $0.extent, bytesFreed: $0.freed, bytesLeft: $0.left, cause: $0.cause)
         }
         let moved = outcomes.filter { $0.outcome == .movedToTrash }
-        return FfiRemovalReport(
-            results: results, bytesSelected: outcomes.reduce(0) { $0 + $1.size },
-            bytesFreed: outcomes.reduce(0) { $0 + $1.freed }, bytesFreedIsUpperBound: false,
-            bytesMovedToTrash: moved.reduce(0) { $0 + $1.size }, deletedCount: UInt64(outcomes.filter { $0.outcome == .deleted }.count),
-            movedCount: UInt64(moved.count), failedCount: UInt64(outcomes.filter { $0.cause != nil }.count), skippedCount: 0,
-            notAttemptedCount: 0, stopped: stopped, bytesRequested: 0, authenticationCancelled: false)
+        return FfiRemovalReport(results: results, bytesSelected: outcomes.reduce(0) { $0 + $1.size },
+                                bytesFreed: outcomes.reduce(0) { $0 + $1.freed }, bytesFreedIsUpperBound: false,
+                                bytesMovedToTrash: moved.reduce(0) { $0 + $1.size }, deletedCount: UInt64(outcomes.filter { $0.outcome == .deleted }.count),
+                                movedCount: UInt64(moved.count), failedCount: UInt64(outcomes.filter { $0.cause != nil }.count), skippedCount: 0,
+                                notAttemptedCount: 0, stopped: stopped, bytesRequested: 0, authenticationCancelled: false)
     }
 
     private static func make() async -> (AppState, FakeCleanEngine, () -> Void) {
@@ -88,13 +83,10 @@ import TinyEngine
         state.clean.runRecorder.settleDelay = .zero
         await engine.useCategories(universe)
         await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        return (
-            state, engine,
-            {
-                try? FileManager.default.removeItem(at: directory)
-                defaults.removePersistentDomain(forName: name)
-            }
-        )
+        return (state, engine, {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: name)
+        })
     }
 
     /// Ticks App caches and Logs, then presses the Review sheet's Clean with the dialog answered Yes, as the board's host wires it.
@@ -103,9 +95,8 @@ import TinyEngine
         state.clean.toggle(card: "user-caches")
         state.clean.toggle(card: "logs")
         state.openReviewSheet()
-        BoardReviewClean.request(
-            clean: state.clean, busy: false, started: { state.boardCleanStarted($0) },
-            present: { _, _, _, decide in decide(true) })
+        BoardReviewClean.request(clean: state.clean, busy: false, started: { state.boardCleanStarted($0) },
+                                 present: { _, _, _, decide in decide(true) })
     }
 
     private static func until(_ condition: () async -> Bool) async throws {
@@ -129,16 +120,14 @@ import TinyEngine
         try check(state.boardSheet == nil, "the Review sheet closed while the run goes: \(String(describing: state.boardSheet))")
         // D78: the tile shows the run, with its white bar and the whole tile as Stop.
         let tile = state.boardClean(now: Date()).tiles[0]
-        try check(
-            tile.target == .smartCleanStop && tile.progress != nil && tile.caption?.hasPrefix("Cleaning") == true,
-            "the Smart Clean tile shows the run and stops it: \(String(describing: tile.caption))")
+        try check(tile.target == .smartCleanStop && tile.progress != nil && tile.caption?.hasPrefix("Cleaning") == true,
+                  "the Smart Clean tile shows the run and stops it: \(String(describing: tile.caption))")
         await engine.releaseRemoval()
         try await until { state.boardSheet == .result }
         try check(state.boardClean(now: Date()).tiles[0].target != .smartCleanStop, "the tile leaves the run once it ended")
         let result = try require(state.boardResult(now: Date()), "the Result sheet has the run's result")
-        try check(
-            result.figures.map(\.kind) == [.freed, .moved, .stayed] && result.leadIsCleanable,
-            "freed leads in green, then the Trash and stayed: \(result.figures)")
+        try check(result.figures.map(\.kind) == [.freed, .moved, .stayed] && result.leadIsCleanable,
+                  "freed leads in green, then the Trash and stayed: \(result.figures)")
         try check(result.figures.map(\.word) == ["freed", "moved to the Trash", "stayed"], "the code's words (D83): \(result.figures.map(\.word))")
         try check(result.emptiesTrash && result.title == BoardResult.completeTitle, "Empty Trash beside what moved, `Cleanup complete`")
     }
@@ -172,9 +161,8 @@ import TinyEngine
         try await until { state.clean.phase != .executing && state.boardCleanRun == nil }
         try check(state.boardSheet == .disk, "the Startup disk sheet stays: \(String(describing: state.boardSheet))")
         let line = try require(state.boardResult(now: Date())?.lastClean, "the Review sheet can open the result")
-        try check(
-            line.hasPrefix("Last clean: ") && line.contains(" freed · ") && line.contains(" moved to the Trash · ")
-                && line.hasSuffix(" stayed"), "the line names the run's three figures: \(line)")
+        try check(line.hasPrefix("Last clean: ") && line.contains(" freed · ") && line.contains(" moved to the Trash · ")
+                  && line.hasSuffix(" stayed"), "the line names the run's three figures: \(line)")
         state.closeDiskSheet()
         try check(state.boardSheet == .result, "closing the disk sheet opens the result the run left (D70): \(String(describing: state.boardSheet))")
         state.boardSheet = nil
@@ -217,9 +205,8 @@ import TinyEngine
         try await until { state.boardCleanRun == nil }
         try check(state.boardSheet == .disk, "the disk sheet stays")
         state.closeDiskSheet()
-        try check(
-            state.boardSheet == .review(.top) && state.clean.error != nil,
-            "closing it opens the Review sheet with the reason: \(String(describing: state.boardSheet))")
+        try check(state.boardSheet == .review(.top) && state.clean.error != nil,
+                  "closing it opens the Review sheet with the reason: \(String(describing: state.boardSheet))")
     }
 
     /// A confirmed Clean the rules stop (they are being read when the dialog is answered) runs nothing and says why in a toast, before
@@ -230,16 +217,14 @@ import TinyEngine
         state.clean.setTicks(in: Set(state.clean.categories.map(\.id)), to: [])
         state.clean.toggle(card: "user-caches")
         state.openReviewSheet()
-        BoardReviewClean.request(
-            clean: state.clean, busy: false, started: { state.boardCleanStarted($0) },
-            present: { clean, _, _, decide in
-                _ = clean.protection.begin(.loading)
-                decide(true)
-            })
+        BoardReviewClean.request(clean: state.clean, busy: false, started: { state.boardCleanStarted($0) },
+                                 present: { clean, _, _, decide in
+                                     _ = clean.protection.begin(.loading)
+                                     decide(true)
+                                 })
         try await until { state.actions.notice != nil }
-        try check(
-            state.actions.notice?.tone == .warning && state.actions.notice?.text == CleanCopy.protectionWorking,
-            "the toast says why: \(String(describing: state.actions.notice))")
+        try check(state.actions.notice?.tone == .warning && state.actions.notice?.text == CleanCopy.protectionWorking,
+                  "the toast says why: \(String(describing: state.actions.notice))")
         let executed = await engine.executed
         try check(executed.isEmpty && state.boardSheet == .review(.top), "nothing ran, and the Review sheet stays")
     }
@@ -303,9 +288,8 @@ import TinyEngine
         ]
         let left = BoardResult.Left(figure: "17.6 GB", groups: 1)
         func result(failures: [CleanFailureGroup], stopped: Bool = false) -> BoardResult {
-            let done = SmartCleanRefreshDone(
-                stopped: stopped, freedBytes: 1_000, freedMark: .exact,
-                summary: CleanDoneModel(freedBytes: 1_000, failures: failures), table: table)
+            let done = SmartCleanRefreshDone(stopped: stopped, freedBytes: 1_000, freedMark: .exact,
+                                             summary: CleanDoneModel(freedBytes: 1_000, failures: failures), table: table)
             return BoardResult.make(done: done, freeSpace: nil, left: left, finishedAt: nil, now: Date())
         }
         let stayed = result(failures: failures)

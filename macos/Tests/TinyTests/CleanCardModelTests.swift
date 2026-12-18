@@ -33,62 +33,48 @@ import Foundation
 
     private static func figureSplitsValueUnitAndMark() throws {
         let figure = CleanFigure(bytes: 9_830 * mb, mark: .atLeast)
-        try check(
-            figure.mark == .atLeast && figure.lead.isEmpty && figure.trail == "+" && "\(figure.value) \(figure.unit)" == CleanCopy.bytes(9_830 * mb),
-            "value and unit are the formatted size split at the last space; a floor draws a + after them")
+        try check(figure.mark == .atLeast && figure.lead.isEmpty && figure.trail == "+" && "\(figure.value) \(figure.unit)" == CleanCopy.bytes(9_830 * mb),
+                  "value and unit are the formatted size split at the last space; a floor draws a + after them")
         try check(CleanFigure(bytes: 26_700 * mb).lead.isEmpty && CleanFigure(bytes: 26_700 * mb).trail.isEmpty, "a measured size has no mark")
         let ceiling = CleanFigure(bytes: 2 * gb, mark: .upTo), estimate = CleanFigure(bytes: 2 * gb, mark: .both)
-        try check(
-            ceiling.lead == "up to" && ceiling.trail.isEmpty && estimate.lead == "about" && estimate.trail.isEmpty,
-            "a ceiling and an estimate draw their words before the value")
-        try check(
-            figure.text == CleanCopy.bytes(9_830 * mb) + "+" && ceiling.text == "up to " + CleanCopy.bytes(2 * gb)
-                && estimate.text == "about " + CleanCopy.bytes(2 * gb) && CleanFigure(bytes: 2 * gb).text == CleanCopy.bytes(2 * gb),
-            "the parts written as one string: exact, at least, up to, both")
+        try check(ceiling.lead == "up to" && ceiling.trail.isEmpty && estimate.lead == "about" && estimate.trail.isEmpty,
+                  "a ceiling and an estimate draw their words before the value")
+        try check(figure.text == CleanCopy.bytes(9_830 * mb) + "+" && ceiling.text == "up to " + CleanCopy.bytes(2 * gb)
+                  && estimate.text == "about " + CleanCopy.bytes(2 * gb) && CleanFigure(bytes: 2 * gb).text == CleanCopy.bytes(2 * gb),
+                  "the parts written as one string: exact, at least, up to, both")
         let sized = "3,42 GB"
-        try check(
-            CleanSizeMark.exact.write(sized) == "3,42 GB" && CleanSizeMark.atLeast.write(sized) == "3,42 GB+"
-                && CleanSizeMark.upTo.write(sized) == "up to 3,42 GB" && CleanSizeMark.both.write(sized) == "about 3,42 GB",
-            "A2: a formatted figure written for exact, at least, up to and both")
+        try check(CleanSizeMark.exact.write(sized) == "3,42 GB" && CleanSizeMark.atLeast.write(sized) == "3,42 GB+"
+                  && CleanSizeMark.upTo.write(sized) == "up to 3,42 GB" && CleanSizeMark.both.write(sized) == "about 3,42 GB",
+                  "A2: a formatted figure written for exact, at least, up to and both")
         let real = CleanCopy.bytes(3_420 * mb)
         let written = [CleanSizeMark.exact, .atLeast, .upTo, .both].map { CleanFigure(bytes: 3_420 * mb, mark: $0).text }
-        try check(
-            written == [real, real + "+", "up to " + real, "about " + real],
-            "A2: one real figure written as exact, at least, up to and both: \(written)")
-        let drawn = [CleanSizeMark.atLeast, .upTo, .both].map { CleanFigure(bytes: 3_420 * mb, mark: $0) }.map {
-            "\($0.lead)|\($0.value)|\($0.unit)|\($0.trail)"
-        }
+        try check(written == [real, real + "+", "up to " + real, "about " + real],
+                  "A2: one real figure written as exact, at least, up to and both: \(written)")
+        let drawn = [CleanSizeMark.atLeast, .upTo, .both].map { CleanFigure(bytes: 3_420 * mb, mark: $0) }.map { "\($0.lead)|\($0.value)|\($0.unit)|\($0.trail)" }
         let parts = CleanCopy.byteParts(3_420 * mb)
-        try check(
-            drawn == ["|\(parts.number)|\(parts.unit)|+", "up to|\(parts.number)|\(parts.unit)|", "about|\(parts.number)|\(parts.unit)|"],
-            "A2: the same figure in parts: a floor's + after the unit, a ceiling's and an estimate's words before the value: \(drawn)")
+        try check(drawn == ["|\(parts.number)|\(parts.unit)|+", "up to|\(parts.number)|\(parts.unit)|", "about|\(parts.number)|\(parts.unit)|"],
+                  "A2: the same figure in parts: a floor's + after the unit, a ceiling's and an estimate's words before the value: \(drawn)")
         try check(CleanSizeMark.floor(true) == .atLeast && CleanSizeMark.floor(false) == .exact, "a partial total is a floor")
-        try check(
-            CleanSizeMark.exact.spokenLead.isEmpty && CleanSizeMark.atLeast.spokenLead == "at least" && CleanSizeMark.upTo.spokenLead == "up to"
-                && CleanSizeMark.both.spokenLead == "incomplete estimate", "SM6: VoiceOver says what it said")
-        try check(
-            CleanSizeMark.spoken(written: figure.text) == "at least " + CleanCopy.bytes(9_830 * mb)
-                && CleanSizeMark.spoken(written: ceiling.text) == ceiling.text && CleanSizeMark.spoken(written: "1,2 GB") == "1,2 GB",
-            "a figure a model only wrote is spoken in words: a trailing + is \"at least\"")
+        try check(CleanSizeMark.exact.spokenLead.isEmpty && CleanSizeMark.atLeast.spokenLead == "at least" && CleanSizeMark.upTo.spokenLead == "up to"
+                  && CleanSizeMark.both.spokenLead == "incomplete estimate", "SM6: VoiceOver says what it said")
+        try check(CleanSizeMark.spoken(written: figure.text) == "at least " + CleanCopy.bytes(9_830 * mb)
+                  && CleanSizeMark.spoken(written: ceiling.text) == ceiling.text && CleanSizeMark.spoken(written: "1,2 GB") == "1,2 GB",
+                  "a figure a model only wrote is spoken in words: a trailing + is \"at least\"")
         try check(CleanFigure(bytes: 0).value == "0" && CleanFigure(bytes: 0).unit == "KB", "nothing reads 0 KB, not 0 bytes")
-        try check(
-            CleanFigure.amount(0, mark: .exact) == "0 KB" && CleanFigure.amount(2 * gb, mark: .upTo) == "up to " + CleanCopy.bytes(2 * gb)
-                && CleanFigure.amount(2 * gb, mark: .atLeast) == CleanCopy.bytes(2 * gb) + "+"
-                && CleanFigure.amount(2 * gb, mark: .both) == "about " + CleanCopy.bytes(2 * gb),
-            "amount writes the mark: up to and about before, a + after")
-        try check(
-            figure.spoken.hasPrefix("at least ")
-                && CleanFigure(bytes: 1, mark: .upTo).spoken.hasPrefix("up to ") && !CleanFigure(bytes: 1).spoken.hasPrefix(" "),
-            "the mark is spoken in words")
+        try check(CleanFigure.amount(0, mark: .exact) == "0 KB" && CleanFigure.amount(2 * gb, mark: .upTo) == "up to " + CleanCopy.bytes(2 * gb)
+                  && CleanFigure.amount(2 * gb, mark: .atLeast) == CleanCopy.bytes(2 * gb) + "+"
+                  && CleanFigure.amount(2 * gb, mark: .both) == "about " + CleanCopy.bytes(2 * gb),
+                  "amount writes the mark: up to and about before, a + after")
+        try check(figure.spoken.hasPrefix("at least ")
+                  && CleanFigure(bytes: 1, mark: .upTo).spoken.hasPrefix("up to ") && !CleanFigure(bytes: 1).spoken.hasPrefix(" "), "the mark is spoken in words")
         var totals = CleanScopeTotals(bytes: 5)
         try check(totals.mark == .exact, "a measured total has no mark")
         totals.lostOverlap = true
         try check(totals.mark == .exact, "HC30: overlap counted once leaves the unique total exact, no mark")
         totals.isFloor = true
         try check(totals.mark == .atLeast, "a floor is marked")
-        try check(
-            CleanScopeTotals(bytes: 0, pruneBytes: 7).mark == .upTo && CleanScopeTotals(bytes: 1, pruneBytes: 7).mark == .exact,
-            "only a pruned cache left is an upper bound")
+        try check(CleanScopeTotals(bytes: 0, pruneBytes: 7).mark == .upTo && CleanScopeTotals(bytes: 1, pruneBytes: 7).mark == .exact,
+                  "only a pruned cache left is an upper bound")
     }
 
     /// CR4: one caption and one action per state; the consequence pill never changes with the state, and there is no out-of-date state.
@@ -100,67 +86,43 @@ import Foundation
         }
         try check(row("pkg").action == .scan && row("pkg").captionText == catalogue, "not scanned: its Scan and the catalogue's caption")
         try check(row("pkg", .scanning).action == nil && row("pkg", .waiting).action == nil, "scanning and waiting have no control")
-        try check(
-            row("pkg", .nothingFound).captionText == "Nothing to clean" && row("pkg", .nothingFound).action == nil
-                && row("pkg", .nothingFound).figure == CleanFigure(bytes: 0), "nothing found: said once, 0 KB, no control")
+        try check(row("pkg", .nothingFound).captionText == "Nothing to clean" && row("pkg", .nothingFound).action == nil
+                  && row("pkg", .nothingFound).figure == CleanFigure(bytes: 0), "nothing found: said once, 0 KB, no control")
         var skipped = row("ed", .skipped)
         (skipped.skippedApp, skipped.skippedCount) = ("VS Code", 1)
         try check(skipped.captionText == "Skipped while VS Code is open" && skipped.action == .scanAgain, "skipped: names the app, Scan again")
         var failed = row("android-sdk", .failed)
         failed.failureReason = "sdkmanager crashed"
-        try check(
-            failed.captionText == "Sdkmanager crashed." && failed.action == .scanAgain,
-            "failed: core's reason as a sentence, Scan again: \(failed.captionText)")
-        try check(
-            Row.failure("  ") == "TinySift could not scan this." && Row.failure("done.") == "Done.",
-            "a failure reads as one sentence and is never empty")
-        try check(
-            row("android-sdk", .noPermission).captionText == "Needs permission to read this folder"
-                && row("android-sdk", .noPermission).action == .allowAccess,
-            "no permission: Allow access…")
+        try check(failed.captionText == "Sdkmanager crashed." && failed.action == .scanAgain, "failed: core's reason as a sentence, Scan again: \(failed.captionText)")
+        try check(Row.failure("  ") == "TinySift could not scan this." && Row.failure("done.") == "Done.", "a failure reads as one sentence and is never empty")
+        try check(row("android-sdk", .noPermission).captionText == "Needs permission to read this folder" && row("android-sdk", .noPermission).action == .allowAccess,
+                  "no permission: Allow access…")
         var partial = results("pkg", 5 * gb)
         partial.skippedCount = 1
         partial.skippedApp = "Safari"
-        try check(
-            partial.state == .results && partial.captionText == "Skipped while Safari is open" && partial.action == .reviewAndClean,
-            "a row with results keeps Review and Clean and says what was left out")
+        try check(partial.state == .results && partial.captionText == "Skipped while Safari is open" && partial.action == .reviewAndClean,
+                  "a row with results keeps Review and Clean and says what was left out")
         var cleaned = results("out", 0)
         cleaned.badge = .deleted
-        try check(
-            cleaned.isDim && cleaned.action == nil && cleaned.bar(scale: 10 * gb).isEmpty && cleaned.spoken.contains("Deleted"),
-            "cleaned: dimmed, badge where the size was, no control, no bar (CS5)")
+        try check(cleaned.isDim && cleaned.action == nil && cleaned.bar(scale: 10 * gb).isEmpty && cleaned.spoken.contains("Deleted"), "cleaned: dimmed, badge where the size was, no control, no bar (CS5)")
         let big = results("pkg", 13_690 * mb)
-        try check(
-            big.spoken.contains(CleanFigure(bytes: 13_690 * mb).spoken) && big.spoken.contains(big.pill)
-                && row("pkg", .scanning).spoken.contains("Scanning")
-                && row("pkg", .waiting).spoken.contains("Waiting"), "the spoken label has the name, consequence, amount or state, and caption")
+        try check(big.spoken.contains(CleanFigure(bytes: 13_690 * mb).spoken) && big.spoken.contains(big.pill) && row("pkg", .scanning).spoken.contains("Scanning")
+                  && row("pkg", .waiting).spoken.contains("Waiting"), "the spoken label has the name, consequence, amount or state, and caption")
     }
 
     /// CR2: bars share one scale; a row keeps a sliver; Xcode & Simulators splits by part.
     private static func barSharesOneScaleAndSplitsByPart() throws {
-        let rows = [
-            results("xc", 20 * gb), results("pkg", 10 * gb, parts: [CleanBarPart(bytes: 10 * gb, strength: .full)]), results("android-sdk", 1),
-        ]
+        let rows = [results("xc", 20 * gb), results("pkg", 10 * gb, parts: [CleanBarPart(bytes: 10 * gb, strength: .full)]), results("android-sdk", 1)]
         let scale = Row.scale(of: rows)
         try check(scale == 20 * gb, "the scale is the largest amount")
-        try check(
-            rows[0].bar(scale: scale).map(\.fraction) == [1] && abs((rows[1].bar(scale: scale).first?.fraction ?? 0) - 0.5) < 1e-9,
-            "full width for the largest, half for half")
+        try check(rows[0].bar(scale: scale).map(\.fraction) == [1] && abs((rows[1].bar(scale: scale).first?.fraction ?? 0) - 0.5) < 1e-9, "full width for the largest, half for half")
         try check(rows[2].bar(scale: scale).first?.fraction == Row.barMinimum, "a row with something to show keeps a sliver")
-        try check(
-            rows[1].bar(scale: scale).first?.strength == .full && rows[0].bar(scale: scale).first?.strength == .own,
-            "full tone only where the round button also removes it")
-        let split = results(
-            "xc", 19 * gb,
-            parts: [
-                CleanBarPart(bytes: 8 * gb, strength: .full), CleanBarPart(bytes: 6 * gb, strength: .own),
-                CleanBarPart(bytes: 0, strength: .own), CleanBarPart(bytes: 5 * gb, strength: .own),
-            ])
+        try check(rows[1].bar(scale: scale).first?.strength == .full && rows[0].bar(scale: scale).first?.strength == .own, "full tone only where the round button also removes it")
+        let split = results("xc", 19 * gb, parts: [CleanBarPart(bytes: 8 * gb, strength: .full), CleanBarPart(bytes: 6 * gb, strength: .own),
+                                                    CleanBarPart(bytes: 0, strength: .own), CleanBarPart(bytes: 5 * gb, strength: .own)])
         let segments = split.bar(scale: 19 * gb)
-        try check(
-            segments.count == 3 && abs(segments.reduce(0) { $0 + $1.fraction } - 1) < 1e-9 && segments.first?.strength == .full
-                && Row.splitByPart == ["xc"],
-            "Xcode & Simulators: one segment per part, zero parts left out, the whole bar equal to the row: \(segments)")
+        try check(segments.count == 3 && abs(segments.reduce(0) { $0 + $1.fraction } - 1) < 1e-9 && segments.first?.strength == .full && Row.splitByPart == ["xc"],
+                  "Xcode & Simulators: one segment per part, zero parts left out, the whole bar equal to the row: \(segments)")
         try check(row("pkg").bar(scale: scale).isEmpty && row("pkg", .scanning).bar(scale: scale).isEmpty, "no results, no bar")
         var cleaned = results("out", 50 * gb)
         cleaned.badge = .inTheTrash
@@ -172,14 +134,9 @@ import Foundation
         let catalogue = (CleanCatalog.cards[.developer] ?? []).map(\.id)
         let cards = catalogue.map { row($0) }
         try check(Row.ordered(cards, scanning: false).map(\.id) == catalogue, "before a scan: the table's order")
-        let scanned = [
-            row("pkg"), results("out", 2 * gb), results("ed", 9 * gb), row("xc", .waiting), results("agent-versions", 9 * gb), row("tools"),
-            row("android-sdk", .failed),
-        ]
+        let scanned = [row("pkg"), results("out", 2 * gb), results("ed", 9 * gb), row("xc", .waiting), results("agent-versions", 9 * gb), row("tools"), row("android-sdk", .failed)]
         let order = Row.ordered(scanned, scanning: false).map(\.id)
-        try check(
-            order == ["ed", "agent-versions", "out", "pkg", "xc", "tools", "android-sdk"],
-            "by amount, ties in table order, the rest after them in table order: \(order)")
+        try check(order == ["ed", "agent-versions", "out", "pkg", "xc", "tools", "android-sdk"], "by amount, ties in table order, the rest after them in table order: \(order)")
         try check(Row.ordered(scanned, scanning: true, previous: order).map(\.id) == order, "while it runs: the order the rows had")
         try check(Row.ordered(scanned, scanning: true).map(\.id) == scanned.map(\.id), "with no earlier order: as given")
         var after = scanned
@@ -191,8 +148,7 @@ import Foundation
 
     /// CR3: report-only is one sentence at the end, not a row.
     private static func reportOnlyIsOneSentence() throws {
-        let ollama = CleanReportLine(
-            name: "Ollama", caption: "Local models", bytes: 22_400 * mb, mark: .exact, revealPath: "/Users/alice/.ollama/models")
+        let ollama = CleanReportLine(name: "Ollama", caption: "Local models", bytes: 22_400 * mb, mark: .exact, revealPath: "/Users/alice/.ollama/models")
         try check(ollama.text == "Ollama holds \(CleanCopy.bytes(22_400 * mb)) in local models. Report only.", "the mock's sentence: \(ollama.text)")
         let floor = CleanReportLine(name: "Ollama", caption: "Local models", bytes: mb, mark: .atLeast, revealPath: nil)
         try check(floor.text.contains(CleanCopy.bytes(mb) + "+"), "a floor keeps its mark")

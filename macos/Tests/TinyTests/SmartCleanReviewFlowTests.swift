@@ -16,12 +16,9 @@ import TinyEngine
     private static func universe() -> [FfiCleanCategory] {
         [
             T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/a/one")]),
-            T.category(
-                "downloads-old", risk: .review,
-                candidates: [
-                    T.candidate("dl-1", risk: .review, size: 900, path: "/Users/alice/Downloads/a.zip"),
-                    T.candidate("dl-2", risk: .review, size: 300, path: "/Users/alice/Downloads/b.dmg"),
-                ], comesBack: .trashOnly),
+            T.category("downloads-old", risk: .review, candidates: [
+                T.candidate("dl-1", risk: .review, size: 900, path: "/Users/alice/Downloads/a.zip"),
+                T.candidate("dl-2", risk: .review, size: 300, path: "/Users/alice/Downloads/b.dmg")], comesBack: .trashOnly),
         ]
     }
 
@@ -37,13 +34,9 @@ import TinyEngine
     }
 
     private static func removal(_ ids: [String]) -> FfiRemovalReport {
-        let results = ids.map {
-            FfiRemovalResult(
-                candidateId: $0, categoryId: "downloads-old", path: "/Users/alice/Downloads/\($0)", sizeBytes: 600, outcome: .movedToTrash)
-        }
-        return FfiRemovalReport(
-            results: results, bytesSelected: 1_200, bytesFreed: 0, bytesFreedIsUpperBound: false, bytesMovedToTrash: 1_200, deletedCount: 0,
-            movedCount: UInt64(ids.count), failedCount: 0, skippedCount: 0, notAttemptedCount: 0, stopped: nil, bytesRequested: 0,
-            authenticationCancelled: false)
+        let results = ids.map { FfiRemovalResult(candidateId: $0, categoryId: "downloads-old", path: "/Users/alice/Downloads/\($0)", sizeBytes: 600, outcome: .movedToTrash) }
+        return FfiRemovalReport(results: results, bytesSelected: 1_200, bytesFreed: 0, bytesFreedIsUpperBound: false, bytesMovedToTrash: 1_200, deletedCount: 0,
+                                movedCount: UInt64(ids.count), failedCount: 0, skippedCount: 0, notAttemptedCount: 0, stopped: nil, bytesRequested: 0,
+                                authenticationCancelled: false)
     }
 }

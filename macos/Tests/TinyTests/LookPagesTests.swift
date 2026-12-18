@@ -22,9 +22,8 @@ import TinyEngine
     private static let gibibyte = Double(1 << 30)
 
     private static func process(_ pid: UInt32, _ name: String, path: String?, cpu: Float, memoryGiB: Double, parent: UInt32 = 1) -> FfiProcessInfo {
-        FfiProcessInfo(
-            pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: UInt64(pid), cpuPercent: cpu, cpuMeasured: true,
-            memoryBytes: UInt64(memoryGiB * gibibyte), executablePath: path, refusal: nil)
+        FfiProcessInfo(pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: UInt64(pid), cpuPercent: cpu, cpuMeasured: true,
+                       memoryBytes: UInt64(memoryGiB * gibibyte), executablePath: path, refusal: nil)
     }
 
     private static func usage(cpu: Float, usedGiB: Double, wiredGiB: Double = 2.9, compressedGiB: Double = 1.3) -> FfiSystemUsage {
@@ -48,9 +47,7 @@ import TinyEngine
 
     private static var groups: [AppGroup] { AppGroups.make(rows, catalog: [:]) }
 
-    private static func ranked(by sort: AppState.Sort) -> [AppGroup] {
-        AppState.sortedGroups(LookTableRows.ranked(groups: groups, sessions: []), sort: sort)
-    }
+    private static func ranked(by sort: AppState.Sort) -> [AppGroup] { AppState.sortedGroups(LookTableRows.ranked(groups: groups, sessions: []), sort: sort) }
 
     // MARK: Memory
 
@@ -64,17 +61,13 @@ import TinyEngine
         try check(abs(breakdown.parts.reduce(0) { $0 + $1.value } - 24) < 1e-6, "the parts and Free add up to the Mac's 24 GB")
         try check(breakdown.parts.allSatisfy { $0.value >= 0 }, "no part is negative")
         try check(breakdown.parts.last?.name == "Free" && abs((breakdown.parts.last?.value ?? 0) - (24 - 14.8)) < 1e-6, "Free = total − used")
-        try check(
-            !breakdown.parts.contains { $0.name == "Compressed" } && breakdown.parts.contains { $0.name == "macOS" }, "Compressed reads inside macOS")
+        try check(!breakdown.parts.contains { $0.name == "Compressed" } && breakdown.parts.contains { $0.name == "macOS" }, "Compressed reads inside macOS")
         try check(!breakdown.parts.contains { $0.name == "System" }, "never `System` for a kind (spec section 2)")
-        try check(
-            model.whole == "(24 GB)" && model.usage.second == "\(ResourceFormat.percent(14.8 / 24 * 100)) of 24 GB",
-            "the card's total and second line")
+        try check(model.whole == "(24 GB)" && model.usage.second == "\(ResourceFormat.percent(14.8 / 24 * 100)) of 24 GB", "the card's total and second line")
         // Apps reading more than what is used (footprints count shared and compressed pages) shrink together; nothing goes negative.
         let tight = try unwrap(memory(usage(cpu: 36, usedGiB: 6, wiredGiB: 1, compressedGiB: 1)).breakdown, "a tight Breakdown")
-        try check(
-            abs(tight.parts.filter { !$0.isRest }.reduce(0) { $0 + $1.value } - 6) < 1e-6 && tight.parts.allSatisfy { $0.value >= 0 },
-            "scaled to what is used: \(tight.parts.map(\.value))")
+        try check(abs(tight.parts.filter { !$0.isRest }.reduce(0) { $0 + $1.value } - 6) < 1e-6 && tight.parts.allSatisfy { $0.value >= 0 },
+                  "scaled to what is used: \(tight.parts.map(\.value))")
         try check(memory(usage(cpu: 36, usedGiB: 14.8)).pressure == .normal && LookMemoryModel.word(.normal) == "Normal", "the pressure word")
         var unread = usage(cpu: 36, usedGiB: 14.8)
         unread.memoryUsedBytes = nil
@@ -83,15 +76,13 @@ import TinyEngine
 
     private static func memoryAreasAreInProportion() throws {
         let areas = memory(usage(cpu: 36, usedGiB: 14.8)).areas
-        try check(
-            areas.wide.map(\.name) == ["Code", "Chrome"] && areas.row.map(\.name) == ["Discord", "WindowServer", "Other"],
-            "the two largest wide, then the third, the fourth and Other: \(areas.wide.map(\.name)) \(areas.row.map(\.name))")
+        try check(areas.wide.map(\.name) == ["Code", "Chrome"] && areas.row.map(\.name) == ["Discord", "WindowServer", "Other"],
+                  "the two largest wide, then the third, the fourth and Other: \(areas.wide.map(\.name)) \(areas.row.map(\.name))")
         let other = try unwrap(areas.row.last, "Other")
         try check(abs(other.bytes - 1.0 * gibibyte) < 1e3, "Other is every other row's memory: \(other.bytes / gibibyte)")
         // Areas are drawn as their share of the whole (AC-M4): two areas' sizes are in the ratio of their figures.
-        try check(
-            abs(areas.wide[0].bytes / areas.wide[1].bytes - 6.1 / 2.7) < 1e-6 && abs(areas.total - (6.1 + 2.7 + 1.1 + 0.9 + 1.0) * gibibyte) < 1e3,
-            "in proportion to their figures")
+        try check(abs(areas.wide[0].bytes / areas.wide[1].bytes - 6.1 / 2.7) < 1e-6 && abs(areas.total - (6.1 + 2.7 + 1.1 + 0.9 + 1.0) * gibibyte) < 1e3,
+                  "in proportion to their figures")
         try check(areas.wide.map(\.slot) == [0, 1] && areas.row.map(\.slot) == [2, 3, nil], "fills area-1 to area-4, `well` for Other")
     }
 
@@ -111,15 +102,13 @@ import TinyEngine
 
     private static func everyCPURowRecordsItsLastFiveMinutes() throws {
         let claude = process(30, "claude", path: nil, cpu: 50, memoryGiB: 0.5)
-        let snapshot = FfiProcessSnapshot(
-            processes: rows + [claude], sampledAt: 1_763_000_000, cpuMeasured: true,
-            systemUsage: usage(cpu: 36, usedGiB: 14.8))
+        let snapshot = FfiProcessSnapshot(processes: rows + [claude], sampledAt: 1_763_000_000, cpuMeasured: true,
+                                          systemUsage: usage(cpu: 36, usedGiB: 14.8))
         let state = AppState()
         state.apply(snapshot)
         let keys = Set(state.history.appCPU.keys)
-        try check(
-            keys.contains("agent:30:30") && keys.contains("name:WindowServer"),
-            "an agent session's row and a folded background row have a series: \(keys.sorted())")
+        try check(keys.contains("agent:30:30") && keys.contains("name:WindowServer"),
+                  "an agent session's row and a folded background row have a series: \(keys.sorted())")
     }
 
     // MARK: Room for text (the reviewer's 1180 × 760 renders)
@@ -136,25 +125,20 @@ import TinyEngine
     /// floors do not fit, the smallest app joins `Other` (the mock: four apps, then Other).
     private static func areasNeverCutTheirNameOrFigure() throws {
         let row = { (id: String, gib: Double) in
-            LookTableRow(
-                id: id, name: id, processes: 1, icon: .none, category: .apps, figure: ResourceFormat.bytes(gib * gibibyte), share: nil,
-                last: .text(nil), value: gib * gibibyte, lastValue: nil)
+            LookTableRow(id: id, name: id, processes: 1, icon: .none, category: .apps, figure: ResourceFormat.bytes(gib * gibibyte), share: nil,
+                         last: .text(nil), value: gib * gibibyte, lastValue: nil)
         }
-        let areas = LookMemoryAreas([
-            row("Visual Studio Code", 6.1), row("Google Chrome", 2.7), row("Claude Code", 1.9), row("Discord", 1.1),
-            row("WindowServer", 0.94), row("Telegram", 0.6), row("Codex", 0.49), row("Notion", 0.23),
-        ])
+        let areas = LookMemoryAreas([row("Visual Studio Code", 6.1), row("Google Chrome", 2.7), row("Claude Code", 1.9), row("Discord", 1.1),
+                                     row("WindowServer", 0.94), row("Telegram", 0.6), row("Codex", 0.49), row("Notion", 0.23)])
         let padding = 2 * Theme.Space.s3
-        try check(
-            LookMemoryAreas.tileFloor >= Double(width("Discord", bodySemibold) + padding)
-                && LookMemoryAreas.tileFloor >= Double(width("1,1 GB", body) + padding), "the floor holds a short name and its figure")
+        try check(LookMemoryAreas.tileFloor >= Double(width("Discord", bodySemibold) + padding)
+                  && LookMemoryAreas.tileFloor >= Double(width("1,1 GB", body) + padding), "the floor holds a short name and its figure")
         let gap = Double(Theme.Space.s1)
         // The row's widths at 1024, 1180 and 1440 (the scenes' inner card widths), and wider.
         for total in [237.0, 266, 294, 380] {
             let tiles = areas.fittedRow(width: total, gap: gap)
             try check(tiles.map(\.area.name) == ["Claude Code", "Discord", "Other"], "\(total) pt: the third, the fourth and Other")
-            try check(
-                tiles.allSatisfy { $0.width >= LookMemoryAreas.tileFloor - 1e-9 }, "\(total) pt: no tile under the floor: \(tiles.map(\.width))")
+            try check(tiles.allSatisfy { $0.width >= LookMemoryAreas.tileFloor - 1e-9 }, "\(total) pt: no tile under the floor: \(tiles.map(\.width))")
             try check(abs(tiles.reduce(0) { $0 + $1.width } + gap * 2 - total) < 1e-6, "\(total) pt: the tiles fill the row")
             let free = tiles.filter { $0.width > LookMemoryAreas.tileFloor + 1e-9 }
             if free.count == 2 {

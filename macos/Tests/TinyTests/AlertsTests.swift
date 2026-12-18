@@ -15,9 +15,7 @@ import TinyEngine
         try await aClickOpensTheAlertsPage()
         try await backgroundReadsFollowTheSwitches()
         try await theReadingsTakeOnlyToolsThatAreOn()
-        print(
-            "PASS: 9 alert checks (store defaults and ranges, one notice per episode with 10 minutes of normal, CPU after 5 minutes and a gap restarts it, a limit per window and only for tools on, permission asked only on a switch or Turn on, a notice without permission waits, a click opens its page, limits and heat are read for the alerts with every region off, readings skip tools that are off)"
-        )
+        print("PASS: 9 alert checks (store defaults and ranges, one notice per episode with 10 minutes of normal, CPU after 5 minutes and a gap restarts it, a limit per window and only for tools on, permission asked only on a switch or Turn on, a notice without permission waits, a click opens its page, limits and heat are read for the alerts with every region off, readings skip tools that are off)")
     }
 
     private static let base = Date(timeIntervalSince1970: 1_800_000_000)
@@ -47,29 +45,18 @@ import TinyEngine
     private static func theStoreKeepsSwitchesAndLevels() throws {
         let (settings, cleanup) = suite()
         defer { cleanup() }
-        try check(
-            settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan],
-            "disk, limit, run-out and the scheduled scan start on, got \(settings.alertsNotifying)")
-        try check(
-            settings.alertLevels == [.diskFull: 95, .limitLow: 10, .cpuMaxed: 90, .scheduledScan: 5],
-            "the levels start at AL1's, got \(settings.alertLevels)")
-        try check(
-            AlertKind.allCases.map(\.title) == [
-                "Startup disk almost full", "Agent limit running low", "CPU maxed out for 5 minutes",
-                "Memory pressure critical", "Mac is hot and slowing down", "Agent limit runs out before reset",
-                "Scheduled scan found space",
-            ],
-            "the rows are AL1's without the above-one-core row (FU30), the run-out row after them (UG-A2) and the scheduled scan last (CA2)")
+        try check(settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan], "disk, limit, run-out and the scheduled scan start on, got \(settings.alertsNotifying)")
+        try check(settings.alertLevels == [.diskFull: 95, .limitLow: 10, .cpuMaxed: 90, .scheduledScan: 5], "the levels start at AL1's, got \(settings.alertLevels)")
+        try check(AlertKind.allCases.map(\.title) == ["Startup disk almost full", "Agent limit running low", "CPU maxed out for 5 minutes",
+                                                      "Memory pressure critical", "Mac is hot and slowing down", "Agent limit runs out before reset",
+                                                      "Scheduled scan found space"],
+                  "the rows are AL1's without the above-one-core row (FU30), the run-out row after them (UG-A2) and the scheduled scan last (CA2)")
         settings.alertsNotifying = [.cpuMaxed]
         settings.alertLevels = [.diskFull: 200, .limitLow: 0, .cpuMaxed: 80, .hot: 3, .scheduledScan: 500]
         try check(settings.alertsNotifying == [.cpuMaxed], "a switch change is kept")
-        try check(
-            settings.alertLevels == [.diskFull: 99, .limitLow: 1, .cpuMaxed: 80, .scheduledScan: 100],
-            "a level outside its range keeps to it; an alert without a level has none")
+        try check(settings.alertLevels == [.diskFull: 99, .limitLow: 1, .cpuMaxed: 80, .scheduledScan: 100], "a level outside its range keeps to it; an alert without a level has none")
         settings.reset()
-        try check(
-            settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan] && settings.alertLevels[.diskFull] == 95,
-            "Reset returns the defaults")
+        try check(settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan] && settings.alertLevels[.diskFull] == 95, "Reset returns the defaults")
     }
 
     /// AL3: at the level it fires once; it stays quiet while the reading stays; under the level for less than 10 minutes and back is the
@@ -85,14 +72,13 @@ import TinyEngine
         }
         let first = tick(disk(96))
         try check(first.map(\.kind) == [.diskFull], "the disk at 96% notifies")
-        try check(
-            first.first?.body == "96% used, \(ResourceFormat.bytes(40_000_000_000)) free" && first.first?.title == "Startup disk almost full",
-            "the notice says the figure (AL4), got \(String(describing: first.first))")
+        try check(first.first?.body == "96% used, \(ResourceFormat.bytes(40_000_000_000)) free" && first.first?.title == "Startup disk almost full",
+                  "the notice says the figure (AL4), got \(String(describing: first.first))")
         try check(tick(disk(97)).isEmpty, "still full: no second notice")
-        for _ in 0..<54 { _ = tick(disk(90)) }  // 9 minutes under
+        for _ in 0..<54 { _ = tick(disk(90)) }   // 9 minutes under
         try check(tick(disk(96)).isEmpty, "back within 10 minutes: the same episode")
         try check(tick(AlertReadings()).isEmpty, "no reading changes nothing")
-        for _ in 0..<61 { _ = tick(disk(90)) }  // over 10 minutes under
+        for _ in 0..<61 { _ = tick(disk(90)) }   // over 10 minutes under
         try check(tick(disk(96)).map(\.kind) == [.diskFull], "after 10 minutes under the level the next reach notifies again")
         try check(tick(disk(96), on: []).isEmpty, "switched off: nothing")
         try check(tick(disk(96)).map(\.kind) == [.diskFull], "switched back on while full: one notice")
@@ -131,20 +117,15 @@ import TinyEngine
     private static func limitsAlertPerWindowAndOnlyForToolsOn() throws {
         var episodes = AlertEpisodes()
         let resets = base + 3_600
-        let low = AlertReadings(limits: [
-            .init(tool: .claudeCode, minutes: 300, usedPercent: 92, resetsAt: resets),
-            .init(tool: .codex, minutes: 10080, usedPercent: 50, resetsAt: resets),
-        ])
+        let low = AlertReadings(limits: [.init(tool: .claudeCode, minutes: 300, usedPercent: 92, resetsAt: resets),
+                                         .init(tool: .codex, minutes: 10080, usedPercent: 50, resetsAt: resets)])
         let notices = episodes.evaluate(low, on: [.limitLow], levels: [:], at: base)
         try check(notices.map(\.id) == ["limitLow.claudeCode.300"], "only the window at 8% left notifies, got \(notices.map(\.id))")
         let time = resets.formatted(date: .omitted, time: .shortened)
-        try check(
-            notices.first?.body == "Claude Code 5-hour: 8% left, resets \(time)",
-            "the body names tool, window, left and reset, got \(String(describing: notices.first?.body))")
+        try check(notices.first?.body == "Claude Code 5-hour: 8% left, resets \(time)", "the body names tool, window, left and reset, got \(String(describing: notices.first?.body))")
         let both = AlertReadings(limits: low.limits + [.init(tool: .codex, minutes: 300, usedPercent: 99, resetsAt: resets)])
-        try check(
-            episodes.evaluate(both, on: [.limitLow], levels: [:], at: base + 10).map(\.id) == ["limitLow.codex.300"],
-            "a second window is its own episode")
+        try check(episodes.evaluate(both, on: [.limitLow], levels: [:], at: base + 10).map(\.id) == ["limitLow.codex.300"],
+                  "a second window is its own episode")
         var expired = AlertEpisodes()
         try check(expired.evaluate(low, on: [.limitLow], levels: [:], at: resets + 1).isEmpty, "a window past its reset is not low")
     }
@@ -160,9 +141,8 @@ import TinyEngine
         await alerts.setNotifies(.cpuMaxed, false)
         try check(notifier.requests == 0, "turning a switch off asks nothing")
         await alerts.setNotifies(.cpuMaxed, true)
-        try check(
-            notifier.requests == 1 && alerts.permission == .allowed && settings.alertsNotifying.contains(.cpuMaxed),
-            "turning a switch on asks macOS once and keeps the switch on")
+        try check(notifier.requests == 1 && alerts.permission == .allowed && settings.alertsNotifying.contains(.cpuMaxed),
+                  "turning a switch on asks macOS once and keeps the switch on")
         await alerts.setNotifies(.hot, true)
         try check(notifier.requests == 1, "once allowed, the next switch asks nothing")
         let refused = FakeNotifier(status: .turnedOff)
@@ -170,9 +150,8 @@ import TinyEngine
         defer { cleanupOther() }
         let off = AlertMonitor(settings: other, notifier: refused)
         await off.setNotifies(.memoryCritical, true)
-        try check(
-            refused.requests == 0 && off.permission == .turnedOff && other.alertsNotifying.contains(.memoryCritical),
-            "with notifications turned off the switch keeps its state and nothing asks (AL5)")
+        try check(refused.requests == 0 && off.permission == .turnedOff && other.alertsNotifying.contains(.memoryCritical),
+                  "with notifications turned off the switch keeps its state and nothing asks (AL5)")
         off.openSystemSettings()
         try check(refused.settingsOpened == 1, "Open System Settings goes through the notifier")
     }
@@ -185,9 +164,8 @@ import TinyEngine
         let notifier = FakeNotifier(status: .notAsked, answer: .allowed)
         let alerts = AlertMonitor(settings: settings, notifier: notifier)
         await alerts.evaluate(disk(96), at: base)
-        try check(
-            notifier.posted.isEmpty && alerts.firedUnasked == [.diskFull] && alerts.needsTurnOn,
-            "not asked: nothing posted, the disk warning offers Turn on notifications")
+        try check(notifier.posted.isEmpty && alerts.firedUnasked == [.diskFull] && alerts.needsTurnOn,
+                  "not asked: nothing posted, the disk warning offers Turn on notifications")
         await alerts.turnOnNotifications()
         try check(notifier.requests == 1 && !alerts.needsTurnOn && alerts.firedUnasked.isEmpty, "Turn on asks macOS and clears the offer")
         await alerts.evaluate(disk(96), at: base + 10)
@@ -264,9 +242,8 @@ import TinyEngine
         try check(state.alertReadings(usage: nil, disk: nil).limits.map(\.tool) == [.claudeCode, .codex], "both tools on: both read")
         settings.agentToolsOn = [.claudeCode]
         let readings = state.alertReadings(usage: nil, disk: nil)
-        try check(
-            readings.limits.map(\.tool) == [.claudeCode] && readings.cpu == nil && readings.diskUsed == nil,
-            "Codex off: its window is not read; no sample means no figure")
+        try check(readings.limits.map(\.tool) == [.claudeCode] && readings.cpu == nil && readings.diskUsed == nil,
+                  "Codex off: its window is not read; no sample means no figure")
     }
 
     private static func settle(_ done: () -> Bool) async {

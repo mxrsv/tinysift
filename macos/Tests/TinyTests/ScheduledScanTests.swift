@@ -44,16 +44,10 @@ import TinyEngine
 
     /// `CleanLastScanTests.categories()` under a category the scheduled scan reads: 9 GB in four items, one nested in another.
     private static func categories() -> [FfiCleanCategory] {
-        [
-            T.category(
-                scannedID,
-                candidates: [
-                    T.candidate("a", size: 3 * gigabyte, path: "/u/a"),
-                    T.candidate("a-child", size: 1 * gigabyte, path: "/u/a/child"),
-                    T.candidate("b", size: 2 * gigabyte, path: "/u/b"),
-                    T.candidate("c", size: 4 * gigabyte, path: "/u/c"),
-                ])
-        ]
+        [T.category(scannedID, candidates: [T.candidate("a", size: 3 * gigabyte, path: "/u/a"),
+                                            T.candidate("a-child", size: 1 * gigabyte, path: "/u/a/child"),
+                                            T.candidate("b", size: 2 * gigabyte, path: "/u/b"),
+                                            T.candidate("c", size: 4 * gigabyte, path: "/u/c")])]
     }
 
     /// One launch of the app: settings, state, the schedule and its store over defaults that outlive it, a fake clock and power.
@@ -99,9 +93,8 @@ import TinyEngine
         let log = await engine.callLog
         let executed = await engine.executed
         let previews = await engine.previewRequests
-        try check(
-            executed.isEmpty && previews.isEmpty && Set(log).isSubset(of: ["discover", "protection"]),
-            "\(what): the engine got discover and protection reads only, never a preview or a clean, got \(log)")
+        try check(executed.isEmpty && previews.isEmpty && Set(log).isSubset(of: ["discover", "protection"]),
+                  "\(what): the engine got discover and protection reads only, never a preview or a clean, got \(log)")
     }
 
     private static func offNeverScans() async throws {
@@ -147,8 +140,7 @@ import TinyEngine
         try await expect(await launch.check(), "due, on mains, quiet: it starts")
         try await expect(await launch.discoveries == before + 1, "exactly one scan")
         let finished = launch.state.clean.lastScan
-        try check(
-            finished?.finishedAt == clock && launch.store.lastRunAt == clock, "its result is the last scan the app shows, and the time is recorded")
+        try check(finished?.finishedAt == clock && launch.store.lastRunAt == clock, "its result is the last scan the app shows, and the time is recorded")
         try await expect(await !launch.check() && launch.scan.verdict() == .notDue, "then it is not due again")
         clock = start.addingTimeInterval(14 * day)
         try await expect(await !launch.check(), "six days later it is still not due")
@@ -190,8 +182,7 @@ import TinyEngine
         let second = Launch(defaults: defaults, clock: { clock })
         await second.engine.useCategories(categories())
         second.power.isOnMains = false
-        try check(
-            second.settings.scanSchedule == .weekly && second.scan.lastFinished == start, "the next launch reads the schedule and the last scan")
+        try check(second.settings.scanSchedule == .weekly && second.scan.lastFinished == start, "the next launch reads the schedule and the last scan")
         try await expect(await !second.check(), "at that start it is on battery: not yet")
         second.power.isOnMains = true
         try await expect(await second.check(), "the first check on mains power runs the scan that was missed")
@@ -252,13 +243,9 @@ import TinyEngine
         try await expect(await launch.check(), "scheduled scan runs")
         let clean = launch.state.clean
         let scheduledFigure = clean.lastScan?.bytes
-        try check(
-            clean.selection.isEmpty && (scheduledFigure ?? 0) > 0,
-            "the scheduled scan ticks nothing and holds a figure, got \(String(describing: scheduledFigure))")
+        try check(clean.selection.isEmpty && (scheduledFigure ?? 0) > 0, "the scheduled scan ticks nothing and holds a figure, got \(String(describing: scheduledFigure))")
         await clean.scan(categoryIDs: BrowsersPageModel.categoryIDs)?.value
-        try check(
-            Set(["a", "b", "c"]).isSubset(of: clean.selection),
-            "a scan of the Browsers page's categories keeps the held start, got \(clean.selection.sorted())")
+        try check(Set(["a", "b", "c"]).isSubset(of: clean.selection), "a scan of the Browsers page's categories keeps the held start, got \(clean.selection.sorted())")
         try check(clean.lastScan?.bytes == scheduledFigure, "Last scan keeps the scheduled scan's figure, got \(String(describing: clean.lastScan))")
     }
 
@@ -292,9 +279,8 @@ import TinyEngine
         func small(_ gigabytes: Double) -> [FfiCleanCategory] {
             [T.category(scannedID, candidates: [T.candidate("a", size: UInt64(gigabytes * Double(gigabyte)), path: "/u/a")])]
         }
-        try check(
-            launch.settings.alertLevels[.scheduledScan] == 5 && launch.settings.alertsNotifying.contains(.scheduledScan),
-            "the alert starts on at 5 GB (AL1)")
+        try check(launch.settings.alertLevels[.scheduledScan] == 5 && launch.settings.alertsNotifying.contains(.scheduledScan),
+                  "the alert starts on at 5 GB (AL1)")
         await launch.engine.useCategories(small(4.9))
         try await expect(await launch.check(), "scan 1 runs")
         try check(notifier.posted.isEmpty, "4.9 GB is under the level: no notice")
@@ -302,9 +288,8 @@ import TinyEngine
         await launch.engine.useCategories(small(5))
         try await expect(await launch.check(), "scan 2 runs")
         try check(notifier.posted.count == 1 && notifier.posted.first?.kind == .scheduledScan, "5 GB reaches the level: one notice")
-        try check(
-            notifier.posted.first?.title == "Scheduled scan found space" && notifier.posted.first?.body.contains("Nothing was removed") == true,
-            "it says what the scan found and that nothing was removed, got \(String(describing: notifier.posted.first))")
+        try check(notifier.posted.first?.title == "Scheduled scan found space" && notifier.posted.first?.body.contains("Nothing was removed") == true,
+                  "it says what the scan found and that nothing was removed, got \(String(describing: notifier.posted.first))")
         clock = start.addingTimeInterval(16 * day)
         await launch.engine.useCategories(small(9))
         try await expect(await launch.check(), "scan 3 runs")
@@ -399,9 +384,8 @@ import TinyEngine
         try await Task.sleep(for: .milliseconds(100))
         await launch.engine.releaseDiscovery()
         await task?.value
-        try check(
-            launch.state.clean.scanCancelled && launch.store.lastRunAt == nil && launch.state.clean.lastScan == nil && reported == 0,
-            "Off stopped the scan: nothing counted, nothing reported")
+        try check(launch.state.clean.scanCancelled && launch.store.lastRunAt == nil && launch.state.clean.lastScan == nil && reported == 0,
+                  "Off stopped the scan: nothing counted, nothing reported")
     }
 
     /// R7: the user pressed a scan while the scheduled one ran, so theirs waits in the queue;
@@ -418,9 +402,8 @@ import TinyEngine
         await launch.engine.stopHeldDiscoveryWhenCancelled()
         let task = launch.scan.check()
         try check(task != nil && launch.state.clean.phase == .scanning, "the scheduled scan runs")
-        try check(
-            launch.state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs) == nil && !launch.state.clean.queuedScanIDs.isEmpty,
-            "the user's scan waits behind it")
+        try check(launch.state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs) == nil && !launch.state.clean.queuedScanIDs.isEmpty,
+                  "the user's scan waits behind it")
         launch.settings.scanSchedule = .off
         try await Task.sleep(for: .milliseconds(100))
         await launch.engine.releaseDiscovery()
@@ -487,12 +470,10 @@ import TinyEngine
         try check(rule.nextDue(schedule: .monthly, lastFinished: start, now: start + day) == start + 30 * day, "a month is thirty days")
         try check(rule.nextDue(schedule: .weekly, lastFinished: start, now: start + 9 * day) == start + 9 * day, "overdue is due now")
         try check(rule.nextDue(schedule: .weekly, lastFinished: start + day, now: start) == start, "a last scan in the future is due now")
-        try check(
-            rule.nextDue(schedule: .weekly, lastFinished: start - 9 * day, lastAttempt: start - 2 * 60 * 60, now: start)
-                == start - 2 * 60 * 60 + ScheduledScan.retryAfter, "a failed attempt waits a day, as check does")
-        try check(
-            rule.nextDue(schedule: .weekly, lastFinished: start, lastAttempt: start, now: start + day) == start + 7 * day,
-            "a successful attempt changes nothing")
+        try check(rule.nextDue(schedule: .weekly, lastFinished: start - 9 * day, lastAttempt: start - 2 * 60 * 60, now: start)
+                  == start - 2 * 60 * 60 + ScheduledScan.retryAfter, "a failed attempt waits a day, as check does")
+        try check(rule.nextDue(schedule: .weekly, lastFinished: start, lastAttempt: start, now: start + day) == start + 7 * day,
+                  "a successful attempt changes nothing")
         for offset in [0, 1, 6.9, 7, 8].map({ $0 * day }) {
             let now = start + offset
             let due = rule.nextDue(schedule: .weekly, lastFinished: start, now: now) ?? .distantFuture
@@ -515,11 +496,9 @@ import TinyEngine
         // `start` is 08:00 UTC; a week later at 08:00 is the base, and 12:00 that day the due moment.
         let base = start + 7 * day
         func verdict(_ now: Date, hour h: Int?, mains: Bool = true, needsPower: Bool = true) -> ScheduledScanRule.Verdict {
-            rule.verdict(
-                schedule: .weekly, lastFinished: start, now: now, onMains: mains, quiet: true, hour: h, needsPower: needsPower, calendar: utc)
+            rule.verdict(schedule: .weekly, lastFinished: start, now: now, onMains: mains, quiet: true, hour: h, needsPower: needsPower, calendar: utc)
         }
-        try check(
-            rule.dueMoment(schedule: .weekly, lastFinished: start, now: start, hour: 12, calendar: utc) == base + 4 * hour, "12:00 of the due day")
+        try check(rule.dueMoment(schedule: .weekly, lastFinished: start, now: start, hour: 12, calendar: utc) == base + 4 * hour, "12:00 of the due day")
         try check(verdict(base + 3 * hour, hour: 12) == .notDue, "before the hour it waits")
         try check(verdict(base + 4 * hour, hour: 12) == .start, "at the hour it starts")
         try check(verdict(base + day + 9 * hour, hour: 12) == .start, "a missed hour stays due (A)")

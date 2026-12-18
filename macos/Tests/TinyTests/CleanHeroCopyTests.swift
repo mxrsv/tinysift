@@ -27,9 +27,8 @@ import TinyEngine
     private static func bytes(_ value: UInt64) -> String { CleanCopy.bytes(value) }
 
     private static func marksFollowTheUncertainty() throws {
-        try check(
-            CleanSizeMark(none) == .exact && CleanSizeMark(atLeast) == .atLeast && CleanSizeMark(upTo) == .upTo && CleanSizeMark(both) == .both,
-            "one mark per kind")
+        try check(CleanSizeMark(none) == .exact && CleanSizeMark(atLeast) == .atLeast && CleanSizeMark(upTo) == .upTo && CleanSizeMark(both) == .both,
+                  "one mark per kind")
         try check(C.amount(1_100_000_000, uncertainty: none) == bytes(1_100_000_000), "a measured size has no mark")
         try check(C.amount(1_100_000_000, uncertainty: upTo) == "up to " + bytes(1_100_000_000), "the words, a space, the size")
         try check(C.amount(1_100_000_000, uncertainty: atLeast) == bytes(1_100_000_000) + "+", "the size, then a + with no space")
@@ -62,8 +61,7 @@ import TinyEngine
             sections: [
                 .init(group: .rebuilt, selectedBytes: 8_000, movableBytes: 15_770_000_000, selectedUncertainty: none, movableUncertainty: both),
                 .init(group: .buildOutput, selectedBytes: 0, movableBytes: 31_550_000_000),
-                .init(group: .yourFiles, selectedBytes: 0, movableBytes: 853_400_000, movableUncertainty: atLeast),
-            ],
+                .init(group: .yourFiles, selectedBytes: 0, movableBytes: 853_400_000, movableUncertainty: atLeast)],
             uncertainty: both)
         var split = HeroFigures.CleanSplit(selecting: [], categories: [], mode: .permanent)
         split.toFree = 8_000
@@ -73,15 +71,11 @@ import TinyEngine
         try check(text.contains("Project build output: none of \(bytes(31_550_000_000))"), "an untouched, measured section")
         try check(text.contains("Your files: none of \(bytes(853_400_000))+"), "an untouched section with a mark")
         try check(text.contains("Frees \(bytes(8_000))"), "what the selection frees")
-        try check(
-            C.markKey.count == 3 && ["+  At least", "up to  ", "about  "].allSatisfy { text.contains($0) },
-            "the three marks are explained in the new notation")
+        try check(C.markKey.count == 3 && ["+  At least", "up to  ", "about  "].allSatisfy { text.contains($0) }, "the three marks are explained in the new notation")
         try check(text.contains(CleanCopy.selectionRules), "the rules behind the amount stay")
         split.toFree = 0
         try check(!C.details(hero, split: split).contains("Frees"), "nothing selected, nothing to split")
-        try check(
-            C.sectionShare(selected: 5, of: 5, selectedUncertainty: none, movableUncertainty: none) == "all \(bytes(5))",
-            "a measured section keeps its wording")
+        try check(C.sectionShare(selected: 5, of: 5, selectedUncertainty: none, movableUncertainty: none) == "all \(bytes(5))", "a measured section keeps its wording")
     }
 
     /// mxrsv/tinysift#32: before a preview, a cache no app claims counts as a Trash move in Permanent mode, beside a claimed one that is
@@ -104,10 +98,8 @@ import TinyEngine
         let release = T.candidate("r1", size: 360, path: "/h/.local/share/claude/versions/2.1.329")
         let backup = T.candidate("r2", risk: .review, size: 280, path: "/h/.local/share/claude/versions/2.0.75.backup.1766426061077")
         let installer = T.candidate("i1", risk: .review, size: 9_000, path: "/Applications/Install macOS Tahoe.app")
-        let routed = [
-            T.category("agent-releases", risk: .review, candidates: [release, backup], comesBack: .redownload),
-            T.category("macos-installers", risk: .review, candidates: [installer], comesBack: .redownload),
-        ]
+        let routed = [T.category("agent-releases", risk: .review, candidates: [release, backup], comesBack: .redownload),
+                      T.category("macos-installers", risk: .review, candidates: [installer], comesBack: .redownload)]
         let wave = HeroFigures.CleanSplit(selecting: [release, backup, installer], categories: routed, mode: .permanent)
         try check(wave.toFree == 360 && wave.toTrash == 9_280, "a release is deleted, its backup and the installer move: \(wave)")
     }
@@ -130,19 +122,16 @@ import TinyEngine
         func line(_ deleted: UInt64, _ moved: UInt64, _ failed: Int) -> String? {
             C.resultLine(deletedBytes: deleted, movedBytes: moved, notCleaned: failed)
         }
-        try check(
-            line(167_300_000, 312_400_000, 1) == "Deleted \(bytes(167_300_000)) · Moved \(bytes(312_400_000)) to the Trash · 1 item not cleaned",
-            "every part")
+        try check(line(167_300_000, 312_400_000, 1) == "Deleted \(bytes(167_300_000)) · Moved \(bytes(312_400_000)) to the Trash · 1 item not cleaned",
+                  "every part")
         try check(line(0, 312_400_000, 0) == "Moved \(bytes(312_400_000)) to the Trash", "only moved")
         try check(line(167_300_000, 0, 0) == "Deleted \(bytes(167_300_000))", "only deleted")
         try check(line(0, 0, 3) == "3 items not cleaned", "only failures, plural")
         try check(line(0, 0, 1) == "1 item not cleaned", "only a failure, singular")
         try check(line(0, 0, 0) == nil, "a run that did nothing has no line")
-        try check(
-            C.resultLine(CleanRunSummary(deletedBytes: 10, movedBytes: 0, notCleaned: 0, requestedBytes: 5, deletedIsUpperBound: true))
-                == "Deleted up to \(bytes(10)) · \(bytes(5)) requested", "an upper-bound deletion says so and runtime requests stay apart")
-        try check(
-            C.resultLine(CleanRunSummary(deletedBytes: 10, movedBytes: 0, notCleaned: 2)) == "Deleted \(bytes(10)) · 2 items not cleaned",
-            "from a run summary")
+        try check(C.resultLine(CleanRunSummary(deletedBytes: 10, movedBytes: 0, notCleaned: 0, requestedBytes: 5, deletedIsUpperBound: true))
+                  == "Deleted up to \(bytes(10)) · \(bytes(5)) requested", "an upper-bound deletion says so and runtime requests stay apart")
+        try check(C.resultLine(CleanRunSummary(deletedBytes: 10, movedBytes: 0, notCleaned: 2)) == "Deleted \(bytes(10)) · 2 items not cleaned",
+                  "from a run summary")
     }
 }

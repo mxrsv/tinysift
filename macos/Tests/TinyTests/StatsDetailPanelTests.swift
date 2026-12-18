@@ -16,30 +16,21 @@ import TinyEngine
     private static let mebibyte: UInt64 = 1 << 20
     private static let chromePath = "/Applications/Google Chrome.app"
 
-    private static func process(
-        _ pid: UInt32, _ name: String, parent: UInt32 = 1, cpu: Float? = 1, memory: UInt64 = 100 * mebibyte,
-        path: String? = nil, refusal: FfiRefusal? = nil, responsible: UInt32? = nil
-    ) -> FfiProcessInfo {
-        FfiProcessInfo(
-            pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: 1_000 + UInt64(pid), cpuPercent: cpu,
-            cpuMeasured: cpu != nil, memoryBytes: memory, executablePath: path,
-            responsiblePid: responsible, responsibleStartTime: responsible.map { 1_000 + UInt64($0) }, refusal: refusal)
+    private static func process(_ pid: UInt32, _ name: String, parent: UInt32 = 1, cpu: Float? = 1, memory: UInt64 = 100 * mebibyte,
+                                path: String? = nil, refusal: FfiRefusal? = nil, responsible: UInt32? = nil) -> FfiProcessInfo {
+        FfiProcessInfo(pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: 1_000 + UInt64(pid), cpuPercent: cpu,
+                       cpuMeasured: cpu != nil, memoryBytes: memory, executablePath: path,
+                       responsiblePid: responsible, responsibleStartTime: responsible.map { 1_000 + UInt64($0) }, refusal: refusal)
     }
 
     /// Chrome: the app's process, a GPU and a renderer helper inside its bundle, and a video decoder macOS runs for it.
     private static var chromeRows: [FfiProcessInfo] {
         let inside = "\(chromePath)/Contents/MacOS/Google Chrome"
-        return [
-            process(812, "Google Chrome", cpu: 5, path: inside),
-            process(
-                820, "Google Chrome Helper (GPU)", parent: 812, cpu: 14, path: "\(chromePath)/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"),
-            process(
-                830, "Google Chrome Helper (Renderer)", parent: 812, cpu: 9,
-                path: "\(chromePath)/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"),
-            process(
-                900, "VTDecoderXPCService", parent: 1, cpu: 3, path: "/System/Library/Frameworks/VideoToolbox.framework/XPC/VTDecoderXPCService",
-                responsible: 812),
-        ]
+        return [process(812, "Google Chrome", cpu: 5, path: inside),
+                process(820, "Google Chrome Helper (GPU)", parent: 812, cpu: 14, path: "\(chromePath)/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"),
+                process(830, "Google Chrome Helper (Renderer)", parent: 812, cpu: 9, path: "\(chromePath)/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"),
+                process(900, "VTDecoderXPCService", parent: 1, cpu: 3, path: "/System/Library/Frameworks/VideoToolbox.framework/XPC/VTDecoderXPCService",
+                        responsible: 812)]
     }
 
     private static func chrome(_ rows: [FfiProcessInfo]) -> AppGroup {
@@ -57,14 +48,11 @@ import TinyEngine
 
     private static func state(_ rows: [FfiProcessInfo]) -> AppState {
         let state = AppState(markerDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("tiny-checks-\(UUID().uuidString)"))
-        state.apply(
-            FfiProcessSnapshot(
-                processes: rows, sampledAt: 100, cpuMeasured: true,
-                systemUsage: FfiSystemUsage(
-                    cpuPercent: 38, cpuWarmingUp: false, memoryUsedBytes: 1, memoryTotalBytes: 2, memoryAppsBytes: nil, memoryWiredBytes: nil,
-                    memoryCompressedBytes: nil, cpuCores: [10, 20], cpuBrand: nil, logicalCores: 12,
-                    loadAverage: FfiLoadAverage(one: 6, five: 5, fifteen: 4), swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: .normal,
-                    network: nil, networkWarmingUp: false)))
+        state.apply(FfiProcessSnapshot(processes: rows, sampledAt: 100, cpuMeasured: true, systemUsage: FfiSystemUsage(
+            cpuPercent: 38, cpuWarmingUp: false, memoryUsedBytes: 1, memoryTotalBytes: 2, memoryAppsBytes: nil, memoryWiredBytes: nil,
+            memoryCompressedBytes: nil, cpuCores: [10, 20], cpuBrand: nil, logicalCores: 12,
+            loadAverage: FfiLoadAverage(one: 6, five: 5, fifteen: 4), swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: .normal,
+            network: nil, networkWarmingUp: false)))
         return state
     }
 
@@ -78,8 +66,7 @@ import TinyEngine
 
 extension FfiProcessInfo {
     fileprivate func with(startTime: UInt64) -> FfiProcessInfo {
-        FfiProcessInfo(
-            pid: pid, name: name, user: user, isCurrentUser: isCurrentUser, parentPid: parentPid, startTime: startTime,
-            cpuPercent: cpuPercent, cpuMeasured: cpuMeasured, memoryBytes: memoryBytes, executablePath: executablePath, refusal: refusal)
+        FfiProcessInfo(pid: pid, name: name, user: user, isCurrentUser: isCurrentUser, parentPid: parentPid, startTime: startTime,
+                       cpuPercent: cpuPercent, cpuMeasured: cpuMeasured, memoryBytes: memoryBytes, executablePath: executablePath, refusal: refusal)
     }
 }

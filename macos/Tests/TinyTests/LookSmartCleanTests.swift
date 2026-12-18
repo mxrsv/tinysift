@@ -28,17 +28,11 @@ import TinyEngine
             T.category("browser-caches", candidates: [item("br-1", 900, "/c/b")]),
             T.category("user-logs", candidates: [item("log-1", 40, "/c/l")]),
             T.category("cargo", candidates: [item("cargo-1", 300, "/d/cargo")], comesBack: .redownload),
-            T.category(
-                "node-modules", risk: .review,
-                candidates: [
-                    item("nm-idle", 500, "/p/idle/node_modules"),
-                    item("nm-active", 700, "/p/active/node_modules", risk: .review),
-                ]),
+            T.category("node-modules", risk: .review, candidates: [item("nm-idle", 500, "/p/idle/node_modules"),
+                                                                  item("nm-active", 700, "/p/active/node_modules", risk: .review)]),
             T.category("huggingface", risk: .review, candidates: [item("hf-1", 4000, "/h/model", risk: .review)], comesBack: .redownload),
-            T.category(
-                "android-sdk", risk: .review, desktop: .removeWithTool,
-                candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
-                comesBack: .redownload, prunes: true),
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
+                       comesBack: .redownload, prunes: true),
             T.category("downloads-old", risk: .review, candidates: [item("dl-1", 2000, "/u/dl", risk: .review)], comesBack: .trashOnly),
             T.category("mail-attachments", risk: .review, candidates: [item("mail-1", 650, "/u/mail", risk: .review)], comesBack: .trashOnly),
         ]
@@ -51,9 +45,7 @@ import TinyEngine
         return (clean, cleanup)
     }
 
-    private static func results(_ clean: CleanState) -> SmartCleanRefreshResults {
-        SmartCleanRefreshResults.make(clean: clean, appName: .processNames)
-    }
+    private static func results(_ clean: CleanState) -> SmartCleanRefreshResults { SmartCleanRefreshResults.make(clean: clean, appName: .processNames) }
 
     /// Clears every tick, then ticks the `n` largest rows, each through its own tick box (FG4).
     private static func tick(largest n: Int, in clean: CleanState) {
@@ -73,20 +65,14 @@ import TinyEngine
     // MARK: Done
 
     private static func theBeforeAfterLineIsMeasured() throws {
-        try check(
-            LookSmartCleanFreeSpace(before: nil, now: 10, capacity: 100) == nil
-                && LookSmartCleanFreeSpace(before: 10, now: nil, capacity: 100) == nil,
-            "no line without both readings")
+        try check(LookSmartCleanFreeSpace(before: nil, now: 10, capacity: 100) == nil && LookSmartCleanFreeSpace(before: 10, now: nil, capacity: 100) == nil,
+                  "no line without both readings")
         let gb: Int64 = 1_000_000_000
-        guard let measured = LookSmartCleanFreeSpace(before: 248 * gb, now: 251 * gb, capacity: 494 * gb) else {
-            throw CheckFailure(message: "no line")
-        }
-        try check(
-            measured.line == "Free now \(CleanCopy.bytes(251_000_000_000)) · was \(CleanCopy.bytes(248_000_000_000))", "the line: \(measured.line)")
+        guard let measured = LookSmartCleanFreeSpace(before: 248 * gb, now: 251 * gb, capacity: 494 * gb) else { throw CheckFailure(message: "no line") }
+        try check(measured.line == "Free now \(CleanCopy.bytes(251_000_000_000)) · was \(CleanCopy.bytes(248_000_000_000))", "the line: \(measured.line)")
         let parts = measured.parts ?? []
-        try check(
-            parts.map { $0.bytes } == [243 * gb, 3 * gb, 248 * gb] && parts.reduce(0) { $0 + $1.bytes } == 494 * gb,
-            "the bar: used now, the rise, free before, adding up to the disk")
+        try check(parts.map { $0.bytes } == [243 * gb, 3 * gb, 248 * gb] && parts.reduce(0) { $0 + $1.bytes } == 494 * gb,
+                  "the bar: used now, the rise, free before, adding up to the disk")
         let held = LookSmartCleanFreeSpace(before: 248 * gb, now: 247 * gb, capacity: 494 * gb)
         try check(held?.rise == 0, "free space that fell shows no freed part")
         try check(LookSmartCleanFreeSpace(before: 248 * gb, now: 251 * gb, capacity: nil)?.parts == nil, "no bar without the disk's size")

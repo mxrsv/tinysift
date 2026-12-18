@@ -102,32 +102,25 @@ private final class FakeLoginItem: LoginItem {
             engine.usages = Array(repeating: usage(cpu: 10), count: answers.count + 3)
             var clock = base
             var asked = 0
-            let recorder = MachineRecorder(
-                engine: engine,
-                now: {
-                    clock += 10; return clock
-                },
-                battery: {
-                    defer { asked += 1 }
-                    return answers[min(asked, answers.count - 1)]
-                })
+            let recorder = MachineRecorder(engine: engine, now: { clock += 10; return clock }, battery: {
+                defer { asked += 1 }
+                return answers[min(asked, answers.count - 1)]
+            })
             return (recorder, { asked })
         }
 
         let (none, noneAsked) = recorder([.absent, .reading(BatteryReading(percent: 50, state: .onBattery, minutes: nil))])
         for _ in 0..<3 { await none.sampleOnce() }
         try check(noneAsked() == 1 && none.battery == .absent, "no battery is asked once and never again")
-        try check(
-            none.record.samples.allSatisfy { $0.batteryPercent == nil && $0.onBattery == nil } && none.record.samples.count == 3,
-            "CPU and RAM keep recording without a battery")
+        try check(none.record.samples.allSatisfy { $0.batteryPercent == nil && $0.onBattery == nil } && none.record.samples.count == 3,
+                  "CPU and RAM keep recording without a battery")
 
         let (mute, muteAsked) = recorder([.unreadable, .reading(BatteryReading(percent: 80, state: .charging, minutes: 30))])
         await mute.sampleOnce()
         try check(mute.battery == .unreadable && mute.record.samples.last?.batteryPercent == nil, "unreadable is no level, never zero")
         await mute.sampleOnce()
-        try check(
-            muteAsked() == 2 && mute.record.samples.last?.batteryPercent == 80 && mute.record.samples.last?.onBattery == false,
-            "unreadable keeps asking, and charging is not on battery")
+        try check(muteAsked() == 2 && mute.record.samples.last?.batteryPercent == 80 && mute.record.samples.last?.onBattery == false,
+                  "unreadable keeps asking, and charging is not on battery")
         try check(mute.battery == .reading(BatteryReading(percent: 80, state: .charging, minutes: 30)), "the newest answer is kept for the popover")
 
         let (on, onAsked) = recorder([
@@ -136,8 +129,7 @@ private final class FakeLoginItem: LoginItem {
         ])
         await on.sampleOnce()
         await on.sampleOnce()
-        try check(
-            on.record.samples.map(\.onBattery) == [true, true] && on.record.samples.map(\.batteryPercent) == [40, 9], "low is still on battery")
+        try check(on.record.samples.map(\.onBattery) == [true, true] && on.record.samples.map(\.batteryPercent) == [40, 9], "low is still on battery")
         on.sleep()
         await on.sampleOnce()
         try check(onAsked() == 2, "nothing is asked while the Mac sleeps")
@@ -162,11 +154,7 @@ private final class FakeLoginItem: LoginItem {
         let engine = FakeMachineEngine()
         engine.usages = [usage(cpu: nil, warming: true), usage(cpu: 20), usage(cpu: 30), usage(cpu: 40)]
         var clock = base
-        let recorder = MachineRecorder(
-            engine: engine,
-            now: {
-                clock += 10; return clock
-            })
+        let recorder = MachineRecorder(engine: engine, now: { clock += 10; return clock })
         await recorder.sampleOnce()
         try check(recorder.record.samples.map(\.cpu) == [nil], "warm-up is recorded as not measured, never zero")
         recorder.sleep()
@@ -186,11 +174,7 @@ private final class FakeLoginItem: LoginItem {
             let engine = FakeMachineEngine()
             engine.usages = [usage(cpu: 10, swap: swap), usage(cpu: 10, swap: swap.map { $0 + 5 })]
             var clock = base
-            let recorder = MachineRecorder(
-                engine: engine,
-                now: {
-                    clock += 10; return clock
-                }, regions: regions)
+            let recorder = MachineRecorder(engine: engine, now: { clock += 10; return clock }, regions: regions)
             for _ in 0..<2 { await recorder.sampleOnce() }
             return recorder.record.samples.map(\.swapUsed)
         }
@@ -209,10 +193,8 @@ private final class FakeLoginItem: LoginItem {
     private static func diskSamplesFollowTheOverviewRegion() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-recorder-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = DiskRecordStore(
-            file: folder.appendingPathComponent("support", isDirectory: true).appendingPathComponent(DiskRecordStore.fileName))
-        func run(regions: Set<StatsRegion>, ticks: Int, disk: FfiDiskCapacity?, start: TimeInterval = 0) async -> (MachineRecorder, FakeMachineEngine)
-        {
+        let store = DiskRecordStore(file: folder.appendingPathComponent("support", isDirectory: true).appendingPathComponent(DiskRecordStore.fileName))
+        func run(regions: Set<StatsRegion>, ticks: Int, disk: FfiDiskCapacity?, start: TimeInterval = 0) async -> (MachineRecorder, FakeMachineEngine) {
             let engine = FakeMachineEngine()
             engine.usages = [usage(cpu: 1)]
             engine.disk = disk
@@ -245,11 +227,9 @@ private final class FakeLoginItem: LoginItem {
 
         try FileManager.default.removeItem(at: folder)
         let (nothing, _) = await run(regions: [.overview], ticks: 130, disk: nil)
-        try check(
-            nothing.diskRecord.samples.isEmpty && !FileManager.default.fileExists(atPath: folder.path), "no disk reading, no sample and no file")
-        let (implausible, _) = await run(
-            regions: [.overview], ticks: 13,
-            disk: FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 0, availableBytes: 0))
+        try check(nothing.diskRecord.samples.isEmpty && !FileManager.default.fileExists(atPath: folder.path), "no disk reading, no sample and no file")
+        let (implausible, _) = await run(regions: [.overview], ticks: 13,
+                                         disk: FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 0, availableBytes: 0))
         try check(implausible.diskRecord.samples.isEmpty, "a disk with no total is not a sample")
     }
 

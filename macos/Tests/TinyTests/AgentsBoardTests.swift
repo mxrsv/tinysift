@@ -39,20 +39,16 @@ import TinyEngine
 
     // MARK: Fixtures
 
-    private static func row(
-        _ pid: UInt32, _ name: String = "claude", parent: UInt32 = 0, cpu: Float?, memory: UInt64? = 100,
-        time: UInt64? = nil, refusal: FfiRefusal? = nil, start: UInt64? = nil
-    ) -> FfiProcessInfo {
-        FfiProcessInfo(
-            pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: start ?? UInt64(pid), cpuPercent: cpu,
-            cpuMeasured: cpu != nil, memoryBytes: memory.map { $0 * mebibyte }, executablePath: "/bin/\(name)", cpuTimeNs: time, refusal: refusal)
+    private static func row(_ pid: UInt32, _ name: String = "claude", parent: UInt32 = 0, cpu: Float?, memory: UInt64? = 100,
+                            time: UInt64? = nil, refusal: FfiRefusal? = nil, start: UInt64? = nil) -> FfiProcessInfo {
+        FfiProcessInfo(pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: start ?? UInt64(pid), cpuPercent: cpu,
+                       cpuMeasured: cpu != nil, memoryBytes: memory.map { $0 * mebibyte }, executablePath: "/bin/\(name)", cpuTimeNs: time, refusal: refusal)
     }
 
     /// One session per (pid, folder, cpu), the folder under `/dev`.
     private static func sessions(_ specs: [(UInt32, String, Float?)], refusal: FfiRefusal? = nil) -> [AgentSession] {
-        AgentSessions.make(
-            specs.map { row($0.0, cpu: $0.2, refusal: refusal) },
-            workingDirectories: Dictionary(uniqueKeysWithValues: specs.map { ($0.0, "/dev/\($0.1)") }))
+        AgentSessions.make(specs.map { row($0.0, cpu: $0.2, refusal: refusal) },
+                           workingDirectories: Dictionary(uniqueKeysWithValues: specs.map { ($0.0, "/dev/\($0.1)") }))
     }
 
     private static func model(_ sessions: [AgentSession]?, _ configure: (inout AgentsBoardInputs) -> Void = { _ in }) -> AgentsBoardModel {
@@ -62,9 +58,8 @@ import TinyEngine
     }
 
     private static func ended(_ label: String, minutesAgo: Double) -> EndedSession {
-        EndedSession(
-            id: "ended-\(label)", label: label, tool: .claudeCode, folder: label, startedAt: now.addingTimeInterval(-3_600),
-            endedAt: now.addingTimeInterval(-minutesAgo * 60), lastCostSeconds: 30)
+        EndedSession(id: "ended-\(label)", label: label, tool: .claudeCode, folder: label, startedAt: now.addingTimeInterval(-3_600),
+                     endedAt: now.addingTimeInterval(-minutesAgo * 60), lastCostSeconds: 30)
     }
 
     private static func tile(left: Double, resets: TimeInterval = 28 * 60) -> [AgentLimitTile] {
@@ -74,9 +69,8 @@ import TinyEngine
     }
 
     private static func reading(used: Double, ageMinutes: Double, resets: TimeInterval = 28 * 60) -> AgentLimitReading {
-        AgentLimitReading(
-            tool: .claudeCode, windows: [.init(minutes: 300, usedPercent: used, resetsAt: now.addingTimeInterval(resets))],
-            readAt: now.addingTimeInterval(-ageMinutes * 60))
+        AgentLimitReading(tool: .claudeCode, windows: [.init(minutes: 300, usedPercent: used, resetsAt: now.addingTimeInterval(resets))],
+                          readAt: now.addingTimeInterval(-ageMinutes * 60))
     }
 
     /// A figure with one decimal as the app writes it in this Mac's locale.
@@ -99,28 +93,22 @@ import TinyEngine
         try check(AgentWork.threshold == 5, "working is 5% of one core")
         try check(Set(page.sessions.repos.filter { !$0.dimmed }.map(\.name)) == ["a", "b"], "5% is working, 4.9% is not")
         try check(Set(page.sessions.idleSessions.map(\.label)) == ["c", "d"], "an unmeasured session is idle, never working")
-        try check(
-            page.verdict.total == "4" && page.verdict.unit == "live sessions" && page.verdict.second.spoken == "2 working · 2 idle · 1 ended",
-            "the verdict counts live sessions, then working, idle and ended")
+        try check(page.verdict.total == "4" && page.verdict.unit == "live sessions" && page.verdict.second.spoken == "2 working · 2 idle · 1 ended",
+                  "the verdict counts live sessions, then working, idle and ended")
         try check(model(sessions([(10, "a", 1)])).verdict.unit == "live session", "one session is singular")
-        try check(
-            page.hotSession == nil && page.sessions.repos.allSatisfy { $0.aboveOneCore == 0 },
-            "at or above one core with no streak yet is no pill and no sentence: 5 minutes earn them")
+        try check(page.hotSession == nil && page.sessions.repos.allSatisfy { $0.aboveOneCore == 0 },
+                  "at or above one core with no streak yet is no pill and no sentence: 5 minutes earn them")
         let streaked = model(all) { $0.streaks = [streak(all[0], minutes: 6)] }
         let row = try require(streaked.sessions.repos.first { $0.name == "a" })
-        try check(
-            streaked.hotSession?.label == "a" && row.pillText == "1 above one core" && row.last == ProcessPopoverModel.cpuFigure(120) + "%"
-                && !row.dimmed,
-            "a session above one core for 6 minutes is named, and its row says so in a pill and ends with CPU now")
+        try check(streaked.hotSession?.label == "a" && row.pillText == "1 above one core" && row.last == ProcessPopoverModel.cpuFigure(120) + "%" && !row.dimmed,
+                  "a session above one core for 6 minutes is named, and its row says so in a pill and ends with CPU now")
         let short = model(all) { $0.streaks = [streak(all[0], minutes: 4)] }
         try check(short.hotSession == nil && short.sessions.repos.allSatisfy { $0.aboveOneCore == 0 }, "4 minutes above one core earns neither")
     }
 
     /// `seconds` of samples every 2 s for `session` with the CPU of `cpu`, starting at `from`; the last sample's time.
-    @discardableResult private static func feed(
-        _ tracker: inout AgentIdleTracker, _ session: [AgentSession], from start: TimeInterval,
-        seconds: TimeInterval, step: TimeInterval = 2
-    ) -> TimeInterval {
+    @discardableResult private static func feed(_ tracker: inout AgentIdleTracker, _ session: [AgentSession], from start: TimeInterval,
+                                                seconds: TimeInterval, step: TimeInterval = 2) -> TimeInterval {
         var t = start
         while t <= start + seconds {
             tracker.observe(session, at: now.addingTimeInterval(t))
@@ -161,63 +149,49 @@ import TinyEngine
         feed(&gap, busy, from: 0, seconds: 60)
         gap.observe(none, at: now.addingTimeInterval(60 + AgentIdleTracker.gap + 5))
         try check(!gap.isWorking(none[0]) && gap.span(none[0].id)?.exact == false, "after a gap the average starts over")
-        try check(
-            AgentIdleTracker().isWorking(busy[0]) && !AgentIdleTracker().isWorking(low[0]),
-            "a session the tracker has not seen is judged on its CPU now")
+        try check(AgentIdleTracker().isWorking(busy[0]) && !AgentIdleTracker().isWorking(low[0]),
+                  "a session the tracker has not seen is judged on its CPU now")
         let state = AppState()
         for index in 0..<60 { state.statsFacts.observeIdle(none, at: now.addingTimeInterval(Double(index) * 2)) }
         let hot = sessions([(1, "x", 30)])
         try check(!state.statsFacts.idle.isWorking(hot[0]), "a spike of 30% in one sample leaves the average idle")
-        try check(
-            !state.isEndable(hot[0]) && state.isEndable(none[0]),
-            "End idle takes only a session idle by the average and under 5% now: 30% now is skipped")
+        try check(!state.isEndable(hot[0]) && state.isEndable(none[0]),
+                  "End idle takes only a session idle by the average and under 5% now: 30% now is skipped")
     }
 
     /// The 2026-12-06 list: a repo's lines are its sessions (working first), each with CPU or idle time and RAM; the RAM column, `about X GB
     /// back` and the panel's `Frees if idle end` are sums of those lines; End is offered only where it can act, and its reason otherwise.
     private static func theListsLinesAndFiguresAddUp() throws {
         let all = sessions([(1, "x", 40), (2, "x", 0), (3, "x", 0), (4, "y", 0)])
-        let idle = AgentIdleTracker(
-            idle: Dictionary(
-                uniqueKeysWithValues: all.filter { $0.root.pid != 1 }.map { session in
-                    (session.id, AgentIdleTracker.Span(since: now.addingTimeInterval(-Double(session.root.pid) * 600), exact: true))
-                }))
+        let idle = AgentIdleTracker(idle: Dictionary(uniqueKeysWithValues: all.filter { $0.root.pid != 1 }.map { session in
+            (session.id, AgentIdleTracker.Span(since: now.addingTimeInterval(-Double(session.root.pid) * 600), exact: true))
+        }))
         let page = model(all) { $0.idle = idle }
         let row = try require(page.sessions.repos.first { $0.name == "x" }, "x is a row")
-        try check(
-            row.lines.map(\.working) == [true, false, false] && row.lines.count == row.sessions.count, "one line per session, the working one first")
-        try check(
-            row.lines[0].figure == ProcessPopoverModel.cpuFigure(40) + "%" && row.lines[1].figure.hasPrefix("idle ")
-                && row.lines[2].figure == "idle 30 min",
-            "a working line shows its CPU, an idle one its idle time: \(row.lines.map(\.figure))")
+        try check(row.lines.map(\.working) == [true, false, false] && row.lines.count == row.sessions.count, "one line per session, the working one first")
+        try check(row.lines[0].figure == ProcessPopoverModel.cpuFigure(40) + "%" && row.lines[1].figure.hasPrefix("idle ") && row.lines[2].figure == "idle 30 min",
+                  "a working line shows its CPU, an idle one its idle time: \(row.lines.map(\.figure))")
         try check(row.cpuIdleText == ProcessPopoverModel.cpuFigure(40) + "%", "a repo with a working session shows CPU in the CPU · idle column")
         let quiet = try require(page.sessions.repos.first { $0.name == "y" }, "y is a row")
         try check(quiet.cpuIdleText == "idle 40 min", "an idle repo says idle before its time: \(quiet.cpuIdleText)")
-        try check(
-            row.memory.bytes == row.lines.reduce(0) { $0 + $1.memory.bytes } && row.memory.text == "\(tenth(0.3)) GB",
-            "the RAM column is the sum of the lines: \(row.memory.text)")
+        try check(row.memory.bytes == row.lines.reduce(0) { $0 + $1.memory.bytes } && row.memory.text == "\(tenth(0.3)) GB",
+                  "the RAM column is the sum of the lines: \(row.memory.text)")
         let idleLines = page.sessions.repos.flatMap(\.lines).filter { !$0.working }
-        try check(
-            page.sessions.idleMemory.bytes == idleLines.reduce(0) { $0 + $1.memory.bytes } && idleLines.count == 3,
-            "about X GB back is the sum of the idle lines' RAM")
+        try check(page.sessions.idleMemory.bytes == idleLines.reduce(0) { $0 + $1.memory.bytes } && idleLines.count == 3,
+                  "about X GB back is the sum of the idle lines' RAM")
         try check(page.sessions.back == "about \(tenth(0.3)) GB back", "and writes that sum: \(page.sessions.back ?? "nil")")
         try check(row.lines.map(\.canEnd) == [false, true, true], "End reaches idle sessions only")
         try check(page.sessions.canEnd && page.sessions.endHelp == nil, "End Idle Sessions acts while one can end, with no reason shown")
         let busy = model(sessions([(1, "x", 40)]))
-        try check(
-            !busy.sessions.canEnd && busy.sessions.endHelp == "No idle sessions" && busy.sessions.back == nil,
-            "no idle session: the button stays, disabled with its reason, and no figure is claimed")
+        try check(!busy.sessions.canEnd && busy.sessions.endHelp == "No idle sessions" && busy.sessions.back == nil,
+                  "no idle session: the button stays, disabled with its reason, and no figure is claimed")
         let refused = model(sessions([(1, "x", 0)], refusal: .systemProcess))
-        try check(
-            !refused.sessions.canEnd && refused.sessions.endHelp == "None of the idle sessions can be ended",
-            "idle sessions core refuses keep it disabled")
+        try check(!refused.sessions.canEnd && refused.sessions.endHelp == "None of the idle sessions can be ended", "idle sessions core refuses keep it disabled")
         let panel = try require(AgentsDetailPanelModel.repo(row, limit: nil).repo, "the repo panel has its content")
-        try check(
-            panel.sessions == "3 (1 working, 2 idle)" && panel.memory == row.memory.text && panel.frees == "\(tenth(0.2)) GB",
-            "the panel's facts: \(panel.sessions), \(panel.memory), \(panel.frees ?? "nil")")
-        try check(
-            panel.lines.map(\.canEnd) == [false, true, true] && panel.lines[0].state.hasPrefix("working ") && panel.endAllTitle == "End all 2 idle…",
-            "each line's End and End all N idle")
+        try check(panel.sessions == "3 (1 working, 2 idle)" && panel.memory == row.memory.text && panel.frees == "\(tenth(0.2)) GB",
+                  "the panel's facts: \(panel.sessions), \(panel.memory), \(panel.frees ?? "nil")")
+        try check(panel.lines.map(\.canEnd) == [false, true, true] && panel.lines[0].state.hasPrefix("working ") && panel.endAllTitle == "End all 2 idle…",
+                  "each line's End and End all N idle")
         let hot = try require(AgentsDetailPanelModel.repo(try require(busy.sessions.repos.first, "a busy row"), limit: nil).repo, "busy panel")
         try check(hot.frees == nil && hot.idleCount == 0 && hot.endAllTitle == "End all 0 idle…", "no idle session: no Frees figure, End all at zero")
         try check(panel.path == "/dev/x", "the path is the folder's own")
@@ -230,20 +204,15 @@ import TinyEngine
         }
         let tracker = AgentIdleTracker(idle: Dictionary(uniqueKeysWithValues: [span(1, 10), span(2, 30), span(3, 5), span(4, 50), span(5, 3)]))
         let page = model(all) { $0.idle = tracker }
-        try check(
-            page.sessions.repos.map(\.name) == ["y", "x", "z", "w"],
-            "most sessions first, then the least idle time, a repo with no known idle time after the known ones")
-        try check(
-            page.sessions.repos[0].last == "50 min" && page.sessions.repos[0].words == "2 idle" && page.sessions.repos[0].dimmed,
-            "the row says the longest idle time")
+        try check(page.sessions.repos.map(\.name) == ["y", "x", "z", "w"],
+                  "most sessions first, then the least idle time, a repo with no known idle time after the known ones")
+        try check(page.sessions.repos[0].last == "50 min" && page.sessions.repos[0].words == "2 idle" && page.sessions.repos[0].dimmed, "the row says the longest idle time")
         try check(page.sessions.repos[3].last == "—", "an idle time nobody saw is not shown")
         let apart = AgentSessions.make([row(1, cpu: 0), row(2, cpu: 0)], workingDirectories: [1: "/a/app", 2: "/b/app"])
         try check(model(apart).sessions.repos.count == 2, "two folders with one name stay two repos")
         let unknown = AgentSessions.make([row(1, cpu: 0), row(2, cpu: 0)], workingDirectories: [:])
         let lone = model(unknown).sessions.repos
-        try check(
-            lone.count == 1 && lone[0].name == AgentSessions.unknownFolder && lone[0].sessions.count == 2,
-            "sessions with no readable folder share one row")
+        try check(lone.count == 1 && lone[0].name == AgentSessions.unknownFolder && lone[0].sessions.count == 2, "sessions with no readable folder share one row")
         let back = model(all).sessions.back
         try check(back == "about \(tenth(0.6)) GB back", "idle memory is summed: six sessions of 100 MB")
         let partial = model(sessions([(1, "x", 0)]) + AgentSessions.make([row(9, cpu: 0, memory: nil)], workingDirectories: [9: "/dev/p"]))
@@ -251,75 +220,52 @@ import TinyEngine
         try check(model(AgentSessions.make([row(9, cpu: 0, memory: nil)], workingDirectories: [:])).sessions.back == nil, "no memory read, no figure")
         let mixed = sessions([(1, "x", 40), (2, "x", 0), (3, "x", 0), (4, "x", 0), (5, "x", 0), (6, "y", 0), (7, "y", 0), (8, "z", 30), (9, "w", 0)])
         let order = model(mixed).sessions
-        try check(
-            order.repos.map(\.name) == ["x", "z", "y", "w"], "repos with a working session first, then the most sessions: x and z lead y and w")
-        try check(
-            order.repos[0].words == "1 working, 4 idle" && order.repos[0].last == ProcessPopoverModel.cpuFigure(40) + "%" && !order.repos[0].dimmed,
-            "a row says 1 working, 4 idle and ends with CPU now")
+        try check(order.repos.map(\.name) == ["x", "z", "y", "w"], "repos with a working session first, then the most sessions: x and z lead y and w")
+        try check(order.repos[0].words == "1 working, 4 idle" && order.repos[0].last == ProcessPopoverModel.cpuFigure(40) + "%" && !order.repos[0].dimmed,
+                  "a row says 1 working, 4 idle and ends with CPU now")
         try check(order.repos[2].dimmed && order.repos[3].dimmed && !order.repos[1].dimmed, "rows with only idle sessions step back")
         let many = model([]) { $0.ended = (0..<9).map { ended("e\($0)", minutesAgo: Double($0 + 1)) } }
-        try check(
-            many.sessions.ended.count == AgentsSessionsModel.endedShown && many.sessions.moreEnded == 3 && many.sessions.ended[0].when == "1 min ago",
-            "ended sessions follow, newest first, and the rest are counted")
+        try check(many.sessions.ended.count == AgentsSessionsModel.endedShown && many.sessions.moreEnded == 3 && many.sessions.ended[0].when == "1 min ago",
+                  "ended sessions follow, newest first, and the rest are counted")
     }
 
     private static func theRunwayNeedsAProjection() throws {
-        try check(
-            LimitWindowID(tool: .codex, label: "5-hour")?.minutes == 300 && LimitWindowID(tool: .codex, label: "Weekly")?.minutes == 10_080
-                && LimitWindowID(tool: .codex, label: "45 min")?.minutes == 45 && LimitWindowID(tool: .codex, label: "Daily") == nil,
-            "a window's label maps back to its history key, or to none")
+        try check(LimitWindowID(tool: .codex, label: "5-hour")?.minutes == 300 && LimitWindowID(tool: .codex, label: "Weekly")?.minutes == 10_080
+                  && LimitWindowID(tool: .codex, label: "45 min")?.minutes == 45 && LimitWindowID(tool: .codex, label: "Daily") == nil,
+                  "a window's label maps back to its history key, or to none")
         for minutes in [300, 10_080, 45] {
             try check(LimitWindowID(tool: .codex, label: AgentLimitWindow.label(minutes: minutes))?.minutes == minutes, "the label round-trips")
         }
         var history = LimitHistory()
         history.record([reading(used: 93, ageMinutes: 0)])
-        let one = model(sessions([(1, "x", 0)])) {
-            $0.limits = tile(left: 7); $0.history = history
-        }
-        try check(
-            one.limits.first?.card?.runOut == nil && one.verdict.sentence == nil && one.limits.first?.card?.say.hasPrefix("Resets") == true,
-            "one reading is no pace: no marker, no sentence, `Resets`")
+        let one = model(sessions([(1, "x", 0)])) { $0.limits = tile(left: 7); $0.history = history }
+        try check(one.limits.first?.card?.runOut == nil && one.verdict.sentence == nil && one.limits.first?.card?.say.hasPrefix("Resets") == true,
+                  "one reading is no pace: no marker, no sentence, `Resets`")
         history.record([reading(used: 40.5, ageMinutes: 60)])
-        let two = model(sessions([(1, "x", 0)])) {
-            $0.limits = tile(left: 7); $0.history = history
-        }
+        let two = model(sessions([(1, "x", 0)])) { $0.limits = tile(left: 7); $0.history = history }
         let card = two.limits.first?.card
-        try check(
-            card?.runOut != nil && card?.say.hasPrefix("Out ~") == true && card?.isLow == true,
-            "two rising readings project a run-out, red at 7% left")
-        try check(
-            two.verdict.sentence?.spoken.contains("5\u{2011}hour limit runs out around") == true
-                && two.verdict.sentence?.spoken.hasSuffix("20 minutes before it resets.") == true,
-            "the sentence names the time and how long before the reset")
+        try check(card?.runOut != nil && card?.say.hasPrefix("Out ~") == true && card?.isLow == true, "two rising readings project a run-out, red at 7% left")
+        try check(two.verdict.sentence?.spoken.contains("5\u{2011}hour limit runs out around") == true
+                  && two.verdict.sentence?.spoken.hasSuffix("20 minutes before it resets.") == true, "the sentence names the time and how long before the reset")
         var flat = LimitHistory()
         flat.record([reading(used: 93, ageMinutes: 60), reading(used: 93, ageMinutes: 0)])
-        try check(
-            model([]) {
-                $0.limits = tile(left: 7); $0.history = flat
-            }.verdict.sentence == nil, "flat use projects nothing")
+        try check(model([]) { $0.limits = tile(left: 7); $0.history = flat }.verdict.sentence == nil, "flat use projects nothing")
         try check(model([]) { $0.limits = tile(left: 62) }.limits.first?.card?.isLow == false, "62% left is not low")
-        try check(
-            AgentsRunwaySentence.early(30) == "1 minute" && AgentsRunwaySentence.early(90 * 60) == "1h 30m",
-            "how long before the reset reads as a person would say it")
+        try check(AgentsRunwaySentence.early(30) == "1 minute" && AgentsRunwaySentence.early(90 * 60) == "1h 30m", "how long before the reset reads as a person would say it")
     }
 
     private static func costIsHonestAboutPartialAndMissingTime() throws {
-        try check(
-            AgentSession.costText(seconds: 38 * 60, partial: false) == "38 CPU-min"
-                && AgentSession.costText(seconds: 24, partial: false) == "\(tenth(0.4)) CPU-min"
-                && AgentSession.costText(seconds: 9 * 60, partial: false) == "9 CPU-min", "whole minutes from ten, a tenth below")
+        try check(AgentSession.costText(seconds: 38 * 60, partial: false) == "38 CPU-min" && AgentSession.costText(seconds: 24, partial: false) == "\(tenth(0.4)) CPU-min"
+                  && AgentSession.costText(seconds: 9 * 60, partial: false) == "9 CPU-min", "whole minutes from ten, a tenth below")
         try check(AgentSession.costText(seconds: nil, partial: false) == PopoverReadings.unavailable, "no cost read is unavailable, never zero")
         try check(AgentSession.costText(seconds: 38 * 60, partial: true) == "38 CPU-min+", "a partial sum is a floor")
-        let full = AgentSessions.make(
-            [row(1, cpu: 50, time: 60_000_000_000), row(2, "node", parent: 1, cpu: 1, time: 120_000_000_000)],
-            workingDirectories: [1: "/dev/x"])
+        let full = AgentSessions.make([row(1, cpu: 50, time: 60_000_000_000), row(2, "node", parent: 1, cpu: 1, time: 120_000_000_000)],
+                                      workingDirectories: [1: "/dev/x"])
         try check(full[0].costText == "3 CPU-min", "the session's cost is its processes' summed time")
-        let partial = AgentSessions.make(
-            [row(1, cpu: 50, time: 60_000_000_000), row(2, "node", parent: 1, cpu: 1, time: nil)], workingDirectories: [1: "/dev/x"])
+        let partial = AgentSessions.make([row(1, cpu: 50, time: 60_000_000_000), row(2, "node", parent: 1, cpu: 1, time: nil)], workingDirectories: [1: "/dev/x"])
         try check(partial[0].costText == "1 CPU-min+", "a session says when a process could not be read")
-        try check(
-            AgentSessions.make([row(1, cpu: 50)], workingDirectories: [1: "/dev/x"])[0].costText == PopoverReadings.unavailable,
-            "a session with no time read says so")
+        try check(AgentSessions.make([row(1, cpu: 50)], workingDirectories: [1: "/dev/x"])[0].costText == PopoverReadings.unavailable,
+                  "a session with no time read says so")
     }
 
     private static func idleTimeIsOnlyWhatTheWindowSaw() throws {
@@ -335,26 +281,20 @@ import TinyEngine
             t += 2
         }
         let wentIdle = at(t - 2)
-        try check(
-            t > 4 && tracker.span(quiet[0].id) == AgentIdleTracker.Span(since: wentIdle, exact: true),
-            "seen going idle: exact from the sample the average fell under the line")
-        try check(
-            AgentIdleTracker.reading(tracker.span(quiet[0].id), at: wentIdle.addingTimeInterval(60))?.figure == "1 min"
-                && AgentIdleTracker.reading(tracker.span(quiet[0].id), at: wentIdle.addingTimeInterval(60))?.mark == .exact,
-            "an exact time reads as a duration")
+        try check(t > 4 && tracker.span(quiet[0].id) == AgentIdleTracker.Span(since: wentIdle, exact: true),
+                  "seen going idle: exact from the sample the average fell under the line")
+        try check(AgentIdleTracker.reading(tracker.span(quiet[0].id), at: wentIdle.addingTimeInterval(60))?.figure == "1 min"
+                  && AgentIdleTracker.reading(tracker.span(quiet[0].id), at: wentIdle.addingTimeInterval(60))?.mark == .exact, "an exact time reads as a duration")
         var first = AgentIdleTracker()
         first.observe(quiet, at: at(0))
         try check(first.span(quiet[0].id)?.exact == false, "first seen idle: a lower bound")
-        try check(
-            AgentIdleTracker.reading(first.span(quiet[0].id), at: at(30)) == nil
-                && AgentIdleTracker.reading(first.span(quiet[0].id), at: at(120))?.figure == "2 min"
-                && AgentIdleTracker.reading(first.span(quiet[0].id), at: at(120))?.mark == .atLeast,
-            "a lower bound shows nothing before a minute, then a trailing `+`")
+        try check(AgentIdleTracker.reading(first.span(quiet[0].id), at: at(30)) == nil
+                  && AgentIdleTracker.reading(first.span(quiet[0].id), at: at(120))?.figure == "2 min"
+                  && AgentIdleTracker.reading(first.span(quiet[0].id), at: at(120))?.mark == .atLeast,
+                  "a lower bound shows nothing before a minute, then a trailing `+`")
         let afterGap = wentIdle.addingTimeInterval(AgentIdleTracker.gap + 10)
         tracker.observe(quiet, at: afterGap)
-        try check(
-            tracker.span(quiet[0].id) == AgentIdleTracker.Span(since: afterGap, exact: false),
-            "after a gap the window knows only what it watched since")
+        try check(tracker.span(quiet[0].id) == AgentIdleTracker.Span(since: afterGap, exact: false), "after a gap the window knows only what it watched since")
         let before = tracker
         tracker.observe(busy, at: wentIdle)
         try check(tracker == before, "an older sample changes nothing")
@@ -362,57 +302,41 @@ import TinyEngine
         try check(tracker.span(quiet[0].id) == nil, "a session that left is forgotten")
         try check(AgentIdleTracker.reading(nil, at: now) == nil, "no span, no text")
         let page = model(quiet) { $0.idle = AgentIdleTracker(idle: [quiet[0].id: .init(since: at(-600), exact: false)]) }
-        try check(
-            page.sessions.repos[0].lastText == "10 min+" && page.sessions.repos[0].lastSpoken == "at least 10 min"
-                && page.sessions.repos[0].lowerBound == [quiet[0].id], "the row and the popover both say `+`")
-        let popover = RepoPopoverModel.make(
-            repo: "x", sessions: quiet, idle: page.sessions.repos[0].idleSeconds, limit: nil, lowerBound: page.sessions.repos[0].lowerBound)
-        try check(
-            popover.stats.first?.value == "10 min+" && popover.sessions[0].value.hasPrefix("Idle 10 min+")
-                && popover.sessions[0].sessionID == quiet[0].id,
-            "the repo popover carries the same lower bound and an End… for the line")
+        try check(page.sessions.repos[0].lastText == "10 min+" && page.sessions.repos[0].lastSpoken == "at least 10 min" && page.sessions.repos[0].lowerBound == [quiet[0].id], "the row and the popover both say `+`")
+        let popover = RepoPopoverModel.make(repo: "x", sessions: quiet, idle: page.sessions.repos[0].idleSeconds, limit: nil, lowerBound: page.sessions.repos[0].lowerBound)
+        try check(popover.stats.first?.value == "10 min+" && popover.sessions[0].value.hasPrefix("Idle 10 min+") && popover.sessions[0].sessionID == quiet[0].id,
+                  "the repo popover carries the same lower bound and an End… for the line")
     }
 
     private static func aHeldOrderKeepsTheAnchorStill() throws {
         let items = ["a", "b", "c", "d"]
         try check(AgentsHeldOrder.apply(items, order: nil, id: { $0 }) == items, "no order held, none applied")
-        try check(
-            AgentsHeldOrder.apply(items, order: ["c", "a"], id: { $0 }) == ["c", "a", "b", "d"],
-            "held ones first in their order, new ones after in theirs")
+        try check(AgentsHeldOrder.apply(items, order: ["c", "a"], id: { $0 }) == ["c", "a", "b", "d"], "held ones first in their order, new ones after in theirs")
         try check(AgentsHeldOrder.apply(items, order: ["z", "d", "b"], id: { $0 }) == ["d", "b", "a", "c"], "an id that left is dropped")
-        try check(
-            AgentsHeldOrder(repos: ["a", "b"]).extended(with: ["c", "a", "d"]).repos == ["a", "b", "c", "d"],
-            "a repo that appears meanwhile joins at the end, once")
+        try check(AgentsHeldOrder(repos: ["a", "b"]).extended(with: ["c", "a", "d"]).repos == ["a", "b", "c", "d"], "a repo that appears meanwhile joins at the end, once")
         let all = sessions([(1, "x", 90), (2, "y", 50), (3, "z", 0)])
         let swapped = sessions([(1, "x", 20), (2, "y", 80), (3, "z", 0)])
         let ahead = sessions([(1, "x", 0), (2, "y", 0), (3, "z", 90)])
         let held = model(all).order
         try check(held.repos.count == 3 && model(all).sessions.repos.map(\.name).last == "z", "the idle repo comes last when the page opens")
-        try check(
-            model(ahead) { $0.heldOrder = held }.sessions.repos.map(\.name) == model(all).sessions.repos.map(\.name)
-                && model(ahead).sessions.repos.map(\.name).first == "z",
-            "a repo that starts working keeps its row while the page is open; unheld, it would jump to the top")
+        try check(model(ahead) { $0.heldOrder = held }.sessions.repos.map(\.name) == model(all).sessions.repos.map(\.name)
+                  && model(ahead).sessions.repos.map(\.name).first == "z", "a repo that starts working keeps its row while the page is open; unheld, it would jump to the top")
         let moved = model(swapped) { $0.heldOrder = held }
-        try check(
-            moved.sessions.repos.map(\.name) == model(all).sessions.repos.map(\.name), "a new sample changes the words of a row, never its position")
+        try check(moved.sessions.repos.map(\.name) == model(all).sessions.repos.map(\.name), "a new sample changes the words of a row, never its position")
         let arrival = sessions([(1, "x", 90), (2, "y", 50), (3, "z", 0), (4, "new", 95)])
-        try check(
-            model(arrival) { $0.heldOrder = held }.sessions.repos.map(\.name).last == "new", "a repo that appears during the visit joins at the end")
+        try check(model(arrival) { $0.heldOrder = held }.sessions.repos.map(\.name).last == "new", "a repo that appears during the visit joins at the end")
     }
 
     private static func everyStateKeepsTheFrame() throws {
         let waiting = model(nil) { $0.limits = tile(left: 62) }
-        try check(
-            waiting.waiting && waiting.verdict.total == PopoverReadings.unavailable && !waiting.verdict.second.spoken.contains("No Claude Code")
-                && waiting.limits.count == 1, "waiting claims no count and no empty page, and the limits stay")
+        try check(waiting.waiting && waiting.verdict.total == PopoverReadings.unavailable && !waiting.verdict.second.spoken.contains("No Claude Code")
+                  && waiting.limits.count == 1, "waiting claims no count and no empty page, and the limits stay")
         let none = model([]) { $0.limits = tile(left: 62) }
-        try check(
-            !none.waiting && none.verdict.total == "0" && none.verdict.second.spoken == AgentsPresentation.noSessions && none.limits.count == 1
-                && none.sessions.cells.isEmpty, "no sessions keeps the verdict, the limits and the panel")
+        try check(!none.waiting && none.verdict.total == "0" && none.verdict.second.spoken == AgentsPresentation.noSessions && none.limits.count == 1
+                  && none.sessions.cells.isEmpty, "no sessions keeps the verdict, the limits and the panel")
         let off = AgentLimitTile(tool: .claudeCode, content: .offer(collapsed: false, hidesHints: true))
-        try check(
-            model([]) { $0.limits = [off] }.limits.first.map { if case .tile = $0 { true } else { false } } == true,
-            "limits that are off keep their tile and its consent buttons")
+        try check(model([]) { $0.limits = [off] }.limits.first.map { if case .tile = $0 { true } else { false } } == true,
+                  "limits that are off keep their tile and its consent buttons")
         let removable = AgentLimitTile(tool: .claudeCode, content: tile(left: 50)[0].content, removable: true)
         try check(model([]) { $0.limits = [removable] }.limits.first?.card?.removable == true, "a tap TinySift made keeps its Turn off")
     }
@@ -439,9 +363,8 @@ import TinyEngine
         let all = sessions([(10, "a", 120), (20, "b", 30)])
         let page = model(all) { $0.streaks = [streak(all[0], minutes: 6)] }
         for session in all {
-            try check(
-                page.landing(for: .session(session.id, directory: session.directory)) == .repo(session.directory ?? ""),
-                "a session opens its repo's row, above one core or not")
+            try check(page.landing(for: .session(session.id, directory: session.directory)) == .repo(session.directory ?? ""),
+                      "a session opens its repo's row, above one core or not")
         }
     }
 
@@ -450,16 +373,12 @@ import TinyEngine
         let row = try require(model(all).sessions.repos.first)
         let working = Set(row.workingSessions.map(\.id))
         try check(working == [all[0].id] && row.idleSessions.count == 2, "the row splits its sessions into working and idle")
-        let popover = RepoPopoverModel.make(
-            repo: "x", sessions: row.sessions, idle: row.idleSeconds, limit: nil, lowerBound: row.lowerBound, working: working)
-        try check(
-            popover.sessions.first?.quitSessionID == all[0].id && popover.sessions.first?.sessionID == nil
-                && popover.sessions.first?.value.hasPrefix("80% CPU") == true,
-            "a working session is listed first with its CPU now and Quit…")
+        let popover = RepoPopoverModel.make(repo: "x", sessions: row.sessions, idle: row.idleSeconds, limit: nil, lowerBound: row.lowerBound, working: working)
+        try check(popover.sessions.first?.quitSessionID == all[0].id && popover.sessions.first?.sessionID == nil && popover.sessions.first?.value.hasPrefix("80% CPU") == true,
+                  "a working session is listed first with its CPU now and Quit…")
         try check(popover.sessions.dropFirst().allSatisfy { $0.sessionID != nil && $0.quitSessionID == nil }, "idle sessions follow, each with End…")
-        try check(
-            popover.subtitle == "1 working · 2 idle" && popover.actions.primary == .endAll(2) && PopoverAction.endAll(2).title == "End all 2 idle…",
-            "the main button ends the idle ones only")
+        try check(popover.subtitle == "1 working · 2 idle" && popover.actions.primary == .endAll(2) && PopoverAction.endAll(2).title == "End all 2 idle…",
+                  "the main button ends the idle ones only")
         let busyOnly = RepoPopoverModel.make(repo: "x", sessions: [all[0]], idle: [:], limit: nil, working: [all[0].id])
         try check(busyOnly.actions.primary == nil && busyOnly.actions.menu == [.openFolder, .copyPath], "with nothing idle there is no End button")
     }
@@ -467,38 +386,28 @@ import TinyEngine
     private static func endNamesWhatItEndsAndSkipsWhatCoreRefuses() throws {
         let all = sessions([(1, "app", 0), (2, "app", 0), (3, "app", 0), (4, "app", 0)])
         guard let request = AgentsEnd.request(all, scope: .repo("app")) else { throw CheckFailure(message: "four sessions can be ended") }
-        try check(
-            request.title == "End 4 idle sessions in “app”?" && request.confirmLabel == "End 4 sessions" && !request.isDestructive,
-            "the dialog names how many and where")
-        try check(
-            request.message.contains("app, app (2), app (3) and 1 more") && request.message.contains("Unsaved work in them may be lost"),
-            "it names the sessions and the consequence")
+        try check(request.title == "End 4 idle sessions in “app”?" && request.confirmLabel == "End 4 sessions" && !request.isDestructive,
+                  "the dialog names how many and where")
+        try check(request.message.contains("app, app (2), app (3) and 1 more") && request.message.contains("Unsaved work in them may be lost"),
+                  "it names the sessions and the consequence")
         guard case .processes(let roots) = request.target else { throw CheckFailure(message: "End all carries the processes") }
         try check(roots.map(\.identity) == all.map(\.root), "each is bound to its root's PID and start time")
         try check(request.summary.contains("PIDs 1, 2, 3, 4"), "the in-flight marker names the PIDs")
         let one = AgentsEnd.request([all[0]], scope: .session)
         try check(one?.title == "End “app”?" && one?.message.contains("PID 1") == true, "one session is named and its PID given")
         try check(AgentsEnd.request(all, scope: .idle)?.title == "End 4 idle sessions?", "the Idle header's scope has no repo")
-        let mixed = AgentSessions.make(
-            [row(1, cpu: 0), row(2, cpu: 0, refusal: .protected(name: "Dock"))], workingDirectories: [1: "/dev/a", 2: "/dev/b"])
+        let mixed = AgentSessions.make([row(1, cpu: 0), row(2, cpu: 0, refusal: .protected(name: "Dock"))], workingDirectories: [1: "/dev/a", 2: "/dev/b"])
         let skipping = AgentsEnd.request(mixed, scope: .idle)
-        try check(
-            skipping?.title == "End “a”?" && skipping?.message.contains("1 more cannot be ended") == true,
-            "a refused root is left out, and the dialog says so")
+        try check(skipping?.title == "End “a”?" && skipping?.message.contains("1 more cannot be ended") == true, "a refused root is left out, and the dialog says so")
         let refused = sessions([(1, "a", 0)], refusal: .systemProcess)
         try check(AgentsEnd.request(refused, scope: .session) == nil && AgentsEnd.request([], scope: .idle) == nil, "nothing endable, no button")
         let quit = AgentsEnd.quitRequest(all[0], kind: .force)
-        try check(
-            quit?.isDestructive == true && quit?.title == "Force Quit “app”?" && AgentsEnd.quitRequest(refused[0], kind: .graceful) == nil,
-            "Quit and Force Quit on a session name it, and never reach a refused one")
+        try check(quit?.isDestructive == true && quit?.title == "Force Quit “app”?" && AgentsEnd.quitRequest(refused[0], kind: .graceful) == nil,
+                  "Quit and Force Quit on a session name it, and never reach a refused one")
         let notice = ActionCopy.endAllNotice([.outcome(.exited), .outcome(.exited), .outcome(.identityChanged), .outcome(.alreadyExited)])
-        try check(
-            notice.tone == .warning && notice.text.hasPrefix("Ended 2 of 4 sessions.")
-                && notice.text.contains("1 now belongs to a different process"),
-            "the outcome counts what left and what did not")
-        try check(
-            ActionCopy.endAllNotice([.outcome(.exited)]).tone == .success && ActionCopy.endAllNotice([.unknown]).tone == .unknown,
-            "success and unknown tones")
+        try check(notice.tone == .warning && notice.text.hasPrefix("Ended 2 of 4 sessions.") && notice.text.contains("1 now belongs to a different process"),
+                  "the outcome counts what left and what did not")
+        try check(ActionCopy.endAllNotice([.outcome(.exited)]).tone == .success && ActionCopy.endAllNotice([.unknown]).tone == .unknown, "success and unknown tones")
     }
 
     /// A fake `processTerminate`: records each target once, answers per PID. Like core up to `8e5f65e`, whose session gate
@@ -521,10 +430,7 @@ import TinyEngine
     private static func makeActions(_ recorder: EndRecorder) -> (ActionState, InFlightMarker, () -> Void) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-agents-checks-\(UUID().uuidString)")
         let marker = InFlightMarker(directory: directory)
-        return (
-            ActionState(terminate: recorder.terminate, quitApp: { _ in .exited }, marker: marker), marker,
-            { try? FileManager.default.removeItem(at: directory) }
-        )
+        return (ActionState(terminate: recorder.terminate, quitApp: { _ in .exited }, marker: marker), marker, { try? FileManager.default.removeItem(at: directory) })
     }
 
     private static func endAllSendsOnePerProcessAndOneMistakeStopsNobody() async throws {
@@ -540,9 +446,7 @@ import TinyEngine
         await task.value
         try check(Set(recorder.calls.map(\.pid)) == [1, 2, 3] && recorder.calls.count == 3, "each process is sent exactly once")
         try check(Set(recorder.calls.map(\.startTime)) == Set(all.map(\.root.startTime)), "each carries the start time it was shown with")
-        try check(
-            actions.notice?.text.hasPrefix("Ended 2 of 3 sessions.") == true && actions.notice?.tone == .warning,
-            "one that changed identity does not stop the others")
+        try check(actions.notice?.text.hasPrefix("Ended 2 of 3 sessions.") == true && actions.notice?.tone == .warning, "one that changed identity does not stop the others")
         try check(marker.pending.isEmpty && !actions.isRunning, "the marker clears and the guard is released")
     }
 
@@ -559,8 +463,7 @@ import TinyEngine
         let busy = UUID()
         try check(actions.beginTracked(busy, summary: "Cleanup"), "another action holds the guard")
         actions.request(request)
-        try check(
-            actions.pending == nil && actions.notice == ActionCopy.busy && recorder.calls.isEmpty, "a busy guard rejects End all, nothing queued")
+        try check(actions.pending == nil && actions.notice == ActionCopy.busy && recorder.calls.isEmpty, "a busy guard rejects End all, nothing queued")
         actions.endTracked(busy)
     }
 
@@ -576,9 +479,7 @@ import TinyEngine
         state.requestRefresh()
         await state.waitForRefresh()
         state.stop()
-        guard let session = state.agentSessions.first(where: { $0.root.pid == 20 }) else {
-            throw CheckFailure(message: "the sample holds the session")
-        }
+        guard let session = state.agentSessions.first(where: { $0.root.pid == 20 }) else { throw CheckFailure(message: "the sample holds the session") }
         state.performAgents(.quit, on: ProcessIdentity(pid: 20, startTime: session.root.startTime + 1))
         try check(state.actions.pending == nil, "a renumbered root never receives Quit")
         state.performAgents(.quit, on: ProcessIdentity(pid: 999, startTime: 1))
@@ -592,9 +493,7 @@ import TinyEngine
         try check(roots.map(\.pid) == [20], "an id that is no longer live is dropped from End")
         state.actions.cancel()
         state.endAllIdleSessions()
-        guard case .processes(let every)? = state.actions.pending?.target else {
-            throw CheckFailure(message: "the Idle header asks about every idle session")
-        }
+        guard case .processes(let every)? = state.actions.pending?.target else { throw CheckFailure(message: "the Idle header asks about every idle session") }
         try check(Set(every.map(\.pid)) == [20, 30], "the Idle header reaches every idle session")
     }
 
@@ -607,33 +506,24 @@ import TinyEngine
     }
 
     private static func panel(_ session: AgentSession, rows: [FfiProcessInfo], ended: Bool = false) -> AgentsDetailPanelModel {
-        .session(
-            session, ports: [3001], ended: ended, branch: nil, now: now,
-            limit: PopoverLimit(name: "Claude Code 5-hour", percentLeft: 7), parent: "zsh (59584)", live: ended ? [] : rows)
+        .session(session, ports: [3001], ended: ended, branch: nil, now: now,
+                 limit: PopoverLimit(name: "Claude Code 5-hour", percentLeft: 7), parent: "zsh (59584)", live: ended ? [] : rows)
     }
 
     private static func theSessionPanelIsBoundToTheRootAndSaysEnded() throws {
         let (session, rows) = treeSession()
         let shown = panel(session, rows: rows)
         try check(shown.subject == .session(session.id) && shown.sessionIDs == [session.id], "the panel names its session")
-        try check(
-            shown.bound == session.root && shown.title == "x" && shown.kind == "Claude Code · x" && shown.unit == "% CPU" && shown.figure == "121",
-            "the panel is bound to the root's PID plus start time and carries PO3's lead")
-        try check(
-            shown.limit?.text == "Claude Code 5-hour · 7% left" && shown.facts.contains { $0.label == "Parent" }, "the limit line and the facts stay")
-        try check(
-            shown.lines.map(\.pid) == [1, 2, 3] && shown.lines.map(\.depth) == [0, 1, 2], "every process of the tree is a line, indented by depth")
+        try check(shown.bound == session.root && shown.title == "x" && shown.kind == "Claude Code · x" && shown.unit == "% CPU" && shown.figure == "121",
+                  "the panel is bound to the root's PID plus start time and carries PO3's lead")
+        try check(shown.limit?.text == "Claude Code 5-hour · 7% left" && shown.facts.contains { $0.label == "Parent" }, "the limit line and the facts stay")
+        try check(shown.lines.map(\.pid) == [1, 2, 3] && shown.lines.map(\.depth) == [0, 1, 2], "every process of the tree is a line, indented by depth")
         try check(shown.lines[0].note == "the session" && shown.lines[0].actions.isEmpty, "the root line has no ⋯: the bar's Quit is its action")
-        try check(
-            shown.lines[2].actions == [.quit, .forceQuit, .copyPID] && shown.lines[2].figure == "40% · 100 MB",
-            "a child offers Quit, Force Quit and Copy PID")
-        try check(
-            shown.quiet == [.openFolder, .copyPath] && shown.strong == [.forceQuit, .quit] && !shown.ended,
-            "the bar offers Open folder, Copy path, Force Quit and Quit")
+        try check(shown.lines[2].actions == [.quit, .forceQuit, .copyPID] && shown.lines[2].figure == "40% · 100 MB", "a child offers Quit, Force Quit and Copy PID")
+        try check(shown.quiet == [.openFolder, .copyPath] && shown.strong == [.forceQuit, .quit] && !shown.ended, "the bar offers Open folder, Copy path, Force Quit and Quit")
         let ended = panel(session, rows: rows, ended: true)
-        try check(
-            ended.ended && ended.quiet.isEmpty && ended.strong.isEmpty && ended.lines.allSatisfy { $0.actions.isEmpty },
-            "a session that ended says so and offers nothing")
+        try check(ended.ended && ended.quiet.isEmpty && ended.strong.isEmpty && ended.lines.allSatisfy { $0.actions.isEmpty },
+                  "a session that ended says so and offers nothing")
         let refused = treeSession(refusal: .systemProcess)
         try check(panel(refused.session, rows: refused.rows).strong.isEmpty, "a root core refuses has no Quit or Force Quit")
     }
@@ -693,20 +583,15 @@ import TinyEngine
         let id = live[0].id
         let repo = try require(model(live).sessions.repos.first, "a repo row")
         let waiting = model(nil)
-        try check(
-            waiting.waiting && waiting.step(for: AgentsOpening.session(id), sessions: []) == .wait
-                && waiting.step(for: AgentsOpening.repo(repo.id), sessions: []) == .wait
-                && waiting.step(for: StatsOpenRequest.Item.session(id, directory: nil)) == .wait,
-            "a landing arriving while the board waits is kept, not decided")
+        try check(waiting.waiting && waiting.step(for: AgentsOpening.session(id), sessions: []) == .wait
+                  && waiting.step(for: AgentsOpening.repo(repo.id), sessions: []) == .wait
+                  && waiting.step(for: StatsOpenRequest.Item.session(id, directory: nil)) == .wait,
+                  "a landing arriving while the board waits is kept, not decided")
         let current = model(live)
-        try check(
-            current.step(for: AgentsOpening.session(id), sessions: live) == .open(.repo(repo.id)),
-            "after the next current sample a session landing opens its repo")
+        try check(current.step(for: AgentsOpening.session(id), sessions: live) == .open(.repo(repo.id)), "after the next current sample a session landing opens its repo")
         try check(current.step(for: AgentsOpening.repo(repo.id), sessions: live) == .open(.repo(repo.id)), "a repo landing opens its row")
-        try check(
-            current.step(for: AgentsOpening.repo("nope"), sessions: live) == .drop
-                && current.step(for: AgentsOpening.session("gone"), sessions: live) == .drop
-                && current.step(for: AgentsOpening.limits, sessions: live) == .drop, "what the page does not show is dropped, not kept")
+        try check(current.step(for: AgentsOpening.repo("nope"), sessions: live) == .drop && current.step(for: AgentsOpening.session("gone"), sessions: live) == .drop
+                  && current.step(for: AgentsOpening.limits, sessions: live) == .drop, "what the page does not show is dropped, not kept")
         try check(current.step(for: StatsOpenRequest.Item.session(id, directory: nil)) == .open(.repo(repo.id)), "a search landing opens it too")
     }
 
@@ -728,9 +613,7 @@ import TinyEngine
         let idle = try require(state.agentSessions.first { $0.root.pid == 20 }, "the idle session")
         let busy = try require(state.agentSessions.first { $0.root.pid == 30 }, "the busy session")
         state.endIdleSessions([busy.id], scope: .session)
-        try check(
-            state.actions.pending == nil && state.actions.notice?.text == "It is working again. Nothing was sent.",
-            "End on a session busy again says so")
+        try check(state.actions.pending == nil && state.actions.notice?.text == "It is working again. Nothing was sent.", "End on a session busy again says so")
         state.endIdleSessions(["gone"], scope: .repo("x"))
         try check(state.actions.notice?.text == "That session is gone. Nothing was sent.", "End on a gone session says so")
         state.performAgents(.quit, on: ProcessIdentity(pid: 99, startTime: 99))

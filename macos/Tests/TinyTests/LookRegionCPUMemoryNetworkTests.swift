@@ -58,14 +58,11 @@ import TinyEngine
         let rest = LookSteps.Part(name: "Idle", value: 50)
         let calm = LookSteps(parts: parts([24, 6, 4]), tones: .ramp(ramp), rest: rest, keepsOrder: true)
         try check(calm.segments.map(\.name) == ["Apps", "Agents", "macOS"], "the bar lays the parts as the legend lists them")
-        try check(
-            calm.segments.map(\.tone) == [ramp.part(0), ramp.part(1), ramp.part(2)], "Apps the main tone, Agents the lightest, macOS the darkest")
+        try check(calm.segments.map(\.tone) == [ramp.part(0), ramp.part(1), ramp.part(2)], "Apps the main tone, Agents the lightest, macOS the darkest")
         let swapped = LookSteps(parts: parts([4, 24, 6]), tones: .ramp(ramp), rest: rest, keepsOrder: true)
         try check(swapped.tone(of: "Agents") == ramp.part(1), "Agents keeps its step when it grows past Apps")
         let none = LookSteps(parts: parts([24, 0, 4]), tones: .ramp(ramp), rest: rest, keepsOrder: true)
-        try check(
-            none.segments.map(\.name) == ["Apps", "macOS"] && none.tone(of: "macOS") == ramp.part(2),
-            "an empty part is not drawn and macOS keeps its own step")
+        try check(none.segments.map(\.name) == ["Apps", "macOS"] && none.tone(of: "macOS") == ramp.part(2), "an empty part is not drawn and macOS keeps its own step")
         try check(none.rest?.tone == Theme.Look.track, "a bar's rest defaults to the track; the card passes `idle`")
         let ranked = LookSteps(parts: parts([4, 24, 6]), tones: .ramp(ramp), rest: rest)
         try check(ranked.segments.first?.name == "Agents", "without `keepsOrder` the bar is largest first, as before")

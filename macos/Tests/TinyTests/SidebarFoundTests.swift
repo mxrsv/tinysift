@@ -20,19 +20,15 @@ import TinyEngine
     }
 
     private static func file(_ index: Int, bytes: UInt64) -> FfiLargeFile {
-        FfiLargeFile(
-            id: "l1-\(index)", path: "/Users/alice/Downloads/big-\(index).dmg", name: "big \(index)", group: "installers",
-            reason: "installed", freesBytes: bytes, freesIsExact: true, matchedAppPath: nil)
+        FfiLargeFile(id: "l1-\(index)", path: "/Users/alice/Downloads/big-\(index).dmg", name: "big \(index)", group: "installers",
+                     reason: "installed", freesBytes: bytes, freesIsExact: true, matchedAppPath: nil)
     }
 
-    private static func make(
-        _ defaults: UserDefaults, clock: Clock, storage: FakeStorageEngine, largeFiles: FakeLargeFilesEngine,
-        duplicates: FakeDuplicatesEngine = FakeDuplicatesEngine()
-    ) -> AppState {
+    private static func make(_ defaults: UserDefaults, clock: Clock, storage: FakeStorageEngine, largeFiles: FakeLargeFilesEngine,
+                             duplicates: FakeDuplicatesEngine = FakeDuplicatesEngine()) -> AppState {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-sidebar-found-\(UUID().uuidString)")
-        return AppState(
-            storageEngine: storage, largeFilesEngine: largeFiles, duplicatesEngine: duplicates, markerDirectory: directory,
-            cleanDefaults: defaults, now: { clock.date }, settings: AppSettings(defaults: defaults))
+        return AppState(storageEngine: storage, largeFilesEngine: largeFiles, duplicatesEngine: duplicates, markerDirectory: directory,
+                        cleanDefaults: defaults, now: { clock.date }, settings: AppSettings(defaults: defaults))
     }
 
     private static func figuresFollowTheirOwnPageScan() async throws {
@@ -89,11 +85,9 @@ import TinyEngine
         let clock = Clock()
         let storage = FakeStorageEngine(), largeFiles = FakeLargeFilesEngine(), duplicates = FakeDuplicatesEngine()
         await duplicates.use([
-            DuplicatesTests.Spec(
-                id: "film", kind: "video", megabytes: 4_000, paths: ["/Users/alice/Movies/film.mov", "/Users/alice/Downloads/film.mov"]),
-            DuplicatesTests.Spec(
-                id: "photo", kind: "photo", megabytes: 1_000,
-                paths: ["/Users/alice/Pictures/a.heic", "/Users/alice/Downloads/a.heic", "/Users/alice/Desktop/a.heic"]),
+            DuplicatesTests.Spec(id: "film", kind: "video", megabytes: 4_000, paths: ["/Users/alice/Movies/film.mov", "/Users/alice/Downloads/film.mov"]),
+            DuplicatesTests.Spec(id: "photo", kind: "photo", megabytes: 1_000,
+                                 paths: ["/Users/alice/Pictures/a.heic", "/Users/alice/Downloads/a.heic", "/Users/alice/Desktop/a.heic"]),
         ])
         let state = make(defaults, clock: clock, storage: storage, largeFiles: largeFiles, duplicates: duplicates)
         try check(state.sidebarValue(of: .duplicates) == nil, "Duplicates shows nothing before its scan")

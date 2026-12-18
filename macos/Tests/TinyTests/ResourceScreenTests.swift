@@ -27,9 +27,7 @@ enum ResourceScreenTests {
 
     private static func record(_ readings: [(seconds: TimeInterval, cpu: Double?)]) -> MachineRecord {
         var record = MachineRecord()
-        for reading in readings {
-            record.append(MachineSample(at: start.addingTimeInterval(reading.seconds), cpu: reading.cpu, memoryUsed: reading.cpu.map { UInt64($0) }))
-        }
+        for reading in readings { record.append(MachineSample(at: start.addingTimeInterval(reading.seconds), cpu: reading.cpu, memoryUsed: reading.cpu.map { UInt64($0) })) }
         return record
     }
 
@@ -45,14 +43,11 @@ enum ResourceScreenTests {
 
     /// An editor, an agent started from its terminal with one child, and a daemon.
     private static func table(current: Bool = true, listeners: [FfiListener] = []) -> ResourceTable {
-        let rows = [
-            process(1, "launchd", parent: 0), process(10, "Editor", cpu: 50, memory: 500, path: editor),
-            process(20, "claude", parent: 10, cpu: 30, memory: 300, path: "/bin/claude"), process(21, "node", parent: 20, cpu: 5, memory: 50),
-            process(30, "daemon", cpu: 200, memory: 1000),
-        ]
-        return ResourceTable(
-            sessions: AgentSessions.make(rows, workingDirectories: [20: "/dev/tinysift"]), groups: AppGroups.make(rows), processes: rows,
-            listeners: listeners, current: current)
+        let rows = [process(1, "launchd", parent: 0), process(10, "Editor", cpu: 50, memory: 500, path: editor),
+                    process(20, "claude", parent: 10, cpu: 30, memory: 300, path: "/bin/claude"), process(21, "node", parent: 20, cpu: 5, memory: 50),
+                    process(30, "daemon", cpu: 200, memory: 1000)]
+        return ResourceTable(sessions: AgentSessions.make(rows, workingDirectories: [20: "/dev/tinysift"]), groups: AppGroups.make(rows), processes: rows,
+                             listeners: listeners, current: current)
     }
 
     private static func anAgentCountsOnce() throws {
@@ -61,12 +56,8 @@ enum ResourceScreenTests {
         try check(editor.members.map(\.pid) == [10], "what a session counts leaves the editor it was started from")
         try check(editor.cpuPercent == 50 && editor.memoryBytes == 500, "the editor's total is its own")
         let rows = table.rows(for: .cpu)
-        try check(
-            rows.first { $0.group == .agents }?.name == "tinysift" && rows.first { $0.group == .agents }?.value == ResourceFormat.percent(35),
-            "the session sums itself and its child")
-        try check(
-            rows.first { $0.name == "daemon" }?.group == .background && rows.first { $0.name == "Editor" }?.group == .apps,
-            "a lone process is not an app")
+        try check(rows.first { $0.group == .agents }?.name == "tinysift" && rows.first { $0.group == .agents }?.value == ResourceFormat.percent(35), "the session sums itself and its child")
+        try check(rows.first { $0.name == "daemon" }?.group == .background && rows.first { $0.name == "Editor" }?.group == .apps, "a lone process is not an app")
         let alone = process(5, "claude", path: "/bin/claude")
         let session = AgentSessions.make([alone], workingDirectories: [:])
         try check(ResourceTable.withoutSessions(AppGroups.make([alone]), sessions: session).isEmpty, "a group the session emptied has no row")
@@ -75,9 +66,7 @@ enum ResourceScreenTests {
     private static func figuresNeedACurrentSample() throws {
         let stale = table(current: false)
         let rows = stale.rows(for: .cpu)
-        try check(
-            !rows.isEmpty && rows.allSatisfy { $0.value == nil && $0.other == nil && $0.share == nil },
-            "without a current sample a row keeps its name and shows no figure")
+        try check(!rows.isEmpty && rows.allSatisfy { $0.value == nil && $0.other == nil && $0.share == nil }, "without a current sample a row keeps its name and shows no figure")
         try check(rows.first { $0.name == "daemon" }?.metrics[.cpu] == 200, "the order still holds")
         let detail = try require(stale.detail(of: .session(table().sessions[0].id), page: .cpu))
         try check(detail.number == nil && detail.facts.first?.value == PopoverReadings.unavailable, "nor does the pane")
@@ -86,48 +75,33 @@ enum ResourceScreenTests {
     private static func barsShareTheirCeilings() throws {
         let table = table()
         let cpu = table.rows(for: .cpu), memory = table.rows(for: .memory)
-        try check(
-            cpu.first { $0.name == "daemon" }?.share == 1 && cpu.first { $0.name == "Editor" }?.share == 0.25,
-            "CPU bars share the busiest row above one core")
-        try check(
-            memory.first { $0.name == "daemon" }?.share == 1 && memory.first { $0.name == "Editor" }?.share == 0.5,
-            "RAM bars scale to the largest row")
+        try check(cpu.first { $0.name == "daemon" }?.share == 1 && cpu.first { $0.name == "Editor" }?.share == 0.25, "CPU bars share the busiest row above one core")
+        try check(memory.first { $0.name == "daemon" }?.share == 1 && memory.first { $0.name == "Editor" }?.share == 0.5, "RAM bars scale to the largest row")
         let small = ResourceTable(sessions: [], groups: AppGroups.make([process(9, "quiet", cpu: 50)]), processes: [], current: true)
         try check(small.rows(for: .cpu).first?.share == 0.5, "below one core the scale stays one core")
-        try check(
-            cpu.first { $0.name == "Editor" }?.value == ResourceFormat.percent(50)
-                && memory.first { $0.name == "Editor" }?.other == ResourceFormat.percent(50),
-            "each page leads with its measure and keeps the other second")
+        try check(cpu.first { $0.name == "Editor" }?.value == ResourceFormat.percent(50) && memory.first { $0.name == "Editor" }?.other == ResourceFormat.percent(50),
+                  "each page leads with its measure and keeps the other second")
     }
 
     private static func aPartialTotalIsAFloor() throws {
-        let rows = [
-            process(40, "Editor", cpu: 50, memory: 500, path: editor),
-            process(41, "Helper", parent: 40, cpu: nil, memory: nil, path: "/Applications/Editor.app/Contents/Helper"),
-        ]
+        let rows = [process(40, "Editor", cpu: 50, memory: 500, path: editor), process(41, "Helper", parent: 40, cpu: nil, memory: nil, path: "/Applications/Editor.app/Contents/Helper")]
         let table = ResourceTable(sessions: [], groups: AppGroups.make(rows), processes: rows, current: true)
         let row = try require(table.rows(for: .cpu).first)
-        try check(
-            row.value == ResourceFormat.percent(50) + "+" && row.other?.hasSuffix("+") == true, "a total with unread members says it is a floor")
+        try check(row.value == ResourceFormat.percent(50) + "+" && row.other?.hasSuffix("+") == true, "a total with unread members says it is a floor")
         let detail = try require(table.detail(of: row.id, page: .cpu))
-        try check(
-            detail.number == ResourceFormat.decimal(50, digits: 0) && detail.unit == "%" && detail.mark == .atLeast,
-            "the pane's number, its unit and the floor's + are three parts")
+        try check(detail.number == ResourceFormat.decimal(50, digits: 0) && detail.unit == "%" && detail.mark == .atLeast,
+                  "the pane's number, its unit and the floor's + are three parts")
     }
 
     private static func aSelectionNeverJumps() throws {
         let rows = table().rows(for: .cpu)
-        try check(
-            ResourceTable.selection(current: nil, opened: nil, rows: rows, sort: .cpu) == rows.first { $0.name == "daemon" }?.id,
-            "nothing chosen yet: the busiest row")
+        try check(ResourceTable.selection(current: nil, opened: nil, rows: rows, sort: .cpu) == rows.first { $0.name == "daemon" }?.id, "nothing chosen yet: the busiest row")
         try check(ResourceTable.selection(current: nil, opened: nil, rows: [], sort: .cpu) == nil, "no rows, no selection")
         let gone = ResourceRowID.group("process:99:99")
         try check(ResourceTable.selection(current: gone, opened: nil, rows: rows, sort: .cpu) == gone, "a choice whose row left stays")
         let editor = try require(rows.first { $0.name == "Editor" }?.id)
         try check(ResourceTable.selection(current: nil, opened: editor, rows: rows, sort: .cpu) == editor, "the popover's app opens chosen")
-        try check(
-            ResourceTable.selection(current: gone, opened: editor, rows: rows, sort: .cpu) == gone,
-            "a later sample does not take the user's choice back")
+        try check(ResourceTable.selection(current: gone, opened: editor, rows: rows, sort: .cpu) == gone, "a later sample does not take the user's choice back")
     }
 
     private static func anEndedRowKeepsWhatItWas() throws {
@@ -135,27 +109,17 @@ enum ResourceScreenTests {
         let id = ResourceRowID.session(table.sessions[0].id)
         let ended = ResourceTable.ended(try require(table.detail(of: id, page: .cpu)))
         try check(ended.title == "tinysift" && ended.number == nil && ended.unitLine == ResourceTable.endedWord, "it says Ended and shows no reading")
-        try check(
-            ended.facts.map(\.label) == ["PID", "Parent", "Repo", "Runs from"],
-            "it keeps who it was and drops what it no longer has: \(ended.facts.map(\.label))")
-        try check(
-            ended.facts.first { $0.label == "Parent" }?.value == "Editor (10)" && ended.facts.first { $0.label == "Repo" }?.value == "tinysift",
-            "by name")
+        try check(ended.facts.map(\.label) == ["PID", "Parent", "Repo", "Runs from"], "it keeps who it was and drops what it no longer has: \(ended.facts.map(\.label))")
+        try check(ended.facts.first { $0.label == "Parent" }?.value == "Editor (10)" && ended.facts.first { $0.label == "Repo" }?.value == "tinysift", "by name")
     }
 
     private static func actionsKeepTheirOwnProcess() throws {
         let table = table()
-        guard case .process(let root)? = table.target(of: .session(table.sessions[0].id)) else {
-            throw CheckFailure(message: "a session's action goes to its root")
-        }
+        guard case .process(let root)? = table.target(of: .session(table.sessions[0].id)) else { throw CheckFailure(message: "a session's action goes to its root") }
         try check(root.identity == table.sessions[0].root, "the session's root, with its start time")
-        guard case .app(let group)? = table.target(of: .group(try require(table.groups.first { $0.name == "Editor" }).id)) else {
-            throw CheckFailure(message: "an app's action goes through AppQuit")
-        }
+        guard case .app(let group)? = table.target(of: .group(try require(table.groups.first { $0.name == "Editor" }).id)) else { throw CheckFailure(message: "an app's action goes through AppQuit") }
         try check(group.bundlePath == "/Applications/Editor.app", "the app")
-        try check(
-            table.target(of: .group("process:99:99")) == nil && table.detail(of: .group("process:99:99"), page: .cpu) == nil,
-            "a row that left has no target")
+        try check(table.target(of: .group("process:99:99")) == nil && table.detail(of: .group("process:99:99"), page: .cpu) == nil, "a row that left has no target")
         try check(table.pid(of: .group(group.id)) == 10, "an app's PID is its oldest process")
     }
 
@@ -163,10 +127,7 @@ enum ResourceScreenTests {
         func listener(_ port: UInt16, pid: UInt32, start: UInt64) -> FfiListener {
             FfiListener(port: port, address: "127.0.0.1", pid: pid, process: process(pid, "x", start: start), refusal: nil, actionable: true)
         }
-        let table = table(listeners: [
-            listener(3000, pid: 21, start: 21), listener(3000, pid: 21, start: 21), listener(80, pid: 21, start: 21),
-            listener(9000, pid: 30, start: 7),
-        ])
+        let table = table(listeners: [listener(3000, pid: 21, start: 21), listener(3000, pid: 21, start: 21), listener(80, pid: 21, start: 21), listener(9000, pid: 30, start: 7)])
         let session = try require(table.detail(of: .session(table.sessions[0].id), page: .cpu))
         try check(session.facts.first { $0.label == "Port" }?.value == "80, 3000", "a session lists its children's ports once each")
         let daemon = try require(table.detail(of: try require(table.rows(for: .cpu).first { $0.name == "daemon" }?.id), page: .cpu))

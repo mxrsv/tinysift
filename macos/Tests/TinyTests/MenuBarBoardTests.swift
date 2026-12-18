@@ -14,19 +14,16 @@ import TinyEngine
         try theSizeFollowsTheList()
         try aTileOpensWhatItsBoardTileOpens()
         try theSlotBesideASessionGoesToTheLowestLimit()
-        print(
-            "PASS: 8 board popover checks (board figures, five apps, no scan, one AGENTS row, own-tile warnings, size, tile targets, the lowest limit beside a session)"
-        )
+        print("PASS: 8 board popover checks (board figures, five apps, no scan, one AGENTS row, own-tile warnings, size, tile targets, the lowest limit beside a session)")
     }
 
     private static let gibibyte = Double(1 << 30)
 
     private static func usage(cpu: Float? = 36) -> FfiSystemUsage {
-        FfiSystemUsage(
-            cpuPercent: cpu, cpuWarmingUp: cpu == nil, memoryUsedBytes: UInt64(14.8 * gibibyte), memoryTotalBytes: 24 << 30,
-            memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: "Apple M4 Pro",
-            logicalCores: 12, loadAverage: nil, swapUsedBytes: 0, swapTotalBytes: 0, memoryPressure: .normal, network: nil,
-            networkWarmingUp: true)
+        FfiSystemUsage(cpuPercent: cpu, cpuWarmingUp: cpu == nil, memoryUsedBytes: UInt64(14.8 * gibibyte), memoryTotalBytes: 24 << 30,
+                       memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: "Apple M4 Pro",
+                       logicalCores: 12, loadAverage: nil, swapUsedBytes: 0, swapTotalBytes: 0, memoryPressure: .normal, network: nil,
+                       networkWarmingUp: true)
     }
 
     private static func disk(freeGB: Double) -> FfiDiskCapacity {
@@ -35,9 +32,8 @@ import TinyEngine
 
     private static func apps(_ count: Int) -> [PopoverSearchApp] {
         (0..<count).map { index in
-            PopoverSearchApp(
-                id: "app-\(index)", name: "App \(index)", icon: nil, processes: 1, cpuPercent: Double(count - index) * 10,
-                memoryBytes: 1 << 30, key: PopoverProcessKey(pid: UInt32(500 + index), startTime: 1))
+            PopoverSearchApp(id: "app-\(index)", name: "App \(index)", icon: nil, processes: 1, cpuPercent: Double(count - index) * 10,
+                             memoryBytes: 1 << 30, key: PopoverProcessKey(pid: UInt32(500 + index), startTime: 1))
         }
     }
 
@@ -62,19 +58,15 @@ import TinyEngine
         BoardAgents.Session(id: id, tool: .claudeCode, label: id, cpu: cpu)
     }
 
-    private static func board(
-        cpu: Float? = 36, freeGB: Double = 158.2, clean: BoardClean? = nil, limits: [BoardAgents.Limit] = [codex],
-        sessions: [BoardAgents.Session] = [], list: [PopoverSearchApp]? = nil,
-        thermal: ThermalLevel = .nominal, warningLimits: [AttentionLimit] = []
-    ) -> MenuBarBoard {
+    private static func board(cpu: Float? = 36, freeGB: Double = 158.2, clean: BoardClean? = nil, limits: [BoardAgents.Limit] = [codex],
+                              sessions: [BoardAgents.Session] = [], list: [PopoverSearchApp]? = nil,
+                              thermal: ThermalLevel = .nominal, warningLimits: [AttentionLimit] = []) -> MenuBarBoard {
         let usage = usage(cpu: cpu), disk = disk(freeGB: freeGB)
-        var readings = PopoverReadings(
-            usage: usage, groups: nil, sessions: nil, disk: disk, diskAlmostFull: false, lastScan: nil,
-            thermal: thermal, warningLimits: warningLimits)
+        var readings = PopoverReadings(usage: usage, groups: nil, sessions: nil, disk: disk, diskAlmostFull: false, lastScan: nil,
+                                       thermal: thermal, warningLimits: warningLimits)
         readings.searchList = list
         let clean = clean ?? BoardClean(phase: .never, cards: [], lastScan: nil, pills: [:], now: now)
-        return MenuBarBoard(
-            usage: usage, disk: disk, sampling: true, awaitsDisk: true, clean: clean, limits: limits, sessions: sessions, readings: readings)
+        return MenuBarBoard(usage: usage, disk: disk, sampling: true, awaitsDisk: true, clean: clean, limits: limits, sessions: sessions, readings: readings)
     }
 
     /// AC3, M10: CPU, Memory and the Startup disk read what the board's SYSTEM tiles read from the same sample; the disk is 2x with one
@@ -82,18 +74,15 @@ import TinyEngine
     private static func figuresAreTheBoardTiles() throws {
         let system = BoardSystem(usage: usage(), capacity: disk(freeGB: 158.2), sampling: true, awaitsDisk: true)
         let model = board()
-        try check(
-            model.rows.count == 3 && model.rows.allSatisfy { $0.reduce(0) { $0 + $1.width.rawValue } <= MenuBarBoard.rowUnits },
-            "three rows, each within a 4x tile: \(model.rows.map { $0.map(\.width) })")
+        try check(model.rows.count == 3 && model.rows.allSatisfy { $0.reduce(0) { $0 + $1.width.rawValue } <= MenuBarBoard.rowUnits },
+                  "three rows, each within a 4x tile: \(model.rows.map { $0.map(\.width) })")
         let row = model.rows[1]
         try check(row.map(\.id) == ["cpu", "memory", "disk"] && row.map(\.width) == [.one, .one, .two], "CPU 1x, Memory 1x, disk 2x")
-        try check(
-            row[0].figure == system.cpu.figure && row[0].caption == system.cpu.caption && row[0].glyph == system.cpu.glyph,
-            "CPU is the board's: \(row[0])")
+        try check(row[0].figure == system.cpu.figure && row[0].caption == system.cpu.caption && row[0].glyph == system.cpu.glyph,
+                  "CPU is the board's: \(row[0])")
         try check(row[1].figure == system.memory.figure && row[1].caption == system.memory.caption, "Memory is the board's: \(row[1])")
-        try check(
-            row[2].figure == system.disk.figure && row[2].figure?.hasSuffix(" GB free") == true && row[2].caption == system.disk.caption,
-            "the disk shows free only, the board's figure (M15): \(row[2])")
+        try check(row[2].figure == system.disk.figure && row[2].figure?.hasSuffix(" GB free") == true && row[2].caption == system.disk.caption,
+                  "the disk shows free only, the board's figure (M15): \(row[2])")
         // 336.2 of 494.4 GB used is 68%: 34 of 50 dots.
         try check(row[2].graphic == .halfDots(used: 34), "one dot per 2% used: \(String(describing: row[2].graphic))")
         let warming = board(cpu: nil)
@@ -115,9 +104,8 @@ import TinyEngine
         try check(never.width == .four && never.figure == MenuBarBoard.noScan && never.caption == nil, "never scanned: \(never)")
         try check(never.target == .smartClean && never.graphic == .go, "the arrow opens Review, it does not scan")
         let scanning = board(clean: BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], now: now)).rows[0][0]
-        try check(
-            scanning.target == .smartClean && scanning.graphic == .go && scanning.progress != nil,
-            "a running scan keeps its progress and the arrow, never Stop: \(scanning)")
+        try check(scanning.target == .smartClean && scanning.graphic == .go && scanning.progress != nil,
+                  "a running scan keeps its progress and the arrow, never Stop: \(scanning)")
         let found = BoardClean(phase: .results, cards: [], lastScan: nil, pills: [:], now: now)
         try check(board(clean: found).rows[0][0].figure == found.tiles.first?.figure, "the found figure is the board's")
     }
@@ -125,19 +113,16 @@ import TinyEngine
     /// The AGENTS row within four units: a limit and two sessions; with three or more, one session and More `+N`, never `+1`.
     private static func agentsFitOneRow() throws {
         let ids = { (model: MenuBarBoard) in model.rows[2].map(\.id) }
-        try check(
-            ids(board(sessions: [session("a", cpu: 10), session("b", cpu: 90)])) == ["limit-codex", "session-b", "session-a"],
-            "a limit, then the sessions by CPU")
+        try check(ids(board(sessions: [session("a", cpu: 10), session("b", cpu: 90)])) == ["limit-codex", "session-b", "session-a"],
+                  "a limit, then the sessions by CPU")
         let three = board(sessions: [session("a", cpu: 10), session("b", cpu: 90), session("c", cpu: 5)])
         try check(ids(three) == ["limit-codex", "session-b", "sessions-more"] && three.rows[2].last?.figure == "+2", "More +2, never +1")
         let five = board(limits: [], sessions: (0..<5).map { session("s\($0)", cpu: Double(10 - $0)) })
-        try check(
-            ids(five) == ["session-s0", "session-s1", "session-s2", "sessions-more"] && five.rows[2].last?.figure == "+2",
-            "no limit: three sessions and More: \(ids(five))")
+        try check(ids(five) == ["session-s0", "session-s1", "session-s2", "sessions-more"] && five.rows[2].last?.figure == "+2",
+                  "no limit: three sessions and More: \(ids(five))")
         try check(ids(board(limits: [], sessions: [])) == ["agents-none"], "none: No agents running")
-        try check(
-            ids(board(limits: [codex, BoardAgents.Limit(tool: .openCode, window: "Weekly", percentLeft: 40, share: 0.4)])).count == 2,
-            "two limits fill the row while no session waits")
+        try check(ids(board(limits: [codex, BoardAgents.Limit(tool: .openCode, window: "Weekly", percentLeft: 40, share: 0.4)])).count == 2,
+                  "two limits fill the row while no session waits")
     }
 
     /// M13, M14, M21: CPU at 93% is critical on its own tile, the disk at 96% full is critical on its own, and the footer reads the
@@ -150,16 +135,14 @@ import TinyEngine
         try check(calm.rows.joined().allSatisfy { $0.severity == .normal } && calm.pill.text == "Normal", "a calm Mac: Normal")
         let hot = board(thermal: .serious)
         try check(hot.rows[1][0].severity == .normal && hot.pill.text == "Mac running hot", "thermal warns in the footer only")
-        let low = board(
-            limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 6, share: 0.06)],
-            warningLimits: [AttentionLimit(tool: .codex, window: "5-hour", percentLeft: 6)])
+        let low = board(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 6, share: 0.06)],
+                        warningLimits: [AttentionLimit(tool: .codex, window: "5-hour", percentLeft: 6)])
         try check(low.rows[2][0].severity == .warning && low.pill.text == "Codex limit low", "a low limit marks its tile: \(low.pill)")
         let spent = board(warningLimits: [AttentionLimit(tool: .codex, window: "5-hour", percentLeft: 0)])
         try check(spent.rows[2][0].severity == .critical && spent.pill.severity == .critical, "a spent limit is critical")
         let weekly = board(warningLimits: [AttentionLimit(tool: .codex, window: "Weekly", percentLeft: 6)])
-        try check(
-            weekly.rows[2][0].severity == .normal && weekly.pill.text == "Codex limit low",
-            "a low weekly window leaves the 5-hour tile with room unmarked; the footer names it")
+        try check(weekly.rows[2][0].severity == .normal && weekly.pill.text == "Codex limit low",
+                  "a low weekly window leaves the 5-hour tile with room unmarked; the footer names it")
     }
 
     /// The width puts the tiles' edges at 20 and 450; five rows make 640 pt, under the 660 cap; a short screen shows fewer whole rows.
@@ -182,9 +165,8 @@ import TinyEngine
         let state = AppState(cleanEngine: FakeCleanEngine(), markerDirectory: directory, cleanDefaults: defaults)
         state.screen = .cpu
         state.openFromPopoverBoard(.smartClean)
-        try check(
-            state.screen == .overview && state.boardSheet == .review(.top) && state.clean.phase != .scanning,
-            "on the board, Smart Clean opens the Review sheet and scans nothing")
+        try check(state.screen == .overview && state.boardSheet == .review(.top) && state.clean.phase != .scanning,
+                  "on the board, Smart Clean opens the Review sheet and scans nothing")
         state.openFromPopoverBoard(.diskSheet)
         try check(state.boardSheet == .disk, "on the board, the disk opens its sheet")
         state.boardSheet = nil

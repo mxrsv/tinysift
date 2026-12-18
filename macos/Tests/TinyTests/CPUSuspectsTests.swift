@@ -22,22 +22,19 @@ import TinyEngine
     }
 
     private static func usage(cpu: Float? = 38, cores: UInt32? = 12) -> FfiSystemUsage {
-        FfiSystemUsage(
-            cpuPercent: cpu, cpuWarmingUp: false, memoryUsedBytes: 1, memoryTotalBytes: 2, memoryAppsBytes: nil, memoryWiredBytes: nil,
-            memoryCompressedBytes: nil, cpuCores: [10, 20], cpuBrand: nil, logicalCores: cores,
-            loadAverage: FfiLoadAverage(one: 6, five: 5, fifteen: 4), swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: .normal,
-            network: nil, networkWarmingUp: false)
+        FfiSystemUsage(cpuPercent: cpu, cpuWarmingUp: false, memoryUsedBytes: 1, memoryTotalBytes: 2, memoryAppsBytes: nil, memoryWiredBytes: nil,
+                       memoryCompressedBytes: nil, cpuCores: [10, 20], cpuBrand: nil, logicalCores: cores,
+                       loadAverage: FfiLoadAverage(one: 6, five: 5, fifteen: 4), swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: .normal,
+                       network: nil, networkWarmingUp: false)
     }
 
     private static func process(_ pid: UInt32, _ name: String, _ cpu: Double?, parent: UInt32 = 1) -> FfiProcessInfo {
-        FfiProcessInfo(
-            pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: start + UInt64(pid),
-            cpuPercent: cpu.map(Float.init), cpuMeasured: cpu != nil, memoryBytes: 1_000, executablePath: nil, refusal: nil)
+        FfiProcessInfo(pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: start + UInt64(pid),
+                       cpuPercent: cpu.map(Float.init), cpuMeasured: cpu != nil, memoryBytes: 1_000, executablePath: nil, refusal: nil)
     }
 
     private static func group(_ id: String, _ cpu: Double?, app: Bool = true) -> AppGroup {
-        AppGroup(
-            id: id, name: id, bundlePath: app ? "/Applications/\(id).app" : nil, members: [process(UInt32(abs(id.hashValue % 50_000)) + 10, id, cpu)])
+        AppGroup(id: id, name: id, bundlePath: app ? "/Applications/\(id).app" : nil, members: [process(UInt32(abs(id.hashValue % 50_000)) + 10, id, cpu)])
     }
 
     /// Two claude sessions (the second the heavier), `cpu` each.

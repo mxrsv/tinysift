@@ -23,32 +23,17 @@ import TinyEngine
     /// project's `node_modules`, so Project Output and Recent Projects meet at one path; Android SDK, given `prunes`, is a prune ("up to").
     private static func traps() -> [FfiCleanCategory] {
         [
-            T.category(
-                "user-caches", risk: .review,
-                candidates: [
-                    T.candidate("uc-1", size: 100, path: "/c/one"),
-                    T.candidate("uc-shared", risk: .review, size: 400, path: "/c/shared"),
-                    T.candidate("uc-secret", size: 50, path: "/c/secret", evidence: [.sensitive(reason: "key")]),
-                ]),
+            T.category("user-caches", risk: .review, candidates: [T.candidate("uc-1", size: 100, path: "/c/one"),
+                                                                 T.candidate("uc-shared", risk: .review, size: 400, path: "/c/shared"),
+                                                                 T.candidate("uc-secret", size: 50, path: "/c/secret", evidence: [.sensitive(reason: "key")])]),
             T.category("chat-caches", risk: .review, candidates: [T.candidate("chat-shared", risk: .review, size: 400, path: "/c/shared")]),
-            T.category(
-                "build-folders",
-                candidates: [
-                    T.candidate("next-idle", size: 900, path: "/p/kit/.next"),
-                    T.candidate("dist-idle", size: 30, path: "/p/old/dist"),
-                ]),
-            T.category(
-                "node-modules", risk: .review,
-                candidates: [
-                    T.candidate("nm-in-next", risk: .review, size: 600, path: "/p/kit/.next/node_modules"),
-                    T.candidate("nm-active", risk: .review, size: 700, path: "/p/app/node_modules"),
-                ]),
-            T.category(
-                "android-sdk", risk: .review, desktop: .removeWithTool,
-                candidates: [T.candidate("sdk-1", risk: .review, size: 5_000, path: "/u/Library/Android/sdk/system-images")],
-                comesBack: .redownload, prunes: true),
-            T.category(
-                "downloads-old", risk: .review, candidates: [T.candidate("dl-1", risk: .review, size: 2_000, path: "/u/dl")], comesBack: .trashOnly),
+            T.category("build-folders", candidates: [T.candidate("next-idle", size: 900, path: "/p/kit/.next"),
+                                                     T.candidate("dist-idle", size: 30, path: "/p/old/dist")]),
+            T.category("node-modules", risk: .review, candidates: [T.candidate("nm-in-next", risk: .review, size: 600, path: "/p/kit/.next/node_modules"),
+                                                                  T.candidate("nm-active", risk: .review, size: 700, path: "/p/app/node_modules")]),
+            T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("sdk-1", risk: .review, size: 5_000, path: "/u/Library/Android/sdk/system-images")],
+                       comesBack: .redownload, prunes: true),
+            T.category("downloads-old", risk: .review, candidates: [T.candidate("dl-1", risk: .review, size: 2_000, path: "/u/dl")], comesBack: .trashOnly),
         ]
     }
 
@@ -56,39 +41,27 @@ import TinyEngine
     /// card has something, three start partial, and LM Studio's models, given `prunes`, stand in for a prune the scene no longer has.
     private static func busyMac() -> [FfiCleanCategory] {
         let mb: UInt64 = 1_000_000
-        func one(
-            _ id: String, _ size: UInt64, risk: FfiRisk = .safe, comesBack: FfiComesBack? = .appRecreates,
-            desktop: FfiDesktopAction = .moveToTrash
-        ) -> FfiCleanCategory {
-            T.category(
-                id, risk: risk, desktop: desktop, candidates: [T.candidate("\(id)-0", risk: risk, size: size * mb, path: "/busy/\(id)")],
-                comesBack: comesBack)
+        func one(_ id: String, _ size: UInt64, risk: FfiRisk = .safe, comesBack: FfiComesBack? = .appRecreates,
+                 desktop: FfiDesktopAction = .moveToTrash) -> FfiCleanCategory {
+            T.category(id, risk: risk, desktop: desktop, candidates: [T.candidate("\(id)-0", risk: risk, size: size * mb, path: "/busy/\(id)")],
+                       comesBack: comesBack)
         }
         let projects = [1_700, 1_400, 3_600, 2_600].enumerated().map { index, size in
             T.candidate("nm-\(index)", risk: index < 2 ? .safe : .review, size: UInt64(size) * mb, path: "/busy/project-\(index)/node_modules")
         }
         return [
             one("xcode-derived", 8_000, comesBack: .rebuild(command: "Xcode build")), one("ios-simulators", 3_100),
-            one("xcode-archives", 4_100, risk: .review, comesBack: .trashOnly),
-            one("xcode-devicesupport", 4_300, risk: .review, comesBack: .redownload),
+            one("xcode-archives", 4_100, risk: .review, comesBack: .trashOnly), one("xcode-devicesupport", 4_300, risk: .review, comesBack: .redownload),
             one("trash", 15_900, risk: .destructive, comesBack: .notRecoverable, desktop: .emptyTrash),
-            one("cargo", 4_200, comesBack: .redownload), one("npm", 3_500, comesBack: .redownload),
-            one("gradle-maven", 6_000, comesBack: .redownload),
+            one("cargo", 4_200, comesBack: .redownload), one("npm", 3_500, comesBack: .redownload), one("gradle-maven", 6_000, comesBack: .redownload),
             one("huggingface", 9_800, risk: .review, comesBack: .redownload), one("puppeteer", 600, comesBack: .redownload),
             T.category("node-modules", risk: .review, candidates: projects, comesBack: .rebuild(command: "npm install")),
-            T.category(
-                "user-caches",
-                candidates: [
-                    T.candidate("uc-0", size: 4_100 * mb, path: "/busy/Caches/spotify"),
-                    T.candidate("uc-1", size: 2_700 * mb, path: "/busy/Caches/figma"),
-                ]),
-            T.category(
-                "lmstudio-models", risk: .review, desktop: .removeWithTool,
-                candidates: [
-                    T.candidate("lm-0", risk: .review, size: 4_100 * mb, path: "/busy/lmstudio/models/qwen"),
-                    T.candidate("lm-1", risk: .review, size: 1_500 * mb, path: "/busy/lmstudio/models/llama"),
-                ],
-                comesBack: .redownload, prunes: true),
+            T.category("user-caches", candidates: [T.candidate("uc-0", size: 4_100 * mb, path: "/busy/Caches/spotify"),
+                                                   T.candidate("uc-1", size: 2_700 * mb, path: "/busy/Caches/figma")]),
+            T.category("lmstudio-models", risk: .review, desktop: .removeWithTool, candidates: [
+                T.candidate("lm-0", risk: .review, size: 4_100 * mb, path: "/busy/lmstudio/models/qwen"),
+                T.candidate("lm-1", risk: .review, size: 1_500 * mb, path: "/busy/lmstudio/models/llama")],
+                       comesBack: .redownload, prunes: true),
             one("homebrew", 2_300, risk: .review, comesBack: .redownload, desktop: .removeWithTool), one("xcode-previews", 2_900),
             one("downloads-old", 3_200, risk: .review, comesBack: .trashOnly), one("browser-caches", 2_400),
             one("android-sdk", 2_100, comesBack: .redownload), one("vscode", 1_900), one("chat-caches", 1_600), one("user-logs", 940),
@@ -152,9 +125,8 @@ import TinyEngine
         }
         return projects.sorted { $0.id < $1.id } + [
             T.category("user-caches", candidates: [T.candidate("own-caches", size: 230_700_000, path: "/owner/Library/Caches/app")]),
-            T.category(
-                "downloads-old", risk: .review, candidates: [T.candidate("own-dl", risk: .review, size: 427_000_000, path: "/owner/Downloads/old")],
-                comesBack: .trashOnly),
+            T.category("downloads-old", risk: .review, candidates: [T.candidate("own-dl", risk: .review, size: 427_000_000, path: "/owner/Downloads/old")],
+                       comesBack: .trashOnly),
         ]
     }
 
@@ -165,32 +137,23 @@ import TinyEngine
         let caches = "/u/Library/Caches", data = "/u/Library/Application Support"
         func cache(_ id: String, _ size: UInt64, _ path: String) -> FfiCleanCandidate { T.candidate(id, risk: .review, size: size, path: path) }
         return [
-            T.category(
-                "browser-caches", risk: .review,
-                candidates: [
-                    cache("bc-chrome-default", 900, "\(caches)/Google/Chrome/Default/Cache"),
-                    cache("bc-chrome-default-code", 300, "\(caches)/Google/Chrome/Default/Code Cache"),
-                    cache("bc-chrome-work", 500, "\(caches)/Google/Chrome/Profile 1/Cache"),
-                    cache("bc-chrome-gpu", 40, "\(data)/Google/Chrome/Default/GPUCache"),
-                    cache("bc-chrome-script", 60, "\(data)/Google/Chrome/Default/Service Worker/ScriptCache"),
-                    cache("bc-brave", 200, "\(caches)/BraveSoftware/Brave-Browser/Default/Cache"),
-                    cache("bc-safari", 150, "\(caches)/com.apple.Safari"),
-                ]),
-            T.category(
-                "browser-offline-data", risk: .review,
-                candidates: [
-                    cache("off-chrome-default", 700, "\(data)/Google/Chrome/Default/Service Worker/CacheStorage"),
-                    cache("off-brave", 80, "\(data)/BraveSoftware/Brave-Browser/Default/Service Worker/CacheStorage"),
-                ], comesBack: .trashOnly),
-            T.category(
-                "user-caches",
-                candidates: [
-                    T.candidate("uc-spotify", size: 400, path: "\(caches)/com.spotify.client"),
-                    T.candidate("uc-figma", size: 250, path: "\(caches)/com.figma.Desktop"),
-                ]),
-            T.category(
-                "downloads-old", risk: .review, candidates: [T.candidate("dl-old", risk: .review, size: 1_000, path: "/u/Downloads/old.dmg")],
-                comesBack: .trashOnly),
+            T.category("browser-caches", risk: .review, candidates: [
+                cache("bc-chrome-default", 900, "\(caches)/Google/Chrome/Default/Cache"),
+                cache("bc-chrome-default-code", 300, "\(caches)/Google/Chrome/Default/Code Cache"),
+                cache("bc-chrome-work", 500, "\(caches)/Google/Chrome/Profile 1/Cache"),
+                cache("bc-chrome-gpu", 40, "\(data)/Google/Chrome/Default/GPUCache"),
+                cache("bc-chrome-script", 60, "\(data)/Google/Chrome/Default/Service Worker/ScriptCache"),
+                cache("bc-brave", 200, "\(caches)/BraveSoftware/Brave-Browser/Default/Cache"),
+                cache("bc-safari", 150, "\(caches)/com.apple.Safari"),
+            ]),
+            T.category("browser-offline-data", risk: .review, candidates: [
+                cache("off-chrome-default", 700, "\(data)/Google/Chrome/Default/Service Worker/CacheStorage"),
+                cache("off-brave", 80, "\(data)/BraveSoftware/Brave-Browser/Default/Service Worker/CacheStorage"),
+            ], comesBack: .trashOnly),
+            T.category("user-caches", candidates: [T.candidate("uc-spotify", size: 400, path: "\(caches)/com.spotify.client"),
+                                                   T.candidate("uc-figma", size: 250, path: "\(caches)/com.figma.Desktop")]),
+            T.category("downloads-old", risk: .review, candidates: [T.candidate("dl-old", risk: .review, size: 1_000, path: "/u/Downloads/old.dmg")],
+                       comesBack: .trashOnly),
         ]
     }
 
@@ -219,18 +182,15 @@ import TinyEngine
         clean.toggle(card: "android-sdk")
         let layout = SmartCleanCards.make(clean: clean, basis: clean.headroomBasis)
         let scope = SmartCleanCards.confirmationScope(name: "Smart Clean", removal: layout.selection, clean: clean)
-        let base = ConfirmationCopy(
-            title: "Clean?", message: "This can't be undone.", confirmLabel: "Clean", isDestructive: true, cancelLabel: "Cancel", detail: nil)
+        let base = ConfirmationCopy(title: "Clean?", message: "This can't be undone.", confirmLabel: "Clean", isDestructive: true, cancelLabel: "Cancel", detail: nil)
         let amount = CleanFigure.amount(layout.sumBytes, mark: .upTo).replacingOccurrences(of: " ", with: "\u{00A0}")
-        try check(
-            layout.sum.mark == .upTo && scope.bytes == layout.sumBytes && CleanCardsConfirmation.copy(base, scope: scope).message.contains(amount),
-            "the confirmation names the button's figure: \(CleanCardsConfirmation.copy(base, scope: scope).message)")
+        try check(layout.sum.mark == .upTo && scope.bytes == layout.sumBytes && CleanCardsConfirmation.copy(base, scope: scope).message.contains(amount),
+                  "the confirmation names the button's figure: \(CleanCardsConfirmation.copy(base, scope: scope).message)")
         clean.setTicks(of: ["uc-secret"], to: ["uc-secret"])
         let ticked = SmartCleanCards.make(clean: clean, basis: clean.headroomBasis)
         let caches = ticked.cards.first { $0.id == "user-caches" }
-        try check(
-            caches?.mark == .on && caches?.figure == CleanFigure(bytes: 150).text && ticked.sumBytes == shownBytes(ticked.cards),
-            "a private item ticked in Review shows on its card and the cards add up: \(String(describing: caches?.figure)) \(ticked.sumBytes)")
+        try check(caches?.mark == .on && caches?.figure == CleanFigure(bytes: 150).text && ticked.sumBytes == shownBytes(ticked.cards),
+                  "a private item ticked in Review shows on its card and the cards add up: \(String(describing: caches?.figure)) \(ticked.sumBytes)")
         clean.setTicks(in: ["user-caches"], to: ["uc-secret"])
         try check(
             SmartCleanCards.make(clean: clean, basis: clean.headroomBasis).cards.first { $0.id == "user-caches" }?.mark == .mixed,

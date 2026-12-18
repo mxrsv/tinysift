@@ -24,34 +24,24 @@ import TinyEngine
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         let state = AppState(cleanEngine: engine, markerDirectory: directory, cleanDefaults: defaults)
-        return (
-            state, engine,
-            {
-                try? FileManager.default.removeItem(at: directory); defaults.removePersistentDomain(forName: suite)
-            }
-        )
+        return (state, engine, { try? FileManager.default.removeItem(at: directory); defaults.removePersistentDomain(forName: suite) })
     }
 
     private static func sectionsAndTitles() throws {
         let sections = NavigationSections.sections
-        try check(
-            sections.map(\.title) == ["MONITOR", "CLEAN"] && NavigationSections.monitorTitle == "MONITOR"
-                && NavigationSections.cleanTitle == "CLEAN", "two section headers, Monitor then Clean")
-        try check(
-            sections[0].screens == [.overview, .cpu, .memory, .agents], "HN1: Monitor lists Overview, CPU, RAM, Agents; no Network, no Battery")
-        try check(
-            sections[1].screens == [.smartClean, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems],
-            "SL1, LF1, browser-page R1: Clean lists Smart Clean, Large Files, Duplicates, Projects, Browsers, Storage and Login Items")
+        try check(sections.map(\.title) == ["MONITOR", "CLEAN"] && NavigationSections.monitorTitle == "MONITOR"
+                  && NavigationSections.cleanTitle == "CLEAN", "two section headers, Monitor then Clean")
+        try check(sections[0].screens == [.overview, .cpu, .memory, .agents], "HN1: Monitor lists Overview, CPU, RAM, Agents; no Network, no Battery")
+        try check(sections[1].screens == [.smartClean, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems],
+                  "SL1, LF1, browser-page R1: Clean lists Smart Clean, Large Files, Duplicates, Projects, Browsers, Storage and Login Items")
         try check(!sections.flatMap(\.screens).contains(where: { cardScreens.contains($0) }), "SL1: the card screens are compiled but never listed")
         try check(NavigationSections.listed == sections.flatMap(\.screens), "the list is the sections in order")
         try check(!NavigationSections.listed.contains(.clean), "the Clean screen is never listed")
         try check(cardScreens.map(\.rawValue) == ["Caches & Logs", "Developer", "Files & Trash"], "the card screens' labels")
-        try check(
-            AppState.Screen.apps.navigationTitle == "Applications" && AppState.Screen.storage.navigationTitle == "Storage",
-            "the Applications level and Storage use their visible names")
-        try check(
-            AppState.Screen.allCases.filter { ![.apps, .storage].contains($0) }.allSatisfy { $0.navigationTitle == $0.rawValue },
-            "every other screen keeps its name")
+        try check(AppState.Screen.apps.navigationTitle == "Applications" && AppState.Screen.storage.navigationTitle == "Storage",
+                  "the Applications level and Storage use their visible names")
+        try check(AppState.Screen.allCases.filter { ![.apps, .storage].contains($0) }.allSatisfy { $0.navigationTitle == $0.rawValue },
+                  "every other screen keeps its name")
         let (state, _, cleanup) = make("titles")
         defer { cleanup() }
         try check(state.title(of: .apps) == "Applications" && state.title(of: .storage) == "Storage", "the sidebar renames them")
@@ -61,14 +51,12 @@ import TinyEngine
         let (state, _, cleanup) = make("wired")
         defer { cleanup() }
         for screen in cardScreens {
-            try check(
-                screen.usesPermissions && screen.hasOwnDetail && screen.subtitle.isEmpty, "\(screen.rawValue) asks for access and has no subtitle")
+            try check(screen.usesPermissions && screen.hasOwnDetail && screen.subtitle.isEmpty, "\(screen.rawValue) asks for access and has no subtitle")
             try check(state.severity(of: screen) == .normal && state.sidebarValue(of: screen) == nil, "\(screen.rawValue) carries no dot or reading")
             try check(screen.cardScreen != nil, "\(screen.rawValue) maps to a catalogue screen")
         }
-        try check(
-            cardScreens.compactMap(\.cardScreen) == [.cachesLogs, .developer, .filesTrash] && AppState.Screen.clean.cardScreen == nil,
-            "only the three card screens have a catalogue screen")
+        try check(cardScreens.compactMap(\.cardScreen) == [.cachesLogs, .developer, .filesTrash] && AppState.Screen.clean.cardScreen == nil,
+                  "only the three card screens have a catalogue screen")
         state.screen = .developer
         try check(!state.inspectorOpen && state.effectiveSort == state.sort, "a card screen opens no inspector and keeps the sort")
     }
@@ -87,13 +75,11 @@ import TinyEngine
 
     private static func smartCleanIsTheFirstCleanRow() throws {
         let clean = NavigationSections.sections[1]
-        try check(
-            clean.screens.first == .smartClean && NavigationSections.sections[0].screens.allSatisfy { $0 != .smartClean },
-            "Smart Clean is the first row under CLEAN and not under MONITOR")
+        try check(clean.screens.first == .smartClean && NavigationSections.sections[0].screens.allSatisfy { $0 != .smartClean },
+                  "Smart Clean is the first row under CLEAN and not under MONITOR")
         let screen = AppState.Screen.smartClean
-        try check(
-            screen.rawValue == "Smart Clean" && screen.navigationTitle == "Smart Clean" && screen.cardScreen == nil && screen.subtitle.isEmpty,
-            "its name, no catalogue screen of its own, no subtitle")
+        try check(screen.rawValue == "Smart Clean" && screen.navigationTitle == "Smart Clean" && screen.cardScreen == nil && screen.subtitle.isEmpty,
+                  "its name, no catalogue screen of its own, no subtitle")
         try check(screen.usesPermissions && screen.hasOwnDetail && !screen.icon.isEmpty, "it asks for access, opens no inspector and has a symbol")
         let (state, _, cleanup) = make("smart-row")
         defer { cleanup() }

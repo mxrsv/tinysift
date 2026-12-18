@@ -26,15 +26,13 @@ import Foundation
         try check(weekly.windows[0].minutes == 10080 && weekly.windows[0].usedPercent == 22, "weekly use as the server reports it")
         try check(weekly.windows[0].resetsAt == Date(timeIntervalSince1970: 1_797_004_800), "a reset time with a six-digit fraction reads")
         try check(weekly.readAt == now, "the reading's time is the answer's")
-        let both =
-            #"{"five_hour":{"utilization":8,"resets_at":"2026-12-06T16:00:00+00:00"},"seven_day":{"utilization":130,"resets_at":"2026-12-11T16:00:00Z"}}"#
+        let both = #"{"five_hour":{"utilization":8,"resets_at":"2026-12-06T16:00:00+00:00"},"seven_day":{"utilization":130,"resets_at":"2026-12-11T16:00:00Z"}}"#
         let two = try require(ClaudeUsage.reading(from: Data(both.utf8), at: now), "both windows")
         try check(two.windows.map(\.minutes) == [300, 10080], "shortest window first")
         try check(two.windows[1].usedPercent == 100, "use past the limit is drawn as the limit")
         try check(ClaudeUsage.reading(from: Data(#"{"five_hour":null,"seven_day":null}"#.utf8), at: now) == nil, "no window, no reading")
-        try check(
-            ClaudeUsage.reading(from: Data(#"{"seven_day":{"utilization":"x","resets_at":"soon"}}"#.utf8), at: now) == nil,
-            "a shape this build does not know is no reading")
+        try check(ClaudeUsage.reading(from: Data(#"{"seven_day":{"utilization":"x","resets_at":"soon"}}"#.utf8), at: now) == nil,
+                  "a shape this build does not know is no reading")
         try check(ClaudeUsage.reading(from: Data("<html>".utf8), at: now) == nil, "not JSON")
     }
 
@@ -49,9 +47,8 @@ import Foundation
         try check(ClaudeUsage.token(fromCredentials: credentials(earlier), now: now) == nil, "an expired token is left for Claude Code to renew")
         try check(ClaudeUsage.token(fromCredentials: Data("{}".utf8), now: now) == nil, "no sign-in, no token")
         let request = ClaudeUsage.request(token: "t0k")
-        try check(
-            request.value(forHTTPHeaderField: "Authorization") == "Bearer t0k" && request.url == ClaudeUsage.endpoint,
-            "the token goes only to the usage endpoint")
+        try check(request.value(forHTTPHeaderField: "Authorization") == "Bearer t0k" && request.url == ClaudeUsage.endpoint,
+                  "the token goes only to the usage endpoint")
     }
 
     private final class Calls: @unchecked Sendable {
@@ -64,13 +61,11 @@ import Foundation
 
     private static func clientAsksAtMostOncePerInterval() async throws {
         let calls = Calls()
-        let client = ClaudeUsageClient(
-            token: { _ in "t0k" },
-            fetch: { request in
-                calls.add()
-                let response = HTTPURLResponse(url: request.url!, statusCode: calls.status, httpVersion: nil, headerFields: nil)!
-                return (Data(answer.utf8), response)
-            })
+        let client = ClaudeUsageClient(token: { _ in "t0k" }, fetch: { request in
+            calls.add()
+            let response = HTTPURLResponse(url: request.url!, statusCode: calls.status, httpVersion: nil, headerFields: nil)!
+            return (Data(answer.utf8), response)
+        })
         let first = await client.reading(at: now, asks: true)
         try check(first?.windows.first?.usedPercent == 22 && calls.count == 1, "the first read asks")
         let soon = await client.reading(at: now.addingTimeInterval(30), asks: true)
@@ -82,14 +77,9 @@ import Foundation
         try check(calls.count == 2, "after 429 the client waits longer than the interval")
         calls.status = 200
         let after = await client.reading(at: now.addingTimeInterval(ClaudeUsageClient.interval + ClaudeUsageClient.backoff), asks: true)
-        try check(
-            calls.count == 3 && after?.readAt == now.addingTimeInterval(ClaudeUsageClient.interval + ClaudeUsageClient.backoff),
-            "it asks again after the backoff")
-        let signedOut = ClaudeUsageClient(
-            token: { _ in nil },
-            fetch: { _ in
-                calls.add(); throw URLError(.badURL)
-            })
+        try check(calls.count == 3 && after?.readAt == now.addingTimeInterval(ClaudeUsageClient.interval + ClaudeUsageClient.backoff),
+                  "it asks again after the backoff")
+        let signedOut = ClaudeUsageClient(token: { _ in nil }, fetch: { _ in calls.add(); throw URLError(.badURL) })
         let none = await signedOut.reading(at: now, asks: true)
         try check(none == nil && calls.count == 3, "without a token nothing is sent")
     }
@@ -102,10 +92,7 @@ import Foundation
             calls.add()
             return (Data(answer.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
-        let client = ClaudeUsageClient(
-            token: { _ in
-                tokens.add(); return "t0k"
-            }, fetch: fetch)
+        let client = ClaudeUsageClient(token: { _ in tokens.add(); return "t0k" }, fetch: fetch)
         let off = await client.reading(at: now, asks: false)
         try check(off == nil && calls.count == 0 && tokens.count == 0, "off: no token is read and nothing is sent")
         let on = await client.reading(at: now, asks: true)
@@ -114,9 +101,8 @@ import Foundation
         try check(offAgain == nil && calls.count == 1, "off again: the last answer is dropped and nothing is sent")
         let back = await client.reading(at: now.addingTimeInterval(2), asks: true)
         try check(back == nil && calls.count == 1, "on again inside the interval: still one request per interval")
-        try check(
-            ClaudeUsageClient.interval == 180 && ClaudeServerAsk.note.contains("at most every 3 minutes"),
-            "the note's minutes are the client's interval")
+        try check(ClaudeUsageClient.interval == 180 && ClaudeServerAsk.note.contains("at most every 3 minutes"),
+                  "the note's minutes are the client's interval")
 
         let name = "tinysift-claude-ask-check-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
@@ -127,15 +113,12 @@ import Foundation
         let appCalls = Calls()
         // The app reads on the real clock, so this answer's window resets long after it.
         let live = #"{"five_hour":{"utilization":50.0,"resets_at":"2099-01-01T15:30:00+00:00"}}"#
-        let appClient = ClaudeUsageClient(
-            token: { _ in "t0k" },
-            fetch: { request in
-                appCalls.add()
-                return (Data(live.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-            })
-        let state = AppState(
-            cleanDefaults: defaults, limitReader: { AgentLimitReads(claudeSetup: .available(statusLine: true), tools: $0) },
-            claudeServer: appClient, settings: settings)
+        let appClient = ClaudeUsageClient(token: { _ in "t0k" }, fetch: { request in
+            appCalls.add()
+            return (Data(live.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        let state = AppState(cleanDefaults: defaults, limitReader: { AgentLimitReads(claudeSetup: .available(statusLine: true), tools: $0) },
+                             claudeServer: appClient, settings: settings)
         await state.refreshLimits()
         try check(appCalls.count == 0 && state.agentLimits.claudeServer == nil, "the app sends nothing while the switch is off")
         settings.asksClaudeServer = true
@@ -155,16 +138,13 @@ import Foundation
 
         settings.asksClaudeServer = true
         let flipped = Calls()
-        let slowClient = ClaudeUsageClient(
-            token: { _ in "t0k" },
-            fetch: { request in
-                flipped.add()
-                await MainActor.run { settings.asksClaudeServer = false }
-                return (Data(live.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-            })
-        let slow = AppState(
-            cleanDefaults: defaults, limitReader: { AgentLimitReads(claudeSetup: .available(statusLine: true), tools: $0) },
-            claudeServer: slowClient, settings: settings)
+        let slowClient = ClaudeUsageClient(token: { _ in "t0k" }, fetch: { request in
+            flipped.add()
+            await MainActor.run { settings.asksClaudeServer = false }
+            return (Data(live.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        let slow = AppState(cleanDefaults: defaults, limitReader: { AgentLimitReads(claudeSetup: .available(statusLine: true), tools: $0) },
+                            claudeServer: slowClient, settings: settings)
         await slow.refreshLimits()
         try check(flipped.count == 1 && slow.agentLimits.claudeServer == nil, "switched off while the request was out, its answer is not shown")
     }
@@ -172,9 +152,8 @@ import Foundation
     private static func serverFiguresReplaceTheOfferAndAStaleTap() throws {
         let resets = now.addingTimeInterval(86_400)
         let server = AgentLimitReading(tool: .claudeCode, windows: [.init(minutes: 10080, usedPercent: 22, resetsAt: resets)], readAt: now)
-        let staleTap = AgentLimitReading(
-            tool: .claudeCode, windows: [.init(minutes: 10080, usedPercent: 6, resetsAt: resets)],
-            readAt: now.addingTimeInterval(-86_400))
+        let staleTap = AgentLimitReading(tool: .claudeCode, windows: [.init(minutes: 10080, usedPercent: 6, resetsAt: resets)],
+                                         readAt: now.addingTimeInterval(-86_400))
         func tile(_ setup: ClaudeLimitsSetup.State, tap: AgentLimitReading?, server: AgentLimitReading?) -> AgentLimitTile? {
             AgentLimitReads(claudeCode: tap.map { .reading($0) } ?? .noReading, claudeServer: server, claudeSetup: setup)
                 .tiles(at: now).first { $0.tool == .claudeCode }
@@ -184,9 +163,8 @@ import Foundation
             return 100 - windows[0].percentLeft
         }
         try check(used(tile(.installed, tap: staleTap, server: server)) == 22, "a tap a day old gives way to the server")
-        let freshTap = AgentLimitReading(
-            tool: .claudeCode, windows: [.init(minutes: 10080, usedPercent: 23, resetsAt: resets)],
-            readAt: now.addingTimeInterval(10))
+        let freshTap = AgentLimitReading(tool: .claudeCode, windows: [.init(minutes: 10080, usedPercent: 23, resetsAt: resets)],
+                                         readAt: now.addingTimeInterval(10))
         try check(used(tile(.installed, tap: freshTap, server: server)) == 23, "a tap that wrote after the answer is newer")
         try check(tile(.installed, tap: nil, server: server)?.removable == true, "the tap can still be turned off")
         let offered = tile(.available(statusLine: true), tap: nil, server: server)
@@ -205,8 +183,7 @@ import Foundation
         func write(_ path: String, used: Int, modified: TimeInterval) throws {
             let url = root.appendingPathComponent(path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let line =
-                "{\"timestamp\":\"2026-12-06T10:07:46.273Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\","
+            let line = "{\"timestamp\":\"2026-12-06T10:07:46.273Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\","
                 + "\"rate_limits\":{\"primary\":{\"used_percent\":\(used),\"window_minutes\":10080,\"resets_at\":1797500000}}}}"
             try Data(line.utf8).write(to: url)
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: modified)], ofItemAtPath: url.path)

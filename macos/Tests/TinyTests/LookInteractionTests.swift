@@ -24,13 +24,10 @@ import TinyEngine
     private static let claude = NSHomeDirectory() + "/.local/bin/claude"
 
     /// One process as the list reads it.
-    private static func process(
-        _ pid: UInt32, _ name: String, _ path: String, user: String = "me", parent: UInt32? = 1, cpu: Float = 1,
-        memory: UInt64 = 1 << 20
-    ) -> FfiProcessInfo {
-        FfiProcessInfo(
-            pid: pid, name: name, user: user, isCurrentUser: user == "me", parentPid: parent, startTime: 1_763_000_000 + UInt64(pid),
-            cpuPercent: cpu, cpuMeasured: true, memoryBytes: memory, executablePath: path, refusal: nil)
+    private static func process(_ pid: UInt32, _ name: String, _ path: String, user: String = "me", parent: UInt32? = 1, cpu: Float = 1,
+                                memory: UInt64 = 1 << 20) -> FfiProcessInfo {
+        FfiProcessInfo(pid: pid, name: name, user: user, isCurrentUser: user == "me", parentPid: parent, startTime: 1_763_000_000 + UInt64(pid),
+                       cpuPercent: cpu, cpuMeasured: true, memoryBytes: memory, executablePath: path, refusal: nil)
     }
 
     /// The rows the review named: Safari first by CPU, `kernel_task` and `WindowServer` alone, `node` twice under one owner (core's
@@ -39,8 +36,7 @@ import TinyEngine
         let rows = [
             process(100, "Safari", "/Applications/Safari.app/Contents/MacOS/Safari", cpu: 60),
             process(0, "kernel_task", "/kernel_task", user: "root", parent: nil, cpu: 12),
-            process(
-                150, "WindowServer", "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer", user: "_windowserver", cpu: 9),
+            process(150, "WindowServer", "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer", user: "_windowserver", cpu: 9),
             process(200, "node", "/opt/homebrew/bin/node", cpu: 2),
             process(201, "node", "/opt/homebrew/bin/node", cpu: 2),
             process(202, "node", "/opt/homebrew/bin/node", user: "root", cpu: 2),
@@ -120,9 +116,8 @@ import TinyEngine
         try check(opened == 0, "a disabled item never runs")
         try check(LookRowHold().picked(server.id, in: ids) == nil, "the ended pick draws no row, not the first (Safari)")
         try check(LookRowHold().picked(nil, in: ids) == ids.first, "with nothing picked the first row, as the mock draws it")
-        try check(
-            LookTableActions.menu(for: nil, groups: after.ranked, sessions: after.sessions) { _ in }.allSatisfy { !$0.enabled },
-            "no row drawn picked: the ⋯ acts on nothing")
+        try check(LookTableActions.menu(for: nil, groups: after.ranked, sessions: after.sessions) { _ in }.allSatisfy { !$0.enabled },
+                  "no row drawn picked: the ⋯ acts on nothing")
     }
 
     // MARK: 2. Dark window
@@ -161,9 +156,8 @@ import TinyEngine
         try check(opened.removing(.menu).shown(next) == next, "the menu closes: the order catches up")
         let items = [LookMenuItem(title: "One") {}, LookMenuItem(title: "Two", enabled: false) {}]
         let menu = LookPopUpMenu(items: items).menu
-        try check(
-            menu.items.map(\.title) == ["One", "Two"] && menu.items.map(\.isEnabled) == [true, false] && !menu.autoenablesItems,
-            "the menu shows the items as given, off where they cannot act")
+        try check(menu.items.map(\.title) == ["One", "Two"] && menu.items.map(\.isEnabled) == [true, false] && !menu.autoenablesItems,
+                  "the menu shows the items as given, off where they cannot act")
     }
 
     // MARK: 4. Arrows
@@ -179,8 +173,7 @@ import TinyEngine
         try check(LookKeyboard.step(from: "Agents", in: skipping, forward: false) == "All", "both ways")
         let rows = ["a", "b", "c"]
         try check(LookKeyboard.row(from: nil, in: rows, down: true) == "a", "Down with nothing picked picks the first row")
-        try check(
-            LookKeyboard.row(from: "a", in: rows, down: true) == "b" && LookKeyboard.row(from: "b", in: rows, down: false) == "a", "Up and Down")
+        try check(LookKeyboard.row(from: "a", in: rows, down: true) == "b" && LookKeyboard.row(from: "b", in: rows, down: false) == "a", "Up and Down")
         try check(LookKeyboard.row(from: "c", in: rows, down: true) == "c", "the last row holds")
         try check(LookKeyboard.row(from: "gone", in: rows, down: true) == "a", "a pick not shown starts from the first row")
     }
@@ -188,9 +181,8 @@ import TinyEngine
     // MARK: 5. Sorts
 
     private static func row(_ id: String, _ name: String, cpu: Double?, memory: Double?) -> LookTableRow {
-        var row = LookTableRow(
-            id: id, name: name, processes: 1, icon: .agent(.claudeCode), category: .apps, figure: cpu.map { "\($0)" },
-            share: nil, last: .text(nil), value: cpu ?? -1, lastValue: memory)
+        var row = LookTableRow(id: id, name: name, processes: 1, icon: .agent(.claudeCode), category: .apps, figure: cpu.map { "\($0)" },
+                               share: nil, last: .text(nil), value: cpu ?? -1, lastValue: memory)
         row.rank = cpu
         return row
     }
@@ -218,9 +210,8 @@ import TinyEngine
         // Focus leaves the table: once settled the order catches up.
         let left = held.focusing([], settled: false, shown: live)
         try check(!left.focusing([], settled: true, shown: live).isHolding, "focus gone and settled: the hold ends")
-        try check(
-            LookRowHold().adding(.pointer, shown: first).focusing([], settled: true, shown: live).reasons == [.pointer],
-            "settling with no focus leaves the pointer's hold alone")
+        try check(LookRowHold().adding(.pointer, shown: first).focusing([], settled: true, shown: live).reasons == [.pointer],
+                  "settling with no focus leaves the pointer's hold alone")
     }
 
     // MARK: 7. Deactivating
@@ -230,9 +221,8 @@ import TinyEngine
     private static func theWindowLettingGoEndsThePointerHold() throws {
         let first = ["a", "b"], live = ["b", "a"]
         let pointer = LookRowHold().adding(.pointer, shown: first)
-        try check(
-            !LookRowHold.pointerCounts(visible: true, active: false) && !LookRowHold.pointerCounts(visible: false, active: true),
-            "an inactive app or a hidden window does not count the pointer")
+        try check(!LookRowHold.pointerCounts(visible: true, active: false) && !LookRowHold.pointerCounts(visible: false, active: true),
+                  "an inactive app or a hidden window does not count the pointer")
         try check(LookRowHold.pointerCounts(visible: true, active: true), "an active, visible window does")
         try check(!pointer.windowLetGo().isHolding && pointer.windowLetGo().shown(live) == live, "the pointer's hold ends; rows catch up")
         let focused = pointer.adding(.focus, shown: first).windowLetGo()
@@ -247,9 +237,8 @@ import TinyEngine
         let open = LookKeyboard.spoken(title: LookRange.quarter.title, enabled: true, opens: LookRange.quarter.opensAfter)
         try check(open.label == "15m" && open.hint == nil, "an open step reads its own name: \(open.label)")
         let dimmed = LookKeyboard.spoken(title: LookRange.sixHours.title, enabled: false, opens: LookRange.sixHours.opensAfter)
-        try check(
-            dimmed.label == "6h, unavailable" && dimmed.hint == "Available after 1 hour of running",
-            "a dimmed step says it is unavailable and when it opens: \(dimmed.label), \(dimmed.hint ?? "")")
+        try check(dimmed.label == "6h, unavailable" && dimmed.hint == "Available after 1 hour of running",
+                  "a dimmed step says it is unavailable and when it opens: \(dimmed.label), \(dimmed.hint ?? "")")
     }
 
     // MARK: 9. Recording
