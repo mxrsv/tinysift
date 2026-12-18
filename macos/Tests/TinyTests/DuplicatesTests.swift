@@ -20,6 +20,7 @@ import TinyEngine
         try await aMoveReportsSkippedGroupsAndUndoPutsCopiesBack()
         try await stopKeepsThePreviousList()
         try await scanFailuresAndEmptyResults()
+        try await aFolderScanKeepsTheHomeList()
         print(
             "PASS: 10 Duplicates checks (the sidebar row shows a scan and a failure while another page is open, no scan on init, keeper and reason before any tick, keeper switch leaves the old keeper unticked, group and copy ticks, clone family together, chips with Select all and hidden ticks, confirmation keepers and figure, skipped groups and Undo, Stop keeps the list, busy and empty, folder scope)"
         )
@@ -291,6 +292,34 @@ import TinyEngine
         await busy.engine.failScan(.Busy)
         await busy.state.scan()?.value
         try check(busy.state.phase == .failed(message: DuplicatesCopy.busyMessage), "a busy core is said in words")
+    }
+
+    private static func aFolderScanKeepsTheHomeList() async throws {
+        let domain = "tinysift-duplicates-folder-\(UUID().uuidString)"
+        let store = try unwrap(UserDefaults(suiteName: domain))
+        let markers = FileManager.default.temporaryDirectory.appendingPathComponent(domain)
+        defer {
+            store.removePersistentDomain(forName: domain)
+            try? FileManager.default.removeItem(at: markers)
+        }
+        let engine = FakeDuplicatesEngine()
+        await engine.use([spec("h", "video", 900)])
+        let state = AppState(duplicatesEngine: engine, markerDirectory: markers, cleanDefaults: store)
+        await state.duplicates.scan(in: nil)?.value
+        state.duplicates.toggleGroup("h")
+        let folderPath = NSHomeDirectory() + "/dev"
+        try check(state.openDuplicates(folder: "/Volumes/Work", fromStorage: false) == nil, "a folder outside the home scans nothing")
+        await state.openDuplicates(folder: folderPath, fromStorage: true)?.value
+        let folder = try unwrap(state.duplicatesFolder)
+        try check(state.boardSheet == .duplicates && folder.state.root == folderPath && folder.fromStorage, "the entry opens the folder in the Duplicates sheet")
+        let roots = await engine.scanRoots
+        try check(roots == [nil, folderPath], "core is asked for the folder: \(roots)")
+        try check(state.duplicates.groups.map(\.id) == ["h"] && state.duplicates.group("h")?.isTicked == true && state.duplicates.root == nil,
+                  "the whole home's list and ticks are as they were (R1)")
+        state.leaveDuplicatesFolder()
+        await state.folderDiscard?.value
+        let discards = await engine.discards
+        try check(state.duplicatesFolder == nil && discards == 1, "✕ forgets the folder's list in core")
     }
 
     private static func unwrap<V>(_ value: V?, _ what: String = "a value") throws -> V {

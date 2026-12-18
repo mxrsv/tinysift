@@ -12,8 +12,10 @@ import TinyEngine
         try await sleepStopsEveryReader()
         try await sessionsReadFoldersForRootsOnly()
         try await sidebarValuesAreCurrentReadingsOnly()
+        try await limitsAreReadOnlyWhileAScreenShowsThem()
         try await overviewRanksWithoutAgentsOnlyBehindTheSwitch()
         try limitFilesBecomeTiles()
+        try await theListMovesEvery25SecondsAndTheTotalsEveryTick()
         try await theOpenPanelReadsItsPIDsAtTheTotalsPace()
         try await theListCountsItsTwentyFiveSecondsFromTheReadsStart()
         try await aListReadOverAShortStretchIsReadAgainAtTheNextTick()
@@ -22,6 +24,47 @@ import TinyEngine
         print(
             "PASS: 14 sampling reader checks (a short read's start still dates the next read's window, the list every 25 s and the totals every tick, the open panel's PIDs at the totals' pace, popover alone, closing, window over popover, popover over window, sleep, sessions, sidebar values, limit reads follow the screen, Overview's ranking behind the switch, limit files, lsof probes' pace, the 25 s counted from the read's start, a short-window list read again at the next tick, a totals read that began before a list read is dropped)"
         )
+    }
+
+    /// SP96: a tick reads the totals alone until 25 s have passed since the list; the grid's groups change only on a list read, the
+    /// totals on every tick, and opening CPU, an action finishing and the 25 s mark each read the list at once.
+    private static func theListMovesEvery25SecondsAndTheTotalsEveryTick() async throws {
+        let engine = ScriptedProcessEngine()
+        let state = AppState(processEngine: engine)
+        var now: TimeInterval = 1_000
+        state.uptime = { now }
+        await engine.next(.success(sample(10, [row(1, "First")])))
+        state.requestRefresh()
+        await state.waitForRefresh()
+        try check(state.groups.map(\.name) == ["First"] && state.systemUsage?.cpuPercent == 40, "the first list read sets the groups and the totals")
+        await engine.next(.success(sample(35, [row(2, "Second")])))
+        for (step, cpu) in [(2.0, Float(55)), (12, 70), (23, 85)] {
+            now = 1_000 + step
+            await engine.nextTotals(ResourceHistoryTests.snapshot(0, [], cpu: cpu, used: 600).systemUsage)
+            state.tick()
+            await state.waitForTotals()
+            await state.waitForRefresh()
+            try check(state.systemUsage?.cpuPercent == cpu, "\(step) s: the verdict follows the totals' tick")
+            try check(state.groups.map(\.name) == ["First"], "\(step) s: the grid keeps the last list's groups")
+        }
+        var lists = await engine.listCalls
+        try check(lists == 1, "no list read before 25 s")
+        now = 1_024
+        state.tick()
+        await state.waitForRefresh()
+        lists = await engine.listCalls
+        try check(lists == 2 && state.groups.map(\.name) == ["Second"], "the 25 s tick (with half a tick of slack) reads the list")
+        now = 1_028
+        state.actions.onFinish()
+        await state.waitForRefresh()
+        lists = await engine.listCalls
+        try check(lists == 3, "a finished Quit or Force Quit reads the list at once")
+        now = 1_030
+        state.tick()
+        await state.waitForTotals()
+        lists = await engine.listCalls
+        try check(lists == 3, "and the 25 s count starts again from that read")
+        state.stop()
     }
 
     /// The 25 s count starts when the read starts: a read that takes 3 s still has its next list at the tick 24 s after it began, not 27.
@@ -243,6 +286,35 @@ import TinyEngine
         try check(
             dev.cpu == ["tinysift", "Browser", "Editor"] && dev.memory == ["tinysift", "Browser", "Editor"] && dev.opened == ["tinysift"],
             "with one the session ranks as its own row and the editor by what it uses itself")
+    }
+
+    private static func limitsAreReadOnlyWhileAScreenShowsThem() async throws {
+        let later = Date.now.addingTimeInterval(3600)
+        let reading = AgentLimitReading(tool: .codex, windows: [.init(minutes: 10080, usedPercent: 9, resetsAt: later)], readAt: .now)
+        let reads = LimitReadCounter()
+        let state = AppState(processEngine: ScriptedProcessEngine(), limitReader: { _ in
+            reads.add()
+            return AgentLimitReads(codex: .reading(reading))
+        })
+        try check(!state.limitsOnScreen, "a release's window never reads limits")
+        state.readsAgents = true
+        try check(state.limitsOnScreen, "the board shows limits")
+        state.popoverOpen = true
+        state.visible = false
+        try check(!state.limitsOnScreen, "the popover shows no limits, so a hidden window stops the read")
+        state.visible = true
+        state.popoverOpen = false
+        state.asleep = true
+        try check(!state.limitsOnScreen, "nothing reads while the Mac sleeps")
+        state.asleep = false
+        await state.refreshLimits()
+        try check(reads.count == 1 && state.agentLimits.tiles(at: .now).map(\.tool) == [.codex], "a read reaches the tiles; a tool with no reading has none")
+        let watch = Task { await state.watchLimits(every: .seconds(3600)) }
+        while reads.count < 2 { await Task.yield() }
+        watch.cancel()
+        await watch.value
+        try check(reads.count == 2, "watching reads at once, and cancelling ends it")
+        state.stop()
     }
 
     private static func limitFilesBecomeTiles() throws {

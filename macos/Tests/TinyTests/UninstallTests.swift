@@ -24,6 +24,7 @@ import TinyEngine
         try heroFiguresRankApps()
         try heroBarFollowsThePointer()
         try await payoffIsRetainedUntilDone()
+        try await appScreenUsesItsEngineAndHidesTheInspector()
         print(
             "PASS: 18 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, loading arc lists what core lists)"
         )
@@ -64,6 +65,24 @@ import TinyEngine
         try check(state.openReview(state.apps[1]) == nil, "one review at a time")
         state.close()
         try check(state.openReview(state.apps[1]) == nil, "a blocked app cannot be reviewed")
+    }
+
+    /// AppState hands Apps the injected engine, and a selection made on Overview never opens an inspector over Apps.
+    private static func appScreenUsesItsEngineAndHidesTheInspector() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-apps-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let engine = FakeUninstallEngine(marker: InFlightMarker(directory: directory))
+        let appState = AppState(uninstallEngine: engine, markerDirectory: directory)
+        let safari = FfiProcessInfo(pid: 7, name: "Safari", user: "alice", isCurrentUser: true, parentPid: nil, startTime: 10,
+                                    cpuPercent: 1, cpuMeasured: true, memoryBytes: 1024,
+                                    executablePath: "/Applications/Safari.app/Contents/MacOS/Safari", refusal: nil)
+        appState.apply(FfiProcessSnapshot(processes: [safari], sampledAt: 100, cpuMeasured: true, systemUsage: FfiSystemUsage(
+            cpuPercent: nil, cpuWarmingUp: true, memoryUsedBytes: nil, memoryTotalBytes: nil, memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil,
+            logicalCores: nil, loadAverage: nil, swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: nil)))
+        try check(appState.runningBundlePaths == ["/Applications/Safari.app"], "a running app's bundle is known to the Applications list")
+        await appState.uninstall.list()?.value
+        let calls = await engine.calls
+        try check(calls == ["list"] && appState.uninstall.apps.count == 2, "Apps lists through the injected engine only")
     }
 
     private static func preselectionAndSelectionRules() async throws {

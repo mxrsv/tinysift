@@ -44,6 +44,7 @@ private final class FakeLoginItem: LoginItem {
         try await recorderReadsDiskEverySixthTick()
         try await almostFullNeedsACriticalReading()
         try await batteryJoinsTheRecord()
+        try await networkJoinsTheRecord()
         try await swapJoinsEverySample()
         try await diskSamplesFollowTheOverviewRegion()
         try dockFollowsTheMainWindow()
@@ -148,6 +149,19 @@ private final class FakeLoginItem: LoginItem {
             memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil,
             logicalCores: nil, loadAverage: nil, swapUsedBytes: swap, swapTotalBytes: nil, memoryPressure: nil,
             network: network, networkWarmingUp: networkWarming)
+    }
+
+    /// Core's baseline sample and an unreadable port both leave the record's network empty, never zero; a measured rate lands
+    /// in both directions.
+    private static func networkJoinsTheRecord() async throws {
+        let engine = FakeMachineEngine()
+        let rate = FfiNetworkThroughput(receivedBytesPerSecond: 12_400_000, sentBytesPerSecond: 1_100_000)
+        engine.usages = [usage(cpu: 10, network: rate, networkWarming: true), usage(cpu: 10, network: nil), usage(cpu: 10, network: rate)]
+        var clock = base
+        let recorder = MachineRecorder(engine: engine, now: { clock += 10; return clock })
+        for _ in 0..<3 { await recorder.sampleOnce() }
+        try check(recorder.record.samples.map(\.networkReceived) == [nil, nil, 12_400_000] && recorder.record.samples.map(\.networkSent) == [nil, nil, 1_100_000],
+                  "warming up and unreadable stay nil; a rate is recorded in bytes per second")
     }
 
     private static func recorderThrowsAwayWarmupAndSleep() async throws {

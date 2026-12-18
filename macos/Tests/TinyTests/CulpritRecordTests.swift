@@ -14,6 +14,7 @@ import TinyEngine
         try theWindowedSampleRecordsOnlyWhileVisible()
         try withEveryRegionOffNothingNewIsKept()
         try eachStoreFollowsItsOwnRegion()
+        try await anEditorsSeriesLeavesOutItsSessions()
         print(
             "PASS: 8 culprit and extra series checks (top 5 order, pruning, extra reads keep the hour, hidden stretch, folded Agents group, visible only, release keeps nothing, per-region stores, an editor's series without its sessions)"
         )
@@ -167,5 +168,31 @@ import TinyEngine
         try check(
             others.culprits.samples.isEmpty && others.history.memoryCompressed.samples.isEmpty
                 && others.history.appCPU["agents"] == nil, "Overview, Agents and Search record none of these")
+    }
+
+    /// Claude Code started from an editor's terminal sits in the editor's app group; the stats pages show the editor without it
+    /// (`ResourceTable.withoutSessions`), so the editor's series, and the group RAM's popover reads, must leave it out too.
+    private static func anEditorsSeriesLeavesOutItsSessions() async throws {
+        func owned(_ pid: UInt32, _ name: String, parent: UInt32? = nil, cpu: Float, memory: UInt64, app: Bool = false) -> FfiProcessInfo {
+            FfiProcessInfo(pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: UInt64(pid), cpuPercent: cpu,
+                           cpuMeasured: true, memoryBytes: memory,
+                           executablePath: app ? "/Applications/\(name).app/Contents/MacOS/\(name)" : "/bin/\(name)", refusal: nil)
+        }
+        let engine = ScriptedProcessEngine()
+        let state = AppState(processEngine: engine)
+        state.readsAgents = true
+        state.statsRegions = [.cpu, .ram]
+        await engine.next(.success(snapshot(0, [owned(50, "Editor", cpu: 10, memory: 1_000, app: true),
+                                                owned(51, "claude", parent: 50, cpu: 60, memory: 4_000)])))
+        state.requestRefresh()
+        await state.waitForRefresh()
+        state.stop()
+        guard let editor = state.groups.first(where: { $0.name == "Editor" }), editor.members.count == 2, state.agentSessions.count == 1 else {
+            throw CheckFailure(message: "the editor's group holds the session it started")
+        }
+        try check(state.history.appCPU[editor.id]?.latest == 10 && state.history.appMemory[editor.id]?.latest == 1_000,
+                  "the editor's series is the editor's own, as its row is")
+        try check(state.history.appCPU["agents"]?.latest == 60 && state.history.appMemory["agents"]?.latest == 4_000,
+                  "the session's use is in the Agents series only")
     }
 }
