@@ -23,8 +23,8 @@ require_clean_distribution() {
 }
 if [ "${TINY_DISTRIBUTION:-0}" = 1 ]; then require_clean_distribution; fi
 printf 'Core revision: %s%s\n' "$ACTUAL" "${DIRTY:+ (local changes)}"
-# CI restores macos/Generated from a cache keyed on the Rust inputs and sets TINY_FFI_REUSE=1 on a hit, so an unchanged core is
-# not compiled again (~3 min per macOS job). A distribution build always compiles: it must come from the exact tree it names.
+# CI restores macos/Generated from a cache keyed on the Rust inputs and sets TINY_FFI_REUSE=1 for the job on a hit, so an
+# unchanged core is not compiled again by this script or by test-native.sh and build-native-app.sh, which call it (~3 min per job). A distribution build always compiles: it must come from the exact tree it names.
 if [ "${TINY_FFI_REUSE:-0}" = 1 ] && [ "${TINY_DISTRIBUTION:-0}" != 1 ] &&
   [ -s "$GENERATED/libtiny_ffi.a" ] && [ -s "$GENERATED/tiny_ffi.swift" ] && [ -s "$GENERATED/module.modulemap" ]; then
   printf 'Reusing the cached native bridge in %s\n' "$GENERATED"

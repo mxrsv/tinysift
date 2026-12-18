@@ -176,9 +176,10 @@ jobs:
         with:
           path: macos/Generated
           key: ffi-${{ runner.os }}-${{ runner.arch }}-rust-1.99.0-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', 'scripts/build-ffi.sh') }}
+      # For the whole job: test-native.sh and build-native-app.sh call build-tiny-ffi.sh again, and target/ is empty on a hit.
+      - if: steps.ffi-cache.outputs.cache-hit == 'true'
+        run: echo "TINY_FFI_REUSE=1" >> "$GITHUB_ENV"
       - run: scripts/build-tiny-ffi.sh
-        env:
-          TINY_FFI_REUSE: ${{ steps.ffi-cache.outputs.cache-hit == 'true' && '1' || '0' }}
       # The two halves of test-native.sh run side by side: logic checks here, release build and scene renders in macos-app.
       - run: scripts/test-native.sh --quick
 
@@ -206,9 +207,10 @@ jobs:
         with:
           path: macos/Generated
           key: ffi-${{ runner.os }}-${{ runner.arch }}-rust-1.99.0-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', 'scripts/build-ffi.sh') }}
+      # For the whole job: test-native.sh and build-native-app.sh call build-tiny-ffi.sh again, and target/ is empty on a hit.
+      - if: steps.ffi-cache.outputs.cache-hit == 'true'
+        run: echo "TINY_FFI_REUSE=1" >> "$GITHUB_ENV"
       - run: scripts/build-tiny-ffi.sh
-        env:
-          TINY_FFI_REUSE: ${{ steps.ffi-cache.outputs.cache-hit == 'true' && '1' || '0' }}
       - name: Release build and scene renders
         env:
           REF: ${{ github.ref }}
