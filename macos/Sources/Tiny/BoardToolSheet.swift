@@ -376,6 +376,7 @@ struct BoardToolTick {
     let action: () -> Void
 }
 
+/// A tick as a row, a group's line or a part inside an open row draws it.
 struct BoardToolTickView: View {
     let tick: BoardToolTick
 
@@ -419,9 +420,10 @@ struct BoardToolRowAction: Identifiable {
     var id: String { title }
 }
 
-/// One row (D90, D91): 52 pt, its tick (or the empty room of one, so names line up), a picture, the name over one line of reason, what
-/// shows on hover or keyboard focus, the size, and the round button that opens its details inside the row. Opening is by the button, the
-/// name or Return; Space is Quick Look. The size reads white when ticked and gray when not (`sizeQuiet`).
+/// One row (D90, D91): 52 pt, its tick (or the empty room of one, so names line up), a picture (none at `pictureWidth` 0), the name over
+/// one line of reason, what shows on hover or keyboard focus, a gray figure in a fixed column where the tool has one, the size, and the
+/// round button that opens its details inside the row. Opening is by the button, the name or Return; Space is Quick Look. The size reads
+/// white when ticked and gray when not (`sizeQuiet`).
 struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     let id: String
     let name: String
@@ -436,6 +438,10 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     /// Why the orange triangle before `meta` is there (a group whose copies stayed), its tooltip and part of the row's name.
     var warning: String?
     let size: String
+    /// The size's fixed column, where a tool's header names it; nil lets the size take its own width.
+    var sizeWidth: CGFloat?
+    /// A second figure before the size, gray in a fixed column (a browser profile's cookies).
+    var column: (text: String, width: CGFloat)?
     /// The size in words for VoiceOver (`up to 1.2 GB`); defaults to `size`.
     var sizeSpoken: String?
     /// A size that frees nothing from here, or an unticked row: gray.
@@ -453,6 +459,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     var insetsDetails = true
     var pictureWidth: CGFloat = BoardLayout.sheetPicture
     var columns = BoardToolRowColumns()
+    /// Where the open details start; nil puts them under the name of a row with a tick and a picture.
+    var detailsInset: CGFloat?
     var focus: FocusState<String?>.Binding
     /// Space on the row; nil where the row has nothing to look at.
     var quickLook: (() -> Void)?
@@ -481,7 +489,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                     details()
-                        .padding(.leading, columns.detailsLeading ?? (insetsDetails ? Self.textEdge : 0))
+                        .padding(.leading, detailsInset ?? columns.detailsLeading ?? (insetsDetails ? Self.textEdge : 0))
                         .padding(.trailing, insetsDetails ? BoardLayout.sheetRowInset : 0)
                         .padding(.vertical, Theme.Space.s3)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -540,7 +548,13 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 Text(verbatim: meta).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
                     .accessibilityHidden(true)
             }
+            if let column {
+                Text(verbatim: column.text).font(Theme.number(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                    .frame(width: column.width, alignment: .trailing)
+                    .accessibilityHidden(true)
+            }
             Text(verbatim: size).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+                .frame(minWidth: sizeWidth, alignment: .trailing)
                 .foregroundStyle(sizeQuiet ? Theme.Look.Board.caption : Theme.Look.Board.value)
                 .frame(minWidth: columns.sizeWidth, alignment: .trailing)
                 .accessibilityHidden(true)
@@ -559,7 +573,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
 
     private var spoken: String {
         [name + (detail.map { Self.joiner(detail: $0) + $0 } ?? ""), mark?.spoken, reason.map { $0 + (reasonTail ?? "") }, columns.state, lockReason,
-         warning, meta, sizeSpoken ?? size].compactMap { $0 }.joined(separator: ", ")
+         warning, meta, column?.text, sizeSpoken ?? size].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// A tag joins its name (`node:20-alpine`); any other detail stands a space after it.
@@ -567,7 +581,9 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
 
     private var label: some View {
         HStack(spacing: Theme.Space.s3) {
-            picture().frame(width: pictureWidth, height: BoardLayout.sheetPicture).accessibilityHidden(true)
+            if pictureWidth > 0 {
+                picture().frame(width: pictureWidth, height: BoardLayout.sheetPicture).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 if let detail, !detail.isEmpty {
                     HStack(alignment: .firstTextBaseline, spacing: detail.hasPrefix(":") ? 0 : Theme.Space.s1) {

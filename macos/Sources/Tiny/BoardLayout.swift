@@ -240,6 +240,9 @@ enum BoardLayout {
     static let sheetSizeColumn: CGFloat = 104
     /// The app icon over a tool sheet's message (40 pt; render "TinySift — Docker Sheet — Not running").
     static let sheetMessagePicture: CGFloat = 40
+    /// The Browsers sheet: a browser's icon on its group line, and the slot an extension row keeps for `Remove in <browser>`.
+    static let sheetGroupIcon: CGFloat = 16
+    static let sheetExtensionControl: CGFloat = 196
     /// The summary's bar: 10 pt tall, its parts 1 pt apart.
     static let sheetBar: CGFloat = 10
     static let sheetBarGap: CGFloat = 1

@@ -122,6 +122,8 @@ struct LookSegmented<ID: Hashable>: View {
     var font = TypeScale.Step.label
     /// The 30 pt track with 24 pt steps of a control inside a card's body (mock `.g.sch .nseg`), else 34 with 28.
     var compact = false
+    /// The picked step's fill where the control is not the app's neutral one: the board sheets' System Blue (DESIGN.md Colour roles).
+    var pickedFill: Color?
     let pick: (ID) -> Void
     @FocusState private var focused: ID?
     @Environment(\.lookMaterial) private var material
@@ -144,7 +146,7 @@ struct LookSegmented<ID: Hashable>: View {
                     // Look v2 controls (mock match, 2026-11-22; mock diff S2, S6): a neutral capsule in both looks, in the toolbar and in
                     // a card alike (mock `.nseg b.on`, index.html:259-260).
                     if on {
-                        Capsule().fill(Theme.Look.pickStep(material))
+                        Capsule().fill(pickedFill ?? Theme.Look.pickStep(material))
                     }
                 }
                 .help(item.help ?? "")

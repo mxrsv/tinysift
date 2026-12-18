@@ -246,6 +246,11 @@ extension Main {
         case boardDocker = "board-docker", boardDockerRemoving = "board-docker-removing", boardDockerDone = "board-docker-done",
              boardDockerNotRunning = "board-docker-not-running", boardDockerFirst = "board-docker-first", boardDockerEmpty = "board-docker-empty",
              boardDockerFailed = "board-docker-failed", boardDockerMore = "board-docker-more"
+        case boardBrowsers = "board-browsers", boardBrowsersHeld = "board-browsers-held", boardBrowsersCleaned = "board-browsers-cleaned",
+             boardBrowsersPerm = "board-browsers-perm", boardBrowsersFirst = "board-browsers-first", boardBrowsersScanning = "board-browsers-scanning",
+             boardBrowsersEmpty = "board-browsers-empty", boardBrowsersNone = "board-browsers-none", boardBrowsersFailed = "board-browsers-failed",
+             boardBrowsersWorst = "board-browsers-worst", boardBrowsersExtensions = "board-browsers-extensions",
+             boardBrowsersTabs = "board-browsers-tabs", boardBrowsersTabsAsk = "board-browsers-tabs-ask"
     }
 
     /// Fixture scenes read and write the delete mode here, never in the app's own defaults; emptied for every scene.
@@ -302,7 +307,7 @@ extension Main {
         // The board stays behind its switch: every other scene draws the window the released app draws.
         WidgetBoardSwitch.override = boardScenes.contains(scene) || boardDiskScenes.contains(scene) || boardReviewScenes.contains(scene)
             || boardResultScenes.contains(scene) || boardLargeFilesScenes.contains(scene) || boardDuplicatesScenes.contains(scene)
-            || boardProjectsScenes.contains(scene) || boardDockerScenes.contains(scene)
+            || boardProjectsScenes.contains(scene) || boardDockerScenes.contains(scene) || boardBrowsersScenes.contains(scene)
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
             return
@@ -329,6 +334,10 @@ extension Main {
         }
         if boardDockerScenes.contains(scene) {
             try await renderBoardDocker(scene, markers: markers, to: url)
+            return
+        }
+        if boardBrowsersScenes.contains(scene) {
+            try await renderBoardBrowsers(scene, markers: markers, to: url)
             return
         }
         if boardResultScenes.contains(scene) {

@@ -7,7 +7,7 @@ import TinyEngine
 // own `CleanState` (spec 2026-12-10-independent-page-scans): its scan slot, results and ticks are never Smart Clean's. One Clean takes the ticked parts: their cache items through
 // Clean's own preview, confirmation and run (`CleanCardsOperations`: consent is the exact item IDs), then each ticked profile's privacy
 // write through `BrowsersEngine` (core's `browsers_clean_privacy`, consent = the scan's generation; Undo until the next scan, so no
-// scan starts while Undo is offered: closing the notice rescans). The privacy writes and their Undo hold the app's one `ActionState`
+// scan starts while Undo is offered: closing the notice rescans; the board's sheet scans with `scan(endingUndo:)`, spec D202). The privacy writes and their Undo hold the app's one `ActionState`
 // guard with an in-flight marker, as Clean's run does. Clean is off, with the reason as its tooltip, whenever Clean's own path would
 // refuse the press (`CleanCardsOperations.blocker`); a confirmed Clean whose cache part could not run runs nothing. Nothing is cleaned
 // on selecting a profile, and nothing is scanned either (FE-I2). A scan also asks whether Safari's container can be read
@@ -60,6 +60,11 @@ struct BrowsersNotice: Equatable {
     /// An Undo of these writes failed in a way core lets the person try again (its button reads "Try Undo again"); closing this
     /// notice starts no scan, which would end core's Undo record with the profile half put back.
     var retry = false
+    /// The failed Undo found its backup gone (core's `backup` refusal): the page still offers it again, the board's sheet says Undo is no
+    /// longer possible and closes the line with a × (widget-board D104).
+    var backupGone = false
+    /// What the Clean's cache run moved to the Trash: the board's result line offers Empty Trash while this is above zero (D92).
+    var trashed: UInt64 = 0
 }
 
 @MainActor @Observable
@@ -183,9 +188,12 @@ final class BrowsersState {
 
     /// Core's Browsers scan and the Clean scan of the page's categories, side by side; the task ends when both have. Refused while this
     /// page's own scan runs. Smart Clean's scan never holds it: the page's Clean scan has a slot of its own in core (IS1).
+    /// `endingUndo` is the board sheet's Scan Again (widget-board D202): a standing Undo does not hold it and ends with the scan, except
+    /// one that failed and can be tried again.
     @discardableResult
-    func scan() -> Task<Void, Never>? {
-        guard !ownScanRunning, phase != .scanning, !cleaning, !offersUndo, writeElsewhere() == nil else { return nil }
+    func scan(endingUndo: Bool = false) -> Task<Void, Never>? {
+        let undoHolds = notice?.backupGone == true ? false : endingUndo ? offersUndoRetry : offersUndo
+        guard !ownScanRunning, phase != .scanning, !cleaning, !undoHolds, writeElsewhere() == nil else { return nil }
         let cleanScan = clean.scan(categoryIDs: BrowsersPageModel.categoryIDs)
         let id = UUID()
         let token = CancellationToken()
@@ -303,6 +311,29 @@ final class BrowsersState {
 
     /// The notice offers Undo: a scan would end it (B25), so none starts until the notice closes.
     var offersUndo: Bool { !(notice?.undo.isEmpty ?? true) }
+
+    /// An Undo stands that can still be pressed: not one whose backup is gone (the board's sheet offers none then).
+    var undoStands: Bool { offersUndo && notice?.backupGone != true }
+
+    /// The notice offers `Try Undo again`: core keeps the record of a profile that may be half put back.
+    var offersUndoRetry: Bool { undoStands && notice?.retry == true }
+
+    /// The Trash was emptied from the result line (widget-board D92). The backups a privacy write's Undo restores from were moved to
+    /// the Trash by core, so Undo ends with them, and nothing is left to offer Empty Trash for.
+    func trashEmptied() {
+        guard !cleaning, var emptied = notice else { return }
+        emptied.undo = []
+        emptied.retry = false
+        emptied.backupGone = false
+        emptied.trashed = 0
+        notice = emptied
+    }
+
+    /// A finished run elsewhere (Smart Clean's Trash row, the Large Files sheet) emptied the Trash, as its report says: the same end.
+    func trashEmptied(by report: FfiRemovalReport?) {
+        guard let report, report.results.contains(where: { if case .trashEmptied = $0.outcome { true } else { false } }) else { return }
+        trashEmptied()
+    }
 
     /// The run a Clean started, until it ends: what checks and scenes wait on.
     @ObservationIgnored private(set) var running: Task<Void, Never>?
@@ -599,7 +630,7 @@ final class BrowsersState {
         let warning = problem != nil || cleaned.failed > 0
         return BrowsersNotice(mark: warning ? .warning : .ok,
                               title: BrowsersCopy.cleaned(bytes: cleaned.bytes, cookies: cleaned.cookies, history: cleaned.history),
-                              detail: detail, undo: undo)
+                              detail: detail, undo: undo, trashed: cleaned.trashed)
     }
 
     /// Puts back what the privacy writes changed (B10, B25); core refuses while the browser runs. The consent stays spent: a second
@@ -618,6 +649,7 @@ final class BrowsersState {
             defer { actions.endTracked(marker) }
             var back: UInt64 = 0, history: UInt64 = 0
             var problem: String?
+            var gone = false
             var left: [BrowsersNotice.Undo] = []
             for item in notice.undo {
                 guard let undoID = item.run.undoID else { continue }
@@ -629,6 +661,7 @@ final class BrowsersState {
                 } catch {
                     if case .BrowserPrivacyRefused(.running(let kind))? = error as? FfiError { session.runningNow.insert(kind) }
                     if !Self.undoEnds(error) { left.append(item) }
+                    if case .BrowserPrivacyRefused(.backup)? = error as? FfiError { gone = true }
                     problem = problem ?? BrowsersCopy.privacyUndoError(error, browser: page.profile(item.key)?.browser.shortName ?? "the browser")
                 }
             }
@@ -636,7 +669,8 @@ final class BrowsersState {
             // partial restore); one core ended goes, with its line.
             self.notice = BrowsersNotice(mark: problem == nil ? .ok : .warning,
                                          title: BrowsersCopy.putBack(cookies: back, history: history) ?? (problem == nil ? "Put back" : "Nothing was put back"),
-                                         detail: problem, undo: left, retry: !left.isEmpty)
+                                         detail: problem, undo: left, retry: !left.isEmpty, backupGone: gone && !left.isEmpty,
+                                         trashed: notice.trashed)
             cleaning = false
         }
         running = task
@@ -648,8 +682,10 @@ final class BrowsersState {
     @discardableResult
     func dismissNotice() -> Task<Void, Never>? {
         guard !cleaning else { return nil }
-        let retry = notice?.retry == true
-        let rescan = offersUndo && !retry
+        // A backup that is gone ends the Undo for good: closing the line is final, with no rescan and no held scan.
+        let gone = notice?.backupGone == true
+        let retry = notice?.retry == true && !gone
+        let rescan = offersUndo && !retry && !gone
         notice = nil
         if retry { unfinishedUndo = true }
         return rescan ? scan() : nil
