@@ -17,6 +17,7 @@ import TinyEngine
         try await aScanOfSomeCategoriesKeepsTheHeldStart()
         try await theAlertFiresOncePerEpisodeAtItsLevel()
         try await aScanNeedsTheUserToBeAway()
+        try await theFirstOpenAfterAScheduledScanTicksWhatAHandScanWould()
         try await aStoppedScanCountsAndAFailedOneWaitsADay()
         try await switchingOffStopsTheRunningScanQuietly()
         try await switchingOffKeepsTheScanTheUserQueued()
@@ -344,6 +345,71 @@ import TinyEngine
         launch.state.asleep = false
         try check(launch.scan.verdict() == .start, "and it tries again once the Mac is awake")
         try await theEngineWasOnlyAskedToScan(launch.engine, "the user's own state")
+    }
+
+    /// CA2: a scheduled scan ticks nothing while the user is away; the first open of a Clean surface ticks what a hand scan would have, once,
+    /// and the figure shown is what the control takes.
+    private static func theFirstOpenAfterAScheduledScanTicksWhatAHandScanWould() async throws {
+        // The hand scan's start selection is the reference.
+        let (handDefaults, handCleanup) = suite()
+        defer { handCleanup() }
+        let hand = Launch(defaults: handDefaults, clock: { start })
+        await hand.engine.useCategories(categories())
+        await hand.state.clean.scan()?.value
+        let handStart = hand.state.clean.selection
+        try check(!handStart.isEmpty, "a hand scan ticks a start selection")
+
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        var clock = start
+        let launch = Launch(defaults: defaults, clock: { clock })
+        defer { launch.state.stop() }
+        await launch.engine.useCategories(categories())
+        launch.settings.scanSchedule = .weekly
+        try await expect(await launch.check(), "scheduled scan runs")
+        let clean = launch.state.clean
+        let figure = clean.lastScan?.bytes
+        try check(clean.selection.isEmpty && figure == 9 * gigabyte, "the scheduled scan ticks nothing and stores the hand scan's figure")
+        launch.state.openReviewSheet()
+        try check(clean.selection == handStart && clean.lastScan?.bytes == figure, "the first open ticks exactly the hand scan's start and the figure stays")
+        clean.toggle(category: scannedID)
+        launch.state.boardSheet = nil
+        launch.state.openReviewSheet()
+        try check(clean.selection.isEmpty, "once: opening again ticks nothing")
+        try await theEngineWasOnlyAskedToScan(launch.engine, "the first open")
+
+        // A hand scan in between takes its own start and the held one is gone: no double apply.
+        let (betweenDefaults, betweenCleanup) = suite()
+        defer { betweenCleanup() }
+        let between = Launch(defaults: betweenDefaults, clock: { clock })
+        defer { between.state.stop() }
+        await between.engine.useCategories(categories())
+        between.settings.scanSchedule = .weekly
+        try await expect(await between.check(), "scheduled scan runs again")
+        await between.state.clean.scan()?.value
+        try check(between.state.clean.selection == handStart, "the hand scan made its own start")
+        between.state.clean.toggle(category: scannedID)
+        between.state.openReviewSheet()
+        try check(between.state.clean.selection.isEmpty, "opening Review after a hand scan applies nothing more")
+
+        // The board: after the first open the button's sum is the stored figure.
+        let (cardDefaults, cardCleanup) = suite()
+        defer { cardCleanup() }
+        clock = start
+        let cards = Launch(defaults: cardDefaults, clock: { clock })
+        defer { cards.state.stop() }
+        func item(_ id: String, _ size: UInt64, _ path: String) -> FfiCleanCandidate { T.candidate(id, risk: .safe, size: size, path: path) }
+        await cards.engine.useCategories([T.category("user-caches", candidates: [item("uc-1", 2 * gigabyte, "/c/a/one")]),
+                                          T.category("cargo", candidates: [item("cargo-1", 3 * gigabyte, "/d/cargo")])])
+        cards.settings.scanSchedule = .weekly
+        try await expect(await cards.check(), "scheduled Smart Clean scan runs")
+        let cardClean = cards.state.clean
+        func sum() -> UInt64 { SmartCleanCards.make(clean: cardClean, basis: cardClean.headroomBasis).sumBytes }
+        try check(cardClean.selection.isEmpty && sum() == 0, "after the scan Smart Clean has nothing picked")
+        let stored = cardClean.lastScan?.bytes
+        cards.state.openReviewSheet()
+        try check(!cardClean.selection.isEmpty && sum() > 0 && sum() == stored, "after the first open the button's sum \(sum()) is the stored figure \(String(describing: stored))")
+        try await theEngineWasOnlyAskedToScan(cards.engine, "Smart Clean's first open")
     }
 
     /// CA2: Stop counts as this period's run; a failure waits a day.
