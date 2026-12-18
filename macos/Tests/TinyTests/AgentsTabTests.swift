@@ -24,6 +24,8 @@ import TinyEngine
         let model = AgentsTabModel(AgentsBoardInputs(sessions: [], limits: [offer, .init(tool: .codex, content: .unavailable)]))
         try check(model.tiles[1].limit?.offerHidesHints == true && model.tiles[1].captionText == "Show limits", "retain the offer after Not now")
         try check(model.tiles[2].limit?.explanation == BoardReason.unreadableLimit(.codex), "the unavailable reason, with no invented retry")
+        try check(AgentsMemory.tabSize(1010 << 20, locale: Locale(identifier: "vi_VN")) == "1010 MB"
+                  && AgentsMemory.tabSize(1010 << 20, locale: Locale(identifier: "en_US")) == "1010 MB", "no thousands separator under a gigabyte")
     }
 
     private static func windows() throws {
@@ -45,6 +47,10 @@ import TinyEngine
         try check(short.lowLimit && !long.lowLimit && short.figure == "10%" && long.figure == "80%", "inclusive low threshold")
         try check(short.limit?.runsOut != nil && short.limit?.resets != nil && long.limit?.runsOut == nil, "project only the rising window")
         try check(short.spoken.contains("2m ago") && long.limit?.removable == true, "age and local tap controls on each window")
+        let words = short.limit?.explanation ?? ""
+        try check(words.contains("\u{00A0}·") == false && words.contains("out\u{00A0}~") && words.contains("resets\u{00A0}")
+                  && words.hasSuffix("read\u{00A0}2m\u{00A0}ago") && !words.contains("Out") && !words.contains("Resets"),
+                  "the popover's words are the caption's, lower case, and break only at a dot")
         let board = BoardAgents.Limit.readings(source, history: history, now: now, locale: .current, tab: false)
         try check(board.count == 1 && board.first == short.limit, "the board takes the same shortest window and its age")
     }
@@ -90,6 +96,16 @@ import TinyEngine
         let missing = AgentsTabModel(AgentsBoardInputs(sessions: [working]))
         try check(missing.tiles.last?.state == .unavailable && missing.tiles.last?.limit?.missingReading == true,
                   "a live tool without a current reading explains the gap")
+        let codexReading = AgentLimitReading(tool: .codex, windows: [.init(minutes: 300, usedPercent: 20, resetsAt: Date().addingTimeInterval(3600))],
+                                             readAt: Date())
+        let order = AgentsTabModel(AgentsBoardInputs(sessions: [working], limits: AgentLimitReads(codex: .reading(codexReading)).tiles(at: Date())))
+        try check(order.tiles.dropFirst().map { $0.limit?.tool } == [.claudeCode, .codex],
+                  "Claude Code keeps its place before Codex while it has no reading")
+        try check(repo.tabWords == "1 working, 1 idle" && !AgentsTabModel.spoken(repo).contains(", ,"),
+                  "a repo with no pill reads no empty slot")
+        let hot = AgentsSessionRow(id: "/dev/repo", name: "repo", tools: [.claudeCode], sessions: [], working: 0, aboveOneCore: 1, idle: 1, last: "110%")
+        try check(hot.tabWords == "1 working, 1 idle" && AgentsTabModel.spoken(hot).hasPrefix("repo, 1 above one core, 1 working, 1 idle, CPU "),
+                  "STATUS counts the sessions the pill counts, so the column adds up to the Sessions tile")
         try check(tab.tiles[0].caption == "1 working · 2 idle" && tab.back == "about 620 MB back", "idle memory agrees with the header")
         try check(AgentsTabModel.cores(repo.workingSessions) == ResourceFormat.decimal(1.1, digits: 1) + " cores", "cores, including over one")
         state.endOnAgentsTab([idle.id, working.id], scope: .repo(repo.name))

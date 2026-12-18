@@ -35,10 +35,11 @@ extension BoardAgents.Limit {
             return waiting ? "Waiting for \(tool.displayName)’s next reply." : BoardReason.unreadableLimit(tool)
         }
         var parts = ["\(percentLeft)% of \(window.lowercased()) limit left"]
-        if let runsOut { parts.append("Out ~\(runsOut)") }
-        if let resets { parts.append("Resets \(resets)") }
-        parts.append(age.map { "Read \($0)" } ?? "Read less than 2 min ago")
-        return parts.joined(separator: " · ")
+        if let runsOut { parts.append("out ~\(runsOut)") }
+        if let resets { parts.append("resets \(resets)") }
+        parts.append(age.map { "read \($0)" } ?? "read less than 2 min ago")
+        // Lower case after the dot, as the tile's caption (D136); each part breaks only at a dot, never inside `read 14m ago`.
+        return parts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · ")
     }
 }
 
@@ -68,6 +69,8 @@ struct AgentsTabModel {
         for tool in [AgentTool.claudeCode, .codex] where live.contains(tool) && !readings.contains(where: { $0.tool == tool }) {
             readings.append(BoardAgents.Limit(tool: tool, window: nil, percentLeft: 0, share: 0, missingReading: true))
         }
+        // A tool keeps its place whether it reads or not: Claude Code's tiles, then Codex's, each in the reader's order.
+        readings = readings.enumerated().sorted { ($0.element.tool == .claudeCode ? 0 : 1, $0.offset) < ($1.element.tool == .claudeCode ? 0 : 1, $1.offset) }.map(\.element)
         tiles = [total] + BoardAgents.limitTiles(readings, tab: true)
     }
 
@@ -128,10 +131,35 @@ extension AppState {
 
 extension AgentsMemory {
     var tabSize: String {
-        bytes < 1 << 30 ? ResourceFormat.decimal(Double(bytes) / 1_048_576, digits: 0) + " MB" : AgentsFormat.memory(bytes)
+        // No thousands separator: `1.010 MB` reads as one megabyte in a dot-grouping locale.
+        Self.tabSize(bytes)
+    }
+
+    static func tabSize(_ bytes: UInt64, locale: Locale = .autoupdatingCurrent) -> String {
+        bytes < 1 << 30
+            ? (Double(bytes) / 1_048_576).formatted(.number.precision(.fractionLength(0)).grouping(.never).locale(locale)) + " MB"
+            : AgentsFormat.memory(bytes)
     }
 
     var tabText: String { unread ? PopoverReadings.unavailable : mark.write(tabSize) }
+}
+
+extension AgentsTabModel {
+    /// A repo row as VoiceOver says it: `tinysift, 1 above one core, 1 working, 1 idle, CPU 1,1 cores, RAM 1,1 GB`.
+    static func spoken(_ row: AgentsSessionRow) -> String {
+        let cpu = row.dimmed ? row.cpuIdleText : "CPU \(cores(row.workingSessions))"
+        return [row.name, row.pillText, row.tabWords, cpu, "RAM \(row.memory.tabText)"]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+extension AgentsSessionRow {
+    /// The tab's STATUS: every working session, the ones the pill counts too, so the column adds up to the Sessions tile
+    /// (`1 working, 1 idle` beside `1 above one core`, as the render shows).
+    var tabWords: String {
+        let busy = working + aboveOneCore
+        return [busy > 0 ? "\(busy) working" : nil, idle > 0 ? "\(idle) idle" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
 }
 
 /// Live sessions as the Sessions tile counts them, from the rows the panel lists so the two cannot disagree (BM7). Working

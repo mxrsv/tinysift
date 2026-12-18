@@ -9,7 +9,7 @@ struct AgentsTabHost: View {
     @State private var collapsed = Set<String>()
 
     var body: some View {
-        let now = state.sampledAt.map { _ in Date() } ?? Date()
+        let now = Date()
         let inputs = state.agentsBoardInputs(held: held, locked: false, now: now)
         let model = AgentsTabModel(inputs)
         let ids = model.sessions.repos.map(\.id)
@@ -109,7 +109,9 @@ struct AgentsTabView: View {
                     .padding(.leading, BoardLayout.stripPadding).accessibilityAddTraits(.isHeader)
                 panel
             }
-            .frame(maxWidth: BoardLayout.stripWidth(Array(repeating: .two, count: 5)) - 2 * BoardLayout.stripPadding)
+            // As wide as the strip's rows of tiles, so both share their edges when the strip wraps (1024 pt: four columns).
+            .frame(maxWidth: BoardLayout.stripWidth(Array(repeating: .two, count: min(5, AgentsTabModel.columns(width: width))))
+                - 2 * BoardLayout.stripPadding)
             .padding(.horizontal, BoardLayout.stripPadding)
         }
         .frame(maxWidth: .infinity)
@@ -183,7 +185,7 @@ struct AgentsTabView: View {
                 }
                 .frame(minHeight: BoardLayout.rowButton)
             }
-            if model.sessions.moreEnded > 0 { Text("+\(model.sessions.moreEnded) more ended").font(.scaled(.body)) }
+            if model.sessions.moreEnded > 0 { Text("+\(model.sessions.moreEnded) more ended") }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .padding(.top, BoardLayout.gap)
@@ -234,7 +236,7 @@ private struct AgentsRepoRow: View {
                     .background(Theme.Look.warningWash, in: Capsule())
                 }
                 Spacer(minLength: 0)
-                AgentsColumns(status: row.words, cpu: row.dimmed ? row.cpuIdleText : AgentsTabModel.cores(row.workingSessions),
+                AgentsColumns(status: row.tabWords, cpu: row.dimmed ? row.cpuIdleText : AgentsTabModel.cores(row.workingSessions),
                               memory: row.memory.tabText, quiet: row.dimmed)
             }
             .foregroundStyle(Theme.Look.Board.value)
@@ -245,14 +247,16 @@ private struct AgentsRepoRow: View {
             .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, action: toggle)
             .handCursor()
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(row.name), \(row.pillText ?? ""), \(row.words), \(row.dimmed ? row.cpuIdleText : AgentsTabModel.cores(row.workingSessions)), \(row.memory.tabText)")
+            .accessibilityLabel(AgentsTabModel.spoken(row))
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             .accessibilityAddTraits(.isButton)
             LookMenuButton(items: repoMenu, label: "More for \(row.name)", boxed: true, height: BoardLayout.rowButton)
                 .frame(width: BoardLayout.rowButton).help("More for \(row.name)")
                 .padding(.trailing, BoardLayout.sheetRowInset)
         }
-        .background(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.tile, in: shape)
+        // A repo row is drawn as a tile (#2A2A2C), lighter than any sheet row's hover, so it takes a tile's hover: its rim lights.
+        .background(Theme.Look.Board.tile, in: shape)
+        .overlay { shape.strokeBorder(Theme.Look.Board.tileRimHover, lineWidth: 1).opacity(hovering ? 1 : 0) }
         .onHover { hovering = $0 }
         if expanded {
             ForEach(row.sessions) { session in
