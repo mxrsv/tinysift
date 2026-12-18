@@ -170,7 +170,15 @@ jobs:
           toolchain: "1.99.0"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: node scripts/export-site-metadata.mjs --check
+      # The native bridge depends only on the Rust inputs below; a hit skips compiling the core (scripts/build-tiny-ffi.sh).
+      - id: ffi-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: macos/Generated
+          key: ffi-${{ runner.os }}-${{ runner.arch }}-rust-1.99.0-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', 'scripts/build-ffi.sh') }}
       - run: scripts/build-tiny-ffi.sh
+        env:
+          TINY_FFI_REUSE: ${{ steps.ffi-cache.outputs.cache-hit == 'true' && '1' || '0' }}
       # The two halves of test-native.sh run side by side: logic checks here, release build and scene renders in macos-app.
       - run: scripts/test-native.sh --quick
 
@@ -192,7 +200,15 @@ jobs:
         with:
           toolchain: "1.99.0"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The native bridge depends only on the Rust inputs below; a hit skips compiling the core (scripts/build-tiny-ffi.sh).
+      - id: ffi-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: macos/Generated
+          key: ffi-${{ runner.os }}-${{ runner.arch }}-rust-1.99.0-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', 'scripts/build-ffi.sh') }}
       - run: scripts/build-tiny-ffi.sh
+        env:
+          TINY_FFI_REUSE: ${{ steps.ffi-cache.outputs.cache-hit == 'true' && '1' || '0' }}
       - name: Release build and scene renders
         env:
           REF: ${{ github.ref }}

@@ -54,7 +54,8 @@ checks under [Verification](#verification) are the gate. Rust checks run with Ru
 (`test-native.sh --quick`) and `macos-app` (`test-native.sh --packaged-only`: release build and scene
 renders) jobs run side by side whenever Rust, Swift, scripts or the workflow differ from where the
 branch left `main` (always on `main`). On a branch `macos-app` runs only with `-f full=true`, and `-f scenes=REGEX` narrows its
-renders; on `main` it always runs every scene, and `ci-gate` sums the run up.
+renders; on `main` it always runs every scene. Both macOS jobs reuse the native bridge from a cache keyed on the Rust inputs
+when those are unchanged, and `ci-gate` sums the run up.
 
 The [CLI smoke tests](../../crates/tiny/tests/) use dry runs and owned disposable processes;
 native tests use [`FakeCleanEngine`](../../macos/Tests/TinyTests/FakeCleanEngine.swift). Tests
