@@ -72,10 +72,9 @@ struct BoardDuplicatesSheetView: View {
                     BoardToolSummary(lead: sheet.figureLead, figure: sheet.figure, counts: BoardDuplicatesSheet.counts, legend: sheet.legend,
                                      share: sheet.share, spoken: sheet.spoken)
                     BoardToolChips(chips: sheet.chips) { id in page.show(DuplicatesKind(rawValue: id)) }
-                    selectAll
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
-                .padding(.bottom, Theme.Space.s2)
+                .padding(.bottom, Theme.Space.s3)
                 list
                 BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.moveTitle, enabled: page.canMove, help: sheet.moveHelp,
                                 action: actions.move) { EmptyView() }
@@ -119,7 +118,8 @@ struct BoardDuplicatesSheetView: View {
         }, dismiss: result.dismissable ? { page.dismissNotice() } : nil)
     }
 
-    /// Select all over the groups the chip shows, on a control-height line, its box in the rows' tick column.
+    /// Select all over the groups the chip shows, on a group line's height and top gap (`BoardToolGroupHeader`), its box in the rows' tick
+    /// column.
     private var selectAll: some View {
         let tick = page.selectAllTick
         let label = page.selectAllLabel
@@ -128,7 +128,8 @@ struct BoardDuplicatesSheetView: View {
             Text(label).font(.scaled(.body, .value)).foregroundStyle(page.canEdit ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .frame(height: BoardLayout.sheetButton)
+        .padding(.top, Theme.Space.s2)
+        .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
         .contentShape(Rectangle())
         .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { page.toggleSelectAll() }
         .disabled(!page.canEdit)
@@ -155,6 +156,8 @@ struct BoardDuplicatesSheetView: View {
             return page.detailsShown?.members.first { $0.id == id }?.path
         }
         return BoardToolList(ids: ids, rows: groups.count, lazy: true, focus: $focus, path: path, content: {
+            // Select all heads the list as a tool sheet's group line does (Large Files' `Copies`), so it sits as near its rows.
+            selectAll
             if groups.isEmpty {
                 // The chip's kind has no group left (a move took them all).
                 BoardToolMessage(title: DuplicatesCopy.noneFound) {
@@ -179,7 +182,8 @@ struct BoardDuplicatesSheetView: View {
             page.toggleGroup(group.id)
         }
         return BoardToolRow(id: group.id, name: group.name, reason: model.keeps, reasonTail: model.reason, meta: model.files, warning: model.warning,
-                            size: model.size, sizeQuiet: !model.selected, tick: tick, open: open, insetsDetails: false, focus: $focus,
+                            size: model.size, sizeWidth: Self.sizeColumn, sizeQuiet: !model.selected, tick: tick, open: open, insetsDetails: false,
+                            focus: $focus,
                             quickLook: { QuickLookPanel.shared.show(keeper) },
                             actions: [BoardToolRowAction(title: BoardDuplicatesSheet.reveal) { Finder.reveal(keeper) }],
                             disclose: { if open { page.closeDetails() } else { page.openDetails(group.id) } },
@@ -190,6 +194,8 @@ struct BoardDuplicatesSheetView: View {
     }
 
     static var icon: CGSize { CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture) }
+    /// The group's size column, wide enough for `999.9 MB`: the count of files before it ends on one edge in every row.
+    static let sizeColumn: CGFloat = 72
 
     // MARK: An open group
 

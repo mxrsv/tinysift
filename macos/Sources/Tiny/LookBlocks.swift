@@ -323,11 +323,13 @@ struct LookIconFace: View {
     /// The pointer is over it: the soft fill an icon shows on hover only, one step up for a boxed face.
     var lit = false
     var tint = Theme.Look.ink
+    /// The symbol's size: `medium` everywhere but a board row's 24 pt `⋯`, which takes the row buttons' `micro`.
+    var icon: TypeScale.Icon = .medium
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         // Look v2 controls (mock match, 2026-11-22; mock diff S6, S7): a boxed face is the quiet circle (mock `.nc.ib`, index.html:251).
-        Image(systemName: symbol).font(.icon(.medium, weight: .medium)).foregroundStyle(enabled ? tint : Theme.Look.iconOff)
+        Image(systemName: symbol).font(.icon(icon, weight: .medium)).foregroundStyle(enabled ? tint : Theme.Look.iconOff)
             .frame(width: height, height: height)
             .lookSurface(.control(boxed ? (lit ? .lit : .quiet) : (lit ? .bareLit : .bare)),
                          in: RoundedRectangle(cornerRadius: Theme.Radius.controlFace))

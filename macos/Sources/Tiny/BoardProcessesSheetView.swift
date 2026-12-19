@@ -25,7 +25,7 @@ struct BoardProcessesInitial {
 
 enum BoardProcessesLayout {
     static let lane: CGFloat = 110
-    /// The filter field: 260 wide, 32 tall (the render).
+    /// The filter field: 260 wide, as tall as the chips beside it (28; owner, 2026-12-19, over the render's 32), as the Applications sheet's is.
     static let filterWidth: CGFloat = 260
     static let sparkline = CGSize(width: 72, height: 20)
     static let cpuFigure: CGFloat = 60
@@ -34,6 +34,11 @@ enum BoardProcessesLayout {
     static let processRow: CGFloat = 36
     static let strip: CGFloat = 48
     static let indent: CGFloat = 14
+    /// A process under an open kind group: its name one step (`s4`) in from the group's name, which follows the row's inset and picture.
+    static let childLeading = BoardLayout.sheetRowInset + BoardLayout.sheetPicture + Theme.Space.s3 + Theme.Space.s4
+    /// The segmented control's track: its steps sit a hairline in from the capsule and from each other, each at least 40 pt wide.
+    static let segmentInset: CGFloat = 2
+    static let segmentMinWidth: CGFloat = 40
 }
 
 // MARK: Segmented control
@@ -55,12 +60,12 @@ struct BoardProcessesSegmented<ID: Hashable>: View {
     let pick: (ID) -> Void
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: BoardProcessesLayout.segmentInset) {
             ForEach(items) { item in
                 BoardProcessesSegment(item: item, selected: item.id == picked) { pick(item.id) }
             }
         }
-        .padding(2)
+        .padding(BoardProcessesLayout.segmentInset)
         .frame(height: BoardLayout.sheetChip)
         .background(Theme.Look.Board.button, in: Capsule())
         .accessibilityElement(children: .contain)
@@ -79,7 +84,7 @@ private struct BoardProcessesSegment<ID: Hashable>: View {
             Text(item.title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
                 .foregroundStyle(selected ? Theme.Look.onFill : item.enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
                 .padding(.horizontal, Theme.Space.s3)
-                .frame(minWidth: 40, maxHeight: .infinity)
+                .frame(minWidth: BoardProcessesLayout.segmentMinWidth, maxHeight: .infinity)
                 .background(selected ? Theme.Look.Board.action : (hovering && item.enabled ? Theme.Look.Board.buttonHover : .clear), in: Capsule())
                 .contentShape(Capsule())
         }
@@ -97,25 +102,16 @@ private struct BoardProcessesSegment<ID: Hashable>: View {
 // MARK: Header buttons
 
 /// The `⋯` of the sheet's header (D221): Open in Activity Monitor and Monitor Settings…, as today's CPU and Memory pages' `⋯` holds them.
+/// The shared boxed `⋯`, as the Applications sheet's header draws it: a borderless `Menu` drops its label's circle and size.
 private struct BoardProcessesMenu: View {
     let activityMonitor: () -> Void
     let monitorSettings: () -> Void
 
     var body: some View {
-        Menu {
-            Button("Open in Activity Monitor", action: activityMonitor)
-            Button("Monitor Settings…", action: monitorSettings)
-        } label: {
-            Image(systemName: "ellipsis").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
-                .frame(width: BoardLayout.sheetButton, height: BoardLayout.sheetButton)
-                .background(Theme.Look.Board.button, in: Circle())
-                .contentShape(Circle())
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("More")
-        .accessibilityLabel("More")
+        LookMenuButton(items: [LookMenuItem(title: "Open in Activity Monitor", action: activityMonitor),
+                               LookMenuItem(title: "Monitor Settings…", action: monitorSettings)],
+                       label: "More", boxed: true, height: BoardLayout.sheetButton)
+            .help("More")
     }
 }
 
@@ -346,7 +342,7 @@ struct BoardProcessesTableView: View {
                 .accessibilityLabel(BoardProcessesSheet.filterPrompt)
         }
         .padding(.horizontal, Theme.Space.s3)
-        .frame(width: BoardProcessesLayout.filterWidth, height: BoardLayout.sheetButton)
+        .frame(width: BoardProcessesLayout.filterWidth, height: BoardLayout.sheetChip)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
     }
 
