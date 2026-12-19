@@ -196,7 +196,8 @@ struct BoardBrowsersSheetView: View {
     /// A group's line: the browser's own icon and name, and over the first group the names of the two figure columns.
     private func groupLine(_ browser: BrowserIdentity, title: String, note: String? = nil, columns: Bool = false) -> some View {
         HStack(spacing: Theme.Space.s3) {
-            HStack(spacing: Theme.Space.s2) {
+            // The icon in the ticks' column, then the rows' gap, so the name starts where a row's picture does.
+            HStack(spacing: Theme.Space.s3) {
                 Image(nsImage: BrowserPictures.icon(browser.bundleID)).resizable().interpolation(.high).scaledToFit()
                     .frame(width: BoardLayout.sheetGroupIcon, height: BoardLayout.sheetGroupIcon).accessibilityHidden(true)
                 Text(verbatim: title).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)

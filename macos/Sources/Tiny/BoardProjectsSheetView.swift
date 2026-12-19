@@ -237,7 +237,9 @@ struct BoardProjectsSheetView: View {
         let lock = worktree.locked ? worktree.lockReason : nil
         return BoardToolRow(id: BoardProjectsSheet.focusID(worktree), name: worktree.title, reason: BoardProjectsSheet.caption(worktree),
                             size: BoardProjectsSheet.size(worktree), sizeQuiet: !worktree.ticked, tick: tick, lockReason: lock, open: open,
-                            columns: columns(state: worktree.status), focus: $focus,
+                            // The facts' symbols hang before the name's edge, so their words start under the name as Large Files' do.
+                            columns: columns(state: worktree.status, detailsLeading: Self.factsLeading),
+                            focus: $focus,
                             onSpace: worktree.locked ? nil : { projects.toggle(worktree: worktree.id) }, actions: rowActions,
                             disclose: {
                                 projects.select(nil)
@@ -256,6 +258,9 @@ struct BoardProjectsSheetView: View {
                             details: { worktreeDetails(worktree) })
             .id(BoardProjectsSheet.focusID(worktree))
     }
+
+    /// Where an open worktree's facts start: their symbols before the name's edge, their words on it.
+    private static var factsLeading: CGFloat { BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge - BoardLayout.glyph - Theme.Space.s2 }
 
     /// An open worktree: what moving it does (no restore promise), or why it cannot move; its status and its folder.
     private func worktreeDetails(_ worktree: ProjectsModel.WorktreeRow) -> some View {

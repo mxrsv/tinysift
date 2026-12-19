@@ -18,7 +18,9 @@ struct LookLineChart: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let size = geometry.size
+            // The plot stops a live dot's radius short of the right edge, so the dot on the last sample ends where the chart does
+            // instead of hanging past it. Every chart keeps the same room, so an overlay stays on its base chart's axis.
+            let size = CGSize(width: max(geometry.size.width - LookLiveDot.size / 2, 0), height: geometry.size.height)
             LookLineCanvas(line: line, color: color, showsLiveDot: showsLiveDot, overlay: overlay, size: size)
                 .equatable()
                 .overlay {

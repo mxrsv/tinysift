@@ -13,6 +13,8 @@ struct LookMenuButton: View {
     var title: String?
     /// The `⋯`'s height: the toolbar's controls are `LookToolbarLayout.control`.
     var height = LookIconButton.defaultHeight
+    /// The `⋯`'s size (`LookIconFace.icon`).
+    var icon: TypeScale.Icon = .medium
     var opened: (Bool) -> Void = { _ in }
     @State private var anchor = LookMenuAnchor()
     @State private var hovering = false
@@ -23,7 +25,7 @@ struct LookMenuButton: View {
                 .background(LookMenuAnchorView(anchor: anchor))
                 .accessibilityLabel(label)
         } else {
-            LookIconFace(symbol: "ellipsis", boxed: boxed, height: height, lit: hovering)
+            LookIconFace(symbol: "ellipsis", boxed: boxed, height: height, lit: hovering, icon: icon)
                 .onHover { hovering = $0 }
                 .background(LookMenuAnchorView(anchor: anchor))
                 .statsActivatable(cornerRadius: Theme.Radius.control, focusTint: Theme.Look.focus(.solid), action: show)

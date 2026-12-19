@@ -106,7 +106,8 @@ private struct BoardEditStrip: View {
                     .padding(.leading, Theme.Space.s2)
             }
         }
-        .frame(minHeight: BoardLayout.Edit.hit)
+        // The label line keeps the board's own height, so opening Edit Board moves no strip: the arrows' 20 pt hit area overhangs it.
+        .frame(height: BoardLayout.labelLine)
         .padding(.leading, BoardLayout.stripPadding)
     }
 
@@ -302,8 +303,9 @@ struct BoardEditTopBar: View {
                 Text(verbatim: "TinySift").font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
                     .padding(.leading, BoardLayout.windowButtons)
                 Spacer(minLength: 0)
-                // Reset Board is off, never a press that does nothing, while the board is already in its first order.
-                button(editor.beforeReset == nil ? "Reset Board" : "Undo Reset", ink: Theme.Look.Board.label, fill: nil,
+                // The board's quiet button face beside Done's blue, so its edge sits a gap from Done's as the chip's does from `…`. It is off,
+                // never a press that does nothing, while the board is already in its first order.
+                button(editor.beforeReset == nil ? "Reset Board" : "Undo Reset", ink: Theme.Look.Board.value, fill: Theme.Look.Board.button,
                        off: editor.beforeReset == nil && editor.arrangement == .standard ? BoardEditCopy.alreadyReset : nil) {
                     if editor.beforeReset == nil { editor.reset() } else { editor.undoReset() }
                 }

@@ -92,32 +92,23 @@ struct BoardReviewSheetView: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(alignment: .top, spacing: Theme.Space.s4) {
-            VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                Text(BoardReview.title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                // A caption, not a figure: SF Pro, never rounded numerals (build line (9)).
-                Text(review.subtitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+        BoardSheetHeading(title: BoardReview.title) {
+            // A caption, not a figure: SF Pro, never rounded numerals (build line (9)).
+            Text(review.subtitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+        } buttons: {
+            if review.scanning {
+                BoardSheetButton(title: BoardReview.stop, action: actions.stop).help("Stop the scan")
+            } else if review.body != .never && review.body != .kept {
+                // A kept scan's Scan Again is its footer's one button.
+                BoardSheetButton(title: BoardReview.scanAgain, action: actions.scanAgain)
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(review.locked != nil)
+                    .help(review.locked ?? "Scan every place again")
             }
-            Spacer(minLength: Theme.Space.s4)
-            HStack(spacing: Theme.Space.s2) {
-                if review.scanning {
-                    BoardSheetButton(title: BoardReview.stop, action: actions.stop).help("Stop the scan")
-                } else if review.body != .never && review.body != .kept {
-                    // A kept scan's Scan Again is its footer's one button.
-                    BoardSheetButton(title: BoardReview.scanAgain, action: actions.scanAgain)
-                        .keyboardShortcut("r", modifiers: .command)
-                        .disabled(review.locked != nil)
-                        .help(review.locked ?? "Scan every place again")
-                }
-                BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
-                    .keyboardShortcut(.cancelAction)
-                    .help("Close")
-            }
+            BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
+                .keyboardShortcut(.cancelAction)
+                .help("Close")
         }
-        .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.top, BoardLayout.sheetInset - BoardLayout.handleTop - BoardLayout.handleHeight)
-        .padding(.bottom, Theme.Space.s4)
     }
 
     /// The held line stays (spec "Running and busy"): `Quit Slack to scan Chat & Streaming.`, its Quit when every app is one, Scan Again.
@@ -256,6 +247,7 @@ struct BoardReviewSheetView: View {
 
     /// What TinySift cannot remove (report-only, beside the groups), then the groups a scan found nothing to clean in.
     @ViewBuilder private var leftovers: some View {
+        // Each section keeps the rows' gap above its label, as "Not on the board" has inside the groups' stack.
         if !review.manual.isEmpty {
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
                 sectionLabel(SmartCleanManual.title)
@@ -263,6 +255,7 @@ struct BoardReviewSheetView: View {
                     BoardReviewManualRow(line: line, action: { actions.manual(line) })
                 }
             }
+            .padding(.top, BoardLayout.sheetRowGap)
         }
         if !review.empty.isEmpty {
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
@@ -271,6 +264,7 @@ struct BoardReviewSheetView: View {
                     BoardReviewEmptyRow(row: row)
                 }
             }
+            .padding(.top, BoardLayout.sheetRowGap)
         }
     }
 
@@ -325,6 +319,8 @@ struct BoardReviewSheetView: View {
                 EmptyView()
             }
         }
+        // No button while a scan runs or nothing was found: the footer keeps a button's height, so its rim does not move.
+        .frame(minHeight: BoardLayout.sheetButton)
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.vertical, Theme.Space.s4)
         .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
@@ -416,6 +412,8 @@ private struct BoardReviewManualRow: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.s3) {
+            // The groups' tick and symbol columns, empty: the words start where the groups' names do.
+            Color.clear.frame(width: LookTickBox.side + Theme.Space.s3 + BoardLayout.glyph, height: 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(line.lead).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value).numerals().lineLimit(1)
                 Text(line.sentence).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
@@ -438,11 +436,14 @@ private struct BoardReviewEmptyRow: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.s3) {
+            // The groups' columns: the tick's room, the symbol under theirs, and the chevron's room, so the reason ends where the figures do.
+            Color.clear.frame(width: LookTickBox.side, height: 1)
             Image(systemName: SmartCleanGroupSymbol.of(row.id)).font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
             Text(row.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label).lineLimit(1)
             Spacer(minLength: Theme.Space.s3)
             Text(row.reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+            Color.clear.frame(width: BoardLayout.rowButton, height: 1)
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)

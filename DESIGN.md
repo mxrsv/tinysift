@@ -692,9 +692,11 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   apart reads before its caption (owner, D69; `BoardLayout.labelWeight`).
 - A CLEAN group's label is its short board name where the catalogue name does not fit a 1x tile (`Xcode`, `Logs`, `Site Data`, `App Cache`;
   `CleanCatalog.boardNames`, owner 2026-12-14, D69); VoiceOver says the whole name.
-- The strips scroll vertically only when the window is shorter than them; the top bar stays (owner 2026-12-14, D52).
+- The strips scroll vertically only when the window is shorter than them; the top bar stays (owner 2026-12-14, D52). The scroll fades in
+  over its top 20 pt, so the top strip's shadow and a scrolled strip soften under the bar, never a hard line (D230).
 - Icons: a monochrome white SF Symbol from `SmartCleanGroupSymbol` for a group; the real app icon only where the tile
-  is one app (Xcode, Docker, and agents through `ToolLogo`). Every icon sits in the same 14 pt box. No icon mosaics.
+  is one app (Xcode, Docker, and agents through `ToolLogo`). Every icon sits in the same 14 pt box; a ring and an agent's logo draw
+  12 pt across in it, a `small` symbol's optical size, and an app's icon fills it (D228). No icon mosaics.
   Smart Clean's is its broom (`BroomGlyph`), on the board, the menu bar's board and its toasts, never the `paintbrush.pointed`
   that stood in for it; Pressure's is Memory's `memorychip`, since it opens Memory's popover (owner, 2026-12-17).
 - A tools tile whose finished scan found nothing says Smart Clean's words, `Nothing to clean`, never `0 KB`: on the caption's line
@@ -709,7 +711,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - A held control says why in words on the sheet (spec D152): a tool sheet's footer puts the hold before `Nothing selected`, since
   the header's Scan Again waits on it too, and a sheet with no list says it under its Scan. The words are `Wait for <it> to
   finish.` (`Wait for Clean to finish.`), or `Wait for the current task to finish.` when the app cannot name it (owner, 2026-12-19).
-- CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 14 pt ring showing the same
+- CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 12 pt ring in the 14 pt box (D228) showing the same
   level (round caps, 10% white track). No ring with a value inside it, no ring in the corner.
 - No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure
   says how old it is; no figure yet is a state ("Scan"), never an invented number.
@@ -762,7 +764,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   header with the reading's glyph at `.icon(.medium)`, the size of its `lead` name (Type's `large` row means a
   title at `title` size; spec D157), its name, a quiet word (the chip, the pressure) and a round close button; the figure and
   its caption; one graphic (CPU's last hour as the cyan line with its two ends, then the load; Memory's three-part bar and its
-  legend two to a line); `Top apps` in 32 pt rows (icon, name, Quit on hover, figure); "Show all processes" in System Blue.
+  legend two to a line); `Top apps` in 32 pt rows (icon, name, Quit on hover, figure), the icon and the figure on the popover's content
+  edges with the hover fill reaching 8 pt into its inset (D230); "Show all processes" in System Blue.
   It hangs centred under the tile pressed, which shows the selected ring meanwhile.
   The first-scan Full Disk Access popover (D32) hangs under Smart Clean's tile the same way: its title, the draft's one
   sentence, then `Scan Without It` (10% white) and `Allow Full Disk Access` (System Blue) at their own widths at the trailing
@@ -778,7 +781,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Sheet** (long lists, file previews): 85% of the window's height (the Result sheet hugs its content up to that; owner
   2026-12-16, spec D75), 760 pt wide, 30 pt top radius, a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A sheet's title carries no symbol
-  (spec D157). A level opens in place with a
+  (spec D157) and is centred on the 32 pt line of its header's buttons, its caption under both (`BoardSheetHeading`, D229); a summary
+  card's sides take the rows' 14 pt inset, and a group's heading inside a list starts on it (D229). A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse. A sheet opened
   from another sheet takes its place the same way (spec D154, D158; `AppState.boardFollow`): the one it came from waits behind it,
   drawn and hidden, so Back finds it at its level, open group and scroll. One crumb line per sheet (`BoardSheetCrumb`), under the
