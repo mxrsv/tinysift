@@ -112,7 +112,7 @@ struct BoardDuplicatesSheetView: View {
             case .undo(let enabled):
                 BoardToolResult.Action(title: DuplicatesCopy.undo, enabled: enabled, help: LargeFilesToast.undoLine, run: { page.undo() })
             case .emptyTrash(let enabled):
-                BoardToolResult.Action(title: "Empty Trash", enabled: enabled, help: LargeFilesCopy.emptyTrashHelp, run: actions.emptyTrash)
+                BoardToolResult.Action(title: "Empty Trash…", enabled: enabled, help: LargeFilesCopy.emptyTrashHelp, run: actions.emptyTrash)
             case .openAutomation: BoardToolResult.Action(title: PermissionCopy.openAutomationSettings, run: actions.openAutomation)
             }
         }, dismiss: result.dismissable ? { page.dismissNotice() } : nil)
@@ -161,7 +161,7 @@ struct BoardDuplicatesSheetView: View {
             if groups.isEmpty {
                 // The chip's kind has no group left (a move took them all).
                 BoardToolMessage(title: DuplicatesCopy.noneFound) {
-                    BoardSheetButton(title: "Show all") { page.show(nil) }
+                    BoardSheetButton(title: "Show All") { page.show(nil) }
                 }
             } else {
                 ForEach(groups) { group in row(group) }
@@ -246,10 +246,11 @@ struct BoardDuplicatesSheetView: View {
     private var message: some View {
         let model = BoardDuplicatesSheet.message(page, folder: folder)
         return BoardToolMessage(title: model.title, text: model.sentences.first, more: Array(model.sentences.dropFirst()), counts: model.counts,
-                                spinning: page.isScanning) {
+                                spinning: page.isScanning, held: model.button == nil ? nil : scanHeld) {
             switch model.button {
             case .find:
                 BoardActionButton(title: DuplicatesCopy.findTitle, action: scan).disabled(scanHeld != nil).help(scanHeld ?? "")
+                    .keyboardShortcut(page.phase == .notScanned ? KeyboardShortcut("r", modifiers: .command) : nil)
             case .scanAgain:
                 BoardActionButton(title: DuplicatesCopy.scanAgainHub, action: scan).disabled(scanHeld != nil).help(scanHeld ?? "")
                 if let review = actions.reviewPermissions, !page.unreadableFolders.isEmpty {

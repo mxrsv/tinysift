@@ -207,7 +207,7 @@ import TinyEngine
         try check([cpuLevel.forceQuit, cpuLevel.quit].compactMap { $0?.title }.allSatisfy { !$0.hasSuffix("…") }, "no Quit label ends in …")
         try check(cpuLevel.quiet == [.revealInFinder], "Reveal in Finder stays, in the footer: \(cpuLevel.quiet)")
         try check(BoardProcessesFooter.label(.forceQuit, title: "Example") == "Force Quit Example"
-                  && BoardProcessesFooter.label(.quitAll(3), title: "Example") == "Quit all 3 Example processes, 3 of them", "VoiceOver names what each reaches")
+                  && BoardProcessesFooter.label(.quitAll(3), title: "Example") == "Quit All 3 Example processes, 3 of them", "VoiceOver names what each reaches")
         let fold = AppGroup(id: "folded:worker", name: "worker", bundlePath: nil, members: (0..<3).map { process(40 + UInt32($0), "worker", megabytes: 10, cpu: 1) }, folded: 3)
         let (foldLevel, _) = level(fold, page: .memory)
         try check(foldLevel.forceQuit == .forceQuitAll(3) && foldLevel.quit == .quitAll(3) && foldLevel.model.badge == "×3", "a fold: Force Quit all 3, Quit all 3")

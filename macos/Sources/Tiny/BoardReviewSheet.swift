@@ -214,9 +214,11 @@ struct BoardReviewSheetView: View {
         if before != id, let before, let above = review.rows.firstIndex(where: { $0.id == before }),
            let here = review.rows.firstIndex(where: { $0.id == id }), above < here {
             pendingOpen = id
-            withAnimation(Theme.Motion.quick) { fading = before }
+            // Under Reduce Motion the fade and its wait go (DESIGN.md: at once); the close, the held line and the open stay.
+            let fades = !reduceMotion
+            if fades { withAnimation(Theme.Motion.quick) { fading = before } }
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(200))
+                if fades { try? await Task.sleep(for: .milliseconds(200)) }
                 guard pendingOpen == id, open == before else { return }
                 var still = Transaction()
                 still.disablesAnimations = true
@@ -305,7 +307,7 @@ struct BoardReviewSheetView: View {
             case .groups:
                 BoardActionButton(title: review.cleanTitle, action: actions.clean)
                     .disabled(!review.canClean || review.cleanHeld != nil)
-                    .help(review.cleanHeld ?? (review.canClean ? "Review what Clean takes before anything moves" : "Tick a group to clean it"))
+                    .help(review.cleanHeld ?? (review.canClean ? "Review what Clean takes before anything moves" : "Select a group to clean it"))
             case .kept:
                 BoardActionButton(title: BoardReview.scanAgain, action: actions.scanAgain).disabled(review.locked != nil)
                     .keyboardShortcut("r", modifiers: .command)

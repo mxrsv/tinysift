@@ -45,8 +45,8 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
     let cleanHelp: String
 
     static let nothingSelected = "Nothing selected"
-    static let tickFirst = "Tick what to clean first"
-    static let waitForClean = "Wait for the Clean to finish."
+    static let tickFirst = "Select what to clean first"
+    static let waitForClean = "Wait for Clean to finish."
     /// Scan Again while an Undo that failed can be tried again (D202: the one Undo that holds a scan).
     static let retryHoldsScan = "Try Undo again first: a scan ends Undo."
     /// The result line, before a scan would end its Undo (D202).
@@ -71,9 +71,11 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         let found = parts.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         let plan = page.plan
         let nothing = !profiles.contains { profile in BrowserPart.allCases.contains { profile.canTick($0) } }
+        // Nothing can be ticked because macOS keeps every profile private: that is a permission, never `Nothing to clean`.
+        let empty = !profiles.isEmpty && profiles.allSatisfy(\.locked) ? BrowsersCopy.accessTitle : BrowsersCopy.nothingToClean
         let legend: String
         if plan.isEmpty {
-            legend = nothing && !browsers.isScanning ? BrowsersCopy.nothingToClean : nothingSelected
+            legend = nothing && !browsers.isScanning ? empty : nothingSelected
         } else if plan.bytes > 0 {
             legend = "\(BrowsersCopy.bytes(plan.bytes, floor: plan.isFloor)) selected"
         } else {
@@ -84,7 +86,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         if let held {
             words = held
         } else if plan.isEmpty {
-            words = nothing && !browsers.isScanning ? BrowsersCopy.nothingToClean : nothingSelected
+            words = nothing && !browsers.isScanning ? empty : nothingSelected
         } else {
             let ticked = profiles.filter { !page.plan($0.key).isEmpty }.count
             words = "\(ticked) of \(profiles.count) \(noun(profiles.count)) selected"

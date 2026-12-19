@@ -34,7 +34,7 @@ enum LargeFilesGroup: String, CaseIterable, Sendable {
         switch self {
         case .copies, .installers, .onlyCopy: ""
         case .otherLarge: "not changed for 90 days"
-        case .elsewhere: "from here they free nothing, or leave an app's list pointing at nothing"
+        case .elsewhere: "from here they free nothing, or leave an app’s list pointing at nothing"
         }
     }
 

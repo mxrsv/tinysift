@@ -284,8 +284,8 @@ private struct BoardTrayHost: View {
 
 extension BoardPopoverKind {
     var hiddenNotice: ActionNotice {
-        let tiles = self == .cpu ? "CPU is" : "Memory and Pressure are"
-        return ActionNotice(tone: .info, text: "\(tiles) hidden on the board. Show them again in Edit Board.")
+        let tiles = self == .cpu ? "CPU is hidden on the board. Show it" : "Memory and Pressure are hidden on the board. Show them"
+        return ActionNotice(tone: .info, text: "\(tiles) again in Edit Board.")
     }
 
     /// The saved keys of the tiles this popover hangs from (D22: Pressure opens Memory's).

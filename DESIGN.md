@@ -704,7 +704,13 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   (owner, 2026-12-17; `BoardTileContent.State.nothing`). A floor of nothing (`0 KB+`, part unreadable) keeps its figure.
 - One word per action on every board surface (owner, 2026-12-17): `Scan Again`, `Allow Full Disk Access` (wherever the
   guide opens), `Show in Finder`, `Copy Command`, `Copy Path`; a button's words are in title case. `Check Again` (a permission)
-  and `Measure Again` (the disk) are other actions. An icon-only button has its name as its tooltip.
+  and `Measure Again` (the disk) are other actions. An icon-only button has its name as its tooltip. `Show in Finder` holds in the
+  Processes sheet and the right-click menus too, over D225's `Reveal in Finder`; a sheet's first scan is `Scan`, never `Start Scan`;
+  a button that asks before acting ends in `…`, `Empty Trash…` included; a tooltip and a held reason say `select`, never `tick`
+  (owner, 2026-12-19).
+- A held control says why in words on the sheet (spec D152): a tool sheet's footer puts the hold before `Nothing selected`, since
+  the header's Scan Again waits on it too, and a sheet with no list says it under its Scan. The words are `Wait for <it> to
+  finish.` (`Wait for Clean to finish.`), or `Wait for the current task to finish.` when the app cannot name it (owner, 2026-12-19).
 - CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 12 pt ring in the 14 pt box (D228) showing the same
   level (round caps, 10% white track). No ring with a value inside it, no ring in the corner.
 - No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure

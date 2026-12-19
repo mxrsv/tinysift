@@ -375,7 +375,7 @@ import TinyEngine
                   "today's lines in today's order, in-use left out: \(lines.map(\.text))")
         try check(lines.map(\.action) == [.emptyTrash, nil, .cause(.allowAccess), nil, nil] && lines.map(\.warning) == [false, false, true, false, false],
                   "each with today's action; only a cause that failed warns: \(lines)")
-        try check(lines.first?.action?.title == "Empty Trash" && lines[2].action?.title == "Allow Full Disk Access", "the board's action words")
+        try check(lines.first?.action?.title == "Empty Trash…" && lines[2].action?.title == "Allow Full Disk Access", "the board's action words")
         try check(SmartCleanRefreshDone.lines(CleanDoneModel(freedBytes: 4_000, freeRise: 3_000)).isEmpty, "free space rose enough: no line")
     }
 

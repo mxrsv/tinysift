@@ -56,7 +56,7 @@ enum CaskMapping {
     /// name the command to run in Terminal. Every other refusal travels in `refusal` with the core's text.
     static func installPreview(_ preview: FfiCaskPreview, app: CaskApp) throws -> CaskInstallPreview {
         guard preview.action == .install, preview.items.count == 1, let item = preview.items.first, item.token == app.id else {
-            throw CaskBridgeError(detail: "The core's review of \(app.name) did not match the app that was asked for.")
+            throw CaskBridgeError(detail: "The core’s review of \(app.name) did not match the app that was asked for.")
         }
         let needsAdministrator = item.refusal?.kind == .needsAdministrator
         return CaskInstallPreview(previewId: preview.previewId, app: app, version: item.version, downloadHost: item.downloadHost ?? unknownHost,
@@ -65,10 +65,10 @@ enum CaskMapping {
     }
 
     static func updatePreview(_ preview: FfiCaskPreview, appIsPresent: (String) -> Bool = { InstalledBundle.accepts(path: $0) }) throws -> CaskUpdatePreview {
-        guard preview.action == .update else { throw CaskBridgeError(detail: "The core's review was not for an update.") }
+        guard preview.action == .update else { throw CaskBridgeError(detail: "The core’s review was not for an update.") }
         let updates = try preview.items.map { item in
             guard let from = item.fromVersion else {
-                throw CaskBridgeError(detail: "The core's review of \(item.name) did not say which version is installed.")
+                throw CaskBridgeError(detail: "The core’s review of \(item.name) did not say which version is installed.")
             }
             return CaskUpdate(id: item.token, name: item.name, from: from, to: item.version, isRunning: isRunning(item.runState),
                               refusal: item.refusal.map(refusal), appPath: item.appPath, appMissing: isMissing(item.appPath, appIsPresent))
@@ -113,7 +113,7 @@ enum CaskMapping {
         case .Cancelled: CancellationError()
         case .PreviewInvalid: CaskEngineError.previewInvalid
         case .InvalidInput(let detail):
-            CaskEngineError.refused(problem: "TinySift's request did not match this review (\(detail)).", recovery: "Nothing was run. Review it again.")
+            CaskEngineError.refused(problem: "TinySift’s request did not match this review (\(detail)).", recovery: "Nothing was run. Review it again.")
         case .Failed(let failure): CaskEngineError.refused(problem: failure.problem, recovery: failure.recovery)
         case .Operation(let detail): CaskBridgeError(detail: detail)
         }

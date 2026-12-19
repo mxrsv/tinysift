@@ -30,7 +30,7 @@ import TinyEngine
 
     static let counts = "in extra copies"
     static let nothingSelected = "Nothing selected"
-    static let waitForOperation = "Wait for the current operation to finish."
+    static let waitForOperation = "Wait for the current task to finish."
 
     /// Why a tick is locked: a running scan says so; a keeper check, a move or an Undo waits for the current operation.
     @MainActor static func lockedReason(_ page: DuplicatesState) -> String {
@@ -39,7 +39,7 @@ import TinyEngine
     static let review = "Review what moves before anything does"
     /// Over the radio column of an open group, since the group's sentence names the mark.
     static let keepColumn = "Keep"
-    static let reveal = "Reveal in Finder"
+    static let reveal = "Show in Finder"
     static let quickLook = "Quick Look"
     /// An open group lists ten copies before `Show N more` (D108).
     static let copyLimit = 10
@@ -72,7 +72,8 @@ import TinyEngine
             }
         }
         let words: String
-        if let waiting, !ticked.isEmpty {
+        // A hold comes before the selection: the header's Scan Again waits on it too and says why only here (D152).
+        if let waiting {
             words = waiting
         } else if !ticked.isEmpty {
             words = "\(DuplicatesCopy.count(ticked.count)) of \(DuplicatesCopy.count(page.groups.count)) selected"
@@ -318,9 +319,14 @@ import TinyEngine
             }
             var lines = problemLines(page.problem)
             if moved, blocked, !refused { lines.append(PermissionCopy.finderTurnedOff) }
+            // Scan Again stays on while Undo stands, as on Browsers, so the line says what it costs (detail review 2026-12-19). It is a
+            // note, not a problem: it never turns the line's mark into a warning.
+            let undoNote = run?.moveID != nil && page.canUndo ? [BoardBrowsersSheet.scanEndsUndo] : []
             let dismissable = !actions.contains { if case .undo = $0 { true } else { false } }
             func line(_ mark: BoardToolMark, _ title: String, _ details: [String]) -> Result {
-                Result(mark: mark, title: title, detail: details.isEmpty ? nil : details.joined(separator: "\n"), actions: actions, dismissable: dismissable)
+                let details = details + undoNote
+                return Result(mark: mark, title: title, detail: details.isEmpty ? nil : details.joined(separator: "\n"), actions: actions,
+                              dismissable: dismissable)
             }
             let movedLine = run.map { DuplicatesCopy.moved(figure: $0.freed.text, copies: $0.movedCopies, groups: $0.movedGroups) }
             if refused, moved { return line(.warning, PermissionCopy.trashNotEmptied, lines) }

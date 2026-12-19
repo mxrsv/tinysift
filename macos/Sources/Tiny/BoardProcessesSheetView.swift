@@ -80,22 +80,26 @@ private struct BoardProcessesSegment<ID: Hashable>: View {
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            Text(item.title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
-                .foregroundStyle(selected ? Theme.Look.onFill : item.enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
-                .padding(.horizontal, Theme.Space.s3)
-                .frame(minWidth: BoardProcessesLayout.segmentMinWidth, maxHeight: .infinity)
-                .background(selected ? Theme.Look.Board.action : (hovering && item.enabled ? Theme.Look.Board.buttonHover : .clear), in: Capsule())
-                .contentShape(Capsule())
+        let face = Text(item.title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
+            .foregroundStyle(selected ? Theme.Look.onFill : item.enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
+            .padding(.horizontal, Theme.Space.s3)
+            .frame(minWidth: BoardProcessesLayout.segmentMinWidth, maxHeight: .infinity)
+            .background(selected ? Theme.Look.Board.action : (hovering && item.enabled ? Theme.Look.Board.buttonHover : .clear), in: Capsule())
+            .contentShape(Capsule())
+        // Keyboard focus is the app's tint (`statsActivatable`, DESIGN.md: no focus ring), so a focused step shows; a held step takes none.
+        Group {
+            if item.enabled {
+                face.statsActivatable(cornerRadius: BoardLayout.sheetChip / 2, action: action).handCursor()
+            } else {
+                face
+            }
         }
-        .buttonStyle(.handPlain)
-        .focusEffectDisabled()
-        .disabled(!item.enabled)
         .onHover { hovering = $0 }
         .help(item.help ?? "")
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.title)
         .accessibilityHint(item.enabled ? "" : item.help ?? "")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -241,10 +245,13 @@ private struct BoardProcessesBreakdownView: View {
                     }
                     Spacer(minLength: 0)
                 }
+            } else {
+                // An empty bar says why in words, not only to VoiceOver (before the first sample, or no split from macOS).
+                Text(BoardProcessesSheet.noBreakdown).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(breakdown.parts.isEmpty ? "Breakdown not available" : "Breakdown: \(breakdown.spoken)")
+        .accessibilityLabel(breakdown.parts.isEmpty ? BoardProcessesSheet.noBreakdown : "Breakdown: \(breakdown.spoken)")
     }
 
     /// An 8 pt dot in the part's tint; the rest (idle, free) is outlined, since its fill is the track's (D224).

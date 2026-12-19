@@ -66,7 +66,7 @@ struct BoardToolHeader<Extras: View>: View {
                 BoardSheetButton(title: "Scan Again", action: scanAgain)
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(scanHeld != nil)
-                    .help(scanHeld ?? "Scan again")
+                    .help(scanHeld ?? "")
             }
             BoardSheetButton(symbol: "xmark", label: "Close", action: close)
                 .keyboardShortcut(.cancelAction)
@@ -802,6 +802,8 @@ struct BoardToolMessage<Actions: View>: View {
     var spinning = false
     /// One quiet line under the actions (`Home folder · read-only scan`).
     var quiet: String?
+    /// Why the actions are off, in words under them (spec D152: a held control says why on the sheet, never in a tooltip alone).
+    var held: String?
     /// A picture over the title (Docker's app icon while its runtime is off).
     var picture: AnyView?
     @ViewBuilder var actions: Actions
@@ -831,6 +833,10 @@ struct BoardToolMessage<Actions: View>: View {
                 }
             }
             HStack(spacing: Theme.Space.s2) { actions }.padding(.top, Theme.Space.s1)
+            if let held {
+                Text(held).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.label).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let quiet {
                 Text(quiet).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).truncationMode(.middle).mayCutOff()
             }

@@ -43,17 +43,18 @@ import TinyEngine
         try check(pages.indices.contains(storage + 1) && pages[storage + 1] == .apps, "search lists Applications right after Storage")
         try check(state.searchSources(locked: false).pages.contains { $0.screen == .apps && $0.title == "Applications" }, "under its own name")
         state.settings.hiddenSidebarPages = [.storage, .apps]
-        try check(!state.searchSources(locked: false).pages.contains { $0.screen == .apps || $0.screen == .storage },
-                  "hiding Storage hides Applications from search with it")
+        try check(state.searchSources(locked: false).pages.contains { $0.screen == .apps }
+                  && state.searchSources(locked: false).pages.contains { $0.screen == .storage },
+                  "an old stored Sidebar pages choice no longer takes Storage or Applications out of search (S16)")
     }
 
-    /// A8 Inferred: one `Storage` switch; a person who hid one of the two old pages keeps Storage; hidden only when both were.
+    /// A8 Inferred: one `Storage` switch written for both old pages; since S16 the stored choice no longer filters the listed pages.
     private static func oneStorageSwitchWithTheUpgradeRule() throws {
         let (state, cleanup) = make()
         defer { cleanup() }
-        for (hidden, shown) in [([AppState.Screen.apps], true), ([.storage], true), ([.storage, .apps], false), ([], true)] {
+        for hidden in [[AppState.Screen.apps], [.storage], [.storage, .apps], []] {
             state.settings.hiddenSidebarPages = Set(hidden)
-            try check(state.listedScreens.contains(.storage) == shown, "hidden \(hidden.map(\.rawValue)): Storage \(shown ? "shown" : "hidden")")
+            try check(state.listedScreens.contains(.storage), "stored \(hidden.map(\.rawValue)): Storage still listed, the switch is gone (S16)")
             try check(!state.listedScreens.contains(.apps), "Applications is never a sidebar item")
         }
         let off = NavigationSections.hidden([], setting: .storage, listed: false)

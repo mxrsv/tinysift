@@ -128,6 +128,8 @@ import TinyEngine
         try check(result.actions.contains(.undo) && result.actions.contains(.emptyTrash(enabled: true)), "Undo and Empty Trash: \(result.actions)")
         try check(result.detail != LargeFilesToast.undoLine && result.undoHelp == "Undo restores the last move only",
                   "Undo's sentence is its help, not a second line: \(String(describing: result.detail))")
+        try check(result.detail?.contains(BoardBrowsersSheet.scanEndsUndo) == true,
+                  "while Undo stands the line says Scan Again ends it, as on Browsers: \(String(describing: result.detail))")
         // D104: nothing the sheet draws calls `dismissNotice`, so the line and its Undo stay until the next scan; it is state, not a toast.
         try check(BoardLargeFilesSheet.Result.of(state, finder: .observed("read")) != nil, "closing and reopening keeps it")
         await state.scan()?.value

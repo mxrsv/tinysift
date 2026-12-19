@@ -38,13 +38,12 @@ import TinyEngine
         let found = state.searchSources(locked: false).pages.contains { $0.screen == .largeFiles && $0.title == "Large Files" }
         try check(found, "search lists the page under the sidebar's name")
 
-        state.settings.hiddenSidebarPages = NavigationSections.hidden([], setting: .storage, listed: false)
-        try check(state.listedScreens.contains(.largeFiles) && !state.listedScreens.contains(.storage), "hiding Storage leaves Large Files")
+        // D123: the old sidebar switch only seeds Edit Board once; it no longer takes the page out of Search.
         state.settings.hiddenSidebarPages = [.largeFiles]
-        try check(state.listedScreens.contains(.storage) && !state.listedScreens.contains(.largeFiles), "its own switch hides it and nothing else")
-        try check(AppSettings(defaults: defaults).hiddenSidebarPages == [.largeFiles], "the choice is read back from the saved name")
-        let none = state.searchSources(locked: false).pages.contains { $0.screen == .largeFiles }
-        try check(!none, "a hidden page is not in search either")
+        try check(state.listedScreens.contains(.largeFiles), "the stored switch leaves Large Files listed")
+        try check(AppSettings(defaults: defaults).hiddenSidebarPages == [.largeFiles], "the choice is read back from the saved name, for the seed")
+        let still = state.searchSources(locked: false).pages.contains { $0.screen == .largeFiles }
+        try check(still, "and search keeps it")
     }
 
     /// LF3: nothing scans when the page opens, from the sidebar or from Storage's entry.

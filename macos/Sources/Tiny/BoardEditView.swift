@@ -53,10 +53,16 @@ private struct BoardEditStrip: View {
             label
             HStack(alignment: .top, spacing: BoardLayout.gap) {
                 if shown.isEmpty {
+                    // Says what the empty slot is, as the HIDDEN tray does, not only to VoiceOver.
                     RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous)
                         .strokeBorder(Theme.Look.Board.tileRim, style: BoardLayout.Edit.dash)
                         .frame(width: BoardLayout.Width.one.points, height: BoardLayout.tileHeight)
-                        .accessibilityLabel("No tiles shown")
+                        .overlay {
+                            Text(BoardEditCopy.emptyStrip).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                                .multilineTextAlignment(.center).padding(.horizontal, Theme.Space.s3)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(BoardEditCopy.emptyStrip)
                 }
                 ForEach(shown) { tile in
                     BoardEditTile(tile: tile, strip: strip, tiles: tiles, editor: editor)
@@ -118,6 +124,7 @@ private struct BoardEditStrip: View {
         if enabled {
             face.statsActivatable(cornerRadius: BoardLayout.Edit.hit / 2, focusShown: { editor.keyboardFocus(words, $0) }) { move(step) }
                 .onDisappear { editor.keyboardFocus(words, false) }
+                .help(words)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(words)
                 .accessibilityAddTraits(.isButton)
@@ -249,7 +256,7 @@ struct BoardTray: View {
             VStack(alignment: .leading, spacing: BoardLayout.gap) {
                 if lines.isEmpty {
                     Text("Tiles you hide wait here").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                        .frame(width: BoardLayout.Width.two.points, height: BoardLayout.tileHeight)
+                        .frame(width: BoardLayout.Width.one.points, height: BoardLayout.tileHeight)
                 }
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .top, spacing: BoardLayout.gap) {
@@ -296,8 +303,10 @@ struct BoardEditTopBar: View {
                 Text(verbatim: "TinySift").font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
                     .padding(.leading, BoardLayout.windowButtons)
                 Spacer(minLength: 0)
-                // The board's quiet button face beside Done's blue, so its edge sits a gap from Done's as the chip's does from `…`.
-                button(editor.beforeReset == nil ? "Reset Board" : "Undo Reset", ink: Theme.Look.Board.value, fill: Theme.Look.Board.button) {
+                // The board's quiet button face beside Done's blue, so its edge sits a gap from Done's as the chip's does from `…`. It is off,
+                // never a press that does nothing, while the board is already in its first order.
+                button(editor.beforeReset == nil ? "Reset Board" : "Undo Reset", ink: Theme.Look.Board.value, fill: Theme.Look.Board.button,
+                       off: editor.beforeReset == nil && editor.arrangement == .standard ? BoardEditCopy.alreadyReset : nil) {
                     if editor.beforeReset == nil { editor.reset() } else { editor.undoReset() }
                 }
                 button("Done", ink: Theme.Look.Board.value, fill: Theme.Look.Board.action) { editor.done() }
@@ -313,15 +322,33 @@ struct BoardEditTopBar: View {
         .background(MenuShortcut(key: .return, modifiers: [], disabled: !editor.keyboardFocus.isEmpty) { editor.done() })
     }
 
-    private func button(_ title: String, ink: Color, fill: Color?, act: @escaping () -> Void) -> some View {
-        Text(title).font(.scaled(.body, .value)).foregroundStyle(ink).lineLimit(1).fixedSize()
+    @ViewBuilder private func button(_ title: String, ink: Color, fill: Color?, off: String? = nil, act: @escaping () -> Void) -> some View {
+        let face = Text(title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
             .padding(.horizontal, Theme.Space.s4)
             .frame(height: LookToolbarLayout.control)
             .background(fill ?? .clear, in: Capsule())
-            .statsActivatable(cornerRadius: LookToolbarLayout.control / 2, focusShown: { editor.keyboardFocus(title, $0) }) { act() }
-            .onDisappear { editor.keyboardFocus(title, false) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title)
-            .accessibilityAddTraits(.isButton)
+        if let off {
+            face.foregroundStyle(Theme.Look.Board.caption).opacity(Theme.Look.Board.dimmed)
+                .help(off)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityHint(off)
+                .accessibilityAddTraits(.isButton)
+        } else {
+            face.foregroundStyle(ink)
+                .statsActivatable(cornerRadius: LookToolbarLayout.control / 2, focusShown: { editor.keyboardFocus(title, $0) }) { act() }
+                .onDisappear { editor.keyboardFocus(title, false) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityAddTraits(.isButton)
+        }
     }
+}
+
+/// Edit Board's own words.
+enum BoardEditCopy {
+    /// Reset Board's reason for being off: the board is already in its first order.
+    static let alreadyReset = "The board is already in its first order."
+    /// A strip whose tiles are all hidden: where they went.
+    static let emptyStrip = "All hidden. Add them back from Hidden."
 }

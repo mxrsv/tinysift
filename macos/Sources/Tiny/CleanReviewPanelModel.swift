@@ -274,7 +274,7 @@ import TinyEngine
     /// the card's selected part, so the footer and the card never disagree.
     func footer(ticked: Set<String>) -> Footer {
         let mark = Self.mark(members: members, pool: tickAll, ticked: ticked)
-        guard mark != .off else { return Footer(mark: .off, text: "Tick all") }
+        guard mark != .off else { return Footer(mark: .off, text: "Select all") }
         let part = basis.selection(ticked, in: scope, groups: [cardID: members]).byGroup[cardID] ?? CleanScopeTotals()
         let (bytes, sizeMark) = CleanCardsAdapter.amount(part)
         // A private-looking item ticked by hand is beyond what a click takes: count it in the total too, so the footer never reads "13 of 12".

@@ -115,7 +115,8 @@ struct BoardBrowsersSheetView: View {
         return BoardToolMessage(title: model.title, text: model.sentence,
                                 count: model.figure.flatMap { $0.shown ? ($0.value, $0.label) : nil },
                                 spinning: browsers.phase == .scanning && model.figure?.shown != true,
-                                quiet: browsers.phase == .idle ? LookLargeFilesHubModel.readOnly : nil) {
+                                quiet: browsers.phase == .idle ? LookLargeFilesHubModel.readOnly : nil,
+                                held: model.actions.contains { $0 != .stop } ? held : nil) {
             ForEach(model.actions.filter { $0 != .stop }, id: \.self) { action in
                 // ⌘R is the header's Scan Again once it shows; this button takes it only before then.
                 if BoardBrowsersSheet.headerScans(browsers) {
@@ -136,6 +137,13 @@ struct BoardBrowsersSheetView: View {
         if let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff) { resultLine(result) }
         if case .failed(let message) = browsers.phase {
             BoardToolNotice(text: "\(BrowsersCopy.scanFailed). \(message)") {}
+        }
+        // A profile macOS keeps private says so on its row; the way to allow it is also here, where it shows without opening a row.
+        let locked = page.profiles.filter(\.locked).count
+        if locked > 0 {
+            BoardToolNotice(text: "\(BrowsersCopy.accessTitle) for \(locked == 1 ? "1 profile" : "\(locked) profiles"). \(BrowsersCopy.accessDetail)") {
+                BoardSheetButton(title: BrowsersCopy.accessAction, action: actions.reviewAccess)
+            }
         }
         ForEach(page.groups.filter(\.browser.isRunning)) { group in heldLine(group) }
         BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken)
@@ -164,7 +172,7 @@ struct BoardBrowsersSheetView: View {
             case .stop(let title, let enabled, let help): BoardToolResult.Action(title: title, enabled: enabled, help: help) { browsers.stopClean() }
             case .undo(let title, let enabled): BoardToolResult.Action(title: title, enabled: enabled) { browsers.undo() }
             case .emptyTrash(let enabled, let endsUndo):
-                BoardToolResult.Action(title: "Empty Trash", enabled: enabled,
+                BoardToolResult.Action(title: "Empty Trash…", enabled: enabled,
                                        help: endsUndo ? BoardBrowsersSheet.emptyTrashEndsUndo : BoardBrowsersSheet.emptyTrashHelp, run: actions.emptyTrash)
             case .openAutomation: BoardToolResult.Action(title: PermissionCopy.openAutomationSettings, run: actions.openAutomation)
             }
@@ -258,7 +266,7 @@ struct BoardBrowsersSheetView: View {
                 if profile.browser.kind == .safari, !profile.locked {
                     BoardRowButton(title: "Open Safari") { actions.openSafari(profile.browser.bundleID) }
                 }
-                BoardRowButton(title: browsers.isWorking && browsers.cleanStartedFrom == profile.key ? "Cleaning…" : "Clean profile…") {
+                BoardRowButton(title: browsers.isWorking && browsers.cleanStartedFrom == profile.key ? "Cleaning…" : "Clean Profile…") {
                     actions.clean(profile.key)
                 }
                 .disabled(off).opacity(off ? Theme.Look.Board.dimmed : 1).help(help)

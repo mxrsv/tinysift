@@ -81,7 +81,7 @@ enum PopoverContentTests {
         try check(refused.actions.menu == [.revealInFinder, .copyPID], "what is left is read-only")
         let ended = ProcessPopoverModel.make(chrome, lead: .cpu, cpu: nil, memory: nil, totalMemory: nil, parent: nil, ports: [], ended: true)
         try check(ended.actions == DetailPopoverActions.none, "an ended process offers nothing")
-        try check(PopoverAction.forceQuit.isDestructive && !PopoverAction.quit.isDestructive && PopoverAction.endAll(3).title == "End all 3 idle…",
+        try check(PopoverAction.forceQuit.isDestructive && !PopoverAction.quit.isDestructive && PopoverAction.endAll(3).title == "End All 3 Idle…",
                   "Force Quit is the destructive item")
     }
 

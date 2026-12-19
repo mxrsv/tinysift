@@ -361,7 +361,7 @@ private struct BoardApplicationsRow: View {
             } else {
                 BoardApplicationsRowAction(symbol: "arrow.up.forward.app", label: "Open \(row.app.name)", focus: focus, id: actionID("open"), action: open)
             }
-            BoardApplicationsRowAction(symbol: "folder", label: "Reveal in Finder", focus: focus, id: actionID("reveal"), action: reveal)
+            BoardApplicationsRowAction(symbol: "folder", label: "Show in Finder", focus: focus, id: actionID("reveal"), action: reveal)
             BoardApplicationsRowAction(title: inFlight ? "Quitting…" : "Uninstall…", label: "Uninstall \(row.app.name)",
                                        enabled: control.enabled, help: help(control), focus: focus, id: actionID("uninstall")) {
                 sheet.uninstallPressed(row)
@@ -381,7 +381,7 @@ private struct BoardApplicationsRow: View {
         } else if !row.running {
             Button("Open \(row.app.name)", action: open)
         }
-        Button("Reveal in Finder", action: reveal)
+        Button("Show in Finder", action: reveal)
         Button("Copy Path") { Finder.copy(row.app.path) }
         Divider()
         Button("Uninstall…") { sheet.uninstallPressed(row) }.disabled(row.app.blockedReason != nil)

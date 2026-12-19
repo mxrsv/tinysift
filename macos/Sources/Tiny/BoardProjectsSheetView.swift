@@ -95,7 +95,7 @@ struct BoardProjectsSheetView: View {
             switch action {
             case .stop(let enabled, let help): BoardToolResult.Action(title: "Stop", enabled: enabled, help: help, run: projects.stopClean)
             case .emptyTrash:
-                BoardToolResult.Action(title: "Empty Trash", enabled: emptyTrashHeld == nil, help: emptyTrashHeld ?? LargeFilesCopy.emptyTrashHelp,
+                BoardToolResult.Action(title: "Empty Trash…", enabled: emptyTrashHeld == nil, help: emptyTrashHeld ?? LargeFilesCopy.emptyTrashHelp,
                                        run: actions.emptyTrash)
             case .openAutomation: BoardToolResult.Action(title: PermissionCopy.openAutomationSettings, run: actions.openAutomation)
             }
@@ -114,7 +114,7 @@ struct BoardProjectsSheetView: View {
         return BoardToolList(ids: ids, rows: ids.count, focus: $focus, path: { _ in nil }, content: {
             if rows.isEmpty {
                 BoardToolMessage(title: ProjectsModel.Hub.noneSleeping) {
-                    BoardSheetButton(title: "Show all") { projects.setFilter(.all) }
+                    BoardSheetButton(title: "Show All") { projects.setFilter(.all) }
                 }
             }
             // Lazy: a Mac can hold over a thousand projects once `Show N more` is opened.
@@ -298,7 +298,7 @@ struct BoardProjectsSheetView: View {
     private func footer(_ sheet: BoardProjectsSheet) -> some View {
         BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.cleanTitle, enabled: sheet.canClean, help: sheet.help, action: actions.clean) {
             if sheet.hidesPicks {
-                BoardSheetButton(title: "Show") { projects.setFilter(.all) }.help("Show every project")
+                BoardSheetButton(title: "Show All") { projects.setFilter(.all) }.help("Show every project")
                 BoardSheetButton(title: "Clear") { projects.clearHidden() }.disabled(projects.cleaning).help("Clear what this filter hides")
             }
         }
@@ -312,20 +312,22 @@ struct BoardProjectsSheetView: View {
         switch projects.phase {
         case .idle:
             BoardToolMessage(title: ProjectsModel.Hub.idleTitle, text: ProjectsModel.Hub.idleText,
-                             quiet: "\(LookLargeFilesHubModel.homeScope) · \(LookLargeFilesHubModel.readOnly)") {
+                             quiet: "\(LookLargeFilesHubModel.homeScope) · \(LookLargeFilesHubModel.readOnly)", held: held) {
                 startButton(ProjectsModel.Hub.startScan)
             }
         case .scanning:
             BoardToolMessage(title: ProjectsModel.Hub.scanningTitle, spinning: true) { EmptyView() }
         case .failed(let failure):
-            BoardToolMessage(title: ProjectsModel.Hub.failedTitle, text: failure) { startButton(ProjectsModel.Hub.startScan) }
+            BoardToolMessage(title: ProjectsModel.Hub.failedTitle, text: failure, held: held) { startButton(ProjectsModel.Hub.scanAgain) }
         case .ready:
-            BoardToolMessage(title: ProjectsModel.Hub.emptyTitle, text: ProjectsModel.Hub.emptyText) { startButton(ProjectsModel.Hub.scanAgain) }
+            BoardToolMessage(title: ProjectsModel.Hub.emptyTitle, text: ProjectsModel.Hub.emptyText, held: held) { startButton(ProjectsModel.Hub.scanAgain) }
         }
     }
 
     private func startButton(_ title: String) -> some View {
+        // ⌘R is the header's Scan Again once it shows; before the first scan this button takes it.
         BoardActionButton(title: title, action: scan).disabled(held != nil).help(held ?? "")
+            .keyboardShortcut(projects.phase == .idle ? KeyboardShortcut("r", modifiers: .command) : nil)
     }
 }
 

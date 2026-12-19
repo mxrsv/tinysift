@@ -152,18 +152,19 @@ struct BoardDockerSheetView: View {
             AnyView(Image(nsImage: image).resizable().interpolation(.high).frame(width: BoardLayout.sheetMessagePicture, height: BoardLayout.sheetMessagePicture))
         }
         return BoardToolMessage(title: message.title, text: message.text, spinning: message.spinning,
-                              quiet: message.button == nil ? nil : docker.scanHeld, picture: picture) {
+                              held: message.button == nil ? nil : docker.scanHeld, picture: picture) {
             if let runtime = message.runtime, let open = actions.open(runtime) {
                 BoardSheetButton(title: "Open \(DockerModel.runtimeName(runtime))", action: open)
             }
             switch message.button {
             case .scan:
                 BoardActionButton(title: "Scan", action: scan).disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "")
+                    .keyboardShortcut("r", modifiers: .command)
             case .scanAgain:
                 // The body's one start is System Blue, as Large Files', Duplicates' and Projects' are.
                 BoardActionButton(title: BoardDockerSheet.scanAgain, action: scan)
                     .keyboardShortcut("r", modifiers: .command)
-                    .disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "Scan again")
+                    .disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "")
             case nil:
                 EmptyView()
             }

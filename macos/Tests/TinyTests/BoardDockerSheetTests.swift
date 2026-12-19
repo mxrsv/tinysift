@@ -43,7 +43,7 @@ import TinyEngine
         try check(sheet.caption == "OrbStack · scanned 2 minutes ago", "the caption names the runtime and the age: \(sheet.caption)")
         let found = try list(docker)
         try check(found.summary.lead == "Docker holds" && found.summary.figure == CleanFigure.sizeText(DockerModel.total(report)), "the card's words are the code's")
-        try check(found.summary.disk == "OrbStack's disk on this Mac \(CleanFigure.sizeText(64_000_000_000))" && found.summary.showsBar, "the disk line under the bar: \(String(describing: found.summary.disk))")
+        try check(found.summary.disk == "OrbStack’s disk on this Mac \(CleanFigure.sizeText(64_000_000_000))" && found.summary.showsBar, "the disk line under the bar: \(String(describing: found.summary.disk))")
         let open = docker.rows.filter { $0.lock == nil }.count
         try check(found.footer.words == "2 of \(open) selected" && !found.footer.words.contains("GB"), "the footer counts tickable rows and holds no size: \(found.footer.words)")
         docker.toggle(DockerModel.untaggedID)
@@ -72,7 +72,7 @@ import TinyEngine
         }
         let api = try row("i:sha256:api"), web = try row("c:storefront-web-1"), shared = try row("shared")
         let untagged = try row(DockerModel.untaggedID), volume = try row("v:es-data")
-        try check(api.control == .mark(.locked) && api.words == "Tick storefront-api-1 first", "a stopped container holds its image")
+        try check(api.control == .mark(.locked) && api.words == "Select storefront-api-1 first", "a stopped container holds its image")
         try check(web.control == .mark(.locked) && web.words == "Running", "a running container is locked")
         try check(shared.control == BoardDockerSheet.Row.Control.none && !shared.counted, "shared layers only inform")
         try check(untagged.control == .tick(on: true, locked: false), "untagged images start ticked")
@@ -101,7 +101,7 @@ import TinyEngine
         docker.toggle("v:es-data")
         var asked: ConfirmationCopy?
         docker.requestClean { copy, decide in asked = copy; decide(false) }
-        try check(asked?.isDestructive == true && asked?.message.contains("This can't be undone. Docker has no Trash.") == true, "the page's red confirmation")
+        try check(asked?.isDestructive == true && asked?.message.contains("This can’t be undone. Docker has no Trash.") == true, "the page's red confirmation")
         try check(!docker.cleaning && docker.done == nil, "a no removes nothing")
         let picked = docker.picked
         await docker.remove(picked, generation: 1)?.value
