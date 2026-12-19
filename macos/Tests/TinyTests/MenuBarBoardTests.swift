@@ -103,6 +103,9 @@ import TinyEngine
         let never = board().rows[0][0]
         try check(never.width == .four && never.figure == MenuBarBoard.noScan && never.caption == nil, "never scanned: \(never)")
         try check(never.target == .smartClean && never.graphic == .go, "the arrow opens Review, it does not scan")
+        let waiting = board(clean: BoardClean(phase: .never, cards: [], lastScan: nil, pills: [:], waiting: true, now: now)).rows[0][0]
+        try check(waiting.figure == MenuBarBoard.noScan && waiting.caption == BoardClean.waitingToScan,
+                  "a scan queued behind another operation says Waiting to scan, as the board does: \(waiting)")
         let scanning = board(clean: BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], now: now)).rows[0][0]
         try check(scanning.target == .smartClean && scanning.graphic == .go && scanning.progress != nil,
                   "a running scan keeps its progress and the arrow, never Stop: \(scanning)")

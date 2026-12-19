@@ -176,7 +176,7 @@ struct BoardDiskSheetView: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(sheet.free ?? "Collecting…").font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                Text(sheet.free ?? sheet.missing).font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                 if let total = sheet.total {
                     Text(total).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
                 }
@@ -330,12 +330,7 @@ private struct BoardDiskRowView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let reveal = row.reveal {
-                Button { Finder.existing(reveal).map(Finder.reveal) } label: {
-                    Image(systemName: "folder").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.value)
-                        .frame(width: BoardLayout.rowButton, height: BoardLayout.rowButton)
-                        .background(Theme.Look.Board.button, in: Circle())
-                }
-                .buttonStyle(.handPlain)
+                BoardSheetButton(symbol: "folder", label: Self.showInFinder, size: BoardLayout.rowButton) { Finder.existing(reveal).map(Finder.reveal) }
                 .opacity(hovering || focused ? 1 : 0)
                 .help(Self.showInFinder)
                 .accessibilityLabel(Self.showInFinder)

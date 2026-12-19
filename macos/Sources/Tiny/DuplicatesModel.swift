@@ -150,7 +150,7 @@ enum DuplicatesCopy {
     static let freeNow = "Free now"
     static let selectAll = "Select all"
     static let moveDisabled = "Move to Trash…"
-    static let moveHelp = "Tick a group to move its extra copies"
+    static let moveHelp = "Select a group to move its extra copies"
     static let scanAgain = "Scan again"
     static let scanAgainHub = "Scan Again"
     static let stop = "Stop"

@@ -352,6 +352,11 @@ struct BoardTools: Equatable {
         case .failed:
             tile.state = .failed(nil)
             tile.target = .reason
+        case .found(let bytes, let runtime) where bytes == 0:
+            // As the other tools (D37): a scan that found nothing says so, never `0 KB`.
+            tile.state = .nothing
+            tile.caption = "\(BoardClean.nothing) · \(runtime)"
+            tile.shortCaption = BoardClean.nothing
         case .found(let bytes, let runtime):
             tile.state = .value(CleanFigure.sizeText(bytes))
             tile.caption = runtime

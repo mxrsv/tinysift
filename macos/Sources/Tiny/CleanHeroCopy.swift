@@ -46,7 +46,7 @@ enum CleanHeroCopy {
 
     static let markKey = [
         "+  At least: some entries could not be read, so the real size can be larger.",
-        "up to  Shared blocks or a tool's own estimate; cleaning frees at most this.",
+        "up to  Shared blocks or a tool’s own estimate; cleaning frees at most this.",
         "about  Both apply: an incomplete estimate, neither an upper nor a lower bound."
     ]
 

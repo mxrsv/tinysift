@@ -138,7 +138,7 @@ struct BoardMemoryPopover: Equatable {
         pressure = usage?.memoryPressure.map { "Pressure: \(LookMemoryModel.word(Severity.memory($0)))" }
         let swap: String? = usage.flatMap { usage in
             guard let used = usage.swapUsedBytes, let total = usage.swapTotalBytes else { return nil }
-            return total == 0 ? "no swap" : "\(OverviewRAM.text(used)) swap"
+            return total == 0 ? "no swap in use" : "\(OverviewRAM.text(used)) swap"
         }
         caption = tile.figure == nil ? nil : [tile.caption, swap].compactMap { $0 }.joined(separator: " · ").nonEmpty
         parts = OverviewRAM(usage: usage)?.parts.map(Self.parts) ?? []

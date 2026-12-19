@@ -624,7 +624,7 @@ final class BrowsersState {
         if !took, let problem {
             return BrowsersNotice(mark: .warning, title: BrowsersCopy.cleaned(bytes: 0, cookies: 0), detail: problem, undo: undo)
         }
-        let settled = [CleanCopy.runRoute(freed: cleaned.freed, trashed: cleaned.trashed), cleaned.cookies > 0 ? "You're still signed in." : nil]
+        let settled = [CleanCopy.runRoute(freed: cleaned.freed, trashed: cleaned.trashed), cleaned.cookies > 0 ? "You’re still signed in." : nil]
             .compactMap { $0 }
         let detail = problem ?? (cleaned.failed > 0 ? BrowsersCopy.failed(cleaned.failed) : settled.isEmpty ? nil : settled.joined(separator: ". "))
         let warning = problem != nil || cleaned.failed > 0

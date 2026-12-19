@@ -55,7 +55,7 @@ enum AgentWorktreesMoveCopy {
         case .gone: "Its folder is gone"
         case .changed: "It changed since the list was read"
         case .kept: "One of your Kept paths holds it"
-        case .refused(let detail): "TinySift's safety check refused it: \(detail)"
+        case .refused(let detail): "TinySift’s safety check refused it: \(detail)"
         case .failed(let detail, _): "The Trash refused it: \(detail)"
         case .notAttempted: stopped.map(stopCause) ?? "The move stopped before it"
         }

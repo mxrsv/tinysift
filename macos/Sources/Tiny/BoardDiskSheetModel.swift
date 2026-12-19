@@ -142,6 +142,9 @@ struct BoardDiskSheet: Equatable {
     /// `69.5 GB free` over `of 494.4 GB`; nil while the disk has not been read.
     let free: String?
     let total: String?
+    /// What stands in the free figure's place when it is nil: `Collecting…` before the first read, `Unavailable` once a read came back
+    /// empty, as the Startup disk tile says (D38).
+    let missing: String
     /// The bar; empty before any reading.
     let parts: [Part]
     let change: String?
@@ -190,6 +193,7 @@ struct BoardDiskSheet: Equatable {
             totalBytes = nil
         }
         free = freeBytes.map { "\(BoardSystem.size($0)) free" }
+        missing = report == nil && inputs.capacity != nil && totalBytes == nil ? LookRegionStatus.unavailable : LookRegionStatus.collecting
         total = totalBytes.map { "of \(BoardSystem.size($0))" }
         parts = Self.parts(report: report, free: freeBytes, total: totalBytes, measuredWithAccess: inputs.measuredWithAccess)
         // The last day's change and the days to full are today's disk; beside a measurement they show only while it is under an hour

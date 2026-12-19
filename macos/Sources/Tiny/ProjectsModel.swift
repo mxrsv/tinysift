@@ -371,7 +371,7 @@ enum ProjectsModel {
         static let failedTitle = "Could not read your projects"
         static let emptyTitle = "No projects found"
         static let emptyText = "Nothing in node_modules, target, .next, Pods, build folders, virtualenvs or agent worktrees was found."
-        static let startScan = "Start Scan"
+        static let startScan = "Scan"
         static let scanAgain = "Scan Again"
         static let noneSleeping = "No sleeping projects"
         static let filterNote = "Sleeping: untouched for 90 days or more"

@@ -68,7 +68,8 @@ struct MenuBarBoard: Equatable {
         tile.graphic = .go
         if board.target == .smartCleanScan || board.state == .neverScanned {
             tile.state = .value(noScan)
-            tile.caption = nil
+            // A scan queued behind another operation says so here too, as on the board.
+            tile.caption = board.caption == BoardClean.waitingToScan ? BoardClean.waitingToScan : nil
         }
         return tile
     }

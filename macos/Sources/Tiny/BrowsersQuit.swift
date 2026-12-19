@@ -28,7 +28,7 @@ import AppKit
         let actions = state.actions
         let summary = ActionCopy.request(app: target).summary
         if actions.pending?.summary == summary || actions.running?.summary == summary { return LookQuitLine.Quit(quitting: true) {} }
-        if state.browsers.isWorking { return LookQuitLine.Quit(reason: "Wait for the Clean to finish.") {} }
+        if state.browsers.isWorking { return LookQuitLine.Quit(reason: "Wait for Clean to finish.") {} }
         if actions.isRunning || actions.pending != nil { return LookQuitLine.Quit(reason: ActionCopy.busy.text) {} }
         return LookQuitLine.Quit { actions.request(app: target) }
     }

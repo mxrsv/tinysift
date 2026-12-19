@@ -51,11 +51,12 @@ import TinyEngine
             if hiddenProjects > 0 { hidden.append(count(hiddenProjects, "project")) }
             if hiddenWorktrees > 0 { hidden.append(count(hiddenWorktrees, "worktree")) }
             words = "\(totals.pickedProjects + totals.pickedWorktrees) selected · \(hidden.joined(separator: ", ")) hidden by filter"
+        } else if let held, held != ProjectsCleanCopy.nothingTicked, !projects.cleaning, !projects.clean.previewLoading, projects.clean.pendingConfirmation == nil {
+            // Not while its own confirmation is open or its preview is built: that wait is the sheet's own. It comes before `Nothing
+            // selected`, since the header's Scan Again waits on the same hold and says why only here (D152).
+            words = held
         } else if !anything {
             words = nothingSelected
-        } else if let held, !projects.cleaning, !projects.clean.previewLoading, projects.clean.pendingConfirmation == nil {
-            // Not while its own confirmation is open or its preview is built: that wait is the sheet's own.
-            words = held
         } else {
             words = selectionWords(totals)
         }

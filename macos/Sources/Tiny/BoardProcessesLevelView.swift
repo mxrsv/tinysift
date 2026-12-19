@@ -135,7 +135,7 @@ struct BoardProcessesLevelView: View {
                     HStack {
                         Text(verbatim: "5 min ago")
                         Spacer(minLength: Theme.Space.s2)
-                        Text(verbatim: "now")
+                        Text(verbatim: "Now")
                     }
                     .font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption).accessibilityHidden(true)
                 }

@@ -63,8 +63,10 @@ extension AppState {
         if !DockerPageSwitch.isOn { boardDrop(.docker) }
     }
 
+    /// The pages this build has. Monitor's old `Sidebar pages` switches no longer filter it: the board has no sidebar, Settings no
+    /// longer shows them (settings-redesign S16), and a page hidden there before the cut-over would stay out of Search with no way back;
+    /// the stored set only seeds Edit Board's hidden tiles once (`BoardEditor.seed`).
     var listedScreens: [Screen] {
-        let hidden = NavigationSections.effectiveHidden(settings.hiddenSidebarPages)
-        return NavigationSections.listed.filter { ($0 != .battery || batteryListed) && !hidden.contains($0) }
+        NavigationSections.listed.filter { $0 != .battery || batteryListed }
     }
 }

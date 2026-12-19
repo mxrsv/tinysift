@@ -178,7 +178,7 @@ import os
                   "a row leaves the list only when the browser said it closed")
     }
 
-    /// Safari's tabs have no id: a close names the window and the place. Closing B then C closes C, never D, because the list is read
+    /// Safari’s tabs have no id: a close names the window and the place. Closing B then C closes C, never D, because the list is read
     /// again after each close; a place that holds another address now (an old list, or an address that differs only in case) closes
     /// nothing.
     private static func safariClosesReadThePlacesAgain() async throws {
@@ -188,7 +188,7 @@ import os
         let (state, source) = (made.state, made.source)
         await state.open(safari)?.value
         guard case .loaded(let first)? = state.phase(.safari) else { throw CheckFailure(message: "Safari's list") }
-        try check(first.map(\.address) == (1...5).map { .place(window: "9", index: $0) }, "Safari's tabs by place: \(first)")
+        try check(first.map(\.address) == (1...5).map { .place(window: "9", index: $0) }, "Safari’s tabs by place: \(first)")
         await state.close(first[1], in: safari)?.value
         guard case .loaded(let second)? = state.phase(.safari) else { throw CheckFailure(message: "Safari's list after a close") }
         try check(second.map(\.title) == ["A", "C", "D", "E"] && second[1].address == .place(window: "9", index: 2),
@@ -206,7 +206,7 @@ import os
         await state.close(upper, in: safari)?.value
         let cased = await source.closed
         try check(cased == ["safari B", "safari C"], "an address differing only in case is another address: \(cased)")
-        try check(state.notice?.undoHelp == "Opens in Safari's last used profile", "Undo says where the tab opens: \(state.notice?.undoHelp ?? "")")
+        try check(state.notice?.undoHelp == "Opens in Safari’s last used profile", "Undo says where the tab opens: \(state.notice?.undoHelp ?? "")")
     }
 
     /// B14: a close the page stopped waiting for still gets its Undo when the browser later says it closed; one that never confirms
@@ -237,7 +237,7 @@ import os
         await late?.value
         try check(state.notice == nil && state.problems[.chrome]?.refresh == true
                     && state.problems[.chrome]?.text == BrowsersCopy.closeUnconfirmed("Chrome", title: "Pull request #57"),
-                  "a late timeout keeps Couldn't confirm and its Refresh, with no Undo")
+                  "a late timeout keeps Couldn’t confirm and its Refresh, with no Undo")
         try check(!made.actions.isRunning && made.marker.pending.isEmpty && state.canClose(.chrome), "and frees the guard")
     }
 
@@ -493,7 +493,7 @@ actor FakeBrowserTabSource: BrowserTabSource {
         return shown
     }
 
-    /// What a list read answers: Safari numbers each window's tabs from 1, as they stand now.
+    /// What a list read answers: Safari numbers each window’s tabs from 1, as they stand now.
     private var shown: [BrowserTab] {
         guard places else { return list }
         return list.enumerated().map { index, tab in

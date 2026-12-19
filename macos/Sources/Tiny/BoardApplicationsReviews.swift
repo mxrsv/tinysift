@@ -492,7 +492,7 @@ struct BoardUninstallReport: View {
                 }
             }
             Spacer(minLength: Theme.Space.s2)
-            Text(outcome == .moved ? "Moved to Trash" : outcome.title).font(.scaled(.caption, .value))
+            Text(outcome == .moved ? "Moved to the Trash" : outcome.title).font(.scaled(.caption, .value))
                 .foregroundStyle(warns ? Theme.Look.Board.warning : Theme.Look.Board.label).lineLimit(1).fixedSize()
             Text(CleanCopy.bytes(result.sizeBytes)).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(Theme.Look.Board.caption)

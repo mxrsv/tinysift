@@ -16,9 +16,10 @@ extension AppState {
             pages: searchPages, sessionsLocked: locked)
     }
 
-    /// Search lists Applications after Storage and opens it inside that page.
+    /// Search lists Applications after Storage and opens it inside that page. Overview is the board itself, so it is no result: opening
+    /// it did nothing.
     var searchPages: [(screen: Screen, title: String)] {
-        var pages = listedScreens.map { (screen: $0, title: title(of: $0)) }
+        var pages = listedScreens.filter { $0 != .overview }.map { (screen: $0, title: title(of: $0)) }
         if let at = pages.firstIndex(where: { $0.screen == .storage }) {
             pages.insert((screen: .apps, title: AppState.Screen.apps.navigationTitle), at: at + 1)
         }

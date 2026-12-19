@@ -10,7 +10,7 @@ import TinyEngine
         try await sidebarSwitchesFilterTheSidebarAndTheSearch()
         try sentencesStateTheRateChosen()
         print(
-            "PASS: 3 Monitor settings checks (the store paces the totals and leaves the history, the unit reaches the sidebar row, switches filter the sidebar and the search, Overview takes over from a hidden page, the sentences name the list's 25 s)"
+            "PASS: 3 Monitor settings checks (the store paces the totals and leaves the history, the unit reaches the sidebar row, the stored sidebar switches filter nothing and Search lists no Overview, the sentences name the list's 25 s)"
         )
     }
 
@@ -74,27 +74,15 @@ import TinyEngine
         state.machine = recorder
         // Browsers is listed since 0.10.0, where every build draws look v2's region `browsers`.
         let all: [AppState.Screen] = [.overview, .cpu, .memory, .agents, .smartClean, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems]
-        let switchable = NavigationSections.switchable(hasBattery: true)
-        try check(state.listedScreens == all && switchable == [.cpu, .memory, .agents, .largeFiles, .duplicates, .projects, .browsers, .storage, .loginItems],
-                  "untouched, the sidebar lists every page and Monitor has a switch for each that can go")
-        try check(NavigationSections.switchable(hasBattery: false) == switchable
-                  && switchable.map(\.title) == ["CPU", "RAM", "Agents", "Large Files", "Duplicates", "Projects", "Browsers", "Storage", "Login Items"],
-                  "HN1: no Network or Battery switch, even on a Mac with a battery; the sidebar's own titles")
-        for page in switchable {
-            settings.hiddenSidebarPages = NavigationSections.hidden([], setting: page, listed: false)
-            let expected = all.filter { $0 != page }
-            var searchExpected = expected
-            if let at = searchExpected.firstIndex(of: .storage) { searchExpected.insert(.apps, at: at + 1) }
-            try check(state.listedScreens == expected, "\(page.rawValue) off leaves the sidebar and nothing else")
-            try check(state.searchSources(locked: false).pages.map(\.screen) == searchExpected, "\(page.rawValue) off updates search and its Applications entry")
-        }
-        settings.hiddenSidebarPages = Set(switchable).union([.apps])
-        try check(state.listedScreens == [.overview, .smartClean], "with every switch off, Overview and Smart Clean stay")
-        settings.hiddenSidebarPages = [.overview, .smartClean]
-        try check(state.listedScreens == all, "Overview and Smart Clean cannot be switched off")
-        settings.hiddenSidebarPages = []
+        var search = all.filter { $0 != .overview }
+        if let at = search.firstIndex(of: .storage) { search.insert(.apps, at: at + 1) }
+        try check(state.listedScreens == all, "every page of the build is listed")
+        try check(state.searchSources(locked: false).pages.map(\.screen) == search, "Search lists no Overview: it is the board, and opening it did nothing")
+        // S16: the old sidebar switches have no row in Settings, so a page hidden before the cut-over must not stay out of Search.
+        settings.hiddenSidebarPages = Set(NavigationSections.switchable(hasBattery: true))
+        try check(state.listedScreens == all && state.searchSources(locked: false).pages.map(\.screen) == search,
+                  "a stored Sidebar pages set filters nothing")
         try check(
-            state.searchSources(locked: false).pages.map(\.title)
-                == (all.flatMap { $0 == .storage ? [$0, .apps] : [$0] }).map { state.title(of: $0) }, "the search names pages as the sidebar does")
+            state.searchSources(locked: false).pages.map(\.title) == search.map { state.title(of: $0) }, "the search names pages as the board does")
     }
 }

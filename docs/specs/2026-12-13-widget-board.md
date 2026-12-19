@@ -1022,3 +1022,21 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   scenes and their checks are deleted; "behind `WidgetBoardSwitch`" in the lines above now means on in every build. Until each sheet
   ships, users lose Login Items, the Agents page and Storage's folder levels: their tiles and links keep D68's
   toast. The page states stay for those sheets.
+- 2026-12-19, on `fix/board-detail-polish`, from a read-only detail review of `main` at `c3dfacf` (icons, copy, states; five read-only
+  agents and scene renders) and the owner's picks of its recommendations: held controls say why in words on every tool sheet (the
+  footer's hold before `Nothing selected`, a line under a body's Scan; D152), and a body's first Scan takes ⌘R where the header has no
+  Scan Again; Large Files' and Duplicates' Scan Folder… keeps the trail and its crumb (D154); Search lists no Overview and calls its
+  group `Board`; Settings › Monitor drops Sidebar pages and the stored set no longer filters Search (D123, Settings S16); `Show in
+  Finder` everywhere, the Processes sheet included (over D225's word); title case on the Processes level's buttons; curly
+  apostrophes in shown strings; one hold sentence (`Wait for Clean to finish.`, `Wait for the current task to finish.`); `Tool prune`
+  without `at most` before its `up to`; Projects' `Scan`; a Browsers sheet whose every profile macOS keeps private says Full Disk
+  Access with Open Settings, never `Nothing to clean`; the Processes Breakdown with no parts says so; the Processes segments take the
+  app's focus tint; Docker holding nothing reads `Nothing to clean`; the disk sheet says `Unavailable` as its tile does; `Empty
+  Trash…`; Large Files and Duplicates say `Scanning again ends Undo.` while Undo stands, as Browsers does; `select` for `tick` in
+  tooltips; an app with no readable icon draws macOS's generic app icon, not a glyph that read as a tick box; Reset Board is off
+  while the board is in its first order; a strip with every tile hidden says so; Reduce Motion drops the Review sheet's fade and its
+  wait; the menu bar's Smart Clean keeps `Waiting to scan`. Not in it, for the owner: one rounding rule in a list of sizes (Visual
+  axes rule 6 against `ByteCountFormatter`'s dropped zeros), one form for a partly selected figure (Review `4.3 GB of 12.7 GB`,
+  Projects and Browsers `1.2 of 3.2 GB`), a permission failure in the reason popover (core names it `Not supported`), the Agents
+  segment's `Not built yet` (#208 replaces it), and the Needs design list of the review (tool sheet states across sheets, dates and
+  ages, the Applications move, the Processes filter and ports, Edit Board's keys).

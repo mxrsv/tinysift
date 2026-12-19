@@ -1,6 +1,7 @@
 import AppKit
 import QuickLookThumbnailing
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// An image crossing from a background task to the main actor. AppKit images are not `Sendable`, but this one is
 /// created, sized and never mutated again before it is handed over.
@@ -95,7 +96,7 @@ struct ItemIcon: View {
     @Environment(\.displayScale) private var scale
     @State private var image: NSImage?
     @State private var darkTile = false
-    /// The app's icon could not be read: the row draws `missingAppSymbol`, never a blank.
+    /// The app’s icon could not be read: the row draws `genericAppIcon`, never a blank.
     @State private var missing = false
 
     private var points: CGSize { size ?? source.size }
@@ -120,14 +121,11 @@ struct ItemIcon: View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         switch source {
         case .symbol(let name): glyph(name, in: shape, side: points.height)
-        // An app whose icon cannot be read stands where its tile would: the artwork's box in a row of marks, never a bare outline
-        // (an outlined square beside a name reads as a tick box).
+        // An app whose icon cannot be read draws macOS's own generic app icon, as Finder does: the `app` glyph on a quiet tile read as an
+        // unticked tick box beside the sheets' real tick boxes (detail review 2026-12-19).
         case .app where missing:
-            if rowMark {
-                glyph(Self.missingAppSymbol, in: IconTileRim.tile(art: art, grownBy: 0), side: art).frame(width: art, height: art)
-            } else {
-                glyph(Self.missingAppSymbol, in: shape, side: points.height)
-            }
+            Image(nsImage: Self.genericAppIcon).resizable().interpolation(.high).scaledToFit()
+                .frame(width: rowMark ? art : nil, height: rowMark ? art : nil)
         case .thumbnail:
             if let image {
                 Image(nsImage: image).resizable().scaledToFill().frame(width: points.width, height: points.height)
@@ -157,8 +155,12 @@ struct ItemIcon: View {
         }
     }
 
-    /// An app whose bundle cannot be read: the same glyph an app update with no known path draws.
+    /// An app whose bundle cannot be read, where a symbol stands (the Startup disk sheet's rows): the same glyph an app update with no
+    /// known path draws.
     static let missingAppSymbol = "app"
+
+    /// macOS's generic application icon, which Finder shows for an app it cannot read.
+    @MainActor static var genericAppIcon: NSImage { NSWorkspace.shared.icon(for: .applicationBundle) }
 }
 
 /// The rim of an app icon whose tile is dark: a hairline just outside the artwork, so a black tile keeps its outline and its size on

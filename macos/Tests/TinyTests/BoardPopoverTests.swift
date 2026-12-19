@@ -46,7 +46,7 @@ import TinyEngine
                   "the figure, then the used of the whole and the swap: \(memory.caption ?? "nil")")
         try check(memory.pressure == "Pressure: Normal", "the pressure word beside the title")
         let noSwap = BoardMemoryPopover(usage: usage(), sampling: false, rows: [], waiting: nil)
-        try check(noSwap.caption?.hasSuffix(" · no swap") == true, "no swap says so: \(noSwap.caption ?? "nil")")
+        try check(noSwap.caption?.hasSuffix(" · no swap in use") == true, "no swap says so: \(noSwap.caption ?? "nil")")
         let unsplit = BoardMemoryPopover(usage: usage(split: false), sampling: false, rows: [], waiting: nil)
         try check(unsplit.parts.isEmpty && unsplit.spokenParts.isEmpty, "no split from macOS, no bar")
         let unread = BoardMemoryPopover(usage: nil, sampling: true, rows: [], waiting: LookRegionStatus.collecting)

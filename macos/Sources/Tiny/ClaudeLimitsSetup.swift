@@ -42,7 +42,7 @@ enum ClaudeLimitsSetup {
         var root = try data.map(parse) ?? [:]
         if let data, let existing = root["statusLine"] {
             guard let command = (existing as? [String: Any])?["command"] as? String else {
-                throw Failure(message: "Claude Code's status line is not a command, so it was left alone.")
+                throw Failure(message: "Claude Code’s status line is not a command, so it was left alone.")
             }
             if ClaudeLimitsTap.isWrapped(command) { return nil }
             return try replacingCommand(in: data, root: root, with: ClaudeLimitsTap.wrap(previous: command, directory: tapDirectory))
@@ -68,14 +68,14 @@ enum ClaudeLimitsSetup {
     }
 
     private static func changedByAnotherTool(kept: URL?) -> String {
-        let left = "Claude Code's status line was changed by another tool after TinySift added its step, so it was left alone."
+        let left = "Claude Code’s status line was changed by another tool after TinySift added its step, so it was left alone."
         guard let kept else { return left + " You had no status line before TinySift added one." }
         return left + " Your settings from before that step are in \(kept.path), under statusLine."
     }
 
     private static func parse(_ data: Data) throws(Failure) -> [String: Any] {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            throw Failure(message: "Claude Code's settings.json is not valid JSON, so it was left alone.")
+            throw Failure(message: "Claude Code’s settings.json is not valid JSON, so it was left alone.")
         }
         return root
     }
@@ -148,7 +148,7 @@ enum ClaudeLimitsSetup {
         do {
             return try work()
         } catch {
-            throw Failure(message: "Claude Code's settings could not be changed: \(error.localizedDescription)")
+            throw Failure(message: "Claude Code’s settings could not be changed: \(error.localizedDescription)")
         }
     }
 
@@ -184,7 +184,7 @@ enum ClaudeLimitsSetup {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return nil
         } catch {
-            throw Failure(message: "Claude Code's settings.json could not be read, so it was left alone.")
+            throw Failure(message: "Claude Code’s settings.json could not be read, so it was left alone.")
         }
     }
 

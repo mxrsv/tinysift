@@ -102,13 +102,13 @@ import TinyEngine
         try check(machine.kind == "Virtual machine · managed by UTM" && machine.openTitle == "Open in UTM", "VM kind line and action: \(machine.kind)")
         try check(machine.figureNumber == "32" && machine.figureUnit == "GB" && machine.onDisk == nil, "a VM's figure is what it frees: \(machine.figureNumber) \(machine.figureUnit)")
         try check(machine.age == "1 week ago", "the age is the newest change inside, not the folder's date: \(String(describing: machine.age))")
-        try check(machine.whatItIs == "A virtual machine that UTM manages: one bundle in UTM's library.", machine.whatItIs)
-        try check(machine.ifRemoved == "Remove it in UTM so UTM's own list stays right. Everything saved inside the machine goes with it.", machine.ifRemoved)
+        try check(machine.whatItIs == "A virtual machine that UTM manages: one bundle in UTM’s library.", machine.whatItIs)
+        try check(machine.ifRemoved == "Remove it in UTM so UTM’s own list stays right. Everything saved inside the machine goes with it.", machine.ifRemoved)
         try check(!machine.ifRemoved.contains("Trash"), "nothing promises a Trash it does not use")
         let cap = LargeFilesDetails(file: recording(), modified: now.addingTimeInterval(-86_400 * 3), now: now)
         try check(cap.kind == "Screen recording · managed by Cap" && cap.openTitle == "Open in Cap" && cap.age == "3 days ago",
                   "Cap's kind line, action and the date the panel was given: \(cap.kind) \(String(describing: cap.age))")
-        try check(cap.ifRemoved == "Remove it in Cap so Cap's own list stays right. The video and screenshots inside it go with it.", cap.ifRemoved)
+        try check(cap.ifRemoved == "Remove it in Cap so Cap’s own list stays right. The video and screenshots inside it go with it.", cap.ifRemoved)
         // The figure is written in this Mac's locale ("8.53" or "8,53").
         let shared = LargeFilesFigure(bytes: 8_530_000_000, isExact: true).text
         let clone = LargeFilesDetails(file: iso(), modified: nil, now: now)
