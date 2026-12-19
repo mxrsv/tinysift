@@ -25,6 +25,9 @@ enum BoardLayout {
     static let tileSideInset: CGFloat = 8
     /// The context row's glyph box: an SF Symbol, a ring or an app icon, one size for all (D12).
     static let glyph: CGFloat = 14
+    /// What a ring or an agent's logo draws across inside that box: a `small` SF Symbol's optical size, so CPU's and Memory's rings and the
+    /// logos read no larger than the symbols beside them (owner, 2026-12-19). An app's icon keeps the whole box: its art has its own margin.
+    static let glyphMark: CGFloat = 12
     /// The context row: the glyph, then the label this far after it.
     static let glyphGap: CGFloat = 6
     /// The ring glyph's stroke (D18).
@@ -57,6 +60,9 @@ enum BoardLayout {
         }
         return widths
     }
+    /// A tile caption's descent (`micro`), from its baseline to the foot of its line: a dot grid stops this far above the tile's inset, so
+    /// its last row stands on the caption's baseline rather than in the descenders' room (owner, 2026-12-19).
+    static var captionDescent: CGFloat { -NSFont.systemFont(ofSize: TypeScale.size(.micro)).descender }
     /// The startup disk's dot grid (4x): one dot per hundredth of the disk.
     static let dotColumns = 20
     static let dotRows = 5
@@ -235,9 +241,10 @@ enum BoardLayout {
     /// A tool sheet's filter chip (28 pt) and the picture in its rows (28 pt; render "TinySift — Large Files Sheet").
     static let sheetChip: CGFloat = 28
     static let sheetPicture: CGFloat = 28
-    /// A tool sheet's state column (Projects: the page's own 130 pt) and its size column, wide enough for `640 MB of 3.2 GB`.
+    /// A tool sheet's state column (Projects: the page's own 130 pt) and its size column, wide enough for the worst scene's
+    /// `987.65 GB of 1.08 TB`, so no size pushes its row's state off the column (owner, 2026-12-19; 104 held only `640 MB of 3.2 GB`).
     static let sheetStateColumn: CGFloat = 130
-    static let sheetSizeColumn: CGFloat = 104
+    static let sheetSizeColumn: CGFloat = 132
     /// The app icon over a tool sheet's message (40 pt; render "TinySift — Docker Sheet — Not running").
     static let sheetMessagePicture: CGFloat = 40
     /// The Browsers sheet: a browser's icon on its group line, and the slot an extension row keeps for `Remove in <browser>`.

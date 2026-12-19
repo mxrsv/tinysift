@@ -23,27 +23,35 @@ private struct BoardApplicationsFaceHeader: View {
 
     static let backTitle = "Back to Applications"
 
+    /// Where the title starts, for the sentence under it: after Back and the icon, each with its gap.
+    private var textLead: CGFloat {
+        (back == nil ? 0 : BoardLayout.sheetButton + Theme.Space.s3) + (appPath == nil ? 0 : BoardLayout.sheetButton + Theme.Space.s3)
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.Space.s3) {
-            if let back {
-                BoardSheetButton(symbol: "chevron.left", label: Self.backTitle, action: back)
-                    .keyboardShortcut(.cancelAction)
-                    .help(Self.backTitle)
-                    .background { MenuShortcut(key: "[", disabled: false, action: back) }
-            }
-            if let appPath {
-                Image(nsImage: InstalledAppIcons.icon(for: appPath)).resizable()
-                    .frame(width: BoardLayout.sheetButton, height: BoardLayout.sheetButton).accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: Theme.Space.s1) {
+        // The title centred on the buttons' 32 pt line, as every board sheet's heading is (`BoardSheetHeading`); the sentence under it.
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.Space.s3) {
+                if let back {
+                    BoardSheetButton(symbol: "chevron.left", label: Self.backTitle, action: back)
+                        .keyboardShortcut(.cancelAction)
+                        .help(Self.backTitle)
+                        .background { MenuShortcut(key: "[", disabled: false, action: back) }
+                }
+                if let appPath {
+                    Image(nsImage: InstalledAppIcons.icon(for: appPath)).resizable()
+                        .frame(width: BoardLayout.sheetButton, height: BoardLayout.sheetButton).accessibilityHidden(true)
+                }
                 Text(title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.middle).mayCutOff().accessibilityAddTraits(.isHeader)
-                Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Theme.Space.s3)
+                BoardSheetButton(symbol: "xmark", label: "Close", action: close)
+                    .disabled(back == nil)
+                    .help("Close")
             }
-            Spacer(minLength: Theme.Space.s3)
-            BoardSheetButton(symbol: "xmark", label: "Close", action: close)
-                .disabled(back == nil)
-                .help("Close")
+            .frame(minHeight: BoardLayout.sheetButton)
+            Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, textLead)
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.top, BoardLayout.sheetInset - BoardLayout.handleTop - BoardLayout.handleHeight)
@@ -64,6 +72,8 @@ private struct BoardApplicationsGroupTitle: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // On the rows' inset, where their ticks start, as a tool sheet's group line and the Review sheet's section labels are.
+        .padding(.horizontal, BoardLayout.sheetRowInset)
         .padding(.top, Theme.Space.s2)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -79,7 +89,8 @@ extension View {
     }
 }
 
-/// A warning with its step (a running app, an expired review, a refusal): the orange triangle, the sentence, the buttons.
+/// A warning with its step (a running app, an expired review, a refusal): the orange triangle, the sentence, the buttons, in the face of
+/// a tool sheet's warning line.
 private struct BoardApplicationsBanner<Actions: View>: View {
     let text: String
     var symbol = Severity.warning.symbol
@@ -93,7 +104,10 @@ private struct BoardApplicationsBanner<Actions: View>: View {
             Spacer(minLength: Theme.Space.s2)
             actions
         }
-        .boardApplicationsRow()
+        // The face of a tool sheet's warning line (`BoardToolNotice`, Browsers' held line): no fill, its triangle and buttons on the
+        // list's own edges.
+        .padding(.vertical, Theme.Space.s2)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
 }
@@ -293,7 +307,7 @@ private struct BoardUninstallItemRow: View {
             if let held = item.heldBy {
                 Text(CleanCopy.protectionPill(held)).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label)
                     .lineLimit(1).fixedSize()
-                    .padding(.horizontal, Theme.Space.s2).frame(height: BoardLayout.rowButton)
+                    .padding(.horizontal, Theme.Space.s3).frame(height: BoardLayout.rowButton)
                     .background(Theme.Look.Board.button, in: Capsule())
             }
             Text(kind.tag).font(.scaled(.micro, .value)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
@@ -482,7 +496,8 @@ struct BoardUninstallReport: View {
         return HStack(spacing: Theme.Space.s3) {
             Image(systemName: outcome.symbol).font(.icon(.small, .value))
                 .foregroundStyle(warns ? Theme.Look.Board.warning : Theme.Look.Board.label)
-                .frame(width: BoardLayout.sheetPicture).accessibilityHidden(true)
+                // The review's tick column, so the paths do not move when the review turns into the report.
+                .frame(width: LookTickBox.side).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: CleanReviewPresentation.abbreviate(result.path)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.middle).mayCutOff().help(result.path)

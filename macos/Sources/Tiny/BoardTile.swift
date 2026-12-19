@@ -7,7 +7,7 @@ import SwiftUI
 //                                    strip's baseline, and at most one graphic
 //   BoardStrip(label:) { tiles }     a strip that hugs its tiles, its label above its left edge, near black with a deep shadow; with
 //                                    no label, the menu bar popover's strip of several rows
-//   BoardRingGlyph(tone:level:)      the 14 pt ring of CPU and Memory: round caps on a 10% white track
+//   BoardRingGlyph(tone:level:)      the 12 pt ring of CPU and Memory in the 14 pt box: round caps on a 10% white track
 
 /// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
 /// tile is in (D14). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
@@ -221,7 +221,7 @@ private struct BoardGlyph: View {
         case .ring(let tone, let level):
             BoardRingGlyph(tone: tone, level: level)
         case .tool(let tool):
-            ToolLogo(tool: tool, size: BoardLayout.glyph)
+            ToolLogo(tool: tool, size: BoardLayout.glyphMark)
         case .broom:
             BroomGlyph(icon: .small, weight: TypeScale.weight(.value)).foregroundStyle(Theme.Look.Board.value)
         case .app(let bundleID, let fallback):
@@ -234,8 +234,8 @@ private struct BoardGlyph: View {
     }
 }
 
-/// CPU's and Memory's 14 pt ring (D18): the level in the reading's tone from the top, clockwise, with round caps, over a 10% white
-/// track. No value inside it.
+/// CPU's and Memory's 12 pt ring in the 14 pt glyph box (D18): the level in the reading's tone from the top, clockwise, with round caps,
+/// over a 10% white track. No value inside it.
 struct BoardRingGlyph: View {
     let tone: BoardRingTone
     let level: Double?
@@ -250,6 +250,8 @@ struct BoardRingGlyph: View {
                     .rotationEffect(.degrees(-90))
             }
         }
+        // Drawn at the symbols' optical size, centred in the 14 pt glyph box.
+        .frame(width: BoardLayout.glyphMark, height: BoardLayout.glyphMark)
         .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
         .accessibilityHidden(true)
     }
@@ -269,9 +271,10 @@ private struct BoardTileGraphic: View {
     var body: some View {
         switch graphic {
         case .dots(let used):
-            BoardDotGrid(used: used)
+            BoardDotGrid(used: used).padding(.bottom, BoardLayout.captionDescent)
         case .halfDots(let used):
             BoardDotGrid(used: used, columns: BoardLayout.halfDotColumns, dot: BoardLayout.halfDot, gap: BoardLayout.halfDotGap)
+                .padding(.bottom, BoardLayout.captionDescent)
         case .go:
             // Decoration: the whole tile is the button, so the arrow takes no focus of its own.
             Image(systemName: "arrow.right").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)

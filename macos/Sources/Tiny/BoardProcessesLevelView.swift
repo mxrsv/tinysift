@@ -168,7 +168,8 @@ struct BoardProcessesLevelView: View {
                 Color.clear.frame(width: 2 * BoardLayout.rowButton + Theme.Space.s3 + Theme.Space.s1, height: 1)
             }
             .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-            .padding(.horizontal, BoardLayout.sheetRowInset)
+            // The heading starts on the level's left edge with its figures, strip and Ports; the column titles end where the rows' do.
+            .padding(.trailing, BoardLayout.sheetRowInset)
             ForEach(shown.rows) { row in rowView(row, expanded: expanded) }
         }
     }
@@ -243,7 +244,7 @@ struct BoardProcessesLevelView: View {
             BoardProcessMenu(line: ended ? nil : child.line, perform: actions.performLine).padding(.leading, Theme.Space.s1)
             Color.clear.frame(width: BoardLayout.rowButton, height: 1)
         }
-        .padding(.leading, BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge - BoardLayout.sheetPicture - Theme.Space.s3 + BoardLayout.sheetPicture)
+        .padding(.leading, BoardProcessesLayout.childLeading)
         .padding(.trailing, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardProcessesLayout.processRow)
         .accessibilityElement(children: .contain)
@@ -296,6 +297,8 @@ struct BoardProcessesLevelView: View {
                 }
             }
         }
+        // An ended process leaves only words: the footer keeps a button's height, so its rim does not move.
+        .frame(minHeight: BoardLayout.sheetButton)
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.vertical, Theme.Space.s4)
         .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
@@ -325,22 +328,13 @@ private struct BoardProcessMenu: View {
 
     var body: some View {
         if let line, line.isLive, !line.actions.isEmpty {
-            Menu {
-                if let refusal = line.refusal { Text(verbatim: refusal) }
-                ForEach(line.actions, id: \.self) { action in
-                    Button(action.title) { perform(action, line) }
-                }
-            } label: {
-                Image(systemName: "ellipsis").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.value)
-                    .frame(width: BoardLayout.rowButton, height: BoardLayout.rowButton)
-                    .background(Theme.Look.Board.button, in: Circle())
-                    .contentShape(Circle())
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Actions for \(line.name), PID \(line.pid)")
-            .accessibilityLabel("Actions for \(line.name), PID \(line.pid)")
+            // The shared boxed `⋯` at the row button's size: a borderless `Menu` drops its label's circle and 24 pt frame, which moved
+            // this row's figures off the columns of the rows without one.
+            let refusal = line.refusal.map { [LookMenuItem(title: $0, enabled: false, action: {})] } ?? []
+            LookMenuButton(items: refusal + line.actions.map { action in LookMenuItem(title: action.title) { perform(action, line) } },
+                           label: "Actions for \(line.name), PID \(line.pid)", boxed: true, height: BoardLayout.rowButton,
+                           icon: .micro)
+                .help("Actions for \(line.name), PID \(line.pid)")
         } else {
             Color.clear.frame(width: BoardLayout.rowButton, height: BoardLayout.rowButton)
         }

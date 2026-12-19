@@ -160,7 +160,8 @@ struct BoardDockerSheetView: View {
             case .scan:
                 BoardActionButton(title: "Scan", action: scan).disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "")
             case .scanAgain:
-                BoardSheetButton(title: BoardDockerSheet.scanAgain, action: scan)
+                // The body's one start is System Blue, as Large Files', Duplicates' and Projects' are.
+                BoardActionButton(title: BoardDockerSheet.scanAgain, action: scan)
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "Scan again")
             case nil:

@@ -199,7 +199,7 @@ private struct BoardPopoverRowView: View {
             Spacer(minLength: Theme.Space.s2)
             if row.quits {
                 Text(AppQuitLabel.bare).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.value)
-                    .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1 / 2)
+                    .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
                     .background(quitFocused ? Theme.Look.Board.quitFillHover : Theme.Look.Board.quitFill, in: Capsule())
                     .contentShape(Capsule())
                     // Keyboard focus shows it as the pointer does (DESIGN.md "Interaction recipes"), on its focus tint.
@@ -216,6 +216,9 @@ private struct BoardPopoverRowView: View {
         .background(lit ? Theme.Look.Board.popoverRowHover : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius, style: .continuous))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        // The hover fill reaches 8 pt into the popover's inset, so the icon and the figure stand on the popover's content edges with
+        // `Top apps`, the bar and the chart.
+        .padding(.horizontal, -Theme.Space.s2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.spoken)
         .accessibilityActions {
