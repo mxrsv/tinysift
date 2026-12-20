@@ -5,12 +5,16 @@ import TinyEngine
 extension Main {
     static let agentsSheetScenes: Set<SnapshotScene> = [
         .agentsSheet, .agentsSheetEmpty, .agentsSheetOff, .agentsSheetWaiting, .agentsSheetOffer, .agentsSheetLimit, .agentsSheetUnavailable, .agentsSheetWorst,
+        .agentsSheetSessionPopover,
     ]
 
     /// The sheet over the `board` scene's board, on invented sessions and limits: nothing reads this Mac and nothing is ended. A render,
     /// not the running app. `agents-sheet-worst` is the minimum window with a long repo name, a low limit and more than six ended.
+    /// `agents-sheet-session-popover`: the working `tinysift` session's popover open under its line (D127, D133), the session started
+    /// 1h 12m ago with four processes, behind `SessionPopoverSwitch`; the window is taller so the popover's foot shows.
     @MainActor static func renderAgentsSheet(_ scene: SnapshotScene, to url: URL) async throws {
-        let model = AgentsSheetModel(sheetInputs(scene))
+        let inputs = sheetInputs(scene)
+        let model = AgentsSheetModel(inputs)
         let inline: BoardTileContent? = switch scene {
         case .agentsSheetOffer, .agentsSheetLimit, .agentsSheetUnavailable: model.limitTiles.first
         default: nil
@@ -19,11 +23,14 @@ extension Main {
         let listed = NavigationSections.listed
         let hug = BoardLayout.defaultWindow(listed: listed)
         let size = scene == .agentsSheetWorst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
-            : NSSize(width: hug.width, height: hug.height)
+            : NSSize(width: hug.width, height: hug.height + (scene == .agentsSheetSessionPopover ? SessionPopoverFixture.room : 0))
+        let session = sessionPopover(scene, inputs: inputs)
         let sheet = VStack(spacing: 0) {
             AgentsSheetHeader(caption: model.caption, close: {})
-            BoardScroll(inlinePopover: inline?.limit.map { AnyView(AgentsLimitPopover(limit: $0)) }, padding: BoardLayout.sheetInset) { width, _ in
-                AgentsSheetView(model: model, width: width, collapsed: .constant(reference ? ["/dev/kyant.dev", "/dev/landing"] : []), inline: inline?.id)
+            BoardScroll(inlinePopover: inline?.limit.map { AnyView(AgentsLimitPopover(limit: $0)) }
+                ?? session.map { AnyView(BoardSessionPopoverView(model: $0.model)) }, padding: BoardLayout.sheetInset) { width, _ in
+                AgentsSheetView(model: model, width: width, collapsed: .constant(reference ? ["/dev/kyant.dev", "/dev/landing"] : []), inline: inline?.id,
+                                sessionPopover: session == nil ? nil : { _, _, _ in AnyView(EmptyView()) }, inlineSession: session?.id)
             }
         }
         try await renderInTitledWindow(
@@ -32,6 +39,17 @@ extension Main {
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             size: size, to: url, pageScrolls: true)
         print("Rendered \(scene.rawValue) to \(url.path)")
+    }
+
+    /// The popover of the `tinysift` session in `agents-sheet-session-popover`, built as the window builds it; nil in the other scenes.
+    @MainActor private static func sessionPopover(_ scene: SnapshotScene, inputs: AgentsBoardInputs) -> (id: String, model: BoardSessionPopover)? {
+        guard scene == .agentsSheetSessionPopover, let live = inputs.sessions, let session = live.first(where: { $0.root.pid == 11 }) else { return nil }
+        let rows = live.flatMap(\.members)
+        let repo = AgentsBoardModel(inputs).sessions.repos.first { row in row.sessions.contains { $0.id == session.id } }
+        let labels = AgentsSheetModel.labels(repo?.sessions ?? [session])
+        let model = SessionPopoverFixture.popover(session, rows: rows, ports: [3000], branch: "main", label: labels[session.id], held: nil,
+                                                  board: AgentsBoardModel(inputs), at: inputs.now)
+        return (session.id, model)
     }
 
     /// The approved tab's five sessions, measured together. The worst case adds a long name, a low limit and more than six ended.
@@ -43,9 +61,22 @@ extension Main {
             (11, "claude", repo, 110, 820), (12, "codex", repo, 0, 310),
             (13, "codex", "kyant.dev", 0, 810), (14, "claude", "kyant.dev", 0, 810), (15, "codex", "landing", 60, 540),
         ]
-        let rows = specs.map { pid, name, _, cpu, memory in
+        var rows = specs.map { pid, name, _, cpu, memory in
             FfiProcessInfo(pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: 1, startTime: UInt64(pid),
                            cpuPercent: cpu, cpuMeasured: true, memoryBytes: memory << 20, executablePath: "/bin/\(name)", cpuTimeNs: nil, refusal: nil)
+        }
+        if scene == .agentsSheetSessionPopover {
+            // The popover's session: started 1h 12m before the sheet's clock, with three children; its line sums them (110% of one core).
+            let start = now.timeIntervalSince1970 - 4320
+            rows = rows.map { row in
+                guard row.pid == 11 else { return row }
+                return FfiProcessInfo(pid: 11, name: "claude", user: "me", isCurrentUser: true, parentPid: 1, startTime: UInt64(start), cpuPercent: 80,
+                                      cpuMeasured: true, memoryBytes: 600 << 20, executablePath: "/bin/claude", cpuTimeNs: 26 * 60_000_000_000, refusal: nil)
+            }
+            rows += [(21, "node", 18, 140), (22, "vitest", 10, 60), (23, "git", 2, 20)].map { pid, name, cpu, memory in
+                FfiProcessInfo(pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: 11, startTime: UInt64(start + 60), cpuPercent: cpu,
+                               cpuMeasured: true, memoryBytes: memory << 20, executablePath: "/bin/\(name)", cpuTimeNs: 2 * 60_000_000_000, refusal: nil)
+            }
         }
         let live = AgentSessions.make(rows, workingDirectories: Dictionary(uniqueKeysWithValues: specs.map { ($0.0, "/dev/\($0.2)") }))
         let idle = live.filter { !AgentWork.isBusy($0) }.map { session in

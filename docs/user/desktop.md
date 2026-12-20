@@ -179,7 +179,11 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**. Its
   children and **More** open the same sheet at their group. After a run the [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
   says what was freed, what moved to the Trash and what stayed.
-- **TOOLS**, **APPS** and **AGENTS** show their figures and limits; the **Agents** tab in the top bar lists the running sessions.
+- **TOOLS**, **APPS** and **AGENTS** show their figures and limits; the **Agents** sheet lists the running sessions. In a development
+  build (Develop › Session Popover), an AGENTS session tile, or a session line on the Agents sheet, opens the session's
+  [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
+  time and memory, its ports, PID and parent, its five busiest processes, and **Open Folder**, **Copy Path** and **Quit…**, which asks
+  first. Force Quit stays in the session line's **⋯**, and every process in the full process list.
 - **…** › **Edit Board** reorders tiles within their strip, hides or shows them, and reorders strips.
 
 ### Not on the board yet

@@ -241,6 +241,8 @@ enum BoardLayout {
     static let sheetRowInset: CGFloat = 14
     /// A row's name over its caption or reason: 2 pt apart.
     static let sheetRowLine: CGFloat = 2
+    /// A session line in the Agents sheet sits under its repo's name, past the repo row's chevron and folder.
+    static let sheetNestedIndent = 2 * (glyph + gap)
     static let swatch: CGFloat = 8
     static let rowButton: CGFloat = 24
     /// An item inside an open Review row: 36 pt tall; `Show N more` 32 pt (render "TinySift — Review Sheet — App Caches").

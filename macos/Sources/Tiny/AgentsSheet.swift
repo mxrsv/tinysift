@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The Agents sheet (track C item 4; D124 to D139, drawn as a sheet since the owner chose one on 2026-12-18): the tool sheets' header, then
 /// the limit windows and the sessions by repo. The AGENTS strip's Sessions, More and session tiles, Search and the menu bar open it as a new
-/// trail; a session's landing opens its repo. A session line has no destination until the session popover (D127, item 5).
+/// trail; a session's landing opens its repo. A session line opens the session's popover under itself (D127, D133, item 5) while
+/// `SessionPopoverSwitch` is on, and nothing while it is off.
 struct AgentsSheetHost: View {
     let state: AppState
     @State private var held = AgentsHeldOrder()
@@ -19,7 +20,10 @@ struct AgentsSheetHost: View {
                     AgentsSheetHeader(caption: model.caption, close: close, settings: settings,
                                       trail: state.boardCrumb(now: context.date), trailBack: { state.boardBack(steps: $0) })
                     BoardScroll(padding: BoardLayout.sheetInset) { width, proxy in
-                        AgentsSheetView(model: model, width: width, collapsed: $collapsed, actions: .live(state))
+                        AgentsSheetView(model: model, width: width, collapsed: $collapsed, actions: .live(state),
+                                        sessionPopover: SessionPopoverSwitch.isOn ? { session, label, close in
+                                            AnyView(BoardSessionPopoverHost(state: state, id: session.id, label: label, close: close))
+                                        } : nil)
                             .onChange(of: ids, initial: true) { _, ids in
                                 held = held.extended(with: ids)
                                 if inputs.sessions != nil { collapsed.formIntersection(ids) }
@@ -104,13 +108,22 @@ struct AgentsSheetActions {
 }
 
 struct AgentsSheetView: View {
+    /// A session line's popover (D127): the session, the name its line shows, and how to close it. Nil while `SessionPopoverSwitch` is off.
+    typealias SessionPopover = (AgentSession, String, _ close: @escaping () -> Void) -> AnyView
+
     static let top = "agents-sheet-strip"
     let model: AgentsSheetModel
     let width: CGFloat
     @Binding var collapsed: Set<String>
     var actions = AgentsSheetActions()
+    /// A scene's open popover: the limit tile it hangs from.
     var inline: String?
+    var sessionPopover: SessionPopover?
+    /// A scene's open session popover: the session whose line it hangs from, which shows as under the pointer.
+    var inlineSession: String?
     @State private var shown: String?
+    /// The session whose popover is open; one at a time across the repos.
+    @State private var shownSession: String?
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -185,7 +198,8 @@ struct AgentsSheetView: View {
                 .font(.scaled(.micro, .value))
                 .padding(.horizontal, BoardLayout.sheetRowInset)
                 ForEach(model.sessions.repos) { row in
-                    AgentsRepoRow(row: row, expanded: !collapsed.contains(row.id), actions: actions) {
+                    AgentsRepoRow(row: row, expanded: !collapsed.contains(row.id), actions: actions, popover: sessionPopover,
+                                  shownSession: $shownSession, inlineSession: inlineSession) {
                         if !collapsed.insert(row.id).inserted { collapsed.remove(row.id) }
                     }
                     .id(row.id)
@@ -255,6 +269,9 @@ private struct AgentsRepoRow: View {
     let row: AgentsSessionRow
     let expanded: Bool
     let actions: AgentsSheetActions
+    let popover: AgentsSheetView.SessionPopover?
+    @Binding var shownSession: String?
+    let inlineSession: String?
     let toggle: () -> Void
     @State private var hovering = false
 
@@ -328,12 +345,13 @@ private struct AgentsRepoRow: View {
             LookMenuItem(title: "Open Folder", enabled: session.directory != nil) { actions.session(.openFolder, session) },
             LookMenuItem(title: "Copy Path", enabled: session.directory != nil) { actions.session(.copyPath, session) },
         ]
-        return HStack(spacing: BoardLayout.gap) {
+        return AgentsSessionLineView(session: session, label: label, popover: popover, shown: $shownSession, inline: inlineSession == session.id) {
             ToolLogo(tool: session.tool, size: BoardLayout.glyph)
                 .accessibilityLabel(session.tool.displayName)
             Text(label).lineLimit(1).truncationMode(.middle).mayCutOff()
                 .foregroundStyle(Theme.Look.Board.label).frame(maxWidth: .infinity, alignment: .leading)
             AgentsColumns(status: line.state, cpu: working ? AgentsSheetModel.cores([session]) : line.figure, memory: line.memory.sheetText, quiet: !working)
+        } controls: {
             HStack(spacing: BoardLayout.gap) {
                 BoardRowButton(title: working ? "Quit…" : "End…") {
                     if working { actions.session(.quit, session) } else { actions.end([session.id], .session) }
@@ -345,9 +363,57 @@ private struct AgentsRepoRow: View {
             }
             .frame(width: AgentsColumns.controls, alignment: .trailing)
         }
-        .padding(.leading, BoardLayout.sheetRowInset + 2 * (BoardLayout.glyph + BoardLayout.gap))
+    }
+}
+
+/// A session line (D133): no fill and no chevron, its End… or Quit… and `⋯` at its end. While `SessionPopoverSwitch` is on, a click on
+/// the line (or Return and Space with keyboard focus) opens the session's popover under it (D127), the line lit as a sheet row under the
+/// pointer while the popover is open, as a tile shows its ring; the controls keep their own clicks.
+private struct AgentsSessionLineView<Info: View, Controls: View>: View {
+    let session: AgentSession
+    let label: String
+    let popover: AgentsSheetView.SessionPopover?
+    @Binding var shown: String?
+    /// A scene's open popover hangs from this line.
+    let inline: Bool
+    @ViewBuilder let info: () -> Info
+    @ViewBuilder let controls: () -> Controls
+    @State private var hovering = false
+
+    var body: some View {
+        let open = shown == session.id || inline
+        let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius, style: .continuous)
+        HStack(spacing: BoardLayout.gap) {
+            clickable(HStack(spacing: BoardLayout.gap) { info() }
+                .padding(.leading, BoardLayout.sheetRowInset)
+                .frame(maxHeight: .infinity))
+            controls()
+        }
         .padding(.trailing, BoardLayout.sheetRowInset)
         .frame(height: BoardLayout.sheetItemRow)
+        .background(popover != nil && (open || hovering) ? Theme.Look.Board.rowHover : Color.clear, in: shape)
+        .onHover { hovering = $0 }
+        .popover(isPresented: presented, arrowEdge: .bottom) { popover?(session, label) { shown = nil } }
+        .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline ? $0 : nil }
+        .padding(.leading, BoardLayout.sheetNestedIndent)
+    }
+
+    @ViewBuilder private func clickable(_ content: some View) -> some View {
+        if popover != nil {
+            content
+                .contentShape(Rectangle())
+                .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { shown = shown == session.id ? nil : session.id }
+                .handCursor()
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Shows the session's details")
+        } else {
+            content
+        }
+    }
+
+    private var presented: Binding<Bool> {
+        Binding(get: { popover != nil && shown == session.id }, set: { if !$0, shown == session.id { shown = nil } })
     }
 }
 

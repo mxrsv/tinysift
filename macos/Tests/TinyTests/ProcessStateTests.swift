@@ -96,6 +96,7 @@ import TinyEngine
             try BoardEditTests.run()
             try await BoardKeysTests.run()
             try await BoardPopoverTests.run()
+            try await BoardSessionPopoverTests.run()
             try await BoardDiskSheetTests.run()
             try await BoardScanTests.run()
             try await BoardReviewTests.run()
