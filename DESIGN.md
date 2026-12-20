@@ -719,8 +719,11 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which stays a tint, so
   the app's no-focus-ring rule holds (owner 2026-12-14, spec D59).
 - Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white) and the whole tile stops the scan;
-  the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in the tile's
-  bottom inset, ending before the Stop, so the value keeps the strip's baseline (spec D34, inferred placement).
+  the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in, ending
+  before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
+  4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the 20 pt corners; a strip
+  or menu bar row that can show one keeps that 8 pt lane under every value, so CLEAN's and AGENTS' values sit 8 pt higher than
+  the other strips' and never move when a bar comes or goes (owner 2026-12-20, spec D231).
   A running clean looks the same (owner 2026-12-16, spec D78): the value is what the run has processed so far, in white, the
   caption the page's `Cleaning… N of M · P%` (`SmartCleanRefreshRun.caption`), the bar the run's meter, and the whole tile is Stop,
   held while macOS's password dialog waits (built; scene `board-cleaning`).

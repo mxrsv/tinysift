@@ -83,6 +83,9 @@ struct BoardTileContent: Equatable, Identifiable {
     /// Smart Clean's found total as one full green bar along the tile's foot (D56): each part's share of it, the children's order then
     /// More, split by `BoardLayout.segmentGap`; nil with no result to draw. A running scan's white bar (`progress`) takes its place.
     var segments: [Double]?
+    /// The tile can draw a bar along its foot in some state (Smart Clean, a limit): a strip holding it keeps `BoardLayout.barLane` under
+    /// every value, so the values do not move when a bar comes or goes (D231).
+    var barLane = false
     /// True only when the label comes from user data whose length the app does not choose (an agent session's folder name).
     /// App-chosen labels leave this false so `check-scene-text.py` catches accidental truncation.
     var labelMayCut = false

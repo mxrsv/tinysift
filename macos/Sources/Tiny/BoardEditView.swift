@@ -31,12 +31,16 @@ struct BoardArranged<Content: View>: View {
     @Environment(\.boardEditor) private var editor
 
     var body: some View {
-        if let editor, editor.editing {
-            BoardEditStrip(strip: strip, tiles: tiles, arrows: arrows, editor: editor)
-        } else {
-            let shown = editor?.arrangement.arranged(tiles, in: strip).shown ?? tiles
-            if !shown.isEmpty { content(shown) }
+        let shown = editor?.arrangement.arranged(tiles, in: strip).shown ?? tiles
+        Group {
+            if let editor, editor.editing {
+                BoardEditStrip(strip: strip, tiles: tiles, arrows: arrows, editor: editor)
+            } else if !shown.isEmpty {
+                content(shown)
+            }
         }
+        // A strip showing a tile that can draw a bar keeps the bar's lane under every value, editing or not (D231).
+        .environment(\.boardBarLane, shown.contains(where: \.barLane))
     }
 }
 
