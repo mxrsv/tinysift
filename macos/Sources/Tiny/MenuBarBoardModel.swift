@@ -65,6 +65,7 @@ struct MenuBarBoard: Equatable {
         tile.shortCaption = board.shortCaption
         tile.valueTone = board.valueTone
         tile.progress = board.progress
+        tile.barLane = true
         tile.graphic = .go
         if board.target == .smartCleanScan || board.state == .neverScanned {
             tile.state = .value(noScan)

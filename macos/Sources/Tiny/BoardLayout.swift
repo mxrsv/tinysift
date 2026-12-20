@@ -38,8 +38,12 @@ enum BoardLayout {
     static let goButton: CGFloat = 40
     /// A limit's bar under its value: 4 pt tall, across the tile.
     static let bar: CGFloat = 4
-    /// A running scan's bar sits this far above the tile's foot, centred in the 10 pt bottom inset under the caption (D34).
-    static let scanBarDrop = (tileInset - bar) / 2
+    /// A bar along a tile's foot (a scan's, a clean's, Smart Clean's result, a limit) stands on the 10 pt bottom inset, this far under
+    /// the caption, level with the arrow's foot, so its round ends clear the tile's 20 pt corners (owner, 2026-12-20, D231).
+    static let barGap: CGFloat = 4
+    /// The room a strip that can show a bar keeps under every tile's value group, so its values share one baseline (D14) whether a bar
+    /// shows or not: the bar and its gap.
+    static let barLane: CGFloat = bar + barGap
     /// Smart Clean's green bar (D56): its parts 2 pt apart, never told apart by a falling opacity.
     static let segmentGap: CGFloat = 2
 
