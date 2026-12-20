@@ -38,6 +38,8 @@ enum BoardLayout {
     static let goButton: CGFloat = 40
     /// A limit's bar under its value: 4 pt tall, across the tile.
     static let bar: CGFloat = 4
+    /// The clear tile left on each side of a limit bar's projected mark.
+    static let barMarkClear: CGFloat = 1
     /// A bar along a tile's foot (a scan's, a clean's, Smart Clean's result, a limit) stands on the 10 pt bottom inset, this far under
     /// the caption, level with the arrow's foot, so its round ends clear the tile's 20 pt corners (owner, 2026-12-20, D231).
     static let barGap: CGFloat = 4
@@ -237,6 +239,8 @@ enum BoardLayout {
     static let sheetRow: CGFloat = 52
     static let sheetRowGap: CGFloat = 6
     static let sheetRowInset: CGFloat = 14
+    /// A row's name over its caption or reason: 2 pt apart.
+    static let sheetRowLine: CGFloat = 2
     static let swatch: CGFloat = 8
     static let rowButton: CGFloat = 24
     /// An item inside an open Review row: 36 pt tall; `Show N more` 32 pt (render "TinySift — Review Sheet — App Caches").

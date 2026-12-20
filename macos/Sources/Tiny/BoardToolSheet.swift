@@ -334,7 +334,7 @@ struct BoardToolGroupHeader: View {
             if let tick { BoardToolTickView(tick: tick) } else { Color.clear.frame(width: LookTickBox.side, height: 1) }
             Image(systemName: kind.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: kind.pictureWidth, height: LookTickBox.side).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                     Text(name).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                     if let count = kind.count {
@@ -615,7 +615,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
             if pictureWidth > 0 {
                 picture().frame(width: pictureWidth, height: BoardLayout.sheetPicture).accessibilityHidden(true).padding(.leading, indent)
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
                 if let detail, !detail.isEmpty {
                     HStack(alignment: .firstTextBaseline, spacing: detail.hasPrefix(":") ? 0 : Theme.Space.s1) {
                         Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)

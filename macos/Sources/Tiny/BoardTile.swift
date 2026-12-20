@@ -337,7 +337,7 @@ struct BoardBar: View {
                 if projected {
                     // As on the Agents page, the mark is at the share left. Leave 1 pt of clear tile on each side.
                     Theme.Look.Board.warning.frame(width: 2, height: BoardLayout.bar + 4)
-                        .padding(.horizontal, 1).background(Theme.Look.Board.tile)
+                        .padding(.horizontal, BoardLayout.barMarkClear).background(Theme.Look.Board.tile)
                         .offset(x: end - 2)
                 }
             }

@@ -265,7 +265,7 @@ private struct AgentsRepoRow: View {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.icon(.micro)).frame(width: BoardLayout.glyph)
                 Image(systemName: "folder").font(.icon(.small))
                 // The name over its warning, as a tool sheet's row puts a reason under its name: the sheet has no room for a pill beside it.
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
                     Text(row.name).font(.scaled(.label, .title)).lineLimit(1).truncationMode(.middle).mayCutOff()
                     if let pill = row.pillText {
                         HStack(spacing: Theme.Space.s1) {
