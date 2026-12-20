@@ -26,6 +26,7 @@ cargo test --workspace --all-targets --locked
 # Native macOS app and FFI bindings
 node scripts/export-site-metadata.mjs --check
 scripts/build-tiny-ffi.sh
+# Agents need explicit permission for each local run (AGENTS.md).
 scripts/test-native.sh
 ```
 
@@ -113,7 +114,7 @@ history is never rewritten.
 - One concern per PR, title in the same `type(scope): description` form.
 - Fill in the [template](.github/pull_request_template.md): what changed and why, and how you
   tested it.
-- Run the [verification checks](docs/operations/development.md#verification) locally before merge. CI runs
+- Run the [verification checks](docs/operations/development.md#verification) before merge. CI runs
   only by hand (`gh workflow run ci.yml --ref <branch>`); `main` requires no status check.
 
 ## Releases
