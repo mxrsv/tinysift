@@ -52,7 +52,7 @@ struct ConfirmDialogCard: View {
                         HStack(spacing: Theme.Space.s2) {
                             Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable()
                                 .frame(width: Self.pathIcon, height: Self.pathIcon).accessibilityHidden(true)
-                            Text(FolderScopePath.display(path)).font(.scaled(.caption)).lineLimit(1).truncationMode(.middle).help(path)
+                            Text(FolderScopePath.display(path)).font(.scaled(.caption)).lineLimit(1).truncationMode(.middle).mayCutOff().help(path)
                         }
                     }
                     if let more = copy.pathsMore {

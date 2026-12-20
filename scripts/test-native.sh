@@ -336,6 +336,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SettingsSupport.swift"
   "$ROOT/macos/Sources/Tiny/ConfirmDialog.swift"
   "$ROOT/macos/Sources/Tiny/ConfirmDialogCard.swift"
+  "$ROOT/macos/Sources/Tiny/CutText.swift"
   "$ROOT/macos/Sources/Tiny/HandCursor.swift"
   "$ROOT/macos/Sources/Tiny/Theme.swift"
   "$ROOT/macos/Sources/Tiny/WindowPolicy.swift"
