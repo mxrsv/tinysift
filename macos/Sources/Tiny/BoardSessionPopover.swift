@@ -3,7 +3,6 @@ import TinyEngine
 
 // An agent session's popover (spec 2026-12-13-widget-board, track C item 5: D27, D127, D133, D134): under an AGENTS session tile on the
 // board, or under a session line of the Agents sheet, in the CPU popover's recipe (DESIGN.md › Board › Interaction recipes). Dark only.
-// Behind `SessionPopoverSwitch`.
 //
 // Public API
 //   BoardSessionPopoverView(model:...)       the header, the cores, Ran, Cost, Memory, Ports, PID and Parent, the top five processes, the footer

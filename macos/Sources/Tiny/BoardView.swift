@@ -119,8 +119,8 @@ struct BoardWindow: View {
         case .smartCleanStop: state.boardStopSmartClean()
         case .cleanGroup(let id): state.openReviewSheet(.group(id))
         case .cleanMore: state.openReviewSheet(.more)
-        // With `SessionPopoverSwitch` on, AGENTS' strip opens a session's popover itself (`BoardTileContent.sessionPopover`); this is the
-        // switch off: the Agents sheet at the session's repo.
+        // AGENTS' strip opens a session's popover itself (`BoardTileContent.sessionPopover`); a session target opened any other way
+        // lands on the Agents sheet at the session's repo.
         case .session(let id):
             state.open(.item(.agents, .session(id, directory: state.agentSessions.first { $0.id == id }?.directory)))
         case .diskSheet: state.openDiskSheet()
@@ -257,7 +257,7 @@ private struct BoardAgentsHost: View {
                 if let limit = tile.limit {
                     AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) })
                 } else if let id = tile.sessionPopover {
-                    // A session tile opens its popover under itself (D127), behind `SessionPopoverSwitch`; off, it opens the Agents sheet.
+                    // A session tile opens its popover under itself (D127).
                     BoardSessionPopoverHost(state: state, id: id, close: close)
                 }
             }

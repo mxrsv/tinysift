@@ -179,8 +179,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**. Its
   children and **More** open the same sheet at their group. After a run the [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
   says what was freed, what moved to the Trash and what stayed.
-- **TOOLS**, **APPS** and **AGENTS** show their figures and limits; the **Agents** sheet lists the running sessions. In a development
-  build (Develop › Session Popover), an AGENTS session tile, or a session line on the Agents sheet, opens the session's
+- **TOOLS**, **APPS** and **AGENTS** show their figures and limits; the **Agents** sheet lists the limits and the running sessions by
+  repo. An AGENTS session tile, or a session line on the Agents sheet, opens the session's
   [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
   time and memory, its ports, PID and parent, its five busiest processes, and **Open Folder**, **Copy Path** and **Quit…**, which asks
   first. Force Quit stays in the session line's **⋯**, and every process in the full process list.
@@ -188,9 +188,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 
 ### Not on the board yet
 
-Large Files, Duplicates, Projects, Docker, Browsers, Applications (with Uninstall and Homebrew updates) and the full process list open as
-sheets over the board. The other sidebar pages are gone and have no sheet yet: **Login Items**, the **Agents** page and
-Storage's folder levels. A tile, a menu bar item, a notification or Search that would open one of them keeps the board and shows a
+Large Files, Duplicates, Projects, Docker, Browsers, Applications (with Uninstall and Homebrew updates), Agents and the full process list
+open as sheets over the board. The other sidebar pages are gone and have no sheet yet: **Login Items** and Storage's folder levels. A tile, a menu bar item, a notification or Search that would open one of them keeps the board and shows a
 toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)). The command-line tool `sift` still
 covers login items and scans ([CLI guide](../README.md#user-guides)).
 

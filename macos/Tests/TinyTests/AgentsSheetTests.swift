@@ -3,13 +3,10 @@ import TinyEngine
 
 @MainActor enum AgentsSheetTests {
     static func run() async throws {
-        let previous = AgentsSheetSwitch.override
-        defer { AgentsSheetSwitch.override = previous }
-        AgentsSheetSwitch.override = true
         try strip()
         try windows()
         try await confirmations()
-        print("PASS: Agents sheet states and wrapping, numbered names, window readings and age, board routing, session confirmations and its switch")
+        print("PASS: Agents sheet states and wrapping, numbered names, window readings and age, board routing, session confirmations and every landing")
     }
 
     private static func strip() throws {
@@ -156,16 +153,12 @@ import TinyEngine
         state.visible = false
         state.endOnAgentsSheet([other.id], scope: .session)
         try check(state.actions.pending == nil, "a stale menu cannot start an End")
-        // Off for release (`AgentsSheetSwitch`): the Develop menu closes the sheet, and no landing reaches it.
+        // On in every build (release 0.17 R2): an Agents landing opens the sheet, never D68's toast, and the Develop menu leaves it open.
         state.visible = true
         state.screen = .agents
-        try check(state.boardSheet?.kind == .agents, "the sheet is open before its switch turns off")
-        AgentsSheetSwitch.override = false
-        defer { AgentsSheetSwitch.override = true }
+        try check(state.boardSheet?.kind == .agents && state.actions.notice?.text != BoardNotYet.text(.agents),
+                  "an Agents landing opens the sheet, not the toast")
         state.devFlagsChanged()
-        try check(state.boardSheet == nil, "turning the switch off closes the sheet")
-        state.screen = .agents
-        try check(state.boardSheet == nil && state.screen == .overview && state.actions.notice?.text == BoardNotYet.text(.agents),
-                  "with the switch off an Agents landing stays on the board with D68's toast")
+        try check(state.boardSheet?.kind == .agents, "a Develop menu change leaves the Agents sheet open")
     }
 }

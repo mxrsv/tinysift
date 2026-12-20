@@ -11,7 +11,7 @@ extension Main {
     /// The sheet over the `board` scene's board, on invented sessions and limits: nothing reads this Mac and nothing is ended. A render,
     /// not the running app. `agents-sheet-worst` is the minimum window with a long repo name, a low limit and more than six ended.
     /// `agents-sheet-session-popover`: the working `tinysift` session's popover open under its line (D127, D133), the session started
-    /// 1h 12m ago with four processes, behind `SessionPopoverSwitch`; the window is taller so the popover's foot shows.
+    /// 1h 12m ago with four processes; the window is taller so the popover's foot shows.
     @MainActor static func renderAgentsSheet(_ scene: SnapshotScene, to url: URL) async throws {
         let inputs = sheetInputs(scene)
         let model = AgentsSheetModel(inputs)

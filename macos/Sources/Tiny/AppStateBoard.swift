@@ -82,7 +82,7 @@ enum BoardSheet: Equatable, Sendable {
     /// The Processes sheet (track B, D99 to D101, D218 to D227), on the popover's measure: CPU or Memory. A new measure moves within the open
     /// sheet, as a new focus does on the Review sheet.
     case processes(BoardPopoverKind)
-    /// The Agents sheet (track C item 4, D124 to D139 as a sheet, owner 2026-12-18): limits, then sessions by repo, behind `AgentsSheetSwitch`.
+    /// The Agents sheet (track C item 4, D124 to D139 as a sheet, owner 2026-12-18): limits, then sessions by repo.
     case agents
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
@@ -363,8 +363,8 @@ extension AppState {
             boardSheet = .applications
             return true
         // The AGENTS strip's Sessions, More and session tiles, Search and the menu bar open the Agents sheet as a new trail (D154); a
-        // session's landing opens its repo there (`statsOpenRequest`). Behind its switch until the owner turns it on for release.
-        case .agents where AgentsSheetSwitch.isOn:
+        // session's landing opens its repo there (`statsOpenRequest`).
+        case .agents:
             boardAfterDisk = nil
             boardTrail = []
             boardSheet = .agents

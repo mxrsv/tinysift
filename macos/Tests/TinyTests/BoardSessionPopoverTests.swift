@@ -2,19 +2,16 @@ import Foundation
 import TinyEngine
 
 /// Track C item 5 (spec 2026-12-13-widget-board, D127, D133, AC8): an AGENTS session tile and a session line of the Agents sheet open the
-/// session's popover behind `SessionPopoverSwitch`, and off the tile still opens the Agents sheet; the popover reads the session panel's
-/// own facts, at most five processes in cores, no Force Quit, and a Quit… that only asks, bound to the root's PID plus start time. Fakes
-/// only: the terminate call is recorded and never reaches a process.
+/// session's popover; the popover reads the session panel's own facts, at most five processes in cores, no Force Quit, and a Quit…
+/// that only asks, bound to the root's PID plus start time. Fakes only: the terminate call is recorded and never reaches a process.
 @MainActor enum BoardSessionPopoverTests {
     static func run() async throws {
-        let previous = SessionPopoverSwitch.override
-        defer { SessionPopoverSwitch.override = previous }
-        try theSwitchRoutesTheTile()
+        try aSessionTileOpensItsPopover()
         try thePopoverReadsThePanel()
         try anIdleSessionSaysHowLong()
         try quitSaysWhyItCannot()
         try await quitOnlyAsks()
-        print("PASS: 5 session popover checks (the switch routes the tile; the panel's facts, five processes in cores, the branch; idle words; refused, held and ended; Quit… only asks, bound to the root)")
+        print("PASS: 5 session popover checks (a session tile opens its popover; the panel's facts, five processes in cores, the branch; idle words; refused, held and ended; Quit… only asks, bound to the root)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -51,22 +48,16 @@ import TinyEngine
         return (model, session)
     }
 
-    /// D127 behind its switch: on, a session tile opens its popover under itself; off, it opens the Agents sheet (`BoardTarget.session`),
-    /// as before. Limits and More keep what they open.
-    private static func theSwitchRoutesTheTile() throws {
+    /// D127: a session tile opens its popover under itself. Limits and More keep what they open.
+    private static func aSessionTileOpensItsPopover() throws {
         let sessions = (1...5).map { BoardAgents.Session(id: "s\($0)", tool: .claudeCode, label: "repo\($0)", cpu: Double(100 - $0)) }
         let tiles = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 40, share: 0.4)], sessions: sessions).tiles
         guard let session = tiles.first(where: { $0.id == "session-s1" }), let limit = tiles.first, let more = tiles.last, more.id == "sessions-more" else {
             throw CheckFailure(message: "a limit, three sessions and More: \(tiles.map(\.id))")
         }
-        SessionPopoverSwitch.override = false
-        try check(session.target == .session("s1") && session.sessionPopover == nil && !session.opensPopover,
-                  "off, a session tile opens the Agents sheet at its repo, as before")
-        try check(limit.opensPopover && !more.opensPopover, "off, a limit keeps its popover and More its sheet")
-        SessionPopoverSwitch.override = true
-        try check(session.sessionPopover == "s1" && session.opensPopover, "on, a session tile opens its own popover under itself")
+        try check(session.sessionPopover == "s1" && session.opensPopover, "a session tile opens its own popover under itself")
         try check(limit.opensPopover && limit.sessionPopover == nil && !more.opensPopover && more.target == .screen(.agents),
-                  "on, a limit and More open what they opened")
+                  "a limit and More open what they opened")
     }
 
     /// D127 and the inferred lines: the cores as the tile writes them, Ran, Cost and Memory, Ports sorted, PID and Parent, the branch

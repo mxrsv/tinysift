@@ -45,7 +45,7 @@ extension Main {
         case dialog = "blocks-confirm-dialogs", newLookToast = "blocks-toast",
              statsPagesLogos = "blocks-logos", lookBlocksNotice = "blocks-notice", lookBlocksSurfaces = "blocks-surfaces",
              lookV2Broom = "blocks-broom", boardTiles = "blocks-board-tiles"
-        // The board's Agents sheet (AgentsSheetSwitch)
+        // The board's Agents sheet
         case agentsSheet = "agents-sheet"
         case agentsSheetEmpty = "agents-sheet-empty"
         case agentsSheetOff = "agents-sheet-off"
@@ -54,7 +54,7 @@ extension Main {
         case agentsSheetLimit = "agents-sheet-limit"
         case agentsSheetUnavailable = "agents-sheet-unavailable"
         case agentsSheetWorst = "agents-sheet-worst"
-        // An agent session's popover (SessionPopoverSwitch)
+        // An agent session's popover
         case agentsSheetSessionPopover = "agents-sheet-session-popover"
         case boardSessionPopover = "board-session-popover"
         case boardSessionPopoverWorst = "board-session-popover-worst"
@@ -157,10 +157,6 @@ extension Main {
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)
         defer { cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite) }
-        // The Agents sheet stays behind its switch: every other scene draws the board the released app draws.
-        AgentsSheetSwitch.override = agentsSheetScenes.contains(scene)
-        // So does the session popover: only its own scenes draw a session tile or line that opens one.
-        SessionPopoverSwitch.override = boardSessionPopoverScenes.contains(scene) || scene == .agentsSheetSessionPopover
         if boardSessionPopoverScenes.contains(scene) {
             try await renderBoardSessionPopover(scene, to: url)
             return

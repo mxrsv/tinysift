@@ -2,8 +2,7 @@ import SwiftUI
 
 /// The Agents sheet (track C item 4; D124 to D139, drawn as a sheet since the owner chose one on 2026-12-18): the tool sheets' header, then
 /// the limit windows and the sessions by repo. The AGENTS strip's Sessions, More and session tiles, Search and the menu bar open it as a new
-/// trail; a session's landing opens its repo. A session line opens the session's popover under itself (D127, D133, item 5) while
-/// `SessionPopoverSwitch` is on, and nothing while it is off.
+/// trail; a session's landing opens its repo. A session line opens the session's popover under itself (D127, D133, item 5).
 struct AgentsSheetHost: View {
     let state: AppState
     @State private var held = AgentsHeldOrder()
@@ -21,9 +20,9 @@ struct AgentsSheetHost: View {
                                       trail: state.boardCrumb(now: context.date), trailBack: { state.boardBack(steps: $0) })
                     BoardScroll(padding: BoardLayout.sheetInset) { width, proxy in
                         AgentsSheetView(model: model, width: width, collapsed: $collapsed, actions: .live(state),
-                                        sessionPopover: SessionPopoverSwitch.isOn ? { session, label, close in
+                                        sessionPopover: { session, label, close in
                                             AnyView(BoardSessionPopoverHost(state: state, id: session.id, label: label, close: close))
-                                        } : nil)
+                                        })
                             .onChange(of: ids, initial: true) { _, ids in
                                 held = held.extended(with: ids)
                                 if inputs.sessions != nil { collapsed.formIntersection(ids) }
@@ -108,7 +107,8 @@ struct AgentsSheetActions {
 }
 
 struct AgentsSheetView: View {
-    /// A session line's popover (D127): the session, the name its line shows, and how to close it. Nil while `SessionPopoverSwitch` is off.
+    /// A session line's popover (D127): the session, the name its line shows, and how to close it. Nil in a scene that
+    /// opens none.
     typealias SessionPopover = (AgentSession, String, _ close: @escaping () -> Void) -> AnyView
 
     static let top = "agents-sheet-strip"
@@ -366,9 +366,9 @@ private struct AgentsRepoRow: View {
     }
 }
 
-/// A session line (D133): no fill and no chevron, its End… or Quit… and `⋯` at its end. While `SessionPopoverSwitch` is on, a click on
-/// the line (or Return and Space with keyboard focus) opens the session's popover under it (D127), the line lit as a sheet row under the
-/// pointer while the popover is open, as a tile shows its ring; the controls keep their own clicks.
+/// A session line (D133): no fill and no chevron, its End… or Quit… and `⋯` at its end. A click on the line (or Return and Space with
+/// keyboard focus) opens the session's popover under it (D127), the line lit as a sheet row under the pointer while the popover is open,
+/// as a tile shows its ring; the controls keep their own clicks.
 private struct AgentsSessionLineView<Info: View, Controls: View>: View {
     let session: AgentSession
     let label: String

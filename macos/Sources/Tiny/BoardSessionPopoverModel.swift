@@ -125,10 +125,10 @@ extension SessionPopoverModel {
 }
 
 extension BoardTileContent {
-    /// The session whose popover this tile opens under itself (D127): an AGENTS session tile while `SessionPopoverSwitch` is on. Off,
-    /// nil, and the tile opens the Agents sheet at its repo as before (`BoardTarget.session`).
+    /// The session whose popover this tile opens under itself (D127): an AGENTS session tile; nil for
+    /// every other tile.
     var sessionPopover: String? {
-        guard SessionPopoverSwitch.isOn, case .session(let id)? = target else { return nil }
+        guard case .session(let id)? = target else { return nil }
         return id
     }
 

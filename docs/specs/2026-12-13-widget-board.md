@@ -1083,3 +1083,7 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   the scan's `node_modules` sizes count pnpm's hard-linked files that a delete would not free (the caption could overstate).
   A fresh read-only review of the draft found the 90-day tick gap, row ticks re-ticking hidden folders, worktree ticks, unstable
   `kind` strings and a vanishing chip; D233, D234, D232 and D240 settle them. Nothing built.
+- 2026-12-20: track C items 4 and 5 on for release (release 0.17 R2, owner): #210 merged into `feat/board-agents-tab`, `main` merged
+  in, and `AgentsSheetSwitch`, `SessionPopoverSwitch`, their `DevFlag` cases, the switch-off routes (an Agents landing's D68 toast, a
+  session tile opening the Agents sheet) and their checks deleted in #208. Users no longer lose the Agents page; Login Items and
+  Storage's folder levels still keep D68's toast.
