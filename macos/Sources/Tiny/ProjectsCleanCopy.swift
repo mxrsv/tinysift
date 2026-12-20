@@ -16,7 +16,7 @@ enum ProjectsCleanCopy {
     static let measuring = "Wait for the worktree sizes."
     /// Why Clean waits while a worktree core could not measure is ticked.
     static let unmeasurable = "A ticked worktree has no size. Untick it to clean."
-    static let nothingTicked = "Nothing is ticked."
+    static let nothingTicked = "Nothing is selected."
     /// The build-output preview failed and Clean left no reason of its own.
     static let previewFailed = "Clean could not list the build output. Scan again."
     /// The worktree part while it runs, after the build output's run (`PageCleanRunNotice`).

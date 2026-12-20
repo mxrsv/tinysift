@@ -69,7 +69,7 @@ enum AgentsEnd {
             return ActionRequest(
                 target: .processes(roots), title: "End “\(first.label)”?",
                 message: "Asks \(first.tool.displayName) (PID \(first.root.pid)) to quit. Unsaved work in it may be lost.\(rest)",
-                confirmLabel: "End session", isDestructive: false, summary: "End session “\(first.label)” (PID \(pids))")
+                confirmLabel: "End Session", isDestructive: false, summary: "End session “\(first.label)” (PID \(pids))")
         }
         let count = ending.count
         let place: String

@@ -40,7 +40,7 @@ struct CleanFailureGroup: Equatable, Identifiable {
         var title: String {
             switch self {
             case .allowAccess: PermissionCopy.allowFullDisk
-            case .automationSettings: "Automation settings…"
+            case .automationSettings: "Automation Settings…"
             case .scanAgain: "Scan Again"
             case .copyCommand: "Copy Command"
             case .reveal: "Show in Finder"

@@ -12,7 +12,7 @@ enum SearchGroup: Int, CaseIterable, Sendable {
         case .sessions: "Agent sessions"
         case .apps: "Apps & processes"
         case .ports: "Ports"
-        case .pages: "Pages"
+        case .pages: "Board"
         }
     }
 }
@@ -49,7 +49,7 @@ enum SearchAction: Equatable, Sendable {
         case .quit: "Quit…"
         case .forceQuit: "Force Quit…"
         case .copyPID: "Copy PID"
-        case .revealInFinder: "Reveal in Finder"
+        case .revealInFinder: "Show in Finder"
         case .openRepo: "Open repo"
         }
     }

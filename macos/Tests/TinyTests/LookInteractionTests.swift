@@ -84,7 +84,7 @@ import TinyEngine
         // `⋯` acts on the row the panel shows: View Details opens kernel_task, Reveal shows kernel_task's program.
         var opened: [String] = []
         let items = LookTableActions.menu(for: kernel, groups: ranked, sessions: sessions) { opened.append($0.id) }
-        try check(items.map(\.title) == ["View Details", "Reveal in Finder"] && items.allSatisfy(\.enabled), "both items act on kernel_task")
+        try check(items.map(\.title) == ["View Details", "Show in Finder"] && items.allSatisfy(\.enabled), "both items act on kernel_task")
         LookPopUpMenu(items: items).perform(0)
         try check(opened == [kernel.id], "View Details opens kernel_task, not Safari: \(opened)")
         try check(LookTableActions.revealPath(nodeGroup) == "/opt/homebrew/bin/node", "Reveal shows the row's program")

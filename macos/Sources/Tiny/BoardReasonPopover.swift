@@ -67,6 +67,7 @@ struct BoardReasonPopoverView: View {
                 .contentShape(Circle())
                 .statsActivatable(cornerRadius: BoardLayout.Popover.close / 2, action: actions.close)
                 .handCursor()
+                .help("Close")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Close")
                 .accessibilityAddTraits(.isButton)

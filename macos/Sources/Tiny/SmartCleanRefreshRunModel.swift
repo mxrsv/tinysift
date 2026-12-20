@@ -344,7 +344,7 @@ struct SmartCleanRefreshDoneLine: Equatable, Identifiable {
         }
     }
 
-    static let emptyTrashTitle = "Empty Trash"
+    static let emptyTrashTitle = "Empty Trash…"
 
     let id: String
     let text: String

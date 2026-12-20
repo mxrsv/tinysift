@@ -222,7 +222,8 @@ import TinyEngine
         await running?.value
         var line = try unwrap(result(state), "the move's line")
         let figure = LargeFilesFigure(bytes: 900 * megabyte, isExact: true).text
-        try check(line.title == DuplicatesCopy.moved(figure: figure, copies: 1, groups: 1) && line.mark == .symbol("trash") && line.detail == nil, "the page's own sentence: \(line)")
+        try check(line.title == DuplicatesCopy.moved(figure: figure, copies: 1, groups: 1) && line.mark == .symbol("trash") && line.detail == BoardBrowsersSheet.scanEndsUndo,
+                  "the page's own sentence, and that Scan Again ends Undo, as on Browsers: \(line)")
         try check(line.actions == [.undo(enabled: true), .emptyTrash(enabled: true)] && !line.dismissable, "Undo and Empty Trash, no × (D95, D104): \(line.actions)")
         try check(result(state, finder: .blocked("off"))?.actions == [.undo(enabled: true), .openAutomation], "Finder switched off offers its settings instead of Empty Trash")
         state.noteEmptyTrashRefused()
@@ -242,9 +243,10 @@ import TinyEngine
         state.toggleSelectAll()
         try await move(state)
         let line = try unwrap(result(state), "the line")
-        try check(line.mark == .warning && line.detail == "b.bin: its 1 extra copy stayed, because the copy that stays changed after the scan.", "the group that stayed, with why: \(line)")
+        try check(line.mark == .warning && line.detail?.hasPrefix("b.bin: its 1 extra copy stayed, because the copy that stays changed after the scan.") == true, "the group that stayed, with why: \(line)")
         let b = try unwrap(state.group("b"), "b")
-        try check(BoardDuplicatesSheet.row(b, page: state, home: home).warning == line.detail, "and its row wears the warning")
+        let warning = try unwrap(BoardDuplicatesSheet.row(b, page: state, home: home).warning, "the row's warning")
+        try check(line.detail == warning + "\n" + BoardBrowsersSheet.scanEndsUndo, "and its row wears the warning, the line adding what Scan Again costs: \(line)")
         try check(BoardDuplicatesSheet.open(b, page: state, expanded: false, home: home).copies.first { $0.isKeeper }?.caption == DuplicatesCopy.keeperChanged, "the kept copy says it changed")
         try check(BoardDuplicatesSheet.Result.problemLines("1\n2\n3\n4\n5") == ["1", "2", "3", "and 2 more"], "three reasons, then a count")
     }
@@ -281,7 +283,7 @@ import TinyEngine
         let line = try unwrap(result(state), "the line")
         let figure = LargeFilesFigure(bytes: 900 * megabyte, isExact: true).text
         try check(line.title == DuplicatesCopy.moved(figure: figure, copies: 1, groups: 1), "the earlier move's line stands: \(line.title)")
-        try check(line.detail == "Nothing was moved.\nb.bin: its 1 extra copy stayed, because the copy that stays changed after the scan.", "with what the later one did: \(String(describing: line.detail))")
+        try check(line.detail?.hasPrefix("Nothing was moved.\nb.bin: its 1 extra copy stayed, because the copy that stays changed after the scan.") == true, "with what the later one did: \(String(describing: line.detail))")
         let b = try unwrap(state.group("b"), "b")
         try check(BoardDuplicatesSheet.row(b, page: state, home: home).warning == "b.bin: its 1 extra copy stayed, because the copy that stays changed after the scan.",
                   "the row wears the later move's warning, not the earlier move's")

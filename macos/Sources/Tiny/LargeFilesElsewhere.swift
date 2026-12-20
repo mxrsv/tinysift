@@ -69,7 +69,7 @@ enum LargeFilesElsewhereCopy {
         guard file.kind == "Virtual machine" || file.kind == "Screen recording" else {
             return "A \((file.kind ?? "item").lowercased()) that \(app) manages."
         }
-        return "A \((file.kind ?? "item").lowercased()) that \(app) manages: one bundle in \(app)'s library."
+        return "A \((file.kind ?? "item").lowercased()) that \(app) manages: one bundle in \(app)’s library."
     }
 
     /// OW1 without "anyway": remove it in the app so the app's list stays right. FN1: how to get the space back.
@@ -87,7 +87,7 @@ enum LargeFilesElsewhereCopy {
         case "Screen recording": " The video and screenshots inside it go with it."
         default: ""
         }
-        return "Remove it in \(app) so \(app)'s own list stays right.\(inside)"
+        return "Remove it in \(app) so \(app)’s own list stays right.\(inside)"
     }
 
     /// The main action: "Open in UTM". It only opens the app, so it never says it shows the item. Nil when no app is known.

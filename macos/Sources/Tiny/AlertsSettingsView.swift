@@ -42,7 +42,7 @@ struct AlertsSettingsView: View {
 enum AlertsCopy {
     static let turnedOff = "Notifications are turned off for TinySift in macOS."
     static let toastsTitle = "Show alerts under the menu bar item"
-    static let toastsNote = "Each alert below shows once under TinySift's menu bar item, even when it doesn't notify. Click it to open its reading."
+    static let toastsNote = "Each alert below shows once under TinySift’s menu bar item, even when it doesn’t notify. Click it to open its reading."
 }
 
 /// AL5: macOS has notifications turned off for TinySift. The switches keep their state; the line says so and opens System Settings.

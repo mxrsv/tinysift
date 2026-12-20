@@ -71,6 +71,8 @@ struct MenuBarBoardFrame<Results: View>: View {
                             BoardTile(content: tile, open: tile.target.map { target in { actions.openTarget(target) } })
                         }
                     }
+                    // A row with a tile that can draw a bar keeps its lane under every value, as a board strip does (D231).
+                    .environment(\.boardBarLane, row.contains(where: \.barLane))
                 }
             }
         }

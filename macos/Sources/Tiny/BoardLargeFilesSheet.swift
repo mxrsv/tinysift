@@ -51,7 +51,8 @@ import TinyEngine
         let waiting = files.phase == .found && !files.isBusy && files.scanBlocked && files.moveBlockedReason == nil
         let held = files.moveBlockedReason.map { "\($0). Wait for it to finish." } ?? (waiting ? files.scanHeldReason ?? Self.waitForOperation : nil)
         let words: String
-        if let held, !picked.isEmpty {
+        // A hold comes before `Nothing selected`: the header's Scan Again waits on it too and says why only here (D152).
+        if let held {
             words = held
         } else if picked.isEmpty {
             words = Self.nothingSelected
@@ -71,7 +72,7 @@ import TinyEngine
     /// A group lists ten files before `Show N more` (D108), not the page's five.
     static let sectionLimit = 10
     static let nothingSelected = "Nothing selected"
-    static let waitForOperation = "Wait for the current operation to finish."
+    static let waitForOperation = "Wait for the current task to finish."
 
     /// The saved scan the tile shows (D106): the kept total's date while it is fresh and found something; nil otherwise.
     static func savedScan(_ kept: CleanLastScan?, now: Date) -> CleanLastScan? {
@@ -140,7 +141,9 @@ import TinyEngine
                 actions.append(toast.finderOff ? .openAutomation : .emptyTrash(enabled: !files.isWorking && files.moveBlockedReason == nil))
             }
             let undoLine = toast.detail == LargeFilesToast.undoLine
-            return Result(mark: mark, title: toast.title, detail: undoLine ? nil : toast.detail,
+            // Scan Again stays on while Undo stands, as on Browsers, so the line says what it costs (detail review 2026-12-19).
+            let details = [undoLine ? nil : toast.detail, files.canUndo ? BoardBrowsersSheet.scanEndsUndo : nil].compactMap { $0 }
+            return Result(mark: mark, title: toast.title, detail: details.isEmpty ? nil : details.joined(separator: "\n"),
                           undoHelp: files.canUndo ? LargeFilesToast.undoLine : nil, actions: actions,
                           dismissable: !actions.contains(.undo))
         }

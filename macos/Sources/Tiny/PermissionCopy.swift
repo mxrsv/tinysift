@@ -76,7 +76,7 @@ enum PermissionCopy {
     static func summary(_ kind: PermissionKind) -> String {
         switch kind {
         case .fullDiskAccess: "Lets scans read protected folders, so totals can be complete. Scanning only reads."
-        case .finderAutomation: "Lets TinySift ask Finder to empty the Trash when you choose that, and to move an uninstalled app's items to the Trash."
+        case .finderAutomation: "Lets TinySift ask Finder to empty the Trash when you choose that, and to move an uninstalled app’s items to the Trash."
         }
     }
 
@@ -85,7 +85,7 @@ enum PermissionCopy {
         case .fullDiskAccess:
             "macOS keeps some folders private. With Full Disk Access, TinySift can read them when it scans."
         case .finderAutomation:
-            "Emptying the Trash, and Uninstall's moves to the Trash, go through Finder, so macOS asks whether TinySift may control Finder. Clean moves items to the Trash itself."
+            "Emptying the Trash, and Uninstall’s moves to the Trash, go through Finder, so macOS asks whether TinySift may control Finder. Clean moves items to the Trash itself."
         }
     }
 
@@ -98,7 +98,7 @@ enum PermissionCopy {
             "It cannot promise every file: ownership, ACLs and unavailable volumes can still block a read."]
         case .finderAutomation: [
             "macOS shows its own prompt when a confirmed operation first needs Finder. TinySift never asks at launch or while scanning.",
-            "Uninstall moves items to the Trash through Finder; Clean's moves skip Finder. Either way, they stay in the Trash until it is emptied. Permanent deletion, pruning, emptying the Trash and runtime removal cannot be undone.",
+            "Uninstall moves items to the Trash through Finder; Clean’s moves skip Finder. Either way, they stay in the Trash until it is emptied. Permanent deletion, pruning, emptying the Trash and runtime removal cannot be undone.",
             "If you decline, remaining Finder work stops. Earlier successful removals are not undone; the report keeps each outcome and nothing is retried.",
             "Turning it on later does not replay anything: scan again and confirm again."]
         }

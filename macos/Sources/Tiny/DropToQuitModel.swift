@@ -128,7 +128,7 @@ struct QuitDropSessions {
     }
 
     /// The zone's one line when Tiny cannot quit the target; the reason is the panel's to give.
-    private static func refused(_ name: String) -> Zone { Zone(label: "Can't quit \(name)", request: nil) }
+    private static func refused(_ name: String) -> Zone { Zone(label: "Can’t quit \(name)", request: nil) }
 
     private static func line(_ identity: ProcessIdentity, live: [FfiProcessInfo]) -> Zone {
         guard let process = PopoverBinding.live(identity, in: live) else { return Zone(label: ended, request: nil) }

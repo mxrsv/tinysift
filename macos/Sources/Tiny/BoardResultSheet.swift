@@ -74,20 +74,13 @@ struct BoardResultSheetView: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(alignment: .top, spacing: Theme.Space.s4) {
-            VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                Text(result.title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                Text(result.subtitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
-            }
-            Spacer(minLength: Theme.Space.s4)
+        BoardSheetHeading(title: result.title) {
+            Text(result.subtitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+        } buttons: {
             BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
                 .keyboardShortcut(.cancelAction)
                 .help("Close")
         }
-        .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.top, BoardLayout.sheetInset - BoardLayout.handleTop - BoardLayout.handleHeight)
-        .padding(.bottom, Theme.Space.s4)
     }
 
     // MARK: Parts
@@ -339,7 +332,9 @@ private struct BoardStayedRowView<Action: View>: View {
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.vertical, Theme.Space.s3)
+        // A sheet row's 52 pt around its 32 pt action; a sentence that wraps grows it with 8 pt above and below.
+        .padding(.vertical, Theme.Space.s2)
+        .frame(minHeight: BoardLayout.sheetRow)
     }
 
     @ViewBuilder private var moreLine: some View {

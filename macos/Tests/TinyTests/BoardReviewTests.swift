@@ -181,7 +181,7 @@ import TinyEngine
         let split = SmartCleanSelectedToClean.split(removal: removal, clean: clean)
         try check(sheet.footer == CleanCopy.splitLine(split), "the footer is the split line: \(String(describing: sheet.footer))")
         let labels = CleanCopy.splitParts(split).map(\.label)
-        try check(labels.contains("Tool prune, at most") && labels.contains(where: { $0 == "Frees" || $0 == "To the Trash" }), "its parts: \(labels)")
+        try check(labels.contains("Tool prune") && labels.contains(where: { $0 == "Frees" || $0 == "To the Trash" }), "its parts: \(labels)")
         try check(split.toFree.saturatingAdd(split.toTrash) == removal.deletedBytes.saturatingAdd(removal.trashBytes) && split.toPrune == 600,
                   "the parts add up to the selection: \(split)")
         tick([], in: clean)

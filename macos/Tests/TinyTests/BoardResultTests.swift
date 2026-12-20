@@ -21,7 +21,8 @@ import TinyEngine
         try await stayedHasOneRowPerCauseAndTheInviteWaits()
         try await sheetsOpenedFromSheetsGoBackOneStep()
         try await aStayedRowListsItsPathsLargestFirst()
-        print("PASS: 12 board Result sheet checks (a sheet opened from a sheet takes its place with a crumb and Back, never a loop, Show Disk "
+        try await anOpenToolSheetKeepsItsTrailWhenItRescopes()
+        print("PASS: 13 board Result sheet checks (Scan Folder… in a sheet opened from the disk sheet keeps its crumb; a sheet opened from a sheet takes its place with a crumb and Back, never a loop, Show Disk "
               + "measures nothing and the disk sheet knows the clean; a Stayed row's paths largest first, adding up to its figure; a confirmed run opens it by itself while the tile shows the run with its Stop, a run that "
               + "threw opens the Review sheet, the Startup disk sheet stays and the result follows it, a popover or Find Large Files forgets it, a run that threw under the disk sheet opens the Review sheet after it, a refused Clean says why, a Review sheet opened mid-run turns into the result, the next scan drops it, the lead figure and its colour, one Stayed row per cause and the GitHub invite's rule)")
     }
@@ -313,6 +314,26 @@ import TinyEngine
     /// D154, D155, D158: a sheet opened from another takes its place, which waits behind it; the crumb names where the person came from;
     /// Back goes one step; a link to a sheet already in the trail goes back to it, so the trail never loops; closing closes the trail; a
     /// sheet from a tile starts with none. Show Disk measures nothing, and the disk sheet knows the clean its measurement predates (D159).
+    /// D154: Large Files and Duplicates opened from the disk sheet keep `‹ Macintosh HD` and ⌘[ after their own Scan Folder…, which sets
+    /// `screen` as any way in does; a way in with the sheet closed still starts a new trail.
+    private static func anOpenToolSheetKeepsItsTrailWhenItRescopes() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        for sheet in [BoardSheet.largeFiles, .duplicates] {
+            state.openDiskSheet()
+            state.boardFollow(sheet)
+            try check(state.boardSheet == sheet && state.boardTrail == [.disk], "\(sheet) from the disk sheet has its crumb")
+            state.boardShowFolderSheet(sheet == .largeFiles ? .largeFiles : .duplicates)
+            try check(state.boardSheet == sheet && state.boardTrail == [.disk], "\(sheet)'s Scan Folder… keeps the crumb: \(state.boardTrail)")
+            state.screen = sheet == .largeFiles ? .largeFiles : .duplicates
+            try check(state.boardSheet == sheet && state.boardTrail.isEmpty, "\(sheet) from the menu bar or Search over the open sheet starts a new trail (D154)")
+            state.boardSheet = nil
+            state.screen = sheet == .largeFiles ? .largeFiles : .duplicates
+            try check(state.boardSheet == sheet && state.boardTrail.isEmpty, "\(sheet) from a tile or Search starts with no crumb")
+            state.boardSheet = nil
+        }
+    }
+
     private static func sheetsOpenedFromSheetsGoBackOneStep() async throws {
         let (state, engine, cleanup) = await make()
         defer { cleanup() }

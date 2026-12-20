@@ -448,8 +448,8 @@ import TinyEngine
                     && CleanCopy.comesBack(.notRecoverable) == "Permanent: cannot be restored", "comes-back copy")
         try check(CleanCopy.rowStatus(.appRunning(app: "Code")) == "Not scanned: Code is running."
                     && CleanCopy.rowStatus(.found) == nil, "a row says what was skipped, without the remedy")
-        try check(CleanCopy.privateRowNote(1) == "1 private path left out. Tick it in the review."
-                    && CleanCopy.privateRowNote(2) == "2 private paths left out. Tick them in the review.", "private row note")
+        try check(CleanCopy.privateRowNote(1) == "1 private path left out. Select it in the review."
+                    && CleanCopy.privateRowNote(2) == "2 private paths left out. Select them in the review.", "private row note")
     }
 
     /// Private-looking items are never selected by preselection or the tile toggle, but can be ticked one by one.

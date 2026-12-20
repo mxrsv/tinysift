@@ -83,6 +83,7 @@ struct BoardClean: Equatable {
         var smart = BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .broom, width: .three,
                                      state: .neverScanned, target: .smartClean)
         smart.graphic = .go
+        smart.barLane = true
         if let cleaning {
             // D78: a running Clean looks like the scan: what it has processed so far in white, its count and percent, the white bar,
             // and the whole tile is Stop, held while macOS's password dialog waits. The groups keep their figures dimmed until the report.
@@ -352,6 +353,11 @@ struct BoardTools: Equatable {
         case .failed:
             tile.state = .failed(nil)
             tile.target = .reason
+        case .found(let bytes, let runtime) where bytes == 0:
+            // As the other tools (D37): a scan that found nothing says so, never `0 KB`.
+            tile.state = .nothing
+            tile.caption = "\(BoardClean.nothing) · \(runtime)"
+            tile.shortCaption = BoardClean.nothing
         case .found(let bytes, let runtime):
             tile.state = .value(CleanFigure.sizeText(bytes))
             tile.caption = runtime
@@ -474,6 +480,7 @@ struct BoardAgents: Equatable {
                                         state: limit.waiting ? .warming : .unavailable, target: limit.waiting ? .screen(.agents) : .reason)
             tile.labelMayCut = limit.account != nil
             tile.limit = limit
+            tile.barLane = true
             if limit.offerHidesHints != nil {
                 tile.state = .notInstalled("Show limits")
                 tile.target = .screen(.agents)

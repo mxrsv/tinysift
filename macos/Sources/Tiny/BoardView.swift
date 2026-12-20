@@ -287,8 +287,8 @@ private struct BoardTrayHost: View {
 
 extension BoardPopoverKind {
     var hiddenNotice: ActionNotice {
-        let tiles = self == .cpu ? "CPU is" : "Memory and Pressure are"
-        return ActionNotice(tone: .info, text: "\(tiles) hidden on the board. Show them again in Edit Board.")
+        let tiles = self == .cpu ? "CPU is hidden on the board. Show it" : "Memory and Pressure are hidden on the board. Show them"
+        return ActionNotice(tone: .info, text: "\(tiles) again in Edit Board.")
     }
 
     /// The saved keys of the tiles this popover hangs from (D22: Pressure opens Memory's).
@@ -387,6 +387,16 @@ struct BoardView<TopBar: View, System: View, Clean: View, ToolsAndApps: View, Ag
                 }
                 .frame(maxWidth: .infinity)
                 .boardArrowKeys()
+            }
+            // The scroll's edge cut the top strip's shadow into a hard line under the top bar. Its top padding fades in instead, so the
+            // shadow, and a strip scrolled under the bar, soften there; the strips' labels start below the fade.
+            .mask {
+                VStack(spacing: 0) {
+                    // A mask reads only alpha: the window's own token, from none of it to all of it.
+                    LinearGradient(colors: [Theme.Look.Board.window.opacity(0), Theme.Look.Board.window], startPoint: .top, endPoint: .bottom)
+                        .frame(height: BoardLayout.stripGap)
+                    Rectangle()
+                }
             }
         }
         .background(Theme.Look.Board.window)
@@ -665,15 +675,30 @@ private struct BoardInlinePopover<Content: View>: View {
             .background(Theme.Look.Board.sheet)
             .clipShape(shape)
             .overlay { shape.strokeBorder(Theme.Look.Board.popoverRim, lineWidth: 1) }
-            .background(alignment: .top) {
-                Rectangle().fill(Theme.Look.Board.popover)
-                    .overlay { Rectangle().strokeBorder(Theme.Look.Board.popoverRim, lineWidth: 1) }
-                    .frame(width: BoardLayout.Popover.arrow, height: BoardLayout.Popover.arrow)
-                    .rotationEffect(.degrees(45))
-                    .offset(x: arrowShift, y: -BoardLayout.Popover.arrow / 2)
+            // The arrow is the panel's own fill with only its two sides in the rim: its base covers the panel's rim, so the arrow and
+            // the panel read as one surface, as macOS draws it.
+            .overlay(alignment: .top) {
+                let half = BoardLayout.Popover.arrow * 2.squareRoot() / 2
+                ZStack {
+                    BoardPopoverArrow().fill(Theme.Look.Board.sheet)
+                    BoardPopoverArrow().stroke(Theme.Look.Board.popoverRim, lineWidth: 1)
+                }
+                .frame(width: 2 * half, height: half + 1)
+                .offset(x: arrowShift, y: -half)
             }
             .shadow(color: Theme.Look.Board.popoverShadow, radius: Theme.Look.Board.popoverShadowRadius, y: Theme.Look.Board.popoverShadowY)
             .fixedSize()
+    }
+}
+
+/// A scene popover's arrow: its two sides from the base's ends to the apex, left open so a stroke draws no base; a fill closes it.
+private struct BoardPopoverArrow: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.midX, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        }
     }
 }
 

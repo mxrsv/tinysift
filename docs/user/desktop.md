@@ -78,10 +78,9 @@ smaller window sizes.
   its card, except the switch and **⋯**, and the others slide aside to show where it lands (without sliding under Reduce Motion);
   a row's **⋯** moves it one place with **Move Up** or **Move Down**, for the keyboard, VoiceOver and anyone who does not drag.
 - [**Monitor**](../../macos/Sources/Tiny/MonitorSettingsView.swift) has **Update readings every** (**1 s**, **2 s** or **5 s**,
-  **2 s** by default), **Network speed** (**MB/s**, the default, or **Mbps**) and **Sidebar pages**, a switch for each page the
-  sidebar lists except Overview and Smart Clean. A page switched off leaves the sidebar and the search at once; whatever else opens
-  it, such as a click on the popover's CPU column, still does, and if it is on screen the window shows Overview
-  ([sidebar](../../macos/Sources/Tiny/AppStateSidebar.swift)).
+  **2 s** by default) and **Network speed** (**MB/s**, the default, or **Mbps**). The old **Sidebar pages** switches went with the
+  sidebar: pages hidden there before the board start as hidden tiles once, and **Edit Board** hides tiles now; Search lists every
+  page ([sidebar](../../macos/Sources/Tiny/AppStateSidebar.swift)).
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found

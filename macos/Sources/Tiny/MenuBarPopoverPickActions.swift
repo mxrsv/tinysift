@@ -17,7 +17,7 @@ struct PopoverPickActions: View {
                     .frame(minWidth: PopoverMetrics.barWidth, alignment: .leading).layoutPriority(-1)
                 Spacer(minLength: Theme.Space.s2)
                 LookButton(title: "Details", symbol: "chevron.right", height: PopoverMetrics.control, action: details)
-                    .help("Open \(model.name) in the window").fixedSize().layoutPriority(1)
+                    .help("Open CPU’s top apps in the window").fixedSize().layoutPriority(1)
                 if let target = model.quit {
                     LookButton(title: model.quitTitle, height: PopoverMetrics.control) { quit(target) }
                         .disabled(model.busy)

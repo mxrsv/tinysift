@@ -195,7 +195,7 @@ enum DockerModel {
         case .removed: return "Removed"
         case .kept(let reason): return "Not removed: \(reason)"
         case nil:
-            if case .needs(let name) = row.lock { return "Tick \(name) first" }
+            if case .needs(let name) = row.lock { return "Select \(name) first" }
             return row.status
         }
     }
@@ -211,7 +211,7 @@ enum DockerModel {
     /// The confirmation: volumes first, each by name and size, then the other kinds by count (DK4).
     static func confirmation(_ picked: [Row]) -> ConfirmationCopy {
         let count = picked.reduce(0) { $0 + $1.objects.count }
-        var lines = ["This can't be undone. Docker has no Trash."]
+        var lines = ["This can’t be undone. Docker has no Trash."]
         for volume in picked where volume.kind == .volumes {
             let name = volume.detail.isEmpty ? volume.name : "\(volume.name) \(volume.detail)"
             lines.append("Volume \(name), \(size(volume))")

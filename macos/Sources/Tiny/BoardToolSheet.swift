@@ -52,35 +52,56 @@ struct BoardToolHeader<Extras: View>: View {
     }
 
     private var titleLine: some View {
-        HStack(alignment: .top, spacing: Theme.Space.s4) {
-            VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                Text(title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                // A caption, not a figure: SF Pro, never rounded numerals (Review sheet, build line (9)). Empty where the body's title
-                // already says all there is (Docker not installed).
-                if !caption.isEmpty {
-                    Text(caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
-                }
+        BoardSheetHeading(title: title) {
+            // A caption, not a figure: SF Pro, never rounded numerals (Review sheet, build line (9)). Empty where the body's title
+            // already says all there is (Docker not installed).
+            if !caption.isEmpty {
+                Text(caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
             }
-            Spacer(minLength: Theme.Space.s4)
-            HStack(spacing: Theme.Space.s2) {
-                extras
-                if scanning {
-                    BoardSheetButton(title: "Stop", action: stop).help("Stop the scan")
-                } else if offersScan {
-                    BoardSheetButton(title: "Scan Again", action: scanAgain)
-                        .keyboardShortcut("r", modifiers: .command)
-                        .disabled(scanHeld != nil)
-                        .help(scanHeld ?? "Scan again")
-                }
-                BoardSheetButton(symbol: "xmark", label: "Close", action: close)
-                    .keyboardShortcut(.cancelAction)
-                    .help("Close")
+        } buttons: {
+            extras
+            if scanning {
+                BoardSheetButton(title: "Stop", action: stop).help("Stop the scan")
+            } else if offersScan {
+                BoardSheetButton(title: "Scan Again", action: scanAgain)
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(scanHeld != nil)
+                    .help(scanHeld ?? "")
             }
+            BoardSheetButton(symbol: "xmark", label: "Close", action: close)
+                .keyboardShortcut(.cancelAction)
+                .help("Close")
+        }
+    }
+}
+
+/// Every board sheet's header lines (owner, 2026-12-19): the title centred on its buttons' 32 pt line, so its letters sit level with the
+/// buttons' middle rather than above it, then the caption under both, about `s1` under the title as before.
+struct BoardSheetHeading<Caption: View, Buttons: View>: View {
+    let title: String
+    /// A title the app does not choose (a disk's name) may end in "…".
+    var titleMayCut = false
+    @ViewBuilder var caption: Caption
+    @ViewBuilder var buttons: Buttons
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.Space.s4) {
+                titleText
+                Spacer(minLength: Theme.Space.s4)
+                HStack(spacing: Theme.Space.s2) { buttons }
+            }
+            .frame(minHeight: BoardLayout.sheetButton)
+            caption
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.top, BoardLayout.sheetInset - BoardLayout.handleTop - BoardLayout.handleHeight)
         .padding(.bottom, Theme.Space.s4)
+    }
+
+    @ViewBuilder private var titleText: some View {
+        let text = Text(title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).accessibilityAddTraits(.isHeader)
+        if titleMayCut { text.mayCutOff() } else { text }
     }
 }
 
@@ -122,7 +143,9 @@ struct BoardToolSummary: View {
                 Text(note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(Theme.Space.s4)
+        // The rows' inset at the sides, so the figure, the bar and the legend start and end where the rows' ticks and chevrons do.
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.vertical, Theme.Space.s4)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
@@ -696,14 +719,15 @@ struct BoardToolResult: View {
             // One line is centred on the buttons; with a second line the mark may stay on the first.
             .frame(minHeight: lineHeight)
             .accessibilityHidden(true)
+            // The words take every point the buttons leave, so they wrap at the width they are drawn at and the line grows with them.
+            // A spacer beside them split that room, and a detail measured on one line drew on two past the line's top and foot.
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 Text(title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals().fixedSize(horizontal: false, vertical: true)
                 if let detail {
                     Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(minHeight: lineHeight, alignment: .leading)
-            Spacer(minLength: Theme.Space.s2)
+            .frame(maxWidth: .infinity, minHeight: lineHeight, alignment: .leading)
             HStack(spacing: Theme.Space.s2) {
                 ForEach(actions) { action in
                     BoardSheetButton(title: action.title, action: action.run).disabled(!action.enabled).help(action.help ?? "")
@@ -778,6 +802,8 @@ struct BoardToolMessage<Actions: View>: View {
     var spinning = false
     /// One quiet line under the actions (`Home folder · read-only scan`).
     var quiet: String?
+    /// Why the actions are off, in words under them (spec D152: a held control says why on the sheet, never in a tooltip alone).
+    var held: String?
     /// A picture over the title (Docker's app icon while its runtime is off).
     var picture: AnyView?
     @ViewBuilder var actions: Actions
@@ -785,11 +811,15 @@ struct BoardToolMessage<Actions: View>: View {
     var body: some View {
         VStack(spacing: Theme.Space.s3) {
             if let picture { picture.accessibilityHidden(true) }
-            HStack(spacing: Theme.Space.s2) {
-                if spinning { ProgressView().progressViewStyle(.circular).controlSize(.small) }
-                Text(title).font(.scaled(.heading, .title)).foregroundStyle(Theme.Look.Board.value).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            }
+            // The title stays on the sheet's centre with the counts and buttons under it; a scan's spinner hangs `s2` before it.
+            Text(title).font(.scaled(.heading, .title)).foregroundStyle(Theme.Look.Board.value).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                .overlay(alignment: .leading) {
+                    if spinning {
+                        ProgressView().progressViewStyle(.circular).controlSize(.small)
+                            .padding(.trailing, Theme.Space.s2).fixedSize().frame(width: 0, alignment: .trailing)
+                    }
+                }
             if let text {
                 sentence(text)
             }
@@ -803,6 +833,10 @@ struct BoardToolMessage<Actions: View>: View {
                 }
             }
             HStack(spacing: Theme.Space.s2) { actions }.padding(.top, Theme.Space.s1)
+            if let held {
+                Text(held).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.label).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let quiet {
                 Text(quiet).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).truncationMode(.middle).mayCutOff()
             }

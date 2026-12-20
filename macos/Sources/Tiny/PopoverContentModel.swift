@@ -45,12 +45,12 @@ enum PopoverAction: Hashable, Sendable {
         switch self {
         case .quit: "Quit…"
         case .forceQuit: "Force Quit…"
-        case .revealInFinder: "Reveal in Finder"
+        case .revealInFinder: "Show in Finder"
         case .copyPID: "Copy PID"
-        case .openFolder: "Open folder"
-        case .copyPath: "Copy path"
-        case .endSession: "End session…"
-        case .endAll(let count): "End all \(count) idle…"
+        case .openFolder: "Open Folder"
+        case .copyPath: "Copy Path"
+        case .endSession: "End Session…"
+        case .endAll(let count): "End All \(count) Idle…"
         }
     }
 

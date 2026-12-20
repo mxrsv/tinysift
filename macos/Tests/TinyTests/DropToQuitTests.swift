@@ -78,7 +78,7 @@ import TinyEngine
         let fromLine = zone(.app(main.identity), [app], live: [main, helper])
         let fromTile = zone(.tile(app.id), [app], live: [main, helper])
         try check(fromLine == fromTile, "the app's line resolves as its tile: \(fromLine.label)")
-        try check(fromLine.label == "Can't quit Notes", "a bundle macOS does not list as running says so in one line: \(fromLine.label)")
+        try check(fromLine.label == "Can’t quit Notes", "a bundle macOS does not list as running says so in one line: \(fromLine.label)")
         try check(zone(.app(helper.identity), [app], live: [main, helper]).label == DropToQuit.ended, "a helper's identity is not the app's line")
         // A session panel's root line (`the session`) is draggable the same way and asks the session panel's Quit, not "ended".
         let root = process(920, "claude")
@@ -167,7 +167,7 @@ import TinyEngine
         let system = process(1, "launchd", refusal: .systemProcess)
         let refusedTile = group("launchd", [system])
         let tile = zone(.tile(refusedTile.id), [refusedTile], live: [system])
-        try check(!tile.enabled && tile.request == nil && tile.label == "Can't quit launchd", "a refused tile greys the zone: \(tile.label)")
+        try check(!tile.enabled && tile.request == nil && tile.label == "Can’t quit launchd", "a refused tile greys the zone: \(tile.label)")
         let line = zone(.line(system.identity), [refusedTile], live: [system])
         try check(!line.enabled && line.request == nil, "a refused line drops nothing")
 

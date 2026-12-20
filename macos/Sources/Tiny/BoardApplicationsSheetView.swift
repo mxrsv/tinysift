@@ -203,19 +203,22 @@ private struct BoardApplicationsColumnTitles: View {
 
     private func title(_ text: String, _ column: AppsTableSort.Column) -> some View {
         let on = !sheet.sizing && sheet.sort.column == column
-        return HStack(spacing: Theme.Space.s1) {
-            Text(text).foregroundStyle(on ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1).fixedSize()
-            if on {
-                Image(systemName: sheet.sort.ascending ? "chevron.up" : "chevron.down").font(.icon(.micro, .value))
-                    .foregroundStyle(Theme.Look.Board.label).accessibilityHidden(true)
+        // The word alone takes the column, so `Size` ends on its figures' right edge; the sorted column's arrow hangs `s1` after it, in
+        // the gap to the next column.
+        return Text(text).foregroundStyle(on ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1).fixedSize()
+            .overlay(alignment: .trailing) {
+                if on {
+                    Image(systemName: sheet.sort.ascending ? "chevron.up" : "chevron.down").font(.icon(.micro, .value))
+                        .foregroundStyle(Theme.Look.Board.label).accessibilityHidden(true)
+                        .padding(.leading, Theme.Space.s1).fixedSize().frame(width: 0, alignment: .leading)
+                }
             }
-        }
-        .font(.scaled(.caption, .value))
-        .statsActivatable(cornerRadius: Theme.Radius.small) { if !sheet.sizing { sheet.sort = sheet.sort.picking(column) } }
-        .help(sheet.sizing ? "Sorting waits until every size is in" : "Sort by \(text)")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Sort by \(text)")
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .font(.scaled(.caption, .value))
+            .statsActivatable(cornerRadius: Theme.Radius.small) { if !sheet.sizing { sheet.sort = sheet.sort.picking(column) } }
+            .help(sheet.sizing ? "Sorting waits until every size is in" : "Sort by \(text)")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Sort by \(text)")
+            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -358,7 +361,7 @@ private struct BoardApplicationsRow: View {
             } else {
                 BoardApplicationsRowAction(symbol: "arrow.up.forward.app", label: "Open \(row.app.name)", focus: focus, id: actionID("open"), action: open)
             }
-            BoardApplicationsRowAction(symbol: "folder", label: "Reveal in Finder", focus: focus, id: actionID("reveal"), action: reveal)
+            BoardApplicationsRowAction(symbol: "folder", label: "Show in Finder", focus: focus, id: actionID("reveal"), action: reveal)
             BoardApplicationsRowAction(title: inFlight ? "Quitting…" : "Uninstall…", label: "Uninstall \(row.app.name)",
                                        enabled: control.enabled, help: help(control), focus: focus, id: actionID("uninstall")) {
                 sheet.uninstallPressed(row)
@@ -378,7 +381,7 @@ private struct BoardApplicationsRow: View {
         } else if !row.running {
             Button("Open \(row.app.name)", action: open)
         }
-        Button("Reveal in Finder", action: reveal)
+        Button("Show in Finder", action: reveal)
         Button("Copy Path") { Finder.copy(row.app.path) }
         Divider()
         Button("Uninstall…") { sheet.uninstallPressed(row) }.disabled(row.app.blockedReason != nil)
@@ -416,7 +419,7 @@ private struct BoardApplicationsRowAction: View {
                 Image(systemName: symbol).font(.icon(.micro, .value)).frame(width: BoardLayout.rowButton, height: BoardLayout.rowButton)
             } else if let title {
                 Text(title).font(.scaled(.caption, .value)).lineLimit(1).fixedSize()
-                    .padding(.horizontal, Theme.Space.s2).frame(height: BoardLayout.rowButton)
+                    .padding(.horizontal, Theme.Space.s3).frame(height: BoardLayout.rowButton)
             }
         }
         .foregroundStyle(enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)

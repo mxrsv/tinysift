@@ -19,7 +19,7 @@ import TinyEngine
 
     /// Reveal and Copy Path for an app bundle, also used by the inspector `⋯` menu.
     @ViewBuilder static func bundleItems(_ group: AppGroup) -> some View {
-        reveal(group.bundlePath, title: "Reveal in Finder")
+        reveal(group.bundlePath, title: "Show in Finder")
         Button("Copy Path") { group.bundlePath.map(Finder.copy) }.disabled(group.bundlePath == nil)
     }
 

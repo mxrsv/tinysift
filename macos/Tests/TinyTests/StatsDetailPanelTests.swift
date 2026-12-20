@@ -96,7 +96,7 @@ import TinyEngine
         let group = fold(rows)
         let model = make(group, live: rows)
         try check(model.foldCount == 3 && model.title == "mdworker_shared" && model.kind == "Background · 3 processes", "a fold names its count")
-        try check(model.strong == [.forceQuitAll(3), .quitAll(3)] && model.strong.map(\.title) == ["Force Quit all 3", "Quit all 3"],
+        try check(model.strong == [.forceQuitAll(3), .quitAll(3)] && model.strong.map(\.title) == ["Force Quit All 3", "Quit All 3"],
                   "a fold has Quit all N and Force Quit all N")
         try check(model.lines.count == 3, "each process of a fold also has its own line")
         let request = try require(StatsDetailActions.foldRequest(group, kind: .graceful, live: rows), "a fold asks once")

@@ -87,7 +87,7 @@ extension AppState {
         guard largeFilesFolder?.files.holdsFolderPage != true else { return nil }
         guard path != NSHomeDirectory() else {
             leaveLargeFilesFolder()
-            screen = .largeFiles
+            boardShowFolderSheet(.largeFiles)
             return largeFiles.phase == .idle ? largeFiles.scan(in: nil) : nil
         }
         let engine = FolderLargeFilesEngine(base: largeFilesFolderEngine, root: path, after: folderDiscard)
@@ -102,7 +102,7 @@ extension AppState {
         // A folder's move writes its run report (RM4), as the whole home's does.
         Self.recordRuns(files.runRecorder, as: largeFiles.runRecorder)
         largeFilesFolder = LargeFilesFolder(path: path, fromStorage: fromStorage, files: files)
-        screen = .largeFiles
+        boardShowFolderSheet(.largeFiles)
         largeFilesFolderScan = files.scan(in: path)
         return largeFilesFolderScan
     }
@@ -151,7 +151,7 @@ extension AppState {
         guard duplicatesFolder?.state.holdsFolderPage != true else { return nil }
         guard path != NSHomeDirectory() else {
             leaveDuplicatesFolder()
-            screen = .duplicates
+            boardShowFolderSheet(.duplicates)
             return duplicates.phase == .notScanned ? duplicates.scan(in: nil) : nil
         }
         let engine = FolderDuplicatesEngine(base: duplicatesFolderEngine, root: path, after: folderDiscard)
@@ -162,7 +162,7 @@ extension AppState {
             self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicates.isScanning == true ? RunningScan.duplicates.holdsUp : nil)
         }
         duplicatesFolder = DuplicatesFolder(path: path, fromStorage: fromStorage, state: state)
-        screen = .duplicates
+        boardShowFolderSheet(.duplicates)
         duplicatesFolderScan = state.scan(in: path)
         return duplicatesFolderScan
     }
@@ -267,5 +267,20 @@ extension AppState {
             return storage.scanAgain()
         }
         return storage.scan(folder.path)
+    }
+}
+
+extension AppState {
+    /// A folder scope (the sheet's own Scan Folder…, or home again) lands on its sheet as any way in does, but an open sheet keeps its
+    /// trail and its crumb (D154): Large Files opened from the disk sheet still goes Back to it after a folder scan. With the sheet
+    /// closed it starts a new trail, as a tile does.
+    func boardShowFolderSheet(_ page: Screen) {
+        let sheet: BoardSheet = page == .duplicates ? .duplicates : .largeFiles
+        let kept = boardSheet == sheet ? (trail: boardTrail, afterDisk: boardAfterDisk) : nil
+        screen = page
+        if let kept {
+            boardTrail = kept.trail
+            boardAfterDisk = kept.afterDisk
+        }
     }
 }

@@ -128,7 +128,7 @@ struct BoardLargeFilesSheetView: View {
             case .stop(let enabled): BoardToolResult.Action(title: "Stop", enabled: enabled, help: "Stop before the next file", run: files.stopMove)
             case .undo: BoardToolResult.Action(title: "Undo", help: result.undoHelp, run: { files.undo() })
             case .emptyTrash(let enabled):
-                BoardToolResult.Action(title: "Empty Trash", enabled: enabled, help: LargeFilesCopy.emptyTrashHelp, run: actions.emptyTrash)
+                BoardToolResult.Action(title: "Empty Trash…", enabled: enabled, help: LargeFilesCopy.emptyTrashHelp, run: actions.emptyTrash)
             case .openAutomation: BoardToolResult.Action(title: PermissionCopy.openAutomationSettings, run: actions.openAutomation)
             }
         }, dismiss: result.dismissable ? { files.dismissNotice() } : nil)
@@ -197,7 +197,7 @@ struct BoardLargeFilesSheetView: View {
     /// The filters hide every row (the page's `emptyFilter`): what is missing, and `Show all`.
     private var emptyFilter: some View {
         BoardToolMessage(title: "No \(files.filter.kind?.plural ?? "large files") at this size") {
-            BoardSheetButton(title: "Show all") { files.showAll() }
+            BoardSheetButton(title: "Show All") { files.showAll() }
         }
     }
 
@@ -292,7 +292,7 @@ struct BoardLargeFilesSheetView: View {
                         help: sheet.moveHeld ?? (files.pickedFiles.isEmpty ? "Select the files to move first" : "Review what moves before anything does"),
                         action: actions.move) {
             if sheet.hiddenPicks != nil {
-                BoardSheetButton(title: "Show") { files.showAll() }.help("Show every kind, at a size that shows every selected file")
+                BoardSheetButton(title: "Show All") { files.showAll() }.help("Show every kind, at a size that shows every selected file")
             }
             if sheet.selectedCount > 0 {
                 BoardSheetButton(title: "Clear") { files.clearPicks() }.disabled(files.isWorking)
@@ -311,7 +311,7 @@ struct BoardLargeFilesSheetView: View {
             title: model.title,
             text: model.sentence ?? (idle ? "\(LookLargeFilesHubModel.footLabel): \(LookLargeFilesHubModel.footValue())." : nil),
             count: model.figure.flatMap { $0.shown ? ($0.value, $0.label) : nil }, spinning: files.isScanning && model.figure?.shown != true,
-            quiet: model.quiet?.text) {
+            quiet: model.quiet?.text, held: model.actions.contains(where: \.scans) ? files.scanHeldReason : nil) {
             ForEach(model.actions.filter { $0 != .stop }, id: \.self) { action in messageButton(action, model: model) }
         }
     }
@@ -320,7 +320,9 @@ struct BoardLargeFilesSheetView: View {
         let held = action.scans ? files.scanHeldReason : nil
         switch action {
         case .start:
+            // ⌘R is the header's Scan Again once it shows; before the first scan this button takes it.
             BoardActionButton(title: "Scan", action: scan).disabled(!model.enabled(action)).help(held ?? "")
+                .keyboardShortcut(files.phase == .idle ? KeyboardShortcut("r", modifiers: .command) : nil)
         case .scanAgain:
             BoardActionButton(title: action.title, action: scan).disabled(!model.enabled(action)).help(held ?? "")
         case .scanWithoutAccess:
