@@ -395,7 +395,7 @@ private struct AgentsSessionLineView<Info: View, Controls: View>: View {
         .onHover { hovering = $0 }
         .popover(isPresented: presented, arrowEdge: .bottom) { popover?(session, label) { shown = nil } }
         .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline ? $0 : nil }
-        .padding(.leading, 2 * (BoardLayout.glyph + BoardLayout.gap))
+        .padding(.leading, BoardLayout.sheetNestedIndent)
     }
 
     @ViewBuilder private func clickable(_ content: some View) -> some View {
