@@ -47,7 +47,8 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - Before changing CLI flags, output, TUI or `--json` keys, read the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), and update them in the same commit.
 - When you meet a term, read the one [glossary](docs/internals/glossary.md). Before a release (app DMG or CLI archive), read the [release guide](docs/operations/release.md). Before a commit or PR, read [CONTRIBUTING](CONTRIBUTING.md#commits).
 - Before saying a fix is done, commit it and run `python3 scripts/check-fix-tests.py`: its tests must fail on the code before it.
-- Before saying a task is done, run: `python3 scripts/check-deletion-calls.py`, `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `scripts/test-native.sh`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
+- Never run `scripts/test-native.sh` on the maintainer’s Mac without explicit approval for that run. This covers every mode, including `--quick`, `--scenes` and `--packaged-only`, and indirect calls through other scripts. A task, PR, merge or release request grants no such approval. Follow [CI](#ci).
+- Before saying a task is done, verify native coverage under [CI](#ci) and run: `python3 scripts/check-deletion-calls.py`, `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
 - Before touching any area the traps file lists (deletion, cleanup sizes, desktop protection, running locally, scan, disk breakdown, process readings, login items, native integration), read [docs/internals/traps.md](docs/internals/traps.md).
 - Before editing the desktop app (`macos/`), read [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md) and [build traps](docs/internals/desktop-traps.md).
 - Before changing any UI or visual rule, read [DESIGN.md](DESIGN.md) and the [desktop guide](docs/user/desktop.md).
@@ -209,15 +210,16 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
 ## CI
 
 - CI runs only by hand: nothing starts on a push or a pull request, and `main` requires no status check (owner, 2026-12-14).
-  The local checks listed under [Map](#map) are the gate before a merge. Why: many sessions open PRs at once, and CI on every
+  The checks listed under [Map](#map) are the gate before a merge. Why: many sessions open PRs at once, and CI on every
   PR queued them for ~30 min.
 - Start it with `gh workflow run ci.yml --ref <branch>` (full, ~24 min) or add `-f quick=true` to skip `macos-app`, the release
   build and scene renders (~10 min). It checks the branch against where it left `main`, and its open pull request if any.
-- Before opening a PR, run `scripts/test-native.sh --quick` locally; run `--scenes REGEX` for the scenes the change touches.
-  When the PR touches the release build, app packaging, Sparkle, or what a scene draws (views, theme, layout), run the full
-  `scripts/test-native.sh` locally or a full CI run on the branch.
-- A release needs a green full CI run on `main` covering its commit, or `release-app.sh` runs the checks on the Mac
-  ([release-policy.py](scripts/release-policy.py)); start one with `gh workflow run ci.yml --ref main` before releasing.
+- For changes matching [CI](.github/workflows/ci.yml) `NATIVE_PATHS`, use full GitHub-hosted CI on the branch before completion or merge.
+  Verify both native jobs passed on the current inputs. A quick run alone misses packaging and scenes.
+  If hosted checks are unavailable, ask before running locally. Leave required checks pending until they pass.
+- Before release, verify full CI coverage on `main` with [release policy](scripts/release-policy.py).
+  [release-app.sh](scripts/release-app.sh) can run native tests locally when coverage is missing or `--full` is set.
+  Stop before that fallback without approval. Never bypass checks to avoid asking.
 
 ## Documentation
 
