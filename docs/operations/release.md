@@ -36,6 +36,9 @@ scripts/release-app.sh ship <version>
 scripts/release-app.sh publish <version>
 ```
 
+Before running `prepare`, agents must check [native test permissions](../../AGENTS.md#ci).
+Missing CI coverage or `--full` can trigger a local run that needs separate approval.
+
 What the release pipeline enforces ([`release-policy.py`](../../scripts/release-policy.py)):
 
 1. **Single-repo clean provenance.** `prepare` checks out `origin/main` into a clean detached
