@@ -28,10 +28,29 @@ import TinyEngine
         try await aRowsSizeIsWhatItsTickedPartsTake()
         try await theExtensionsMoreLineNamesItsSize()
         try await aStandingUndoChangesTheHeldLineAndHoldsNoScanOnOpen()
-        print("PASS: 16 board Browsers sheet checks (caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
+        try await everyProfileLockedSaysFullDiskAccess()
+        print("PASS: 17 board Browsers sheet checks (every profile kept private says Full Disk Access, never Nothing to clean, caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
               + "a running browser's offline data has no tick, Scan Again ends a standing Undo, a failed Undo holds it, Empty Trash ends Undo, "
               + "a Clean that quits a browser waits for Undo, the held line, the tabs line is the last close, a gone backup ends Undo with a ×, a run elsewhere that emptied the Trash ends Undo, a Smart Clean run (home or folder) ends it with no Browsers view, "
               + "a row's size is its ticked parts, Show N more names its size, a held line says what holds the Clean)")
+    }
+
+    /// A Mac where macOS keeps every profile private has nothing to tick, and the sheet says why: Full Disk Access, never `Nothing to
+    /// clean` (detail review 2026-12-19).
+    private static func everyProfileLockedSaysFullDiskAccess() async throws {
+        let report = FfiBrowsersReport(generation: 7, browsers: [
+            FfiBrowser(kind: .safari, name: "Safari", bundleId: "com.apple.Safari", running: false, profiles: [
+                P.profile("", "Safari", privacy: P.privacy(issue: .permissionDenied))], issue: nil),
+        ])
+        let (state, _, cleanup) = await make(report)
+        defer { cleanup() }
+        try check(state.page.profiles.allSatisfy(\.locked), "the fixture keeps every profile private")
+        let locked = sheet(state)
+        try check(locked.legend == BrowsersCopy.accessTitle && locked.footerWords == BrowsersCopy.accessTitle,
+                  "the card and the footer name the permission: \(locked.legend) / \(locked.footerWords)")
+        let (open, _, done) = await make()
+        defer { done() }
+        try check(sheet(open).footerWords != BrowsersCopy.accessTitle, "a readable profile keeps the selection's words")
     }
 
     // MARK: Fixtures

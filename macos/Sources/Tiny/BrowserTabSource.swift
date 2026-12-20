@@ -142,7 +142,7 @@ struct SystemBrowserTabSource: BrowserTabSource {
     func reopen(_ url: String, bundleID: String) async throws {
         guard let address = URL(string: url), address.scheme != nil,
               let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
-            throw BrowserTabsError.failed("That address can't be opened again.")
+            throw BrowserTabsError.failed("That address can’t be opened again.")
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false

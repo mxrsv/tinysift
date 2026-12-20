@@ -25,7 +25,7 @@ struct BoardProcessesInitial {
 
 enum BoardProcessesLayout {
     static let lane: CGFloat = 110
-    /// The filter field: 260 wide, 32 tall (the render).
+    /// The filter field: 260 wide, as tall as the chips beside it (28; owner, 2026-12-19, over the render's 32), as the Applications sheet's is.
     static let filterWidth: CGFloat = 260
     static let sparkline = CGSize(width: 72, height: 20)
     static let cpuFigure: CGFloat = 60
@@ -34,6 +34,11 @@ enum BoardProcessesLayout {
     static let processRow: CGFloat = 36
     static let strip: CGFloat = 48
     static let indent: CGFloat = 14
+    /// A process under an open kind group: its name one step (`s4`) in from the group's name, which follows the row's inset and picture.
+    static let childLeading = BoardLayout.sheetRowInset + BoardLayout.sheetPicture + Theme.Space.s3 + Theme.Space.s4
+    /// The segmented control's track: its steps sit a hairline in from the capsule and from each other, each at least 40 pt wide.
+    static let segmentInset: CGFloat = 2
+    static let segmentMinWidth: CGFloat = 40
 }
 
 // MARK: Segmented control
@@ -55,12 +60,12 @@ struct BoardProcessesSegmented<ID: Hashable>: View {
     let pick: (ID) -> Void
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: BoardProcessesLayout.segmentInset) {
             ForEach(items) { item in
                 BoardProcessesSegment(item: item, selected: item.id == picked) { pick(item.id) }
             }
         }
-        .padding(2)
+        .padding(BoardProcessesLayout.segmentInset)
         .frame(height: BoardLayout.sheetChip)
         .background(Theme.Look.Board.button, in: Capsule())
         .accessibilityElement(children: .contain)
@@ -75,47 +80,42 @@ private struct BoardProcessesSegment<ID: Hashable>: View {
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            Text(item.title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
-                .foregroundStyle(selected ? Theme.Look.onFill : item.enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
-                .padding(.horizontal, Theme.Space.s3)
-                .frame(minWidth: 40, maxHeight: .infinity)
-                .background(selected ? Theme.Look.Board.action : (hovering && item.enabled ? Theme.Look.Board.buttonHover : .clear), in: Capsule())
-                .contentShape(Capsule())
+        let face = Text(item.title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
+            .foregroundStyle(selected ? Theme.Look.onFill : item.enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
+            .padding(.horizontal, Theme.Space.s3)
+            .frame(minWidth: BoardProcessesLayout.segmentMinWidth, maxHeight: .infinity)
+            .background(selected ? Theme.Look.Board.action : (hovering && item.enabled ? Theme.Look.Board.buttonHover : .clear), in: Capsule())
+            .contentShape(Capsule())
+        // Keyboard focus is the app's tint (`statsActivatable`, DESIGN.md: no focus ring), so a focused step shows; a held step takes none.
+        Group {
+            if item.enabled {
+                face.statsActivatable(cornerRadius: BoardLayout.sheetChip / 2, action: action).handCursor()
+            } else {
+                face
+            }
         }
-        .buttonStyle(.handPlain)
-        .focusEffectDisabled()
-        .disabled(!item.enabled)
         .onHover { hovering = $0 }
         .help(item.help ?? "")
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.title)
         .accessibilityHint(item.enabled ? "" : item.help ?? "")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
 // MARK: Header buttons
 
 /// The `⋯` of the sheet's header (D221): Open in Activity Monitor and Monitor Settings…, as today's CPU and Memory pages' `⋯` holds them.
+/// The shared boxed `⋯`, as the Applications sheet's header draws it: a borderless `Menu` drops its label's circle and size.
 private struct BoardProcessesMenu: View {
     let activityMonitor: () -> Void
     let monitorSettings: () -> Void
 
     var body: some View {
-        Menu {
-            Button("Open in Activity Monitor", action: activityMonitor)
-            Button("Monitor Settings…", action: monitorSettings)
-        } label: {
-            Image(systemName: "ellipsis").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
-                .frame(width: BoardLayout.sheetButton, height: BoardLayout.sheetButton)
-                .background(Theme.Look.Board.button, in: Circle())
-                .contentShape(Circle())
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("More")
-        .accessibilityLabel("More")
+        LookMenuButton(items: [LookMenuItem(title: "Open in Activity Monitor", action: activityMonitor),
+                               LookMenuItem(title: "Monitor Settings…", action: monitorSettings)],
+                       label: "More", boxed: true, height: BoardLayout.sheetButton)
+            .help("More")
     }
 }
 
@@ -245,10 +245,13 @@ private struct BoardProcessesBreakdownView: View {
                     }
                     Spacer(minLength: 0)
                 }
+            } else {
+                // An empty bar says why in words, not only to VoiceOver (before the first sample, or no split from macOS).
+                Text(BoardProcessesSheet.noBreakdown).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(breakdown.parts.isEmpty ? "Breakdown not available" : "Breakdown: \(breakdown.spoken)")
+        .accessibilityLabel(breakdown.parts.isEmpty ? BoardProcessesSheet.noBreakdown : "Breakdown: \(breakdown.spoken)")
     }
 
     /// An 8 pt dot in the part's tint; the rest (idle, free) is outlined, since its fill is the track's (D224).
@@ -346,7 +349,7 @@ struct BoardProcessesTableView: View {
                 .accessibilityLabel(BoardProcessesSheet.filterPrompt)
         }
         .padding(.horizontal, Theme.Space.s3)
-        .frame(width: BoardProcessesLayout.filterWidth, height: BoardLayout.sheetButton)
+        .frame(width: BoardProcessesLayout.filterWidth, height: BoardLayout.sheetChip)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
     }
 

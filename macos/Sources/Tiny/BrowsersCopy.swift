@@ -33,13 +33,13 @@ enum BrowsersCopy {
     static let onThisMac = "on this Mac only"
     static let noHistory = "This profile keeps no history, so only cookies unused for 90 days count"
     static let safariHistory = "History is cleared in Safari: History › Clear History"
-    static let safariCookies = "TinySift does not clean Safari's cookies yet"
-    static let notSupported = "TinySift does not read this browser's cookies yet"
-    static let privacyUnread = "TinySift could not read this profile's cookies"
+    static let safariCookies = "TinySift does not clean Safari’s cookies yet"
+    static let notSupported = "TinySift does not read this browser’s cookies yet"
+    static let privacyUnread = "TinySift could not read this profile’s cookies"
     static let safariExtensions = "Safari extensions live inside apps: remove the app to remove one"
     static let noExtensions = "No extensions in this profile"
     static let accessTitle = "Full Disk Access needed"
-    static let accessDetail = "macOS keeps this browser's data private until you allow it."
+    static let accessDetail = "macOS keeps this browser’s data private until you allow it."
     static let accessAction = "Open Settings"
     static let unread = "—"
     static let trackers = "Trackers"
@@ -56,7 +56,7 @@ enum BrowsersCopy {
 
     /// The quit line's button is off: the app cannot name the one running copy of the browser to ask (none in the last process
     /// sample, an edition, no launch time to match).
-    static func quitUnlisted(_ browser: String) -> String { "TinySift can't tell which \(browser) to quit. Quit it from its own menu." }
+    static func quitUnlisted(_ browser: String) -> String { "TinySift can’t tell which \(browser) to quit. Quit it from its own menu." }
 
     /// The quit line's button is off: macOS lists several copies of the browser (another tool may have started one), and core waits
     /// for every one of them, so quitting one would not let Clean run.
@@ -99,20 +99,20 @@ enum BrowsersCopy {
 
     static func tabsCount(_ count: Int, in browser: String) -> String { "\(count.formatted(.number)) in \(browser)" }
     static func notOpen(_ browser: String) -> String { "\(browser) is not open" }
-    static func allowTitle(_ browser: String) -> String { "Allow TinySift to list \(browser)'s tabs" }
-    static func deniedTitle(_ browser: String) -> String { "TinySift may not list \(browser)'s tabs" }
+    static func allowTitle(_ browser: String) -> String { "Allow TinySift to list \(browser)’s tabs" }
+    static func deniedTitle(_ browser: String) -> String { "TinySift may not list \(browser)’s tabs" }
     /// Automation lists the app by its display name: TinySift Dev locally, TinySift when distributed.
     static func deniedDetail(_ browser: String) -> String {
         "Turn on \(browser) under \(PermissionCopy.appName) in Privacy & Security › Automation."
     }
     static func tabsNoAnswer(_ browser: String) -> String { "\(browser) did not answer. Try again in a moment." }
-    static func tabsUnread(_ browser: String) -> String { "TinySift could not read \(browser)'s tabs." }
+    static func tabsUnread(_ browser: String) -> String { "TinySift could not read \(browser)’s tabs." }
     static func tabsAccessUnknown(_ browser: String, code: Int32) -> String {
-        "macOS did not say whether TinySift may list \(browser)'s tabs (\(code))."
+        "macOS did not say whether TinySift may list \(browser)’s tabs (\(code))."
     }
     static func closeNoAnswer(_ browser: String) -> String { "\(browser) did not answer, so the tab may still be open." }
     /// A close past the page's deadline: the browser may still close it, and then Undo is offered.
-    static func closeUnconfirmed(_ browser: String, title: String) -> String { "Couldn't confirm \(browser) closed \(title)" }
+    static func closeUnconfirmed(_ browser: String, title: String) -> String { "Couldn’t confirm \(browser) closed \(title)" }
     /// The tab was not where the list had it any more (moved, closed in the browser, or another address there): nothing closed.
     static func tabGone(_ title: String) -> String { "\(title) was no longer there, so nothing was closed" }
     /// The in-flight marker's line for a close and an Undo: what the app was doing if it stopped midway.
@@ -120,8 +120,8 @@ enum BrowsersCopy {
     static func reopenSummary(_ count: Int) -> String { count == 1 ? "Open a closed tab again" : "Open \(count) closed tabs again" }
     /// Undo's tooltip: a tab is not tied to a profile, so the browser opens it in the profile it used last, as the extension button says.
     static func reopenHelp(_ browsers: [String]) -> String {
-        let names = browsers.map { "\($0)'s" }
-        return names.count <= 1 ? "Opens in \(names.first ?? "the browser's") last used profile"
+        let names = browsers.map { "\($0)’s" }
+        return names.count <= 1 ? "Opens in \(names.first ?? "the browser’s") last used profile"
             : "Opens in \(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1]) last used profiles"
     }
     static func closeFailed(_ browser: String) -> String { "\(browser) did not close the tab." }
@@ -137,7 +137,7 @@ enum BrowsersCopy {
     static func removeIn(_ browser: String) -> String { "Remove in \(browser)" }
     /// The extension button's tooltip: the browser opens the extension's page, in the profile only when it starts with it (B17).
     static func removeHelp(_ browser: String) -> String {
-        "Opens this extension's page in \(browser). If \(browser) is already open, the page opens in the profile you used last."
+        "Opens this extension’s page in \(browser). If \(browser) is already open, the page opens in the profile you used last."
     }
 
     /// The page's short name for a browser: what its quit line and buttons say.
@@ -236,7 +236,7 @@ enum BrowsersCopy {
             switch refusal {
             case .running: return "Quit \(browser) to clean its cookies."
             case .runningUnknown: return "TinySift could not tell whether \(browser) is open, so nothing was changed."
-            case .unsupported: return "\(browser)'s cookies can't be cleaned in this version."
+            case .unsupported: return "\(browser)’s cookies can’t be cleaned in this version."
             case .changed: return "A file of \(browser) changed while cleaning. Nothing was changed; try again."
             case .backup: return "The backup could not be made or found, so nothing was changed."
             case .undoStore: return "TinySift could not keep or read the Undo record."
@@ -245,8 +245,8 @@ enum BrowsersCopy {
             case .unfinished: return "That clean did not finish. Its backup is in the Trash."
             case .changedSinceClean: return "\(browser) changed its files since the clean, so nothing was put back."
             }
-        case .BrowserPrivacyFailed?: return "Cleaning \(browser)'s cookies stopped partway. Undo puts back what changed."
-        case .PreviewInvalid?: return "This scan's figures are out of date. Scan again."
+        case .BrowserPrivacyFailed?: return "Cleaning \(browser)’s cookies stopped partway. Undo puts back what changed."
+        case .PreviewInvalid?: return "This scan’s figures are out of date. Scan again."
         default: return CleanCopy.error(error, during: .execute).message
         }
     }
@@ -257,8 +257,8 @@ enum BrowsersCopy {
         switch error as? FfiError {
         case .BrowserPrivacyRefused(.running)?: return "Quit \(browser) to put back its cookies and history."
         case .BrowserPrivacyRefused?: return privacyError(error, browser: browser)
-        case .Operation?: return "Putting back \(browser)'s files stopped partway; some may be back already."
-        default: return "\(browser)'s files were not put back. \(ActionCopy.describe(error))"
+        case .Operation?: return "Putting back \(browser)’s files stopped partway; some may be back already."
+        default: return "\(browser)’s files were not put back. \(ActionCopy.describe(error))"
         }
     }
 

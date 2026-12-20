@@ -7,7 +7,19 @@ import SwiftUI
 //                                    strip's baseline, and at most one graphic
 //   BoardStrip(label:) { tiles }     a strip that hugs its tiles, its label above its left edge, near black with a deep shadow; with
 //                                    no label, the menu bar popover's strip of several rows
-//   BoardRingGlyph(tone:level:)      the 14 pt ring of CPU and Memory: round caps on a 10% white track
+//   BoardRingGlyph(tone:level:)      the 12 pt ring of CPU and Memory in the 14 pt box: round caps on a 10% white track
+//   \.boardBarLane                   a strip or row that can show a bar: every tile in it keeps the bar's lane under its value (D231)
+
+private struct BoardBarLaneKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var boardBarLane: Bool {
+        get { self[BoardBarLaneKey.self] }
+        set { self[BoardBarLaneKey.self] = newValue }
+    }
+}
 
 /// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
 /// tile is in (D14). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
@@ -18,6 +30,13 @@ struct BoardTile: View {
     /// The tile's popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
     var selected = false
     @State private var hovering = false
+    @Environment(\.boardBarLane) private var stripLane
+
+    /// The value group stands `BoardLayout.barLane` higher: in a strip that can show a bar, or on a tile that can (the HIDDEN tray).
+    private var lane: Bool {
+        stripLane || content.barLane || content.progress != nil || !(content.segments ?? []).isEmpty
+            || (content.barShare != nil && BoardLayout.limitCaptionUnder)
+    }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
 
@@ -47,6 +66,8 @@ struct BoardTile: View {
                     valueSlot
                     captionLine
                 }
+                // The bar's lane; a graphic (the arrow, the Stop) keeps the bottom inset, its foot level with the bar's.
+                .padding(.bottom, lane ? BoardLayout.barLane : 0)
                 Spacer(minLength: 0)
                 if let graphic = content.graphic, content.barShare == nil {
                     BoardTileGraphic(graphic: graphic).padding(.leading, BoardLayout.gap)
@@ -57,8 +78,8 @@ struct BoardTile: View {
         .padding(.horizontal, BoardLayout.tileSideInset)
         .frame(width: content.width.points, height: BoardLayout.tileHeight, alignment: .leading)
         .overlay(alignment: .bottomLeading) {
-            // A running scan's white bar (D34), in the tile's bottom inset so the value stays on the strip's baseline (D14), ending
-            // before the Stop.
+            // A running scan's white bar (D34) on the bottom inset, in the lane its strip keeps under every value (D231), ending
+            // before the Stop, its foot level with the Stop's.
             // A result's green bar (D56) takes the same place.
             // A limit's bar takes the same place on the board (D136), across the whole tile, since a limit has no arrow.
             Group {
@@ -70,13 +91,13 @@ struct BoardTile: View {
             }
             .padding(.leading, BoardLayout.tileSideInset)
             .padding(.trailing, BoardLayout.tileSideInset + BoardLayout.goButton + BoardLayout.gap)
-            .padding(.bottom, BoardLayout.scanBarDrop)
+            .padding(.bottom, BoardLayout.tileInset)
         }
         .overlay(alignment: .bottomLeading) {
             if let share = content.barShare, BoardLayout.limitCaptionUnder {
                 BoardBar(share: share, projected: content.limit?.runsOut != nil)
                     .padding(.horizontal, BoardLayout.tileSideInset)
-                    .padding(.bottom, BoardLayout.scanBarDrop)
+                    .padding(.bottom, BoardLayout.tileInset)
             }
         }
         .background(Theme.Look.Board.tile, in: shape)
@@ -226,7 +247,7 @@ private struct BoardGlyph: View {
         case .ring(let tone, let level):
             BoardRingGlyph(tone: tone, level: level)
         case .tool(let tool):
-            ToolLogo(tool: tool, size: BoardLayout.glyph)
+            ToolLogo(tool: tool, size: BoardLayout.glyphMark)
         case .broom:
             BroomGlyph(icon: .small, weight: TypeScale.weight(.value)).foregroundStyle(Theme.Look.Board.value)
         case .app(let bundleID, let fallback):
@@ -239,8 +260,8 @@ private struct BoardGlyph: View {
     }
 }
 
-/// CPU's and Memory's 14 pt ring (D18): the level in the reading's tone from the top, clockwise, with round caps, over a 10% white
-/// track. No value inside it.
+/// CPU's and Memory's 12 pt ring in the 14 pt glyph box (D18): the level in the reading's tone from the top, clockwise, with round caps,
+/// over a 10% white track. No value inside it.
 struct BoardRingGlyph: View {
     let tone: BoardRingTone
     let level: Double?
@@ -255,6 +276,8 @@ struct BoardRingGlyph: View {
                     .rotationEffect(.degrees(-90))
             }
         }
+        // Drawn at the symbols' optical size, centred in the 14 pt glyph box.
+        .frame(width: BoardLayout.glyphMark, height: BoardLayout.glyphMark)
         .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
         .accessibilityHidden(true)
     }
@@ -274,9 +297,10 @@ private struct BoardTileGraphic: View {
     var body: some View {
         switch graphic {
         case .dots(let used):
-            BoardDotGrid(used: used)
+            BoardDotGrid(used: used).padding(.bottom, BoardLayout.captionDescent)
         case .halfDots(let used):
             BoardDotGrid(used: used, columns: BoardLayout.halfDotColumns, dot: BoardLayout.halfDot, gap: BoardLayout.halfDotGap)
+                .padding(.bottom, BoardLayout.captionDescent)
         case .go:
             // Decoration: the whole tile is the button, so the arrow takes no focus of its own.
             Image(systemName: "arrow.right").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
@@ -313,7 +337,7 @@ struct BoardBar: View {
                 if projected {
                     // As on the Agents page, the mark is at the share left. Leave 1 pt of clear tile on each side.
                     Theme.Look.Board.warning.frame(width: 2, height: BoardLayout.bar + 4)
-                        .padding(.horizontal, 1).background(Theme.Look.Board.tile)
+                        .padding(.horizontal, BoardLayout.barMarkClear).background(Theme.Look.Board.tile)
                         .offset(x: end - 2)
                 }
             }

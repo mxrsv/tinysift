@@ -89,7 +89,7 @@ import TinyEngine
 }
 
 /// The repo panel the Agents page's Review opens: the folder's name and path, three facts, one line per session with its `End…`, and
-/// `End all N idle…` at its foot. Both buttons go through `AgentsEnd`'s requests and `ConfirmDialog`; a working session's `End…` stays in
+/// `End All N Idle…` at its foot. Both buttons go through `AgentsEnd`'s requests and `ConfirmDialog`; a working session's `End…` stays in
 /// place, disabled.
 struct AgentsRepoPanel: Equatable, Sendable {
     let name: String
@@ -101,7 +101,7 @@ struct AgentsRepoPanel: Equatable, Sendable {
     /// What ending the idle sessions frees; `nil` with none idle, so no figure is claimed.
     let frees: String?
     let lines: [Line]
-    /// The idle sessions `End all N idle…` asks about; the button stays, disabled, at zero.
+    /// The idle sessions `End All N Idle…` asks about; the button stays, disabled, at zero.
     let idleCount: Int
 
     struct Line: Identifiable, Equatable, Sendable {
@@ -129,7 +129,7 @@ struct AgentsRepoPanel: Equatable, Sendable {
         idleCount = row.idleSessions.count
     }
 
-    var endAllTitle: String { "End all \(idleCount) idle…" }
+    var endAllTitle: String { "End All \(idleCount) Idle…" }
 }
 
 /// Runs the Agents panel's actions. Each only asks: `ConfirmDialog` shows before anything runs (PO5), and every action on a session is bound

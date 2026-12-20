@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The Monitor page of Settings (MO1 to MO3): how often the live readings update, the unit of a network rate, and which pages the
-/// main window's sidebar lists.
+/// The Monitor page of Settings (MO1, MO2): how often the live readings update and the unit of a network rate. MO3's sidebar switches
+/// went with the sidebar (settings-redesign S16); Edit Board hides tiles now.
 struct MonitorSettingsView: View {
     @Environment(\.appSettings) private var settings
 
@@ -14,17 +14,6 @@ struct MonitorSettingsView: View {
                 SettingsChoiceRow(icon: .screen(.network), title: "Network speed", values: NetworkSpeedUnit.allCases, label: \.title,
                                   selection: Binding(get: { settings.networkUnit }, set: { settings.networkUnit = $0 }))
             }
-            SettingsGroup("Sidebar pages") {
-                ForEach(NavigationSections.switchable(hasBattery: NavigationSections.macHasBattery), id: \.self) { screen in
-                    SettingsSwitchRow(title: screen.title, isOn: Binding(
-                        get: { !NavigationSections.effectiveHidden(settings.hiddenSidebarPages).contains(screen) }, set: { setListed(screen, $0) }),
-                        icon: .screen(screen))
-                }
-            }
         }
-    }
-
-    private func setListed(_ screen: AppState.Screen, _ listed: Bool) {
-        settings.hiddenSidebarPages = NavigationSections.hidden(settings.hiddenSidebarPages, setting: screen, listed: listed)
     }
 }

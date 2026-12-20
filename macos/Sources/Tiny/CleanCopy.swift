@@ -12,8 +12,8 @@ enum CleanCopy {
     static func bytes(_ value: UInt64) -> String { ResourceFormat.fileBytes(value) }
 
     // Why a Clean control is off (`CleanCardsOperations.blocker`): its tooltip.
-    static let waitForAction = "Wait for the running action to finish."
-    static let waitForClean = "Wait for the Clean to finish."
+    static let waitForAction = "Wait for the current task to finish."
+    static let waitForClean = "Wait for Clean to finish."
     static let waitForScan = "Wait for the scan to finish."
     static let waitForIt = "Wait for it to finish."
     /// A page's Clean while it runs (`PageCleanRunNotice`), before its count.
@@ -185,7 +185,7 @@ enum CleanCopy {
     static let trashesRebuiltReach = "Your files always go to the Trash. Emptying the Trash, tool pruning, system simulator cache cleanup and runtime removal are always permanent, regardless of this switch."
 
     /// OC9: why the lock, and what it costs.
-    static let adminNote = "Root owns these, so cleaning them asks once for an administrator's authentication, before anything changes."
+    static let adminNote = "Root owns these, so cleaning them asks once for an administrator’s authentication, before anything changes."
 
     static let adminSpoken = "needs administrator rights"
 
@@ -321,11 +321,11 @@ enum CleanCopy {
 
     /// The row's short form of `privateNote`.
     static func privateRowNote(_ count: Int) -> String {
-        "\(count) private \(count == 1 ? "path" : "paths") left out. Tick \(count == 1 ? "it" : "them") in the review."
+        "\(count) private \(count == 1 ? "path" : "paths") left out. Select \(count == 1 ? "it" : "them") in the review."
     }
 
     static func privateNote(_ count: Int) -> String {
-        "\(count) \(count == 1 ? "path looks" : "paths look") private and \(count == 1 ? "is" : "are") never selected with this category. Tick \(count == 1 ? "it" : "them") one by one in the review."
+        "\(count) \(count == 1 ? "path looks" : "paths look") private and \(count == 1 ? "is" : "are") never selected with this category. Select \(count == 1 ? "it" : "them") one by one in the review."
     }
 
     static func isLowerBound(_ category: FfiCleanCategory) -> Bool {
@@ -421,7 +421,7 @@ enum CleanCopy {
         if split.toFree > 0 { parts.append(("Frees", amount(split.toFree, uncertainty: split.freeUncertainty))) }
         if split.toTrash > 0 { parts.append(("To the Trash", amount(split.toTrash, uncertainty: split.trashUncertainty))) }
         if split.requested > 0 { parts.append(("Removal requested", amount(split.requested, uncertainty: split.requestedUncertainty))) }
-        if split.toPrune > 0 { parts.append(("Tool prune, at most", pruneAmount(split))) }
+        if split.toPrune > 0 { parts.append(("Tool prune", pruneAmount(split))) }
         return parts
     }
 
@@ -467,7 +467,7 @@ enum CleanCopy {
         switch held {
         case .kept(_, let rulePath): return "Kept: always keep covers \(abbreviated(rulePath, home))."
         case .holdsKept(_, let rulePath): return "\(notDone): it holds \(abbreviated(rulePath, home)), which you always keep."
-        case .tinyStorage: return "\(notDone): it is, or holds, TinySift's own saved settings."
+        case .tinyStorage: return "\(notDone): it is, or holds, TinySift’s own saved settings."
         case .uncertain(let detail): return "\(notDone): TinySift could not tell whether a kept path is covered (\(detail))."
         }
     }
@@ -486,7 +486,7 @@ enum CleanCopy {
         case .PreviewInvalid(let detail):
             return CleanError(message: "This review is no longer valid (\(detail)). Nothing was changed; scan again.", needsRescan: true)
         case .UntrustedHome(let detail):
-            return CleanError(message: "TinySift's HOME folder cannot be trusted (\(detail)), so cleanup is turned off. Nothing was scanned or moved. Open TinySift from Finder and try again.",
+            return CleanError(message: "TinySift’s HOME folder cannot be trusted (\(detail)), so cleanup is turned off. Nothing was scanned or moved. Open TinySift from Finder and try again.",
                               needsRescan: true)
         // A refused Move drops the review (Clean never replays one), so its next step is a new scan, not a Retry.
         case .ProtectionUnavailable(let detail):
@@ -587,7 +587,7 @@ enum CleanCopy {
         }
     }
 
-    static let samePath = "Same path as another reviewed item; only TinySift's internal ID tells them apart."
+    static let samePath = "Same path as another reviewed item; only TinySift’s internal ID tells them apart."
 
     static func deselectParent(_ name: String) -> String { "Deselect \(name)" }
 
@@ -692,7 +692,7 @@ enum CleanCopy {
         switch held {
         case .kept: return "KEPT"
         case .holdsKept: return "HOLDS KEPT PATH"
-        case .tinyStorage: return "TINY'S OWN DATA"
+        case .tinyStorage: return "TINY’S OWN DATA"
         case .uncertain: return "NOT MOVED"
         }
     }
@@ -785,7 +785,7 @@ enum CleanCopy {
         case .outsideScanRoots: return "Skipped: it is outside the scanned folders"
         case .protectedPath: return "Skipped: protected location"
         case .notOnHomeVolume: return "Skipped: not on your home volume, where Trash could delete it permanently"
-        case .providerGuard: return "Skipped: the category's safety rule refused it"
+        case .providerGuard: return "Skipped: the category’s safety rule refused it"
         case .appRunning: return "Skipped: its app is running"
         case .safetyCheckUnavailable: return "Skipped: a safety check could not run"
         case .kept: return "Skipped: it is a kept path"

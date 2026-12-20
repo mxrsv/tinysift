@@ -29,12 +29,8 @@ struct BoardSheetCrumb: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.s2) {
-            Button(action: back) {
-                Image(systemName: "chevron.left").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.value)
-                    .frame(width: BoardLayout.rowButton, height: BoardLayout.rowButton)
-                    .background(Theme.Look.Board.button, in: Circle())
-            }
-            .buttonStyle(.handPlain)
+            // The board's round button, so it brightens under the pointer as every other one does.
+            BoardSheetButton(symbol: "chevron.left", label: Self.backTitle, size: BoardLayout.rowButton, action: back)
             .keyboardShortcut("[", modifiers: .command)
             .help(Self.backTitle)
             .accessibilityLabel(Self.backTitle)

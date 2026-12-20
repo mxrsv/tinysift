@@ -106,7 +106,7 @@ final class AppState {
             case .agents: ""
             case .cpu: "Whole-machine usage and the apps using your CPU."
             case .memory: "System memory and the apps using your RAM."
-            case .network: "Download and upload across this Mac's ports."
+            case .network: "Download and upload across this Mac’s ports."
             case .battery: ""
             case .clean: "Caches, build output and leftovers you can clean."
             case .apps: "Installed apps and the files they leave behind."

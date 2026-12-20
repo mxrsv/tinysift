@@ -35,7 +35,7 @@ struct ConfirmDialogCard: View {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).accessibilityHidden(true)
             Text(copy.title).font(.scaled(.lead, .title, today: .bold, lookV2: false)).padding(.top, Theme.Space.s3)
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            Text(copy.message).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).padding(.top, 6)
+            Text(copy.message).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).padding(.top, Theme.Space.s1)
                 .fixedSize(horizontal: false, vertical: true)
             if let detail = copy.detail {
                 let field = RoundedRectangle(cornerRadius: Theme.Radius.control)
@@ -72,7 +72,7 @@ struct ConfirmDialogCard: View {
                 Button(copy.confirmLabel) { respond(.confirm) }
                     .buttonStyle(DialogButtonStyle(tone: copy.isDestructive ? .destructive : .primary))
             }
-            .padding(.top, 14)
+            .padding(.top, Theme.Space.s4)
         }
         .multilineTextAlignment(.center)
         .padding(Theme.Space.s5).frame(width: Self.width)

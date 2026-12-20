@@ -12,7 +12,7 @@ enum CaskStateCopy {
     static let busy = "Another operation is running, so nothing was started. Try again when it finishes."
     /// A review waits for the background `brew update` (UP2).
     static let refreshing = "Homebrew is refreshing its list of updates. Try again when it finishes."
-    static let nothingTicked = "Tick at least one app to update."
+    static let nothingTicked = "Select at least one app to update."
 
     static func expired(after seconds: UInt64?) -> String {
         "This review expired\(ActionCopy.lifetime(seconds)). Nothing was run; review again."

@@ -102,6 +102,10 @@ import TinyEngine
         try check(stale.tiles[0].state == .neverScanned, "older than 7 days it is not offered")
         let docker = BoardTools(listed: listed + [.docker], found: [:], docker: .unavailable("Docker isn’t on this Mac"), largeFilesFloor: "100 MB", now: now)
         try check(docker.tiles.contains { $0.state == .notInstalled("Docker isn’t on this Mac") }, "a missing tool stays and says so (D36)")
+        let emptyDocker = BoardTools(listed: listed + [.docker], found: [:], docker: .found(0, runtime: "OrbStack"), largeFilesFloor: "100 MB", now: now)
+        let emptyTile = emptyDocker.tiles.first { $0.id == AppState.Screen.docker.rawValue }
+        try check(emptyTile?.state == .nothing && emptyTile?.caption?.hasPrefix(BoardClean.nothing) == true,
+                  "Docker holding nothing says Nothing to clean, never 0 KB (D37): \(String(describing: emptyTile?.state))")
         // D38: a failed tool scan keeps its fresh last figure dimmed, and drops a stale one.
         let lostFresh = BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .lost, kept: kept)], docker: nil,
                                    largeFilesFloor: "100 MB", now: now)

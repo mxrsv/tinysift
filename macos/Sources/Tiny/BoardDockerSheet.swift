@@ -244,7 +244,7 @@ import TinyEngine
         let total = DockerModel.total(report)
         return Summary(lead: "Docker holds", figure: CleanFigure.sizeText(total), legend: legend,
                        share: total == 0 ? 0 : min(Double(selected) / Double(total), 1), showsBar: true,
-                       disk: report.diskBytes.map { "\(DockerModel.runtimeName(report.runtime))'s disk on this Mac \(CleanFigure.sizeText($0))" })
+                       disk: report.diskBytes.map { "\(DockerModel.runtimeName(report.runtime))’s disk on this Mac \(CleanFigure.sizeText($0))" })
     }
 
     private static func result(_ docker: DockerState, rows: [DockerModel.Row], picked: [DockerModel.Row]) -> Result? {
@@ -288,7 +288,7 @@ import TinyEngine
         let open = rows.filter { $0.lock == nil }.count
         let words = held ?? docker.scanHeld ?? (picked.isEmpty ? nothingSelected : "\(picked.count) of \(open) selected")
         return Footer(words: words, title: cleanTitle(picked), enabled: held == nil && !picked.isEmpty, scansAgain: false,
-                      help: held ?? (picked.isEmpty ? "Nothing is ticked" : "Review what is removed before anything is"))
+                      help: held ?? (picked.isEmpty ? "Nothing selected" : "Review what is removed before anything is"))
     }
 
     static func cleanTitle(_ picked: [DockerModel.Row]) -> String {

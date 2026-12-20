@@ -107,7 +107,7 @@ struct BoardDiskSheetView: View {
                 summary
                 // The one crumb line, under the summary (D158): where the person came from and the level shown, never the title alone.
                 if !crumbSteps.isEmpty {
-                    BoardSheetCrumb(steps: crumbSteps, back: back).padding(.top, Theme.Space.s4).padding(.bottom, Theme.Space.s2)
+                    BoardSheetCrumb(steps: crumbSteps, back: back).padding(.top, Theme.Space.s4).padding(.bottom, Theme.Space.s3)
                 } else {
                     // The summary's gap to the list, where the crumb would stand.
                     Color.clear.frame(height: Theme.Space.s4).accessibilityHidden(true)
@@ -129,33 +129,24 @@ struct BoardDiskSheetView: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(alignment: .top, spacing: Theme.Space.s4) {
-            VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                // No symbol beside a sheet's title (D157).
-                Text(sheet.title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
-                    .accessibilityAddTraits(.isHeader)
-                // A held Measure's reason follows the status (D152): it wraps, never cuts.
-                Text(sheet.status).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+        // No symbol beside a sheet's title (D157).
+        BoardSheetHeading(title: sheet.title, titleMayCut: true) {
+            // A held Measure's reason follows the status (D152): it wraps, never cuts.
+            Text(sheet.status).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+        } buttons: {
+            BoardSheetButton(title: "Find Large Files", action: actions.findLargeFiles)
+            switch sheet.measure {
+            case .stop:
+                BoardSheetButton(title: sheet.measure.title, action: actions.stop).help("Stop measuring. Nothing partial is kept")
+            case .measure, .again:
+                BoardSheetButton(title: sheet.measure.title, action: actions.measure)
+                    .disabled(measureHeld != nil)
+                    .help(measureHeld ?? (sheet.measure == .again ? "Measure the disk again" : "See what holds the space in use"))
             }
-            Spacer(minLength: Theme.Space.s4)
-            HStack(spacing: Theme.Space.s2) {
-                BoardSheetButton(title: "Find Large Files", action: actions.findLargeFiles)
-                switch sheet.measure {
-                case .stop:
-                    BoardSheetButton(title: sheet.measure.title, action: actions.stop).help("Stop measuring. Nothing partial is kept")
-                case .measure, .again:
-                    BoardSheetButton(title: sheet.measure.title, action: actions.measure)
-                        .disabled(measureHeld != nil)
-                        .help(measureHeld ?? (sheet.measure == .again ? "Measure the disk again" : "See what holds the space in use"))
-                }
-                BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
-                    .keyboardShortcut(.cancelAction)
-                    .help("Close")
-            }
+            BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
+                .keyboardShortcut(.cancelAction)
+                .help("Close")
         }
-        .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.top, BoardLayout.sheetInset - BoardLayout.handleTop - BoardLayout.handleHeight)
-        .padding(.bottom, Theme.Space.s4)
     }
 
     private func noticeLine(_ text: String) -> some View {
@@ -176,7 +167,7 @@ struct BoardDiskSheetView: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(sheet.free ?? "Collecting…").font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                Text(sheet.free ?? sheet.missing).font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                 if let total = sheet.total {
                     Text(total).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
                 }
@@ -205,7 +196,9 @@ struct BoardDiskSheetView: View {
                 }
             }
         }
-        .padding(Theme.Space.s4)
+        // The rows' inset at the sides, so the figure, the bar and Review start and end where the rows' swatches and sizes do.
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.vertical, Theme.Space.s4)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
     }
 
@@ -330,12 +323,7 @@ private struct BoardDiskRowView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let reveal = row.reveal {
-                Button { Finder.existing(reveal).map(Finder.reveal) } label: {
-                    Image(systemName: "folder").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.value)
-                        .frame(width: BoardLayout.rowButton, height: BoardLayout.rowButton)
-                        .background(Theme.Look.Board.button, in: Circle())
-                }
-                .buttonStyle(.handPlain)
+                BoardSheetButton(symbol: "folder", label: Self.showInFinder, size: BoardLayout.rowButton) { Finder.existing(reveal).map(Finder.reveal) }
                 .opacity(hovering || focused ? 1 : 0)
                 .help(Self.showInFinder)
                 .accessibilityLabel(Self.showInFinder)
@@ -428,7 +416,8 @@ private struct BoardDiskRowView: View {
             case .item(.volume):
                 Image(systemName: "internaldrive").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
             case .item(.smaller), .none:
-                EmptyView()
+                // The column stays: `12,847 smaller items` starts where the names above it do.
+                Color.clear
             }
         }
         .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)

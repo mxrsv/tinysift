@@ -16,6 +16,8 @@ enum BoardProcessesSheet {
     static let title = "Processes"
     static let filterPrompt = "Filter processes"
     static let noMatches = "No matches"
+    /// The Breakdown bar with no parts yet: before the first sample, or when macOS gives no split.
+    static let noBreakdown = "Breakdown not available"
     static let processColumn = "Process"
     static let lastColumn = "Last 5 min"
     static let processesHeading = "Processes"

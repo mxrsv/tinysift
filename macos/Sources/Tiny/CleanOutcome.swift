@@ -103,7 +103,7 @@ extension CleanCopy {
     static func resultRecovery(_ report: FfiRemovalReport) -> String {
         var lines: [String] = []
         if report.deletedCount > 0 {
-            lines.append("Freed counts what the deleted items, the emptied Trash and each tool's prune gave back, a block shared between them once"
+            lines.append("Freed counts what the deleted items, the emptied Trash and each tool’s prune gave back, a block shared between them once"
                          + (report.bytesFreedIsUpperBound ? "; “up to” is an upper estimate, which can reflect shared blocks or incomplete tool measurements." : "."))
             lines.append("Deleted items and pruned data are not in the Trash and cannot be put back. Some caches can be rebuilt or downloaded again; that creates a new copy, not a restoration of removed data. Emptied Trash cannot be restored with Put Back.")
         }

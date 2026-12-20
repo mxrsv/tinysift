@@ -43,7 +43,7 @@ enum BoardNotYet {
 
     /// Smart Clean's scan pressed while something holds it that the board does not draw (an open Clean confirmation, a write on another
     /// feature, a folder's Smart Clean): nothing was started.
-    static let cannotScan = ActionNotice(tone: .warning, text: "Smart Clean can't scan right now. Nothing was started; try again when the current task ends.")
+    static let cannotScan = ActionNotice(tone: .warning, text: "Smart Clean can’t scan right now. Nothing was started; try again when the current task ends.")
 }
 
 /// What opens when the Startup disk sheet closes, for a run that ended under it (D70): its Result sheet, or the Review sheet for a run

@@ -55,7 +55,7 @@ enum SidebarMark: Equatable, Sendable {
         switch self {
         case .running(let count): count > 1 ? "Running, \(count) jobs" : "Running"
         case .result(let words): CleanSizeMark.spoken(written: words)
-        case .failed: "Couldn't finish"
+        case .failed: "Couldn’t finish"
         }
     }
 }

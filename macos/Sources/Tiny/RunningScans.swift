@@ -13,7 +13,7 @@ enum RunningScan: Hashable, CaseIterable {
         case .storage: "Storage is scanning"
         case .largeFiles: "Large Files is scanning"
         case .appList: "The app list is loading"
-        case .caskList: "Homebrew's lists are loading"
+        case .caskList: "Homebrew’s lists are loading"
         case .browsers: "Browsers is scanning"
         case .duplicates: "Duplicates is scanning"
         case .docker: "Docker is scanning"

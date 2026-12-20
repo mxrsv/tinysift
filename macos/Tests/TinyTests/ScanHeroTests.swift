@@ -214,7 +214,7 @@ import TinyEngine
         try check(failed.title == "The scan couldn’t finish" && failed.sentence == "The disk could not be read." && failed.mark == "exclamationmark.octagon",
                   "a failed scan says why under the critical mark: \(failed)")
         try check(failed.phase == .flagged(.critical) && failed.hero == nil && failed.commandR == .scanAgain, "and keeps today's flagged ring")
-        let held = hub(.idle, held: "Wait for the Clean to finish.")
+        let held = hub(.idle, held: "Wait for Clean to finish.")
         try check(!held.enabled(.start) && held.enabled(.stop) && held.commandR == .start, "a held scan turns Start Scan and ⌘R off, never Stop (SH5)")
 
         // The toolbar beside the page's body: no button in any hub state, today's buttons beside the list.

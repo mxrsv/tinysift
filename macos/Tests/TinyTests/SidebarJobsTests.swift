@@ -19,7 +19,7 @@ enum SidebarJobsTests {
         try check(SidebarMark.make(jobs: [.reading, .reading], outcome: nil, seen: true) == .running(count: 2),
                   "two jobs on one row count 2 (SD23)")
         try check(SidebarMark.running(count: 1).spoken == "Running" && SidebarMark.running(count: 2).spoken == "Running, 2 jobs"
-                  && SidebarMark.failed.spoken == "Couldn't finish", "VoiceOver reads what the mark shows")
+                  && SidebarMark.failed.spoken == "Couldn’t finish", "VoiceOver reads what the mark shows")
         print("PASS: 9 sidebar status checks (idle, seen and unseen results, failure first, one spinner for reads and writes, two jobs, spoken)")
     }
 }

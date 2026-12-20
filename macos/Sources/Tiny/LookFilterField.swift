@@ -31,7 +31,8 @@ struct LookFilterField: View {
             .opacity(text.isEmpty ? 0 : 1).disabled(text.isEmpty)
         }
         .padding(.horizontal, Theme.Space.s3)
-        .frame(minWidth: Theme.LookSize.filterWidth, minHeight: Theme.LookSize.filterHeight, maxHeight: Theme.LookSize.filterHeight)
+        // Leading: in its minimum width the magnifier stands at the inset, not centred with the prompt.
+        .frame(minWidth: Theme.LookSize.filterWidth, minHeight: Theme.LookSize.filterHeight, maxHeight: Theme.LookSize.filterHeight, alignment: .leading)
         .lookSurface(.control(.well), in: shape)
         // Keyboard focus and the pointer are a tint over the fill, never a ring.
         // It takes no clicks: the field and its clear button sit under it.

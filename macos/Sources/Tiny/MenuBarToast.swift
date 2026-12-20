@@ -139,7 +139,7 @@ enum AlertTarget: Equatable, Sendable {
         switch self {
         case .diskSheet: "the Startup disk"
         case .storage: "Storage"
-        case .reviewSheet, .smartCleanReview: "Smart Clean's review"
+        case .reviewSheet, .smartCleanReview: "Smart Clean’s review"
         case .boardPopover(.cpu), .page(.cpu): "CPU"
         case .boardPopover(.memory), .page(.memory): "Memory"
         case .page(let screen): screen.title

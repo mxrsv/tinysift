@@ -192,10 +192,10 @@ import TinyEngine
         let panel = try require(AgentsDetailPanelModel.repo(row, limit: nil).repo, "the repo panel has its content")
         try check(panel.sessions == "3 (1 working, 2 idle)" && panel.memory == row.memory.text && panel.frees == "\(tenth(0.2)) GB",
                   "the panel's facts: \(panel.sessions), \(panel.memory), \(panel.frees ?? "nil")")
-        try check(panel.lines.map(\.canEnd) == [false, true, true] && panel.lines[0].state.hasPrefix("working ") && panel.endAllTitle == "End all 2 idle…",
+        try check(panel.lines.map(\.canEnd) == [false, true, true] && panel.lines[0].state.hasPrefix("working ") && panel.endAllTitle == "End All 2 Idle…",
                   "each line's End and End all N idle")
         let hot = try require(AgentsDetailPanelModel.repo(try require(busy.sessions.repos.first, "a busy row"), limit: nil).repo, "busy panel")
-        try check(hot.frees == nil && hot.idleCount == 0 && hot.endAllTitle == "End all 0 idle…", "no idle session: no Frees figure, End all at zero")
+        try check(hot.frees == nil && hot.idleCount == 0 && hot.endAllTitle == "End All 0 Idle…", "no idle session: no Frees figure, End all at zero")
         try check(panel.path == "/dev/x", "the path is the folder's own")
     }
 
@@ -379,7 +379,7 @@ import TinyEngine
         try check(popover.sessions.first?.quitSessionID == all[0].id && popover.sessions.first?.sessionID == nil && popover.sessions.first?.value.hasPrefix("80% CPU") == true,
                   "a working session is listed first with its CPU now and Quit…")
         try check(popover.sessions.dropFirst().allSatisfy { $0.sessionID != nil && $0.quitSessionID == nil }, "idle sessions follow, each with End…")
-        try check(popover.subtitle == "1 working · 2 idle" && popover.actions.primary == .endAll(2) && PopoverAction.endAll(2).title == "End all 2 idle…",
+        try check(popover.subtitle == "1 working · 2 idle" && popover.actions.primary == .endAll(2) && PopoverAction.endAll(2).title == "End All 2 Idle…",
                   "the main button ends the idle ones only")
         let busyOnly = RepoPopoverModel.make(repo: "x", sessions: [all[0]], idle: [:], limit: nil, working: [all[0].id])
         try check(busyOnly.actions.primary == nil && busyOnly.actions.menu == [.openFolder, .copyPath], "with nothing idle there is no End button")

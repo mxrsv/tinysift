@@ -28,15 +28,15 @@ enum StatsDetailAction: Hashable, Sendable {
 
     var title: String {
         switch self {
-        case .revealInFinder: "Reveal in Finder"
+        case .revealInFinder: "Show in Finder"
         case .quit: AppQuitLabel.bare
         case .forceQuit: "Force Quit"
-        case .quitAll(let count): "Quit all \(count)"
-        case .forceQuitAll(let count): "Force Quit all \(count)"
-        case .openFolder: "Open folder"
-        case .copyPath: "Copy path"
-        case .endSession: "End session"
-        case .endAll(let count): "End all \(count) idle"
+        case .quitAll(let count): "Quit All \(count)"
+        case .forceQuitAll(let count): "Force Quit All \(count)"
+        case .openFolder: "Open Folder"
+        case .copyPath: "Copy Path"
+        case .endSession: "End Session"
+        case .endAll(let count): "End All \(count) Idle"
         }
     }
 }

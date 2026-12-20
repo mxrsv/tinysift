@@ -211,7 +211,7 @@ enum LookTableActions {
             }
             let listed = if case .gone = found { false } else { true }
             return [LookMenuItem(title: "View Details", enabled: listed) { if let row { open(row) } },
-                    LookMenuItem(title: "Reveal in Finder", enabled: path != nil) {
+                    LookMenuItem(title: "Show in Finder", enabled: path != nil) {
                         if let path { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
                     }]
         }
@@ -245,7 +245,7 @@ enum LookTableActions {
         }
         let listed = if case .gone = found { false } else { true }
         return [LookMenuItem(title: "View Details", enabled: listed) { if let row { open(row) } },
-                LookMenuItem(title: "Reveal in Finder", enabled: path != nil) {
+                LookMenuItem(title: "Show in Finder", enabled: path != nil) {
                     if let path { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
                 }]
     }
