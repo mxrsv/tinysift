@@ -185,14 +185,20 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
   time and memory, its ports, PID and parent, its five busiest processes, and **Open Folder**, **Copy Path** and **Quit…**, which asks
   first. Force Quit stays in the session line's **⋯**, and every process in the full process list.
+- APPS' **Login Items** tile opens the [Login Items sheet](../../macos/Sources/Tiny/BoardLoginItemsSheetView.swift): how many of the
+  items that start on their own are on, with a bar of those running now, waiting and off, then **Open at login** and **In the
+  background**, ten items each before **Show N more**. Each item names its app, when it starts, whether it runs and what it runs, and
+  has a switch that acts at once. A turned-off item gets **Undo** on the line under the header, which stays until **Refresh** (⌘R)
+  or the next switch, closing the sheet included. A lock marks an item TinySift cannot switch: its switch says why, and for an
+  item System Settings can switch it offers **Open Login Items**. **System Settings** in the header opens Login Items there.
 - **…** › **Edit Board** reorders tiles within their strip, hides or shows them, and reorders strips.
 
 ### Not on the board yet
 
-Large Files, Duplicates, Projects, Docker, Browsers, Applications (with Uninstall and Homebrew updates), Agents and the full process list
-open as sheets over the board. The other sidebar pages are gone and have no sheet yet: **Login Items** and Storage's folder levels. A tile, a menu bar item, a notification or Search that would open one of them keeps the board and shows a
-toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)). The command-line tool `sift` still
-covers login items and scans ([CLI guide](../README.md#user-guides)).
+Large Files, Duplicates, Projects, Docker, Browsers, Applications (with Uninstall and Homebrew updates), Agents, Login Items and the
+full process list open as sheets over the board. Storage's folder levels are gone and have no sheet yet: a link that would open one
+keeps the board and shows a toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)). The
+command-line tool `sift` still covers folder scans ([CLI guide](../README.md#user-guides)).
 
 
 ## Permissions

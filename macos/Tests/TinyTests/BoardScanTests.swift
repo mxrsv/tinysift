@@ -139,12 +139,17 @@ import TinyEngine
                   && state.duplicates.phase == .notScanned, "Duplicates opens its sheet, with no toast and no scan: \(String(describing: state.boardSheet))")
         state.boardSheet = nil
         // A page with no board drawing yet leaves the board as it was, with a toast that names the page.
-        state.screen = .loginItems
-        try check(state.screen == .overview && state.boardSheet == nil && state.actions.notice == BoardNotYet.notice(.loginItems)
-                  && state.actions.notice?.text == "Login Items isn’t on the board yet.",
+        state.screen = .network
+        try check(state.screen == .overview && state.boardSheet == nil && state.actions.notice == BoardNotYet.notice(.network)
+                  && state.actions.notice?.text == "Network isn’t on the board yet.",
                   "a page with no sheet yet gets the toast: \(String(describing: state.actions.notice))")
+        // Login Items has its sheet now (D201, D248): no toast.
+        state.screen = .loginItems
+        try check(state.screen == .overview && state.boardSheet == .loginItems && state.actions.notice == BoardNotYet.notice(.network),
+                  "Login Items opens its sheet, never the toast")
+        state.boardSheet = nil
         state.screen = .apps
-        try check(state.screen == .overview && state.boardSheet == .applications && state.actions.notice == BoardNotYet.notice(.loginItems),
+        try check(state.screen == .overview && state.boardSheet == .applications && state.actions.notice == BoardNotYet.notice(.network),
                   "Applications, which the sidebar window draws inside Storage, opens its own sheet with no toast (track B)")
         state.boardSheet = nil
         try check(BoardNotYet.text(.apps) == "Applications isn’t on the board yet.", "Applications is still named as itself")

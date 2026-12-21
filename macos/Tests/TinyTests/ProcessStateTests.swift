@@ -108,6 +108,7 @@ import TinyEngine
             try await BoardDockerSheetTests.run()
             try await BoardBrowsersSheetTests.run()
             try await BoardApplicationsSheetTests.run()
+            try await BoardLoginItemsSheetTests.run()
             try await BoardProcessesSheetTests.run()
             try await BoardReasonTests.run()
             try MenuBarBoardTests.run()

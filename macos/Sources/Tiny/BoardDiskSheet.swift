@@ -425,9 +425,12 @@ private struct BoardDiskRowView: View {
     }
 }
 
-/// A sheet's quiet round button: a 10% white capsule with its title, or a circle with a symbol (Close).
+/// A sheet's quiet round button: a 10% white capsule with its title (and an app's own icon before it: Login Items' System Settings), or
+/// a circle with a symbol (Close).
 struct BoardSheetButton: View {
     var title: String?
+    /// An app's icon before the title, `sheetGroupIcon` square.
+    var icon: NSImage?
     var symbol: String?
     var label: String?
     var size = BoardLayout.sheetButton
@@ -435,8 +438,9 @@ struct BoardSheetButton: View {
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
 
-    init(title: String, action: @escaping () -> Void) {
+    init(title: String, icon: NSImage? = nil, action: @escaping () -> Void) {
         self.title = title
+        self.icon = icon
         self.action = action
     }
 
@@ -451,7 +455,13 @@ struct BoardSheetButton: View {
         Button(action: action) {
             Group {
                 if let title {
-                    Text(title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
+                    HStack(spacing: Theme.Space.s2) {
+                        if let icon {
+                            Image(nsImage: icon).resizable().interpolation(.high)
+                                .frame(width: BoardLayout.sheetGroupIcon, height: BoardLayout.sheetGroupIcon).accessibilityHidden(true)
+                        }
+                        Text(title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
+                    }
                         .padding(.horizontal, Theme.Space.s3)
                         .frame(height: BoardLayout.sheetButton)
                 } else if let symbol {

@@ -104,6 +104,11 @@ enum LoginItemsCopy {
         direction == .off ? "Turning off \(name)" : "Turning on \(name)"
     }
 
+    /// The result line while the change runs. Written whole, so the scene text check reads its "…" as the app's copy.
+    static func pending(_ direction: LoginItemsState.Direction, _ name: String) -> String {
+        direction == .off ? "Turning off \(name)…" : "Turning on \(name)…"
+    }
+
     /// The toast after core read the item back. `openAtLogin` words an app that opens at login (`won’t open at login`).
     static func outcome(_ change: FfiLoginItemChange, name: String, direction: LoginItemsState.Direction,
                         openAtLogin: Bool) -> (tone: ActionNotice.Tone, text: String) {

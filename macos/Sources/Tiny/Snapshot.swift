@@ -96,6 +96,10 @@ extension Main {
         case boardDocker = "board-docker", boardDockerRemoving = "board-docker-removing", boardDockerDone = "board-docker-done",
              boardDockerNotRunning = "board-docker-not-running", boardDockerFirst = "board-docker-first", boardDockerEmpty = "board-docker-empty",
              boardDockerFailed = "board-docker-failed", boardDockerMore = "board-docker-more"
+        case boardLoginItems = "board-login-items", boardLoginItemsUndo = "board-login-items-undo",
+             boardLoginItemsPending = "board-login-items-pending", boardLoginItemsLocked = "board-login-items-locked",
+             boardLoginItemsReading = "board-login-items-reading", boardLoginItemsEmpty = "board-login-items-empty",
+             boardLoginItemsFailed = "board-login-items-failed", boardLoginItemsWorst = "board-login-items-worst"
         case boardBrowsers = "board-browsers", boardBrowsersHeld = "board-browsers-held", boardBrowsersCleaned = "board-browsers-cleaned",
              boardBrowsersPerm = "board-browsers-perm", boardBrowsersFirst = "board-browsers-first", boardBrowsersScanning = "board-browsers-scanning",
              boardBrowsersEmpty = "board-browsers-empty", boardBrowsersNone = "board-browsers-none", boardBrowsersFailed = "board-browsers-failed",
@@ -187,6 +191,10 @@ extension Main {
         }
         if boardDockerScenes.contains(scene) {
             try await renderBoardDocker(scene, markers: markers, to: url)
+            return
+        }
+        if boardLoginItemsScenes.contains(scene) {
+            try await renderBoardLoginItems(scene, markers: markers, to: url)
             return
         }
         if boardBrowsersScenes.contains(scene) {
