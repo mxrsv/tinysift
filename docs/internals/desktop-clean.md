@@ -77,7 +77,9 @@ selection enforcement above both still apply. Ticks that write the selection loc
 run goes ([`CleanReviewPanelModel.lockReason`](../../macos/Sources/Tiny/CleanReviewPanelModel.swift),
 [`ProjectsState.ticksLocked`](../../macos/Sources/Tiny/ProjectsState.swift)): a tick
 then would drop the preview, no confirmation would appear, and the restore would tick again what the person had just unticked (release
-0.17 B11). The basis re-runs the consent guard on what is left of a scope: a path above
+0.17 B11). Something else can still drop the preview during the load (the Settings switch for rebuilt items, the idle days, a Kept
+rule), which opens the ticks early, so the restore puts back only the ticks still as the press staged them; a tick that changed since
+stays as it is. The basis re-runs the consent guard on what is left of a scope: a path above
 an item the scope leaves out is dropped from every figure, because core would exclude it from the preview.
 
 **A card's figure is what its click takes** (FG4). A Smart Clean card reads

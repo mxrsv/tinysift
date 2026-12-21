@@ -1091,4 +1091,5 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   the ticks from before it back, so the item just unticked was ticked again (release 0.17 B11). Fixed on
   `fix/board-review-lock-ticks-during-preview`: the Review sheet's ticks (a group's and an item's, by click, Return or VoiceOver) and the
   Projects sheet's ticks and Clear lock while a Clean's preview loads, as they do while it runs (`CleanReviewPanelModel.lockReason`,
-  `ProjectsState.ticksLocked`).
+  `ProjectsState.ticksLocked`), and the press puts back only the ticks still as it staged them, since another drop of the preview (the
+  Settings switch, the idle days, a Kept rule) opens the ticks early (`CleanCardsOperations.restore`; owner chose both, 2026-12-21).

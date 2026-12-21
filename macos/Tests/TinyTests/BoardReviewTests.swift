@@ -320,6 +320,8 @@ extension BoardReviewTests {
         try await Task.sleep(nanoseconds: 50_000_000)
         for _ in 0..<40 { await Task.yield() }
         try check(!shown, "no dialog: the preview it waited for was dropped")
+        // The press has answered: its restore gave the scope back (`settleScope`), which nothing else in this check does.
+        try check(clean.cleanScope == nil, "the press answered and gave its scope back: \(String(describing: clean.cleanScope))")
         try check(clean.selection == before.subtracting(["uc-1"]), "uc-1 stays unticked, the rest as before: \(clean.selection.sorted())")
     }
 }
