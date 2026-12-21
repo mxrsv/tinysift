@@ -302,7 +302,14 @@ private struct BoardTilesSpecimen: View {
                 BoardTile(content: tile("off", "Memory", glyph: .ring(.memory, level: nil), .unavailable))
             }
             BoardStrip(label: "Scan states") {
-                BoardTile(content: tile("never", "Duplicates", glyph: .symbol("doc.on.doc"), .neverScanned))
+                // Doors (D251): never scanned, a scan kept past 7 days, a scan the person stopped.
+                BoardTile(content: BoardTools(listed: [.duplicates], found: [:], docker: nil, largeFilesFloor: "100 MB", now: BoardFixture.now).tiles[0])
+                BoardTile(content: BoardTools(listed: [.largeFiles],
+                                              found: [.largeFiles: BoardTools.Found(page: .notScanned,
+                                                                                    kept: BoardFixture.kept(48_300_000_000, at: BoardFixture.now.addingTimeInterval(-9 * 86_400)))],
+                                              docker: nil, largeFilesFloor: "100 MB", now: BoardFixture.now).tiles[0])
+                BoardTile(content: BoardTools(listed: [.browsers], found: [.browsers: BoardTools.Found(page: .stopped, kept: nil)], docker: nil,
+                                              largeFilesFloor: "100 MB", now: BoardFixture.now).tiles[0])
                 BoardTile(content: tile("scan", "Large files", glyph: .symbol("doc"), .scanning))
                 BoardTile(content: tile("again", "Large files", glyph: .symbol("doc"), .rescanning("23"), caption: "over 100 MB"))
                 BoardTile(content: tile("fail", "Browsers", glyph: .symbol("globe"), .failed("4")))

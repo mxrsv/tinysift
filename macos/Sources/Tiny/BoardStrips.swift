@@ -302,8 +302,9 @@ struct BoardTools: Equatable {
                 // D150: a click says why, with Scan Again, in a popover under the tile.
                 tile.target = .reason
             case .stopped:
-                // A scan the person stopped is no failure (D150): it keeps no result, so the tile reads as before a scan.
-                tile.caption = words
+                // A scan the person stopped is no failure (D150): it keeps no result, so the tile is a door again, and says the scan
+                // stopped, in the sheet's words (D251).
+                tile.caption = Self.scanStopped
             case .found(let total):
                 let age = found[screen]?.kept.map { $0.age(at: now) }
                 if let total, total.bytes > 0 || total.mark == .atLeast || total.mark == .both {
@@ -319,14 +320,25 @@ struct BoardTools: Equatable {
                     tile.shortCaption = BoardClean.nothing
                 }
             case .notScanned:
-                // Not scanned this session: the kept total while it is fresh, else the gray Scan pill.
+                // Not scanned this session: the kept total while it is fresh, else a door that says where the tool stands (D251).
+                let kept = found[screen]?.kept
                 if let kept = freshKept {
                     tile.state = .value(BoardFigure.written(kept.bytes, mark: kept.mark, width: tile.width))
                     tile.describeSize(kept.bytes, mark: kept.mark)
                     tile.caption = Self.caption(words, age: kept.age(at: now))
                     tile.shortCaption = words
+                } else if let kept, kept.standing(at: now) != .stale {
+                    // A fresh scan that found nothing, kept at zero across a relaunch (`recordFound`): Smart Clean's words (D37), never
+                    // `not scanned yet`.
+                    tile.state = .nothing
+                    tile.caption = Self.caption(BoardClean.nothing, age: kept.age(at: now))
+                    tile.shortCaption = BoardClean.nothing
+                } else if let kept {
+                    // Older than 7 days: a door that says when the tool last ran, never that it never did (D251).
+                    tile.caption = "\(Self.scanned) \(kept.age(at: now))"
+                    tile.shortCaption = kept.age(at: now)
                 } else {
-                    tile.caption = words
+                    tile.caption = Self.notScannedYet
                 }
             }
             tiles.append(tile)
@@ -347,6 +359,11 @@ struct BoardTools: Equatable {
     }
 
     /// `over 100 MB · 2 days ago` (D47): the tile's words, then how old the figure is.
+    /// A door's words (D251), the sheets' own: a tool with no scan kept, one the person stopped, and the start of a stale scan's age.
+    static let notScannedYet = "not scanned yet"
+    static let scanStopped = "scan stopped"
+    static let scanned = "scanned"
+
     static func caption(_ words: String?, age: String?) -> String? {
         let parts = [words, age].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -358,7 +375,8 @@ struct BoardTools: Equatable {
         var tile = BoardTileContent(id: screen.rawValue, label: screen.title, glyph: glyph, width: .one, state: .neverScanned,
                                     target: .screen(screen))
         switch docker {
-        case .idle: break
+        // Docker keeps no scan across a relaunch: its door says what its sheet says (D251).
+        case .idle: tile.caption = Self.notScannedYet
         case .scanning: tile.state = .scanning
         case .failed:
             tile.state = .failed(nil)

@@ -88,8 +88,10 @@ import TinyEngine
         let failed = BoardTileContent(id: "b", label: "Browsers", glyph: .symbol("globe"), width: .one, state: .failed("4"))
         try check(failed.dimmed && failed.captionText == BoardTileContent.scanFailed && failed.spoken == "Browsers, last 4, Scan failed",
                   "a failed scan keeps its last figure, dimmed: \(failed.spoken)")
-        let never = BoardTileContent(id: "d", label: "Duplicates", glyph: .symbol("doc.on.doc"), width: .one, state: .neverScanned)
-        try check(never.figure == nil && never.spoken == "Duplicates, Scan", "never scanned offers Scan: \(never.spoken)")
+        var never = BoardTileContent(id: "d", label: "Duplicates", glyph: .symbol("doc.on.doc"), width: .one, state: .neverScanned)
+        never.caption = BoardTools.notScannedYet
+        try check(never.figure == nil && never.spoken == "Duplicates, not scanned yet",
+                  "a door says its name and its caption, never Scan (D251): \(never.spoken)")
     }
 
     private static func usage() -> FfiSystemUsage {

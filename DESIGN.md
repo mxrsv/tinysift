@@ -695,6 +695,11 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   tight group, plus at most one graphic. Values sit on one baseline across a strip. A label stays on one line: widen
   the tile instead of wrapping. The label is `caption` at the title weight (semibold) in `ink`, so the name that tells tiles
   apart reads before its caption (owner, D69; `BoardLayout.labelWeight`).
+- A TOOLS tile with no figure is a door, not a reading (owner, 2026-12-21, spec D251): its own glyph centred at `.icon(.large)` (an
+  app's icon in a 24 pt box, `BoardLayout.doorIcon`), its label under it, then where it stands, in the sheets' words: `not scanned yet`,
+  `scanned 9 days ago` for a scan kept past 7 days (its age alone when that does not fit), or `scan stopped`. It has no `Scan` pill and
+  no value, so the strip's baseline rule skips it; its click opens the tool's sheet, which holds Scan (D94). A scan, a failure and a
+  figure keep the reading above. VoiceOver says the label and the words (`Large Files, not scanned yet`).
 - A CLEAN group's label is its short board name where the catalogue name does not fit a 1x tile (`Xcode`, `Logs`, `Site Data`, `App Cache`;
   `CleanCatalog.boardNames`, owner 2026-12-14, D69); VoiceOver says the whole name.
 - The strips scroll vertically only when the window is shorter than them; the top bar stays (owner 2026-12-14, D52). The scroll fades in
@@ -706,7 +711,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   that stood in for it; Pressure's is Memory's `memorychip`, since it opens Memory's popover (owner, 2026-12-17).
 - A tools tile whose finished scan found nothing says Smart Clean's words, `Nothing to clean`, never `0 KB`: on the caption's line
   with the scan's age, its value slot empty, as `Unavailable` sits there, since the words are wider than a 1x tile's value
-  (owner, 2026-12-17; `BoardTileContent.State.nothing`). A floor of nothing (`0 KB+`, part unreadable) keeps its figure.
+  (owner, 2026-12-17; `BoardTileContent.State.nothing`), after a relaunch too: a scan that found nothing is kept at zero (D251). A floor
+  of nothing (`0 KB+`, part unreadable) keeps its figure.
 - A size's mark on a tile (owner, 2026-12-21, spec D250): a 2x or wider tile writes the app's words before the figure
   (`up to 13.6 MB found`); a 1x tile has 84 pt, so a ceiling says `max` after its unit (`2.1 MB max`) and an estimate takes `~`
   before it (`~2.1 GB`), and the caption keeps its own words whole (a CLEAN group's pill, never `up to · Downloads again`). The
@@ -725,7 +731,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 12 pt ring in the 14 pt box (D228) showing the same
   level (round caps, `Board.tileTrack` track). No ring with a value inside it, no ring in the corner.
 - No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure
-  says how old it is; no figure yet is a state ("Scan"), never an invented number.
+  says how old it is; no figure yet is a state (a door, D251), never an invented number.
 - A hovered tile brightens its rim and shows a pointer; a selected tile shows the 2 pt blue ring; arrow keys move
   between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which lightens the tile's
   1 pt rim (`Board.focusRim`) and never its face, so the app's no-focus-ring rule holds (owner 2026-12-14, spec D59; rim, owner

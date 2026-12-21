@@ -1019,8 +1019,6 @@ extension Theme.Look {
         /// A tile's label on the board: `value`'s ink, so the name that tells tiles apart reads before its caption (spec D69, 13.3:1 on
         /// `tile`). The released menu bar popover keeps `label` (10.1:1) until the board is on for release.
         static let tileLabel = value
-        /// A never-scanned tile's `Scan` pill.
-        static let pill = Theme.Look.quiet
         /// A disabled control, and the scrim's share: drawn at this opacity.
         static let dimmed = 0.45
         /// A last figure kept while a rescan runs or after a scan failed (D35, D38): text, so at 4.7:1 on `tile` (at `dimmed` it read
