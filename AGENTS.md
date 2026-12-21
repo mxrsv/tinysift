@@ -47,7 +47,7 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - Before changing CLI flags, output, TUI or `--json` keys, read the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), and update them in the same commit.
 - When you meet a term, read the one [glossary](docs/internals/glossary.md). Before a release (app DMG or CLI archive), read the [release guide](docs/operations/release.md). Before a commit or PR, read [CONTRIBUTING](CONTRIBUTING.md#commits).
 - Before saying a fix is done, commit it and run `python3 scripts/check-fix-tests.py`: its tests must fail on the code before it.
-- Never run `scripts/test-native.sh` on the maintainer’s Mac without explicit approval for that run. This covers every mode, including `--quick`, `--scenes` and `--packaged-only`, and indirect calls through other scripts. A task, PR, merge or release request grants no such approval. Follow [CI](#ci).
+- Never run `scripts/test-native.sh` or snapshot scenes locally on the maintainer’s Mac — and never ask or propose running them locally — unless the maintainer proactively instructs a local run. This covers every mode (`--quick`, `--scenes`, `--packaged-only`), indirect callers, and both daytime and overnight work. Run all native checks on GitHub-hosted [CI](#ci).
 - Before saying a task is done, verify native coverage under [CI](#ci) and run: `python3 scripts/check-deletion-calls.py`, `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
 - Before touching any area the traps file lists (deletion, cleanup sizes, desktop protection, running locally, scan, disk breakdown, process readings, login items, native integration), read [docs/internals/traps.md](docs/internals/traps.md).
 - Before editing the desktop app (`macos/`), read [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md) and [build traps](docs/internals/desktop-traps.md).
@@ -137,9 +137,9 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
 - [Packaging](scripts/build-native-app.sh) excludes debug/smoke hooks by default.
   `--smoke-hooks` is development-only; `--snapshot` scenes are development builds only. Distribution signs Sparkle helpers, enables hardened
   runtime and includes the [Finder Automation entitlement](macos/Resources/Tiny.entitlements).
-- `scripts/snapshot-native.sh` scenes render SwiftUI views in-process: good for iterating, but not the running app.
-  A change handed over for eye review gets a screenshot of the real app window (`screencapture -l <window id>`),
-  taken after quitting old instances so the new build is the one shown. Label a scene render as a render.
+- `scripts/snapshot-native.sh` scenes render SwiftUI views in-process: good for iterating and as secondary CI evidence on release cards, never a substitute for the running app.
+  Primary visual evidence for eye review and release cards is a screenshot of the real app window (`screencapture -l <window id>`),
+  taken only when the maintainer approves launching the app (after quitting old instances so the new build is shown); otherwise mark the release card "not checked — real window screenshot pending". Label a scene render as a render.
 - The app draws no focus ring: keyboard focus is a tint, and controls take focus through `statsActivatable`
   ([DESIGN.md](DESIGN.md)).
 - Swift files use PascalCase. Native checks are one executable, not `swift test`, and take no test filter:
@@ -171,7 +171,7 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
 - The commit that cuts a feature over deletes the old view, its routing branch and its scenes, in that commit. Why: retired screens
   kept compiling with green scenes for weeks and were read as the app (spec 2026-12-05-snapshot-scenes-follow-app). The scene check
   catches a scene left behind; the dead view itself is caught only by review.
-- Before opening a pull request that adds or changes a feature under `macos/`, ask the maintainer whether the feature is on
+- Before building (inside each Stage 1 3-sentence pre-build card) and before opening a pull request that adds or changes a feature under `macos/`, record whether the feature is on
   for release and state the answer in the PR body with the switch's name. Without a yes it ships behind a switch: a `DevFlag` case
   ([`DevFlags.swift`](macos/Sources/Tiny/DevFlags.swift)) that the feature reads through its own `<Feature>Switch.isOn`, as `DockerPageSwitch` does.
   The Develop menu of a development or canary build then turns it off and on with no rebuild, and a distribution build compiles it off
@@ -214,12 +214,12 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
   PR queued them for ~30 min.
 - Start it with `gh workflow run ci.yml --ref <branch>` (full, ~24 min) or add `-f quick=true` to skip `macos-app`, the release
   build and scene renders (~10 min). It checks the branch against where it left `main`, and its open pull request if any.
-- For changes matching [CI](.github/workflows/ci.yml) `NATIVE_PATHS`, use full GitHub-hosted CI on the branch before completion or merge.
+- For changes matching [CI](.github/workflows/ci.yml) `NATIVE_PATHS` (both daytime and overnight), run full GitHub-hosted CI on the branch before completion or merge.
   Verify both native jobs passed on the current inputs. A quick run alone misses packaging and scenes.
-  If hosted checks are unavailable, ask before running locally. Leave required checks pending until they pass.
+  Never run or ask to run native tests locally; if hosted checks are unavailable, leave required checks pending and report the blocker.
 - Before release, verify full CI coverage on `main` with [release policy](scripts/release-policy.py).
-  [release-app.sh](scripts/release-app.sh) can run native tests locally when coverage is missing or `--full` is set.
-  Stop before that fallback without approval. Never bypass checks to avoid asking.
+  Never let [release-app.sh](scripts/release-app.sh) fall back to local native tests unless the maintainer proactively requests it; never bypass checks.
+- Overnight batch and release rules (repo-specific): if any batch or integration fix touches file-deletion logic, stop immediately and notify the maintainer; preserve [release.md](docs/operations/release.md#app-release-checklist) second-Mac install/Gatekeeper checks (mark `not checked (requires another Mac)` on the release card when no second Mac is available); track real usage strictly through the existing privacy-preserving daily Clean counter (no analytics, never infer returning-user counts) — if the daily Clean average stays below the prior 4-week average for 2 consecutive weeks, investigate and propose a roadmap review (only the maintainer changes roadmap priorities); keep owner approval on every release and revisit autonomous non-deletion patch releases only after 3–5 release cards run cleanly.
 
 ## Documentation
 
