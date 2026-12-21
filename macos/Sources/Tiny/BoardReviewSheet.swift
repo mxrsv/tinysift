@@ -206,7 +206,8 @@ struct BoardReviewSheetView: View {
     }
 
     /// Select all (B12, 0.16.4's tick-all) heading the groups, drawn as the Duplicates sheet's: its box in the rows' tick column, a click
-    /// or Space ticks every group whole, or clears them all when every one is on (`BoardReview.tickAll`). Locked with the rows' ticks.
+    /// or Space ticks every group whole, or clears them all when every one is on (`BoardReview.tickAll`). Locked as the rows' ticks are
+    /// (`SmartCleanRefreshTick`), not disabled as the Duplicates line is: it keeps its focus and says why in its tooltip and hint.
     private func selectAll(_ check: ListCheck) -> some View {
         let locked = review.locked
         return HStack(spacing: Theme.Space.s3) {

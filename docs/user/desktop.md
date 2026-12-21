@@ -177,7 +177,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 - **CLEAN** is Smart Clean: its tile scans in place (the first scan asks about Full Disk Access in a
   [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
-  **Select all** above the groups ticks every group, or clears them all when every one is ticked; like the groups' ticks, it waits
+  [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group, or clears them all when every one is ticked; like the groups' ticks, it waits
   while a scan or a clean runs. Its children and **More** open the same sheet at their group. After a run the [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
   says what was freed, what moved to the Trash and what stayed.
 - **TOOLS**, **APPS** and **AGENTS** show their figures and limits; the **Agents** sheet lists the limits and the running sessions by
