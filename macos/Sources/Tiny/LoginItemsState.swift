@@ -203,7 +203,7 @@ final class LoginItemsState {
             return nil
         }
         changing[id] = direction
-        notice = LoginItemsNotice(tone: nil, text: "\(summary)…")
+        notice = LoginItemsNotice(tone: nil, text: LoginItemsCopy.pending(direction, row.name))
         // Only the synthetic SMAppService row is switched through LaunchAtLogin; any core-discovered item goes through core.
         if row.id == Self.ownID {
             switchOwn(direction, name: row.name)
