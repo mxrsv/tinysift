@@ -65,7 +65,7 @@ extension Main {
         case boardWorst = "board-worst"
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
         case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
-             boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
+             boardDiskFolder = "board-disk-folder", boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
              boardEmptyTrash = "board-empty-trash"
@@ -77,7 +77,8 @@ extension Main {
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
         case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",
              boardReviewScanning = "board-review-scanning", boardDiskHeld = "board-disk-held"
-        case boardReviewFromDisk = "board-review-from-disk", boardDiskAfterClean = "board-disk-after-clean",
+        case boardReviewFromDisk = "board-review-from-disk", boardReviewFolder = "board-review-folder",
+             boardDiskAfterClean = "board-disk-after-clean",
              boardResultStayedOpen = "board-result-stayed-open",
              boardLargeFiles = "board-large-files", boardLargeFilesMoved = "board-large-files-moved", boardLargeFilesNever = "board-large-files-never",
              boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesNone = "board-large-files-none",

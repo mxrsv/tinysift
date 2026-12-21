@@ -19,7 +19,8 @@ import TinyEngine
         try theCleanTargetsOpenTheSheet()
         try await aFailedPreviewSaysWhyAndHoldsClean()
         try await aFailedFirstScanSaysWhyAndOffersTheScan()
-        print("PASS: 11 board Review sheet checks (a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, start ticks, largest first with the board's four above the divider, no tick on report-only "
+        try await folderSmartCleanOpensFromDiskAndKeepsTile()
+        print("PASS: 12 board Review sheet checks (a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, folder Smart Clean and Large Files Here from disk keep the tile, start ticks, largest first with the board's four above the divider, no tick on report-only "
               + "groups or a kept scan, Clean sends only the ticked IDs, Cancel sends nothing, the footer is the confirmation's split, one "
               + "selection, Empty the Trash with Cancel the default, CLEAN's arrow, children and More open the sheet)")
     }
@@ -259,6 +260,49 @@ extension BoardReviewTests {
         let sheet = review(clean)
         try check(sheet.body == .never && sheet.rows.isEmpty, "nothing found to list: \(sheet.body)")
         try check(sheet.notice != nil, "the failure is said: \(String(describing: sheet.notice))")
+    }
+
+    /// B4 (D103): Clean Inside from the Startup disk sheet opens Review in place with a crumb back to the disk, shows the folder chip,
+    /// names the folder in confirmation, never changes the Smart Clean tile's figures, and Find Large Files Here follows the disk sheet.
+    fileprivate static func folderSmartCleanOpensFromDiskAndKeepsTile() async throws {
+        let suite = "BoardReviewTests.folder.\(UUID().uuidString)"
+        let store = UserDefaults(suiteName: suite)!
+        let markers = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            store.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: markers)
+        }
+        let cleanEngine = FakeFolderCleanEngine()
+        let filesEngine = FakeLargeFilesEngine()
+        let folderPath = NSHomeDirectory() + "/dev"
+        await cleanEngine.home.useCategories([T.category("user-caches", candidates: [T.candidate("uc-1", size: 4_000_000_000, path: "/c/uc-1")])])
+        await cleanEngine.folder.useCategories([T.category("node-modules", candidates: [T.candidate("nm-1", size: 2_000_000_000, path: "\(folderPath)/app/node_modules")])])
+        let app = AppState(cleanEngine: cleanEngine, largeFilesEngine: filesEngine, markerDirectory: markers, cleanDefaults: store)
+        await app.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let tileBefore = app.boardClean(now: Date())
+
+        app.openDiskSheet()
+        await app.openSmartClean(folder: folderPath, fromStorage: true)?.value
+        try check(app.boardSheet == .review(.top), "Clean Inside opens Review in place: \(String(describing: app.boardSheet))")
+        try check(app.boardTrail == [.disk], "Startup disk stays behind Review for Back: \(app.boardTrail)")
+        try check(app.actions.notice == nil, "no not-yet toast posted: \(String(describing: app.actions.notice))")
+        guard let folder = app.smartCleanFolder else { throw CheckFailure(message: "smartCleanFolder expected") }
+        let sheet = BoardReview.make(clean: folder.clean, busy: false, now: Date(), xcode: .absent, folder: folder.display)
+        try check(sheet.folder == "~/dev" && sheet.divider == nil, "folder scope chip and no board divider: \(String(describing: sheet.folder))")
+        let removal = SmartCleanCards.make(clean: folder.clean, basis: folder.clean.cachedHeadroomBasis).selection
+        let scope = BoardReviewClean.scope(removal: removal, clean: folder.clean, folder: folder.display)
+        try check(scope.folder == "~/dev", "confirmation scope names the folder: \(String(describing: scope.folder))")
+        let tileAfter = app.boardClean(now: Date())
+        try check(tileAfter.tiles.first?.state == tileBefore.tiles.first?.state, "Smart Clean tile keeps whole Mac's figure")
+
+        app.boardBack()
+        try check(app.boardSheet == .disk, "Back returns to the Startup disk sheet")
+        app.leaveSmartCleanFolder()
+        try check(app.smartCleanFolder == nil, "leaving returns to the whole Mac")
+
+        await app.openLargeFiles(folder: folderPath, fromStorage: true)?.value
+        try check(app.boardSheet == .largeFiles && app.boardTrail == [.disk] && app.largeFilesFolder?.path == folderPath,
+                  "Find Large Files Here follows the disk sheet and scans the folder")
     }
 }
 

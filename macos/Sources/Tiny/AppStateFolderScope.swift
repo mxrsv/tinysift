@@ -20,7 +20,7 @@ extension AppState {
         guard FolderScopePath.smartCleanAllows(path) else { return nil }
         guard path != NSHomeDirectory() else {
             leaveSmartCleanFolder()
-            screen = .smartClean
+            if fromStorage, boardSheet == .disk { boardFollow(.review(.top)) } else { openReviewSheet(.top) }
             return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
         }
         // The folder shown before goes; this folder's scan replaces its results in core, so no discard is needed.
@@ -38,7 +38,13 @@ extension AppState {
         shareWrites(of: folderClean)
         let folder = SmartCleanFolder(path: path, fromStorage: fromStorage, clean: folderClean)
         smartCleanFolder = folder
-        screen = .smartClean
+        // D103, D154: opened from the Startup disk sheet, the Review sheet follows it so Back returns to that folder; elsewhere it
+        // opens in place while keeping any existing Review trail.
+        if fromStorage, boardSheet == .disk {
+            boardFollow(.review(.top))
+        } else {
+            boardShowFolderSheet(.smartClean)
+        }
         smartCleanFolderScan = folderClean.scan()
         return smartCleanFolderScan
     }
@@ -87,7 +93,7 @@ extension AppState {
         guard largeFilesFolder?.files.holdsFolderPage != true else { return nil }
         guard path != NSHomeDirectory() else {
             leaveLargeFilesFolder()
-            boardShowFolderSheet(.largeFiles)
+            if fromStorage, boardSheet == .disk { boardFollow(.largeFiles) } else { boardShowFolderSheet(.largeFiles) }
             return largeFiles.phase == .idle ? largeFiles.scan(in: nil) : nil
         }
         let engine = FolderLargeFilesEngine(base: largeFilesFolderEngine, root: path, after: folderDiscard)
@@ -102,7 +108,11 @@ extension AppState {
         // A folder's move writes its run report (RM4), as the whole home's does.
         Self.recordRuns(files.runRecorder, as: largeFiles.runRecorder)
         largeFilesFolder = LargeFilesFolder(path: path, fromStorage: fromStorage, files: files)
-        boardShowFolderSheet(.largeFiles)
+        if fromStorage, boardSheet == .disk {
+            boardFollow(.largeFiles)
+        } else {
+            boardShowFolderSheet(.largeFiles)
+        }
         largeFilesFolderScan = files.scan(in: path)
         return largeFilesFolderScan
     }
@@ -275,6 +285,13 @@ extension AppState {
     /// trail and its crumb (D154): Large Files opened from the disk sheet still goes Back to it after a folder scan. With the sheet
     /// closed it starts a new trail, as a tile does.
     func boardShowFolderSheet(_ page: Screen) {
+        if page == .smartClean {
+            let kept = boardSheet?.kind == .review ? (trail: boardTrail, afterDisk: boardAfterDisk) : nil
+            boardAfterDisk = kept?.afterDisk
+            boardTrail = kept?.trail ?? []
+            boardSheet = .review(.top)
+            return
+        }
         let sheet: BoardSheet = page == .duplicates ? .duplicates : .largeFiles
         let kept = boardSheet == sheet ? (trail: boardTrail, afterDisk: boardAfterDisk) : nil
         screen = page
