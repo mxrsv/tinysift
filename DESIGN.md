@@ -719,8 +719,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   finish.` (`Wait for Clean to finish.`), or `Wait for the current task to finish.` when the app cannot name it (owner, 2026-12-19).
 - CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 12 pt ring in the 14 pt box (D228) showing the same
   level (round caps, 10% white track). No ring with a value inside it, no ring in the corner.
-- No duplicate labels on the board, except `More`, which names the same thing on CLEAN's tile, AGENTS' tile and the top bar's
-  button (spec D251). A tile shows only a figure the code produces, in the code's unit; a scan's figure
+- No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure
   says how old it is; no figure yet is a state ("Scan"), never an invented number.
 - A hovered tile brightens its rim and shows a pointer; a selected tile shows the 2 pt blue ring; arrow keys move
   between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which stays a tint, so
