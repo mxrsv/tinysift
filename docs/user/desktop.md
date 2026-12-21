@@ -59,11 +59,10 @@ smaller window sizes.
   Option, Escape leaves it as it was and Delete clears it; a **×** beside a recorded shortcut clears it with the pointer. From any app the shortcut shows the popover and, pressed again, hides it
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)). A combination macOS or another app already uses is not saved, and the
   row says so in words.
-  On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**) and **Welcome page** with **Show**,
-  which opens the welcome page again.
+  On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**).
   **Reset all settings** with **Reset…** asks first, then returns **Open in the menu bar only at
   login**, the menu bar item's style and readings, the sidebar pages, the global shortcut, the update
-  rate, the network unit, the alerts, the agent switches, Clean's idle days and **Scan automatically** to their defaults. Your
+  rate, the network unit, the alerts, the agent switches, Clean's idle days and automatic scans to their defaults. Your
   Kept paths, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Add to the total cleaned on
   tinysift.app**, **Claude Code limits**, **Ask Anthropic for Claude Code limits** and update checks
   stay as they are.
@@ -84,7 +83,9 @@ smaller window sizes.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found
-  space**, whose level and switch sit on **Scan automatically** under [Smart Clean](#smart-clean) (its row says **Set on Smart Clean**). Each sends one macOS notification per episode; while macOS has notifications
+  space**, whose row has no level or switch, only **Set on Smart Clean**, which opens Smart Clean's Review
+  ([row](../../macos/Sources/Tiny/AlertsSettingsView.swift)). No screen sets the scan schedule in this version: a schedule set in an
+  earlier version still runs ([scheduler](../../macos/Sources/Tiny/ScheduledScan.swift)), and **Reset all settings** turns it off. Each sends one macOS notification per episode; while macOS has notifications
   turned off for TinySift the page says so and opens System Settings. In development and canary builds only, every alert also
   drops a small dark toast under TinySift's menu bar item once per episode, whatever its **Notify** says, and once more if it gets
   worse (a Mac from Serious to Critical, a limit to 0%). It names the alert and its figure, goes after 6 seconds (it waits while the
@@ -103,10 +104,9 @@ smaller window sizes.
   ([client](../../macos/Sources/Tiny/ClaudeUsage.swift)); the newer of the two is shown, and with the server's figures the tile
   needs no **Show Claude limits**. **Ask Anthropic for Claude Code limits** (on by default) turns that request off: off, the app
   reads no token and sends nothing, and Claude's limit comes from the status-line step alone
-  ([setting](../../macos/Sources/Tiny/AgentsSettingsView.swift)). Claude's limit tile on the widget board, and in the popover while
-  the board is on, shows in development and canary builds only. Codex's limits come from the end of its newest session log, archived ones included.
+  ([setting](../../macos/Sources/Tiny/AgentsSettingsView.swift)). Claude's limit tile on the board and in the popover shows in every build while **Claude Code** is on. Codex's limits come from the end of its newest session log, archived ones included.
 - [**Clean**](../../macos/Sources/Tiny/CleanSettingsView.swift) has **Build output is idle after** (**7 days**, **14 days** or
-  **30 days**, 7 by default), **Use Trash for rebuilt items** and [**Kept paths**](#kept-paths). The number is how many days
+  **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that
   many days. Choosing another number discards the results you have and the last-scan figure, because both were sorted by the old
   one: Smart Clean asks for a new scan before it cleans anything. **Use Trash for rebuilt items** is off by default; on, caches and
@@ -134,9 +134,9 @@ not the files.
 
 The item shows the TinySift logo, with an orange dot on its corner when the startup disk is almost full. In Settings › Menu Bar you
 can instead show up to two readings in the bar (CPU, RAM, Network, Free disk, Agent limit, Battery or Thermal), each on one line: the
-icon its page has in the sidebar (a chip for CPU, a memory stick for RAM, a drive for Free disk, a battery filled to its charge, a
+reading's icon (a chip for CPU, a memory stick for RAM, a drive for Free disk, a battery filled to its charge, a
 thermometer), or the agent tool's logo, then the value; Network shows its download over its upload. A value turns orange or red,
-with a dot on its icon's corner, only at the level its page marks as warning or critical. When the startup disk is almost full and
+with a dot on its icon's corner, only at its warning or critical level. When the startup disk is almost full and
 Free disk is not shown, a drive icon with an orange dot appears before the readings. A
 reading with no measurement shows a dash. Hover the item for a tooltip naming each reading. Everything below, the popover and the right-click menu, works the same in
 every style.
@@ -151,7 +151,7 @@ the window's. Top to bottom:
   - **Smart Clean**: what the last scan found and how old it is, or "No cleanup scan yet". The tile opens Smart Clean's Review and
     never starts a scan.
   - **CPU** (share of the whole Mac and the busy cores), **Memory** (share used) and **Startup disk** (free space, with a dot for
-    every 2% used). CPU and Memory open their pages; the disk opens Storage.
+    every 2% used). CPU and Memory open their board popovers; the disk opens the Startup disk sheet.
   - The agents: an agent limit with the share left, then the live sessions by CPU; when they do not fit, a **More** tile counts
     the rest. With none, "No agents running".
 
