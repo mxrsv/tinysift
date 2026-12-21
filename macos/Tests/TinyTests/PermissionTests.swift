@@ -14,8 +14,9 @@ import Foundation
         try accessDenialIsRecognisedNarrowly()
         try copyDoesNotOverclaim()
         try settingsHostsTheSharedGuide()
+        try await guideReturnFlowKeepsPendingScanAndClearsOnDismiss()
         print(
-            "PASS: 10 permission checks (the launch asks at the first scan, guide dismissal, Full Disk Access probe, Safari data probe, Finder statuses, explicit refresh, opening settings, denial matching, honest copy, Settings guide ownership)"
+            "PASS: 11 permission checks (the launch asks at the first scan, guide dismissal, Full Disk Access probe, Safari data probe, Finder statuses, explicit refresh, opening settings, denial matching, honest copy, Settings guide ownership, guide return flow)"
         )
     }
 
@@ -197,6 +198,68 @@ import Foundation
         try check(PermissionCopy.facts(.fullDiskAccess).contains { $0.contains("cannot promise every file") }, "Full Disk Access is not promised to reach everything")
         try check(PermissionCopy.steps(.fullDiskAccess).joined().contains("never starts a scan"), "granting access starts no scan")
         try check(PermissionCopy.steps(.finderAutomation).joined().contains("scan and review again"), "Finder recovery needs a fresh review")
+    }
+
+    /// B10 (G1): granting Full Disk Access while the guide is open keeps `pendingScan` so the guide's button can start the scan; dismissing
+    /// with Not Now clears it so a later relaunch starts nothing, while an explicit relaunch preserves it; opening the guide from Settings
+    /// never carries a scan.
+    private static func guideReturnFlowKeepsPendingScanAndClearsOnDismiss() async throws {
+        final class Toggle: @unchecked Sendable { var granted = false }
+        let toggle = Toggle()
+        let defaults = suite()
+        let probes = PermissionProbes(
+            fullDiskAccess: { toggle.granted ? .observed("read ~/Library/Safari") : .blocked("blocked") },
+            finderAutomation: { .observed("allowed") }
+        )
+        let permissions = PermissionsState(defaults: defaults, probes: probes, open: { _ in true })
+        permissions.beginLaunch()
+        permissions.allowAccess(thenScan: .boardSmartClean)
+        try check(permissions.sheet == .guide(.fullDiskAccess) && permissions.pendingScan == .boardSmartClean,
+                  "allowAccess opens the guide and stores the pending scan")
+        try check(permissions.openedSettingsFor == nil, "System Settings has not been opened yet")
+        try check(permissions.openSystemSettings(.fullDiskAccess) && permissions.openedSettingsFor == .fullDiskAccess,
+                  "opening System Settings marks the guide eligible for Quit & Reopen")
+
+        // Live grant while the guide is open: pendingScan stays for the user's explicit click.
+        toggle.granted = true
+        await permissions.refresh([.fullDiskAccess]).value
+        try check(permissions.pendingScan == .boardSmartClean && permissions.sheet == .guide(.fullDiskAccess),
+                  "accessObserved while the guide is open keeps pendingScan")
+        try check(permissions.consumePendingScanFromGuide() == .boardSmartClean, "clicking Start Scan consumes the pending scan")
+        try check(permissions.sheet == nil && permissions.pendingScan == nil && permissions.openedSettingsFor == nil,
+                  "consuming closes the guide and clears state")
+        try check(permissions.takePendingScan() == nil, "a later relaunch starts nothing once consumed")
+
+        // Not Now drops the pending scan so a later relaunch cannot start a dismissed scan.
+        toggle.granted = false
+        let dismissedDefaults = suite()
+        let dismissed = PermissionsState(defaults: dismissedDefaults, probes: probes, open: { _ in true })
+        dismissed.beginLaunch()
+        dismissed.allowAccess(thenScan: .largeFilesHome)
+        dismissed.dismiss()
+        try check(dismissed.pendingScan == nil && dismissed.openedSettingsFor == nil, "Not Now clears pendingScan")
+        toggle.granted = true
+        let nextLaunch = PermissionsState(defaults: dismissedDefaults, probes: probes, open: { _ in true })
+        nextLaunch.beginLaunch()
+        try check(nextLaunch.takePendingScan() == nil, "a dismissed guide never triggers a scan on a later launch")
+
+        // Explicit Quit & Reopen keeps pendingScan across sheet teardown so the relaunched copy picks it up.
+        toggle.granted = false
+        let relaunchDefaults = suite()
+        let relaunching = PermissionsState(defaults: relaunchDefaults, probes: probes, open: { _ in true })
+        relaunching.beginLaunch()
+        relaunching.allowAccess(thenScan: .boardSmartClean)
+        relaunching.noteRelaunching(true)
+        relaunching.dismiss()
+        toggle.granted = true
+        let reopened = PermissionsState(defaults: relaunchDefaults, probes: probes, open: { _ in true })
+        reopened.beginLaunch()
+        try check(reopened.takePendingScan() == .boardSmartClean, "relaunching preserves pendingScan for the new copy")
+
+        // Opening the guide from Settings never offers or consumes a scan.
+        reopened.showGuide(.fullDiskAccess, host: .settings)
+        try check(reopened.pendingScan == nil && reopened.consumePendingScanFromGuide() == nil,
+                  "Settings guide carries no pending scan")
     }
 }
 
