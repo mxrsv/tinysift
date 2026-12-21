@@ -22,7 +22,8 @@ struct PermissionsSettingsView: View {
                 if let alerts { NotificationsPermissionRow(alerts: alerts) }
             }
         }
-        .permissionSheet(permissions, host: .settings) { guideFocus = lastGuide }
+        .permissionSheet(permissions, host: .settings, relaunchActivity: { relaunchActivity }, relauncher: relauncher,
+                         onDismiss: { guideFocus = lastGuide })
         .task { permissions.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             permissions.refresh()

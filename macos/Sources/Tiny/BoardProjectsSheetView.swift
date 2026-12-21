@@ -158,7 +158,7 @@ struct BoardProjectsSheetView: View {
         var rowActions: [BoardToolRowAction] = []
         if row.tick != .disabled {
             let mark: SmartCleanCard.Mark = row.tick == .on ? .on : row.tick == .mixed ? .mixed : .off
-            tick = BoardToolTick(mark: mark, label: row.name, locked: projects.cleaning) { projects.toggle(row: row) }
+            tick = BoardToolTick(mark: mark, label: row.name, locked: projects.ticksLocked) { projects.toggle(row: row) }
             rowActions = [BoardToolRowAction(title: row.tick == .on ? "Leave out" : "Include") { projects.toggle(row: row) }]
         }
         let symbol = (project.map(ProjectsModel.eco) ?? .other).symbol
@@ -199,7 +199,7 @@ struct BoardProjectsSheetView: View {
             Group {
                 if let id = folder.candidateID {
                     BoardToolTickView(tick: BoardToolTick(mark: folder.ticked ? .on : .off, label: "\(folder.kind), \(line), \(size)",
-                                                          locked: projects.cleaning) { projects.toggle(folder: id) })
+                                                          locked: projects.ticksLocked) { projects.toggle(folder: id) })
                 } else {
                     Color.clear.frame(height: 1)
                 }
@@ -229,7 +229,7 @@ struct BoardProjectsSheetView: View {
         var tick: BoardToolTick?
         var rowActions: [BoardToolRowAction] = []
         if !worktree.locked {
-            tick = BoardToolTick(mark: worktree.ticked ? .on : .off, label: worktree.title, locked: projects.cleaning) {
+            tick = BoardToolTick(mark: worktree.ticked ? .on : .off, label: worktree.title, locked: projects.ticksLocked) {
                 projects.toggle(worktree: worktree.id)
             }
             rowActions = [BoardToolRowAction(title: worktree.ticked ? "Leave out" : "Include") { projects.toggle(worktree: worktree.id) }]
@@ -299,7 +299,7 @@ struct BoardProjectsSheetView: View {
         BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.cleanTitle, enabled: sheet.canClean, help: sheet.help, action: actions.clean) {
             if sheet.hidesPicks {
                 BoardSheetButton(title: "Show All") { projects.setFilter(.all) }.help("Show every project")
-                BoardSheetButton(title: "Clear") { projects.clearHidden() }.disabled(projects.cleaning).help("Clear what this filter hides")
+                BoardSheetButton(title: "Clear") { projects.clearHidden() }.disabled(projects.ticksLocked).help("Clear what this filter hides")
             }
         }
     }

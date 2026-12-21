@@ -6,7 +6,7 @@
 SEARCH_SCENES=(search-results search-actions search-confirm search-none search-results-light search-actions-light search-confirm-light
   search-none-light)
 # Settings.
-SETTINGS_SCENES=(settings-alerts settings-alerts-denied settings-alerts-allowed settings-permissions-notifications settings-alerts-widest
+SETTINGS_SCENES=(permissions-fda-observed permissions-fda-reopen settings-alerts settings-alerts-denied settings-alerts-allowed settings-permissions-notifications settings-alerts-widest
   settings-general settings-general-glass settings-panes settings-panes-min settings-menu-bar settings-monitor
   settings-agents settings-clean settings-permissions settings-updates settings-about settings-kept
   settings-general-login-off settings-general-shortcut settings-general-shortcut-set settings-general-recording
