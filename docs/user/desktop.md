@@ -205,6 +205,9 @@ command-line tool `sift` still covers folder scans ([CLI guide](../README.md#use
 
 TinySift asks about Full Disk Access at the first Smart Clean scan, never at launch
 ([state](../../macos/Sources/Tiny/PermissionState.swift), [guides](../../macos/Sources/Tiny/PermissionSheets.swift)).
+Choose **Allow Full Disk Access** there and the scan you pressed runs by itself once TinySift reads the access, within 30 minutes:
+when you come back from System Settings, with the guide still open or already closed, or after macOS quits and reopens TinySift.
+A guide opened from Settings never starts a scan.
 
 **TinySift → Settings… → Permissions** (⌘,) lists both permissions with what macOS currently reports:
 
