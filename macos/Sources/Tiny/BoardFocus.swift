@@ -71,18 +71,31 @@ private struct BoardTileFocus: ViewModifier {
     let id: String
     let open: () -> Void
     @Environment(\.boardFocus) private var focus
+    /// Keyboard focus shows: the tile lightens its rim, never its face, so its caption keeps 4.5:1 (`Board.focusRim`).
+    @State private var focusShown = false
 
     func body(content: Content) -> some View {
         if let focus {
             content
-                .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius, focus: focus, id: id) { open() }
+                .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius, focusTint: .clear, focus: focus, id: id,
+                                  focusShown: { focusShown = $0 }) { open() }
+                .overlay { focusRim }
                 .background {
                     GeometryReader { geometry in
                         Color.clear.preference(key: BoardTileFrames.self, value: [id: geometry.frame(in: .named(BoardFocusSpace.name))])
                     }
                 }
         } else {
-            content.statsActivatable(cornerRadius: Theme.Look.Board.tileRadius) { open() }
+            content.statsActivatable(cornerRadius: Theme.Look.Board.tileRadius, focusTint: .clear, focusShown: { focusShown = $0 }) { open() }
+                .overlay { focusRim }
+        }
+    }
+
+    @ViewBuilder private var focusRim: some View {
+        if focusShown {
+            RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous)
+                .strokeBorder(Theme.Look.Board.focusRim, lineWidth: 1)
+                .allowsHitTesting(false)
         }
     }
 }

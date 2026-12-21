@@ -12,7 +12,8 @@ import SwiftUI
         try cardSitsAbovePage()
         try focusTintReaches3To1()
         try filledStepsKeepWhiteLegible()
-        print("PASS: 5 look v2 block checks (toolbar sizes, status marks, card step, focus tint, filled steps)")
+        try boardTileKeepsContrast()
+        print("PASS: 6 look v2 block checks (toolbar sizes, status marks, card step, focus tint, filled steps, board tile contrast)")
     }
 
     private static func toolbarSizesAreTokens() throws {
@@ -59,6 +60,34 @@ import SwiftUI
         try check(Theme.contrast(.white, NSColor(hex: Theme.Look.actionHex)) >= 4.5, "white on the action blue")
         try check(Theme.contrast(.white, NSColor(hex: Theme.Look.actionPressedHex)) >= 4.5, "white on the pressed step")
         try check(Theme.contrast(.white, NSColor(hex: Theme.Look.actionLitHex)) >= 4, "white on the hover step (the mock's 1.1 brightness)")
+    }
+
+    /// The board's tile (contrast review, 2026-12-21): its track, free dots and focus rim reach 3:1, a kept figure and the caption 4.5:1,
+    /// so focus can lighten the rim alone and leave the text as it is.
+    private static func boardTileKeepsContrast() throws {
+        let board = Theme.Look.Board.self
+        let tile = NSColor(board.tile), ink = NSColor(Theme.Look.ink)
+        for (name, mark) in [("track", board.tileTrack), ("free dot", board.freeDot)] {
+            let color = NSColor(mark)
+            try check(color.alphaComponent == 1, "the tile's \(name) is solid")
+            try check(Theme.contrast(color, tile) >= 3, "the tile's \(name) reaches 3:1 (\(Theme.contrast(color, tile)))")
+            try check(Theme.contrast(NSColor(board.value), color) >= 3, "a white fill stands 3:1 off the \(name)")
+        }
+        let kept = blended(ink, over: tile, CGFloat(board.dimmedFigure))
+        try check(Theme.contrast(kept, tile) >= 4.5, "a kept figure reaches 4.5:1 (\(Theme.contrast(kept, tile)))")
+        try check(Theme.contrast(NSColor(board.caption), tile) >= 4.5, "the caption reaches 4.5:1 on the tile")
+        let rim = NSColor(board.focusRim)
+        let focusRim = whitened(tile, rim.alphaComponent)
+        try check(Theme.contrast(focusRim, tile) >= 3, "the focus rim reaches 3:1 (\(Theme.contrast(focusRim, tile)))")
+        try check(rim.alphaComponent > NSColor(board.tileRimHover).alphaComponent, "the focus rim is brighter than the hover rim")
+    }
+
+    /// `color` at `alpha` over `base`, in sRGB.
+    private static func blended(_ color: NSColor, over base: NSColor, _ alpha: CGFloat) -> NSColor {
+        let c = color.usingColorSpace(.sRGB) ?? color, b = base.usingColorSpace(.sRGB) ?? base
+        func mix(_ v: CGFloat, _ w: CGFloat) -> CGFloat { v * alpha + w * (1 - alpha) }
+        return NSColor(srgbRed: mix(c.redComponent, b.redComponent), green: mix(c.greenComponent, b.greenComponent),
+                       blue: mix(c.blueComponent, b.blueComponent), alpha: 1)
     }
 
     /// `color` under white at `alpha`, as the focus overlay composites it, in sRGB.
