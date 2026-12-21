@@ -1087,3 +1087,8 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   in, and `AgentsSheetSwitch`, `SessionPopoverSwitch`, their `DevFlag` cases, the switch-off routes (an Agents landing's D68 toast, a
   session tile opening the Agents sheet) and their checks deleted in #208. Users no longer lose the Agents page; Login Items and
   Storage's folder levels still keep D68's toast.
+- 2026-12-21: the 2026-12-14 note "a tick while the preview loads cancels that Clean silently" was worse than silent: the press then put
+  the ticks from before it back, so the item just unticked was ticked again (release 0.17 B11). Fixed on
+  `fix/board-review-lock-ticks-during-preview`: the Review sheet's ticks (a group's and an item's, by click, Return or VoiceOver) and the
+  Projects sheet's ticks and Clear lock while a Clean's preview loads, as they do while it runs (`CleanReviewPanelModel.lockReason`,
+  `ProjectsState.ticksLocked`).

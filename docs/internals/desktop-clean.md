@@ -73,7 +73,11 @@ sheet's Clean are three scopes, defined in [AGENTS.md](../../AGENTS.md). The fir
 the number on a button is the number in its confirmation. Pressing a control stages exactly its IDs as the selection, takes a
 fresh preview, confirms, runs, and restores the earlier selection if the person cancels
 ([`CleanCardsOperations.requestClean`](../../macos/Sources/Tiny/CleanCardsOperations.swift)), so the FFI consent contract and Swift's
-selection enforcement above both still apply. The basis re-runs the consent guard on what is left of a scope: a path above
+selection enforcement above both still apply. Ticks that write the selection lock while that preview loads, as they do while a scan or a
+run goes ([`CleanReviewPanelModel.lockReason`](../../macos/Sources/Tiny/CleanReviewPanelModel.swift),
+[`ProjectsState.ticksLocked`](../../macos/Sources/Tiny/ProjectsState.swift)): a tick
+then would drop the preview, no confirmation would appear, and the restore would tick again what the person had just unticked (release
+0.17 B11). The basis re-runs the consent guard on what is left of a scope: a path above
 an item the scope leaves out is dropped from every figure, because core would exclude it from the preview.
 
 **A card's figure is what its click takes** (FG4). A Smart Clean card reads

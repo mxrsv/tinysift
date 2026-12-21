@@ -222,16 +222,19 @@ import TinyEngine
     private static func ticksHoldStillWhileACleansPreviewLoads() async throws {
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
+        // A ticked project the Sleeping filter hides, so the status line's Clear has something to clear.
+        state.toggle(row: row(state, "busy"))
+        state.setFilter(.sleeping)
         let before = state.ticked
-        try check(before == ["s-node", "s-next"], "the sleeping project's folders are ticked: \(before.sorted())")
+        try check(before == ["s-node", "s-next", "b-target"], "the ticks before the press: \(before.sorted())")
         let asked = await engine.previewRequests.count
         await engine.holdPreviews()
         var shown = false
         state.requestClean { _, decide in shown = true; decide(false) }
         for _ in 0..<400 where await engine.heldPreviewCount == 0 { try await Task.sleep(for: .milliseconds(5)) }
-        try check(state.clean.previewLoading, "the preview is loading")
+        try check(state.clean.previewLoading && state.ticksLocked, "the preview is loading and the ticks show they wait")
         state.toggle(folder: "s-next")
-        state.toggle(row: row(state, "busy"))
+        state.toggle(row: row(state, "sleeper"))
         state.clearHidden()
         try check(state.ticked == before, "no tick changes while the preview loads: \(state.ticked.sorted())")
         await engine.releasePreviews()
@@ -239,9 +242,9 @@ import TinyEngine
         for _ in 0..<400 where state.clean.pendingConfirmation != nil || state.clean.previewLoading { try await Task.sleep(for: .milliseconds(5)) }
         let previews = await engine.previewRequests.dropFirst(asked)
         try check(shown && previews.count == 1 && previews.last.map(Set.init) == before, "one dialog, of the ticks on screen: \(Array(previews))")
-        try check(state.ticked == before, "Cancel leaves the ticks as they were: \(state.ticked.sorted())")
-        state.toggle(folder: "s-next")
-        try check(state.ticked == ["s-node"], "a tick works again: \(state.ticked.sorted())")
+        try check(state.ticked == before && !state.ticksLocked, "Cancel leaves the ticks as they were, unlocked: \(state.ticked.sorted())")
+        state.clearHidden()
+        try check(state.ticked == ["s-node", "s-next"], "Clear works again: \(state.ticked.sorted())")
     }
 
     /// Status audit 2026-12-11: the hero said `Cleaned` and nothing else, even when the run left folders behind. What the run could not
