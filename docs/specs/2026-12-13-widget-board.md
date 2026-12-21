@@ -1106,6 +1106,12 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   `-failed` and `-worst` (renders, not the running app). Locally: `swift build` and a type-check of the native checks' sources;
   `scripts/test-native.sh` not run on the maintainer's Mac; full CI on the branch is the native gate. Outstanding for the owner:
   a real-window screenshot of a development build (D201, AC3). Track B's next decision ID is D249.
+- 2026-12-21: the 2026-12-14 note "a tick while the preview loads cancels that Clean silently" was worse than silent: the press then put
+  the ticks from before it back, so the item just unticked was ticked again (release 0.17 B11). Fixed on
+  `fix/board-review-lock-ticks-during-preview`: the Review sheet's ticks (a group's and an item's, by click, Return or VoiceOver) and the
+  Projects sheet's ticks and Clear lock while a Clean's preview loads, as they do while it runs (`CleanReviewPanelModel.lockReason`,
+  `ProjectsState.ticksLocked`), and the press puts back only the ticks still as it staged them, since another drop of the preview (the
+  Settings switch, the idle days, a Kept rule) opens the ticks early (`CleanCardsOperations.restore`; owner chose both, 2026-12-21).
 - 2026-12-21: detail review and polish pass of the main board, read-only, on the owner's real window. Built on
   `fix/board-ceiling-figures` (release 0.17 R9): D250, a ceiling on a 1x tile (`BoardFigure.written`, `.compact`, `.split` with its
   leading words; `BoardTileContent.spokenFigure`, `.compactFigure`) and Smart Clean's `found` value. Scenes `board`

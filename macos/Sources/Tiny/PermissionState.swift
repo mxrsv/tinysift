@@ -116,6 +116,15 @@ enum PendingScan: String, CaseIterable, Sendable {
 
     /// Where the guide's last step says the relaunch returns.
     var placeName: String { self == .boardSmartClean ? "the board" : screen.title }
+
+    /// The guide's primary button once Full Disk Access is observed in the same session (B10 / G1).
+    var startButtonTitle: String {
+        switch self {
+        case .smartClean, .boardSmartClean: "Start Scan"
+        case .storageHome: "Scan Home Folder"
+        case .largeFilesHome: "Scan Large Files"
+        }
+    }
 }
 
 /// Only one window presents the shared guide. Settings remains usable when the main window is closed.
@@ -144,6 +153,10 @@ final class PermissionsState {
     private(set) var observations: [PermissionKind: PermissionObservation] = [:]
     /// The kind whose System Settings pane could not be opened, so its guide shows the manual route.
     private(set) var settingsOpenFailed: PermissionKind?
+    /// The kind whose System Settings pane was opened from the guide in this session (B10 / G1): lets the guide offer Quit & Reopen.
+    private(set) var openedSettingsFor: PermissionKind?
+    /// True while an explicit Quit & Reopen is in flight, so sheet teardown does not clear the pending scan.
+    private(set) var relaunching = false
     @ObservationIgnored private var generations: [PermissionKind: Int] = [:]
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let probes: PermissionProbes
@@ -233,10 +246,27 @@ final class PermissionsState {
         return scan
     }
 
+    /// Consumes the pending scan when the user clicks the guide's post-grant scan button (B10 / G1): closes the guide, clears the stored
+    /// intent so a later launch never re-runs it, and returns the scan to run. Returns nil unless Full Disk Access is observed and a scan
+    /// was waiting.
+    func consumePendingScanFromGuide() -> PendingScan? {
+        guard case .observed = observation(.fullDiskAccess), let scan = pendingScan else { return nil }
+        forgetPendingScan()
+        sheet = nil
+        settingsOpenFailed = nil
+        openedSettingsFor = nil
+        return scan
+    }
+
+    /// Marks an explicit relaunch in flight so dismissing the sheet on termination preserves `pendingScan` for the new copy.
+    func noteRelaunching(_ active: Bool) { relaunching = active }
+
     /// Opens the reusable guide. Granting access never rescans: the screen that opened it is scanned again by the user.
     func showGuide(_ kind: PermissionKind, host: PermissionSheetHost = .main) {
         forgetPendingScan()
         settingsOpenFailed = nil
+        openedSettingsFor = nil
+        relaunching = false
         sheetHost = host
         sheet = .guide(kind)
     }
@@ -249,10 +279,13 @@ final class PermissionsState {
         dismiss()
     }
 
-    /// Not Now, Escape, a closed window or Done. Closing a guide is not remembered.
+    /// Not Now, Escape, a closed window or Done. Closing a guide is not remembered and drops any unstarted pending scan unless a relaunch
+    /// is already under way.
     func dismiss() {
         sheet = nil
         settingsOpenFailed = nil
+        openedSettingsFor = nil
+        if !relaunching { forgetPendingScan() }
     }
 
     private func markIntroHandled() {
@@ -272,6 +305,7 @@ final class PermissionsState {
     func openSystemSettings(_ kind: PermissionKind) -> Bool {
         let opened = open(kind.settingsURL)
         settingsOpenFailed = opened ? nil : kind
+        if opened { openedSettingsFor = kind }
         return opened
     }
 
@@ -298,10 +332,11 @@ final class PermissionsState {
     }
 
     /// Full Disk Access read Observed during the session (back from System Settings, a guide's Check Again): the first scan's question
-    /// has nothing left to ask, and a kept scan does not run (R7, Inferred: an Observed probe answers the question).
+    /// has nothing left to ask. While the Full Disk Access guide is open, `pendingScan` stays so its button can start the scan when
+    /// clicked (B10 / G1); outside the guide it is dropped (PM2: granting never rescans on its own).
     private func accessObserved() {
         markScanAskHandled()
-        forgetPendingScan()
+        if sheet != .guide(.fullDiskAccess) { forgetPendingScan() }
     }
 
     /// A reading taken here and now (launch): it wins over any refresh still under way.

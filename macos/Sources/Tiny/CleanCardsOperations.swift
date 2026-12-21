@@ -141,6 +141,7 @@ struct CleanConfirmed {
         guard blocker(scope, busy: busy) == nil else { return }
         let before = clean.selection
         stage(scope)
+        let staged = clean.selection
         let answered = Answered()
         let decide: @MainActor (Bool) -> Void = { confirmed in
             guard !answered.value else { return }
@@ -158,12 +159,12 @@ struct CleanConfirmed {
             if confirmed, !held {
                 hooks.cleanConfirmed(CleanConfirmed(screen: screen, rowID: rowID, scope: scope, run: run))
                 if run == nil, hooks.restoresTicksWithoutRun {
-                    restore(before, in: scope)
+                    restore(before, staged: staged, in: scope)
                 } else {
                     Task { await run?.value; settleScope(of: scope) }
                 }
             } else {
-                restore(before, in: scope)
+                restore(before, staged: staged, in: scope)
             }
         }
         let preview = clean.confirmPreview { copy, previewId in
@@ -176,7 +177,7 @@ struct CleanConfirmed {
             if answered.previewID == nil {
                 // Told first, while Clean's error still says why: putting the ticks back clears it.
                 hooks.noConfirmation()
-                restore(before, in: scope)
+                restore(before, staged: staged, in: scope)
                 answered.value = true
             }
         }
@@ -222,8 +223,14 @@ struct CleanConfirmed {
         align(scope, to: scope.candidateIDs)
     }
 
-    private func restore(_ ticks: Set<String>, in scope: CleanControlScope) {
-        align(scope, to: ticks)
+    /// Puts back the ticks from before the press, but only where they are still as `stage` left them (`staged`). A tick that changed
+    /// since (the person's, a Kept rule's) stays as it is: something other than a tick can drop the preview while it loads, which opens
+    /// the locked ticks before this runs (release 0.17 B11). A tick `stage` cleared and nothing changed since is put back, even after the
+    /// idle days cleared the rest; Clean then waits for a rescan, which drops stale ticks.
+    private func restore(_ before: Set<String>, staged: Set<String>, in scope: CleanControlScope) {
+        let current = clean.selection
+        let changed = current.symmetricDifference(staged)
+        align(scope, to: before.subtracting(changed).union(current.intersection(changed)))
         settleScope(of: scope)
     }
 
