@@ -1,13 +1,14 @@
+import AppKit
 import SwiftUI
 import TinyEngine
 
-// The board's Startup disk sheet (spec 2026-12-13-widget-board, D31; DESIGN.md "Board › Interaction recipes"), drawn over the dimmed
-// board. `BoardDiskSheet` (logic) says what it shows; this file draws it.
+// The board's Startup disk sheet (spec 2026-12-13-widget-board, D31, D102, D103; DESIGN.md "Board › Interaction recipes"), drawn over
+// the dimmed board. `BoardDiskSheet` (logic) says what it shows; this file draws it.
 //
 // Public API
 //   BoardSheetMotion                       how a board sheet enters and leaves (D74)
 //   BoardSheetFrame(close:content:)        a board sheet: the dimmed board, 85% of the window's height, the grab handle; Esc closes
-//   BoardDiskSheetView(sheet:...)          the sheet's header, summary, crumb and list, from one `BoardDiskSheet`
+//   BoardDiskSheetView(sheet:...)          the sheet's header, summary, crumb, filter/sort and list, from one `BoardDiskSheet`
 //   BoardDiskSheetHost(state:)             the sheet on the window's live state: opening it measures nothing (AC11)
 
 /// How a board sheet enters and leaves (DESIGN.md "Motion"; spec D74): it enters as a panel does, the dimmed board fading in while the
@@ -86,17 +87,26 @@ struct BoardDiskSheetView: View {
         var trailBack: (Int) -> Void = { _ in }
         var grantAccess: () -> Void = {}
         var dismissNotice: () -> Void = {}
+        var chooseFolder: () -> Void = {}
+        var cleanInside: (String) -> Void = { _ in }
+        var findLargeFilesHere: (String) -> Void = { _ in }
     }
 
     let sheet: BoardDiskSheet
     /// The sheets this one was opened from (D154): its crumb names them first.
     var trail: [BoardCrumbStep] = []
-    /// What holds the measure button (another scan or a write); nil when it can act.
+    /// What holds the measure or scan button (another scan or a write); nil when it can act.
     var measureHeld: String?
+    /// What holds Choose Folder… (a write elsewhere); nil when it can act.
+    var chooseFolderHeld: String?
     /// A Measure Again that failed over an earlier result: the result stays, this line says why (WF13).
     var notice: String?
+    var sort: Binding<BoardDiskSheet.Sort> = .constant(.largest)
+    var searching: Binding<Bool> = .constant(false)
+    var query: Binding<String> = .constant("")
     var actions = Actions()
     @State private var lit: String?
+    @FocusState private var focusedRow: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -104,13 +114,22 @@ struct BoardDiskSheetView: View {
             if let notice { noticeLine(notice) }
             // The summary scrolls away with the list, on the shared scroll of a list of rows (`LookTable.swift`).
             VStack(alignment: .leading, spacing: 0) {
-                summary
+                if sheet.showsDiskSummary {
+                    summary
+                } else if let folderSummary = sheet.folderSummary {
+                    folderSummaryCard(folderSummary)
+                }
                 // The one crumb line, under the summary (D158): where the person came from and the level shown, never the title alone.
                 if !crumbSteps.isEmpty {
-                    BoardSheetCrumb(steps: crumbSteps, back: back).padding(.top, Theme.Space.s4).padding(.bottom, Theme.Space.s3)
-                } else {
+                    BoardSheetCrumb(steps: crumbSteps, back: back)
+                        .padding(.top, sheet.showsDiskSummary || sheet.folderSummary != nil ? Theme.Space.s4 : 0)
+                        .padding(.bottom, Theme.Space.s3)
+                } else if sheet.showsDiskSummary {
                     // The summary's gap to the list, where the crumb would stand.
                     Color.clear.frame(height: Theme.Space.s4).accessibilityHidden(true)
+                }
+                if showsToolbar {
+                    toolbar.padding(.bottom, Theme.Space.s3)
                 }
                 content
             }
@@ -119,11 +138,25 @@ struct BoardDiskSheetView: View {
             .lookTableScroll(rows: rowCount)
         }
         // A row left by a click (a level opened) never gets its hover's end: its part goes dark with the list it was in.
-        .onChange(of: sheet.level) { lit = nil }
+        .onChange(of: sheet.level) {
+            lit = nil
+            focusedRow = nil
+        }
+        .onChange(of: focusedRow) { _, id in
+            if case .rows(let rows) = sheet.body {
+                QuickLookPanel.shared.follow(id.flatMap { target in rows.first { $0.id == target }?.reveal })
+            } else {
+                QuickLookPanel.shared.follow(nil)
+            }
+        }
     }
 
     private var rowCount: Int {
         if case .rows(let rows) = sheet.body { rows.count } else { 0 }
+    }
+
+    private var showsToolbar: Bool {
+        searching.wrappedValue || !query.wrappedValue.isEmpty || sheet.offersSort
     }
 
     // MARK: Header
@@ -137,15 +170,50 @@ struct BoardDiskSheetView: View {
             BoardSheetButton(title: "Find Large Files", action: actions.findLargeFiles)
             switch sheet.measure {
             case .stop:
-                BoardSheetButton(title: sheet.measure.title, action: actions.stop).help("Stop measuring. Nothing partial is kept")
-            case .measure, .again:
+                BoardSheetButton(title: sheet.measure.title, action: actions.stop)
+                    .help(sheet.showsDiskSummary ? "Stop measuring. Nothing partial is kept" : "Stop scanning")
+            case .measure, .again, .scanAgain:
                 BoardSheetButton(title: sheet.measure.title, action: actions.measure)
                     .disabled(measureHeld != nil)
-                    .help(measureHeld ?? (sheet.measure == .again ? "Measure the disk again" : "See what holds the space in use"))
+                    .help(measureHeld ?? measureHelp)
             }
+            LookMenuButton(items: headerMenu, label: "More", boxed: true, height: BoardLayout.sheetButton).help("More")
             BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
                 .keyboardShortcut(.cancelAction)
                 .help("Close")
+        }
+    }
+
+    private var measureHelp: String {
+        switch sheet.measure {
+        case .again: "Measure the disk again"
+        case .scanAgain: "Scan this folder again"
+        case .measure, .stop: "See what holds the space in use"
+        }
+    }
+
+    /// D102: `Choose Folder…` and `Search Folders` in the header's `⋯`.
+    private var headerMenu: [LookMenuItem] {
+        [LookMenuItem(title: "Choose Folder…", enabled: chooseFolderHeld == nil, action: actions.chooseFolder),
+         LookMenuItem(title: "Search Folders", checked: searching.wrappedValue) {
+             let next = !searching.wrappedValue
+             searching.wrappedValue = next
+             if !next { query.wrappedValue = "" }
+         }]
+    }
+
+    /// Filter field (when Search Folders is active) and Sort menu (on group items and folder entries, D31, D102).
+    private var toolbar: some View {
+        HStack(spacing: Theme.Space.s3) {
+            if searching.wrappedValue || !query.wrappedValue.isEmpty {
+                LookFilterField(text: query, prompt: "Filter folders")
+            }
+            Spacer(minLength: 0)
+            if sheet.offersSort {
+                LookMenuButton(items: BoardDiskSheet.Sort.allCases.map { choice in
+                    LookMenuItem(title: choice.title, checked: sort.wrappedValue == choice) { sort.wrappedValue = choice }
+                }, label: "Sort", title: "Sort: \(sort.wrappedValue.title)")
+            }
         }
     }
 
@@ -202,9 +270,26 @@ struct BoardDiskSheetView: View {
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
     }
 
-    private var bar: some View {
-        let whole = Double(sheet.parts.reduce(UInt64(0)) { $0 + $1.bytes })
-        return LookStackedBar(segments: sheet.parts.map { part in
+    private func folderSummaryCard(_ folderSummary: BoardDiskSheet.FolderSummary) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s3) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                Text(folderSummary.size).font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                Text(folderSummary.label).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                    .truncationMode(.middle).mayCutOff()
+            }
+            .accessibilityElement(children: .combine)
+            if !folderSummary.parts.isEmpty { bar(for: folderSummary.parts) }
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.vertical, Theme.Space.s4)
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+    }
+
+    private var bar: some View { bar(for: sheet.parts) }
+
+    private func bar(for parts: [BoardDiskSheet.Part]) -> some View {
+        let whole = Double(parts.reduce(UInt64(0)) { $0 + $1.bytes })
+        return LookStackedBar(segments: parts.map { part in
             LookStackedBar.Segment(name: part.name, value: part.size, share: whole > 0 ? Double(part.bytes) / whole : 0,
                                    color: Self.color(part.fill), hatched: part.fill == .hatched)
         }, lit: $lit, gap: BoardLayout.sheetBarGap)
@@ -233,9 +318,23 @@ struct BoardDiskSheetView: View {
         return steps
     }
 
-    /// One step back: the disk's level first, then the sheet it came from (D158).
+    /// One step back: up one crumb level first, then the sheet it came from (D102, D158).
     private func back() {
-        if sheet.level != .disk { actions.open(.disk) } else { actions.trailBack(1) }
+        if sheet.crumbs.count >= 2 {
+            actions.open(sheet.crumbs[sheet.crumbs.count - 2].level)
+        } else if sheet.level != .disk {
+            actions.open(.disk)
+        } else {
+            actions.trailBack(1)
+        }
+    }
+
+    private func moveFocus(_ step: Int, in rows: [BoardDiskSheet.Row]) -> KeyPress.Result {
+        let focusable = rows.filter { $0.opens != nil || $0.reveal != nil }.map(\.id)
+        guard !focusable.isEmpty else { return .ignored }
+        let index = focusedRow.flatMap(focusable.firstIndex(of:)).map { $0 + step } ?? (step > 0 ? 0 : focusable.count - 1)
+        focusedRow = focusable[min(max(index, 0), focusable.count - 1)]
+        return .handled
     }
 
     @ViewBuilder private var content: some View {
@@ -243,9 +342,12 @@ struct BoardDiskSheetView: View {
         case .rows(let rows):
             VStack(spacing: BoardLayout.sheetRowGap) {
                 ForEach(rows) { row in
-                    BoardDiskRowView(row: row, lit: $lit, open: { actions.open($0) })
+                    BoardDiskRowView(row: row, lit: $lit, focus: $focusedRow, open: { actions.open($0) },
+                                     cleanInside: actions.cleanInside, findLargeFilesHere: actions.findLargeFilesHere)
                 }
             }
+            .onKeyPress(.downArrow) { moveFocus(1, in: rows) }
+            .onKeyPress(.upArrow) { moveFocus(-1, in: rows) }
             if let footnote = sheet.footnote {
                 Text(footnote).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.Space.s3)
@@ -278,7 +380,7 @@ struct BoardDiskSheetView: View {
             VStack(spacing: Theme.Space.s2) {
                 HStack(spacing: Theme.Space.s2) {
                     if share == nil { ProgressView().progressViewStyle(.circular).controlSize(.small) }
-                    Text(words).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label).lineLimit(1)
+                    Text(words).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label).lineLimit(1).mayCutOff()
                 }
                 if let share { BoardBar(share: share).frame(width: BoardLayout.sheetScanBar) }
             }
@@ -288,11 +390,26 @@ struct BoardDiskSheetView: View {
             .accessibilityLabel(words)
         case .failed(let detail):
             VStack(spacing: Theme.Space.s2) {
-                Text("The measurement couldn’t finish").font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)
+                Text(sheet.showsDiskSummary ? "The measurement couldn’t finish" : "The scan couldn’t finish")
+                    .font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)
                 Text(detail).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: LookMessageCard<EmptyView>.textWidth)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Theme.Space.s6)
+        case .empty(let detail):
+            Text(detail).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: LookMessageCard<EmptyView>.textWidth)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Theme.Space.s6)
+        case .noMatch(let text):
+            VStack(spacing: Theme.Space.s3) {
+                Text("No matches for “\(text)”").font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff()
+                BoardSheetButton(title: "Clear Filter") { query.wrappedValue = "" }
+            }
             .frame(maxWidth: .infinity)
             .padding(.vertical, Theme.Space.s6)
         }
@@ -300,33 +417,40 @@ struct BoardDiskSheetView: View {
 }
 
 /// One row of the sheet's list (render "Sift — Startup Disk Sheet"): the swatch of its bar part, its symbol or picture, the name over
-/// one line of detail, Show in Finder on hover or keyboard focus, the size, and `›` on a row that opens a level.
+/// one line of detail, Quick Look, Show in Finder and `⋯` on hover or keyboard focus, the size, and `›` on a row that opens a level.
 private struct BoardDiskRowView: View {
     let row: BoardDiskSheet.Row
     @Binding var lit: String?
+    var focus: FocusState<String?>.Binding
     let open: (BoardDiskSheet.Level) -> Void
+    let cleanInside: (String) -> Void
+    let findLargeFilesHere: (String) -> Void
     @State private var hovering = false
-    /// The row that opens a level has the keyboard's focus tint (`statsActivatable`): Show in Finder shows then too, as an item's does in
-    /// the Review sheet (DESIGN.md, Board: a control that appears on hover also appears on keyboard focus).
+    /// The row that opens a level or reveals an item has the keyboard's focus tint (`statsActivatable`): hover controls show then too
+    /// (DESIGN.md, Board: a control that appears on hover also appears on keyboard focus).
     @State private var focused = false
+    @State private var menuOpen = false
+
+    private var showsActions: Bool { hovering || focused || menuOpen }
 
     var body: some View {
-        let lights = hovering || (row.part != nil && lit == row.part)
-        let face = HStack(spacing: Theme.Space.s3) {
-            HStack(spacing: Theme.Space.s3) {
-                swatch
-                picture
-                VStack(alignment: .leading, spacing: 2) {
-                    name
-                    if let detail = row.detail { detailText(detail) }
+        let lights = hovering || menuOpen || (row.part != nil && lit == row.part)
+        HStack(spacing: Theme.Space.s3) {
+            interactiveLabel
+            if let reveal = row.reveal, showsActions {
+                HStack(spacing: Theme.Space.s1) {
+                    BoardSheetButton(symbol: "eye", label: "Quick Look", size: BoardLayout.rowButton) { quickLook(reveal) }
+                        .help("Quick Look")
+                        .accessibilityHidden(true)
+                    BoardSheetButton(symbol: "folder", label: Self.showInFinder, size: BoardLayout.rowButton) {
+                        Finder.existing(reveal).map(Finder.reveal)
+                    }
+                    .help(Self.showInFinder)
+                    .accessibilityHidden(true)
+                    LookMenuButton(items: menuItems(for: reveal), label: "More actions", height: BoardLayout.rowButton, icon: .micro,
+                                   opened: { menuOpen = $0 })
+                        .help("More actions")
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let reveal = row.reveal {
-                BoardSheetButton(symbol: "folder", label: Self.showInFinder, size: BoardLayout.rowButton) { Finder.existing(reveal).map(Finder.reveal) }
-                .opacity(hovering || focused ? 1 : 0)
-                .help(Self.showInFinder)
-                .accessibilityLabel(Self.showInFinder)
             }
             if let size = row.size {
                 Text(size).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
@@ -345,31 +469,98 @@ private struct BoardDiskRowView: View {
         }
         .contextMenu {
             if let path = row.reveal {
+                Button("Open in Finder") { openInFinder(path) }
+                Button("Quick Look") { quickLook(path) }
                 Button(Self.showInFinder) { Finder.existing(path).map(Finder.reveal) }
                 Button("Copy Path") { Finder.copy(path) }
+                if let folder = row.folderActions {
+                    Divider()
+                    Button(Self.cleanInsideTitle) { cleanInside(folder.path) }.disabled(!folder.canCleanInside)
+                    Button(FolderScopeCopy.findLargeFilesHere) { findLargeFilesHere(folder.path) }.disabled(!folder.canFindLargeFiles)
+                }
             }
         }
-        if let level = row.opens {
-            // One element for VoiceOver, so its Show in Finder is an action of the row rather than a button inside it.
-            face.statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusShown: { focused = $0 }) { open(level) }
-                .handCursor()
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel([row.name, row.size].compactMap { $0 }.joined(separator: ", "))
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint("Opens \(row.name)")
-                .accessibilityActions {
-                    if let path = row.reveal { Button(Self.showInFinder) { Finder.existing(path).map(Finder.reveal) } }
+    }
+
+    @ViewBuilder private var interactiveLabel: some View {
+        let label = HStack(spacing: Theme.Space.s3) {
+            swatch
+            picture
+            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
+                name
+                if let detail = row.detail { detailText(detail) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+
+        if row.opens != nil || row.reveal != nil {
+            let activatable = label.statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover,
+                                                     focus: focus, id: row.id, focusShown: { focused = $0 },
+                                                     onSpace: row.reveal.map { path in { quickLook(path) } }, action: {
+                if let level = row.opens { open(level) } else { focus.wrappedValue = row.id }
+            })
+            Group {
+                if row.opens != nil {
+                    activatable.handCursor()
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Opens \(row.name)")
+                } else {
+                    activatable
                 }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([row.name, row.detail, row.size].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityActions {
+                if let path = row.reveal {
+                    Button("Open in Finder") { openInFinder(path) }
+                    Button("Quick Look") { quickLook(path) }
+                    Button(Self.showInFinder) { Finder.existing(path).map(Finder.reveal) }
+                    Button("Copy Path") { Finder.copy(path) }
+                    if let folder = row.folderActions {
+                        if folder.canCleanInside { Button(Self.cleanInsideTitle) { cleanInside(folder.path) } }
+                        if folder.canFindLargeFiles { Button(FolderScopeCopy.findLargeFilesHere) { findLargeFilesHere(folder.path) } }
+                    }
+                }
+            }
         } else {
-            face.accessibilityElement(children: .combine)
-                .accessibilityActions {
-                    if let path = row.reveal { Button(Self.showInFinder) { Finder.existing(path).map(Finder.reveal) } }
-                }
+            label.accessibilityElement(children: .combine)
         }
     }
 
     /// The board's one word for Finder's action (owner, 2026-12-17), as the Review sheet's items say it.
     static let showInFinder = "Show in Finder"
+    static let cleanInsideTitle = "Clean Inside This Folder"
+
+    private func openInFinder(_ path: String) {
+        guard let existing = Finder.existing(path) else { return }
+        if row.isFolder {
+            Finder.open(folder: existing)
+        } else {
+            Finder.open(folder: (existing as NSString).deletingLastPathComponent)
+        }
+    }
+
+    private func quickLook(_ path: String) {
+        guard let existing = Finder.existing(path) else { return }
+        QuickLookPanel.shared.show(existing)
+    }
+
+    private func menuItems(for path: String) -> [LookMenuItem] {
+        var items = [
+            LookMenuItem(title: "Open in Finder") { openInFinder(path) },
+            LookMenuItem(title: "Quick Look") { quickLook(path) },
+            LookMenuItem(title: Self.showInFinder) { Finder.existing(path).map(Finder.reveal) },
+            LookMenuItem(title: "Copy Path") { Finder.copy(path) },
+        ]
+        if let folder = row.folderActions {
+            items.append(LookMenuItem(title: Self.cleanInsideTitle, enabled: folder.canCleanInside,
+                                      section: FolderScopeCopy.insideLabel) { cleanInside(folder.path) })
+            items.append(LookMenuItem(title: FolderScopeCopy.findLargeFilesHere, enabled: folder.canFindLargeFiles,
+                                      section: FolderScopeCopy.insideLabel) { findLargeFilesHere(folder.path) })
+        }
+        return items
+    }
 
     @ViewBuilder private var name: some View {
         let text = Text(row.name).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
@@ -498,44 +689,121 @@ struct BoardActionButton: View {
 }
 
 /// The sheet on the window's state. It reads what is already held (the last measurement, the live disk reading, the samples kept
-/// across Quit, Smart Clean's found figure) and measures only when its Measure button is pressed (AC11).
+/// across Quit, Smart Clean's found figure) and measures only when its Measure button or a folder is pressed (AC11, D102).
 struct BoardDiskSheetHost: View {
     let state: AppState
     @State private var level: BoardDiskSheet.Level = .disk
+    @State private var parentGroup: FfiDiskGroup?
+    @State private var sort: BoardDiskSheet.Sort = .largest
+    @State private var searching = false
+    @State private var query = ""
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let breakdown = state.breakdown
-            let sheet = BoardDiskSheet(inputs: state.boardDiskInputs(now: context.date), level: level)
+            let sheet = BoardDiskSheet(
+                inputs: state.boardDiskInputs(now: context.date, parentGroup: parentGroup, sort: sort, query: query),
+                level: level
+            )
+            let isFolder: Bool = if case .folder = sheet.level { true } else { false }
+            let held = isFolder ? state.storage.scanHeldReason : breakdown.heldReason
             BoardSheetFrame(close: close) {
-                BoardDiskSheetView(sheet: sheet, trail: state.boardCrumb(now: context.date), measureHeld: breakdown.heldReason,
-                                   notice: breakdown.toast, actions: actions)
+                BoardDiskSheetView(sheet: sheet, trail: state.boardCrumb(now: context.date), measureHeld: held,
+                                   chooseFolderHeld: state.storage.scanHeldReason, notice: isFolder ? nil : breakdown.toast,
+                                   sort: $sort, searching: $searching, query: $query, actions: actions(isFolder: isFolder))
             }
         }
     }
 
     private func close() { state.closeDiskSheet() }
 
-    private var actions: BoardDiskSheetView.Actions {
+    private func open(_ next: BoardDiskSheet.Level) {
+        query = ""
+        switch next {
+        case .disk:
+            if state.storage.isScanning { state.storage.cancel() }
+            parentGroup = nil
+            level = .disk
+        case .group(let group):
+            if state.storage.isScanning { state.storage.cancel() }
+            parentGroup = group
+            level = .group(group)
+        case .notMeasured:
+            if state.storage.isScanning { state.storage.cancel() }
+            parentGroup = nil
+            level = .notMeasured
+        case .folder(let path):
+            switch level {
+            case .group(let group):
+                parentGroup = group
+                level = .folder(path)
+                state.storage.openFolder(path)
+            case .folder:
+                level = .folder(path)
+                if state.storage.crumbs.contains(where: { $0.path == path }) {
+                    state.storage.reopen(path)
+                } else if let node = state.storage.children.first(where: { $0.path == path }) {
+                    state.storage.drillDown(into: node)
+                } else {
+                    state.storage.openFolder(path)
+                }
+            case .disk, .notMeasured:
+                parentGroup = nil
+                level = .folder(path)
+                state.storage.openFolder(path)
+            }
+        }
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        panel.prompt = "Scan"
+        panel.message = "Choose a folder to measure its size."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let path = url.resolvingSymlinksInPath().path
+        parentGroup = nil
+        query = ""
+        level = .folder(path)
+        state.storage.openFolder(path)
+    }
+
+    private func actions(isFolder: Bool) -> BoardDiskSheetView.Actions {
         let breakdown = state.breakdown
         return BoardDiskSheetView.Actions(
             close: close,
             measure: {
-                level = .disk
-                breakdown.measure()
+                if isFolder {
+                    state.storage.scanAgain()
+                } else {
+                    parentGroup = nil
+                    level = .disk
+                    breakdown.measure()
+                }
             },
-            stop: { breakdown.cancel() },
+            stop: {
+                if isFolder { state.storage.cancel() } else { breakdown.cancel() }
+            },
             findLargeFiles: {
                 // The Large Files sheet in this one's place, which waits behind it for Back (D154). A result that waited behind the
                 // sheet stays on the Review sheet's line (D84). Scans nothing (D94).
                 state.boardFollow(.largeFiles)
             },
-            // The summary's Review opens the board's Review sheet in this one's place, which waits behind it for Back (D31, D30, D154).
-            review: { state.boardFollow(.review(.top)) },
-            open: { level = $0 },
+            // The summary's Review opens the whole-home Review sheet in this one's place, which waits behind it for Back (D31, D30, D154).
+            review: {
+                state.leaveSmartCleanFolder()
+                state.boardFollow(.review(.top))
+            },
+            open: open,
             trailBack: { state.boardBack(steps: $0) },
             grantAccess: { state.permissions.showGuide(.fullDiskAccess) },
-            dismissNotice: { breakdown.dismissToast() }
+            dismissNotice: { breakdown.dismissToast() },
+            chooseFolder: chooseFolder,
+            cleanInside: { state.openSmartClean(folder: $0, fromStorage: true) },
+            findLargeFilesHere: { state.openLargeFiles(folder: $0, fromStorage: true) }
         )
     }
 }
