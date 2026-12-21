@@ -751,6 +751,8 @@ private struct BoardTopBar: View {
 private struct BoardChipView: View {
     let words: String
     let open: () -> Void
+    /// Keyboard focus lightens the chip's edge, never its face, so its orange words keep 4.5:1 (`Board.focusRim`).
+    @State private var focusShown = false
 
     var body: some View {
         HStack(spacing: Theme.Space.s2) {
@@ -762,7 +764,8 @@ private struct BoardChipView: View {
         // The app's warning pill's wash (`PopoverWarningPill`), no rim.
         .background(Theme.Look.warningWash, in: Capsule())
         .fixedSize()
-        .statsActivatable(cornerRadius: LookToolbarLayout.control / 2) { open() }
+        .statsActivatable(cornerRadius: LookToolbarLayout.control / 2, focusTint: .clear, focusShown: { focusShown = $0 }) { open() }
+        .overlay { if focusShown { Capsule().strokeBorder(Theme.Look.Board.focusRim, lineWidth: 1).allowsHitTesting(false) } }
         .handCursor()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(words)

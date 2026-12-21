@@ -7,7 +7,7 @@ import SwiftUI
 //   BoardScanAskView(ask:close:)   the popover: the question, then `Scan Without It` and `Allow Full Disk Access`, no default key
 
 /// The popover's panel. `Scan Without It` answers the question for good and scans on the board; `Allow Full Disk Access` opens the
-/// guide and keeps the scan for the relaunch macOS offers (`ScanAccessAsk`). Both close the popover first.
+/// guide and keeps the scan until access is observed (`ScanAccessAsk`, B10). Both close the popover first.
 struct BoardScanAskView: View {
     /// Nil in a scene, whose buttons do nothing.
     var ask: ScanAccessAsk?

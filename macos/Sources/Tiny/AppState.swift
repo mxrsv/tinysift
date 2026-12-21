@@ -600,6 +600,8 @@ final class AppState {
         // What the rows would say at launch was already there: only a job of this session is new.
         markEveryRowSeen()
         trackFound()
+        // The scan `Allow Full Disk Access` kept runs once access is observed in this session (B10).
+        self.permissions.resumesScan = { [weak self] scan in _ = self?.resumeScan(scan) }
     }
 
     isolated deinit {
