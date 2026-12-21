@@ -6,7 +6,8 @@ import Foundation
 // Public API
 //   BoardNotYet.notice(_:)           the toast for a page the board has no sheet for yet, which stays shut (D68)
 //   AppState.openOnBoard(_:)         a page the board draws its own way: Smart Clean's Review sheet, Storage's Startup disk sheet,
-//                                    Large Files', Duplicates', Projects', Docker's, Browsers' and Applications' sheets, CPU's and Memory's popovers
+//                                    Large Files', Duplicates', Projects', Docker's, Browsers', Applications', Login Items' and the Agents
+//                                    sheets, CPU's and Memory's popovers
 //   AppState.openProcessesSheet(_:)  the popovers' Show all processes: the Processes sheet on that measure (D99)
 //   AppState.boardClean(now:)        the CLEAN strip: Smart Clean, its four largest groups and More
 //   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
@@ -84,9 +85,11 @@ enum BoardSheet: Equatable, Sendable {
     case processes(BoardPopoverKind)
     /// The Agents sheet (track C item 4, D124 to D139 as a sheet, owner 2026-12-18): limits, then sessions by repo.
     case agents
+    /// The Login Items sheet (track B, D201, D242 to D248): what starts on its own, each with its switch.
+    case loginItems
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems }
 
     var kind: Kind {
         switch self {
@@ -101,6 +104,7 @@ enum BoardSheet: Equatable, Sendable {
         case .applications: .applications
         case .processes: .processes
         case .agents: .agents
+        case .loginItems: .loginItems
         }
     }
 }
@@ -290,6 +294,7 @@ extension AppState {
             case .applications: BoardApplicationsSheet.title
             case .processes: BoardProcessesSheet.title
             case .agents: AgentsSheetCopy.title
+            case .loginItems: BoardLoginItemsSheet.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
         }
@@ -368,6 +373,13 @@ extension AppState {
             boardAfterDisk = nil
             boardTrail = []
             boardSheet = .agents
+            return true
+        // The tile, Search and the menu bar open the Login Items sheet as a new trail (D154). It reads the list once if it never has
+        // (D94) and switches nothing by opening; an `Unavailable` tile opens its reason popover instead (D150).
+        case .loginItems:
+            boardAfterDisk = nil
+            boardTrail = []
+            boardSheet = .loginItems
             return true
         // Search's Open and the menu bar's app rows land on the tile's popover (D67, Kept: "Open lands on the tile's popover or
         // sheet"). The popover lists the top five apps, so a searched app may not be among them; a request for its row is dropped.
