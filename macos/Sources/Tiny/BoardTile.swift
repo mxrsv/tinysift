@@ -57,22 +57,8 @@ struct BoardTile: View {
     }
 
     private var face: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            contextRow
-            Spacer(minLength: 0)
-            // No spacing of its own: only a graphic keeps the board's gap from the value group, so a caption has the tile's whole width.
-            HStack(alignment: .bottom, spacing: 0) {
-                VStack(alignment: .leading, spacing: 0) {
-                    valueSlot
-                    captionLine
-                }
-                // The bar's lane; a graphic (the arrow, the Stop) keeps the bottom inset, its foot level with the bar's.
-                .padding(.bottom, lane ? BoardLayout.barLane : 0)
-                Spacer(minLength: 0)
-                if let graphic = content.graphic, content.barShare == nil {
-                    BoardTileGraphic(graphic: graphic).padding(.leading, BoardLayout.gap)
-                }
-            }
+        Group {
+            if content.state == .neverScanned { door } else { reading }
         }
         .padding(.vertical, BoardLayout.tileInset)
         .padding(.horizontal, BoardLayout.tileSideInset)
@@ -108,6 +94,49 @@ struct BoardTile: View {
         .overlay { shape.strokeBorder(hovering ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
         .overlay { if selected { shape.strokeBorder(Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
         .contentShape(shape)
+    }
+
+    /// A reading (D11): the context row, then one value and one caption on the strip's baseline, and at most one graphic.
+    private var reading: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            contextRow
+            Spacer(minLength: 0)
+            // No spacing of its own: only a graphic keeps the board's gap from the value group, so a caption has the tile's whole width.
+            HStack(alignment: .bottom, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    valueSlot
+                    captionLine
+                }
+                // The bar's lane; a graphic (the arrow, the Stop) keeps the bottom inset, its foot level with the bar's.
+                .padding(.bottom, lane ? BoardLayout.barLane : 0)
+                Spacer(minLength: 0)
+                if let graphic = content.graphic, content.barShare == nil {
+                    BoardTileGraphic(graphic: graphic).padding(.leading, BoardLayout.gap)
+                }
+            }
+        }
+    }
+
+    /// A door (D251): a tool with no figure to show is no reading. Its glyph large and centred, its label under it, then where it stands
+    /// (`not scanned yet`, `scanned 9 days ago`, `scan stopped`); a click opens its sheet, which holds Scan (D94).
+    private var door: some View {
+        VStack(spacing: Theme.Space.s2) {
+            BoardDoorGlyph(glyph: content.glyph)
+            VStack(spacing: 0) {
+                labelText
+                if let text = content.captionText {
+                    ViewThatFits(in: .horizontal) {
+                        doorCaption(text)
+                        if let short = content.shortCaption { doorCaption(short) }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func doorCaption(_ text: String) -> some View {
+        Text(text).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
     }
 
     /// The 14 pt glyph, then the label on one line (D11): a label never wraps; only a name the app does not choose (`labelMayCut`) is
@@ -159,11 +188,6 @@ struct BoardTile: View {
                         .opacity(content.dimmed ? Theme.Look.Board.dimmedFigure : 1)
                         .lineLimit(1)
                 }
-            } else if content.state == .neverScanned {
-                Text(BoardTileContent.scan).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.value)
-                    .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
-                    .background(Theme.Look.Board.pill, in: Capsule())
-                    .padding(.bottom, Theme.Space.s1)
             }
         }
     }
@@ -239,6 +263,32 @@ struct BoardTile: View {
             return small(split.lead) + Text(split.number).font(font).numerals() + small(split.unit)
         }
         return Text(figure).font(font).numerals()
+    }
+}
+
+/// A door's glyph (D251): the tile's own, large. A symbol at the large icon step; an app's icon in a box the symbol's size, as the 14 pt
+/// box holds it beside a small symbol (D12, D228).
+private struct BoardDoorGlyph: View {
+    let glyph: BoardTileContent.Glyph
+
+    var body: some View {
+        switch glyph {
+        case .symbol(let name):
+            symbol(name)
+        case .app(let bundleID, let fallback):
+            if let image = BoardAppIcon.image(bundleID) {
+                Image(nsImage: image).resizable().interpolation(.high).frame(width: BoardLayout.doorIcon, height: BoardLayout.doorIcon)
+            } else {
+                symbol(fallback)
+            }
+        case .ring, .tool, .broom:
+            // No door draws these (TOOLS tiles take a symbol or an app); the 14 pt glyph keeps any other tile honest.
+            BoardGlyph(glyph: glyph).frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+        }
+    }
+
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name).font(.icon(.large, .value)).foregroundStyle(Theme.Look.Board.value)
     }
 }
 

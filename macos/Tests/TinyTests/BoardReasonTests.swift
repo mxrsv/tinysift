@@ -87,8 +87,8 @@ import TinyEngine
         state.recordFound()
         try check(state.largeFiles.phase == .cancelled, "the scan was stopped: \(state.largeFiles.phase)")
         let tile = largeFilesTile(state)
-        try check(tile?.state == .neverScanned && tile?.captionText == "over 100 MB",
-                  "a stopped scan's tile reads as before a scan, not Scan failed: \(String(describing: tile))")
+        try check(tile?.state == .neverScanned && tile?.captionText == BoardTools.scanStopped,
+                  "a stopped scan's tile is a door again and says so, not Scan failed (D251): \(String(describing: tile))")
         try check(state.sidebarValue(of: .largeFiles) == nil && state.foundTotals[AppState.Screen.largeFiles.rawValue] == nil,
                   "the sidebar's row stays blank and the kept total is forgotten")
         await engine.failScan(FfiError.Unsupported(detail: "The disk went away"))
