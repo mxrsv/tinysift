@@ -118,7 +118,9 @@ private struct CheckForUpdatesButton: View {
             if arguments.count == 2 && arguments[1] == "--smoke-test" {
                 try await smokeTest()
             } else if try await runSnapshot(arguments) {
-                return
+                // Flush stdio and exit directly so completed `--snapshot` runs cannot stall in AppKit/async-main teardown.
+                fflush(nil)
+                exit(0)
             } else if try await runSmokeHook(arguments) {
                 return
             } else if arguments.count == 1 || arguments.dropFirst().allSatisfy({ $0.hasPrefix("-psn_") }) {

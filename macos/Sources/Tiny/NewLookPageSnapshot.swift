@@ -20,7 +20,8 @@ import TinyEngine
     // The view fills the window; the hosting view must not grow the window by the titlebar's safe area (the window is `size`, as the
     // owner's 1180 × 760 is the whole window).
     let host = NSHostingView(rootView: view.frame(maxWidth: .infinity, maxHeight: .infinity)
-        .environment(\.windowCompact, size.width < WindowLayout.compactWidth).environment(\.playsEntryMotion, false))
+        .environment(\.windowCompact, size.width < WindowLayout.compactWidth).environment(\.playsEntryMotion, false)
+        .environment(\.lookMaterial, Main.snapshotMaterial).environment(\.drawsSystemGlass, false))
     host.sizingOptions = []
     let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
