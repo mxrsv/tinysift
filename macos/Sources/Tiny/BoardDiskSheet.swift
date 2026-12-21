@@ -497,9 +497,9 @@ private struct BoardDiskRowView: View {
         if row.opens != nil || row.reveal != nil {
             let activatable = label.statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover,
                                                      focus: focus, id: row.id, focusShown: { focused = $0 },
-                                                     onSpace: row.reveal.map { path in { quickLook(path) } }) {
+                                                     onSpace: row.reveal.map { path in { quickLook(path) } }, action: {
                 if let level = row.opens { open(level) } else { focus.wrappedValue = row.id }
-            }
+            })
             Group {
                 if row.opens != nil {
                     activatable.handCursor()
