@@ -148,8 +148,9 @@ struct BoardTileContent: Equatable, Identifiable {
             parts.append(dimmed ? "last \(said)" : said)
         }
         if graphic == .stop { parts.append(BoardTileContent.stop) }
-        if case .review(let words) = graphic { parts.append(words) }
         if let captionText { parts.append(captionText) }
+        // What the click does comes last, after what the tile reads (B13).
+        if case .review(let words) = graphic { parts.append(words) }
         // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
         if let age = limit?.age { parts.append("read \(age)") }
         if lowLimit { parts.append(BoardTileContent.warning) }
