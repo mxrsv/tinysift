@@ -27,6 +27,9 @@ fn a_cancel_during_the_download_stops_the_run_before_it_installs() {
     let cancel = token();
     *world.listener.cancel_at_stage.lock().unwrap() =
         Some((FfiCaskStage::Downloading, cancel.clone()));
+    // Not the pace: on a busy runner the watcher can take longer than any.
+    *world.brew.await_stop_after.lock().unwrap() =
+        Some("==> Fetching downloads for: ghostty".into());
     let report = world
         .exec(&preview.preview_id, &["ghostty"], &cancel)
         .unwrap();

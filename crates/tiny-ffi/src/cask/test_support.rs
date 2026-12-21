@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tiny_core::cask::HomebrewStatus;
 use tiny_core::runner::{CommandError, CommandOutcome, CommandOutput, CommandRunner, StreamEnd};
@@ -24,13 +24,21 @@ pub(super) struct FakeBrew {
     pub(super) home: Option<PathBuf>,
     replies: Mutex<HashMap<String, CommandOutcome>>,
     pub(super) calls: Mutex<Vec<String>>,
-    /// Time between the lines of a streamed run, so a cancel raised by one
-    /// line is seen before the next.
+    /// Time between the lines of a streamed run.
     pub(super) pace: Mutex<Duration>,
+    /// After handing out this line, waits for the run's stop flag (at most
+    /// [`STOP_WAIT`]) before the next one. The run's watcher thread raises
+    /// that flag on its own schedule, which no pace can promise to outrun on
+    /// a busy machine.
+    pub(super) await_stop_after: Mutex<Option<String>>,
     /// Holds the call with these arguments open: says so on the sender, then
     /// waits on the receiver.
     pub(super) hold: Mutex<Option<Hold>>,
 }
+
+/// The longest [`FakeBrew::await_stop_after`] waits: a run that never stops
+/// goes on to its next line after this, and the test reads what it did.
+const STOP_WAIT: Duration = Duration::from_secs(5);
 
 pub(super) struct Hold {
     pub(super) args: String,
@@ -138,6 +146,12 @@ impl FakeBrew {
                 return Ok(StreamEnd::Cancelled);
             }
             on_line(line);
+            if self.await_stop_after.lock().unwrap().as_deref() == Some(line) {
+                let waited = Instant::now();
+                while !raised() && waited.elapsed() < STOP_WAIT {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
             let pace = *self.pace.lock().unwrap();
             if !pace.is_zero() {
                 std::thread::sleep(pace);
@@ -266,6 +280,7 @@ impl World {
                 replies: Mutex::default(),
                 calls: Mutex::default(),
                 pace: Mutex::default(),
+                await_stop_after: Mutex::default(),
                 hold: Mutex::default(),
             },
             catalog: FakeCatalog {
