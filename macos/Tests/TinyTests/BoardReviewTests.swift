@@ -19,7 +19,8 @@ import TinyEngine
         try theCleanTargetsOpenTheSheet()
         try await aFailedPreviewSaysWhyAndHoldsClean()
         try await aFailedFirstScanSaysWhyAndOffersTheScan()
-        print("PASS: 11 board Review sheet checks (a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, start ticks, largest first with the board's four above the divider, no tick on report-only "
+        try await ticksHoldStillWhileACleansPreviewLoads()
+        print("PASS: 12 board Review sheet checks (ticks hold still while a Clean's preview loads, a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, start ticks, largest first with the board's four above the divider, no tick on report-only "
               + "groups or a kept scan, Clean sends only the ticked IDs, Cancel sends nothing, the footer is the confirmation's split, one "
               + "selection, Empty the Trash with Cancel the default, CLEAN's arrow, children and More open the sheet)")
     }
@@ -259,6 +260,39 @@ extension BoardReviewTests {
         let sheet = review(clean)
         try check(sheet.body == .never && sheet.rows.isEmpty, "nothing found to list: \(sheet.body)")
         try check(sheet.notice != nil, "the failure is said: \(String(describing: sheet.notice))")
+    }
+
+    /// Release 0.17 B11: a tick changed while a Clean's preview loads used to drop that preview, so no dialog appeared, and the press then
+    /// put the ticks from before it back: the item just unticked was ticked again, silently, for the next Clean to take. The sheet's ticks
+    /// now lock while the preview loads, as they do while a run goes: a group's tick and an item's tick do nothing, the sheet says why,
+    /// and the dialog that follows takes exactly what is ticked on screen.
+    fileprivate static func ticksHoldStillWhileACleansPreviewLoads() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        tick(["user-caches", "logs"], in: clean)
+        let before = clean.selection
+        let asked = await engine.previewRequests.count
+        await engine.holdPreviews()
+        var shown: ConfirmationCopy?
+        BoardReviewClean.request(clean: clean, busy: false, present: { _, copy, _, decide in shown = copy; decide(false) })
+        try await until { await engine.heldPreviewCount == 1 }
+        try check(clean.previewLoading, "the preview is loading")
+        // The person unticks a group, then one item of another, while the preview loads.
+        SmartCleanRefreshResults.perform(.tick(cardID: "logs"), in: clean, openReview: { _ in })
+        let item = BoardReviewItems(clean: clean, cardID: "user-caches", home: "/u")?.items.first { $0.id == "uc-1" }
+        guard let item else { throw CheckFailure(message: "the group lists uc-1") }
+        BoardReviewItems.toggle(item, in: clean)
+        try check(clean.selection == before, "no tick changes while the preview loads: \(clean.selection.sorted())")
+        try check(review(clean).locked == CleanReviewPanelModel.lockedReason, "the sheet says the ticks wait: \(String(describing: review(clean).locked))")
+        await engine.releasePreviews()
+        try await until { shown != nil }
+        for _ in 0..<40 { await Task.yield() }
+        let previews = await engine.previewRequests.dropFirst(asked)
+        try check(previews.count == 1 && previews.last.map(Set.init) == before, "one preview, of the ticks on screen: \(Array(previews))")
+        try check(clean.selection == before && !clean.previewLoading, "Cancel leaves the ticks as they were: \(clean.selection.sorted())")
+        try check(review(clean).locked == nil, "the ticks unlock once the dialog is answered")
+        SmartCleanRefreshResults.perform(.tick(cardID: "logs"), in: clean, openReview: { _ in })
+        try check(clean.selection == ["uc-1", "uc-2"], "a tick works again: \(clean.selection.sorted())")
     }
 }
 
