@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// The permission guides' state and checks, against a throwaway defaults suite, fake probes and a fake opener.
@@ -14,10 +15,23 @@ import Foundation
         try accessDenialIsRecognisedNarrowly()
         try copyDoesNotOverclaim()
         try settingsHostsTheSharedGuide()
+        try theAppIconDragsAsFinderDoes()
         try await guideReturnFlowKeepsPendingScanAndClearsOnDismiss()
         print(
-            "PASS: 11 permission checks (the launch asks at the first scan, guide dismissal, Full Disk Access probe, Safari data probe, Finder statuses, explicit refresh, opening settings, denial matching, honest copy, Settings guide ownership, guide return flow)"
+            "PASS: 12 permission checks (the app icon drags as Finder does, the launch asks at the first scan, guide dismissal, Full Disk Access probe, Safari data probe, Finder statuses, explicit refresh, opening settings, denial matching, honest copy, Settings guide ownership, guide return flow)"
         )
+    }
+
+    /// T6 (owner's real-window walk, 2026-12-21): the guide's app icon writes what a drag from Finder writes, the file names among them,
+    /// and a drop can only copy or link it, never move or delete the app.
+    private static func theAppIconDragsAsFinderDoes() throws {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("tinysift-test-drag-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let types = AppIconDrag.writer(for: URL(fileURLWithPath: "/Applications/TinySift.app")).writableTypes(for: pasteboard)
+        try check(types.contains(.fileURL) && types.contains(NSPasteboard.PasteboardType("NSFilenamesPboardType")),
+                  "the icon writes the file URL and the file names: \(types.map(\.rawValue))")
+        try check(AppIconDrag.operations.contains(.copy) && !AppIconDrag.operations.contains(.move)
+                  && !AppIconDrag.operations.contains(.delete), "a drop copies or links, never moves or deletes")
     }
 
     private static func settingsHostsTheSharedGuide() throws {

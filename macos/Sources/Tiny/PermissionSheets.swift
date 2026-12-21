@@ -63,8 +63,7 @@ struct PermissionDragIcon: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.s3) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: bundleURL.path)).resizable().frame(width: 40, height: 40)
-                .draggable(bundleURL)
+            AppIconDragSource(url: bundleURL).frame(width: 40, height: 40)
                 .accessibilityLabel("\(PermissionCopy.appName) icon")
             Text(PermissionCopy.dragHint).font(Theme.caption).foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -72,6 +71,48 @@ struct PermissionDragIcon: View {
             Button(PermissionCopy.revealApp) { Finder.reveal(bundleURL.path) }.buttonStyle(PillButtonStyle())
         }
         .padding(Theme.Space.s3).lookSurface(.card(.well), in: RoundedRectangle(cornerRadius: Theme.Radius.group))
+    }
+}
+
+/// The app's icon as an AppKit drag source (T6), writing `AppIconDrag.writer`: SwiftUI's `.draggable` did not drop into the Full Disk
+/// Access list. The steps beside it keep the non-drag ways: `+` in the list, and Show in Finder.
+private struct AppIconDragSource: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> IconView { IconView(url: url) }
+    func updateNSView(_ view: IconView, context: Context) { view.url = url }
+
+    final class IconView: NSView, NSDraggingSource {
+        var url: URL {
+            didSet {
+                icon = NSWorkspace.shared.icon(forFile: url.path)
+                needsDisplay = true
+            }
+        }
+        private var icon: NSImage
+
+        init(url: URL) {
+            self.url = url
+            icon = NSWorkspace.shared.icon(forFile: url.path)
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func draw(_ dirtyRect: NSRect) { icon.draw(in: bounds) }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        // The press is the drag's start: nothing else happens on a click.
+        override func mouseDown(with event: NSEvent) {}
+
+        override func mouseDragged(with event: NSEvent) {
+            let item = NSDraggingItem(pasteboardWriter: AppIconDrag.writer(for: url))
+            item.setDraggingFrame(bounds, contents: icon)
+            beginDraggingSession(with: [item], event: event, source: self)
+        }
+
+        func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+            context == .outsideApplication ? AppIconDrag.operations : []
+        }
     }
 }
 
