@@ -185,7 +185,7 @@ enum BoardLayout {
     }
 
     /// How wide a value draws at `step`, as `BoardTile` draws it: the number in SF Pro Rounded with tabular digits at the title weight,
-    /// a size's unit (` GB`) at the step's unit step in the value weight.
+    /// a size's unit (` GB`) and its leading words (`up to `) at the step's unit step in the value weight.
     static func valueWidth(_ figure: String, step: TypeScale.Step) -> CGFloat {
         let base = NSFont.systemFont(ofSize: TypeScale.size(.figure), weight: TypeScale.Weight.title.appKit).withSize(TypeScale.size(step))
         let rounded = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: base.pointSize) } ?? base
@@ -196,7 +196,7 @@ enum BoardLayout {
         guard let split = BoardFigure.split(figure) else { return width(figure, digits) }
         // Every step a value tries takes `caption` for its unit (`TypeScale.Step.unit`; a check holds it).
         let unit = NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: TypeScale.Weight.value.appKit)
-        return width(split.number, digits) + width(split.unit, unit)
+        return width(split.lead, unit) + width(split.number, digits) + width(split.unit, unit)
     }
 
     /// The room a tile's value has: the tile's width inside its insets (84 pt in a 1x tile).

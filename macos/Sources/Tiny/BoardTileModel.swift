@@ -75,6 +75,10 @@ struct BoardTileContent: Equatable, Identifiable {
     var captionDot = false
     /// What VoiceOver calls the tile when its label is a short form (a CLEAN group's board name, D51); nil says the label.
     var spokenLabel: String?
+    /// What VoiceOver says for the figure when the tile writes it short (`2.1 MB max` is `up to 2.1 MB`); nil says the figure.
+    var spokenFigure: String?
+    /// The figure's short form, drawn only when the whole one does not fit at the smallest step (`988 GB max`, `BoardFigure.compact`).
+    var compactFigure: String?
     /// The caption's short form, when the whole one does not fit the tile (D47: `over 100 MB` without its age).
     var shortCaption: String?
     /// A running scan's share done, drawn as a white bar along the tile's foot (D34: white while scanning, green is for results): 0,
@@ -135,7 +139,10 @@ struct BoardTileContent: Equatable, Identifiable {
     /// What VoiceOver says for the tile, one button (DESIGN.md "Board › Tiles"): `Startup disk, 69.5 GB free, of 494.4 GB`.
     var spoken: String {
         var parts = [spokenLabel ?? label]
-        if let figure { parts.append(dimmed ? "last \(figure)" : figure) }
+        if let shown = figure {
+            let said = spokenFigure ?? shown
+            parts.append(dimmed ? "last \(said)" : said)
+        }
         if state == .neverScanned { parts.append(BoardTileContent.scan) }
         if graphic == .stop { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
@@ -145,6 +152,12 @@ struct BoardTileContent: Equatable, Identifiable {
         if target == .reason { parts.append(BoardReason.showWhy) }
         if severity != .normal { parts.append(severity == .critical ? BoardTileContent.critical : BoardTileContent.warning) }
         return parts.joined(separator: ", ")
+    }
+
+    /// A size and its mark for VoiceOver and the short form, beside the figure the state already holds (`BoardFigure.written`).
+    mutating func describeSize(_ bytes: UInt64, mark: CleanSizeMark) {
+        spokenFigure = BoardFigure.spoken(bytes, mark: mark)
+        compactFigure = BoardFigure.compact(bytes, mark: mark, width: width)
     }
 
     static let scan = "Scan"
@@ -164,18 +177,54 @@ extension BoardTileContent.State {
     }
 }
 
-/// A figure's number and its size unit (`12.1` and ` GB`, `69.5` and ` GB free`): the unit draws at the figure's unit step.
+/// A figure's words before it, its number and its size unit with what follows (`up to ` `13.6` ` MB found`, `12.1` ` GB`, `69.5`
+/// ` GB free`): the words and the unit draw at the figure's unit step, so only the number is large.
 enum BoardFigure {
     static let units = ["KB", "MB", "GB", "TB"]
     /// The steps a value tries, largest first, until one fits its tile: the board's figure (D41), then two smaller text steps.
     static let steps: [TypeScale.Step] = [.figure, .title, .subfigure]
 
-    /// Splits at the space before a size unit; nil for a figure with none (`36%`, `142`, `Normal`).
-    static func split(_ figure: String) -> (number: String, unit: String)? {
-        guard let space = figure.firstIndex(where: \.isWhitespace) else { return nil }
-        let rest = figure[figure.index(after: space)...]
+    /// A ceiling's word in a 1x tile, after the unit (`2.1 MB max`): `up to` before the number never fits 84 pt (owner, 2026-12-21, D250).
+    static let ceilingWord = "max"
+    /// An estimate's mark in a 1x tile, before the number (`~4.4 GB`), as the board writes a projected run-out (`out ~13:50`, D136).
+    static let estimateMark = "~"
+
+    /// The words a figure may lead with: a ceiling's and an estimate's (`CleanSizeMark.lead`), and the 1x estimate mark.
+    private static let leads = [CleanSizeMark.upTo.lead + " ", CleanSizeMark.both.lead + " ", estimateMark]
+
+    /// Splits off the leading words and at the space before a size unit; nil for a figure with no size unit (`36%`, `142`, `Normal`).
+    static func split(_ figure: String) -> (lead: String, number: String, unit: String)? {
+        let lead = leads.first { figure.hasPrefix($0) } ?? ""
+        let measure = figure.dropFirst(lead.count)
+        guard let space = measure.firstIndex(where: \.isWhitespace) else { return nil }
+        let rest = measure[measure.index(after: space)...]
         guard units.contains(where: { rest.hasPrefix($0) }) else { return nil }
-        return (String(figure[..<space]), String(figure[space...]))
+        return (lead, String(measure[..<space]), String(measure[space...]))
+    }
+
+    /// A size with its mark as a tile of `width` writes it. A wider tile writes the app's words (`up to 2.1 MB`, `about 2.1 MB`,
+    /// `2.1 MB+`); a 1x tile has 84 pt, so a ceiling says `max` after its unit and an estimate takes `~` (`2.1 MB max`, `~2.1 MB`).
+    static func written(_ bytes: UInt64, mark: CleanSizeMark, width: BoardLayout.Width) -> String {
+        let size = CleanFigure.sizeText(bytes)
+        guard width == .one else { return mark.write(size) }
+        switch mark {
+        case .exact, .atLeast: return mark.write(size)
+        case .upTo: return "\(size) \(ceilingWord)"
+        case .both: return estimateMark + size
+        }
+    }
+
+    /// What VoiceOver says for a size with its mark, whatever the tile writes: `up to 2.1 MB`, `at least 2.1 MB`; nil for a measured size,
+    /// which the tile's figure already says.
+    static func spoken(_ bytes: UInt64, mark: CleanSizeMark) -> String? {
+        mark == .exact ? nil : CleanFigure(bytes: bytes, mark: mark).spoken
+    }
+
+    /// A 1x ceiling's short form, for when `written` does not fit even at the smallest step (`987.6 GB max` needs 94 pt): UR-S2's whole
+    /// GB, rounded up so it stays a ceiling (`988 GB max`). Nil where `written` always fits.
+    static func compact(_ bytes: UInt64, mark: CleanSizeMark, width: BoardLayout.Width) -> String? {
+        guard width == .one, mark == .upTo else { return nil }
+        return "\(SmartCleanBand.sidebarSize(bytes, mark: mark)) \(ceilingWord)"
     }
 }
 

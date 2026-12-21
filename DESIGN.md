@@ -702,6 +702,12 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - A tools tile whose finished scan found nothing says Smart Clean's words, `Nothing to clean`, never `0 KB`: on the caption's line
   with the scan's age, its value slot empty, as `Unavailable` sits there, since the words are wider than a 1x tile's value
   (owner, 2026-12-17; `BoardTileContent.State.nothing`). A floor of nothing (`0 KB+`, part unreadable) keeps its figure.
+- A size's mark on a tile (owner, 2026-12-21, spec D250): a 2x or wider tile writes the app's words before the figure
+  (`up to 13.6 MB found`); a 1x tile has 84 pt, so a ceiling says `max` after its unit (`2.1 MB max`) and an estimate takes `~`
+  before it (`~2.1 GB`), and the caption keeps its own words whole (a CLEAN group's pill, never `up to · Downloads again`). The
+  words around a figure draw at its unit's step, so only the number is large. A 1x ceiling too wide even at the smallest step
+  draws UR-S2's whole GB, rounded up so it stays a ceiling (`988 GB max`, `BoardFigure.compact`). VoiceOver says the app's words
+  (`up to 2.1 MB`). Smart Clean's value ends in `found`, as the Startup disk's ends in `free`, and its caption is the scan's age.
 - One word per action on every board surface (owner, 2026-12-17): `Scan Again`, `Allow Full Disk Access` (wherever the
   guide opens), `Show in Finder`, `Copy Command`, `Copy Path`; a button's words are in title case. `Check Again` (a permission)
   and `Measure Again` (the disk) are other actions. An icon-only button has its name as its tooltip. `Show in Finder` holds in the
@@ -746,7 +752,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | Strip padding and tile gap 10, unit 5 | `BoardLayout.stripPadding`, `gap`, `Width.points`; a board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10) depend on it | Inferred; built |
 | Top bar 52 | `BoardLayout.topBar` | Inferred; built |
 | Window size | The board's own default: the widest row (TOOLS and APPS, 1030 pt) and 40 pt each side by the four rows' height, computed by `BoardLayout.defaultWindow`; the sidebar window keeps 1440 × 850 | Owner, D49 |
-| A size's unit | `12.1 GB`: the number at `figure`, the unit at the figure's unit step (`caption`), so a 1x tile holds it | Agent, step 2 |
+| A size's unit | `12.1 GB`: the number at `figure`, the unit at the figure's unit step (`caption`), so a 1x tile holds it; the words around a size (`up to`, `found`, `max`, `~`) take the unit's step too | Agent, step 2; words owner, D250 |
 | A value too wide for its tile | Steps down to `title`, then `subfigure` (`987.6 GB` in a 1x tile), never past the tile's inset and never cut; every size the app writes fits a 1x tile at `subfigure` (`BoardStripsTests`) | Agent, 2026-12-14 |
 | Tile inside (no Stitch value) | 10 pt top and bottom, 8 pt at the sides (`tileInset`, `tileSideInset`), the context row's glyph box 14 pt; then one value and one caption line (`micro`), so `4.3 of 12 cores` fits a 1x tile; only a missing tool's words (`Docker isn’t on this Mac`) take a second line, in a tile with no value | Agent, step 1 |
 | Startup disk sizes | One rounding rule per unit (Visual axes rule 6): whole MB under 1 GB, one decimal in GB and TB, for the free figure and the whole alike (`69.5 GB free`, `of 494.4 GB`; `ResourceFormat.diskSize`, which the disk toast writes too); memory's `14.8 of 24 GB` is `ResourceFormat.memoryOf` | Agent, step 1 |
