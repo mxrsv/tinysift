@@ -7,7 +7,7 @@ import SwiftUI
 //                                    strip's baseline, and at most one graphic
 //   BoardStrip(label:) { tiles }     a strip that hugs its tiles, its label above its left edge, near black with a deep shadow; with
 //                                    no label, the menu bar popover's strip of several rows
-//   BoardRingGlyph(tone:level:)      the 12 pt ring of CPU and Memory in the 14 pt box: round caps on a 10% white track
+//   BoardRingGlyph(tone:level:)      the 12 pt ring of CPU and Memory in the 14 pt box: round caps on a `tileTrack` gray
 //   \.boardBarLane                   a strip or row that can show a bar: every tile in it keeps the bar's lane under its value (D231)
 
 private struct BoardBarLaneKey: EnvironmentKey {
@@ -185,7 +185,7 @@ struct BoardTile: View {
                 fitting { step, compact in
                     figureText(compact ?? figure, step: step)
                         .foregroundStyle(valueColor)
-                        .opacity(content.dimmed ? Theme.Look.Board.dimmed : 1)
+                        .opacity(content.dimmed ? Theme.Look.Board.dimmedFigure : 1)
                         .lineLimit(1)
                 }
             }
@@ -317,7 +317,7 @@ private struct BoardGlyph: View {
 }
 
 /// CPU's and Memory's 12 pt ring in the 14 pt glyph box (D18): the level in the reading's tone from the top, clockwise, with round caps,
-/// over a 10% white track. No value inside it.
+/// over a `tileTrack` gray. No value inside it.
 struct BoardRingGlyph: View {
     let tone: BoardRingTone
     let level: Double?
@@ -325,7 +325,7 @@ struct BoardRingGlyph: View {
     var body: some View {
         let inset = BoardLayout.ringLine / 2
         ZStack {
-            Circle().inset(by: inset).stroke(Theme.Look.Board.ringTrack, lineWidth: BoardLayout.ringLine)
+            Circle().inset(by: inset).stroke(Theme.Look.Board.tileTrack, lineWidth: BoardLayout.ringLine)
             if let level, level > 0 {
                 Circle().inset(by: inset).trim(from: 0, to: min(level, 1))
                     .stroke(color, style: StrokeStyle(lineWidth: BoardLayout.ringLine, lineCap: .round))
@@ -378,7 +378,7 @@ private struct BoardTileGraphic: View {
     }
 }
 
-/// A white bar over a 10% white track, round ends: a limit's share left across its tile, a running scan's share done along its tile's
+/// A white bar over a `tileTrack` gray, round ends: a limit's share left across its tile, a running scan's share done along its tile's
 /// foot (D34), and the same scan in its sheet's body (D153).
 struct BoardBar: View {
     let share: Double
@@ -387,7 +387,7 @@ struct BoardBar: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.Look.Board.barTrack).frame(height: BoardLayout.bar)
+                Capsule().fill(Theme.Look.Board.tileTrack).frame(height: BoardLayout.bar)
                 let end = geometry.size.width * min(max(share, 0), 1)
                 Capsule().fill(Theme.Look.Board.value).frame(width: end, height: BoardLayout.bar)
                 if projected {

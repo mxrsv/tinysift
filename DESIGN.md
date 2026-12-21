@@ -412,7 +412,9 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
      No label badges; names truncate with an ellipsis, figures never do.
 - **The app draws no focus ring.** Keyboard focus tints the control with the hover fill, and a click leaves no tint. A control
   takes focus through [`statsActivatable`](macos/Sources/Tiny/StatsControls.swift), which owns the tint; a face too light or
-  dark for it passes `focusTint`. The system still draws its own ring on system controls for anyone with Keyboard navigation on.
+  dark for it passes `focusTint`. A board tile and the top bar's warning chip pass a clear `focusTint` and lighten their 1 pt rim
+  to `Board.focusRim` (50% white, 4.7:1 on the tile) instead: the tint over a whole tile put its caption at 2.9:1 (owner,
+  2026-12-21). The system still draws its own ring on system controls for anyone with Keyboard navigation on.
   A text field ([`LookField`](macos/Sources/Tiny/LookField.swift)) is the one exception: its edge lightens to a soft ring while it
   holds focus, since it keeps focus while the user types and a tint over its fill hid the prompt. The popover's search draws no
   edge at all, only its `field` fill, like a picked chip: it holds focus whenever the popover is open, so a ring there
@@ -667,15 +669,18 @@ holds its ceilings.
 
 The Stitch hexes are macOS 26's dark system values; the build takes the system colours so they follow Increase
 Contrast. Tokens: `Board.action` (System Blue), `Board.cleanable` (System Green), `Board.warning` (System Orange), and
-`Board.cpu` and `Board.memory` with Stitch's cyan and purple, over the ring's `Board.ringTrack` (10% white). Cyan and purple against the app's own `Theme.Look.memory` (`#9B63FA`) and `parts` cyan are an open question.
+`Board.cpu` and `Board.memory` with Stitch's cyan and purple, over `Board.tileTrack` (`#767678`, 3.2:1 on the tile). Cyan and purple against the app's own `Theme.Look.memory` (`#9B63FA`) and `parts` cyan are an open question.
 
 The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured on the renders, 2026-12-13):
 
 - **Exception (owner, 2026-12-13, spec D40):** a System Blue button keeps a white label at 4.0:1, as macOS's own push
   buttons do. The red destructive button does not take `#FF383C` (3.6:1 with white): it takes `Theme.destructiveFill`. "Can't undo" in red text on a row is 4.45:1: it takes the critical tone's text colour.
 - Captions `#959595` pass (4.8:1 on a tile, 6.0:1 on a sheet); `#5B5B5B` does not (2.1:1) and is for disabled text only.
-- Every bar part and mark reaches 3:1: the startup disk's free dots are 14% white (Stitch's `#2A2A2A` is invisible on the
-  tile), an unticked checkbox's edge is at least 45% white, and Smart Clean's bar and Memory's parts are told apart by
+- A kept figure (D35, D38) is text, not disabled: it dims to `Board.dimmedFigure` (0.52, 4.7:1 on the tile), not a disabled
+  control's `Board.dimmed` (0.45, 3.9:1) (owner, 2026-12-21).
+- Every bar part and mark reaches 3:1: on a tile the startup disk's free dots, a bar's track and the ring's track take
+  `Board.tileTrack` (`#767678`, 3.2:1; the 14% and 10% whites read 1.6:1 and 1.4:1, owner, 2026-12-21; Stitch's `#2A2A2A` is
+  invisible on the tile), an unticked checkbox's edge is at least 45% white, and Smart Clean's bar and Memory's parts are told apart by
   gaps and words, never by faded opacity alone. The Startup disk sheet's group shades run white to `#6B6B6B` (`Board.diskShades`,
   3.4:1 on the sheet; inferred, agent, 2026-12-14), not the render's `#5B5B5B` (2.7:1); `Not measured` is hatched.
 - Sizes follow Visual axes rule 6: MB under 1 GB, one rounding rule per unit in a list.
@@ -724,12 +729,13 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   the header's Scan Again waits on it too, and a sheet with no list says it under its Scan. The words are `Wait for <it> to
   finish.` (`Wait for Clean to finish.`), or `Wait for the current task to finish.` when the app cannot name it (owner, 2026-12-19).
 - CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 12 pt ring in the 14 pt box (D228) showing the same
-  level (round caps, 10% white track). No ring with a value inside it, no ring in the corner.
+  level (round caps, `Board.tileTrack` track). No ring with a value inside it, no ring in the corner.
 - No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure
   says how old it is; no figure yet is a state (a door, D251), never an invented number.
 - A hovered tile brightens its rim and shows a pointer; a selected tile shows the 2 pt blue ring; arrow keys move
-  between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which stays a tint, so
-  the app's no-focus-ring rule holds (owner 2026-12-14, spec D59).
+  between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which lightens the tile's
+  1 pt rim (`Board.focusRim`) and never its face, so the app's no-focus-ring rule holds (owner 2026-12-14, spec D59; rim, owner
+  2026-12-21).
 - Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white) and the whole tile stops the scan;
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in, ending
   before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,

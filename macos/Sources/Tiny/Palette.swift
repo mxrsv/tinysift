@@ -987,10 +987,14 @@ extension Theme.Look {
         static let tileHighlight = Color.white.opacity(0.06)
         /// A sheet's and a popover's fill (later steps).
         static let sheet = Color(hex: 0x161618)
-        /// The startup disk's dots: used white, free 14% white (Stitch's `#2A2A2A` vanished on the tile).
+        /// A tile's track: the free dots, the unfilled bar and the ring's track, a gray at 3.2:1 on `tile` so every part of a mark reaches
+        /// 3:1 (white on it 4.5:1). The 10% and 14% whites it replaces read 1.4:1 and 1.6:1 (contrast review, 2026-12-21).
+        static let tileTrack = Color(hex: 0x767678)
+        /// The startup disk's dots: used white, free `tileTrack` (Stitch's `#2A2A2A` vanished on the tile).
         static let usedDot = Color.white
-        static let freeDot = Color.white.opacity(0.14)
-        /// The 14 pt ring glyph's track, and its arc for CPU and Memory (Stitch's cyan and purple).
+        static let freeDot = tileTrack
+        /// 10% white: a popover's round close button and the Processes sheet's idle part. Below it, the ring glyph's arcs for CPU and
+        /// Memory (Stitch's cyan and purple), drawn over `tileTrack`.
         static let ringTrack = Color.white.opacity(0.10)
         /// The CPU cyan as a hex, for a mark that takes a `ReadingHue` (the level's 5-minute strip) and must stay `cpu`.
         static let cpuHex: UInt32 = 0x3CD3FE
@@ -1005,7 +1009,7 @@ extension Theme.Look {
         static let danger = Theme.Look.critical
         /// A hovered tile's brighter rim (DESIGN.md "Board › Tiles").
         static let tileRimHover = Color.white.opacity(0.24)
-        /// A limit bar's track under its white fill: the ring's 10% white.
+        /// The Processes sheet's idle part: 10% white on `sheet` (a tile's bar takes `tileTrack`).
         static let barTrack = ringTrack
         /// The words: a value in `ink`, a tile's label in `ink2` (`ink` on the board, `tileLabel`), a caption and a strip's label in `ink3` (Stitch's `#959595`; `ink3`
         /// is the app's own quiet ink, a step lighter, and Increase Contrast raises it).
@@ -1015,8 +1019,14 @@ extension Theme.Look {
         /// A tile's label on the board: `value`'s ink, so the name that tells tiles apart reads before its caption (spec D69, 13.3:1 on
         /// `tile`). The released menu bar popover keeps `label` (10.1:1) until the board is on for release.
         static let tileLabel = value
-        /// A last figure kept while a rescan runs or after a scan failed (D35, D38): drawn at this opacity.
+        /// A disabled control, and the scrim's share: drawn at this opacity.
         static let dimmed = 0.45
+        /// A last figure kept while a rescan runs or after a scan failed (D35, D38): text, so at 4.7:1 on `tile` (at `dimmed` it read
+        /// 3.9:1; at 0.50, 4.49:1).
+        static let dimmedFigure = 0.52
+        /// A focused tile's or the top bar chip's rim (D59): keyboard focus lightens the edge only, at 4.7:1 on `tile`, and leaves the text
+        /// as it is. The focus tint over the whole tile dropped its caption to 2.9:1 (contrast review, 2026-12-21).
+        static let focusRim = Color.white.opacity(0.5)
         /// Radii (`rounded` tokens of the board): a tile 20, a strip 30 (the tile's plus the strip's 10 pt padding), a row 10.
         static let tileRadius: CGFloat = 20
         static let stripRadius: CGFloat = 30
@@ -1069,8 +1079,8 @@ extension Theme.Look {
         static let diskShades: [Color] = [0xFFFFFF, 0xE0E0E0, 0xC2C2C2, 0xA3A3A3, 0x8C8C8C, 0x7A7A7A, 0x6B6B6B].map { Color(hex: $0) }
         /// `Not measured`'s stripes on the bar and its swatch.
         static let hatch = Color.white.opacity(0.30)
-        /// What is free on the bar: the free dots' 14% white.
-        static let free = freeDot
+        /// What is free on a sheet's bar: 14% white on `sheet` (the tile's free dots take `tileTrack`).
+        static let free = Color.white.opacity(0.14)
     }
 }
 // End of the widget board.
