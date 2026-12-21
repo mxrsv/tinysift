@@ -540,6 +540,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardDockerSheet.swift"
   "$ROOT/macos/Sources/Tiny/BoardBrowsersSheet.swift"
   "$ROOT/macos/Sources/Tiny/BoardApplicationsSheet.swift"
+  "$ROOT/macos/Sources/Tiny/BoardLoginItemsSheet.swift"
   "$ROOT/macos/Sources/Tiny/BoardProcessesSheet.swift"
   "$ROOT/macos/Sources/Tiny/LookKindChipsRows.swift"
   # End of look v2 region large-files
@@ -707,6 +708,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardDockerSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardBrowsersSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardApplicationsSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardLoginItemsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardProcessesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SidebarJobsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ListKitTests.swift" \

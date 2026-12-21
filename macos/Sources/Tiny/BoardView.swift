@@ -106,6 +106,7 @@ struct BoardWindow: View {
         case .applications: BoardApplicationsSheetHost(state: state)
         case .processes(let measure): BoardProcessesSheetHost(state: state, measure: measure)
         case .agents: AgentsSheetHost(state: state)
+        case .loginItems: BoardLoginItemsSheetHost(state: state)
         }
     }
 

@@ -3,15 +3,16 @@ import Observation
 import ServiceManagement
 import TinyEngine
 
-// The Login Items page's state (spec 2026-12-04-login-items-page): one read on opening and on Refresh, the signature step after the
+// The Login Items sheet's state (spec 2026-12-04-login-items-page; the board's sheet, widget-board D242 to D248): one read on opening
+// and on Refresh, the signature step after the
 // first paint, and one switch press at a time through the app's shared action guard and its in-flight marker. Core decides and reads
 // every change back; this keeps the rows, the notice and Undo. TinySift's own item is switched here, through `LaunchAtLogin`, as
 // Settings › General does (Inferred: a named exception to "every operation lives in core").
 //
 // Public API
 //   LoginItemsEngine                       core's read, signature step and two switches; `Engine` in the app, a fake in checks
-//   LoginItemsState                        the page's rows, phase, notice and switch presses
-//   LoginItemsNotice                       the one toast at the page's foot (pending, done with Undo, a problem, a locked press)
+//   LoginItemsState                        the sheet's rows, phase, notice and switch presses
+//   LoginItemsNotice                       the sheet's one result line (pending, done with Undo, a problem, a locked press)
 
 protocol LoginItemsEngine: Sendable {
     func loginItems() async throws -> FfiLoginItemsReport
@@ -22,7 +23,7 @@ protocol LoginItemsEngine: Sendable {
 
 extension Engine: LoginItemsEngine {}
 
-/// The toast at the page's foot. A new notice replaces the last; `id` restarts its linger.
+/// The result line under the sheet's header (`BoardLoginItemsSheet.Result`). A new notice replaces the last.
 struct LoginItemsNotice: Equatable {
     /// nil while the change still runs (the spinner).
     let tone: ActionNotice.Tone?
@@ -119,14 +120,19 @@ final class LoginItemsState {
     }
 
     /// Reads everything that starts on its own again (⌘R). During a change it waits for the change to end; a read already running
-    /// is not started twice.
+    /// is not started twice. A read the person asks for ends the last result line and its Undo, as a new scan does on the board's
+    /// other tool sheets (widget-board D92, D246); the switch stays the lasting way back.
     @discardableResult
-    func refresh() -> Task<Void, Never>? {
+    func refresh() -> Task<Void, Never>? { read(endingNotice: true) }
+
+    private func read(endingNotice: Bool) -> Task<Void, Never>? {
         guard phase != .reading else { return nil }
         if isChanging {
             rereadAfterChange = true
             return nil
         }
+        // Nothing changes now, so the notice is settled; a Refresh asked during a change keeps the change's own line (`finish`).
+        if endingNotice { notice = nil }
         let firstRead = readAt == nil
         phase = .reading
         generation += 1
@@ -217,7 +223,7 @@ final class LoginItemsState {
         }
     }
 
-    /// Undo on the toast: turns the item back on, through the same path as its switch.
+    /// Undo on the result line: turns the item back on, through the same path as its switch.
     @discardableResult
     func undo() -> Task<Void, Never>? {
         guard let id = notice?.undoID, let row = rows.first(where: { $0.id == id }), !row.on else { return nil }
@@ -229,7 +235,7 @@ final class LoginItemsState {
         notice = nil
     }
 
-    /// `Open Login Items` on a locked press's toast, and the hero's `System Settings`.
+    /// `Open Login Items` on a locked press's result line, and the header's `System Settings`.
     func openLoginItems() {
         openSystemSettings()
         if notice?.opensSettings == true { notice = nil }
@@ -261,7 +267,7 @@ final class LoginItemsState {
         changing[id] = nil
         if rereadAfterChange, changing.isEmpty {
             rereadAfterChange = false
-            refresh()
+            _ = read(endingNotice: false)
         }
     }
 }
