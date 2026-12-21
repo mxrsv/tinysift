@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tiny_core::cask::HomebrewStatus;
 use tiny_core::runner::{CommandError, CommandOutcome, CommandOutput, CommandRunner, StreamEnd};
@@ -30,7 +30,18 @@ pub(super) struct FakeBrew {
     /// Holds the call with these arguments open: says so on the sender, then
     /// waits on the receiver.
     pub(super) hold: Mutex<Option<Hold>>,
+    /// Holds back each line of a streamed run that starts with this until
+    /// the run has raised the flag it hands the runner, for at most
+    /// [`LINE_HOLD_LIMIT`]. It stands in for a download that lasts longer
+    /// than the run takes to pass a cancel on, so a test does not depend on
+    /// how soon a busy machine schedules the run's watcher.
+    pub(super) hold_line_for_cancel: Mutex<Option<String>>,
 }
+
+/// The longest a held line waits for the run to pass a cancel on. Past it the
+/// line goes out, and a run that never passed the cancel on fails its test
+/// rather than hanging it.
+const LINE_HOLD_LIMIT: Duration = Duration::from_secs(10);
 
 pub(super) struct Hold {
     pub(super) args: String,
@@ -133,7 +144,14 @@ impl FakeBrew {
     ) -> Result<StreamEnd, CommandError> {
         let raised = || cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
         let outcome = self.output("brew", args, Duration::from_secs(1))?;
+        let held = self.hold_line_for_cancel.lock().unwrap().clone();
         for line in outcome.stderr.lines().chain(outcome.stdout.lines()) {
+            if held.as_deref().is_some_and(|start| line.starts_with(start)) {
+                let limit = Instant::now() + LINE_HOLD_LIMIT;
+                while !raised() && Instant::now() < limit {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
             if raised() {
                 return Ok(StreamEnd::Cancelled);
             }
@@ -267,6 +285,7 @@ impl World {
                 calls: Mutex::default(),
                 pace: Mutex::default(),
                 hold: Mutex::default(),
+                hold_line_for_cancel: Mutex::default(),
             },
             catalog: FakeCatalog {
                 root: apps.clone(),
