@@ -12,10 +12,12 @@ import TinyEngine
         try beforeAMeasurementTheSheetIntroduces()
         try groupsComeLargestFirstWithTheGapLast()
         try aLevelReplacesTheList()
+        try groupItemsSortAndFilter()
+        try folderLevelWalksAndFilters()
         try theChangeAndTheDaysToFull()
         try measuringShowsTheWalkAndKeepsNoLevel()
         try aMeasurementFromBeforeTheCleanSaysSo()
-        print("PASS: 9 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, the change and days to full, measuring, a measurement from before the clean)")
+        print("PASS: 11 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, group sort and filter, folder level walk and actions, the change and days to full, measuring, a measurement from before the clean)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -103,12 +105,15 @@ import TinyEngine
         try check(sheet.crumbs.isEmpty, "the crumb hides at the disk's level")
     }
 
-    /// D31: a level replaces the list in place, with the crumb; `Not measured` names its causes and the one action.
+    /// D31, D102: a level replaces the list in place, with the crumb; folder items open their own folder level; `Not measured` names its
+    /// causes and the one action.
     private static func aLevelReplacesTheList() throws {
         let developer = BoardDiskSheet(inputs: inputs(), level: .group(.developer), apps: apps)
         guard case .rows(let items) = developer.body else { throw CheckFailure(message: "rows expected") }
         try check(items.map(\.name) == ["~/.cargo", "~/Library/Developer"], "Developer's items, largest first: \(items.map(\.name))")
-        try check(items.allSatisfy { $0.reveal != nil && $0.opens == nil && $0.mayCut }, "items reveal in Finder and may cut")
+        try check(items.allSatisfy { $0.reveal != nil && $0.isFolder && $0.opens == $0.reveal.map(BoardDiskSheet.Level.folder) && $0.mayCut },
+                  "folder items open their own level, reveal in Finder and may cut")
+        try check(developer.offersSort, "group items offer Sort")
         try check(developer.crumbs.map(\.name) == ["Macintosh HD", "Developer"] && developer.crumbs.first?.level == .disk, "the crumb")
         let gap = BoardDiskSheet(inputs: inputs(), level: .notMeasured, apps: apps)
         guard case .rows(let causes) = gap.body else { throw CheckFailure(message: "rows expected") }
@@ -120,6 +125,97 @@ import TinyEngine
         try check(BoardDiskSheet(inputs: observed, level: .notMeasured, apps: apps).action == .measureAgain, "with access, Measure Again")
         let none = BoardDiskSheet(inputs: inputs(report: nil), level: .group(.developer), apps: apps)
         try check(none.level == .disk && none.crumbs.isEmpty, "no result, no level below the disk")
+    }
+
+    /// B5 (D31): a group's items sort Largest or Name while keeping `N smaller items` last, and Search Folders filters by name or path.
+    private static func groupItemsSortAndFilter() throws {
+        let report = FfiDiskBreakdown(
+            containerBytes: 500_000_000_000, availableBytes: 200_000_000_000, usedBytes: 300_000_000_000,
+            measuredBytes: 300_000_000_000, notMeasuredBytes: 0, inexact: false, entriesWalked: 1_000,
+            groups: [FfiDiskGroupReport(group: .documents, bytes: 30_000_000_000, items: [
+                FfiDiskItem(name: "Zebra", path: "/Users/alice/Zebra", bytes: 20_000_000_000, kind: .folder),
+                FfiDiskItem(name: "Alpha.dmg", path: "/Users/alice/Alpha.dmg", bytes: 8_000_000_000, kind: .file),
+            ], smallerCount: 12, smallerBytes: 2_000_000_000)],
+            refused: []
+        )
+        var byName = inputs(report: report)
+        byName.home = "/Users/alice"
+        byName.sort = .name
+        let sorted = BoardDiskSheet(inputs: byName, level: .group(.documents), apps: apps)
+        guard case .rows(let rows) = sorted.body else { throw CheckFailure(message: "rows expected") }
+        try check(rows.map(\.name) == ["Alpha.dmg", "Zebra", "12 smaller items"], "Name sort keeps smaller items last: \(rows.map(\.name))")
+        try check(rows[0].opens == nil && !rows[0].isFolder && rows[0].folderActions == nil, "a file does not open a folder level")
+        try check(rows[1].opens == .folder("/Users/alice/Zebra") && rows[1].isFolder && rows[1].folderActions?.canCleanInside == true,
+                  "a folder opens a folder level and offers folder actions")
+
+        byName.query = "alpha"
+        let filtered = BoardDiskSheet(inputs: byName, level: .group(.documents), apps: apps)
+        guard case .rows(let matched) = filtered.body else { throw CheckFailure(message: "matched rows expected") }
+        try check(matched.map(\.name) == ["Alpha.dmg"], "filter matches case-insensitively and omits smaller items: \(matched.map(\.name))")
+
+        byName.query = "missing"
+        let none = BoardDiskSheet(inputs: byName, level: .group(.documents), apps: apps)
+        try check(none.body == .noMatch("missing"), "unmatched query says noMatch: \(none.body)")
+    }
+
+    /// B3 (D102): the folder level shows its own single-measurement summary, grows the crumb, sorts and filters entries, respects
+    /// folder-action eligibility, and works even before Measure Disk has run.
+    private static func folderLevelWalksAndFilters() throws {
+        let home = "/Users/alice"
+        let rootPath = "\(home)/Projects"
+        let report = FfiStorageReport(
+            root: FfiSpaceNode(
+                name: "Projects", path: rootPath, bytes: 18_000_000_000, allocatedBytes: 18_000_000_000, ageSeconds: 0,
+                isDirectory: true, children: [
+                    FfiSpaceNode(name: "zeta", path: "\(rootPath)/zeta", bytes: 10_000_000_000, allocatedBytes: 10_000_000_000,
+                                 ageSeconds: 0, isDirectory: true, children: [], omittedCount: 0, omittedBytes: 0,
+                                 unreadable: false, depthLimited: false),
+                    FfiSpaceNode(name: "alpha.zip", path: "\(rootPath)/alpha.zip", bytes: 5_000_000_000, allocatedBytes: 5_000_000_000,
+                                 ageSeconds: 0, isDirectory: false, children: [], omittedCount: 0, omittedBytes: 0,
+                                 unreadable: false, depthLimited: false),
+                    FfiSpaceNode(name: "Private", path: "\(rootPath)/Private", bytes: 0, allocatedBytes: 0,
+                                 ageSeconds: 0, isDirectory: true, children: [], omittedCount: 0, omittedBytes: 0,
+                                 unreadable: true, depthLimited: false),
+                    FfiSpaceNode(name: "Tool.app", path: "\(rootPath)/Tool.app", bytes: 2_000_000_000, allocatedBytes: 2_000_000_000,
+                                 ageSeconds: 0, isDirectory: true, children: [], omittedCount: 0, omittedBytes: 0,
+                                 unreadable: false, depthLimited: false),
+                ], omittedCount: 5, omittedBytes: 1_000_000_000, unreadable: true, depthLimited: false),
+            filesScanned: 1_200, skippedPaths: ["\(rootPath)/Private"], skippedCount: 1, depthLimitedCount: 0,
+            otherVolumeCount: 0, incomplete: true
+        )
+        var folderInputs = inputs(report: nil)
+        folderInputs.home = home
+        folderInputs.folder = BoardDiskSheet.Inputs.Folder(
+            phase: .loaded(report: report, path: rootPath),
+            crumbs: [("Projects", rootPath)],
+            scannedAt: now.addingTimeInterval(-120),
+            parentGroup: .developer
+        )
+        let sheet = BoardDiskSheet(inputs: folderInputs, level: .folder(rootPath), apps: apps, isPackage: { $0.hasSuffix(".app") })
+        try check(sheet.level == .folder(rootPath) && !sheet.showsDiskSummary, "folder level stays open even with no disk report and hides disk summary")
+        try check(sheet.folderSummary?.size == "at least \(BoardSystem.size(18_000_000_000))" && sheet.folderSummary?.label == "in Projects",
+                  "folder summary uses only the folder's own measurement: \(String(describing: sheet.folderSummary))")
+        try check(sheet.crumbs.map(\.name) == ["Macintosh HD", "Developer", "Projects"]
+                  && sheet.crumbs.map(\.level) == [.disk, .group(.developer), .folder(rootPath)],
+                  "crumb chains disk, parent group and folder: \(sheet.crumbs.map(\.name))")
+        try check(sheet.measure == .scanAgain && sheet.footnote == BoardDiskSheet.incompleteFolderNote, "Scan Again and lower-bound note")
+        guard case .rows(let rows) = sheet.body else { throw CheckFailure(message: "folder rows expected") }
+        try check(rows.map(\.name) == ["zeta", "alpha.zip", "Tool.app", "Private", "5 smaller items"],
+                  "largest first with omitted last: \(rows.map(\.name))")
+        try check(rows[0].opens == .folder("\(rootPath)/zeta") && rows[0].folderActions?.canCleanInside == true
+                  && rows[0].folderActions?.canFindLargeFiles == true, "project folder opens and allows both actions")
+        try check(rows[2].folderActions?.canCleanInside == false && rows[2].folderActions?.canFindLargeFiles == true,
+                  "app package disables Clean Inside and keeps Find Large Files Here")
+        try check(rows[3].opens == nil && rows[3].warning && rows[3].size == "Could not be read"
+                  && rows[3].folderActions?.canCleanInside == false && rows[3].folderActions?.canFindLargeFiles == false,
+                  "opaque folder cannot open and disables both actions")
+
+        folderInputs.folder.phase = .scanning(path: rootPath)
+        folderInputs.folder.progress = FfiProgress(operation: "space-lens", completed: 4, total: 10, message: rootPath,
+                                                   foundBytes: nil, category: nil, currentCategory: nil)
+        let scanning = BoardDiskSheet(inputs: folderInputs, level: .folder(rootPath), apps: apps)
+        try check(scanning.measure == .stop && scanning.folderSummary == nil, "scanning offers Stop and hides stale folder summary")
+        try check(scanning.body == .measuring("Scanning Projects · 4 of 10 items", share: 0.4), "folder scan progress: \(scanning.body)")
     }
 
     /// DA3, OV5: the last day's change and the days to full come from the kept samples, a shorter record says its real span.

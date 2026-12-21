@@ -25,6 +25,10 @@ struct BoardReviewSheetView: View {
         var showResult: () -> Void = {}
         /// Back to the sheet `steps` back in the trail (D154).
         var trailBack: (Int) -> Void = { _ in }
+        /// `×` on the folder scope chip (D103, FS8): returns to the whole Mac with no scan.
+        var leaveFolder: () -> Void = {}
+        /// Empty Trash from a folder Clean's result line (routed to the whole home, never the folder state).
+        var emptyTrash: () -> Void = {}
     }
 
     let review: BoardReview
@@ -33,6 +37,8 @@ struct BoardReviewSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// `Last clean: 17.1 GB freed · 1.1 GB stayed` while the last run's report stands (D84); nil otherwise.
     var lastClean: String?
+    /// True while a folder Clean, preview or confirmation holds the folder chip's `×` off (FS8).
+    var folderLocked = false
     /// The items of a group, read only for the one open row (D80); nil for a group the Review panel does not know.
     var items: (String) -> BoardReviewItems? = { _ in nil }
     /// The selection, for the items' ticks.
@@ -54,12 +60,13 @@ struct BoardReviewSheetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(review: BoardReview, focus: BoardReviewFocus = .top, trail: [BoardCrumbStep] = [], lastClean: String? = nil,
-         items: @escaping (String) -> BoardReviewItems? = { _ in nil }, ticked: Set<String> = [], expanded: Bool = false,
-         actions: Actions = Actions()) {
+         folderLocked: Bool = false, items: @escaping (String) -> BoardReviewItems? = { _ in nil }, ticked: Set<String> = [],
+         expanded: Bool = false, actions: Actions = Actions()) {
         self.review = review
         self.focus = focus
         self.trail = trail
         self.lastClean = lastClean
+        self.folderLocked = folderLocked
         self.items = items
         self.ticked = ticked
         self.actions = actions
@@ -70,11 +77,18 @@ struct BoardReviewSheetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            // The one crumb line, under the header of a sheet with no summary (D158).
-            if !trail.isEmpty {
-                BoardSheetCrumb(steps: BoardSheetCrumb.trail(trail, back: actions.trailBack), back: { actions.trailBack(1) })
-                    .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+            // The one crumb line, under the header of a sheet with no summary (D158), beside the folder scope chip when scoped (D103).
+            if !trail.isEmpty || review.folder != nil {
+                HStack(spacing: Theme.Space.s3) {
+                    if !trail.isEmpty {
+                        BoardSheetCrumb(steps: BoardSheetCrumb.trail(trail, back: actions.trailBack), back: { actions.trailBack(1) })
+                    }
+                    if !trail.isEmpty, review.folder != nil { Spacer(minLength: Theme.Space.s2) }
+                    if let folder = review.folder { scopeChip(folder) }
+                }
+                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
             }
+            if let folderResult = review.folderResult { folderResultLine(folderResult) }
             if let lastClean { lastCleanLine(lastClean) }
             if let notice = review.notice { noticeLine(notice) }
             if let held = review.heldLine { heldLine(held) }
@@ -89,6 +103,33 @@ struct BoardReviewSheetView: View {
             target = review.row(for: focus)
             if let id = review.opened(by: focus), id != open { disclose(id) }
         }
+    }
+
+    /// D103: `~/Projects ×`, whose × returns the Review sheet to the whole Mac without scanning.
+    private func scopeChip(_ folder: String) -> some View {
+        HStack(spacing: Theme.Space.s1) {
+            Image(systemName: "folder").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.caption).accessibilityHidden(true)
+            Text(verbatim: folder).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
+                .lineLimit(1).truncationMode(.middle).mayCutOff()
+            Button(action: actions.leaveFolder) {
+                Image(systemName: "xmark").font(.icon(.micro, .value))
+                    .foregroundStyle(folderLocked ? Theme.Look.Board.caption : Theme.Look.Board.label)
+                    .frame(width: Theme.Space.s4, height: Theme.Space.s4)
+            }
+            .buttonStyle(.handPlain)
+            .disabled(folderLocked)
+            .help(FolderScopeCopy.clearHelp)
+            .accessibilityLabel("Leave \(folder)")
+        }
+        .padding(.leading, Theme.Space.s3).padding(.trailing, Theme.Space.s2)
+        .frame(height: BoardLayout.sheetChip)
+        .background(Theme.Look.Board.button, in: Capsule())
+    }
+
+    private func folderResultLine(_ result: BoardReview.FolderResult) -> some View {
+        let buttons = result.offersEmptyTrash ? [BoardToolResult.Action(title: "Empty Trash…", run: actions.emptyTrash)] : []
+        return BoardToolResult(mark: result.warning ? .warning : .symbol("checkmark"), title: result.title, detail: result.detail,
+                               actions: buttons)
     }
 
     // MARK: Header
@@ -163,7 +204,7 @@ struct BoardReviewSheetView: View {
         case .scanning:
             scanningBody
         case .nothing:
-            message(BoardClean.nothing)
+            message(review.folder != nil ? FolderScopeCopy.emptyTitle : BoardClean.nothing)
             leftovers
         case .never:
             message(review.subtitle)
@@ -340,7 +381,8 @@ struct BoardReviewSheetView: View {
             case .never:
                 // A first scan that failed, or the sheet reached before any scan: the tile's own start, which asks for Full Disk Access
                 // where it must.
-                BoardActionButton(title: CleanStageCopy.idleTitle, action: actions.scanAgain).disabled(review.locked != nil)
+                BoardActionButton(title: review.folder != nil ? FolderScopeCopy.idleTitle : CleanStageCopy.idleTitle,
+                                  action: actions.scanAgain).disabled(review.locked != nil)
             case .scanning, .nothing:
                 EmptyView()
             }
@@ -477,9 +519,10 @@ private struct BoardReviewEmptyRow: View {
     }
 }
 
-/// The sheet on the window's state: the whole home's `CleanState` (a folder's never), its ticks the selection, Clean through the app's one
-/// confirmation. A confirmed run closes the sheet and shows on Smart Clean's tile; its Result sheet opens by itself when it ends (D70). A
-/// confirmed Clean that never started keeps the sheet open, which says why.
+/// The sheet on the window's state: the whole home's `CleanState`, or a folder's while `smartCleanFolder` is active (D103). Its ticks
+/// are the selection, Clean through the app's one confirmation. A whole-home confirmed run closes the sheet and shows on Smart Clean's
+/// tile; its Result sheet opens by itself when it ends (D70). A folder Clean stays in place so the Smart Clean tile keeps the whole Mac's
+/// result (D103).
 struct BoardReviewSheetHost: View {
     let state: AppState
     let focus: BoardReviewFocus
@@ -493,12 +536,18 @@ struct BoardReviewSheetHost: View {
     @State private var keepDialogClosures = 0
 
     var body: some View {
+        let folder = state.smartCleanFolder
+        let activeClean = folder?.clean ?? state.clean
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            let review = BoardReview.make(clean: state.clean, busy: state.actions.isRunning, now: context.date)
+            let review = BoardReview.make(clean: activeClean, busy: state.actions.isRunning, now: context.date,
+                                          folder: folder?.display)
             BoardSheetFrame(close: close) {
-                BoardReviewSheetView(review: review, focus: focus, trail: state.boardCrumb(now: context.date),
-                                     lastClean: state.boardResult(now: context.date)?.lastClean, items: items,
-                                     ticked: state.clean.selection, actions: actions)
+                BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
+                                     lastClean: folder == nil ? state.boardResult(now: context.date)?.lastClean : nil,
+                                     folderLocked: folder?.clean.holdsFolderPage == true, items: { items($0, in: activeClean) },
+                                     ticked: activeClean.selection, actions: actions(folder: folder, clean: activeClean))
+                    // Each state draws its own sheet: opened groups and scroll never carry between a folder and the whole Mac.
+                    .id(ObjectIdentifier(activeClean))
             }
             // The held line's Quit asks about the apps running now, through the app's one confirmation (UR-M3).
             .environment(\.smartCleanHeldQuit, SmartCleanHeldQuit(groups: { state.groups }, actions: state.actions))
@@ -508,36 +557,43 @@ struct BoardReviewSheetHost: View {
                 // After the sheet is enabled again (`ProtectionPanelHost`), or the focus request lands on a disabled list.
                 if now == .none { Task { @MainActor in keepDialogClosures += 1 } }
             }
-            .protectionPanels(clean: state.clean, panel: $protectionPanel, focus: $protectionFocus)
+            .protectionPanels(clean: activeClean, panel: $protectionPanel, focus: $protectionFocus)
         }
     }
 
     /// A group's items from the panel's model, kept until the scan, the Kept rules or what a run removed changes.
-    private func items(_ cardID: String) -> BoardReviewItems? {
-        guard let panel = panels.model(for: state.clean, cardID: cardID) else { return nil }
-        return BoardReviewItems(clean: state.clean, cardID: cardID, panel: panel)
+    private func items(_ cardID: String, in clean: CleanState) -> BoardReviewItems? {
+        guard let panel = panels.model(for: clean, cardID: cardID) else { return nil }
+        return BoardReviewItems(clean: clean, cardID: cardID, panel: panel)
     }
 
     private func close() { state.boardSheet = nil }
 
-    private var actions: BoardReviewSheetView.Actions {
-        let clean = state.clean
-        return BoardReviewSheetView.Actions(
+    private func actions(folder: SmartCleanFolder?, clean: CleanState) -> BoardReviewSheetView.Actions {
+        BoardReviewSheetView.Actions(
             close: close,
             scanAgain: {
-                // The board's own scan in place (`boardScanSmartClean`: it leaves a folder's Smart Clean first and waits for one still
-                // stopping). While the first scan's Full Disk Access question stands, the sheet closes and the popover under Smart
-                // Clean's tile asks it (D32, D68).
-                if state.boardScanAsks { close() }
-                state.boardScanSmartClean()
+                if folder != nil {
+                    clean.scan()
+                } else {
+                    // The board's own scan in place (`boardScanSmartClean`: it leaves a folder's Smart Clean first and waits for one still
+                    // stopping). While the first scan's Full Disk Access question stands, the sheet closes and the popover under Smart
+                    // Clean's tile asks it (D32, D68).
+                    if state.boardScanAsks { close() }
+                    state.boardScanSmartClean()
+                }
             },
             stop: { SmartCleanRefreshPageRules.stop(clean) },
             tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0), in: clean, openReview: { _ in }) },
             tickAll: { BoardReview.tickAll(in: clean) },
             tickItem: { BoardReviewItems.toggle($0, in: clean) },
             clean: {
-                BoardReviewClean.request(clean: clean, busy: state.actions.isRunning, navigation: state.cleanNavigation,
-                                         permissions: state.permissions, started: { state.boardCleanStarted($0) })
+                BoardReviewClean.request(clean: clean, busy: state.actions.isRunning, folder: folder?.display,
+                                         navigation: state.cleanNavigation, permissions: state.permissions,
+                                         started: { confirmed in
+                                             // D103: a folder Clean stays inside the Review sheet and never touches Smart Clean's tile.
+                                             if folder == nil { state.boardCleanStarted(confirmed) }
+                                         })
             },
             manual: { line in
                 switch line.action {
@@ -547,7 +603,9 @@ struct BoardReviewSheetHost: View {
             },
             // The run's Result sheet in this one's place, which waits behind it for Back (D154).
             showResult: { state.boardFollow(.result) },
-            trailBack: { state.boardBack(steps: $0) }
+            trailBack: { state.boardBack(steps: $0) },
+            leaveFolder: { state.leaveSmartCleanFolder() },
+            emptyTrash: { state.boardEmptyTrash() }
         )
     }
 }

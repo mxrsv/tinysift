@@ -11,9 +11,11 @@ import TinyEngine
 /// column, opened on Documents, a failed Measure Again's notice, at the window's minimum width. `board-disk-measuring`: the first
 /// measurement walking the disk, its file count of the volume's over the white bar (D153). `board-disk-failed`: a first measurement that
 /// could not finish, and why. `board-disk-held` (D152): Smart Clean's Clean runs, so Measure Again is off and the status line says why.
+/// `board-disk-folder` (D102): tinysift-core opened at its folder level with its own summary, crumb and Sort.
 extension Main {
-    static let boardDiskScenes: Set<SnapshotScene> = [.boardDisk, .boardDiskNever, .boardDiskGroup, .boardDiskNotMeasured, .boardDiskWorst,
-                                                      .boardDiskMeasuring, .boardDiskFailed, .boardDiskHeld, .boardDiskAfterClean]
+    static let boardDiskScenes: Set<SnapshotScene> = [.boardDisk, .boardDiskNever, .boardDiskGroup, .boardDiskFolder, .boardDiskNotMeasured,
+                                                      .boardDiskWorst, .boardDiskMeasuring, .boardDiskFailed, .boardDiskHeld,
+                                                      .boardDiskAfterClean]
 
     @MainActor static func renderBoardDisk(_ scene: SnapshotScene, to url: URL) async throws {
         let worst = scene == .boardDiskWorst
@@ -22,11 +24,21 @@ extension Main {
         case .boardDiskWorst: DisplayDiskEngine.worst
         default: DisplayDiskEngine.report(access: false)
         }
+        let folderPath = "\(DisplayStorageEngine.home)/Developer/tinysift-core"
         let level: BoardDiskSheet.Level = switch scene {
         case .boardDiskGroup: .group(.developer)
+        case .boardDiskFolder: .folder(folderPath)
         case .boardDiskNotMeasured: .notMeasured
         case .boardDiskWorst: .group(.documents)
         default: .disk
+        }
+        var folderInputs = BoardDiskSheet.Inputs.Folder()
+        if scene == .boardDiskFolder {
+            let folderReport = try await DisplayStorageEngine().storageScan(folderPath, token: CancellationToken(),
+                                                                            progress: ProgressRelay { _ in })
+            folderInputs = BoardDiskSheet.Inputs.Folder(phase: .loaded(report: folderReport, path: folderPath),
+                                                        crumbs: [("tinysift-core", folderPath)],
+                                                        scannedAt: BoardFixture.now.addingTimeInterval(-180), parentGroup: .developer)
         }
         let held = scene == .boardDiskHeld ? RunningScan.waitFor("Clean") : nil
         let board = scene == .boardDiskHeld ? BoardFixture.cleaning() : BoardFixture.busy()
@@ -40,7 +52,8 @@ extension Main {
             failure: scene == .boardDiskFailed ? "The disk could not be read." : nil,
             capacity: BoardFixture.disk(freeGB: 69.5),
             record: BoardDiskFixture.record(freeGB: 69.5, usedInDayGB: 3.2), smartCleanFound: found, measureHeld: held,
-            cleanedAt: scene == .boardDiskAfterClean ? BoardFixture.now.addingTimeInterval(-120) : nil, now: BoardFixture.now)
+            cleanedAt: scene == .boardDiskAfterClean ? BoardFixture.now.addingTimeInterval(-120) : nil, now: BoardFixture.now,
+            folder: folderInputs)
         // Show Disk from the Result sheet (D155): the crumb goes back to it.
         let trail = scene == .boardDiskAfterClean ? [BoardCrumbStep(name: BoardResult.completeTitle, steps: 1)] : []
         let sheet = BoardDiskSheet(inputs: inputs, level: level)

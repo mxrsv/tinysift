@@ -23,12 +23,13 @@ import TinyEngine
 extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewNever, .boardReviewNothing,
-                                                        .boardReviewHeld, .boardReviewScanning, .boardReviewFromDisk]
+                                                        .boardReviewHeld, .boardReviewScanning, .boardReviewFromDisk, .boardReviewFolder]
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
         let kept = scene == .boardReviewKept
         let never = scene == .boardReviewNever || scene == .boardReviewScanning
+        let folderScope = scene == .boardReviewFolder ? "~/Developer" : nil
         let opened: String? = switch scene {
         case .boardReviewItems, .boardReviewItemsWorst: "user-caches"
         case .boardReviewItemsModels: "models"
@@ -41,11 +42,21 @@ extension Main {
         case .boardReviewItemsWorst: BoardFixture.manyCaches(long: true)
         case .boardReviewWorst: SmartCleanFixture.mine
         case .boardReviewNothing: []
+        case .boardReviewFolder:
+            [DisplayCleanEngine.category("node-modules", "Node modules", "Sample", .safe, .appRecreates, [
+                DisplayCleanEngine.item("nm-1", "\(ReviewFixture.home)/Developer/landing-site/node_modules", 1_850_000_000, .safe, []),
+                DisplayCleanEngine.item("nm-2", "\(ReviewFixture.home)/Developer/playground/node_modules", 940_000_000, .safe, []),
+            ]), DisplayCleanEngine.category("rust-targets", "Rust targets", "Sample", .safe, .appRecreates, [
+                DisplayCleanEngine.item("rt-1", "\(ReviewFixture.home)/Developer/tinysift-core/target", 4_200_000_000, .safe, []),
+            ])]
         default: SmartCleanFixture.busy
         }
         let engine = CleanCardsLiveEngine(found: found)
-        let clean = CleanState(engine: engine, actions: actions, defaults: cleanDefaults, now: { BoardFixture.now })
-        if !kept, !never { await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value }
+        let clean = CleanState(engine: engine, actions: actions, defaults: cleanDefaults, now: { BoardFixture.now },
+                               recordsLastScan: folderScope == nil)
+        if !kept, !never {
+            if folderScope != nil { await clean.scan()?.value } else { await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value }
+        }
         switch scene {
         case .boardReviewWorst: LookSmartCleanScene.tick(.all, in: clean)
         case .boardEmptyTrash: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
@@ -53,7 +64,7 @@ extension Main {
         }
         // Large Files' scan holds core's gate, so Clean waits for it (parallel-scans PR10): the board's own path to the footer's reason.
         if scene == .boardReviewHeld { clean.scanElsewhere = { RunningScan.largeFiles.holdsUp } }
-        var review = BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent)
+        var review = BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent, folder: folderScope)
         if scene == .boardReviewScanning {
             // An offscreen render cannot hold core's scan open: the sheet's model as `make` builds it 21 places into a first scan.
             review = BoardReview(body: .scanning, subtitle: BoardTileContent.scanning, rows: [])
@@ -64,7 +75,7 @@ extension Main {
         if scene == .boardReviewScanning {
             board.clean = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: BoardFixture.pills, scan: BoardFixture.scanLine,
                                      now: BoardFixture.now)
-        } else if !kept {
+        } else if !kept, folderScope == nil {
             let source = OverviewCleanLists.source(clean: clean, now: BoardFixture.now)
             board.clean = BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan, pills: BoardFixture.pills,
                                      now: BoardFixture.now)
@@ -90,7 +101,8 @@ extension Main {
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         BoardReviewSheetView(review: review, focus: opened.map(BoardReviewFocus.group) ?? .top,
-                                             trail: scene == .boardReviewFromDisk ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [],
+                                             trail: scene == .boardReviewFromDisk || scene == .boardReviewFolder
+                                                 ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [],
                                              items: { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }, ticked: clean.selection,
                                              expanded: scene == .boardReviewItemsWorst)
                     }
