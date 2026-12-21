@@ -859,8 +859,14 @@ python3 "$ROOT/scripts/render-scenes.py" \
   --table-scenes "$ROOT/scripts/table-scenes.txt" \
   --jobs "$SCENE_JOBS" \
   --timeout "$SCENE_TIMEOUT" \
-  "${SCENES[@]}" ||
-  { echo "FAIL: scene renders (see the FAIL lines above)" >&2; exit 1; }
+  "${SCENES[@]}" || RENDERS_FAILED=1
+# TINY_SCENE_KEEP_DIR keeps a copy of the pictures, a failed run's included, before the temporary folder goes: CI uploads them so a
+# reviewer can look at every scene without rendering locally. Each is a render, not the running app.
+if [ -n "${TINY_SCENE_KEEP_DIR:-}" ]; then
+  mkdir -p "$TINY_SCENE_KEEP_DIR"
+  find "$UPDATER_CHECK_DIR" -maxdepth 1 -name '*.png' -exec cp {} "$TINY_SCENE_KEEP_DIR"/ \;
+fi
+[ -z "${RENDERS_FAILED:-}" ] || { echo "FAIL: scene renders (see the FAIL lines above)" >&2; exit 1; }
 # No scene's picture shows a text cut off with "…", beyond the texts marked `mayCutOff()`, the app's own copy and the debt in
 # scripts/scene-cut-text.txt. One process reads every picture back: renders that each started text recognition at once hung
 # setting up its model cache (2026-12-12).
