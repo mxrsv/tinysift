@@ -131,8 +131,10 @@ final class LoginItemsState {
             rereadAfterChange = true
             return nil
         }
-        // Nothing changes now, so the notice is settled; a Refresh asked during a change keeps the change's own line (`finish`).
+        // Nothing changes now, so the notice is settled; a Refresh asked during a change keeps the change's own line (`finish`), and a
+        // read warning or failure does not take the place of its Undo (D246).
         if endingNotice { notice = nil }
+        let keepsUndo = !endingNotice && notice?.undoID != nil
         let firstRead = readAt == nil
         phase = .reading
         generation += 1
@@ -145,7 +147,7 @@ final class LoginItemsState {
                 coreRows = report.items.map { LoginItemRow($0, listAvailable: report.openAtLoginAvailable) }
                 readAt = now()
                 phase = .loaded
-                if !report.warnings.isEmpty {
+                if !report.warnings.isEmpty, !keepsUndo {
                     notice = LoginItemsNotice(tone: .warning, text: LoginItemsCopy.readWarning(report.warnings))
                 }
                 await signatures(read)
@@ -156,7 +158,9 @@ final class LoginItemsState {
                     phase = .failed(ActionCopy.describe(error))
                 } else {
                     phase = .loaded
-                    notice = LoginItemsNotice(tone: .warning, text: "\(LoginItemsCopy.readFailedTitle). \(ActionCopy.describe(error))")
+                    if !keepsUndo {
+                        notice = LoginItemsNotice(tone: .warning, text: "\(LoginItemsCopy.readFailedTitle). \(ActionCopy.describe(error))")
+                    }
                 }
             }
         }

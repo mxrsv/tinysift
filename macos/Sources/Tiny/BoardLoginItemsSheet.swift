@@ -131,7 +131,9 @@ import TinyEngine
         /// The line carries a ×: settled and without Undo.
         let dismissable: Bool
 
-        static func of(_ notice: LoginItemsNotice) -> Result {
+        /// `rows`: what the last read shows. Undo stands only while its item reads off: an item its app turned back on has nothing to
+        /// undo, and its line takes a × instead.
+        static func of(_ notice: LoginItemsNotice, rows: [LoginItemRow]) -> Result {
             let mark: BoardToolMark = switch notice.tone {
             case nil: .running
             case .warning?, .failure?: .warning
@@ -139,7 +141,7 @@ import TinyEngine
             case .info?: .symbol("info.circle")
             case .unknown?: .symbol("questionmark.circle")
             }
-            let undo = notice.undoID != nil
+            let undo = notice.undoID.map { id in rows.contains { $0.id == id && !$0.on } } ?? false
             return Result(mark: mark, title: notice.text, undo: undo, opensSettings: notice.opensSettings,
                           dismissable: !notice.running && !undo)
         }
@@ -157,7 +159,7 @@ import TinyEngine
         guard !page.rows.isEmpty else {
             return BoardLoginItemsSheet(caption: caption, body: .message(Message(title: LoginItemsCopy.emptyTitle, text: LoginItemsCopy.emptyLine)))
         }
-        return BoardLoginItemsSheet(caption: caption, body: .list(List(result: items.notice.map(Result.of), summary: summary(page),
+        return BoardLoginItemsSheet(caption: caption, body: .list(List(result: items.notice.map { Result.of($0, rows: page.rows) }, summary: summary(page),
                                                                         groups: groups(page))))
     }
 

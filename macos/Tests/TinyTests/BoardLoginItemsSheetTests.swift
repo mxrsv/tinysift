@@ -30,6 +30,17 @@ import TinyEngine
         return (state, engine, directory)
     }
 
+    /// The fixture as core reads it after `ids` were turned off: the fake's report never follows its own changes.
+    private static func turnedOff(_ ids: Set<String>) -> [FfiLoginItem] {
+        LoginItemsTests.fixture.map { item in
+            guard ids.contains(item.id) else { return item }
+            var off = item
+            off.enabled = false
+            off.pid = nil
+            return off
+        }
+    }
+
     private static func list(_ state: LoginItemsState, now: Date = Date()) throws -> BoardLoginItemsSheet.List {
         guard case .list(let list) = BoardLoginItemsSheet.make(items: state, now: now).body else { throw CheckFailure(message: "no list") }
         return list
@@ -110,8 +121,6 @@ import TinyEngine
         let done = try unwrap(try list(state).result, "the done line")
         try check(done.undo && !done.dismissable && done.mark == .symbol("checkmark") && done.title == "AltTab is off and stopped.",
                   "done offers Undo and no ×, so a dismiss never drops Undo (D104)")
-        let opened = BoardSheet.loginItems
-        try check(opened.kind == .loginItems && state.notice?.undoID == "gui:alt", "the line lives in the state, so a close and a reopen keep it")
         await state.undo()?.value
         let back = try unwrap(try list(state).result, "the Undo line")
         try check(back.title == "AltTab is on again." && !back.undo && back.dismissable, "Undo turns it back on; that line has a ×")
@@ -129,17 +138,32 @@ import TinyEngine
         defer { try? FileManager.default.removeItem(at: folder) }
         await state.toggle("gui:alt")?.value
         try check(state.notice?.undoID == "gui:alt", "Undo stands after the switch")
+        engine.set(items: turnedOff(["gui:alt"]))
         await state.refresh()?.value
         try check(state.notice == nil && engine.reads == 2, "Refresh reads again and ends the line and its Undo, as a new scan does (D246)")
         try check(state.rows.first { $0.id == "gui:alt" }?.on == false, "the switch stays the way back")
+        // A Refresh asked during a change waits for it; the read it waited for keeps the change's line, warnings and all.
         engine.hold()
         let task = state.toggle("gui:g1")
         try check(state.refresh() == nil, "a Refresh during a change waits for it")
+        engine.set(items: turnedOff(["gui:alt", "gui:g1"]), warnings: ["launchctl print system failed (exit 1)"])
         engine.release()
         await task?.value
         for _ in 0..<50 where engine.reads < 3 || state.isReading { try await Task.sleep(for: .milliseconds(10)) }
-        try check(engine.reads == 3 && state.notice?.undoID == "gui:g1",
-                  "the read it waited for keeps the change's own line and Undo: \(String(describing: state.notice))")
+        let kept = try unwrap(try list(state).result, "the change's line")
+        try check(engine.reads == 3 && state.notice?.undoID == "gui:g1" && kept.undo && !kept.dismissable,
+                  "the read it waited for keeps the change's own line and Undo over a read warning: \(String(describing: state.notice))")
+        // An item its app turned back on reads on: its line keeps its words but has nothing to undo, so it takes a ×.
+        engine.set(items: turnedOff(["gui:alt"]))
+        engine.hold()
+        let third = state.toggle("login:zen")
+        try check(state.refresh() == nil, "a Refresh waits for this change too")
+        engine.release()
+        await third?.value
+        for _ in 0..<50 where engine.reads < 4 || state.isReading { try await Task.sleep(for: .milliseconds(10)) }
+        let back = try unwrap(try list(state).result, "the line after the item came back on")
+        try check(state.notice?.undoID == "login:zen" && state.rows.first { $0.id == "login:zen" }?.on == true && !back.undo && back.dismissable,
+                  "Undo shows only while its item reads off; the line then has a ×")
     }
 
     private static func theStatesWithNoListSayThePagesWords() async throws {
@@ -177,6 +201,19 @@ import TinyEngine
         try check(state.boardSheet == .loginItems && state.actions.notice == nil, "the menu bar popover's tile opens it too")
         state.boardFollow(.largeFiles)
         try check(state.boardCrumb(now: Date()).map(\.name) == ["Login Items"], "a sheet opened from it names it in the crumb")
+        // The result line lives in the window's state: closing the sheet and opening it again keeps its Undo (D104).
+        await state.loginItems.refresh()?.value
+        state.screen = .loginItems
+        await state.loginItems.toggle("gui:alt")?.value
+        state.boardSheet = nil
+        state.screen = .loginItems
+        try check(state.boardSheet == .loginItems && state.loginItems.notice?.undoID == "gui:alt" && engine.calls == ["off gui:alt"],
+                  "a close and a reopen keep the line and its Undo")
+        // The tile opens the sheet while it has a count, and its reason popover while the list is unavailable (D150).
+        let tiles = BoardApps(installed: .count(1), updates: nil, loginItemsOn: .count(9)).tiles
+        let failed = BoardApps(installed: .count(1), updates: nil, loginItemsOn: .failed).tiles
+        try check(tiles.first { $0.id == "login-items" }?.target == .screen(.loginItems) && failed.first { $0.id == "login-items" }?.target == .reason,
+                  "the tile's target is the sheet, or the reason while unavailable")
     }
 
     private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {

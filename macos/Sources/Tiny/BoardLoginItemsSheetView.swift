@@ -61,8 +61,8 @@ struct BoardLoginItemsSheetView: View {
             case .message(let message):
                 BoardToolMessage(title: message.title, text: message.text, spinning: message.spinning) {
                     if message.retries {
+                        // ⌘R is the header's Refresh, which does the same.
                         BoardActionButton(title: BoardReason.tryAgain) { items.refresh() }
-                            .keyboardShortcut("r", modifiers: .command)
                     }
                 }
                 Spacer(minLength: 0)
@@ -176,6 +176,11 @@ private struct BoardLoginItemRow: View {
                 second
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            // The row holds the list's focus (↑ and ↓), whatever its switch shows: a click or Return puts the focus on it, and Space
+            // presses its switch, as a click on the switch does.
+            .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: row.id,
+                              onSpace: busy ? nil : toggle) { focus.wrappedValue = row.id }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(row.spoken)
             switchControl
@@ -224,7 +229,7 @@ private struct BoardLoginItemRow: View {
             Toggle(row.name, isOn: .constant(row.on)).labelsHidden().toggleStyle(SettingsSwitchStyle()).fixedSize()
                 .disabled(true).allowsHitTesting(false).accessibilityHidden(true)
                 .contentShape(Rectangle())
-                .statsActivatable(cornerRadius: track.height / 2, focus: focus, id: row.id, action: toggle)
+                .statsActivatable(cornerRadius: track.height / 2, action: toggle)
                 .help(help)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(row.name)
@@ -234,7 +239,6 @@ private struct BoardLoginItemRow: View {
         } else {
             Toggle(row.name, isOn: Binding(get: { row.on }, set: { _ in toggle() })).labelsHidden().toggleStyle(SettingsSwitchStyle())
                 .fixedSize()
-                .focused(focus, equals: row.id)
         }
     }
 }
