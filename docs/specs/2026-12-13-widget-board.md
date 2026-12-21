@@ -1119,3 +1119,9 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   (`aCeilingFitsItsTile`), full CI on the branch. The review's other faults, its four quick questions (unanswered) and the polish
   pass's P3 and P4 are deferred (release 0.17 R9). P1 Lifted is picked for 0.17.0 (D251, release 0.17 R10) and is built in its own
   pull request.
+- 2026-12-21: the owner accepted the Login Items sheet on a development build's real window (D201; `screencapture -l` of the board
+  and of the sheet at its top and scrolled, kept outside the repo); release 0.17's B7 still takes AC3's shot of it on the release
+  candidate. Not seen in the real window, checked only by `BoardLoginItemsSheetTests` and the `board-login-items*` scenes:
+  `Show N more` opened, a switch and its Undo, a locked press, System Settings. Two looks found there, both as in 0.16.4, go to
+  release 0.17's Deferred table under its R6: a background row's label repeated on its second line, and an owner named by its `.app`
+  folder.
