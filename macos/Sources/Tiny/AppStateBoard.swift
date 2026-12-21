@@ -1,4 +1,5 @@
 import Foundation
+import TinyEngine
 
 // The board's reads of the window's state (spec 2026-12-13-widget-board), shared by its strips and its sheets so a sheet writes the figure
 // its tile writes.
@@ -318,12 +319,11 @@ extension AppState {
     }
 
     /// A page the board draws its own way, opened in place of the page (D68: only a page with no board drawing yet stays shut with its
-    /// toast): Smart Clean is the Review sheet at its top, Storage the Startup disk sheet. A folder's Smart Clean has none (the Review
-    /// sheet is the whole home's), nor has any other page yet. Returns whether it opened something.
+    /// toast): Smart Clean is the Review sheet at its top, Storage the Startup disk sheet. Returns whether it opened something.
     @discardableResult
     func openOnBoard(_ page: Screen) -> Bool {
         switch page {
-        case .smartClean where smartCleanFolder == nil:
+        case .smartClean:
             openReviewSheet(.top)
             return true
         case .storage:
@@ -401,14 +401,17 @@ extension AppState {
     }
 
     /// Opens the Smart Clean Review sheet over the board. It scans nothing and ticks nothing: it lists what the selection already holds.
+    /// Whole-home entries leave an idle folder Smart Clean so the sheet shows the whole Mac; an active folder Clean or confirmation holds
+    /// the folder in place (FS8).
     func openReviewSheet(_ focus: BoardReviewFocus = .top) {
         // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84).
         boardAfterDisk = nil
         // From a tile, the chip, a toast, Search or the menu bar: a new trail (D154). A sheet's own Review follows (`boardFollow`).
         boardTrail = []
+        leaveSmartCleanFolder()
         // After a scheduled scan, the first open ticks what a hand scan would have (CA2), so the sheet's figure is what Clean takes.
         clean.applyDeferredStart()
-        boardSheet = .review(focus)
+        boardSheet = .review(smartCleanFolder == nil ? focus : .top)
     }
 
     /// A Clean confirmed on the board (the Review sheet's, or the Result sheet's Empty Trash) started its run: the sheet closes, so the
@@ -477,8 +480,9 @@ extension AppState {
     }
 
     /// The sheet's inputs from what the window already holds: the last measurement (or the one saved, A16), the live disk reading the
-    /// tile shows, the samples kept across Quit, and Smart Clean's found figure exactly as its tile writes it.
-    func boardDiskInputs(now: Date) -> BoardDiskSheet.Inputs {
+    /// tile shows, the samples kept across Quit, Smart Clean's found figure exactly as its tile writes it, and the folder level's state.
+    func boardDiskInputs(now: Date, parentGroup: FfiDiskGroup? = nil, sort: BoardDiskSheet.Sort = .largest,
+                         query: String = "") -> BoardDiskSheet.Inputs {
         let capacity = storage.diskCapacity ?? machine?.disk
         let failure: String? = if case .failed(let message) = breakdown.phase { message } else { nil }
         let found: String? = {
@@ -487,11 +491,16 @@ extension AppState {
             return figure
         }()
         let observed: Bool = if case .observed = permissions.observation(.fullDiskAccess) { true } else { false }
+        let folder = BoardDiskSheet.Inputs.Folder(phase: storage.phase, progress: storage.progress, crumbs: storage.crumbs,
+                                                  scannedAt: storage.scannedAt, scanHeld: storage.scanHeldReason,
+                                                  parentGroup: parentGroup, cleanInsideHeld: smartCleanFolderHeldReason,
+                                                  largeFilesHeld: largeFilesFolderHeldReason)
         return BoardDiskSheet.Inputs(diskName: boardDiskName, report: breakdown.result?.report,
                                      measuredAt: breakdown.result?.at, measuredWithAccess: breakdown.result?.measuredWithAccess ?? false,
                                      measuring: breakdown.isMeasuring, progress: breakdown.progress, failure: failure, capacity: capacity,
                                      record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
-                                     measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt, now: now)
+                                     measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt,
+                                     now: now, folder: folder, sort: sort, query: query)
     }
 
     /// When Smart Clean's last run ended, while its report stands (the Result sheet's run): a measurement from before it is out of date

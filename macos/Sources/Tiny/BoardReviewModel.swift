@@ -67,10 +67,31 @@ struct BoardReview: Equatable {
     static let scanAgain = "Scan Again"
     static let stop = "Stop"
 
+    /// The result banner after a folder Smart Clean run (D103): shown inside the Review sheet without touching the Smart Clean tile.
+    struct FolderResult: Equatable {
+        let title: String
+        let detail: String?
+        let warning: Bool
+        let offersEmptyTrash: Bool
+
+        @MainActor static func make(clean: CleanState, appName: OpenAppName = .system) -> FolderResult? {
+            guard clean.phase != .executing, let done = SmartCleanRefreshDone.make(clean: clean, appName: appName) else { return nil }
+            let lead = done.freedBytes > 0 ? "\(done.title) · \(done.freedLine)" : done.title
+            let detail = done.lines.map(\.text).joined(separator: " ")
+            let offersEmptyTrash = done.lines.contains { $0.action == .emptyTrash }
+            return FolderResult(title: lead, detail: detail.isEmpty ? nil : detail, warning: done.leftSome || done.stopped,
+                                offersEmptyTrash: offersEmptyTrash)
+        }
+    }
+
     let body: Body
     /// "23.4 GB selected of 39.92 GB found · scanned 2 days ago".
     let subtitle: String
     let rows: [Row]
+    /// The folder being scanned when scoped to a folder (`~/Projects`, D103); nil on the whole Mac.
+    var folder: String?
+    /// The result of a folder Smart Clean run; nil on the whole Mac or before a run.
+    var folderResult: FolderResult?
     /// The scanned groups with nothing to clean: dimmed, why in place of a figure.
     var empty: [SmartCleanEmptyRow] = []
     /// What TinySift found and cannot remove (report-only): a size, no tick, one action (D30; Kept → where: "beside the report-only
@@ -105,15 +126,17 @@ struct BoardReview: Equatable {
         return cleanHeld ?? locked ?? footer ?? Self.nothingSelected
     }
 
-    /// The scanning body's words: Smart Clean's tile's caption for the same scan (`Scanning · Xcode · 21 of 54 places`).
-    var scanWords: String { BoardClean.scanningCaption(scan) }
+    /// The scanning body's words: Smart Clean's tile's caption for the same scan (`Scanning · Xcode · 21 of 54 places`), or the folder
+    /// scan's own title (FS9).
+    var scanWords: String { folder != nil ? FolderScopeCopy.scanningTitle : BoardClean.scanningCaption(scan) }
     /// The scanning body's bar: places checked of the places the scan names (D34, D153); 0 before core's first count.
     var scanShare: Double { scan.map { $0.total > 0 ? min(1, Double($0.completed) / Double($0.total)) : 0 } ?? 0 }
 
     /// The four groups the board shows as CLEAN's children; the rest sit under the divider (D29, D30).
     var onBoard: Int { min(BoardClean.childCount, rows.count) }
-    /// "Not on the board · 18 groups" under the board's four; nil when every group is on the board.
+    /// "Not on the board · 18 groups" under the board's four; nil when every group is on the board or on a folder scan.
     var divider: String? {
+        guard folder == nil else { return nil }
         let rest = rows.count - onBoard
         return rest > 0 ? "Not on the board · \(rest) \(rest == 1 ? "group" : "groups")" : nil
     }
@@ -135,29 +158,35 @@ struct BoardReview: Equatable {
 
     // MARK: From the window's state
 
-    /// The sheet on `clean`, the whole home's state (never a folder's). `busy`: another action holds the app's guard (`ActionState`).
+    /// The sheet on `clean` (the whole home's state, or a folder's when `folder` is set, D103). `busy`: another action holds the app's
+    /// guard (`ActionState`).
     @MainActor static func make(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName = .system,
-                                xcode: XcodePresence = .system) -> BoardReview {
-        var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode)
+                                xcode: XcodePresence = .system, folder: String? = nil) -> BoardReview {
+        var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode, folder: folder)
+        review.folder = folder
+        if folder != nil { review.folderResult = FolderResult.make(clean: clean, appName: appName) }
         review.notice = clean.error?.message
         return review
     }
 
-    @MainActor private static func sheet(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName, xcode: XcodePresence) -> BoardReview {
+    @MainActor private static func sheet(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName, xcode: XcodePresence,
+                                         folder: String?) -> BoardReview {
         let status = SmartCleanStatus.of(clean)
         let age = clean.lastScan.map { "scanned \($0.age(at: now))" }
         switch status.mode {
         case .idle:
-            guard let saved = clean.lastScan?.freshCards(at: now), !saved.isEmpty else {
-                return BoardReview(body: .never, subtitle: CleanStageCopy.idleTitle, rows: [])
+            guard folder == nil, let saved = clean.lastScan?.freshCards(at: now), !saved.isEmpty else {
+                return BoardReview(body: .never, subtitle: folder != nil ? FolderScopeCopy.idleTitle : CleanStageCopy.idleTitle, rows: [])
             }
             return kept(saved, age: age)
         case .scanning, .results:
             let results = SmartCleanRefreshResults.make(clean: clean, appName: appName)
             let scanning = status.mode == .scanning
             if results.rows.isEmpty {
-                var review = BoardReview(body: scanning ? .scanning : .nothing, subtitle: scanning ? BoardTileContent.scanning : [BoardClean.nothing, age]
-                    .compactMap { $0 }.joined(separator: " · "), rows: [])
+                let emptyLead = folder != nil ? FolderScopeCopy.emptyTitle : BoardClean.nothing
+                var review = BoardReview(body: scanning ? .scanning : .nothing,
+                                         subtitle: scanning ? BoardTileContent.scanning : [emptyLead, age].compactMap { $0 }.joined(separator: " · "),
+                                         rows: [])
                 review.scanning = scanning
                 // `scanTracker` is not observed; the sheet's host reads `progress` so each of core's updates redraws it.
                 review.scan = scanning && clean.progress != nil ? clean.scanTracker.line : nil
@@ -166,7 +195,7 @@ struct BoardReview: Equatable {
                 return review
             }
             let split = SmartCleanSelectedToClean.split(removal: results.layout.selection, clean: clean)
-            let scope = BoardReviewClean.scope(removal: results.layout.selection, clean: clean)
+            let scope = BoardReviewClean.scope(removal: results.layout.selection, clean: clean, folder: folder)
             let held = results.band.canClean ? BoardReviewClean.held(scope, clean: clean, busy: busy) : nil
             var review = live(results, split: split, age: age)
             review.manual = SmartCleanManual.lines(clean: clean, xcode: xcode)
@@ -232,10 +261,13 @@ struct BoardReview: Equatable {
 @MainActor enum BoardReviewClean {
     static let trashName = "the Trash"
 
-    /// What Clean confirms and runs: exactly the selection's items, under the selected groups' name, or the Trash's when it is all.
-    static func scope(removal: CleanRemoval, clean: CleanState) -> CleanControlScope {
+    /// What Clean confirms and runs: exactly the selection's items, under the selected groups' name, the Trash's when it is all, or the
+    /// folder's `~/` path when scoped to a folder (FS9, D103).
+    static func scope(removal: CleanRemoval, clean: CleanState, folder: String? = nil) -> CleanControlScope {
         let named = removal.categoryIDs == [CleanCardsOperations.trashID] ? trashName : SmartCleanRefreshConfirmation.scopeName
-        return SmartCleanCards.confirmationScope(name: named, removal: removal, clean: clean)
+        var scope = SmartCleanCards.confirmationScope(name: named, removal: removal, clean: clean)
+        scope.folder = folder
+        return scope
     }
 
     /// Why Clean would not reach its dialog now, so the button is off with the reason rather than a press that does nothing:
@@ -263,13 +295,13 @@ struct BoardReview: Equatable {
     }
 
     /// Clean pressed: the selection as the board shows it, nothing more. `present` replaces the dialog in checks.
-    static func request(clean: CleanState, busy: Bool, navigation: CleanCardsNavigation = CleanCardsNavigation(),
+    static func request(clean: CleanState, busy: Bool, folder: String? = nil, navigation: CleanCardsNavigation = CleanCardsNavigation(),
                         permissions: PermissionsState? = nil, confirmed: @escaping @MainActor () -> Void = {},
                         started: @escaping @MainActor (CleanConfirmed) -> Void = { _ in },
                         present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil) {
         let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
         var operations = operations(clean: clean, navigation: navigation, permissions: permissions, confirmed: confirmed, started: started)
         if let present { operations.showConfirmation = present }
-        operations.requestClean(scope(removal: removal, clean: clean), rowID: nil, busy: busy)
+        operations.requestClean(scope(removal: removal, clean: clean, folder: folder), rowID: nil, busy: busy)
     }
 }

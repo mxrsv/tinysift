@@ -738,10 +738,9 @@ final class AppState {
     /// as a click on its Smart Clean row does. Ticks nothing.
     func openCleanReview(card id: String) {
         // On the board the card's Review row opens with its items (D79, D80), its own page's groups (Browser Caches) included.
-        // A folder on Smart Clean goes first, as `openCleanReview` takes it; one that holds its page keeps the board's toast.
+        // A folder on Smart Clean goes first, as `openCleanReview` takes it; one that holds its page stays on the Review sheet (FS8).
         leaveSmartCleanFolder()
-        guard smartCleanFolder == nil else { return actions.post(BoardNotYet.notice(.smartClean)) }
-        openReviewSheet(.group(id))
+        openReviewSheet(smartCleanFolder == nil ? .group(id) : .top)
     }
 
     var selectedGroup: AppGroup? { groups.first { $0.id == groupSelection } }
