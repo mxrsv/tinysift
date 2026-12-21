@@ -9,6 +9,7 @@ import TinyEngine
 // Public API
 //   BoardReviewFocus                    where the sheet opens: its top, the groups after the board's four (More, D29), or one group
 //   BoardReview.make(clean:busy:now:)   the sheet on a live `CleanState`
+//   BoardReview.allCheck / tickAll(in:) Select all over the groups (0.16.4's tick-all): its state and its click, the rows' own rule
 //   BoardReview.Row                     one group: tick (nil when there is nothing to tick), symbol, name, pill, figure, `of`; its items
 //                                       open inside it (`BoardReviewItems`, D80)
 //   BoardReviewClean                    the scope Clean confirms and the operations that ask for it (D28: Trash alone reads "the Trash")
@@ -66,6 +67,10 @@ struct BoardReview: Equatable {
     static let nothingToClean = BoardClean.nothing
     static let scanAgain = "Scan Again"
     static let stop = "Stop"
+    /// The line over the groups that ticks them all, or clears them all when every one is on (release 0.17 B12).
+    static let selectAll = "Select all"
+    /// Its VoiceOver name, 0.16.4's tick-all's words.
+    static let selectAllSpoken = "Select all groups"
 
     let body: Body
     /// "23.4 GB selected of 39.92 GB found · scanned 2 days ago".
@@ -91,6 +96,9 @@ struct BoardReview: Equatable {
     var notice: String?
     /// Why a tick does nothing now (a scan or a clean runs, `CleanReviewPanelModel.lockReason`).
     var locked: String?
+    /// Select all's box: on when every group is, off when none has anything ticked, mixed otherwise (`SmartCleanRefreshResults.allCheck`);
+    /// nil when there is nothing to tick (a kept scan, no groups). Locked by `locked`, as the rows' ticks are.
+    var allCheck: ListCheck?
     /// A scan runs: the header's Scan Again reads Stop.
     var scanning = false
     /// While a scan runs with nothing to list yet, its place and count, as Smart Clean's tile draws them (D153); nil before core's first
@@ -131,6 +139,12 @@ struct BoardReview: Equatable {
     func opened(by focus: BoardReviewFocus) -> String? {
         guard case .group(let id) = focus, rows.first(where: { $0.id == id })?.discloses == true else { return nil }
         return id
+    }
+
+    /// Select all's click (B12): `SmartCleanRefreshResults.tickAll`, made of the rows' own tick, so it takes nothing a row's tick would not,
+    /// and refused under the rows' lock (`CleanReviewPanelModel.lockReason`).
+    @MainActor static func tickAll(in clean: CleanState) {
+        SmartCleanRefreshResults.make(clean: clean).tickAll(in: clean)
     }
 
     // MARK: From the window's state
@@ -192,6 +206,7 @@ struct BoardReview: Equatable {
         let foundText = "\(CleanFigure.amount(found, mark: foundMark)) found"
         let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText) selected of \(foundText)" : foundText
         var review = BoardReview(body: .groups, subtitle: [lead, age].compactMap { $0 }.joined(separator: " · "), rows: rows)
+        review.allCheck = rows.isEmpty ? nil : results.allCheck
         review.empty = results.empty
         review.heldLine = results.heldLine
         review.heldApps = results.heldApps

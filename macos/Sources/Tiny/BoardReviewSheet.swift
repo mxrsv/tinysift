@@ -5,8 +5,8 @@ import SwiftUI
 // dimmed board. `BoardReview` (logic) says what it shows; this file draws it and wires its one Clean.
 //
 // Public API
-//   BoardReviewSheetView(review:focus:actions:)   the header, the held line, the groups with the board's divider (one open with its
-//                                                 items, D80), what TinySift cannot remove, and the footer's split and Clean
+//   BoardReviewSheetView(review:focus:actions:)   the header, the held line, Select all, the groups with the board's divider (one open
+//                                                 with its items, D80), what TinySift cannot remove, and the footer's split and Clean
 //   BoardReviewSheetHost(state:focus:)            the sheet on the window's live state: ticks are the selection, Clean confirms first
 
 struct BoardReviewSheetView: View {
@@ -15,6 +15,8 @@ struct BoardReviewSheetView: View {
         var scanAgain: () -> Void = {}
         var stop: () -> Void = {}
         var tick: (String) -> Void = { _ in }
+        /// Select all's click: every group ticked, or all cleared when every one is on (B12).
+        var tickAll: () -> Void = {}
         /// One item's tick inside an open group (D80), as the Review panel's.
         var tickItem: (BoardReviewItems.Item) -> Void = { _ in }
         var clean: () -> Void = {}
@@ -182,6 +184,7 @@ struct BoardReviewSheetView: View {
 
     private var groupRows: some View {
         VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+            if let check = review.allCheck { selectAll(check) }
             ForEach(Array(review.rows.enumerated()), id: \.element.id) { index, row in
                 if index == review.onBoard, let divider = review.divider {
                     sectionLabel(divider)
@@ -200,6 +203,28 @@ struct BoardReviewSheetView: View {
                 .id(row.id)
             }
         }
+    }
+
+    /// Select all (B12, 0.16.4's tick-all) heading the groups, drawn as the Duplicates sheet's: its box in the rows' tick column, a click
+    /// or Space ticks every group whole, or clears them all when every one is on (`BoardReview.tickAll`). Locked with the rows' ticks.
+    private func selectAll(_ check: ListCheck) -> some View {
+        let locked = review.locked
+        return HStack(spacing: Theme.Space.s3) {
+            LookTickBox(mark: check.tickMark).opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
+            Text(BoardReview.selectAll).font(.scaled(.body, .value))
+                .foregroundStyle(locked == nil ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.top, Theme.Space.s2)
+        .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
+        .contentShape(Rectangle())
+        .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { if locked == nil { actions.tickAll() } }
+        .help(locked ?? "")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(BoardReview.selectAllSpoken)
+        .accessibilityValue(check.spoken)
+        .accessibilityHint(locked ?? "")
+        .accessibilityAddTraits(.isButton)
     }
 
     /// One group open at a time (D80): opening another closes the one open, and a group opens at its ten largest again (D81).
@@ -507,6 +532,7 @@ struct BoardReviewSheetHost: View {
             },
             stop: { SmartCleanRefreshPageRules.stop(clean) },
             tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0), in: clean, openReview: { _ in }) },
+            tickAll: { BoardReview.tickAll(in: clean) },
             tickItem: { BoardReviewItems.toggle($0, in: clean) },
             clean: {
                 BoardReviewClean.request(clean: clean, busy: state.actions.isRunning, navigation: state.cleanNavigation,

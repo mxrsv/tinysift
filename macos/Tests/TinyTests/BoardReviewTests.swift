@@ -19,7 +19,9 @@ import TinyEngine
         try theCleanTargetsOpenTheSheet()
         try await aFailedPreviewSaysWhyAndHoldsClean()
         try await aFailedFirstScanSaysWhyAndOffersTheScan()
-        print("PASS: 11 board Review sheet checks (a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, start ticks, largest first with the board's four above the divider, no tick on report-only "
+        try await selectAllTicksEveryGroupOrClearsThem()
+        print("PASS: 12 board Review sheet checks (Select all ticks every group as its own tick would or clears them all, in three states, "
+              + "locked with the rows; a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, start ticks, largest first with the board's four above the divider, no tick on report-only "
               + "groups or a kept scan, Clean sends only the ticked IDs, Cancel sends nothing, the footer is the confirmation's split, one "
               + "selection, Empty the Trash with Cancel the default, CLEAN's arrow, children and More open the sheet)")
     }
@@ -122,6 +124,56 @@ import TinyEngine
         try check(sheet.row(for: .group("logs")) == "logs" && sheet.row(for: .top) == nil, "a child at its row, the arrow at the top")
         let trash = sheet.rows.first { $0.id == "trash" }
         try check(trash?.pill == "Can’t undo" && trash?.pillWarns == true, "the Trash's pill is red: \(String(describing: trash))")
+    }
+
+    /// B12 (release 0.17): 0.16.4's tick-all, over the sheet's groups. Its box reads off, mixed and on from the rows' ticks; its click
+    /// ticks every group with what that group's own tick takes, a partly ticked one included, and clears them all when every one is on;
+    /// it changes nothing while the rows' ticks are locked; a kept scan has no Select all.
+    private static func selectAllTicksEveryGroupOrClearsThem() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        tick([], in: clean)
+        try check(review(clean).allCheck == .off, "nothing ticked: Select all is off")
+
+        // What each group's own tick takes, ticked one by one from none.
+        for row in review(clean).rows { SmartCleanRefreshResults.perform(.tick(cardID: row.id), in: clean, openReview: { _ in }) }
+        let byRows = clean.selection
+        tick(["user-caches"], in: clean)
+        try check(review(clean).allCheck == .mixed, "some groups ticked: Select all is mixed")
+
+        BoardReview.tickAll(in: clean)
+        let all = review(clean)
+        try check(all.allCheck == .on && all.rows.allSatisfy { $0.check == .on },
+                  "from mixed it ticks every group: \(all.rows.map { "\($0.id) \(String(describing: $0.check))" })")
+        try check(clean.selection == byRows, "taking exactly what the rows' own ticks take: \(clean.selection.sorted()) vs \(byRows.sorted())")
+        try check(!clean.selection.contains("dyld"), "and nothing report-only")
+
+        BoardReview.tickAll(in: clean)
+        let cleared = review(clean)
+        try check(cleared.allCheck == .off && cleared.rows.allSatisfy { $0.check == .off } && !cleared.canClean,
+                  "with every group on, it clears them all: \(clean.selection.sorted())")
+
+        BoardReview.tickAll(in: clean)
+        clean.toggle(candidate: "uc-1")
+        try check(review(clean).rows.first { $0.id == "user-caches" }?.check == .mixed && review(clean).allCheck == .mixed,
+                  "a group partly ticked by hand makes it mixed")
+        BoardReview.tickAll(in: clean)
+        try check(clean.selection == byRows && review(clean).allCheck == .on, "and a click ticks that group whole again: \(clean.selection.sorted())")
+
+        tick(["user-caches"], in: clean)
+        await engine.holdDiscovery()
+        let rescan = clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+        let held = clean.selection
+        let locked = review(clean)
+        try check(locked.locked == CleanReviewPanelModel.lockReason(clean) && locked.locked != nil && locked.allCheck != nil,
+                  "while a scan runs, Select all shows under the rows' lock: \(String(describing: locked.locked))")
+        BoardReview.tickAll(in: clean)
+        try check(clean.selection == held, "and its click changes no tick")
+        await engine.releaseDiscovery()
+        await rescan?.value
+
+        let kept = BoardReview.kept([CleanLastScan.Card(id: "xc", found: 12_100_000_000, ticked: 0)], age: "scanned 2 days ago")
+        try check(kept.allCheck == nil, "a kept scan has no Select all")
     }
 
     /// AC9, D30: a report-only group is listed with its size and its one action, never with a tick, and is in no figure; after a relaunch
