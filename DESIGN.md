@@ -736,6 +736,11 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which lightens the tile's
   1 pt rim (`Board.focusRim`) and never its face, so the app's no-focus-ring rule holds (owner 2026-12-14, spec D59; rim, owner
   2026-12-21).
+- Once this session's scan found something, Smart Clean's arrow carries its words: `Review and clean` and the arrow in one System
+  Blue capsule (the sheets' action button's look, white words under D40's exception), `goButton` tall, and VoiceOver says them
+  after the caption. A scan kept from before a relaunch, which its Review cannot clean, keeps the bare round arrow, as do Nothing
+  to clean and every state before results. The bar along the foot ends before the capsule (`BoardLayout.graphicWidth`), and the
+  longest found total still fits beside it (owner 2026-12-21, spec D252, release 0.17 B13).
 - Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white) and the whole tile stops the scan;
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in, ending
   before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,

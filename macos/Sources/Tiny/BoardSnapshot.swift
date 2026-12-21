@@ -167,8 +167,9 @@ extension BoardFixture {
     static func busy() -> BoardContent {
         BoardContent(
             system: system(),
+            // This session's results: Smart Clean says `Review and clean` beside its arrow (B13).
             clean: BoardClean(phase: .results, cards: cards(cleanBytes, ceilings: ceilings), lastScan: lastScan(cleanBytes, at: twoDaysAgo, ceilings: ceilings),
-                              pills: pills, now: now),
+                              pills: pills, cleanable: true, now: now),
             tools: BoardTools(listed: listed, found: [.largeFiles: found(48_300_000_000), .duplicates: found(3_400_000_000),
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                               docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now),
@@ -236,7 +237,8 @@ extension BoardFixture {
             system: BoardSystem(usage: usage(cpu: nil, memoryGiB: nil, pressure: .critical, swapGiB: 6.4), capacity: worstDisk, sampling: false,
                                 awaitsDisk: false, swap: swapLine(gib: [1.1, 1.3, 1.2, 2.0, 2.4, 2.3, 3.1, 3.6, 4.4, 4.2, 5.0, 5.6, 6.4])),
             clean: BoardClean(phase: .results, cards: cards(long, ceilings: worstCeilings),
-                              lastScan: lastScan(long, at: now.addingTimeInterval(-6 * 24 * 3600), ceilings: worstCeilings), pills: pills, now: now),
+                              lastScan: lastScan(long, at: now.addingTimeInterval(-6 * 24 * 3600), ceilings: worstCeilings), pills: pills,
+                              cleanable: true, now: now),
             tools: BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .lost, kept: nil), .duplicates: found(1_234_567_890_123),
                                                      .projects: BoardTools.Found(page: .found(nil), kept: nil), .browsers: BoardTools.Found(page: .lost, kept: nil)],
                               docker: .unavailable("Docker isn’t on this Mac"), largeFilesFloor: "100 MB", now: now),

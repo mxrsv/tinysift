@@ -118,8 +118,9 @@ extension AppState {
         let kept = clean.lastScan?.standing(at: now) == .stale ? nil : clean.lastScan
         // `scanTracker` is not observed; reading `progress` redraws the strip on each of core's updates.
         let scan: SmartCleanScanLine? = source.phase == .scanning && clean.progress != nil ? clean.scanTracker.line : nil
+        let status = SmartCleanStatus.of(clean)
         return BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed, scan: scan,
-                          waiting: SmartCleanStatus.of(clean).isWaiting, cleaning: boardCleaning(now: now), now: now)
+                          waiting: status.isWaiting, cleaning: boardCleaning(now: now), cleanable: status.mode == .results, now: now)
     }
 
     /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.
