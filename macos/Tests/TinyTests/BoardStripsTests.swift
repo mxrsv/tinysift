@@ -94,7 +94,8 @@ import TinyEngine
                                docker: nil, largeFilesFloor: "100 MB", now: now)
         try check(found.tiles.map(\.id) == ["Large Files", "Duplicates", "Projects", "Browsers"], "listed pages only, in order: \(found.tiles.map(\.id))")
         try check(found.tiles[0].caption == "over 100 MB · 2 days ago", "the floor, then the age: \(found.tiles[0].caption ?? "nil")")
-        try check(found.tiles[1].state == .neverScanned && found.tiles[1].figure == nil, "a page never scanned offers Scan")
+        try check(found.tiles[1].state == .neverScanned && found.tiles[1].figure == nil && found.tiles[1].captionText == BoardTools.notScannedYet,
+                  "a page never scanned is a door: no figure, not scanned yet")
         try check(found.tiles[2].width == .two, "Projects is 2x")
         let relaunch = BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .notScanned, kept: kept)], docker: nil,
                                   largeFilesFloor: "100 MB", now: now)
