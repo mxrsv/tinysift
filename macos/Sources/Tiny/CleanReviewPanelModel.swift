@@ -10,7 +10,8 @@ import TinyEngine
 //   CleanReviewPanelModel(clean:cardID:)       the card's header, box, sections and rows, or the Trash's contents; nil for an unknown card
 //   .footer(ticked:) / .mark(of:ticked:)       the card-wide tick (`Tick all`, `N of M · size`) and a section's three states
 //   .toggleAll(in:) / .toggle(_:in:)           a tick: the card's click, a section, one row
-//   CleanReviewPanelModel.lockReason(_:)       why the ticks are locked now (a scan or a clean runs), for their tooltip (RP12)
+//   CleanReviewPanelModel.lockReason(_:)       why the ticks are locked now (a scan or a clean runs, or a Clean's preview loads), for
+//                                              their tooltip (RP12)
 //   CleanReviewPanelModel.shortFolder(_:)      a folder cut in the middle that keeps its last component
 //   CleanReviewPanelCache                      keeps the model between renders; the panel owns one
 
@@ -308,8 +309,10 @@ import TinyEngine
         clean.setTicks(of: [row.id], to: clean.selection.contains(row.id) ? [] : [row.id])
     }
 
-    /// RP12: the ticks wait while a scan or a clean runs, or a Kept rule is saved; the tooltip says so.
-    static func lockReason(_ clean: CleanState) -> String? { clean.isBusy ? lockedReason : nil }
+    /// RP12: the ticks wait while a scan or a clean runs, or a Kept rule is saved; the tooltip says so. They wait too while a Clean's
+    /// preview loads (release 0.17 B11): a tick then drops that preview, no dialog appears, and the press puts the ticks from before it
+    /// back, so what the person just unticked would be ticked again for the next Clean.
+    static func lockReason(_ clean: CleanState) -> String? { clean.isBusy || clean.previewLoading ? lockedReason : nil }
 }
 
 /// Keeps the model until the card, the discovery, the Kept rules, the delete mode or what a run removed changes. The panel owns one

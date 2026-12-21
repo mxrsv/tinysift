@@ -23,8 +23,9 @@ import TinyEngine
         try await aRunThatLeftSomethingSaysWhat()
         try await aCleanDropsWhatWentWithoutScanningAgain()
         try await aRunningCleanShowsItsCountAndStopEndsIt()
+        try await ticksHoldStillWhileACleansPreviewLoads()
         try wordsAreTheMocks()
-        print("PASS: 12 Projects page checks (a run that left something says what, a Clean drops what went without scanning again, a running Clean shows its count and Stop ends it, only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
+        print("PASS: 13 Projects page checks (ticks hold still while a Clean's preview loads, a run that left something says what, a Clean drops what went without scanning again, a running Clean shows its count and Stop ends it, only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
               + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's runs at once, Stop is the page's own, rows drop what another state removed, the mock's words)")
     }
@@ -213,6 +214,37 @@ import TinyEngine
         try check(asked.map(Set.init) == ["b-target", "s-next"], "the preview lists exactly the ticked folders: \(asked ?? [])")
         for _ in 0..<400 where state.clean.pendingConfirmation != nil || state.clean.previewLoading { try await Task.sleep(for: .milliseconds(5)) }
         try check(state.ticked == ["b-target", "s-next"], "a cancelled Clean puts the ticks back as they were: \(state.ticked.sorted())")
+    }
+
+    /// Release 0.17 B11, the same cause on this page: a folder unticked while a Clean's preview loads dropped that preview, no dialog
+    /// appeared, and the press put the ticks from before it back, so the folder was ticked again for the next Clean. The ticks now lock
+    /// while the preview loads, as they do while the Clean runs, and the dialog takes exactly what is ticked on screen.
+    private static func ticksHoldStillWhileACleansPreviewLoads() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        // A ticked project the Sleeping filter hides, so the status line's Clear has something to clear.
+        state.toggle(row: row(state, "busy"))
+        state.setFilter(.sleeping)
+        let before = state.ticked
+        try check(before == ["s-node", "s-next", "b-target"], "the ticks before the press: \(before.sorted())")
+        let asked = await engine.previewRequests.count
+        await engine.holdPreviews()
+        var shown = false
+        state.requestClean { _, decide in shown = true; decide(false) }
+        for _ in 0..<400 where await engine.heldPreviewCount == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try check(state.clean.previewLoading && state.ticksLocked, "the preview is loading and the ticks show they wait")
+        state.toggle(folder: "s-next")
+        state.toggle(row: row(state, "sleeper"))
+        state.clearHidden()
+        try check(state.ticked == before, "no tick changes while the preview loads: \(state.ticked.sorted())")
+        await engine.releasePreviews()
+        for _ in 0..<400 where !shown { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<400 where state.clean.pendingConfirmation != nil || state.clean.previewLoading { try await Task.sleep(for: .milliseconds(5)) }
+        let previews = await engine.previewRequests.dropFirst(asked)
+        try check(shown && previews.count == 1 && previews.last.map(Set.init) == before, "one dialog, of the ticks on screen: \(Array(previews))")
+        try check(state.ticked == before && !state.ticksLocked, "Cancel leaves the ticks as they were, unlocked: \(state.ticked.sorted())")
+        state.clearHidden()
+        try check(state.ticked == ["s-node", "s-next"], "Clear works again: \(state.ticked.sorted())")
     }
 
     /// Status audit 2026-12-11: the hero said `Cleaned` and nothing else, even when the run left folders behind. What the run could not
