@@ -51,8 +51,8 @@ DMG from [tinysift.app](https://tinysift.app) or the
 | **Smart Clean** | Developer caches, logs and leftovers: Xcode DerivedData, simulators, `node_modules`, npm, pnpm, cargo and [more](docs/user/clean.md#categories). |
 | **Startup disk** | What fills the disk, by group, one level down into each group's largest items. |
 
-Large Files, Duplicates, Projects, Browsers, Applications (Uninstall), Login Items and the full process list are not on the
-board yet ([desktop guide](docs/user/desktop.md#not-on-the-board-yet)); the `sift` command covers most of them.
+Large Files, Duplicates, Projects, Browsers, Applications (Uninstall), Login Items and the full process list open as sheets over the
+board; Storage's folder levels are not on it yet ([desktop guide](docs/user/desktop.md#not-on-the-board-yet)).
 
 ## Safe by design
 
