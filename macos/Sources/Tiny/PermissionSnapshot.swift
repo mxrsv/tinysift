@@ -16,7 +16,8 @@ private struct SnapshotLoginItem: LoginItem {
 /// The `permissions-*` scenes: both guides and Settings over fixed
 /// observations and display engines. Nothing probes macOS, writes the real defaults or opens System Settings.
 extension Main {
-    static let permissionScenes: Set<SnapshotScene> = [.permissionsFullDisk, .permissionsFinder, .permissionsSettings]
+    static let permissionScenes: Set<SnapshotScene> = [.permissionsFullDisk, .permissionsFullDiskObserved, .permissionsFullDiskReopen,
+                                                       .permissionsFinder, .permissionsSettings]
 
     static let settingsScenes: Set<SnapshotScene> = [.settingsPermissions, .settingsPermissionsBusy, .settingsClean, .settingsUpdates, .settingsAbout, .settingsKept,
         .settingsCleanTrash, .settingsCleanBusy, .settingsUpdatesReady, .settingsUpdatesChecking,
@@ -182,6 +183,16 @@ extension Main {
             let kind: PermissionKind = scene == .permissionsFinder ? .finderAutomation : .fullDiskAccess
             permissions.showGuide(kind)
             try await render(PermissionGuideView(permissions: permissions, kind: kind).background(Theme.tile), size: size, to: url)
+        case .permissionsFullDiskObserved:
+            size = NSSize(width: 540, height: 720)
+            permissions.allowAccess(thenScan: .boardSmartClean)
+            await permissions.refresh([.fullDiskAccess]).value
+            try await render(PermissionGuideView(permissions: permissions, kind: .fullDiskAccess).background(Theme.tile), size: size, to: url)
+        case .permissionsFullDiskReopen:
+            size = NSSize(width: 540, height: 720)
+            permissions.allowAccess(thenScan: .boardSmartClean)
+            try await render(PermissionGuideView(permissions: permissions, kind: .fullDiskAccess, initialReturned: true)
+                .background(Theme.tile), size: size, to: url)
         case .permissionsSettings:
             size = NSSize(width: 560, height: 520)
             let clean = CleanState(engine: DisplayCleanEngine(protection: .rules([])), actions: actions, defaults: cleanDefaults)
@@ -196,8 +207,10 @@ extension Main {
     /// asked, except the Finder scenes, where macOS reports it off.
     private static func fixedProbes(for scene: SnapshotScene) -> PermissionProbes {
         let finderOff = scene == .permissionsFinder || scene == .permissionsSettings
+        let fdaObserved = scene == .permissionsFullDiskObserved
         return PermissionProbes(
-            fullDiskAccess: { .blocked(PermissionCopy.fullDiskBlocked("~/Library/Safari")) },
+            fullDiskAccess: { fdaObserved ? .observed(PermissionCopy.fullDiskObserved("~/Library/Safari"))
+                : .blocked(PermissionCopy.fullDiskBlocked("~/Library/Safari")) },
             finderAutomation: { finderOff ? .blocked(PermissionCopy.finderBlocked) : .notVerified(PermissionCopy.finderNotAsked) })
     }
 }

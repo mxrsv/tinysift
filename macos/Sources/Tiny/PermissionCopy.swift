@@ -110,7 +110,7 @@ enum PermissionCopy {
         case .fullDiskAccess: [
             "In System Settings → Privacy & Security → Full Disk Access, turn on \(appName). If it is not listed, drag the icon below into the list, or click + and add \(appName) from \(bundleLocation).",
             "If macOS offers to quit and reopen \(appName), do it when nothing is running. Reopening discards old previews.",
-            resumes.map { "Come back and choose Check Again. If macOS reopens \(appName), it returns to \($0.placeName) and runs the scan you asked for." }
+            resumes.map { "Come back here to quit and reopen \(appName), or choose \($0.startButtonTitle) once access is observed." }
                 ?? "Come back and choose Check Again. Granting access never starts a scan by itself."]
         case .finderAutomation: [
             "Choose Open System Settings, or open System Settings → Privacy & Security → Automation yourself.",
@@ -218,6 +218,7 @@ enum PermissionCopy {
 
     static let openSettings = "Open System Settings"
     static let notNow = "Not Now"
+    static let done = "Done"
     static let checkAgain = "Check Again"
     static let setUp = "Set Up Permissions"
 

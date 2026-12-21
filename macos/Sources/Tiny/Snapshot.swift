@@ -14,7 +14,8 @@ extension Main {
         case searchResults = "search-results", searchActions = "search-actions", searchConfirm = "search-confirm",
              searchNone = "search-none"
         // Permissions onboarding
-        case permissionsFullDisk = "permissions-fda", permissionsFinder = "permissions-finder",
+        case permissionsFullDisk = "permissions-fda", permissionsFullDiskObserved = "permissions-fda-observed",
+             permissionsFullDiskReopen = "permissions-fda-reopen", permissionsFinder = "permissions-finder",
              permissionsSettings = "permissions-settings"
         // Settings
         case settingsPermissions = "settings-permissions", settingsClean = "settings-clean", settingsUpdates = "settings-updates",

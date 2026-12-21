@@ -15,21 +15,30 @@ extension EnvironmentValues {
 extension View {
     /// Presents the open guide as a sheet of this window, and hands the state to the views below.
     func permissionSheet(_ permissions: PermissionsState, host: PermissionSheetHost = .main,
+                         relaunchActivity: @escaping @MainActor () -> AppRelaunch.Activity = { AppRelaunch.Activity() },
+                         relauncher: any AppRelauncher = SystemAppRelauncher(),
+                         onResumeScan: @escaping @MainActor (PendingScan) -> Void = { _ in },
                          onDismiss: @escaping () -> Void = {}) -> some View {
         environment(\.permissions, permissions)
             .sheet(item: Binding(get: { permissions.sheet(in: host) }, set: { if $0 == nil { permissions.dismiss(in: host) } }),
                    onDismiss: onDismiss) { _ in
-                PermissionSheetContent(permissions: permissions)
+                PermissionSheetContent(permissions: permissions, relaunchActivity: relaunchActivity, relauncher: relauncher,
+                                       onResumeScan: onResumeScan)
             }
     }
 }
 
 struct PermissionSheetContent: View {
     let permissions: PermissionsState
+    var relaunchActivity: @MainActor () -> AppRelaunch.Activity = { AppRelaunch.Activity() }
+    var relauncher: any AppRelauncher = SystemAppRelauncher()
+    var onResumeScan: @MainActor (PendingScan) -> Void = { _ in }
 
     var body: some View {
         switch permissions.sheet {
-        case .guide(let kind): PermissionGuideView(permissions: permissions, kind: kind)
+        case .guide(let kind):
+            PermissionGuideView(permissions: permissions, kind: kind, relaunchActivity: relaunchActivity, relauncher: relauncher,
+                                onResumeScan: onResumeScan)
         case nil: EmptyView()
         }
     }
@@ -71,6 +80,44 @@ struct PermissionDragIcon: View {
 struct PermissionGuideView: View {
     let permissions: PermissionsState
     let kind: PermissionKind
+    var relaunchActivity: @MainActor () -> AppRelaunch.Activity = { AppRelaunch.Activity() }
+    var relauncher: any AppRelauncher = SystemAppRelauncher()
+    var onResumeScan: @MainActor (PendingScan) -> Void = { _ in }
+    @State private var returnedFromSettings: Bool
+    @State private var relaunchOutcome: AppRelaunch.Outcome?
+
+    init(permissions: PermissionsState, kind: PermissionKind,
+         relaunchActivity: @escaping @MainActor () -> AppRelaunch.Activity = { AppRelaunch.Activity() },
+         relauncher: any AppRelauncher = SystemAppRelauncher(),
+         onResumeScan: @escaping @MainActor (PendingScan) -> Void = { _ in },
+         initialReturned: Bool = false) {
+        self.permissions = permissions
+        self.kind = kind
+        self.relaunchActivity = relaunchActivity
+        self.relauncher = relauncher
+        self.onResumeScan = onResumeScan
+        _returnedFromSettings = State(initialValue: initialReturned)
+    }
+
+    private var observation: PermissionObservation { permissions.observation(kind) }
+
+    private var isObserved: Bool { if case .observed = observation { true } else { false } }
+
+    /// Offers Quit & Reopen in the Full Disk Access guide only after the user opened System Settings or returned to the app, and only
+    /// while access is still blocked or unverified (B10 / G1).
+    private var offersRelaunch: Bool {
+        kind == .fullDiskAccess && (permissions.openedSettingsFor == .fullDiskAccess || returnedFromSettings)
+            && AppRelaunch.offered(for: observation)
+    }
+
+    private var relaunchNote: String? {
+        switch relaunchOutcome {
+        case .blocked: AppRelaunch.blockedReason(relaunchActivity())
+        case .couldNotStart: AppRelaunch.failedNote
+        case .secondCopyOpen: AppRelaunch.secondCopyNote
+        case .relaunching, nil: nil
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s4) {
@@ -90,20 +137,28 @@ struct PermissionGuideView: View {
                 .fixedSize(horizontal: false, vertical: true)
             PermissionStatusBlock(permissions: permissions, kind: kind)
             if permissions.settingsOpenFailed == kind {
-                Label(PermissionCopy.openedSettingsFallback(kind), systemImage: "exclamationmark.triangle")
-                    .font(.scaled(.caption)).foregroundStyle(Theme.warning.text)
-                    .fixedSize(horizontal: false, vertical: true).padding(Theme.Space.s3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.warning.fill, in: RoundedRectangle(cornerRadius: Theme.Radius.group))
-                    .task { AccessibilityNotification.Announcement(PermissionCopy.openedSettingsFallback(kind)).post() }
+                warningBanner(PermissionCopy.openedSettingsFallback(kind))
+            }
+            if kind == .fullDiskAccess, let note = relaunchNote {
+                warningBanner(note)
             }
             footer
         }
         .padding(26).frame(width: 540)
         .task { permissions.refresh([kind]) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            returnedFromSettings = true
             permissions.refresh([kind])
         }
+    }
+
+    private func warningBanner(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .font(.scaled(.caption)).foregroundStyle(Theme.warning.text)
+            .fixedSize(horizontal: false, vertical: true).padding(Theme.Space.s3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.warning.fill, in: RoundedRectangle(cornerRadius: Theme.Radius.group))
+            .task(id: text) { AccessibilityNotification.Announcement(text).post() }
     }
 
     private var header: some View {
@@ -122,10 +177,42 @@ struct PermissionGuideView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Button(PermissionCopy.notNow) { permissions.dismiss() }.buttonStyle(.handDefault).keyboardShortcut(.cancelAction)
-            Spacer()
-            Button(PermissionCopy.openSettings) { permissions.openSystemSettings(kind) }
-                .buttonStyle(ForwardButtonStyle(symbol: "gearshape")).keyboardShortcut(.defaultAction)
+            if kind == .fullDiskAccess, isObserved {
+                if let pending = permissions.pendingScan {
+                    Button(PermissionCopy.notNow) { permissions.dismiss() }.buttonStyle(.handDefault).keyboardShortcut(.cancelAction)
+                    Spacer()
+                    Button(pending.startButtonTitle) {
+                        if let scan = permissions.consumePendingScanFromGuide() { onResumeScan(scan) }
+                    }
+                    .buttonStyle(ForwardButtonStyle(symbol: "magnifyingglass")).keyboardShortcut(.defaultAction)
+                } else {
+                    Spacer()
+                    Button(PermissionCopy.done) { permissions.dismiss() }
+                        .buttonStyle(ForwardButtonStyle(symbol: "checkmark")).keyboardShortcut(.defaultAction)
+                }
+            } else {
+                Button(PermissionCopy.notNow) { permissions.dismiss() }.buttonStyle(.handDefault).keyboardShortcut(.cancelAction)
+                Spacer()
+                if offersRelaunch {
+                    let blocked = AppRelaunch.blockedReason(relaunchActivity())
+                    Button(AppRelaunch.title) { reopen() }
+                        .buttonStyle(.handDefault)
+                        .disabled(blocked != nil)
+                        .help(blocked ?? "Starts a new copy of TinySift and quits this one, so it can see the access you granted")
+                }
+                Button(PermissionCopy.openSettings) { permissions.openSystemSettings(kind) }
+                    .buttonStyle(ForwardButtonStyle(symbol: "gearshape")).keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    private func reopen() {
+        relaunchOutcome = nil
+        Task { @MainActor in
+            permissions.noteRelaunching(true)
+            let outcome = await AppRelaunch.perform(relaunchActivity, using: relauncher)
+            if outcome != .relaunching { permissions.noteRelaunching(false) }
+            relaunchOutcome = outcome
         }
     }
 
@@ -170,6 +257,7 @@ struct PermissionStatusBlock: View {
 
     var body: some View {
         let observation = permissions.observation(kind)
+        let observed: Bool = if case .observed = observation { true } else { false }
         HStack(alignment: .top, spacing: Theme.Space.s3) {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 Label(observation.label, systemImage: observation.symbol).font(.scaled(.body, weight: .semibold))
@@ -179,7 +267,9 @@ struct PermissionStatusBlock: View {
                 }
             }
             Spacer(minLength: 8)
-            Button(PermissionCopy.checkAgain) { permissions.refresh([kind]) }.buttonStyle(PillButtonStyle())
+            if !observed {
+                Button(PermissionCopy.checkAgain) { permissions.refresh([kind]) }.buttonStyle(PillButtonStyle())
+            }
         }
         .padding(14).lookSurface(.card(.well), in: RoundedRectangle(cornerRadius: Theme.Radius.group))
         .accessibilityElement(children: .contain)
