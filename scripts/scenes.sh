@@ -6,7 +6,9 @@
 SEARCH_SCENES=(search-results search-actions search-confirm search-none search-results-light search-actions-light search-confirm-light
   search-none-light)
 # Settings.
-SETTINGS_SCENES=(permissions-fda-observed permissions-fda-reopen settings-alerts settings-alerts-denied settings-alerts-allowed settings-permissions-notifications settings-alerts-widest
+SETTINGS_SCENES=(permissions-fda permissions-fda-observed permissions-fda-reopen permissions-finder permissions-settings
+  settings-clean-trash settings-clean-busy settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
+  settings-menu-bar-numbers settings-menu-bar-warn settings-menu-bar-wide settings-alerts settings-alerts-denied settings-alerts-allowed settings-permissions-notifications settings-alerts-widest
   settings-general settings-general-glass settings-panes settings-panes-min settings-menu-bar settings-monitor
   settings-agents settings-clean settings-permissions settings-updates settings-about settings-kept
   settings-general-login-off settings-general-shortcut settings-general-shortcut-set settings-general-recording
@@ -24,7 +26,7 @@ POPOVER_SCENES=(menu-bar-close-notice menu-bar-close-notice-light menu-bar-toast
   popover-search-refused popover-search-unmeasured popover-search-left popover-search-short)
 # Shared blocks and specimens.
 BLOCKS_SCENES=(blocks-logos blocks-logos-light blocks-toast blocks-notice blocks-surfaces blocks-notice-glass
-  blocks-surfaces-glass blocks-broom blocks-board-tiles)
+  blocks-surfaces-glass blocks-broom blocks-board-tiles blocks-confirm-dialogs)
 # The widget board, its Agents sheet and an agent session's popover.
 BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-waiting agents-sheet-offer agents-sheet-limit agents-sheet-unavailable agents-sheet-worst
   agents-sheet-session-popover board-session-popover board-session-popover-worst

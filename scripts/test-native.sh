@@ -137,6 +137,9 @@ python3 "$ROOT/scripts/check-scroll-views.py"
 # its pages, the popover and Settings sections are `SceneSurfaceTests` in native-checks.
 python3 "$ROOT/scripts/check-scene-views.py" --self-test
 python3 "$ROOT/scripts/check-scene-views.py"
+# Every SnapshotScene is rendered (listed in scripts/scenes.sh), and SceneSurfaces.swift names each scene once.
+python3 "$ROOT/scripts/check-scene-list.py" --self-test
+python3 "$ROOT/scripts/check-scene-list.py"
 # The cut-text check's own rules; the pictures are read after the scene renders.
 python3 "$ROOT/scripts/check-scene-text.py" --self-test
 # The parallel scene runner's own rules (timeout, overflow, table row floor).

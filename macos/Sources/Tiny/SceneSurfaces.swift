@@ -3,7 +3,8 @@ import Foundation
 /// What each `--snapshot` scene draws (spec 2026-12-05-snapshot-scenes-follow-app, R3). Plain code, outside `TINY_SNAPSHOTS`, so the
 /// logic checks compile it: a scene that draws a page the sidebar does not list, or a Settings section the
 /// window does not list fails `SceneSurfaceTests`; `scripts/check-scene-views.py` fails a `.view` or `.specimen` type nothing in the app
-/// reaches; the snapshot binary's `--check-scenes` fails a scene with no entry here, or an entry that names no scene.
+/// reaches; the snapshot binary's `--check-scenes` fails a scene with no entry here, or an entry that names no scene;
+/// `scripts/check-scene-list.py` fails a scene named twice here (the second row would replace the first) or one scenes.sh never renders.
 /// Why: scenes of retired screens kept rendering green and were read as the app.
 enum SceneSurface: Equatable {
     /// A page of the main window, as the sidebar opens it.
@@ -80,8 +81,8 @@ enum SceneSurface: Equatable {
         // An agent session's popover: under a session tile, or a session line of the Agents sheet.
         (.view("BoardSessionPopoverView"), ["board-session-popover", "board-session-popover-worst", "agents-sheet-session-popover"]),
                         // The widget board: the main window.
-        (.view("BoardView"), ["board", "board-first-scan", "board-first-scan-ask", "board-scanning", "board-cleaning", "board-worst",
-                              "board-scan-failed", "board-reason-worst"]),
+        // A scene that draws a popover over the board names the popover's view, its own row below.
+        (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-worst"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
         (.view("BoardScanAskView"), ["board-first-scan-ask"]),
