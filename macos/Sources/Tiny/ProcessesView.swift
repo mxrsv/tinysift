@@ -20,8 +20,7 @@ struct ProcessesView: View {
             relaunchActivity: {
                 AppRelaunch.Activity(actionRunning: state.actions.isRunning, cleanBusy: state.clean.isBusy,
                                      writeElsewhere: state.clean.writeElsewhere(), scanElsewhere: state.clean.scanElsewhere())
-            },
-            onResumeScan: { _ = state.resumeScan($0) }
+            }
         )
         // NL-U66: the new look is dark only. Outside the modal and the sheet, so they draw dark too; the window itself, its sheets and
         // the confirmation take the dark appearance from `WindowAppearance`, so AppKit's menus and scrollers match.

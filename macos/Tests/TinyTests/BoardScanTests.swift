@@ -9,12 +9,13 @@ import TinyEngine
         try theScanningTileShowsWhereItIs()
         try await scanThisMacStaysOnTheBoard()
         try await theFirstScanAsksOnTheTile()
+        try await aGrantInTheSessionScansOnTheBoard()
         try await stopEndsTheScan()
         try await aPressWhileBusyWaitsOnTheBoard()
         try await theKeptScanResumesWhereItWasAsked()
         try noPageOpensOnTheBoard()
         try await everyScanWayStaysOnTheBoard()
-        print("PASS: 8 board scan checks (the scanning tile's place, count, bar and Stop; Scan stays on the board; the first scan asks; Stop; a busy press waits; the kept scan resumes on the board; no page opens on the board; every way to Smart Clean's scan stays on the board)")
+        print("PASS: 9 board scan checks (the scanning tile's place, count, bar and Stop; Scan stays on the board; the first scan asks; a grant in the session scans on the board; Stop; a busy press waits; the kept scan resumes on the board; no page opens on the board; every way to Smart Clean's scan stays on the board)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -69,6 +70,42 @@ import TinyEngine
         await scan?.value
         let log = await engine.callLog
         try check(log.filter { $0 == "discover" }.count == 1, "it scans once")
+    }
+
+    /// B10 (owner's real-window walk, 2026-12-21): Scan this Mac, `Allow Full Disk Access`, the guide closed, access granted in System
+    /// Settings with no relaunch, back in the app: the board scans by itself, once, and the tile asks nothing more.
+    private static func aGrantInTheSessionScansOnTheBoard() async throws {
+        final class Mac: @unchecked Sendable { var granted = false }
+        let mac = Mac()
+        let name = "tinysift-board-grant-\(UUID().uuidString)"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let defaults = UserDefaults(suiteName: name)!
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: name)
+        }
+        let permissions = PermissionsState(
+            defaults: defaults,
+            probes: PermissionProbes(fullDiskAccess: { mac.granted ? .observed("read") : .blocked("blocked") },
+                                     finderAutomation: { .observed("allowed") }),
+            open: { _ in true })
+        permissions.beginLaunch()
+        let engine = FakeCleanEngine()
+        let state = AppState(cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
+        state.screen = .overview
+        let ask = ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { _ = state.boardScanSmartClean() }
+        try check(ask != nil && state.boardScanAsks, "the first scan asks on the tile")
+        ask?.allow()
+        state.permissions.dismiss()
+        try check(state.clean.phase != .scanning, "nothing scans before access")
+        mac.granted = true
+        await state.permissions.refreshOnActivation().value
+        try check(state.screen == .overview && state.clean.phase == .scanning && state.permissions.sheet == nil && !state.boardScanAsks,
+                  "back in the app with access, the board scans: \(state.clean.phase)")
+        for _ in 0..<200 where state.clean.phase == .scanning { try? await Task.sleep(for: .milliseconds(10)) }
+        await state.permissions.refreshOnActivation().value
+        let log = await engine.callLog
+        try check(log.filter { $0 == "discover" }.count == 1, "it scans once: \(log)")
     }
 
     private static func stopEndsTheScan() async throws {
