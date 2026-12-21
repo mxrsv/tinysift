@@ -68,6 +68,7 @@ final class ItemIconLoader {
     }
 
     private nonisolated static func thumbnail(_ path: String, points: CGSize, scale: CGFloat) async -> LoadedIcon? {
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
         let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: path), size: points, scale: scale,
                                                    representationTypes: .thumbnail)
         let cancel = ThumbnailCancel(request: request)

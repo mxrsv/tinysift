@@ -139,6 +139,8 @@ python3 "$ROOT/scripts/check-scene-views.py" --self-test
 python3 "$ROOT/scripts/check-scene-views.py"
 # The cut-text check's own rules; the pictures are read after the scene renders.
 python3 "$ROOT/scripts/check-scene-text.py" --self-test
+# The parallel scene runner's own rules (timeout, overflow, table row floor).
+python3 "$ROOT/scripts/render-scenes.py" --self-test
 # A surface names its role: a page, card, control or floating fill painted
 # with a surface token instead of `lookSurface` (LookSurface.swift) is one the Liquid Glass look cannot switch. The count only goes down.
 # It counts a surface token right after the call, and a `Theme.Look`, `Soft`, `Selection` or `Track` surface token anywhere on a
@@ -848,25 +850,16 @@ if [ -n "$SCENE_FILTER" ]; then
   SCENES=("${PICKED[@]}")
 fi
 SCENE_JOBS="${TINY_SCENE_JOBS:-$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || sysctl -n hw.ncpu)}"
+SCENE_TIMEOUT="${TINY_SCENE_TIMEOUT:-120}"
 # The scene of each table (scripts/table-scenes.txt) draws it scrolling, with at least the rows that file lists (60 unless it says
 # why not) and taller than its card: a list that fits renders green whether it can scroll or not.
-TABLE_SCENES=" $(sed -e 's/#.*//' "$ROOT/scripts/table-scenes.txt" | awk 'NF >= 2 { printf "%s:%s ", $2, (NF == 3 ? $3 : 60) }')"
-render_scene() {
-  local rendered rows floor
-  rendered="$("$PACKAGED_APP/Contents/MacOS/Tiny" --snapshot "$UPDATER_CHECK_DIR/$1.png" "$1")" || { echo "FAIL: $1 did not render" >&2; return 1; }
-  [ -s "$UPDATER_CHECK_DIR/$1.png" ] || { echo "FAIL: $1 rendered nothing" >&2; return 1; }
-  # What the render printed, for the cut-text check below: where its texts marked `mayCutOff()` sit and the picture's size.
-  printf '%s\n' "$rendered" >"$UPDATER_CHECK_DIR/$1.scene.txt"
-  grep -q 'with horizontal overflow: 0' <<<"$rendered" || { echo "FAIL: $1 overflows: $rendered" >&2; return 1; }
-  [[ $TABLE_SCENES == *" $1:"* ]] || return 0
-  floor="${TABLE_SCENES#* $1:}"; floor="${floor%% *}"
-  rows="$(sed -nE 's/^Longest scrolling table: ([0-9]+) rows; taller than its card: yes$/\1/p' <<<"$rendered")"
-  [ "${rows:-0}" -ge "$floor" ] || { echo "FAIL: $1 is a table's scene (scripts/table-scenes.txt), but its list is not $floor rows or more" \
-    "and taller than its card: $(grep '^Longest scrolling table' <<<"$rendered" || echo 'no scrolling list')" >&2; return 1; }
-}
-export -f render_scene
-export PACKAGED_APP UPDATER_CHECK_DIR TABLE_SCENES
-printf '%s\n' "${SCENES[@]}" | xargs -n 1 -P "$SCENE_JOBS" /bin/bash -c 'render_scene "$1"' _ ||
+python3 "$ROOT/scripts/render-scenes.py" \
+  --binary "$PACKAGED_APP/Contents/MacOS/Tiny" \
+  --out-dir "$UPDATER_CHECK_DIR" \
+  --table-scenes "$ROOT/scripts/table-scenes.txt" \
+  --jobs "$SCENE_JOBS" \
+  --timeout "$SCENE_TIMEOUT" \
+  "${SCENES[@]}" ||
   { echo "FAIL: scene renders (see the FAIL lines above)" >&2; exit 1; }
 # No scene's picture shows a text cut off with "…", beyond the texts marked `mayCutOff()`, the app's own copy and the debt in
 # scripts/scene-cut-text.txt. One process reads every picture back: renders that each started text recognition at once hung

@@ -24,7 +24,7 @@ enum DisplayPreviews {
         guard let tiff = picture.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
               let png = rep.representation(using: .png, properties: [:]) else { return nil }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return (try? png.write(to: url)) == nil ? nil : url.path
+        return (try? png.write(to: url, options: .atomic)) == nil ? nil : url.path
     }
 }
 
