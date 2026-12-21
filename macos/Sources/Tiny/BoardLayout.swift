@@ -34,6 +34,8 @@ enum BoardLayout {
     static let ringLine: CGFloat = 2
     /// A CLEAN group's cleanable dot before its caption (D8; DESIGN.md "Colour roles": 6 pt).
     static let captionDot: CGFloat = 6
+    /// A door's app icon (D251): the large symbol's box, as the 14 pt glyph box holds an app's icon beside a small symbol (D228).
+    static let doorIcon: CGFloat = 24
     /// Smart Clean's round arrow.
     static let goButton: CGFloat = 40
     /// A limit's bar under its value: 4 pt tall, across the tile.

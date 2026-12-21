@@ -26,7 +26,8 @@ struct BoardTileContent: Equatable, Identifiable {
         case warming
         /// A live reading that could not be read (D38).
         case unavailable
-        /// A scan-backed tile before its first scan: a gray `Scan` pill.
+        /// A scan-backed tile with no figure to show: a door (D251), its glyph large and centred over its label and where it stands
+        /// (`not scanned yet`, `scanned 9 days ago`, `scan stopped`), never a reading.
         case neverScanned
         /// Its scan is running and there is no figure to keep.
         case scanning
@@ -143,7 +144,6 @@ struct BoardTileContent: Equatable, Identifiable {
             let said = spokenFigure ?? shown
             parts.append(dimmed ? "last \(said)" : said)
         }
-        if state == .neverScanned { parts.append(BoardTileContent.scan) }
         if graphic == .stop { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
         // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
@@ -160,7 +160,6 @@ struct BoardTileContent: Equatable, Identifiable {
         compactFigure = BoardFigure.compact(bytes, mark: mark, width: width)
     }
 
-    static let scan = "Scan"
     static let scanning = "Scanning…"
     static let stop = "Stop"
     static let scanFailed = "Scan failed"

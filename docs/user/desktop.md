@@ -180,7 +180,10 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group, or clears them all when every one is ticked; like the groups' ticks, it waits
   while a scan or a clean runs. Its children and **More** open the same sheet at their group. After a run the [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
   says what was freed, what moved to the Trash and what stayed.
-- **TOOLS**, **APPS** and **AGENTS** show their figures and limits; the **Agents** sheet lists the limits and the running sessions by
+- **TOOLS**, **APPS** and **AGENTS** show their figures and limits. A [TOOLS tile](../../macos/Sources/Tiny/BoardTile.swift) with no
+  figure shows its icon and name and says where it stands: *not scanned yet*, *scanned 9 days ago* once its last scan is older than
+  7 days, or *scan stopped*; click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
+  TinySift restarts. The **Agents** sheet lists the limits and the running sessions by
   repo. An AGENTS session tile, or a session line on the Agents sheet, opens the session's
   [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
   time and memory, its ports, PID and parent, its five busiest processes, and **Open Folder**, **Copy Path** and **Quit…**, which asks

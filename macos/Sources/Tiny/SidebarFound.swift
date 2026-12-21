@@ -110,9 +110,11 @@ extension AppState {
             case .notScanned:
                 // A page that had results and has none now was discarded; one never scanned this session keeps what was kept.
                 if foundSeen.remove(key) != nil { next[key] = nil }
-            case .found(let total):
+            case .found(let found):
                 foundSeen.insert(key)
-                guard let total else { next[key] = nil; continue }
+                // A scan that found nothing is kept too, at zero, so its tile says `Nothing to clean` after a relaunch, never that it was
+                // not scanned (widget-board D251); the sidebar and the sheets read only a kept total above zero.
+                let total = found ?? FoundTotal(bytes: 0, mark: .exact)
                 let same = next[key].map { $0.bytes == total.bytes && $0.mark == total.mark } ?? false
                 if same, !foundRescanned.contains(key) { continue }
                 foundRescanned.remove(key)

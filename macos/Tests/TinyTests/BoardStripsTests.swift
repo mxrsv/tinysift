@@ -17,7 +17,8 @@ import TinyEngine
         try everySizeFitsAOneTile()
         try theGreenBarFollowsTheChildren()
         try aCeilingFitsItsTile()
-        print("PASS: 11 board strip checks (Smart Clean's green bar follows the children and fills its width, CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, CLEAN labels fit at semibold, sizes fit a 1x tile, a ceiling fits its tile)")
+        try aToolWithNoFigureIsADoor()
+        print("PASS: 12 board strip checks (Smart Clean's green bar follows the children and fills its width, CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, CLEAN labels fit at semibold, sizes fit a 1x tile, a ceiling fits its tile, a tool with no figure is a door that says where it stands)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -299,6 +300,45 @@ import TinyEngine
             bytes *= 10
         }
         try check(over.isEmpty, "every marked size fits a 1x tile at the smallest step, or its short form does: \(over)")
+    }
+
+    /// D251 (mock review 2026-12-21): a TOOLS tile with no figure is a door, and its words are true in every case: never scanned, a scan
+    /// kept past 7 days, a stopped scan; a scan that found nothing stays `Nothing to clean` after a relaunch. VoiceOver says the same words,
+    /// never `Scan`, and Large Files' floor stays in its sheet.
+    private static func aToolWithNoFigureIsADoor() throws {
+        let listed: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .browsers]
+        let old = CleanLastScan(bytes: 48_300_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-9 * 24 * 3600))
+        let empty = CleanLastScan(bytes: 0, isLowerBound: false, finishedAt: now.addingTimeInterval(-2 * 24 * 3600))
+        let tools = BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .notScanned, kept: nil),
+                                                       .duplicates: BoardTools.Found(page: .notScanned, kept: old),
+                                                       .projects: BoardTools.Found(page: .stopped, kept: nil),
+                                                       .browsers: BoardTools.Found(page: .notScanned, kept: empty)],
+                               docker: nil, largeFilesFloor: "100 MB", now: now)
+        let tile = Dictionary(uniqueKeysWithValues: tools.tiles.map { ($0.id, $0) })
+        let large = tile[AppState.Screen.largeFiles.rawValue], dup = tile[AppState.Screen.duplicates.rawValue]
+        let projects = tile[AppState.Screen.projects.rawValue], browsers = tile[AppState.Screen.browsers.rawValue]
+        try check(large?.state == .neverScanned && large?.captionText == BoardTools.notScannedYet,
+                  "never scanned: a door that says so, the floor left to its sheet: \(String(describing: large))")
+        try check(large?.spoken == "Large Files, not scanned yet", "VoiceOver says the door's words, never Scan: \(large?.spoken ?? "nil")")
+        try check(dup?.state == .neverScanned && dup?.captionText == "scanned \(old.age(at: now))" && dup?.shortCaption == old.age(at: now),
+                  "a scan kept past 7 days: a door that says when it ran: \(String(describing: dup))")
+        try check(projects?.state == .neverScanned && projects?.captionText == BoardTools.scanStopped,
+                  "a stopped scan: a door that says it stopped: \(String(describing: projects))")
+        try check(browsers?.state == .nothing && browsers?.captionText == "\(BoardClean.nothing) · \(empty.age(at: now))",
+                  "a scan that found nothing, after a relaunch: Nothing to clean, never not scanned yet: \(String(describing: browsers))")
+        let dockerOnly = BoardTools(listed: [.docker], found: [:], docker: .idle, largeFilesFloor: "100 MB", now: now)
+        try check(dockerOnly.tiles.first?.captionText == BoardTools.notScannedYet,
+                  "Docker's door says what its sheet says: \(String(describing: dockerOnly.tiles.first))")
+        // Every door's words fit a 1x tile, at worst in their short form.
+        let room = BoardLayout.valueRoom(.one)
+        let micro = NSFont.systemFont(ofSize: TypeScale.size(.micro))
+        func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: micro]).width }
+        try check(width(BoardTools.notScannedYet) <= room && width(BoardTools.scanStopped) <= room, "the door's words fit a 1x tile")
+        for days in [8.0, 13, 20, 45, 300, 700] {
+            let kept = CleanLastScan(bytes: 1, isLowerBound: false, finishedAt: now.addingTimeInterval(-days * 24 * 3600))
+            let caption = "scanned \(kept.age(at: now))", short = kept.age(at: now)
+            try check(width(caption) <= room || width(short) <= room, "a stale age fits a 1x door: \(caption)")
+        }
     }
 
     private static var pills: [String: String] {
