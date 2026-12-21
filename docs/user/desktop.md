@@ -89,7 +89,7 @@ smaller window sizes.
   turned off for TinySift the page says so and opens System Settings. In development and canary builds only, every alert also
   drops a small dark toast under TinySift's menu bar item once per episode, whatever its **Notify** says, and once more if it gets
   worse (a Mac from Serious to Critical, a limit to 0%). It names the alert and its figure, goes after 6 seconds (it waits while the
-  pointer is on it), and a click opens that reading: the startup disk, CPU, Memory, Agents' limits or Smart Clean's review. A
+  pointer is on it), and a click opens that reading: the startup disk, CPU, Memory, the menu bar popover for a limit, or Smart Clean's review. A
   toast that comes while the popover is open is skipped; one that comes while the screen is locked or the menu bar hidden shows
   when you are back. **Show alerts under the menu bar item**, above the rows, turns every toast off
   ([toasts](../../macos/Sources/Tiny/MenuBarToast.swift)). Those builds also drop the item's drive icon: the disk's toast says it.
@@ -97,14 +97,14 @@ smaller window sizes.
   `agy` command line) and **OpenCode**, all on. A tool
   switched off has no sessions, limit tile or logo on any screen or in the popover, and its limit source is no longer read; its
   processes are listed like any other process. With all off, Agents says so in one line with **Agents settings…**. **Claude Code
-  limits** is the switch behind the tile's **Show Claude limits** and **Turn off**: on, it adds a step to Claude Code's status line;
+  limits** is the switch behind **Show Claude limits** and **Turn off** on the Agents sheet: on, it adds a step to Claude Code's status line;
   off, it removes the step and restores yours. It shows what is installed, and is disabled where Claude Code is not set up.
   The status line runs only while Claude Code is open in a terminal, so the app also asks Anthropic for the same figures
   Claude Code's `/usage` shows, with Claude Code's own sign-in, at most every 3 minutes
   ([client](../../macos/Sources/Tiny/ClaudeUsage.swift)); the newer of the two is shown, and with the server's figures the tile
   needs no **Show Claude limits**. **Ask Anthropic for Claude Code limits** (on by default) turns that request off: off, the app
   reads no token and sends nothing, and Claude's limit comes from the status-line step alone
-  ([setting](../../macos/Sources/Tiny/AgentsSettingsView.swift)). Claude's limit tile on the board and in the popover shows in every build while **Claude Code** is on. Codex's limits come from the end of its newest session log, archived ones included.
+  ([setting](../../macos/Sources/Tiny/AgentsSettingsView.swift)). Claude's limit tile on the board and in the popover shows in every build while **Claude Code** is on and has a reading; until then the Agents sheet offers **Show Claude limits**. Codex's limits come from the end of its newest session log, archived ones included.
 - [**Clean**](../../macos/Sources/Tiny/CleanSettingsView.swift) has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that
