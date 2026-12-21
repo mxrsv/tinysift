@@ -184,8 +184,10 @@ extension Main {
             permissions.showGuide(kind)
             try await render(PermissionGuideView(permissions: permissions, kind: kind).background(Theme.tile), size: size, to: url)
         case .permissionsFullDiskObserved:
+            // Access observed in a guide opened from Settings, which keeps no scan: Done. A guide `Allow Full Disk Access` opened closes
+            // here and its scan runs (B10).
             size = NSSize(width: 540, height: 720)
-            permissions.allowAccess(thenScan: .boardSmartClean)
+            permissions.showGuide(.fullDiskAccess, host: .settings)
             await permissions.refresh([.fullDiskAccess]).value
             try await render(PermissionGuideView(permissions: permissions, kind: .fullDiskAccess).background(Theme.tile), size: size, to: url)
         case .permissionsFullDiskReopen:

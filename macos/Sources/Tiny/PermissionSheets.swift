@@ -17,13 +17,11 @@ extension View {
     func permissionSheet(_ permissions: PermissionsState, host: PermissionSheetHost = .main,
                          relaunchActivity: @escaping @MainActor () -> AppRelaunch.Activity = { AppRelaunch.Activity() },
                          relauncher: any AppRelauncher = SystemAppRelauncher(),
-                         onResumeScan: @escaping @MainActor (PendingScan) -> Void = { _ in },
                          onDismiss: @escaping () -> Void = {}) -> some View {
         environment(\.permissions, permissions)
             .sheet(item: Binding(get: { permissions.sheet(in: host) }, set: { if $0 == nil { permissions.dismiss(in: host) } }),
                    onDismiss: onDismiss) { _ in
-                PermissionSheetContent(permissions: permissions, relaunchActivity: relaunchActivity, relauncher: relauncher,
-                                       onResumeScan: onResumeScan)
+                PermissionSheetContent(permissions: permissions, relaunchActivity: relaunchActivity, relauncher: relauncher)
             }
     }
 }
@@ -32,13 +30,11 @@ struct PermissionSheetContent: View {
     let permissions: PermissionsState
     var relaunchActivity: @MainActor () -> AppRelaunch.Activity = { AppRelaunch.Activity() }
     var relauncher: any AppRelauncher = SystemAppRelauncher()
-    var onResumeScan: @MainActor (PendingScan) -> Void = { _ in }
 
     var body: some View {
         switch permissions.sheet {
         case .guide(let kind):
-            PermissionGuideView(permissions: permissions, kind: kind, relaunchActivity: relaunchActivity, relauncher: relauncher,
-                                onResumeScan: onResumeScan)
+            PermissionGuideView(permissions: permissions, kind: kind, relaunchActivity: relaunchActivity, relauncher: relauncher)
         case nil: EmptyView()
         }
     }
@@ -82,20 +78,17 @@ struct PermissionGuideView: View {
     let kind: PermissionKind
     var relaunchActivity: @MainActor () -> AppRelaunch.Activity = { AppRelaunch.Activity() }
     var relauncher: any AppRelauncher = SystemAppRelauncher()
-    var onResumeScan: @MainActor (PendingScan) -> Void = { _ in }
     @State private var returnedFromSettings: Bool
     @State private var relaunchOutcome: AppRelaunch.Outcome?
 
     init(permissions: PermissionsState, kind: PermissionKind,
          relaunchActivity: @escaping @MainActor () -> AppRelaunch.Activity = { AppRelaunch.Activity() },
          relauncher: any AppRelauncher = SystemAppRelauncher(),
-         onResumeScan: @escaping @MainActor (PendingScan) -> Void = { _ in },
          initialReturned: Bool = false) {
         self.permissions = permissions
         self.kind = kind
         self.relaunchActivity = relaunchActivity
         self.relauncher = relauncher
-        self.onResumeScan = onResumeScan
         _returnedFromSettings = State(initialValue: initialReturned)
     }
 
@@ -177,19 +170,12 @@ struct PermissionGuideView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
+            // Observed with a scan kept by `Allow Full Disk Access`, the guide has closed and the scan runs (B10): only a guide opened
+            // another way reaches Done.
             if kind == .fullDiskAccess, isObserved {
-                if let pending = permissions.pendingScan {
-                    Button(PermissionCopy.notNow) { permissions.dismiss() }.buttonStyle(.handDefault).keyboardShortcut(.cancelAction)
-                    Spacer()
-                    Button(pending.startButtonTitle) {
-                        if let scan = permissions.consumePendingScanFromGuide() { onResumeScan(scan) }
-                    }
-                    .buttonStyle(ForwardButtonStyle(symbol: "magnifyingglass")).keyboardShortcut(.defaultAction)
-                } else {
-                    Spacer()
-                    Button(PermissionCopy.done) { permissions.dismiss() }
-                        .buttonStyle(ForwardButtonStyle(symbol: "checkmark")).keyboardShortcut(.defaultAction)
-                }
+                Spacer()
+                Button(PermissionCopy.done) { permissions.dismiss() }
+                    .buttonStyle(ForwardButtonStyle(symbol: "checkmark")).keyboardShortcut(.defaultAction)
             } else {
                 Button(PermissionCopy.notNow) { permissions.dismiss() }.buttonStyle(.handDefault).keyboardShortcut(.cancelAction)
                 Spacer()
@@ -209,10 +195,7 @@ struct PermissionGuideView: View {
     private func reopen() {
         relaunchOutcome = nil
         Task { @MainActor in
-            permissions.noteRelaunching(true)
-            let outcome = await AppRelaunch.perform(relaunchActivity, using: relauncher)
-            if outcome != .relaunching { permissions.noteRelaunching(false) }
-            relaunchOutcome = outcome
+            relaunchOutcome = await AppRelaunch.perform(relaunchActivity, using: relauncher)
         }
     }
 
