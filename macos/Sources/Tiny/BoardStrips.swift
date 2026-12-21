@@ -155,9 +155,10 @@ struct BoardClean: Equatable {
             tiles = [smart]
             return
         }
-        smart.state = .value(CleanFigure.amount(total, mark: Self.mark(groups)))
+        // P2 Tidy (owner, 2026-12-21, D250): `found` follows the figure as the Startup disk's `free` does, the caption keeps the age.
+        smart.state = .value("\(CleanFigure.amount(total, mark: Self.mark(groups))) \(Self.found)")
         smart.valueTone = .cleanable
-        smart.caption = ["found", age].compactMap { $0 }.joined(separator: " · ")
+        smart.caption = age
         smart.segments = Self.segments(groups, total: total)
         tiles = [smart] + Self.children(groups, pills: pills, dimmed: false)
     }
@@ -201,14 +202,15 @@ struct BoardClean: Equatable {
     /// The four largest groups, then More with the rest's sum and count.
     private static func children(_ groups: [Group], pills: [String: String], dimmed: Bool) -> [BoardTileContent] {
         let shown = groups.prefix(childCount).map { group -> BoardTileContent in
-            let figure = CleanFigure.amount(group.bytes, mark: group.mark == .upTo ? .exact : group.mark)
+            let figure = BoardFigure.written(group.bytes, mark: group.mark, width: .one)
             let name = CleanCatalog.cardNames[group.id] ?? group.id
             var tile = BoardTileContent(id: "clean-\(group.id)", label: CleanCatalog.boardNames[group.id] ?? name,
                                         glyph: .symbol(SmartCleanGroupSymbol.of(group.id)), width: .one,
                                         state: dimmed ? .rescanning(figure) : .value(figure), target: .cleanGroup(group.id))
-            // D46: the catalogue's safety pill; a tool-run group's figure is a ceiling and says so (Q12).
-            let pill = pills[group.id]
-            tile.caption = group.mark == .upTo ? ["up to", pill].compactMap { $0 }.joined(separator: " · ") : pill
+            // D46: the catalogue's safety pill; a tool-run group's figure is a ceiling and says so after its unit (`2.1 MB max`, D55,
+            // D250), since `up to · Downloads again` never fits a 1x caption.
+            tile.caption = pills[group.id]
+            tile.describeSize(group.bytes, mark: group.mark)
             tile.captionDot = !dimmed
             // VoiceOver says the group's whole name, not the board's short one (D51).
             tile.spokenLabel = name
@@ -217,9 +219,11 @@ struct BoardClean: Equatable {
         let rest = groups.dropFirst(childCount)
         guard !rest.isEmpty else { return Array(shown) }
         let bytes = rest.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
-        let figure = CleanFigure.amount(bytes, mark: Self.mark(Array(rest)))
+        let mark = Self.mark(Array(rest))
+        let figure = BoardFigure.written(bytes, mark: mark, width: .one)
         var more = BoardTileContent(id: "clean-more", label: "More", glyph: .symbol("ellipsis"), width: .one,
                                     state: dimmed ? .rescanning(figure) : .value(figure), target: .cleanMore)
+        more.describeSize(bytes, mark: mark)
         more.caption = "+\(rest.count) \(rest.count == 1 ? "group" : "groups")"
         more.captionDot = !dimmed
         return Array(shown) + [more]
@@ -233,6 +237,8 @@ struct BoardClean: Equatable {
     }
 
     static let nothing = "Nothing to clean"
+    /// The word after Smart Clean's total (`up to 13.6 MB found`), drawn at the unit's step (D250).
+    static let found = "found"
     /// A press that waits behind another scan or a clean (SN6; the scanning draft's "Waiting").
     static let waitingToScan = "Waiting to scan"
     static let scanThisMac = CleanStageCopy.idleTitle
@@ -284,13 +290,15 @@ struct BoardTools: Equatable {
                 tile.caption = Self.scanningCaption(count.map(LargeFilesCopy.checked))
                 tile.shortCaption = count.map(Self.checkedShort)
                 if let kept = freshKept {
-                    tile.state = .rescanning(kept.words ?? CleanFigure.sizeText(kept.bytes))
+                    tile.state = .rescanning(BoardFigure.written(kept.bytes, mark: kept.mark, width: tile.width))
+                    tile.describeSize(kept.bytes, mark: kept.mark)
                 } else {
                     tile.state = .scanning
                 }
             case .lost:
                 // D38: a failed scan keeps the last fresh figure dimmed, if any, with the orange triangle and "Scan failed".
-                tile.state = .failed(freshKept.map { $0.words ?? CleanFigure.sizeText($0.bytes) })
+                tile.state = .failed(freshKept.map { BoardFigure.written($0.bytes, mark: $0.mark, width: tile.width) })
+                if let kept = freshKept { tile.describeSize(kept.bytes, mark: kept.mark) }
                 // D150: a click says why, with Scan Again, in a popover under the tile.
                 tile.target = .reason
             case .stopped:
@@ -299,7 +307,8 @@ struct BoardTools: Equatable {
             case .found(let total):
                 let age = found[screen]?.kept.map { $0.age(at: now) }
                 if let total, total.bytes > 0 || total.mark == .atLeast || total.mark == .both {
-                    tile.state = .value(total.mark.write(CleanFigure.sizeText(total.bytes)))
+                    tile.state = .value(BoardFigure.written(total.bytes, mark: total.mark, width: tile.width))
+                    tile.describeSize(total.bytes, mark: total.mark)
                     tile.caption = Self.caption(words, age: age)
                     tile.shortCaption = words
                 } else {
@@ -311,8 +320,9 @@ struct BoardTools: Equatable {
                 }
             case .notScanned:
                 // Not scanned this session: the kept total while it is fresh, else the gray Scan pill.
-                if let kept = freshKept, let figure = kept.words {
-                    tile.state = .value(figure)
+                if let kept = freshKept {
+                    tile.state = .value(BoardFigure.written(kept.bytes, mark: kept.mark, width: tile.width))
+                    tile.describeSize(kept.bytes, mark: kept.mark)
                     tile.caption = Self.caption(words, age: kept.age(at: now))
                     tile.shortCaption = words
                 } else {

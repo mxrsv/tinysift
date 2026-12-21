@@ -16,7 +16,8 @@ import TinyEngine
         try everyCleanLabelFits()
         try everySizeFitsAOneTile()
         try theGreenBarFollowsTheChildren()
-        print("PASS: 10 board strip checks (Smart Clean's green bar follows the children and fills its width, CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, CLEAN labels fit at semibold, sizes fit a 1x tile)")
+        try aCeilingFitsItsTile()
+        print("PASS: 11 board strip checks (Smart Clean's green bar follows the children and fills its width, CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, CLEAN labels fit at semibold, sizes fit a 1x tile, a ceiling fits its tile)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -31,9 +32,9 @@ import TinyEngine
         try check(clean.tiles.map(\.id) == ["smart-clean", "clean-xc", "clean-models", "clean-user-caches", "clean-homebrew", "clean-more"],
                   "Smart Clean, the four largest, More: \(clean.tiles.map(\.id))")
         try check(clean.tiles.map(\.width) == [.three, .one, .one, .one, .one, .one], "3x then 1x each")
-        try check(clean.tiles[0].figure == CleanFigure.amount(total, mark: .exact) && clean.tiles[0].valueTone == .cleanable,
-                  "Smart Clean's value is the found total, in green (D8)")
-        try check(clean.tiles[0].caption == "found · scanned 2 days ago", "found, then the age: \(clean.tiles[0].caption ?? "nil")")
+        try check(clean.tiles[0].figure == "\(CleanFigure.amount(total, mark: .exact)) found" && clean.tiles[0].valueTone == .cleanable,
+                  "Smart Clean's value is the found total, in green (D8), `found` after it (D250): \(clean.tiles[0].figure ?? "nil")")
+        try check(clean.tiles[0].caption == "scanned 2 days ago", "the caption is the age alone (D250): \(clean.tiles[0].caption ?? "nil")")
         let rest: UInt64 = 1_400_000_000 + 2_100_000_000 + 900_000_000
         try check(clean.tiles.last?.figure == CleanFigure.amount(rest, mark: .exact) && clean.tiles.last?.caption == "+3 groups",
                   "More sums what the children leave: \(String(describing: clean.tiles.last))")
@@ -238,6 +239,68 @@ import TinyEngine
         try check(wide.isEmpty, "every size fits a 1x tile at the smallest step: \(wide)")
     }
 
+    /// D55, D250 (detail review 2026-12-21): a tool-run group's ceiling says so on its 1x tile after its unit (`2.1 MB max`), its caption
+    /// keeps the safety pill whole, and no caption or value runs past the tile. Before: `up to · Downloads again` cut to `up to · Downloa…`
+    /// with no `mayCutOff()`, and `up to 13.6 MB` drew `up to` and `MB` at the figure's size.
+    private static func aCeilingFitsItsTile() throws {
+        let list: [(String, UInt64)] = [("xc", 12_100_000_000), ("models", 8_700_000_000), ("user-caches", 5_300_000_000),
+                                         ("homebrew", 4_400_000_000), ("pkg", 2_100_000_000), ("trash", 900_000_000)]
+        let ceilings: Set<String> = ["homebrew", "pkg"]
+        let clean = BoardClean(phase: .results, cards: cards(list, ceilings: ceilings), lastScan: scan(list, daysAgo: 2), pills: pills, now: now)
+        let total = list.reduce(UInt64(0)) { $0 + $1.1 }
+        let brew = clean.tiles.first { $0.id == "clean-homebrew" }
+        try check(clean.tiles[0].figure == "up to \(CleanFigure.sizeText(total)) found",
+                  "Smart Clean's 3x tile says up to before its total: \(clean.tiles[0].figure ?? "nil")")
+        try check(brew?.figure == "\(CleanFigure.sizeText(4_400_000_000)) max" && brew?.caption == pills["homebrew"],
+                  "a ceiling child says max after its unit and keeps its pill whole: \(String(describing: brew))")
+        let said = CleanFigure(bytes: 4_400_000_000, mark: .upTo).spoken
+        try check(said.hasPrefix("up to") && brew?.spoken.contains(said) == true, "VoiceOver says up to: \(brew?.spoken ?? "nil")")
+        try check(clean.tiles.last?.figure == "\(CleanFigure.sizeText(3_000_000_000)) max", "More with a ceiling in the rest: \(String(describing: clean.tiles.last))")
+        try check(clean.tiles.allSatisfy { !($0.caption ?? "").contains("up to") }, "no caption carries the mark")
+
+        // The figure splits into small words, a large number and a small unit with what follows it.
+        let size = CleanFigure.sizeText(13_600_000)
+        let number = String(size.prefix { !$0.isWhitespace })
+        let unit = String(size.dropFirst(number.count))
+        for (figure, lead, after) in [("up to \(size) found", "up to ", "\(unit) found"), ("\(size) max", "", "\(unit) max"),
+                                      ("~\(size)", "~", unit), ("about \(size)", "about ", unit), ("\(size)+", "", "\(unit)+")] {
+            let split = BoardFigure.split(figure)
+            try check(split?.lead == lead && split?.number == number && split?.unit == after, "\(figure) splits: \(String(describing: split))")
+        }
+        try check(BoardFigure.split("36%") == nil && BoardFigure.split("Normal") == nil, "a figure with no size unit does not split")
+
+        // Every catalogue pill fits a 1x caption, at worst without its dot, so the tile never reaches its cut.
+        let room = BoardLayout.valueRoom(.one)
+        let micro = NSFont.systemFont(ofSize: TypeScale.size(.micro))
+        let wide = Set(pills.values).filter { ($0 as NSString).size(withAttributes: [.font: micro]).width > room }
+        try check(wide.isEmpty, "every pill fits a 1x caption: \(wide.sorted())")
+        // Every size, with every mark, as a 1x tile writes it, fits at the smallest step the tile tries, or its short form does
+        // (`987.6 GB max` needs 94 pt; `988 GB max`, rounded up so it stays a ceiling, fits).
+        let smallest = BoardFigure.steps.last ?? .figure
+        let big = BoardFigure.written(987_600_000_000, mark: .upTo, width: .one)
+        try check(BoardLayout.valueWidth(big, step: smallest) > room, "\(big) overflows a 1x tile at the smallest step")
+        try check(BoardFigure.compact(987_600_000_000, mark: .upTo, width: .one) == "\(ResourceFormat.decimal(988, digits: 0)) GB max",
+                  "its short form is whole GB, rounded up")
+        try check(BoardFigure.compact(987_600_000_000, mark: .upTo, width: .two) == nil && BoardFigure.compact(9, mark: .atLeast, width: .one) == nil,
+                  "only a 1x ceiling has a short form")
+        var bytes: UInt64 = 1_000
+        var over: [String] = []
+        while bytes < 10_000_000_000_000 {
+            for scale in [1.0, 4.4, 8.88, 9.876, 9.99] {
+                let size = UInt64(Double(bytes) * scale)
+                for mark in [CleanSizeMark.upTo, .both, .atLeast] {
+                    let figure = BoardFigure.written(size, mark: mark, width: .one)
+                    let short = BoardFigure.compact(size, mark: mark, width: .one)
+                    let fits = BoardLayout.valueWidth(figure, step: smallest) <= room
+                        || short.map { BoardLayout.valueWidth($0, step: smallest) <= room } == true
+                    if !fits { over.append(figure) }
+                }
+            }
+            bytes *= 10
+        }
+        try check(over.isEmpty, "every marked size fits a 1x tile at the smallest step, or its short form does: \(over)")
+    }
+
     private static var pills: [String: String] {
         Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.card.pill) }, uniquingKeysWith: { first, _ in first })
     }
@@ -265,11 +328,12 @@ import TinyEngine
         try check(MenuBarBoard.smartClean(clean).segments == nil, "the menu bar's Smart Clean tile has no bar (M17)")
     }
 
-    private static func cards(_ list: [(String, UInt64)]) -> [SmartCleanCard] {
+    private static func cards(_ list: [(String, UInt64)], ceilings: Set<String> = []) -> [SmartCleanCard] {
         let families = Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.family) }, uniquingKeysWith: { first, _ in first })
         return list.compactMap { id, bytes in
             families[id].map {
-                SmartCleanCard(id: id, name: id, family: $0, categoryIDs: [], available: CleanFigure(bytes: bytes), availableBytes: bytes,
+                SmartCleanCard(id: id, name: id, family: $0, categoryIDs: [],
+                               available: CleanFigure(bytes: bytes, mark: ceilings.contains(id) ? .upTo : .exact), availableBytes: bytes,
                                selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
             }
         }

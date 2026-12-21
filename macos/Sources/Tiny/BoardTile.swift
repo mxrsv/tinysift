@@ -144,7 +144,7 @@ struct BoardTile: View {
             Text(verbatim: "0").font(figureFont).hidden()
             if let figure = content.figure, content.barShare != nil, !BoardLayout.limitCaptionUnder {
                 // A limit: the caption follows the value on its baseline, and the bar takes the caption's line.
-                fitting { step in
+                fitting { step, _ in
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
                         figureText(figure, step: step).foregroundStyle(valueColor)
                         if let caption = content.captionText {
@@ -153,8 +153,8 @@ struct BoardTile: View {
                     }
                 }
             } else if let figure = content.figure {
-                fitting { step in
-                    figureText(figure, step: step)
+                fitting { step, compact in
+                    figureText(compact ?? figure, step: step)
                         .foregroundStyle(valueColor)
                         .opacity(content.dimmed ? Theme.Look.Board.dimmed : 1)
                         .lineLimit(1)
@@ -212,25 +212,31 @@ struct BoardTile: View {
         return content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value
     }
 
-    /// The value at the board's figure step, or a smaller step when it would not fit the tile (`987.6 GB` in a 1x tile): a value never
-    /// runs past the tile's inset and never cuts. Each try keeps its natural width, so the first that fits is the largest.
-    private func fitting<Value: View>(@ViewBuilder _ value: @escaping (TypeScale.Step) -> Value) -> some View {
+    /// The value at the board's figure step, or a smaller step when it would not fit the tile (`987.6 GB` in a 1x tile), then the figure's
+    /// short form at the smallest step (`988 GB max`, D250): a value never runs past the tile's inset and never cuts. Each try keeps its
+    /// natural width, so the first that fits is the largest.
+    private func fitting<Value: View>(@ViewBuilder _ value: @escaping (TypeScale.Step, String?) -> Value) -> some View {
         ViewThatFits(in: .horizontal) {
-            value(BoardFigure.steps[0]).fixedSize()
-            value(BoardFigure.steps[1]).fixedSize()
-            value(BoardFigure.steps[2]).fixedSize()
+            value(BoardFigure.steps[0], nil).fixedSize()
+            value(BoardFigure.steps[1], nil).fixedSize()
+            value(BoardFigure.steps[2], nil).fixedSize()
+            if let compact = content.compactFigure { value(BoardFigure.steps[2], compact).fixedSize() }
         }
     }
 
-    /// A number in SF Pro Rounded, a word (`Normal`) in SF Pro (D41). A size's unit (`12.1 GB`) takes the step's unit step, as every
-    /// figure with a unit does (`TypeScale.Step.unit`), so a 1x tile holds it.
+    /// A number in SF Pro Rounded, a word (`Normal`) in SF Pro (D41). A size's unit (`12.1 GB`) and the words around it (`up to`,
+    /// `found`, `max`) take the step's unit step, as every figure with a unit does (`TypeScale.Step.unit`), so only the number is large
+    /// and a 1x tile holds it (D250).
     private func figureText(_ figure: String, step: TypeScale.Step) -> Text {
         let font: Font = .scaled(step, .title)
         guard figure.contains(where: \.isNumber) else { return Text(figure).font(font) }
         if let split = BoardFigure.split(figure) {
-            let unit = Text(split.unit).font(.scaled(step.unit, .value))
-            // A toned value keeps its unit in the label's ink, so the tone marks the number (menu bar spec, round 3 fixes).
-            return Text(split.number).font(font).numerals() + (content.severity == .normal ? unit : unit.foregroundColor(Theme.Look.Board.label))
+            // A toned value keeps its words in the label's ink, so the tone marks the number (menu bar spec, round 3 fixes).
+            func small(_ words: String) -> Text {
+                let text = Text(words).font(.scaled(step.unit, .value))
+                return content.severity == .normal ? text : text.foregroundColor(Theme.Look.Board.label)
+            }
+            return small(split.lead) + Text(split.number).font(font).numerals() + small(split.unit)
         }
         return Text(figure).font(font).numerals()
     }

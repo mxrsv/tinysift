@@ -48,7 +48,8 @@ struct SmartCleanBand: Equatable {
         }
     }
 
-    private static func sidebarSize(_ bytes: UInt64, mark: CleanSizeMark) -> String {
+    /// UR-S2's size without its mark: also a 1x board tile's short ceiling (`BoardFigure.compact`).
+    static func sidebarSize(_ bytes: UInt64, mark: CleanSizeMark) -> String {
         let mb: UInt64 = 1_000_000, gb: UInt64 = 1_000_000_000, tb: UInt64 = 1_000_000_000_000
         guard bytes >= mb else { return CleanFigure.sizeText(bytes) }
         // Whole MB, whole GB, then tenths of a TB; a count that reaches 1000 of its unit moves up to the next one.
