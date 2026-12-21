@@ -82,9 +82,11 @@ enum BoardSheet: Equatable, Sendable {
     /// The Processes sheet (track B, D99 to D101, D218 to D227), on the popover's measure: CPU or Memory. A new measure moves within the open
     /// sheet, as a new focus does on the Review sheet.
     case processes(BoardPopoverKind)
+    /// The Agents sheet (track C item 4, D124 to D139 as a sheet, owner 2026-12-18): limits, then sessions by repo.
+    case agents
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents }
 
     var kind: Kind {
         switch self {
@@ -98,6 +100,7 @@ enum BoardSheet: Equatable, Sendable {
         case .browsers: .browsers
         case .applications: .applications
         case .processes: .processes
+        case .agents: .agents
         }
     }
 }
@@ -128,24 +131,8 @@ extension AppState {
     /// (D136), a waiting or unreadable source as such; an offer to show Claude's limits is no tile. Claude's limit shows only while
     /// the board is on (D128, D141), so the released popover keeps none.
     func boardLimits(now: Date, locale: Locale = .autoupdatingCurrent) -> [BoardAgents.Limit] {
-        let history = statsFacts.limits.history
-        return agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError).compactMap { tile in
-            switch tile.content {
-            case .windows(let windows):
-                guard let first = windows.first else { return nil }
-                let limit = OverviewLimit(tool: tile.tool, window: first, now: now, locale: locale)
-                let runOut = LimitWindowID(tool: tile.tool, label: first.label).flatMap { history.runOut($0, at: now) }
-                return BoardAgents.Limit(tool: tile.tool, window: limit.window, percentLeft: limit.percentLeft, share: limit.share,
-                                         resets: first.resetsAt.map { OverviewLimit.clock($0, now: now, locale: locale) },
-                                         runsOut: runOut.map { OverviewLimit.clock($0.runsOutAt, now: now, locale: locale) })
-            case .unavailable:
-                return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0)
-            case .waiting:
-                return BoardAgents.Limit(tool: tile.tool, window: nil, percentLeft: 0, share: 0, waiting: true)
-            case .offer:
-                return nil
-            }
-        }
+        let tiles = agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError)
+        return BoardAgents.Limit.readings(tiles, history: statsFacts.limits.history, now: now, locale: locale, tab: false)
     }
 
     /// TOOLS' standing per scan-backed page: its phase, its kept total and, while it scans, its count so far (D153).
@@ -302,6 +289,7 @@ extension AppState {
             case .browsers: BoardBrowsersSheet.title
             case .applications: BoardApplicationsSheet.title
             case .processes: BoardProcessesSheet.title
+            case .agents: AgentsSheetCopy.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
         }
@@ -373,6 +361,13 @@ extension AppState {
             boardAfterDisk = nil
             boardTrail = []
             boardSheet = .applications
+            return true
+        // The AGENTS strip's Sessions, More and session tiles, Search and the menu bar open the Agents sheet as a new trail (D154); a
+        // session's landing opens its repo there (`statsOpenRequest`).
+        case .agents:
+            boardAfterDisk = nil
+            boardTrail = []
+            boardSheet = .agents
             return true
         // Search's Open and the menu bar's app rows land on the tile's popover (D67, Kept: "Open lands on the tile's popover or
         // sheet"). The popover lists the top five apps, so a searched app may not be among them; a request for its row is dropped.

@@ -439,6 +439,11 @@ struct BoardAgents: Equatable {
         var resets: String? = nil
         /// The projected run-out's clock time when it comes before the reset (`LimitHistory.runOut`); nil without a projection.
         var runsOut: String? = nil
+        var age: String?
+        var removable = false
+        var note: String?
+        var offerHidesHints: Bool?
+        var missingReading = false
 
         /// D136: the window in lower case and the time, `of 5-hour limit left · resets 15:30` or `· out ~13:50`.
         var caption: String? {
@@ -461,20 +466,26 @@ struct BoardAgents: Equatable {
         let cpu: Double?
     }
 
-    init(limits: [Limit], sessions: [Session]) {
+    static func limitTiles(_ limits: [Limit], tab: Bool) -> [BoardTileContent] {
         var seenLimitIDs: [String: Int] = [:]
-        var tiles = limits.map { limit -> BoardTileContent in
+        return limits.map { limit -> BoardTileContent in
             let baseID = "limit-\(limit.tool.rawValue)" + (limit.account.map { "-\($0)" } ?? "")
             let count = seenLimitIDs[baseID, default: 0]
             seenLimitIDs[baseID] = count + 1
-            let id = count == 0 ? baseID : "\(baseID)-\(count)"
+            let key = count == 0 ? baseID : "\(baseID)-\(count)"
+            let id = tab ? key + "-" + (limit.window ?? "source") : key
             let label = limit.account.map { "\(limit.tool.displayName) (\($0))" } ?? limit.tool.displayName
             // An unreadable limit opens its reason (D150); the menu bar popover keeps its Agents page (`MenuBarBoard.agentTiles`).
             var tile = BoardTileContent(id: id, label: label, glyph: .tool(limit.tool), width: .two,
                                         state: limit.waiting ? .warming : .unavailable, target: limit.waiting ? .screen(.agents) : .reason)
             tile.labelMayCut = limit.account != nil
+            tile.limit = limit
             tile.barLane = true
-            if limit.window != nil {
+            if limit.offerHidesHints != nil {
+                tile.state = .notInstalled("Show limits")
+                tile.target = .screen(.agents)
+            } else if limit.window != nil {
+                tile.lowLimit = tab && limit.share <= AttentionRules.lowLimit / 100
                 tile.state = .value("\(limit.percentLeft)%")
                 tile.target = .screen(.agents)
                 // Beside the value, in the released popover, only the window's words fit.
@@ -488,6 +499,10 @@ struct BoardAgents: Equatable {
             }
             return tile
         }
+    }
+
+    init(limits: [Limit], sessions: [Session]) {
+        var tiles = Self.limitTiles(limits, tab: false)
         let ranked = sessions.sorted { ($0.cpu ?? -1) > ($1.cpu ?? -1) }
         let shown = ranked.count > Self.sessionCount + 1 ? Array(ranked.prefix(Self.sessionCount)) : ranked
         tiles += shown.map { session in

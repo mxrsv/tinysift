@@ -2,7 +2,7 @@
 
 TinySift is the native Mac app (a local build is named TinySift Dev). Its main window is one
 [board](../../macos/Sources/Tiny/BoardView.swift) of live tiles in five dark strips, **SYSTEM**, **CLEAN**, **TOOLS**, **APPS** and
-**AGENTS** ([strips](../../macos/Sources/Tiny/BoardStrips.swift)), under a thin top bar with the wordmark, `Board · Agents`, a warning
+**AGENTS** ([strips](../../macos/Sources/Tiny/BoardStrips.swift)), under a thin top bar with the wordmark, a warning
 chip when an alert stands, and a **…** menu (Edit Board, Settings…). There is no sidebar. Each tile shows one real figure and opens its
 details in a popover or a sheet, never inside the tile. What it reads stays on your Mac, apart from one number per Clean (see **Add to
 the total cleaned on tinysift.app** under Settings), and removing files requires confirmation. TinySift is free and open source under
@@ -179,14 +179,17 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**. Its
   children and **More** open the same sheet at their group. After a run the [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
   says what was freed, what moved to the Trash and what stayed.
-- **TOOLS**, **APPS** and **AGENTS** show their figures and limits; the **Agents** tab in the top bar lists the running sessions.
+- **TOOLS**, **APPS** and **AGENTS** show their figures and limits; the **Agents** sheet lists the limits and the running sessions by
+  repo. An AGENTS session tile, or a session line on the Agents sheet, opens the session's
+  [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
+  time and memory, its ports, PID and parent, its five busiest processes, and **Open Folder**, **Copy Path** and **Quit…**, which asks
+  first. Force Quit stays in the session line's **⋯**, and every process in the full process list.
 - **…** › **Edit Board** reorders tiles within their strip, hides or shows them, and reorders strips.
 
 ### Not on the board yet
 
-Large Files, Duplicates, Projects, Docker, Browsers, Applications (with Uninstall and Homebrew updates) and the full process list open as
-sheets over the board. The other sidebar pages are gone and have no sheet yet: **Login Items**, the **Agents** page and
-Storage's folder levels. A tile, a menu bar item, a notification or Search that would open one of them keeps the board and shows a
+Large Files, Duplicates, Projects, Docker, Browsers, Applications (with Uninstall and Homebrew updates), Agents and the full process list
+open as sheets over the board. The other sidebar pages are gone and have no sheet yet: **Login Items** and Storage's folder levels. A tile, a menu bar item, a notification or Search that would open one of them keeps the board and shows a
 toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)). The command-line tool `sift` still
 covers login items and scans ([CLI guide](../README.md#user-guides)).
 

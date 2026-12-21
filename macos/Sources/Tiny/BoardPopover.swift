@@ -182,7 +182,7 @@ private struct BoardPopoverPanel<Graphic: View>: View {
 
 /// One app: its icon, its name, then on hover (or keyboard focus) its Quit, and its figure. Quit asks through the window's confirmation;
 /// VoiceOver offers it as an action on the row.
-private struct BoardPopoverRowView: View {
+struct BoardPopoverRowView: View {
     let row: BoardPopoverRow
     var pointed = false
     let quit: () -> Void

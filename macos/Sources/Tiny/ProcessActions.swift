@@ -247,7 +247,10 @@ final class ActionState {
     typealias Terminate = @Sendable (FfiTerminateTarget, FfiTerminateKind) async throws -> FfiTerminateOutcome
     typealias QuitApp = @MainActor (AppQuitTarget) async -> AppQuitOutcome
 
-    private(set) var pending: ActionRequest?
+    private(set) var pending: ActionRequest? {
+        didSet { if pending == nil { pendingCheck = nil } }
+    }
+    @ObservationIgnored private var pendingCheck: (() -> ActionNotice?)?
     private(set) var running: RunningAction?
     /// An unknown outcome stays until it is itself dismissed: a later notice only covers it.
     private(set) var notice: ActionNotice? {
@@ -292,7 +295,9 @@ final class ActionState {
     func request(app: AppQuitTarget) { open(ActionCopy.request(app: app)) }
 
     /// A request built elsewhere (`AgentsEnd`): confirmed like any other, one at a time.
-    func request(_ request: ActionRequest) { open(request) }
+    func request(_ request: ActionRequest, recheck: (() -> ActionNotice?)? = nil) {
+        open(request, recheck: recheck)
+    }
 
     func cancel() { pending = nil }
 
@@ -320,7 +325,9 @@ final class ActionState {
     @discardableResult
     func confirm(_ request: ActionRequest) -> Task<Void, Never>? {
         guard pending?.id == request.id else { return nil }
+        let refusal = pendingCheck?()
         pending = nil
+        if let refusal { end(request.id, with: refusal); return nil }
         guard running == nil else { end(request.id, with: ActionCopy.busy); return nil }
         do { try marker.begin(request.id, summary: request.summary) } catch {
             end(request.id, with: ActionCopy.markerFailed(request.summary, error))
@@ -365,8 +372,9 @@ final class ActionState {
 
     /// One question at a time: a request while another waits is refused visibly, never put in its place, so the question on
     /// screen still answers for what it names.
-    private func open(_ request: ActionRequest) {
+    private func open(_ request: ActionRequest, recheck: (() -> ActionNotice?)? = nil) {
         if let blocker { notice = blocker; return }
+        pendingCheck = recheck
         pending = request
     }
 

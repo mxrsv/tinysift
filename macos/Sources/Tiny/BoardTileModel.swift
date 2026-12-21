@@ -92,6 +92,8 @@ struct BoardTileContent: Equatable, Identifiable {
     /// A reading in warning says so on its tile (menu bar spec M14): the value in the warning or critical tone and a small triangle after
     /// the label. Only the menu bar popover sets it; the board's tiles stay normal.
     var severity = Severity.normal
+    var limit: BoardAgents.Limit?
+    var lowLimit = false
 
     /// A limit's share left while it has a figure; its bar takes the tile's bottom inset on the board, the caption's line in the released
     /// popover (`BoardLayout.limitCaptionUnder`).
@@ -138,6 +140,8 @@ struct BoardTileContent: Equatable, Identifiable {
         if graphic == .stop { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
         // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
+        if let age = limit?.age { parts.append("read \(age)") }
+        if lowLimit { parts.append(BoardTileContent.warning) }
         if target == .reason { parts.append(BoardReason.showWhy) }
         if severity != .normal { parts.append(severity == .critical ? BoardTileContent.critical : BoardTileContent.warning) }
         return parts.joined(separator: ", ")

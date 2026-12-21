@@ -73,6 +73,11 @@ enum SceneSurface: Equatable {
                         (.specimen(["LookFloatingNotice", "ActionToast"]), ["blocks-notice"]),
         (.specimen(["LookButton", "LookIconButton", "LookTickBox", "LookBar"]), ["blocks-surfaces"]),
                                         (.specimen(["GlyphImage"]), ["blocks-broom"]),
+        // The board's Agents sheet.
+        (.view("AgentsSheetView"), ["agents-sheet", "agents-sheet-empty", "agents-sheet-off", "agents-sheet-waiting",
+            "agents-sheet-offer", "agents-sheet-limit", "agents-sheet-unavailable", "agents-sheet-worst"]),
+        // An agent session's popover: under a session tile, or a session line of the Agents sheet.
+        (.view("BoardSessionPopoverView"), ["board-session-popover", "board-session-popover-worst", "agents-sheet-session-popover"]),
                         // The widget board: the main window.
         (.view("BoardView"), ["board", "board-first-scan", "board-first-scan-ask", "board-scanning", "board-cleaning", "board-worst",
                               "board-scan-failed", "board-reason-worst"]),

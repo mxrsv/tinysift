@@ -212,6 +212,7 @@ extension AppState {
     /// A card or a result opens the window on the Agents screen, which consumes `opening`.
     func openAgents(_ opening: AgentsOpening) {
         screen = .agents
+        if boardSheet != nil { return }
         agentsOpening = opening
     }
 

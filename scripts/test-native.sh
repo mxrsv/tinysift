@@ -103,8 +103,8 @@ SPARKLES_SITES="$(grep -rnE '"sparkles"' "$ROOT"/macos/Sources/Tiny || true)"
 echo "PASS: no source names the sparkles symbol"
 # A warning is the line triangle and critical the filled octagon (DESIGN.md, App colour): the board, its sheets, the menu bar's board and
 # toasts, and the floating notice take them from `Severity.symbol`. Smart Clean's symbol there is the broom (`BoardTileContent.Glyph.broom`,
-# `MenuBarToast.Icon.broom`), never the paintbrush that stood in for it (owner, 2026-12-17). The Agents tab's small filled triangle
-# (widget-board D137) is the one exception; name its file here when it is built.
+# `MenuBarToast.Icon.broom`), never the paintbrush that stood in for it (owner, 2026-12-17). The Agents sheet's small filled triangle
+# (widget-board D137) is the one exception; AgentsSheetWarning in AgentsSheet.swift owns it.
 BOARD_SYMBOLS="$(grep -nE '"exclamationmark\.(triangle\.fill|circle)"|"paintbrush|Screen\.smartClean\.icon' "$ROOT"/macos/Sources/Tiny/Board*.swift \
   "$ROOT"/macos/Sources/Tiny/MenuBar*.swift "$ROOT"/macos/Sources/Tiny/LookFloatingNotice.swift || true)"
 [ -z "$BOARD_SYMBOLS" ] || { echo "$BOARD_SYMBOLS" >&2; echo "FAIL: a board surface names a warning symbol or the paintbrush itself; take Severity.symbol (the line triangle, the filled octagon) and the broom" >&2; exit 1; }
@@ -557,10 +557,12 @@ SOURCES=(
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
+  "$ROOT/macos/Sources/Tiny/AgentsSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
   "$ROOT/macos/Sources/Tiny/BoardArrangement.swift"
   "$ROOT/macos/Sources/Tiny/BoardFocusMove.swift"
   "$ROOT/macos/Sources/Tiny/BoardPopoverModel.swift"
+  "$ROOT/macos/Sources/Tiny/BoardSessionPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardDiskSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewItems.swift"
@@ -678,9 +680,11 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DevFlagsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/AgentsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardKeysTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardPopoverTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardSessionPopoverTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
