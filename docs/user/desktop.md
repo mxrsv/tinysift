@@ -3,7 +3,7 @@
 TinySift is the native Mac app (a local build is named TinySift Dev). Its main window is one
 [board](../../macos/Sources/Tiny/BoardView.swift) of live tiles in five dark strips, **SYSTEM**, **CLEAN**, **TOOLS**, **APPS** and
 **AGENTS** ([strips](../../macos/Sources/Tiny/BoardStrips.swift)), under a thin top bar with the wordmark, a warning
-chip when an alert stands, and a **…** menu (Edit Board, Settings…). There is no sidebar. Each tile shows one real figure and opens its
+chip when an alert stands, and a **…** menu (Edit Board, Search, Settings…). There is no sidebar. Each tile shows one real figure and opens its
 details in a popover or a sheet, never inside the tile. What it reads stays on your Mac, apart from one number per Clean (see **Add to
 the total cleaned on tinysift.app** under Settings), and removing files requires confirmation. TinySift is free and open source under
 GPL-3.0-only. The board's decisions are recorded in its [spec](../specs/2026-12-13-widget-board.md).
@@ -59,11 +59,10 @@ smaller window sizes.
   Option, Escape leaves it as it was and Delete clears it; a **×** beside a recorded shortcut clears it with the pointer. From any app the shortcut shows the popover and, pressed again, hides it
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)). A combination macOS or another app already uses is not saved, and the
   row says so in words.
-  On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**) and **Welcome page** with **Show**,
-  which opens the welcome page again.
+  On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**).
   **Reset all settings** with **Reset…** asks first, then returns **Open in the menu bar only at
-  login**, the menu bar item's style and readings, the sidebar pages, the global shortcut, the update
-  rate, the network unit, the alerts, the agent switches, Clean's idle days and **Scan automatically** to their defaults. Your
+  login**, the menu bar item's style, readings and their order, the sidebar pages, the global shortcut, the update
+  rate, the network unit, the alerts, the agent switches, Clean's idle days and automatic scans to their defaults. Your
   Kept paths, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Add to the total cleaned on
   tinysift.app**, **Claude Code limits**, **Ask Anthropic for Claude Code limits** and update checks
   stay as they are.
@@ -79,34 +78,35 @@ smaller window sizes.
   a row's **⋯** moves it one place with **Move Up** or **Move Down**, for the keyboard, VoiceOver and anyone who does not drag.
 - [**Monitor**](../../macos/Sources/Tiny/MonitorSettingsView.swift) has **Update readings every** (**1 s**, **2 s** or **5 s**,
   **2 s** by default) and **Network speed** (**MB/s**, the default, or **Mbps**). The old **Sidebar pages** switches went with the
-  sidebar: pages hidden there before the board start as hidden tiles once, and **Edit Board** hides tiles now; Search lists every
-  page ([sidebar](../../macos/Sources/Tiny/AppStateSidebar.swift)).
+  sidebar: pages hidden there before the board start as hidden tiles once, and **Edit Board** hides tiles now; **Search** (⌘K) lists
+  every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)).
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found
-  space**, whose level and switch sit on **Scan automatically** under [Smart Clean](#smart-clean) (its row says **Set on Smart Clean**). Each sends one macOS notification per episode; while macOS has notifications
+  space**, whose row has no level or switch, only **Set on Smart Clean**, which opens Smart Clean's Review
+  ([row](../../macos/Sources/Tiny/AlertsSettingsView.swift)). No screen sets the scan schedule in this version: a schedule set in an
+  earlier version still runs ([scheduler](../../macos/Sources/Tiny/ScheduledScan.swift)), and **Reset all settings** turns it off. Each sends one macOS notification per episode; while macOS has notifications
   turned off for TinySift the page says so and opens System Settings. In development and canary builds only, every alert also
   drops a small dark toast under TinySift's menu bar item once per episode, whatever its **Notify** says, and once more if it gets
   worse (a Mac from Serious to Critical, a limit to 0%). It names the alert and its figure, goes after 6 seconds (it waits while the
-  pointer is on it), and a click opens that reading: the startup disk, CPU, Memory, Agents' limits or Smart Clean's review. A
+  pointer is on it), and a click opens that reading: the startup disk, CPU, Memory, the menu bar popover for a limit, or Smart Clean's review. A
   toast that comes while the popover is open is skipped; one that comes while the screen is locked or the menu bar hidden shows
-  when you are back. **Show alerts under the menu bar item**, above the rows, turns every toast off
+  when you are back. In those builds **Show alerts under the menu bar item**, above the rows, turns every toast off
   ([toasts](../../macos/Sources/Tiny/MenuBarToast.swift)). Those builds also drop the item's drive icon: the disk's toast says it.
 - [**Agents**](../../macos/Sources/Tiny/AgentsSettingsView.swift) has a switch for **Claude Code**, **Codex**, **Antigravity** (the
   `agy` command line) and **OpenCode**, all on. A tool
   switched off has no sessions, limit tile or logo on any screen or in the popover, and its limit source is no longer read; its
   processes are listed like any other process. With all off, Agents says so in one line with **Agents settings…**. **Claude Code
-  limits** is the switch behind the tile's **Show Claude limits** and **Turn off**: on, it adds a step to Claude Code's status line;
+  limits** is the switch behind **Show Claude limits** and **Turn off** on the Agents sheet: on, it adds a step to Claude Code's status line;
   off, it removes the step and restores yours. It shows what is installed, and is disabled where Claude Code is not set up.
   The status line runs only while Claude Code is open in a terminal, so the app also asks Anthropic for the same figures
   Claude Code's `/usage` shows, with Claude Code's own sign-in, at most every 3 minutes
   ([client](../../macos/Sources/Tiny/ClaudeUsage.swift)); the newer of the two is shown, and with the server's figures the tile
   needs no **Show Claude limits**. **Ask Anthropic for Claude Code limits** (on by default) turns that request off: off, the app
   reads no token and sends nothing, and Claude's limit comes from the status-line step alone
-  ([setting](../../macos/Sources/Tiny/AgentsSettingsView.swift)). Claude's limit tile on the widget board, and in the popover while
-  the board is on, shows in development and canary builds only. Codex's limits come from the end of its newest session log, archived ones included.
+  ([setting](../../macos/Sources/Tiny/AgentsSettingsView.swift)). Claude's limit tile on the board and in the popover shows in every build while **Claude Code** is on and has a reading; until then the Agents sheet offers **Show Claude limits**. Codex's limits come from the end of its newest session log, archived ones included.
 - [**Clean**](../../macos/Sources/Tiny/CleanSettingsView.swift) has **Build output is idle after** (**7 days**, **14 days** or
-  **30 days**, 7 by default), **Use Trash for rebuilt items** and [**Kept paths**](#kept-paths). The number is how many days
+  **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that
   many days. Choosing another number discards the results you have and the last-scan figure, because both were sorted by the old
   one: Smart Clean asks for a new scan before it cleans anything. **Use Trash for rebuilt items** is off by default; on, caches and
@@ -134,9 +134,9 @@ not the files.
 
 The item shows the TinySift logo, with an orange dot on its corner when the startup disk is almost full. In Settings › Menu Bar you
 can instead show up to two readings in the bar (CPU, RAM, Network, Free disk, Agent limit, Battery or Thermal), each on one line: the
-icon its page has in the sidebar (a chip for CPU, a memory stick for RAM, a drive for Free disk, a battery filled to its charge, a
+reading's icon (a chip for CPU, a memory stick for RAM, a drive for Free disk, a battery filled to its charge, a
 thermometer), or the agent tool's logo, then the value; Network shows its download over its upload. A value turns orange or red,
-with a dot on its icon's corner, only at the level its page marks as warning or critical. When the startup disk is almost full and
+with a dot on its icon's corner, only at its warning or critical level. When the startup disk is almost full and
 Free disk is not shown, a drive icon with an orange dot appears before the readings. A
 reading with no measurement shows a dash. Hover the item for a tooltip naming each reading. Everything below, the popover and the right-click menu, works the same in
 every style.
@@ -151,7 +151,7 @@ the window's. Top to bottom:
   - **Smart Clean**: what the last scan found and how old it is, or "No cleanup scan yet". The tile opens Smart Clean's Review and
     never starts a scan.
   - **CPU** (share of the whole Mac and the busy cores), **Memory** (share used) and **Startup disk** (free space, with a dot for
-    every 2% used). CPU and Memory open their pages; the disk opens Storage.
+    every 2% used). CPU and Memory open their board popovers; the disk opens the Startup disk sheet.
   - The agents: an agent limit with the share left, then the live sessions by CPU; when they do not fit, a **More** tile counts
     the rest. With none, "No agents running".
 
@@ -173,7 +173,9 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 - **SYSTEM** reads live and never scans: CPU and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile
   with the last hour, the top five apps and agents (each with Quit on hover or keyboard focus) and **Open in Activity Monitor**. The
   Startup disk tile opens the [Startup disk sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by group, one
-  level down into a group's ten largest items.
+  level down into a group's ten largest items. A folder there opens its own level in place, with Back (⌘[); the header's **⋯** adds
+  **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu offers **Clean Inside This
+  Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
 - **CLEAN** is Smart Clean: its tile scans in place (the first scan asks about Full Disk Access in a
   [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
@@ -193,12 +195,12 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   item System Settings can switch it offers **Open Login Items**. **System Settings** in the header opens Login Items there.
 - **…** › **Edit Board** reorders tiles within their strip, hides or shows them, and reorders strips.
 
-### Not on the board yet
+### Sheets
 
-Large Files, Duplicates, Projects, Docker, Browsers, Applications (with Uninstall and Homebrew updates), Agents, Login Items and the
-full process list open as sheets over the board. Storage's folder levels are gone and have no sheet yet: a link that would open one
-keeps the board and shows a toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)). The
-command-line tool `sift` still covers folder scans ([CLI guide](../README.md#user-guides)).
+Large Files, Duplicates, Projects, Browsers, Applications (with Uninstall and Homebrew updates), Agents, Login Items and the full
+process list open as sheets over the board; so does Docker, in development and canary builds only
+([switch](../../macos/Sources/Tiny/DockerPageSwitch.swift)). A link to a page the board has no drawing for keeps the board and shows a
+toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)).
 
 
 ## Permissions

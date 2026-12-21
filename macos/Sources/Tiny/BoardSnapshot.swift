@@ -107,19 +107,23 @@ extension BoardFixture {
         Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.card.pill) }, uniquingKeysWith: { first, _ in first })
     }
 
-    static func cards(_ list: [(String, UInt64)]) -> [SmartCleanCard] {
+    /// Tool-run groups whose figure is a ceiling, as Homebrew's and the package managers' own estimates are (D55, D250).
+    static let ceilings: Set<String> = ["homebrew", "pkg"]
+
+    static func cards(_ list: [(String, UInt64)], ceilings: Set<String> = []) -> [SmartCleanCard] {
         let families = Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.family) }, uniquingKeysWith: { first, _ in first })
         return list.compactMap { id, bytes in
             families[id].map { family in
-                SmartCleanCard(id: id, name: CleanCatalog.cardNames[id] ?? id, family: family, categoryIDs: [], available: CleanFigure(bytes: bytes),
+                SmartCleanCard(id: id, name: CleanCatalog.cardNames[id] ?? id, family: family, categoryIDs: [],
+                               available: CleanFigure(bytes: bytes, mark: ceilings.contains(id) ? .upTo : .exact),
                                availableBytes: bytes, selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
             }
         }
     }
 
-    static func lastScan(_ list: [(String, UInt64)], at date: Date) -> CleanLastScan {
+    static func lastScan(_ list: [(String, UInt64)], at date: Date, ceilings: Set<String> = []) -> CleanLastScan {
         CleanLastScan(bytes: list.reduce(0) { $0 + $1.1 }, isLowerBound: false, finishedAt: date,
-                      cards: list.map { CleanLastScan.Card(id: $0.0, found: $0.1, ticked: 0) })
+                      cards: list.map { CleanLastScan.Card(id: $0.0, found: $0.1, ticked: 0, foundMark: ceilings.contains($0.0) ? .upTo : nil) })
     }
 
     static func kept(_ bytes: UInt64, at date: Date = twoDaysAgo) -> CleanLastScan {
@@ -163,7 +167,8 @@ extension BoardFixture {
     static func busy() -> BoardContent {
         BoardContent(
             system: system(),
-            clean: BoardClean(phase: .results, cards: cards(cleanBytes), lastScan: lastScan(cleanBytes, at: twoDaysAgo), pills: pills, now: now),
+            clean: BoardClean(phase: .results, cards: cards(cleanBytes, ceilings: ceilings), lastScan: lastScan(cleanBytes, at: twoDaysAgo, ceilings: ceilings),
+                              pills: pills, now: now),
             tools: BoardTools(listed: listed, found: [.largeFiles: found(48_300_000_000), .duplicates: found(3_400_000_000),
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                               docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now),
@@ -197,7 +202,7 @@ extension BoardFixture {
     static func scanning() -> BoardContent {
         BoardContent(
             system: system(),
-            clean: BoardClean(phase: .scanning, cards: [], lastScan: lastScan(cleanBytes, at: twoDaysAgo), pills: pills, scan: scanLine,
+            clean: BoardClean(phase: .scanning, cards: [], lastScan: lastScan(cleanBytes, at: twoDaysAgo, ceilings: ceilings), pills: pills, scan: scanLine,
                               now: now),
             tools: BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .scanning, kept: kept(48_300_000_000)),
                                                      .duplicates: BoardTools.Found(page: .scanning, kept: nil),
@@ -211,12 +216,16 @@ extension BoardFixture {
     /// `board-cleaning`: a Clean of 3 of 12 items a quarter through, the groups keeping their figures until the report (D78).
     static func cleaning() -> BoardContent {
         var content = busy()
-        content.clean = BoardClean(phase: .results, cards: cards(cleanBytes), lastScan: lastScan(cleanBytes, at: twoDaysAgo), pills: pills,
-                                   cleaning: BoardClean.Cleaning(processed: CleanFigure.amount(4_210_000_000, mark: .exact), caption: "Cleaning… 3 of 12 · 25%", level: 0.25,
+        content.clean = BoardClean(phase: .results, cards: cards(cleanBytes, ceilings: ceilings), lastScan: lastScan(cleanBytes, at: twoDaysAgo, ceilings: ceilings),
+                                   pills: pills, cleaning: BoardClean.Cleaning(processed: CleanFigure.amount(4_210_000_000, mark: .exact), caption: "Cleaning… 3 of 12 · 25%", level: 0.25,
                                                                  stopHeld: false),
                                    now: now)
         return content
     }
+
+    /// `board-worst`'s ceilings: a 987.6 GB child, too wide with `max` even at the smallest step, draws its short form (`988 GB max`), and
+    /// More sums a ceiling (D250).
+    static let worstCeilings: Set<String> = ["font-quicklook-caches", "chat"]
 
     /// `board-worst`: every reading and list at its worst; the longest group names lead CLEAN; the disk is 99% full.
     static func worst() -> BoardContent {
@@ -226,8 +235,8 @@ extension BoardFixture {
         return BoardContent(
             system: BoardSystem(usage: usage(cpu: nil, memoryGiB: nil, pressure: .critical, swapGiB: 6.4), capacity: worstDisk, sampling: false,
                                 awaitsDisk: false, swap: swapLine(gib: [1.1, 1.3, 1.2, 2.0, 2.4, 2.3, 3.1, 3.6, 4.4, 4.2, 5.0, 5.6, 6.4])),
-            clean: BoardClean(phase: .results, cards: cards(long), lastScan: lastScan(long, at: now.addingTimeInterval(-6 * 24 * 3600)), pills: pills,
-                              now: now),
+            clean: BoardClean(phase: .results, cards: cards(long, ceilings: worstCeilings),
+                              lastScan: lastScan(long, at: now.addingTimeInterval(-6 * 24 * 3600), ceilings: worstCeilings), pills: pills, now: now),
             tools: BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .lost, kept: nil), .duplicates: found(1_234_567_890_123),
                                                      .projects: BoardTools.Found(page: .found(nil), kept: nil), .browsers: BoardTools.Found(page: .lost, kept: nil)],
                               docker: .unavailable("Docker isn’t on this Mac"), largeFilesFloor: "100 MB", now: now),
@@ -248,8 +257,8 @@ extension BoardFixture {
     /// `board-scan-failed`: Smart Clean's rescan failed and its reason is open under its tile.
     static func scanFailed() -> BoardContent {
         var content = busy()
-        content.clean = BoardClean(phase: .results, cards: cards(cleanBytes), lastScan: lastScan(cleanBytes, at: twoDaysAgo), pills: pills,
-                                   failed: true, now: now)
+        content.clean = BoardClean(phase: .results, cards: cards(cleanBytes, ceilings: ceilings), lastScan: lastScan(cleanBytes, at: twoDaysAgo, ceilings: ceilings),
+                                   pills: pills, failed: true, now: now)
         content.tools = BoardTools(listed: listed, found: [.largeFiles: largeFilesScanning, .duplicates: found(3_400_000_000),
                                                           .projects: found(8_400_000_000), .browsers: BoardTools.Found(page: .lost, kept: nil)],
                                    docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now)

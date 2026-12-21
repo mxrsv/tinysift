@@ -28,7 +28,7 @@ A native macOS menu bar app that keeps a Mac clean, with a beautiful, minimal in
 - **Monitor (secondary):** shows the state of the Mac and of each AI coding agent session.
 - The app lives in the menu bar; closing the window keeps it running there.
 
-What each page does: [desktop guide](docs/user/desktop.md).
+What each part of the app does: [desktop guide](docs/user/desktop.md).
 
 ## Positioning
 
