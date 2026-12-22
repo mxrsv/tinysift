@@ -184,7 +184,9 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   confirmation appears cancels that Clean. While a clean runs, its tile is **Stop**; once pressed it says *Stopping…* until the item
   under way is done. Its children and **More** open the same sheet at their group. After a run the
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
-  says what was freed, what moved to the Trash and what stayed.
+  says what was freed, what moved to the Trash and what stayed. When the scan could not read some folders, both sheets say so, name the
+  groups it affects and offer **Allow Full Disk Access** while macOS does not grant it
+  ([rule](../../macos/Sources/Tiny/LookSmartCleanModel.swift)). After you allow it, scan again: the line describes the scan you are looking at.
 - **TOOLS**, **APPS** and **AGENTS** show their figures and limits. A [TOOLS tile](../../macos/Sources/Tiny/BoardTile.swift) with no
   figure shows its icon and name and says where it stands: *not scanned yet*, *scanned 9 days ago* once its last scan is older than
   7 days, or *scan stopped*; click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after

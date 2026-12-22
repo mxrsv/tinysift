@@ -33,3 +33,35 @@ struct LookSmartCleanFreeSpace: Equatable {
 
     private static func text(_ bytes: Int64) -> String { CleanCopy.bytes(UInt64(max(0, bytes))) }
 }
+
+/// The groups whose categories the last scan could not read in full: an unreadable path, or an item with unreadable entries, so the
+/// group's figure is a floor (`CleanCopy.isLowerBound`). Read from the scan's own result, never from how the first scan's Full Disk
+/// Access question was answered: access lost long after that answer leaves folders out just the same (release 0.17 T3).
+enum SmartCleanUnread {
+    /// Named as the sheets name them, each group once: first the groups left out entirely, which have no row to show it, in the
+    /// catalogue's order; then the listed rows in theirs.
+    static func names(categories: [FfiCleanCategory], rowOrder: [String], cards: [CleanCatalog.SmartEntry]) -> [String] {
+        let unread = Set(categories.filter(CleanCopy.isLowerBound).map(\.id))
+        guard !unread.isEmpty else { return [] }
+        var seen: Set<String> = []
+        let groups = cards.compactMap { entry -> (id: String, name: String)? in
+            guard !unread.isDisjoint(with: entry.card.categoryIDs), seen.insert(entry.card.id).inserted else { return nil }
+            return (entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title)
+        }
+        let rank = Dictionary(rowOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return groups.enumerated().sorted { first, second in
+            (rank[first.element.id] ?? -1, first.offset) < (rank[second.element.id] ?? -1, second.offset)
+        }.map(\.element.name)
+    }
+
+    @MainActor static func names(clean: CleanState, rowOrder: [String]) -> [String] {
+        names(categories: clean.categories, rowOrder: rowOrder, cards: clean.smartCards)
+    }
+
+    /// "Some folders couldn’t be read. TinySift couldn’t read part of Trash and Mail Attachments. Full Disk Access may fix that.", its
+    /// first words the Large Files and Duplicates sheets'. Full Disk Access is named only when macOS refuses it now. Nil when the scan
+    /// read everything.
+    static func text(_ names: [String], access: UnreadAccess) -> String? {
+        names.isEmpty ? nil : "\(LargeFilesCopy.unreadTitle). \(PermissionCopy.unreadPart(names, blamesAccess: access.blamesAccess))"
+    }
+}

@@ -29,6 +29,8 @@ struct BoardReviewSheetView: View {
         var leaveFolder: () -> Void = {}
         /// Empty Trash from a folder Clean's result line (routed to the whole home, never the folder state).
         var emptyTrash: () -> Void = {}
+        /// The Full Disk Access guide, from the unread line.
+        var allowAccess: () -> Void = {}
     }
 
     let review: BoardReview
@@ -39,6 +41,8 @@ struct BoardReviewSheetView: View {
     var lastClean: String?
     /// True while a folder Clean, preview or confirmation holds the folder chip's `×` off (FS8).
     var folderLocked = false
+    /// What macOS says of Full Disk Access now, for the unread line.
+    var access = UnreadAccess.unknown
     /// The items of a group, read only for the one open row (D80); nil for a group the Review panel does not know.
     var items: (String) -> BoardReviewItems? = { _ in nil }
     /// The selection, for the items' ticks.
@@ -60,13 +64,14 @@ struct BoardReviewSheetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(review: BoardReview, focus: BoardReviewFocus = .top, trail: [BoardCrumbStep] = [], lastClean: String? = nil,
-         folderLocked: Bool = false, items: @escaping (String) -> BoardReviewItems? = { _ in nil }, ticked: Set<String> = [],
+         folderLocked: Bool = false, access: UnreadAccess = .unknown, items: @escaping (String) -> BoardReviewItems? = { _ in nil }, ticked: Set<String> = [],
          expanded: Bool = false, actions: Actions = Actions()) {
         self.review = review
         self.focus = focus
         self.trail = trail
         self.lastClean = lastClean
         self.folderLocked = folderLocked
+        self.access = access
         self.items = items
         self.ticked = ticked
         self.actions = actions
@@ -91,6 +96,7 @@ struct BoardReviewSheetView: View {
             if let folderResult = review.folderResult { folderResultLine(folderResult) }
             if let lastClean { lastCleanLine(lastClean) }
             if let notice = review.notice { noticeLine(notice) }
+            BoardUnreadNotice(names: review.unread, access: access, allow: actions.allowAccess)
             if let held = review.heldLine { heldLine(held) }
             VStack(alignment: .leading, spacing: 0) { content }
                 .padding(.horizontal, BoardLayout.sheetInset)
@@ -395,6 +401,22 @@ struct BoardReviewSheetView: View {
     }
 }
 
+/// Smart Clean's line for folders its scan could not read (release 0.17 T3), on the Review and Result sheets: which groups, and
+/// `Allow Full Disk Access` while macOS does not grant it. Nothing when the scan read everything.
+struct BoardUnreadNotice: View {
+    let names: [String]
+    let access: UnreadAccess
+    let allow: () -> Void
+
+    var body: some View {
+        if let text = SmartCleanUnread.text(names, access: access) {
+            BoardToolNotice(text: text) {
+                if access.offersReview { BoardSheetButton(title: PermissionCopy.allowFullDisk, action: allow).help(PermissionCopy.reviewHelp) }
+            }
+        }
+    }
+}
+
 /// One group (render "Sift — Review Sheet"): its tick, symbol, name and safety pill, the figure its tick takes (`7.3 of 12.1 GB` when
 /// partly ticked), and the button that opens its items inside the row (D80; render "TinySift — Review Sheet — App Caches"). A kept scan's
 /// row has no tick and nothing to open.
@@ -544,7 +566,8 @@ struct BoardReviewSheetHost: View {
             BoardSheetFrame(close: close) {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
                                      lastClean: folder == nil ? state.boardResult(now: context.date)?.lastClean : nil,
-                                     folderLocked: folder?.clean.holdsFolderPage == true, items: { items($0, in: activeClean) },
+                                     folderLocked: folder?.clean.holdsFolderPage == true,
+                                     access: UnreadAccess(state.permissions.observation(.fullDiskAccess)), items: { items($0, in: activeClean) },
                                      ticked: activeClean.selection, actions: actions(folder: folder, clean: activeClean))
                     // Each state draws its own sheet: opened groups and scroll never carry between a folder and the whole Mac.
                     .id(ObjectIdentifier(activeClean))
@@ -598,7 +621,8 @@ struct BoardReviewSheetHost: View {
             showResult: { state.boardFollow(.result) },
             trailBack: { state.boardBack(steps: $0) },
             leaveFolder: { state.leaveSmartCleanFolder() },
-            emptyTrash: { state.boardEmptyTrash() }
+            emptyTrash: { state.boardEmptyTrash() },
+            allowAccess: { state.permissions.showGuide(.fullDiskAccess) }
         )
     }
 }
