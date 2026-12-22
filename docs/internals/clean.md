@@ -636,20 +636,21 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
    app's size and last-used date (seconds since 1970) outside the gate; it never replaces the
    listing or a preview, so app ids stay valid, and a preview of an app whose details have not
    arrived measures the bundle itself.
-2. `uninstall_preview(app_id)` reads the app's identity again, builds core's `Plan` with a fresh
+2. `uninstall_preview(app_id, by_name)` reads the app's identity again, builds core's `Plan` with a fresh
    inventory for the O5 twin check, freezes it with `build_checked_plan` (trusted home,
    `/Applications`, the bundle's `CFBundleExecutable`) and stores it under a single-use preview ID
    that expires after 15 minutes. It reports the bundle id it used and whether leftovers were
    searched (`leftovers_searched`; with a missing or invalid id, O1, only the app is listed and
    `leftovers_skipped_reason` says why). Items carry opaque item IDs, the ownership class (app,
-   cache, data, report-only or uncertain with its reason) and `selectable`. A path held by a
+   cache, data, named, report-only or uncertain with its reason) and `selectable`. A path held by a
    saved "always keep" rule, by Tiny's own storage or by an undecidable rule check shows `held_by`
    and is not selectable, like Clean. The reply also says whether the app is running now
    (`Running`, `NotRunning` or `Unknown`). A new preview replaces the old one. The O5 inventory
    is wider than the listing ([`twin_inventory`](../../crates/tiny-ffi/src/uninstall/catalog.rs)):
    the top level of `/Applications`, the bundles one level inside its folders that are not
    bundles (`Utilities`, a vendor's suite; real folders only) and the top level of
-   `~/Applications`, since a copy there shares every leftover. A symlink that resolves to the app
+   `~/Applications`, since a copy there shares every leftover, and the apps in
+   `/System/Applications`, which can claim a name (below). A symlink that resolves to the app
    being removed is that app, not a twin (`same_entry`). The CLI's `sift uninstall` still checks
    the top level of `/Applications` only.
 3. `uninstall_execute(preview_id, item_ids, token, progress)` takes the exclusive rules lease
@@ -659,15 +660,33 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
    leftovers alone). Rules that differ from the preview's snapshot give `ProtectionChanged` and
    drop the preview. It then consumes the preview, repeats the O5 check with a fresh inventory
    when a leftover is selected (another installed copy of the bundle id, or an unreadable
-   inventory, refuses; a bundle-only run is not rechecked) and runs
+   inventory, refuses; a bundle-only run is not rechecked), refuses with `NameClaimed` when another
+   app now claims the name of a selected `named` folder, and runs
    [`execute_checked_uninstall`](../../crates/tiny-core/src/uninstall/checked.rs) through the
    `Trash` seam. Only refusals after the preview is spent (`AppRunning`, `AppCheckFailed`,
-   `ExecutableUnknown`, the twin check, `InconsistentPlan`) arrive as
+   `ExecutableUnknown`, the twin and name checks, `InconsistentPlan`) arrive as
    `FfiError::UninstallRefused` with a typed `FfiUninstallRefusal`; the client must build a new
    preview. Once moving starts the reply is a per-item report (`MovedToTrash`, `Failed` with
    `source_still_present`, `Skipped` with a reason, `NotAttempted`) plus an optional
    `FfiUninstallStop` (cancellation, Automation denial, rules changed or unreadable, the app
    started mid-run). The run-time `Kept` skip stays as defence in depth.
+
+**Folders found by name.** With `by_name`, core also lists the folders the app keeps under its own
+name ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)): a direct child of
+`~/Library/Application Support`, `Caches` or `Logs` whose whole name equals the bundle's
+`CFBundleDisplayName` or `CFBundleName`, letter case aside. No other variant is tried, and nothing is
+looked up by name without a valid bundle id. Such an item is `Ownership::Named`, which only
+`Consent::PerItem` (the desktop's review) may remove: `Consent::Explicit`, the CLI menu's one answer
+for everything, and `-y` never do. It becomes report-only when another app in the inventory claims
+the name (declared name, file name, bundle id, or executable unless that app is background-only),
+when the name is on the fixed list of macOS and shared folders, when two folders differ only by case,
+or under an O5 doubt. The desktop also holds it when a folder of apps could not be read
+(`claims_known`), and refuses the run with `ClaimsUnknown` when that is found only then. A run with a
+selected named folder that a running program uses (its executable, working folder or an open file, as
+Clean asks) is refused with `FolderInUse` before the bundle moves, and the folder is skipped if a
+program starts using it after that. A command-line tool that uses the same name is not visible to core. The app
+asks for `by_name` only while [`NamedLeftoversSwitch`](../../macos/Sources/Tiny/UninstallState.swift)
+is on, so a release build does not look.
 
 List, preview and execute share the session gate with Clean and Storage: the list holds the
 Apps scan slot, so it runs beside another feature's scan, and preview and execute are writes,

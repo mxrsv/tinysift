@@ -525,10 +525,11 @@ public actor Engine {
         return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallAppDetails(appId: appId) }
     }
 
-    /// Builds the one-use uninstall preview for a listed app ID. Read-only; it never moves anything.
-    public nonisolated func uninstallPreview(_ appId: String) async throws -> FfiUninstallPreview {
+    /// Builds the one-use uninstall preview for a listed app ID. Read-only; it never moves anything. `byName` also looks for the
+    /// folders the app keeps under its own name.
+    public nonisolated func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallPreview(appId: appId) }
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallPreview(appId: appId, byName: byName) }
     }
 
     /// Moves the confirmed preview items to the Trash through Finder. Takes the gate; the preview is spent once.

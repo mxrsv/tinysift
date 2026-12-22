@@ -223,7 +223,7 @@ struct BoardUninstallReview: View {
 
     /// The code's footer and button words (D212).
     private func footer(_ preview: FfiUninstallPreview) -> some View {
-        let data = preview.items.filter { $0.ownership == .data }
+        let data = preview.items.filter(\.ownership.isPersonsData)
         let caption = UninstallCopy.selectionCaption(dataSelected: data.filter { uninstall.selection.contains($0.itemId) }.count,
                                                      hasData: !data.isEmpty, expires: uninstall.expiresAt)
         return HStack(alignment: .center, spacing: Theme.Space.s4) {
@@ -301,7 +301,7 @@ private struct BoardUninstallItemRow: View {
                     .lineLimit(1).truncationMode(.middle).mayCutOff().help(item.path)
                 if item.kind == .appBundle, item.selectable { note("Always included") }
                 if let held = item.heldBy { note(CleanCopy.protection(held), warns: !CleanCopy.protectionIsPlainFact(held)) }
-                if let words = UninstallCopy.note(for: item) { note(words) }
+                if let words = UninstallCopy.note(for: item, app: uninstall.app?.name) { note(words) }
             }
             Spacer(minLength: Theme.Space.s2)
             if let held = item.heldBy {
@@ -469,8 +469,14 @@ struct BoardUninstallReport: View {
                     }
                 }
                 ForEach(report.results, id: \.itemId) { result in row(result) }
-                if payoff.unselectedCount > 0 {
-                    Text(UninstallCopy.notSelected(payoff.unselectedCount)).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                if !payoff.left.isEmpty {
+                    BoardApplicationsGroupTitle(title: UninstallCopy.leftTitle, text: UninstallCopy.leftText)
+                    ForEach(payoff.left) { left in row(left) }
+                }
+                // What is not listed above: shared, unverified and kept items, and an unticked cache.
+                let others = payoff.unselectedCount - payoff.left.count
+                if others > 0 {
+                    Text(UninstallCopy.notSelected(others)).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, Theme.Space.s2)
                 }
             }
@@ -483,6 +489,22 @@ struct BoardUninstallReport: View {
             .padding(.vertical, Theme.Space.s4)
             .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
         }
+    }
+
+    private func row(_ left: UninstallPayoff.Left) -> some View {
+        HStack(spacing: Theme.Space.s3) {
+            // The review's tick column, empty: nothing was asked of this item.
+            Color.clear.frame(width: LookTickBox.side, height: 1).accessibilityHidden(true)
+            Text(verbatim: CleanReviewPresentation.abbreviate(left.path)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
+                .lineLimit(1).truncationMode(.middle).mayCutOff().help(left.path)
+            Spacer(minLength: Theme.Space.s2)
+            Text(left.status).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label).lineLimit(1).fixedSize()
+            Text(CleanCopy.bytes(left.sizeBytes)).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+                .foregroundStyle(Theme.Look.Board.caption)
+                .frame(minWidth: BoardLayout.appsSize, alignment: .trailing)
+        }
+        .boardApplicationsRow()
+        .accessibilityElement(children: .combine)
     }
 
     private func row(_ result: FfiUninstallItemResult) -> some View {

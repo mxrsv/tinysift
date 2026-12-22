@@ -146,7 +146,7 @@ private actor NamesFirstEngine: UninstallEngine {
         return FfiAppDetails(appId: appId, sizeBytes: appId == "id-Arc" ? 300 : 100, lastUsedAt: 86_400)
     }
 
-    func uninstallPreview(_ appId: String) async throws -> FfiUninstallPreview { throw FfiError.PreviewInvalid(detail: appId) }
+    func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview { throw FfiError.PreviewInvalid(detail: appId) }
 
     func uninstallExecute(_ previewId: String, itemIds: [String], token: CancellationToken,
                           progress: any ProgressListener) async throws -> FfiUninstallReport {

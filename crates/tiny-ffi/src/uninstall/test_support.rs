@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use tiny_core::clean::finder_trash::TrashError;
+use tiny_core::clean::open_files::Running;
 use tiny_core::clean::protection::RuleScope;
 use tiny_core::clean::protection_store::ProtectionStore;
 use tiny_core::uninstall::AppDetails;
@@ -46,6 +47,22 @@ impl AppProbe for FakeProbe {
     }
 }
 
+/// The program using every path that is asked about, if any.
+#[derive(Default)]
+pub(super) struct FakeOpenFiles(pub(super) Mutex<Option<String>>);
+
+impl OpenFiles for FakeOpenFiles {
+    fn holder_inside(&self, _path: &Path) -> Option<String> {
+        self.0.lock().unwrap().clone()
+    }
+    fn running_from(&self, _path: &Path) -> Running {
+        Running::Nobody
+    }
+    fn held_by(&self, _path: &Path, _names: &[&str]) -> Running {
+        Running::Nobody
+    }
+}
+
 /// An inventory of fixture apps; `unreadable` makes `identities` fail.
 pub(super) struct FakeCatalog {
     pub(super) root: PathBuf,
@@ -54,7 +71,11 @@ pub(super) struct FakeCatalog {
     /// which only O5 reads.
     pub(super) nested: Mutex<Vec<AppEntry>>,
     pub(super) user: Mutex<Vec<AppEntry>>,
+    /// Apps that come with macOS, which only the name check reads.
+    pub(super) system: Mutex<Vec<AppEntry>>,
     pub(super) unreadable: AtomicBool,
+    /// A folder of apps outside the listing could not be read.
+    pub(super) unread_folder: AtomicBool,
     /// `None` makes the process name unknown.
     pub(super) executable: Mutex<Option<String>>,
 }
@@ -99,6 +120,12 @@ impl AppCatalog for FakeCatalog {
     }
     fn nested_identities(&self) -> Vec<AppEntry> {
         self.nested.lock().unwrap().clone()
+    }
+    fn claims_known(&self, _home: &Path) -> bool {
+        !self.unread_folder.load(Ordering::SeqCst)
+    }
+    fn system_identities(&self) -> Vec<AppEntry> {
+        self.system.lock().unwrap().clone()
     }
 }
 
@@ -145,6 +172,7 @@ pub(super) struct World {
     pub(super) session: Arc<TinySession>,
     pub(super) catalog: FakeCatalog,
     pub(super) probe: FakeProbe,
+    pub(super) open_files: FakeOpenFiles,
     pub(super) listener: Listener,
 }
 
@@ -162,6 +190,19 @@ pub(super) fn app_entry(root: &Path, name: &str, id: Option<&str>) -> AppEntry {
         size: 4,
         last_used_days: Some(3),
     }
+}
+
+/// Writes an Info.plist that names the app at `path`.
+pub(super) fn declare(path: &Path, name: &str) {
+    std::fs::create_dir_all(path.join("Contents")).unwrap();
+    std::fs::write(
+        path.join("Contents/Info.plist"),
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>CFBundleName</key><string>{name}</string></dict></plist>"#
+        ),
+    )
+    .unwrap();
 }
 
 impl World {
@@ -205,13 +246,16 @@ impl World {
                 apps: Mutex::new(installed),
                 nested: Mutex::new(Vec::new()),
                 user: Mutex::new(Vec::new()),
+                system: Mutex::new(Vec::new()),
                 unreadable: AtomicBool::new(false),
+                unread_folder: AtomicBool::new(false),
                 executable: Mutex::new(Some(EXE.into())),
             },
             probe: FakeProbe {
                 running: AtomicBool::new(false),
                 fails: AtomicBool::new(false),
             },
+            open_files: FakeOpenFiles::default(),
             listener: Listener::default(),
             root,
             home,
@@ -239,8 +283,19 @@ impl World {
         let apps = self.list();
         let app = apps.iter().find(|a| a.name == APP).unwrap();
         self.session
-            .preview_uninstall(&app.app_id, &self.catalog, &self.probe)
+            .preview_uninstall(&app.app_id, true, &self.catalog, &self.probe)
             .unwrap()
+    }
+
+    /// Makes the fixture app declare `name` and gives it a folder so called in
+    /// Application Support.
+    pub(super) fn with_named_folder(name: &str) -> Self {
+        let world = Self::new();
+        declare(&world.catalog.root.join(format!("{APP}.app")), name);
+        let folder = world.lib("Application Support").join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("blob"), b"1234").unwrap();
+        world
     }
 
     pub(super) fn execute(
@@ -254,6 +309,7 @@ impl World {
             catalog: &self.catalog,
             probe: &self.probe,
             trash,
+            open_files: &self.open_files,
         };
         let ids: Vec<String> = items.iter().map(|s| s.to_string()).collect();
         self.session
