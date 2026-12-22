@@ -428,17 +428,19 @@ impl TinySession {
             })?;
         let mut planned = Vec::new();
         let discovery_id = discovery.id;
+        let by_path = discovery.by_path();
         // PC-C3 before overlaps: a blocked ancestor must not hide its selected children.
         for (id, plan) in allowed {
-            let review = unselected_review(discovery, &id, &plan.item.path, &selected);
-            if review.is_empty() {
+            let path = &plan.item.path;
+            let unselected = unselected_covers(&by_path.covered(&id, path), path, &selected);
+            if unselected.is_empty() {
                 planned.push((id, plan));
             } else {
                 excluded.push(FfiPreviewExclusion {
                     candidate_id: id,
                     path: plan.item.path.to_string_lossy().into_owned(),
-                    reason: FfiExclusionReason::CoversUnselectedReview {
-                        candidate_ids: review,
+                    reason: FfiExclusionReason::CoversUnselected {
+                        candidate_ids: unselected,
                     },
                 });
             }
@@ -447,7 +449,7 @@ impl TinySession {
         let mut covered_ids = Vec::with_capacity(kept.len());
         let mut shown_covers = Vec::with_capacity(kept.len());
         for (id, plan) in &mut kept {
-            let found = discovery.covered(id, &plan.item.path);
+            let found = by_path.covered(id, &plan.item.path);
             plan.covers = covered_items(&found);
             covered_ids.push(found.iter().map(|(other, _)| other.to_string()).collect());
             shown_covers.push(shown_covers_of(&found, &selected));
@@ -940,47 +942,33 @@ fn covered_items(covered: &[(&str, &StoredCandidate)]) -> Vec<CleanItem> {
     items
 }
 
-/// A review-risk candidate the user did not select. Moving a path that
-/// covers it would move it without explicit consent.
-fn is_unselected_review(
-    id: &str,
-    candidate: &StoredCandidate,
-    selected: &BTreeSet<String>,
-) -> bool {
-    candidate.item.risk != RiskLevel::Safe && !selected.contains(id)
-}
-
-/// Whether `covered` holds a review candidate the user did not select.
-fn covers_unselected_review(
+/// The candidates `path` carries along (`covered`) that the user did not
+/// select, sorted by ID; while there is one, the path stays (PC-C3). A Safe
+/// candidate at `path` itself does not count: another category listed the
+/// very path the user selected. Nor does one no longer on disk: an earlier run
+/// took it, and it would hold its folder until the next scan.
+fn unselected_covers(
     covered: &[(&str, &StoredCandidate)],
-    selected: &BTreeSet<String>,
-) -> bool {
-    covered
-        .iter()
-        .any(|(other, candidate)| is_unselected_review(other, candidate, selected))
-}
-
-/// Review-risk candidates at `path` or inside it that the user did not
-/// select, sorted. The cheap test runs first: few candidates are not safe,
-/// and the path comparison is the costly one.
-fn unselected_review(
-    discovery: &StoredDiscovery,
-    id: &str,
     path: &Path,
     selected: &BTreeSet<String>,
 ) -> Vec<String> {
-    let mut ids: Vec<String> = discovery
-        .candidates
+    covered
         .iter()
         .filter(|(other, candidate)| {
-            *other != id
-                && is_unselected_review(other, candidate, selected)
-                && candidate.item.path.starts_with(path)
+            !selected.contains(*other)
+                && (candidate.item.risk != RiskLevel::Safe || candidate.item.path != path)
+                && !is_gone(&candidate.item.path)
         })
-        .map(|(other, _)| other.clone())
-        .collect();
-    ids.sort();
-    ids
+        .map(|(other, _)| other.to_string())
+        .collect()
+}
+
+/// Whether nothing is at `path` any more. A tool's placeholder names no file,
+/// and a path that cannot be read counts as still there.
+fn is_gone(path: &Path) -> bool {
+    path.is_absolute()
+        && std::fs::symlink_metadata(path)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
 }
 
 /// The folder a Smart Clean folder scan walks (FS2): Large Files' check

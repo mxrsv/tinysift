@@ -151,14 +151,36 @@ impl StoredDiscovery {
         SharedBlocks::retain_completable(&mut movable);
     }
 
-    /// Every other candidate at `path` or inside it, selected or not, sorted
-    /// by ID. Moving `path` moves them too.
-    pub(super) fn covered(&self, id: &str, path: &Path) -> Vec<(&str, &StoredCandidate)> {
-        let mut covered: Vec<_> = self
+    /// Every candidate in path order, for a caller that asks what many paths
+    /// cover: asking the candidates one by one took 5 seconds for a
+    /// selection of 5,000.
+    pub(super) fn by_path(&self) -> CandidatesByPath<'_> {
+        let mut sorted: Vec<_> = self
             .candidates
             .iter()
-            .filter(|(other, candidate)| *other != id && candidate.item.path.starts_with(path))
-            .map(|(other, candidate)| (other.as_str(), candidate))
+            .map(|(id, candidate)| (id.as_str(), candidate))
+            .collect();
+        sorted.sort_unstable_by(|(_, a), (_, b)| a.item.path.cmp(&b.item.path));
+        CandidatesByPath(sorted)
+    }
+}
+
+/// A discovery's candidates sorted by path (`StoredDiscovery::by_path`).
+pub(super) struct CandidatesByPath<'a>(Vec<(&'a str, &'a StoredCandidate)>);
+
+impl<'a> CandidatesByPath<'a> {
+    /// Every other candidate at `path` or inside it, selected or not, sorted
+    /// by ID. Moving `path` moves them too.
+    pub(super) fn covered(&self, id: &str, path: &Path) -> Vec<(&'a str, &'a StoredCandidate)> {
+        // Component order puts every descendant right after its ancestor.
+        let first = self
+            .0
+            .partition_point(|(_, c)| c.item.path.as_path() < path);
+        let mut covered: Vec<_> = self.0[first..]
+            .iter()
+            .take_while(|(_, candidate)| candidate.item.path.starts_with(path))
+            .filter(|(other, _)| *other != id)
+            .copied()
             .collect();
         covered.sort_unstable_by_key(|(other, _)| *other);
         covered

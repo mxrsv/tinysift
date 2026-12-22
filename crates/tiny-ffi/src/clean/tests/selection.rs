@@ -139,7 +139,7 @@ fn an_ancestor_selected_over_a_gated_child_keeps_the_child_gate() {
     remove(&dir);
 }
 
-// ---------- PC-C3: review items need explicit selection ----------
+// ---------- PC-C3: an item goes only when it is selected ----------
 
 #[test]
 fn a_selected_item_never_carries_an_unselected_review_candidate() {
@@ -163,7 +163,7 @@ fn a_selected_item_never_carries_an_unselected_review_candidate() {
         .expect("the review-carrying folder is excluded");
     assert_eq!(
         blocked.reason,
-        FfiExclusionReason::CoversUnselectedReview {
+        FfiExclusionReason::CoversUnselected {
             candidate_ids: review.clone()
         }
     );
@@ -210,21 +210,112 @@ fn execute_refuses_a_preview_that_would_move_an_unselected_review_item() {
     remove(&dir);
 }
 
+/// `logs` lists `Logs/*`; `inner` lists `Logs/JetBrains/*`, both Safe.
+fn safe_inside_safe(dir: &Path) -> Vec<Box<dyn CleanProvider>> {
+    vec![
+        Box::new(Fixture::new("logs", &dir.join("Logs"))),
+        Box::new(Fixture::new("inner", &dir.join("Logs/JetBrains"))),
+    ]
+}
+
+#[test]
+fn a_selected_folder_never_carries_an_unselected_safe_item_inside_it() {
+    let dir = review_fixture("safe-inside");
+    let session = TestSession::new();
+    let discovery = discover(&session, &safe_inside_safe(&dir)).unwrap();
+    let folders = candidate_ids(&discovery, "logs");
+    let inner = candidate_ids(&discovery, "inner");
+
+    // Tick the folders, untick the item inside one: that folder stays, its sibling goes.
+    let preview = session.clean_preview(folders.clone()).unwrap();
+    let kept: Vec<_> = preview.items.iter().map(|i| i.path.clone()).collect();
+    assert_eq!(
+        kept,
+        vec![dir.join("Logs/other").to_string_lossy().to_string()]
+    );
+    assert_eq!(preview.excluded.len(), 1);
+    assert!(preview.excluded[0].path.ends_with("Logs/JetBrains"));
+    assert_eq!(
+        preview.excluded[0].reason,
+        FfiExclusionReason::CoversUnselected {
+            candidate_ids: inner.clone()
+        }
+    );
+
+    // The item alone goes without its folder.
+    let alone = session.clean_preview(inner).unwrap();
+    assert_eq!(alone.items.len(), 1);
+    assert!(alone.items[0].path.ends_with("JetBrains/Product"));
+    remove(&dir);
+}
+
+#[test]
+fn an_unselected_item_already_gone_does_not_hold_its_folder() {
+    let dir = review_fixture("gone-inside");
+    let session = TestSession::new();
+    let discovery = discover(&session, &safe_inside_safe(&dir)).unwrap();
+    let folder = id_of(&discovery, "Logs/JetBrains");
+    // An earlier run took the item; the scan still lists it.
+    remove(&dir.join("Logs/JetBrains/Product"));
+    let preview = session.clean_preview(vec![folder.clone()]).unwrap();
+    assert_eq!(preview.items.len(), 1);
+
+    // Back on disk before the run, it holds the folder again.
+    std::fs::create_dir(dir.join("Logs/JetBrains/Product")).unwrap();
+    let root = dir.clone();
+    let factory = move |_: &CleanOptions| safe_inside_safe(&root);
+    let trash = FakeTrash::default();
+    let run = session.execute_clean(
+        &preview.preview_id,
+        &factory,
+        &NotRunning,
+        &trash,
+        &CancellationToken::default(),
+        &Progress::default(),
+    );
+    assert!(matches!(run, Err(FfiError::PreviewInvalid { .. })));
+    assert!(trash.moved.lock().unwrap().is_empty());
+    remove(&dir);
+}
+
+#[test]
+fn execute_refuses_a_preview_that_would_move_an_unselected_safe_item() {
+    let dir = review_fixture("safe-execute");
+    let session = TestSession::new();
+    let discovery = discover(&session, &safe_inside_safe(&dir)).unwrap();
+    let inner = candidate_ids(&discovery, "inner");
+    let preview = session.clean_preview(ids(&discovery)).unwrap();
+    // Forge the stored selection, as a future bug might.
+    session
+        .clean_state()
+        .home
+        .preview
+        .as_mut()
+        .unwrap()
+        .selected
+        .remove(&inner[0]);
+    let root = dir.clone();
+    let factory = move |_: &CleanOptions| safe_inside_safe(&root);
+    let trash = FakeTrash::default();
+    let run = session.execute_clean(
+        &preview.preview_id,
+        &factory,
+        &NotRunning,
+        &trash,
+        &CancellationToken::default(),
+        &Progress::default(),
+    );
+    assert!(matches!(run, Err(FfiError::PreviewInvalid { .. })));
+    assert!(trash.moved.lock().unwrap().is_empty());
+    remove(&dir);
+}
+
 #[test]
 fn a_preview_item_lists_every_candidate_it_moves_with_selection() {
     let dir = review_fixture("covers");
-    let mut inner = Fixture::new("inner", &dir.join("Logs/JetBrains"));
-    inner.risk = RiskLevel::Safe;
-    let providers: Vec<Box<dyn CleanProvider>> = vec![
-        Box::new(Fixture::new("logs", &dir.join("Logs"))),
-        Box::new(inner),
-    ];
     let session = TestSession::new();
-    let discovery = discover(&session, &providers).unwrap();
-    // Tick the parent, untick its child: the child still moves with the parent.
-    let preview = session
-        .clean_preview(candidate_ids(&discovery, "logs"))
-        .unwrap();
+    let discovery = discover(&session, &safe_inside_safe(&dir)).unwrap();
+    let preview = session.clean_preview(ids(&discovery)).unwrap();
     let parent = preview
         .items
         .iter()
@@ -240,7 +331,7 @@ fn a_preview_item_lists_every_candidate_it_moves_with_selection() {
                 .to_string_lossy()
                 .into_owned(),
             risk: FfiRisk::Safe,
-            selected: false,
+            selected: true,
         }]
     );
     remove(&dir);

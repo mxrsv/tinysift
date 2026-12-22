@@ -585,7 +585,7 @@ extension FakeCleanEngine {
 
     private static func copyAndExclusions() throws {
         let held = FfiPreviewExclusion(candidateId: "a", path: "/a", reason: .protected(heldBy: .tinyStorage))
-        let review = FfiPreviewExclusion(candidateId: "b", path: "/b", reason: .coversUnselectedReview(candidateIds: ["c"]))
+        let review = FfiPreviewExclusion(candidateId: "b", path: "/b", reason: .coversUnselected(candidateIds: ["c"]))
         try check(held.isProtected && !held.blocksReview && review.blocksReview && !review.isProtected, "exclusion kinds are distinct")
         try check(CleanCopy.protectionLoadFailed(FfiError.Busy).contains("another operation")
                   && CleanCopy.protectionLoadFailed(FfiError.ProtectionUnavailable(detail: "x")).contains("Retry"), "read failure copy")

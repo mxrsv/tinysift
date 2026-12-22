@@ -616,10 +616,8 @@ fn a_review_item_needs_explicit_consent_in_both_modes() {
             .iter()
             .find(|e| e.path.ends_with("Logs/JetBrains"));
         assert!(
-            blocked.is_some_and(|e| matches!(
-                e.reason,
-                FfiExclusionReason::CoversUnselectedReview { .. }
-            )),
+            blocked
+                .is_some_and(|e| matches!(e.reason, FfiExclusionReason::CoversUnselected { .. })),
             "{mode:?}"
         );
         assert!(preview

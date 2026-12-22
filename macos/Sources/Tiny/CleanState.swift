@@ -318,7 +318,12 @@ final class CleanState {
 
     var categories: [FfiCleanCategory] { discovery?.categories ?? [] }
     var reviewedCategories: [FfiCleanCategory] {
-        CleanReviewPresentation.reviewed(withoutCleaned(categories), selection: selection, covered: Set(coveredBy.keys),
+        // An unticked item that keeps its ticked folder in place is listed too, so the person finds what holds it.
+        let holding = (preview?.excluded ?? []).flatMap { left -> [String] in
+            if case .coversUnselected(let ids) = left.reason { return ids }
+            return []
+        }
+        return CleanReviewPresentation.reviewed(withoutCleaned(categories), selection: selection, covered: Set(coveredBy.keys).union(holding),
                                          held: protection.heldIDs, retained: reviewCategoryIDs)
     }
     /// A scan, a move or a rule change is running; each refuses the others.
@@ -371,10 +376,10 @@ final class CleanState {
         return figures
     }
     @ObservationIgnored private var movable: (discovery: Int, held: Set<String>, mode: FfiDeleteMode, figures: HeroFigures.CleanMovable)?
-    /// Why Rust left an item out. A blocked item whose review items cannot be
+    /// Why Rust left an item out. A blocked item whose inner items cannot be
     /// selected (report-only, failed, destructive) can only be kept.
     func exclusionText(_ excluded: FfiPreviewExclusion) -> String {
-        guard case let .coversUnselectedReview(ids) = excluded.reason else { return CleanCopy.exclusion(excluded.reason) }
+        guard case let .coversUnselected(ids) = excluded.reason else { return CleanCopy.exclusion(excluded.reason) }
         let selectable = Set(categories.filter(Self.isSelectable).flatMap(\.candidates).map(\.id))
         return ids.allSatisfy(selectable.contains) ? CleanCopy.exclusion(excluded.reason) : CleanCopy.unmovableInside
     }

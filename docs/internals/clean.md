@@ -297,8 +297,9 @@ The app never calls `CleanProvider::execute`. `clean_discover` keeps each candid
 fingerprint and discovery roots in the session under an opaque ID, so Swift never sends a path
 back. `clean_preview_with_mode` (`clean_preview` is the same with `Trash`) excludes paths the
 [saved rules](#desktop-persistent-protection) hold, drops paths another selected path covers,
-excludes any that would carry an unselected Review candidate along (the explicit-selection
-contract) and fixes how each item will be removed. A preview is single-use and expires.
+excludes any that would carry an unselected candidate along (the explicit-selection
+contract: any candidate inside the path, or a Review one at the same path; a Safe one another
+category listed at the very same path goes with it) and fixes how each item will be removed. A preview is single-use and expires.
 [`execute_checked`](../../crates/tiny-core/src/clean/checked_execute.rs) revalidates each path, and
 everything it covers, just before acting, through the
 [`Trash`](../../crates/tiny-core/src/clean/finder_trash.rs) seam and the other sinks below.
