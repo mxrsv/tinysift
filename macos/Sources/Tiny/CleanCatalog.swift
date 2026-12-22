@@ -156,7 +156,7 @@ enum CleanCatalog {
 
     /// Categories whose items sit inside another category's folders, by the outer one (user-caches lists every non-Apple folder of
     /// ~/Library/Caches, user-logs every entry of ~/Library/Logs). A scan of the outer category also scans these, unless they already have
-    /// a result, so the consent rule "a path covering an unselected Review item is excluded" sees them: a row Clean of the outer
+    /// a result, so the consent rule "a path covering an unselected item is excluded" sees them: a row Clean of the outer
     /// category never removes a folder a category it has not met would have kept.
     static let overlapPartners: [String: [String]] = [
         "user-caches": ["browser-caches", "chat-caches", "streaming-caches", "jetbrains", "go-cache", "yarn"],

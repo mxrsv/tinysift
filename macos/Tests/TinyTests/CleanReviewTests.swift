@@ -95,12 +95,12 @@ import TinyEngine
                                                                               CleanTests.candidate("child", path: "/d/p/c"),
                                                                               CleanTests.candidate("other", path: "/d/o")])])
         await clean.scan()?.value
-        clean.toggle(candidate: "child")
         await clean.requestPreview()?.value
         while clean.previewLoading { await Task.yield() }
         try check(CleanReviewPresentation.coveringParents(clean.preview)["child"]?.candidateId == "parent", "the covering parent is named by ID")
         let target = CleanReviewPresentation.deselectTarget(for: "child", preview: clean.preview, selection: clean.selection)
-        try check(target == "parent", "an unselected child offers its selected parent")
+        try check(target == "parent", "a child offers the selected parent it moves with")
+        clean.toggle(candidate: "child")
         clean.toggle(candidate: target ?? "")
         try check(!clean.selection.contains("parent") && !clean.selection.contains("child") && clean.selection.contains("other"),
                   "deselecting the parent keeps the child and its sibling as they were")

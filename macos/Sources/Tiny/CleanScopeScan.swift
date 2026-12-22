@@ -166,8 +166,8 @@ extension CleanState {
             if scanned.contains(category.id), category.desktopAction == .emptyTrash || CleanCatalog.reportOnly.contains(category.id) { continue }
             kept.formUnion(category.candidates.filter { new in ticked[new.path].map { !needsMoreCare(new, than: $0) } ?? false }.map(\.id))
         }
-        // `preselected` guarded paths against the Review items it left unticked; narrowing leaves more unticked, so the
-        // guard runs again on what is left (a path above an unticked Review or private-looking item is never ticked).
+        // `preselected` guarded paths against the items it left unticked; narrowing leaves more unticked, so the
+        // guard runs again on what is left (a path above an unticked item is never ticked).
         let narrowed = preselected(found, mode: mode).intersection(ahead)
         let ticked = narrowed.union(kept)
         let consent = CleanConsentIndex(found.categories.flatMap(\.candidates))

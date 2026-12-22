@@ -129,7 +129,7 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
 - Every Clean figure is what its control takes. On Smart Clean a card reads `CleanHeadroomBasis.ownClean(in:part:)` and its
   click ticks exactly those IDs; the round button sums the selected cards' figures
   ([`SmartCleanButton.sum`](macos/Sources/Tiny/SmartCleanModel.swift)).
-  Preserve both the FFI consent contract (only listed IDs move; a path covering an unselected Review item is excluded) and Swift selection enforcement.
+  Preserve both the FFI consent contract (only listed IDs move; a path covering an unselected item is excluded) and Swift selection enforcement.
 - Native checks use [FakeCleanEngine](macos/Tests/TinyTests/FakeCleanEngine.swift); never call real
   cleanup to test. Scan/preview are read-only; Move to Trash changes real files.
 - [App groups](macos/Sources/Tiny/AppGroups.swift) use conservative bundle/owner ancestry;

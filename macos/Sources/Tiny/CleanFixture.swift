@@ -252,7 +252,7 @@ struct DisplayCleanEngine: CleanEngine {
     }
 
     /// Mirrors Rust's preview rules for the fixture: a second candidate at a kept path is a duplicate,
-    /// a path inside another selected one moves with it, and a folder holding an unselected review item is left out.
+    /// a path inside another selected one moves with it, and a folder holding an unselected item is left out.
     /// Each item takes its category's route in `mode`, and the totals are plain sums (no shared blocks here).
     func cleanPreview(_ candidateIds: [String], mode: FfiDeleteMode) async throws -> FfiPreview {
         let categories = categories()
@@ -271,10 +271,10 @@ struct DisplayCleanEngine: CleanEngine {
                 continue
             }
             let inside = all.filter { $0.1.id != candidate.id && $0.1.path != candidate.path && CleanState.contains(candidate.path, $0.1.path) }
-            let unselectedReview = inside.filter { $0.1.risk != .safe && !candidateIds.contains($0.1.id) }
-            if !unselectedReview.isEmpty {
+            let unselected = inside.filter { !candidateIds.contains($0.1.id) }
+            if !unselected.isEmpty {
                 excluded.append(FfiPreviewExclusion(candidateId: candidate.id, path: candidate.path,
-                                                    reason: .coversUnselectedReview(candidateIds: unselectedReview.map(\.1.id))))
+                                                    reason: .coversUnselected(candidateIds: unselected.map(\.1.id))))
                 continue
             }
             let category = categories.first { $0.id == categoryId }!
