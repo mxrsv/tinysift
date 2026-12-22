@@ -21,13 +21,16 @@ import TinyEngine
 /// the split and Clean is off; the board behind shows that scan with its count. `board-review-scanning` (D153; render "— Scanning"): the
 /// first scan 21 places in with nothing to list yet, the body showing the tile's words, count and bar, the footer saying to wait.
 /// `board-review-unread` (release 0.17 T3): the busy Mac scanned without Full Disk Access, macOS refusing the Trash and Mail's folder.
+/// `board-review-unread-open` (D255): the same Mac with Visual Studio Code open too, the warning row opened on every group and its reason.
+/// `board-review-summary-off`: the same Mac with `SmartCleanSummarySwitch` off, the sheet a release draws until D254 to D257 are on for it.
 extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewNever, .boardReviewNothing,
                                                         .boardReviewHeld, .boardReviewScanning, .boardReviewFromDisk, .boardReviewFolder,
-                                                        .boardReviewUnread]
+                                                        .boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff]
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
+        SmartCleanSummarySwitch.override = scene != .boardReviewSummaryOff
         let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
         let kept = scene == .boardReviewKept
         let never = scene == .boardReviewNever || scene == .boardReviewScanning
@@ -45,6 +48,7 @@ extension Main {
         case .boardReviewWorst: SmartCleanFixture.mine
         case .boardReviewNothing: []
         case .boardReviewUnread: BoardFixture.unread
+        case .boardReviewUnreadOpen, .boardReviewSummaryOff: BoardFixture.unreadAndHeld
         case .boardReviewFolder:
             [DisplayCleanEngine.category("node-modules", "Node modules", "Sample", .safe, .appRecreates, [
                 DisplayCleanEngine.item("nm-1", "\(ReviewFixture.home)/Developer/landing-site/node_modules", 1_850_000_000, .safe, []),
@@ -106,10 +110,10 @@ extension Main {
                         BoardReviewSheetView(review: review, focus: opened.map(BoardReviewFocus.group) ?? .top,
                                              trail: scene == .boardReviewFromDisk || scene == .boardReviewFolder
                                                  ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [],
-                                             access: scene == .boardReviewUnread ? .blocked : .unknown,
+                                             access: [.boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff].contains(scene) ? .blocked : .unknown,
                                              schedule: folderScope == nil ? (worst ? .monthly : .off) : nil,
                                              items: { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }, ticked: clean.selection,
-                                             expanded: scene == .boardReviewItemsWorst)
+                                             expanded: scene == .boardReviewItemsWorst, gapOpen: scene == .boardReviewUnreadOpen)
                     }
                 }
                 .overlay {
@@ -150,6 +154,15 @@ extension BoardFixture {
                 category.unreadable = [FfiUnreadablePath(path: "\(ReviewFixture.home)/Library/Mail", entries: 1, detail: "Operation not permitted")]
             default: break
             }
+            return category
+        }
+    }
+
+    /// `unread` with Visual Studio Code open, so the scan skipped Editors.
+    static var unreadAndHeld: [FfiCleanCategory] {
+        unread.filter { !["vscode", "jetbrains"].contains($0.id) } + ["vscode", "jetbrains"].map { id in
+            var category = DisplayCleanEngine.category(id, id, "Sample", .safe, .appRecreates, [])
+            if id == "vscode" { category.status = .appRunning(app: "Code") }
             return category
         }
     }

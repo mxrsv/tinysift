@@ -465,7 +465,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | `title` | 22 | 19.8 | A page's or sheet's title; the verdict's sentence; a tile's own figure (Battery's percent, Disk's free space, a limit); the unit beside a `display` | `CPU`; `62%` on a limit |
   | `figure` | 28 | 25.2 | New look only: a page's title, a reading card's figure | `Overview`; `36%` |
   | `total` | 34 | 30.6 | A card's, panel's or hero's lead figure | Overview's CPU and RAM totals |
-  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure | `Scan this Mac`; `3.68 GB` |
+  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure; on the board, the Smart Clean sheet's found figure (spec D254) | `Scan this Mac`; `3.68 GB` |
   | `display` | 52 | 46.8 | The one figure a page is about | CPU's `38 %`; Smart Clean's `48.38 GB → 85.51 GB` |
 
   `label`, `heading`, `subfigure` and `figure` are the new look's;
@@ -838,6 +838,17 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
   count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
   `board-disk-held`, `board-disk-measuring`).
+  The sheet under `SmartCleanSummarySwitch` (spec D254 to D257; development and canary builds until it is on for release; scenes
+  `board-review*`, the released sheet in `board-review-summary-off`): the header's caption is the scan's age alone. Under it, with no
+  card and on the sheet's inset, the found figure in `cleanable` at `hero` with `found` in caption gray, the ticked amount at the
+  right at `body`/`value` (`Nothing selected` in caption gray), a 10 pt bar (`sheetBar`, `barRadius`) with a part per group in the
+  rows' order, 2 pt apart, green for its ticked share and `free` gray for the rest, then the confirmation's split with its words in
+  caption gray and its figures in ink. The footer counts groups (`2 of 2 groups selected`). What the scan could not read in full is
+  one 52 pt row over the list in the Stayed recipe, the triangle in the tick column, with one action and a round chevron; open, a
+  1 pt rule and a 36 pt line per group (symbol, name, reason ending where the figures do, a held app's 24 pt Quit or Scan Again) at
+  the head of the list. A group TinySift cannot remove has a `lock` in the tick column, its group's symbol, its name over its
+  sentence, its action, then its size in caption gray at the figures' right edge. The groups with nothing to clean are a grid of
+  names (30 pt lines, columns of at least 200 pt, so three across) under one heading per reason.
   A group's items open inside its row (track A, D79 to D81, D85; render "TinySift — Review Sheet — App Caches"), one group at a
   time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 36 pt items whose tick sits
   under the group's symbol and whose size ends where the group's figure does; the name in body white (gray when unticked), one

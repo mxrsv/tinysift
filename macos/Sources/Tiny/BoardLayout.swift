@@ -260,6 +260,10 @@ enum BoardLayout {
     /// An item inside an open Review row: 36 pt tall; `Show N more` 32 pt (render "TinySift — Review Sheet — App Caches").
     static let sheetItemRow: CGFloat = 36
     static let sheetItemMore: CGFloat = 32
+    /// The Smart Clean sheet's groups with nothing to clean (D256): 30 pt lines, a name's column at least 200 pt wide, so the sheet's 760 pt
+    /// holds three and a narrow window two.
+    static let sheetNameRow: CGFloat = 30
+    static let sheetNameColumn: CGFloat = 200
     /// A tool sheet's filter chip (28 pt) and the picture in its rows (28 pt; render "TinySift — Large Files Sheet").
     static let sheetChip: CGFloat = 28
     static let sheetPicture: CGFloat = 28

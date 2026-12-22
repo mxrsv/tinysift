@@ -41,6 +41,11 @@ enum SmartCleanUnread {
     /// Named as the sheets name them, each group once: first the groups left out entirely, which have no row to show it, in the
     /// catalogue's order; then the listed rows in theirs.
     static func names(categories: [FfiCleanCategory], rowOrder: [String], cards: [CleanCatalog.SmartEntry]) -> [String] {
+        groups(categories: categories, rowOrder: rowOrder, cards: cards).map(\.name)
+    }
+
+    /// The same groups with their IDs, for a line per group (widget-board D255).
+    static func groups(categories: [FfiCleanCategory], rowOrder: [String], cards: [CleanCatalog.SmartEntry]) -> [(id: String, name: String)] {
         let unread = Set(categories.filter(CleanCopy.isLowerBound).map(\.id))
         guard !unread.isEmpty else { return [] }
         var seen: Set<String> = []
@@ -51,7 +56,7 @@ enum SmartCleanUnread {
         let rank = Dictionary(rowOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         return groups.enumerated().sorted { first, second in
             (rank[first.element.id] ?? -1, first.offset) < (rank[second.element.id] ?? -1, second.offset)
-        }.map(\.element.name)
+        }.map(\.element)
     }
 
     @MainActor static func names(clean: CleanState, rowOrder: [String]) -> [String] {
