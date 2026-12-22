@@ -139,6 +139,8 @@ python3 "$ROOT/scripts/check-scene-views.py" --self-test
 python3 "$ROOT/scripts/check-scene-views.py"
 # The cut-text check's own rules; the pictures are read after the scene renders.
 python3 "$ROOT/scripts/check-scene-text.py" --self-test
+# Which pictures are read again and which reuse an earlier reading.
+python3 "$ROOT/scripts/read-scene-text.py" --self-test
 # The parallel scene runner's own rules (timeout, overflow, table row floor).
 python3 "$ROOT/scripts/render-scenes.py" --self-test
 # A surface names its role: a page, card, control or floating fill painted
@@ -870,7 +872,9 @@ fi
 # No scene's picture shows a text cut off with "…", beyond the texts marked `mayCutOff()`, the app's own copy and the debt in
 # scripts/scene-cut-text.txt. One process reads every picture back: renders that each started text recognition at once hung
 # setting up its model cache (2026-12-12).
-"$PACKAGED_APP/Contents/MacOS/Tiny" --read-scene-text "$UPDATER_CHECK_DIR" >"$UPDATER_CHECK_DIR/scene-text.txt" ||
+# TINY_SCENE_TEXT_CACHE, set by CI, reuses what it read in a byte-identical picture before; unset, every picture is read.
+python3 "$ROOT/scripts/read-scene-text.py" --binary "$PACKAGED_APP/Contents/MacOS/Tiny" --folder "$UPDATER_CHECK_DIR" \
+  --out "$UPDATER_CHECK_DIR/scene-text.txt" ${TINY_SCENE_TEXT_CACHE:+--cache "$TINY_SCENE_TEXT_CACHE"} ||
   { echo "FAIL: the scene pictures could not be read back for cut-off text" >&2; exit 1; }
 python3 "$ROOT/scripts/check-scene-text.py" "$UPDATER_CHECK_DIR/scene-text.txt"
 # Each scene empties its own Clean defaults suite, but macOS keeps the empty file; drop them so runs do not pile them up.
