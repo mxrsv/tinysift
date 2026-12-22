@@ -65,5 +65,7 @@ schedule's note ("Only looks for space; you choose what to clean."). Turning the
   (`electron-app-caches`) stay: their items carry no owner fact.
 - A cache whose tool is running is not in the scan at all, so it waits for a later period: on the owner's Mac that is `sccache`'s 7.6 GB
   whenever a Rust build is recent.
+- 2026-12-22, A8 on the owner's Mac, scan and preview only, nothing moved: 13 items, 8.37 GB with `sccache` idle (its cache is 8.29 GB of
+  it), 75.7 MB while it ran. No real Clean has run with A8 yet. After one, the next Rust build starts without its cache.
 - Known limit: when someone is using the app as the scan ends, that period only scans; the next try is a period later.
 - Waits for the owner: whether the person ticks which groups go, the four questions under Goal, A4 (the Trash frees no space by itself), and the two promises A1 changes.
