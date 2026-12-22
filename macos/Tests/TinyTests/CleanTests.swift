@@ -44,7 +44,8 @@ import TinyEngine
             category("review", risk: .review, candidates: [candidate("review", risk: .review, path: "/logs/keep")], comesBack: .trashOnly),
             category("private", candidates: [candidate("private", path: "/logs/private/key", evidence: [.sensitive(reason: "key")])]),
             // Safe, and never ticked by a scan: one inside a folder keeps that folder, one at the same path does not.
-            category("yours", candidates: [candidate("inside", path: "/logs/inner/file"), candidate("twin", path: "/logs/keeper")], comesBack: .trashOnly),
+            category("unproven", candidates: [candidate("inside", path: "/logs/inner/file", evidence: [.notGitRepo]),
+                                              candidate("twin", path: "/logs/keeper", evidence: [.notGitRepo])]),
             category("unavailable", risk: .review, desktop: .reportOnly(reason: .notPerPathTrash),
                      candidates: [candidate("unicode", risk: .review, path: "/logs/café/file")])])
         await clean.scan()?.value
