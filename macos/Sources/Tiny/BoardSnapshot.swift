@@ -10,11 +10,11 @@ import TinyEngine
 /// while the first-scan question stands, its Full Disk Access popover under the tile (D32). `board-scanning`: a rescan keeps the last
 /// figures dimmed (D35), Smart Clean's caption names the place and the count over its white bar, and its arrow is Stop (D34).
 /// `board-cleaning`: Smart Clean's own Clean a quarter through, its processed figure in white over the bar, the groups dimmed (D78).
-/// `board-worst`: CPU warming up, Memory unreadable, critical pressure with swap, the disk nearly full with the chip (D45), failed and
+/// `board-worst`: CPU warming up, Memory unreadable, the disk nearly full with the chip (D45), failed and
 /// missing tools (D36, D38), long names, a weekly limit with its weekday reset, the longest caption in a 24-hour locale (D136), at the minimum width, where APPS wraps below TOOLS (D42). `blocks-board-tiles`: `BoardTile` in
 /// each width class and each state, in strips. `board-cpu` and `board-memory` (step 3, D27): the busy board with CPU's or Memory's popover
 /// open under its tile, one row under the pointer with its Quit; drawn in place, since an in-process render draws no popover window.
-/// `board-memory-worst`: Memory's popover opened from Pressure (D22) on a Mac in critical pressure with swap in use, no split of the
+/// `board-memory-worst`: Memory's popover on a Mac in critical pressure with swap in use, no split of the
 /// used figure, and long app names. `board-scan-failed` (D150, D151, D153; render "TinySift — Board — Scan Failed"): Smart Clean's rescan
 /// failed with its last figures dimmed and its reason open under it (Review Last Scan, Scan Again), Large Files scanning with its count
 /// under its dimmed figure, Browsers failed with no earlier figure, Applications unavailable. `board-reason-worst`: the worst board with
@@ -144,7 +144,7 @@ extension BoardFixture {
 
     static func system(free: Double = 69.5) -> BoardSystem {
         BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: free), sampling: false,
-                    awaitsDisk: false, swap: swapLine(gib: Array(repeating: 0, count: 24)))
+                    awaitsDisk: false)
     }
 
     static var listed: [AppState.Screen] { NavigationSections.listed }
@@ -154,16 +154,6 @@ extension BoardFixture {
                          BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 28, share: 0.28, resets: "16:10", runsOut: "13:50")]
 
     /// `board`: a scan from 2 days ago, every tool scanned, Claude's and Codex's limits and five sessions.
-    /// Pressure's line through the record's own derivation, ten seconds a reading.
-    static func swapLine(gib: [Double]) -> LookLine {
-        var record = MachineRecord()
-        for (index, value) in gib.enumerated() {
-            record.append(MachineSample(at: Date(timeIntervalSince1970: 1_797_000_000 + Double(index) * 10), cpu: nil, memoryUsed: nil,
-                                        swapUsed: UInt64(value * gibibyte)))
-        }
-        return MachineRecorder.swapLine(record)
-    }
-
     static func busy() -> BoardContent {
         BoardContent(
             system: system(),
@@ -235,7 +225,7 @@ extension BoardFixture {
         let worstDisk = disk(freeGB: 3.2)
         return BoardContent(
             system: BoardSystem(usage: usage(cpu: nil, memoryGiB: nil, pressure: .critical, swapGiB: 6.4), capacity: worstDisk, sampling: false,
-                                awaitsDisk: false, swap: swapLine(gib: [1.1, 1.3, 1.2, 2.0, 2.4, 2.3, 3.1, 3.6, 4.4, 4.2, 5.0, 5.6, 6.4])),
+                                awaitsDisk: false),
             clean: BoardClean(phase: .results, cards: cards(long, ceilings: worstCeilings),
                               lastScan: lastScan(long, at: now.addingTimeInterval(-6 * 24 * 3600), ceilings: worstCeilings), pills: pills,
                               cleanable: true, now: now),
@@ -401,7 +391,7 @@ extension BoardFixture {
         return content
     }
 
-    /// Opened from Pressure (D22): critical pressure, 6.4 GB of swap, no split, names longer than a row.
+    /// Critical pressure, 6.4 GB of swap, no split, names longer than a row.
     static func memoryPopoverWorst() -> BoardContent {
         var content = busy()
         let usage = popoverUsage(pressure: .critical, swapGiB: 6.4, split: false)
@@ -410,8 +400,8 @@ extension BoardFixture {
                     BoardPopoverRow(id: "s1", name: "Claude Code · an-agent-session-folder-with-a-long-name", icon: .tool(.claudeCode),
                                     figure: bytes(4.1e9), quits: false),
                     app("xcode", "Xcode", "/Applications/Xcode.app", BoardPopoverRow.unread)]
-        content.shown = BoardShownPopover(tile: "pressure", content: .memory(BoardMemoryPopover(usage: usage, sampling: false, rows: rows,
-                                                                                                waiting: nil)),
+        content.shown = BoardShownPopover(tile: "memory", content: .memory(BoardMemoryPopover(usage: usage, sampling: false, rows: rows,
+                                                                                              waiting: nil)),
                                           pointedRow: "safari")
         return content
     }

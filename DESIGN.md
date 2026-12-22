@@ -664,7 +664,7 @@ holds its ceilings.
 | System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment | Data; text on a row or sheet, which reads under 4.5:1 (a row's `Show N more` draws white with a chevron; owner 2026-12-16, spec D85) |
 | Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps in the children's order; owner 2026-12-14, spec D56), a 6 pt dot before a CLEAN child's caption, and the Result sheet's freed figure when it leads (spec D72, D76) | Any other size (rejected: too much green lost its meaning) |
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph, the popover's usage line, and the Processes sheet's lane; its breakdown takes two lighter solid tints (`#94E7FE`, `#CEF4FE`, `Board.cpuParts`) for agents and macOS, each over 3:1 on the sheet, with the bar's 2 pt gaps (`partsGap`) and the legend's words telling them apart (spec D224); Idle keeps the track's fill and an outlined legend swatch | Faded opacities for the parts (`StatsCategory.shade`) |
-| Purple | `#AF52DE` | Memory: the ring glyph, the Pressure line, and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
+| Purple | `#AF52DE` | Memory: the ring glyph and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
 | Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); a tile's "Scan failed" triangle; the held-app triangle of the Review sheet and of any board sheet whose app must quit (the Browsers sheet's `<browser> is open` line; spec D204) and a group's "in use by" line; on the Agents sheet a limit at 10% or less and a repo's "N above one core" warning under its name (with a small filled triangle), and a limit bar's run-out tick with a 1 pt gap each side (spec D137); in a Processes level, a 5-minute memory growth at the critical line and a low `Spends` line (never red: nothing there is irreversible); on the Login Items sheet, an item's `App is gone` (where its switch works) and `Not signed by Apple` with the line triangle (owner, spec D245) | Errors in the top-bar chip |
 | Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
 
@@ -709,7 +709,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   is one app (Xcode, Docker, and agents through `ToolLogo`). Every icon sits in the same 14 pt box; a ring and an agent's logo draw
   12 pt across in it, a `small` symbol's optical size, and an app's icon fills it (D228). No icon mosaics.
   Smart Clean's is its broom (`BroomGlyph`), on the board, the menu bar's board and its toasts, never the `paintbrush.pointed`
-  that stood in for it; Pressure's is Memory's `memorychip`, since it opens Memory's popover (owner, 2026-12-17).
+  that stood in for it.
 - A tools tile whose finished scan found nothing says Smart Clean's words, `Nothing to clean`, never `0 KB`: on the caption's line
   with the scan's age, its value slot empty, as `Unavailable` sits there, since the words are wider than a 1x tile's value
   (owner, 2026-12-17; `BoardTileContent.State.nothing`), after a relaunch too: a scan that found nothing is kept at zero (D251). A floor
@@ -719,7 +719,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   before it (`~2.1 GB`), and the caption keeps its own words whole (a CLEAN group's pill, never `up to · Downloads again`). The
   words around a figure draw at its unit's step, so only the number is large. A 1x ceiling too wide even at the smallest step
   draws UR-S2's whole GB, rounded up so it stays a ceiling (`988 GB max`, `BoardFigure.compact`). VoiceOver says the app's words
-  (`up to 2.1 MB`). Smart Clean's value ends in `found`, as the Startup disk's ends in `free`, and its caption is the scan's age.
+  (`up to 2.1 MB`). Smart Clean's value ends in `found`, as Disk's ends in `free`, and its caption is the scan's age.
 - One word per action on every board surface (owner, 2026-12-17): `Scan Again`, `Allow Full Disk Access` (wherever the
   guide opens), `Show in Finder`, `Copy Command`, `Copy Path`; a button's words are in title case. `Check Again` (a permission)
   and `Measure Again` (the disk) are other actions. An icon-only button has its name as its tooltip. `Show in Finder` holds in the
@@ -759,7 +759,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - A failed or `Unavailable` tile opens a reason popover under it, never a toast (spec D150, D151): Smart Clean, the TOOLS,
   Applications, Login Items and an unreadable limit. Smart Clean's arrow stays and opens it; VoiceOver names the click
   `Show why`.
-- A tile is one button for VoiceOver, named by its label, value and caption ("Startup disk, 69.5 GB free of 494.4 GB");
+- A tile is one button for VoiceOver, named by its label, value and caption ("Disk, 69.5 GB free of 494.4 GB");
   its graphic is named by what it shows, not by its form.
 
 ### Geometry and type (mapping to the app's tokens)
@@ -773,7 +773,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | A size's unit | `12.1 GB`: the number at `figure`, the unit at the figure's unit step (`caption`), so a 1x tile holds it; the words around a size (`up to`, `found`, `max`, `~`) take the unit's step too | Agent, step 2; words owner, D250 |
 | A value too wide for its tile | Steps down to `title`, then `subfigure` (`987.6 GB` in a 1x tile), never past the tile's inset and never cut; every size the app writes fits a 1x tile at `subfigure` (`BoardStripsTests`) | Agent, 2026-12-14 |
 | Tile inside (no Stitch value) | 10 pt top and bottom, 8 pt at the sides (`tileInset`, `tileSideInset`), the context row's glyph box 14 pt; then one value and one caption line (`micro`), so `4.3 of 12 cores` fits a 1x tile; only a missing tool's words (`Docker isn’t on this Mac`) take a second line, in a tile with no value | Agent, step 1 |
-| Startup disk sizes | One rounding rule per unit (Visual axes rule 6): whole MB under 1 GB, one decimal in GB and TB, for the free figure and the whole alike (`69.5 GB free`, `of 494.4 GB`; `ResourceFormat.diskSize`, which the disk toast writes too); memory's `14.8 of 24 GB` is `ResourceFormat.memoryOf` | Agent, step 1 |
+| Disk sizes | One rounding rule per unit (Visual axes rule 6): whole MB under 1 GB, one decimal in GB and TB, for the free figure and the whole alike (`69.5 GB free`, `of 494.4 GB`; `ResourceFormat.diskSize`, which the disk toast writes too); memory's `14.8 GB` over `62% of 24 GB` is `LookMemoryModel.reading` | Agent, step 1; memory: owner, 2026-12-22 (D253) |
 | Inter, px sizes | SF Pro for words, SF Pro Rounded for numbers (`Theme.number`), `TypeScale` steps drawn at 90%; no Inter | Owner, D41 |
 | Tile caption (fine print) 10, label 11, caption 12, row title 13 | Read as drawn sizes: 10 → `micro` (tile caption; drawn at the 10 pt floor), `caption` (10.8), `body` (11.7), `label` (12.6) | Owner, D41 |
 | Ring value 20, tile value 28 | `title` (19.8), `figure` (25.2) | Owner, D41 |
@@ -786,7 +786,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 ### Interaction recipes
 
 - **Popover** (quick look, six or fewer items): opens from its tile with an arrow, does not dim the board, Esc or a
-  click outside closes it. CPU and Memory open below their tile; Pressure opens Memory's.
+  click outside closes it. CPU and Memory open below their tile.
   Built (step 3, inferred from the renders): 360 pt wide on the sheet's fill at 96%, 16 pt inset and 12 pt between parts; a
   header with the reading's glyph at `.icon(.medium)`, the size of its `lead` name (Type's `large` row means a
   title at `title` size; spec D157), its name, a quiet word (the chip, the pressure) and a round close button; the figure and
@@ -911,13 +911,13 @@ layout B, built 2026-12-14). It uses the board's blocks, layers, colour roles an
 which hold here in the released app.
 
 - **Layout (owner, M10).** 470 pt wide: the header (the `TinySift` wordmark at `label`, the 220 pt search field, the boxed
-  Settings gear), one strip with no label holding three rows (Smart Clean 4x; CPU 1x, Memory 1x, Startup disk 2x; the agents),
+  Settings gear), one strip with no label holding three rows (Smart Clean 4x; CPU 1x, Memory 1x, Disk 2x; the agents),
   a plain `Top apps` list (20 pt icon, the name, CPU and Memory right-aligned, 28 pt rows with a 5% white hover), and the
   footer. The strip sits 10 pt in from the popover's sides, so the tiles' edges are at 20 and 450 pt, and the header, the list
   and the footer keep those edges (inferred, review). Typed text puts the search's results in the strip's and the list's place
   at the same height.
 - **Tiles.** The board's tiles and figures from the same derivations. Smart Clean keeps its blue arrow and no bar (M17); it
-  opens Review in the window and starts nothing, so before a scan it reads `No cleanup scan yet`. The Startup disk is 2x with a
+  opens Review in the window and starts nothing, so before a scan it reads `No cleanup scan yet`. Disk is 2x with a
   10 × 5 grid of 4 pt dots, one per 2% used (inferred). The AGENTS row fits four units: a limit and two sessions, or one session
   and More `+N`.
 - **A reading in warning (owner, M14).** Its value takes the warning or critical tone (`Severity.lookInk`), its size unit stays

@@ -66,7 +66,7 @@ enum MenuBarToastCopy {
                 return make(.symbol("internaldrive"), .warning, "", "", "Your startup disk is almost full")
             }
             let free = total > used ? total - used : 0
-            // The Startup disk tile's two strings on one line (menubar-board M30): `16.6 GB free of 494.4 GB`.
+            // The Disk tile's two strings on one line (menubar-board M30): `16.6 GB free of 494.4 GB`.
             return make(.symbol("internaldrive"), .warning, "", ResourceFormat.diskSize(free), " free of \(ResourceFormat.diskSize(total))")
         case .cpuMaxed:
             let percent = readings.cpu ?? 0
@@ -137,7 +137,7 @@ enum AlertTarget: Equatable, Sendable {
     /// What VoiceOver says the toast opens.
     var place: String {
         switch self {
-        case .diskSheet: "the Startup disk"
+        case .diskSheet: "Disk"
         case .storage: "Storage"
         case .reviewSheet, .smartCleanReview: "Smart Clean’s review"
         case .boardPopover(.cpu), .page(.cpu): "CPU"

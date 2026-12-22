@@ -28,9 +28,9 @@ enum BoardTarget: Equatable, Sendable {
     case cleanMore
     /// The Agents page on one session.
     case session(String)
-    /// A SYSTEM tile's popover, under the tile (D27); Pressure opens Memory's (D22).
+    /// A SYSTEM tile's popover, under the tile (D27).
     case popover(BoardPopoverKind)
-    /// The Startup disk sheet (D31): the Startup disk tile and the disk chip.
+    /// The disk's sheet (D31): the Disk tile and the disk chip.
     case diskSheet
     /// A failed or unavailable tile's reason popover, under the tile (D150, D151; `AppState.boardReason(for:)`): never D68's toast.
     case reason

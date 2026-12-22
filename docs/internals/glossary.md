@@ -415,10 +415,10 @@ never makes another screen's results stale.
   is `Numbers`
   ([model](../../macos/Sources/Tiny/MenuBarReadingsModel.swift)). Not: a popover tile, which opens a window page.
 - **Popover** (`MenuBarBoardFrame`, `MenuBarBoard`) — The menu bar item's one page, a small board: search, one strip of tiles
-  (Smart Clean; CPU, Memory, Startup disk; the agents), Top apps and a footer with the state words. A tile opens what its board
+  (Smart Clean; CPU, Memory, Disk; the agents), Top apps and a footer with the state words. A tile opens what its board
   tile opens. `PopoverPage` names the window page an active warning belongs to (CPU, Memory, Agents, Disk → Storage). Not: tabs or
   a rail (gone), the board's own CPU and Memory popovers, or a Settings choice (the popover has none).
-- **Free disk** — The menu bar reading of the startup disk's free space, in decimal units (`61 GB`). Not: the popover's Startup disk tile,
+- **Free disk** — The menu bar reading of the startup disk's free space, in decimal units (`61 GB`). Not: the popover's Disk tile,
   nor Storage, the window's page.
 - **Agent limit** (menu bar sense) — The menu bar reading of the percent left of the agent limit window closest to running out,
   labelled with the tool's logo and its window's name; absent while no limit is known. Not: a limit tile on Agents or the

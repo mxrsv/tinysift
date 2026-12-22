@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-/// The widget board's step 3 (spec 2026-12-13-widget-board, AC8): CPU, Memory and Pressure open popovers, Pressure Memory's (D22); a row's
+/// The widget board's step 3 (spec 2026-12-13-widget-board, AC8): CPU and Memory open popovers; a row's
 /// Quit asks through the window's own confirmation (`AppQuitControl`, D27); Memory's three parts add up to the used figure (D53); the CPU
 /// caption's peak, the load and the top five apps. Fakes only: the quit never signals an app and the resolver never reads running apps.
 @MainActor enum BoardPopoverTests {
@@ -11,7 +11,7 @@ import TinyEngine
         try cpuSaysItsPeakAndLoad()
         try theTopFiveAreAppsAndSessions()
         try await quitAsksThroughTheConfirmation()
-        print("PASS: 5 board popover checks (CPU, Memory and Pressure open popovers, Pressure Memory's; Memory's three parts add up; CPU's peak, load and chip; the top five apps; Quit asks through the window's confirmation)")
+        print("PASS: 5 board popover checks (CPU and Memory open popovers; Memory's three parts add up; CPU's peak, load and chip; the top five apps; Quit asks through the window's confirmation)")
     }
 
     private static let gibibyte = Double(1 << 30)
@@ -26,11 +26,11 @@ import TinyEngine
                               memoryPressure: .normal, network: nil, networkWarmingUp: true)
     }
 
-    /// D22, D27, D31: CPU opens CPU's popover, Memory and Pressure Memory's; the startup disk opens its sheet.
+    /// D27, D31: CPU opens CPU's popover, Memory Memory's; the disk opens its sheet.
     private static func systemTilesOpenTheirPopovers() throws {
         let system = BoardSystem(usage: usage(), capacity: nil, sampling: false, awaitsDisk: true)
-        try check(system.tiles.map(\.target) == [.popover(.cpu), .popover(.memory), .popover(.memory), .diskSheet],
-                  "CPU, Memory, Pressure (Memory's), the disk sheet: \(system.tiles.map(\.target))")
+        try check(system.tiles.map(\.target) == [.popover(.cpu), .popover(.memory), .diskSheet],
+                  "CPU, Memory, the disk sheet: \(system.tiles.map(\.target))")
         try check(BoardPopoverKind.cpu.page == .cpu && BoardPopoverKind.memory.page == .memory, "Show all processes opens the page that lists them")
     }
 
@@ -42,8 +42,8 @@ import TinyEngine
         try check(memory.partsTotal == reading.memoryUsedBytes, "the parts add up to the used figure: \(memory.partsTotal)")
         try check(memory.parts[2].bytes == reading.memoryWiredBytes, "macOS is the wired memory")
         try check(memory.parts.map(\.title) == ["Apps", "Compressed", "macOS"], "the legend's words")
-        try check(memory.tile.figure == "62%" && memory.caption == "\(memory.tile.caption ?? "") · \(OverviewRAM.text(UInt64(1.2 * gibibyte))) swap",
-                  "the figure, then the used of the whole and the swap: \(memory.caption ?? "nil")")
+        try check(memory.tile.figure == "\(ResourceFormat.decimal(14.8, digits: 1)) GB" && memory.caption == "\(memory.tile.caption ?? "") · \(OverviewRAM.text(UInt64(1.2 * gibibyte))) swap",
+                  "the figure, then its share of the whole and the swap: \(memory.caption ?? "nil")")
         try check(memory.pressure == "Pressure: Normal", "the pressure word beside the title")
         let noSwap = BoardMemoryPopover(usage: usage(), sampling: false, rows: [], waiting: nil)
         try check(noSwap.caption?.hasSuffix(" · no swap in use") == true, "no swap says so: \(noSwap.caption ?? "nil")")
