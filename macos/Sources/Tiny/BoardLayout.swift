@@ -38,6 +38,19 @@ enum BoardLayout {
     static let doorIcon: CGFloat = 24
     /// Smart Clean's round arrow.
     static let goButton: CGFloat = 40
+    /// Smart Clean's `Review and clean` capsule (B13): the words and the arrow 8 pt apart, 16 pt in from each end, `goButton` tall.
+    static let reviewGap = Theme.Space.s2
+    static let reviewPadding = Theme.Space.s4
+
+    /// The room a tile's trailing graphic takes, so the bar along the foot ends before it: the round arrow, or the capsule with its words.
+    static func graphicWidth(_ graphic: BoardTileContent.Graphic?) -> CGFloat {
+        guard case .review(let words) = graphic else { return goButton }
+        let text = NSFont.systemFont(ofSize: TypeScale.size(.body), weight: TypeScale.Weight.value.appKit)
+        let arrow = NSImage(systemSymbolName: "arrow.right", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: TypeScale.Icon.small.rawValue * TypeScale.factor, weight: TypeScale.Weight.value.appKit))
+        let label = ceil((words as NSString).size(withAttributes: [.font: text]).width)
+        return label + reviewGap + ceil(arrow?.size.width ?? goButton / 2) + 2 * reviewPadding
+    }
     /// A limit's bar under its value: 4 pt tall, across the tile.
     static let bar: CGFloat = 4
     /// The clear tile left on each side of a limit bar's projected mark.

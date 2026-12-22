@@ -76,9 +76,11 @@ struct BoardClean: Equatable {
     /// safety pill (D46). `failed` is `CleanState.scanFailed` (a scan error that was not a user stop, D38). `scan` is the running scan's
     /// place and count (`SmartCleanScanTracker.line`): the tile's caption and its white bar while it scans (D34). `waiting` is
     /// `SmartCleanStatus.isWaiting`: Scan was pressed while another scan or a clean ran, and starts when it ends (SN6). `cleaning` is
-    /// Smart Clean's own Clean while it runs (D78): it wins over every other state.
+    /// Smart Clean's own Clean while it runs (D78): it wins over every other state. `cleanable` is this session's results
+    /// (`SmartCleanMode.results`), which its Review can clean: the arrow then carries `Review and clean` (B13).
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
-         failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, now: Date) {
+         failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, cleanable: Bool = false,
+         now: Date) {
         let age = lastScan.map { "scanned \($0.age(at: now))" }
         var smart = BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .broom, width: .three,
                                      state: .neverScanned, target: .smartClean)
@@ -160,6 +162,9 @@ struct BoardClean: Equatable {
         smart.valueTone = .cleanable
         smart.caption = age
         smart.segments = Self.segments(groups, total: total)
+        // B13: this session's results say what to press, as 0.16.4's Overview did. A scan kept from before a relaunch keeps the bare
+        // arrow: its Review lists figures and asks for a new scan before anything is cleaned.
+        if cleanable { smart.graphic = .review(Self.reviewAndClean) }
         tiles = [smart] + Self.children(groups, pills: pills, dimmed: false)
     }
 
@@ -239,6 +244,8 @@ struct BoardClean: Equatable {
     static let nothing = "Nothing to clean"
     /// The word after Smart Clean's total (`up to 13.6 MB found`), drawn at the unit's step (D250).
     static let found = "found"
+    /// Smart Clean's words beside its arrow once this session's scan found something (B13): 0.16.4's Overview button.
+    static let reviewAndClean = "Review and clean"
     /// A press that waits behind another scan or a clean (SN6; the scanning draft's "Waiting").
     static let waitingToScan = "Waiting to scan"
     static let scanThisMac = CleanStageCopy.idleTitle

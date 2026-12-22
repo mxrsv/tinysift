@@ -24,6 +24,10 @@ fn a_cancel_during_the_download_stops_the_run_before_it_installs() {
     let world = installable();
     streamed_install(&world);
     let preview = preview_install(&world);
+    // The run passes the cancel on from a watcher that looks every few
+    // milliseconds; on a busy machine that can take longer than any fixed
+    // pace, so the install heading waits for it, as a real download would.
+    *world.brew.hold_line_for_cancel.lock().unwrap() = Some("==> Installing".into());
     let cancel = token();
     *world.listener.cancel_at_stage.lock().unwrap() =
         Some((FfiCaskStage::Downloading, cancel.clone()));

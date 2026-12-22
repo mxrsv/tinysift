@@ -18,7 +18,8 @@ import TinyEngine
         try theGreenBarFollowsTheChildren()
         try aCeilingFitsItsTile()
         try aToolWithNoFigureIsADoor()
-        print("PASS: 12 board strip checks (Smart Clean's green bar follows the children and fills its width, CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, CLEAN labels fit at semibold, sizes fit a 1x tile, a ceiling fits its tile, a tool with no figure is a door that says where it stands)")
+        try aFirstScanSaysWhatToPress()
+        print("PASS: 13 board strip checks (a first scan says Review and clean, Smart Clean's green bar follows the children and fills its width, CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, CLEAN labels fit at semibold, sizes fit a 1x tile, a ceiling fits its tile, a tool with no figure is a door that says where it stands)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -367,6 +368,38 @@ import TinyEngine
         let empty = BoardClean(phase: .results, cards: [], lastScan: scan([], daysAgo: 0), pills: pills, now: now)
         try check([rescan, failed, empty].allSatisfy { $0.tiles[0].segments == nil }, "only a result draws the green bar")
         try check(MenuBarBoard.smartClean(clean).segments == nil, "the menu bar's Smart Clean tile has no bar (M17)")
+    }
+
+    /// B13 (owner's real-window walk, 2026-12-21): after the first scan the owner looked for a Clean button on Smart Clean's tile. This
+    /// session's results put `Review and clean` beside the arrow, as 0.16.4's Overview did, and VoiceOver says it; a scan kept from
+    /// before a relaunch, which its Review cannot clean, keeps the bare arrow. The longest figure and its age fit beside the words.
+    private static func aFirstScanSaysWhatToPress() throws {
+        let list: [(String, UInt64)] = [("xc", 12_100_000_000), ("logs", 1_400_000_000)]
+        let live = BoardClean(phase: .results, cards: cards(list), lastScan: scan(list, daysAgo: 0), pills: pills, cleanable: true, now: now)
+        let smart = live.tiles[0]
+        try check(smart.graphic == .review(BoardClean.reviewAndClean) && smart.target == .smartClean,
+                  "this session's results: `Review and clean` beside the arrow, and the tile opens Review: \(String(describing: smart.graphic))")
+        try check(smart.spoken.hasSuffix(", Review and clean"), "VoiceOver says what the tile does: \(smart.spoken)")
+        let kept = BoardClean(phase: .results, cards: cards(list), lastScan: scan(list, daysAgo: 2), pills: pills, now: now)
+        try check(kept.tiles[0].graphic == .go, "a kept scan's Review cannot clean: the bare arrow")
+        for state: OverviewCleanLists.Phase in [.never, .scanning] {
+            let tile = BoardClean(phase: state, cards: [], lastScan: nil, pills: pills, cleanable: true, now: now).tiles[0]
+            try check(tile.graphic != .review(BoardClean.reviewAndClean), "no words before results (\(state))")
+        }
+        let nothing = BoardClean(phase: .results, cards: [], lastScan: nil, pills: pills, cleanable: true, now: now).tiles[0]
+        try check(nothing.graphic == .go, "Nothing to clean keeps the bare arrow")
+        // The capsule takes its measured room, and the bar along the foot ends before it.
+        let capsule = BoardLayout.graphicWidth(.review(BoardClean.reviewAndClean))
+        try check(capsule > BoardLayout.goButton && BoardLayout.graphicWidth(.go) == BoardLayout.goButton, "the capsule is wider than the arrow")
+        let room = BoardLayout.valueRoom(.three) - capsule - BoardLayout.gap
+        for mark in [CleanSizeMark.exact, .upTo, .both] {
+            let figure = "\(CleanFigure.amount(987_600_000_000, mark: mark)) \(BoardClean.found)"
+            let width = BoardLayout.valueWidth(figure, step: BoardFigure.steps.last ?? .subfigure)
+            try check(width <= room, "\(figure) fits beside the words: \(width) of \(room)")
+        }
+        let caption = NSFont.systemFont(ofSize: TypeScale.size(.caption))
+        let age = ("scanned 12 days ago" as NSString).size(withAttributes: [.font: caption]).width
+        try check(age <= room, "the age fits beside the words: \(age) of \(room)")
     }
 
     private static func cards(_ list: [(String, UInt64)], ceilings: Set<String> = []) -> [SmartCleanCard] {

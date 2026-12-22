@@ -76,7 +76,7 @@ struct BoardTile: View {
                 }
             }
             .padding(.leading, BoardLayout.tileSideInset)
-            .padding(.trailing, BoardLayout.tileSideInset + BoardLayout.goButton + BoardLayout.gap)
+            .padding(.trailing, BoardLayout.tileSideInset + BoardLayout.graphicWidth(content.graphic) + BoardLayout.gap)
             .padding(.bottom, BoardLayout.tileInset)
         }
         .overlay(alignment: .bottomLeading) {
@@ -363,6 +363,17 @@ private struct BoardTileGraphic: View {
                 .frame(width: BoardLayout.goButton, height: BoardLayout.goButton)
                 .background(Theme.Look.Board.action, in: Circle())
                 .accessibilityHidden(true)
+        case .review(let words):
+            // Decoration as well: the tile is the button and VoiceOver says the words with it (B13). The sheets' action button's look.
+            HStack(spacing: BoardLayout.reviewGap) {
+                Text(words).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
+                Image(systemName: "arrow.right").font(.icon(.small, .value))
+            }
+            .foregroundStyle(Theme.Look.onFill)
+            .padding(.horizontal, BoardLayout.reviewPadding)
+            .frame(height: BoardLayout.goButton)
+            .background(Theme.Look.Board.action, in: Capsule())
+            .accessibilityHidden(true)
         case .stop:
             // Decoration too: while the scan runs the whole tile is Stop, as it was the arrow before (the scanning draft's gray button).
             Image(systemName: "stop.fill").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
