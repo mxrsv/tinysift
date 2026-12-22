@@ -38,7 +38,8 @@ def picture_key(picture, identity):
     output = picture.with_name(picture.stem + ".scene.txt")
     if not output.exists():
         return None
-    lines = [line for line in output.read_text(errors="replace").splitlines() if line.startswith(READ_LINES)]
+    # Sorted: views report their frames in no fixed order, and the reader only asks whether any of them covers a text.
+    lines = sorted(line for line in output.read_text(errors="replace").splitlines() if line.startswith(READ_LINES))
     digest = hashlib.sha256()
     for part in (identity.encode(), "\n".join(lines).encode(), picture.read_bytes()):
         digest.update(len(part).to_bytes(8, "big") + part)
@@ -125,6 +126,10 @@ def self_test():
         expect("a changed picture is read again", ["b"])
         picture("a", "Smart Cl...", "May cut off: 1 2 3 4\nPicture: 10 10 pt; texts marked mayCutOff: 1\n")
         expect("a changed marked frame is read again", ["a"])
+        picture("a", "Smart Cl...", "May cut off: 5 6 7 8\nMay cut off: 1 2 3 4\nPicture: 10 10 pt; texts marked mayCutOff: 2\n")
+        expect("another marked frame is read again", ["a"])
+        picture("a", "Smart Cl...", "May cut off: 1 2 3 4\nMay cut off: 5 6 7 8\nPicture: 10 10 pt; texts marked mayCutOff: 2\n")
+        expect("the same frames in another order are the same picture", [])
         expect("another macOS or reader reads every picture", ["a", "b"], identity="os2")
         for kept in cache.glob("*.txt"):
             kept.write_text("half a rep")

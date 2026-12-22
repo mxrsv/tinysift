@@ -254,8 +254,8 @@ jobs:
       - run: scripts/test-native.sh --packaged-only
         env:
           TINY_SCENE_KEEP_DIR: ${{ runner.temp }}/scenes
-          # Debug and release builds drew the same bytes in 56 of the 58 scenes compared on one runner (2026-12-22); the other two,
-          # permissions-fda-observed and menu-bar-toasts, already differ from run to run. Main always builds for release.
+          # Debug and release builds drew the same bytes in 235 of 242 scenes (2026-12-22); the other seven are a kind that differs
+          # between release runs too (permissions-fda*, menu-bar-toasts, three board sheets). Main always builds for release.
           TINY_BUILD_CONFIG: ${{ needs.changes.outputs.config }}
           TINY_SCENE_TEXT_CACHE: target/scene-text
       - if: always() && hashFiles('target/scene-text/*.txt') != ''
