@@ -410,7 +410,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
      card title has no explanatory subtitle (owner, 2026-12-08: the large label already tells the user). A second quiet line
      stays only when it carries data (a count, CPU, memory, a port, a size, the disk's name) or a state (`No access`).
      No label badges; names truncate with an ellipsis, figures never do.
-- **The app draws no focus ring.** Keyboard focus tints the control with the hover fill, and a click leaves no tint. A control
+- **The app draws no focus ring.** Keyboard focus tints the control with the hover fill, and a click leaves no tint, also
+  when a popover the click opened closes and gives the focus back ([`ClickFocus`](macos/Sources/Tiny/ClickFocus.swift)). A control
   takes focus through [`statsActivatable`](macos/Sources/Tiny/StatsControls.swift), which owns the tint; a face too light or
   dark for it passes `focusTint`. A board tile and the top bar's warning chip pass a clear `focusTint` and lighten their 1 pt rim
   to `Board.focusRim` (50% white, 4.7:1 on the tile) instead: the tint over a whole tile put its caption at 2.9:1 (owner,
