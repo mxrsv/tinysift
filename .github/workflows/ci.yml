@@ -38,7 +38,7 @@ jobs:
           REF: ${{ github.ref }}
           # Single source of truth for scripts/release-policy.py's native_check_paths(). crates/tiny (the CLI) is not here: the app
           # links tiny-ffi, which depends on tiny-core alone.
-          NATIVE_PATHS: "crates/tiny-core/** crates/tiny-ffi/** Cargo.toml Cargo.lock macos/** scripts/** docs/app-metadata.json .github/workflows/**"
+          NATIVE_PATHS: "crates/tiny-core/** crates/tiny-ffi/** Cargo.toml Cargo.lock .cargo/** rust-toolchain rust-toolchain.toml macos/** scripts/** docs/app-metadata.json .github/workflows/**"
         run: |
           # A run on main always runs every check: a release needs them on the exact inputs.
           if [ "$REF" = "refs/heads/main" ]; then
@@ -49,12 +49,12 @@ jobs:
           CHANGED="$(git diff --name-only --no-renames origin/main...HEAD)"
           touches() { if printf '%s\n' "$CHANGED" | grep -qE "$1"; then echo true; else echo false; fi; }
           {
-            echo "macos=$(touches '^(crates/tiny-core/|crates/tiny-ffi/|Cargo\.toml$|Cargo\.lock$|macos/|scripts/|docs/app-metadata\.json$|\.github/workflows/)')"
+            echo "macos=$(touches '^(crates/tiny-core/|crates/tiny-ffi/|Cargo\.toml$|Cargo\.lock$|\.cargo/|rust-toolchain|macos/|scripts/|docs/app-metadata\.json$|\.github/workflows/)')"
             # All the rust and fix-tests jobs read: no Rust test reads a file outside crates/.
-            echo "rust=$(touches '^(crates/|Cargo\.toml$|Cargo\.lock$|scripts/(check-deletion-calls\.py|deletion-call-sites\.txt|check-fix-tests\.py)$|\.github/workflows/)')"
+            echo "rust=$(touches '^(crates/|Cargo\.toml$|Cargo\.lock$|\.cargo/|rust-toolchain|scripts/(check-deletion-calls\.py|deletion-call-sites\.txt|check-fix-tests\.py)$|\.?(rustfmt|clippy)\.toml$|\.github/workflows/)')"
             # Where the build itself could change, macos-app draws the scenes from the release build. For app code alone it draws them
             # from a debug build, and the macos job makes and checks the release build beside it.
-            if [ "$(touches '^(crates/tiny-core/|crates/tiny-ffi/|Cargo\.toml$|Cargo\.lock$|macos/(Package|Resources/)|scripts/(build-|test-native\.sh)|\.github/workflows/)')" = true ]
+            if [ "$(touches '^(crates/tiny-core/|crates/tiny-ffi/|Cargo\.toml$|Cargo\.lock$|\.cargo/|rust-toolchain|macos/(Package|Resources/)|scripts/(build-|test-native\.sh)|\.github/workflows/)')" = true ]
             then echo "config=release"; else echo "config=debug"; fi
           } >> "$GITHUB_OUTPUT"
 
@@ -178,7 +178,7 @@ jobs:
       # branch that changes none of them reuses it. A run on main never restores one: it builds everything, and its bridge is the
       # one branches reuse. A branch's own cache is readable by that branch alone.
       - id: bridge-key
-        run: echo "key=bridge-$ImageOS-$ImageVersion-rust-$RUST_TOOLCHAIN-${{ hashFiles('crates/tiny-core/**', 'crates/tiny-ffi/**', 'Cargo.toml', 'Cargo.lock', 'scripts/build-ffi.sh', 'scripts/build-tiny-ffi.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=bridge-$ImageOS-$ImageVersion-rust-$RUST_TOOLCHAIN-${{ hashFiles('crates/tiny-core/**', 'crates/tiny-ffi/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain*', 'scripts/build-ffi.sh', 'scripts/build-tiny-ffi.sh') }}" >> "$GITHUB_OUTPUT"
       - id: bridge
         if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -221,7 +221,7 @@ jobs:
           persist-credentials: false
       # The same bridge cache as in the macos job.
       - id: bridge-key
-        run: echo "key=bridge-$ImageOS-$ImageVersion-rust-$RUST_TOOLCHAIN-${{ hashFiles('crates/tiny-core/**', 'crates/tiny-ffi/**', 'Cargo.toml', 'Cargo.lock', 'scripts/build-ffi.sh', 'scripts/build-tiny-ffi.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=bridge-$ImageOS-$ImageVersion-rust-$RUST_TOOLCHAIN-${{ hashFiles('crates/tiny-core/**', 'crates/tiny-ffi/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain*', 'scripts/build-ffi.sh', 'scripts/build-tiny-ffi.sh') }}" >> "$GITHUB_OUTPUT"
       - id: bridge
         if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -301,6 +301,7 @@ jobs:
     steps:
       - name: Verify required jobs
         env:
+          REF: ${{ github.ref }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           MACOS_EXPECTED: ${{ needs.changes.outputs.macos }}
           RUST_EXPECTED: ${{ needs.changes.outputs.rust }}
@@ -330,7 +331,8 @@ jobs:
             exit 1
           fi
           # Skipped on main and where changes found no Rust input.
-          if [ "$FIX_TESTS_RESULT" != "success" ] && [ "$FIX_TESTS_RESULT" != "skipped" ]; then
+          if [ "$FIX_TESTS_RESULT" != "success" ] &&
+            ! { [ "$FIX_TESTS_RESULT" = "skipped" ] && { [ "$REF" = "refs/heads/main" ] || [ "$RUST_EXPECTED" = "false" ]; }; }; then
             echo "fix-tests job did not succeed ($FIX_TESTS_RESULT)" >&2
             exit 1
           fi
