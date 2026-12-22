@@ -222,8 +222,13 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
 - CI runs only by hand: nothing starts on a push or a pull request, and `main` requires no status check (owner, 2026-12-14).
   The checks listed under [Map](#map) are the gate before a merge. Why: many sessions open PRs at once, and CI on every
   PR queued them for ~30 min.
-- Start it with `gh workflow run ci.yml --ref <branch>` (full, ~24 min) or add `-f quick=true` to skip `macos-app`, the release
-  build and scene renders (~10 min). It checks the branch against where it left `main`, and its open pull request if any.
+- Start it with `gh workflow run ci.yml --ref <branch>` (full) or add `-f quick=true` to skip `macos-app`, the packaged app and
+  scene renders. It checks the branch against where it left `main`, and its open pull request if any.
+- A branch run reuses what its change cannot affect: the native bridge, the text read in byte-identical scene pictures, a debug build
+  for the scenes when only app code changed, and no Rust jobs without a Rust input. A run on `main` reuses nothing. When `macos` fails,
+  the run stops and GitHub shows it as cancelled: read the `macos` job ([details](docs/operations/development.md#what-a-branch-run-reuses)).
+- Start one run per batch of work, on the final commit: a new run cancels the branch's running one, and parallel sessions queue for
+  the same few macOS runners (up to 69 min on 2026-12-21).
 - For changes matching [CI](.github/workflows/ci.yml) `NATIVE_PATHS` (both daytime and overnight), run full GitHub-hosted CI on the branch before completion or merge.
   Verify both native jobs passed on the current inputs. A quick run alone misses packaging and scenes.
   Never run or ask to run native tests locally; if hosted checks are unavailable, leave required checks pending and report the blocker.

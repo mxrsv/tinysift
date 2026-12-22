@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # --quick stops after the logic checks (lint, repo rules, debug build, native-checks, Sparkle startup), about 2 min
-# instead of 6; it skips the release build and the scene renders. CI and the run before a merge use no flags.
+# instead of 6; it skips the packaged app and the scene renders. TINY_BUILD_CONFIG=debug builds that app without optimizing.
 # --packaged-only runs only the part --quick skips (the release build, the packaged app check and the scene renders), so CI
 # runs the two halves side by side on two runners.
 # --scenes REGEX renders only the scenes whose name matches, for example --scenes 'large-files|smart-clean'.
@@ -206,6 +206,9 @@ cases = [
     (["--distribution"], {"TINY_VERSION": "0.1.0"}, "TINY_BUILD_NUMBER is required"),
     (["--distribution"], {"TINY_VERSION": "0.1.0", "TINY_BUILD_NUMBER": "1"}, "Developer ID"),
     (["--distribution", "--smoke-hooks"], {}, "one build mode"),
+    (["--distribution"], {"TINY_BUILD_CONFIG": "debug"}, "development builds only"),
+    (["--canary"], {"TINY_BUILD_CONFIG": "debug"}, "development builds only"),
+    ([], {"TINY_BUILD_CONFIG": "fast"}, "release or debug"),
 ]
 with tempfile.TemporaryDirectory(prefix="tinysift-build-check-") as directory:
     checkout = pathlib.Path(directory)

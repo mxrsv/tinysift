@@ -54,12 +54,26 @@ off-screen snapshot renders (~2 min instead of ~6 min).
 by hand: `gh workflow run ci.yml --ref <branch>` (never `pull_request_target`, with zero signing
 secrets). Nothing runs on a push or a pull request, and `main` requires no status check: the
 checks under [Verification](#verification) are the gate. Rust checks run with Rust 1.99.0; the `macos`
-(`test-native.sh --quick`) and `macos-app` (`test-native.sh --packaged-only`: release build and scene
-renders) jobs run side by side whenever Rust, Swift, scripts or the workflow differ from where the
+(`test-native.sh --quick`) and `macos-app` (`test-native.sh --packaged-only`: packaged app and scene
+renders) jobs run side by side whenever the workflow's `NATIVE_PATHS` differ from where the
 branch left `main` (always on `main`), `-f quick=true` skips `macos-app`, and `ci-gate` sums the run up.
 `macos-app` uploads every scene picture as the run's `scenes` artifact, kept 14 days, a failed run's included
 (`TINY_SCENE_KEEP_DIR` in [`test-native.sh`](../../scripts/test-native.sh)): `gh run download <run id> -n scenes -D <folder>`.
 They are renders of fixture data; label them as renders, never as the running app.
+
+#### What a branch run reuses
+
+A run on `main` builds and reads everything from scratch, because a release relies on it. A branch run saves the work its change
+cannot affect, by the paths the [`changes` job](../../.github/workflows/ci.yml) finds:
+
+- The native bridge (`macos/Generated`) comes from a cache keyed on `tiny-core`, `tiny-ffi`, the Cargo files, the bridge scripts,
+  the Rust version and the runner image. [`build-tiny-ffi.sh`](../../scripts/build-tiny-ffi.sh) never reuses it in a distribution build.
+- [`read-scene-text.py`](../../scripts/read-scene-text.py) reads only the scene pictures that differ from ones already read.
+  [`check-scene-text.py`](../../scripts/check-scene-text.py) still judges every scene.
+- When only app code changed, the scenes are drawn from a debug build (`TINY_BUILD_CONFIG=debug`). A change to Rust, the package,
+  resources, the build scripts or the workflow builds for release. A fault that only the optimizer brings out shows on `main`'s run.
+- The `rust` and `fix-tests` jobs run only for a Rust input.
+- When the `macos` job fails, `stop-early` cancels the run to free its runner. GitHub shows that run as cancelled.
 
 The [CLI smoke tests](../../crates/tiny/tests/) use dry runs and owned disposable processes;
 native tests use [`FakeCleanEngine`](../../macos/Tests/TinyTests/FakeCleanEngine.swift). Tests
