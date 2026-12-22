@@ -477,8 +477,8 @@ import TinyEngine
                   "a ticked folder that did not move is still counted as left; its own row says why")
         let outcomes: [(FfiItemOutcome, Bool)] = [
             (.movedToTrash, true), (.skipped(reason: .missing, detail: nil), true), (.skipped(reason: .changed, detail: nil), false),
-            (.failed(reason: .other, detail: "x", sourceStillPresent: false), true),
-            (.failed(reason: .other, detail: "x", sourceStillPresent: true), false), (.notAttempted, false),
+            (.failed(reason: .trashFailed, detail: "x", sourceStillPresent: false), true),
+            (.failed(reason: .trashFailed, detail: "x", sourceStillPresent: true), false), (.notAttempted, false),
         ]
         try check(outcomes.allSatisfy { $0.0.leavesNothing == $0.1 }, "what is no longer there is not counted as left")
         try check(UninstallCopy.refusal(.folderInUse(holder: "node", path: "/Users/alice/Library/Application Support/Claude"))
