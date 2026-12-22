@@ -21,6 +21,7 @@ use crate::clean::checked_execute::{
 };
 use crate::clean::finder_trash::{Trash, TrashError};
 use crate::clean::fs_safe::{Delete, PathFingerprint};
+use crate::clean::open_files::OpenFiles;
 use crate::clean::process::AppProbe;
 use crate::clean::protection_store::StoreLease;
 use crate::clean::trash_plan::protected_reason;
@@ -131,6 +132,9 @@ pub enum UninstallRefusal {
     ExecutableUnknown,
     #[error("{0} is running")]
     AppRunning(String),
+    /// A program that is not the app uses a selected folder found by name.
+    #[error("{holder} is using {path}")]
+    FolderInUse { path: PathBuf, holder: String },
     #[error("running-app check for {name} failed: {error}")]
     AppCheckFailed { name: String, error: String },
 }
@@ -226,6 +230,8 @@ pub struct UninstallContext<'a> {
     pub home: &'a Path,
     pub probe: &'a dyn AppProbe,
     pub trash: &'a dyn Trash,
+    /// Which running program uses a folder that was found by name.
+    pub open_files: &'a dyn OpenFiles,
     pub cancel: Option<&'a AtomicBool>,
     pub progress: ProgressCallback<'a>,
     /// The saved "always keep" rules, locked for the whole run.
@@ -303,7 +309,8 @@ impl UninstallReport {
 /// Moves the selected items to Trash, the bundle first so that a failed bundle
 /// move stops the run before any leftover is lost. Refuses (and moves nothing)
 /// when the selection names a report-only or uncertain item, the app's process
-/// name is unknown, or the app is running. Stops on cancellation, an Automation
+/// name is unknown, the app is running, or a program uses a selected folder
+/// found by name. Stops on cancellation, an Automation
 /// denial, a change in the saved rules or the app starting.
 pub fn execute_checked_uninstall(
     plan: &CheckedPlan,
@@ -382,6 +389,16 @@ fn execute_selected(
                 name: app.name.into(),
                 error,
             })
+        }
+    }
+    // Asked before the bundle goes: without the app, its folder can no longer
+    // be reviewed. Asked again right before the folder's own move.
+    for item in order.iter().map(|&index| &plan.items[index]) {
+        if let Some(holder) = named_holder(item, ctx) {
+            return Err(UninstallRefusal::FolderInUse {
+                path: item.path.clone(),
+                holder,
+            });
         }
     }
     let total = order.len() as u64;
@@ -523,7 +540,9 @@ fn check_item(
         check_path(target, ctx)?;
     }
     check_path(item, ctx)?;
-    nothing_runs_inside(item, ctx)?;
+    if let Some(holder) = named_holder(item, ctx) {
+        return Err(SkipReason::InUse { holder }.into());
+    }
     policy_unchanged(ctx.policy).map_err(|stop| Halt::Stop(stop.into()))?;
     // The rules can change while the slow checks run.
     protection_skip(ctx.policy, &item.path)?;
@@ -533,20 +552,14 @@ fn check_item(
     Ok(())
 }
 
-/// A named folder can hold programs of its own (a tool the app downloaded),
-/// which the running-app check does not see: it asks about the bundle and the
-/// app's process name. The other leftovers keep to that check.
-fn nothing_runs_inside(item: &CheckedItem, ctx: &UninstallContext<'_>) -> Result<(), SkipReason> {
-    if item.ownership != Ownership::Named {
-        return Ok(());
-    }
-    match ctx.probe.probe_bundle(&item.path) {
-        Ok(false) => Ok(()),
-        Ok(true) => Err(SkipReason::InUse {
-            holder: "a program inside this folder".into(),
-        }),
-        Err(error) => Err(SkipReason::SafetyCheckFailed(error)),
-    }
+/// The program using `item` when it was found by name. Such a folder can hold
+/// programs of its own (a tool the app downloaded), which the running-app
+/// check does not see: it asks about the bundle and the app's process name.
+/// The other leftovers keep to that check.
+fn named_holder(item: &CheckedItem, ctx: &UninstallContext<'_>) -> Option<String> {
+    (item.ownership == Ownership::Named)
+        .then(|| ctx.open_files.holder_inside(&item.path))
+        .flatten()
 }
 
 /// The path checks, kept together so they sit right before the move.

@@ -124,8 +124,9 @@ pub fn name_claimant(folder: &str, app_path: &Path, inventory: &[AppEntry]) -> O
 }
 
 /// What holds back a folder called `folder`, if anything (D2). `siblings` are
-/// the folders found beside it.
+/// the folders found beside it in `place`.
 fn hold(
+    place: &str,
     folder: &str,
     siblings: &[String],
     app_path: &Path,
@@ -134,7 +135,7 @@ fn hold(
     if SHARED_NAMES.iter().any(|shared| same_name(shared, folder)) {
         return Some(REASON_SHARED.into());
     }
-    if same_name("Steam", folder) {
+    if place == "Application Support" && same_name("Steam", folder) {
         return Some(REASON_GAMES.into());
     }
     if siblings
@@ -186,7 +187,7 @@ pub(super) fn find_named(
             let listed = fs::symlink_metadata(&path)
                 .is_ok_and(|meta| meta.is_dir() || meta.file_type().is_symlink());
             if listed {
-                let held = hold(name, &found, app_path, inventory).or_else(|| {
+                let held = hold(place, name, &found, app_path, inventory).or_else(|| {
                     (search == NameSearch::Hold).then(|| REASON_UNREAD_APPS.to_string())
                 });
                 items.extend(leftover_item(

@@ -35,6 +35,18 @@ extension FfiUninstallOwnership {
     var isPersonsData: Bool { self == .data || self == .named }
 }
 
+extension FfiItemOutcome {
+    /// Nothing is at the item's path any more: it moved, it was already gone, or Finder failed and it is not there.
+    var leavesNothing: Bool {
+        switch self {
+        case .movedToTrash: true
+        case .skipped(let reason, _): reason == .missing
+        case .failed(_, _, let sourceStillPresent): !sourceStillPresent
+        case .notAttempted: false
+        }
+    }
+}
+
 extension FfiUninstallReport {
     /// The run moved the app itself, not only some of its leftovers.
     var bundleMoved: Bool { results.contains { $0.kind == .appBundle && $0.outcome == .movedToTrash } }
@@ -490,7 +502,7 @@ struct UninstallPayoff: Equatable, Identifiable {
     /// The person's data in the review that was not asked to move: unticked, or held by an Always keep rule. Empty while
     /// `NamedLeftoversSwitch` is off, and `leftBytes` is then 0.
     let left: [Left]
-    /// All of the person's data that is still on the Mac: `left`, and what was asked to move and did not.
+    /// The person's data that is still on the Mac: `left`, and what was asked to move, did not, and is still in its place.
     let leftBytes: UInt64
     /// Items of the review that were not asked to move.
     let unselectedCount: Int
@@ -517,8 +529,8 @@ struct UninstallPayoff: Equatable, Identifiable {
         left = data.filter { !ids.contains($0.itemId) }.map {
             Left(path: $0.path, sizeBytes: $0.sizeBytes, status: $0.heldBy.map(CleanCopy.protectionPill) ?? "Not selected")
         }
-        let moved = Set((report?.results ?? []).filter { $0.outcome == .movedToTrash }.map(\.itemId))
-        leftBytes = data.filter { !moved.contains($0.itemId) }.reduce(0) { $0.saturatingAdd($1.sizeBytes) }
+        let gone = Set((report?.results ?? []).filter(\.outcome.leavesNothing).map(\.itemId))
+        leftBytes = data.filter { !gone.contains($0.itemId) }.reduce(0) { $0.saturatingAdd($1.sizeBytes) }
         self.unknownDetail = unknownDetail
     }
 }

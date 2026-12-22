@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use tempfile::TempDir;
 
 use super::*;
+use crate::clean::open_files::{NoOpenFiles, ProcessOpenFiles, Running};
 use crate::clean::process::test_support::{FailingProbe, MockChecker};
 use crate::clean::protection::{ProtectionRule, RuleScope, RulesDocument};
 use crate::clean::protection_store::ProtectionStore;
@@ -210,6 +211,7 @@ impl World {
             home: &self.home,
             probe,
             trash,
+            open_files: &NoOpenFiles,
             cancel,
             progress: None,
             policy: &lease,
@@ -299,29 +301,85 @@ fn a_named_folder_moves_only_when_picked_and_unchanged() {
     assert!(matches!(outcomes(&report)[1], ItemOutcome::Skipped(_)));
     assert_eq!(trash.moved(), [world.path(BUNDLE)]);
 }
+/// Answers `holder` for the path named `folder` from the given question on.
+struct UsedFrom {
+    asked: AtomicUsize,
+    from: usize,
+}
+
+impl OpenFiles for UsedFrom {
+    fn holder_inside(&self, path: &Path) -> Option<String> {
+        assert!(path.ends_with("Application Support/App"), "{path:?}");
+        let asked = self.asked.fetch_add(1, Ordering::SeqCst);
+        (asked >= self.from).then(|| "node".into())
+    }
+    fn running_from(&self, _path: &Path) -> Running {
+        Running::Nobody
+    }
+    fn held_by(&self, _path: &Path, _names: &[&str]) -> Running {
+        Running::Nobody
+    }
+}
+
+fn run_using(
+    world: &World,
+    select: &[usize],
+    trash: &dyn Trash,
+    open_files: &dyn OpenFiles,
+) -> Result<UninstallReport, UninstallRefusal> {
+    let lease = world.store.lease().unwrap();
+    let ctx = UninstallContext {
+        home: &world.home,
+        probe: &MockChecker::none(),
+        trash,
+        open_files,
+        cancel: None,
+        progress: None,
+        policy: &lease,
+    };
+    execute_checked_uninstall(&world.plan, &select.iter().copied().collect(), &ctx)
+}
+
 /// A named folder can hold programs that outlive the app or were started by
-/// something else (Claude keeps Claude Code in its own).
+/// something else (Claude keeps Claude Code in its own). The run is refused
+/// while the app is still there, or its folder could not be reviewed again.
 #[test]
-fn a_named_folder_stays_while_a_program_runs_from_inside_it() {
+fn a_program_using_a_picked_named_folder_refuses_the_run() {
     use crate::clean::process::test_support::run_from;
     let world = World::new();
     let mut child = run_from(&world.path(NAMED).join("sub/bin"), "tiny-fixture-inside");
     let trash = TestTrash::new();
-    let report = world.run(&[BUNDLE, NAMED], &trash);
+    let run = run_using(&world, &[BUNDLE, NAMED], &trash, &ProcessOpenFiles::new());
+    let moved = trash.moved();
+    // Left unpicked, it holds nothing up.
+    let trash = TestTrash::new();
+    let without = run_using(&world, &[BUNDLE, CACHE], &trash, &ProcessOpenFiles::new());
     let _ = child.kill();
     let _ = child.wait();
-    assert!(
-        matches!(
-            &outcomes(&report)[1],
-            ItemOutcome::Skipped(SkipReason::InUse { .. })
-        ),
-        "{report:?}"
+    assert_eq!(
+        run.unwrap_err(),
+        UninstallRefusal::FolderInUse {
+            path: world.path(NAMED),
+            holder: "tiny-fixture-inside".into(),
+        }
     );
-    assert_eq!(trash.moved(), [world.path(BUNDLE)]);
-    // Once it has ended, the same choice goes ahead.
+    assert!(moved.is_empty());
+    assert_eq!(without.unwrap().moved_count(), 2);
+}
+#[test]
+fn a_program_that_starts_using_it_mid_run_keeps_the_folder() {
+    let world = World::new();
     let trash = TestTrash::new();
-    world.run(&[BUNDLE, NAMED], &trash);
-    assert_eq!(trash.moved(), [world.path(BUNDLE), world.path(NAMED)]);
+    let used = UsedFrom {
+        asked: AtomicUsize::new(0),
+        from: 1,
+    };
+    let report = run_using(&world, &[BUNDLE, NAMED], &trash, &used).unwrap();
+    let in_use = SkipReason::InUse {
+        holder: "node".into(),
+    };
+    assert_eq!(outcomes(&report)[1], skipped(in_use));
+    assert_eq!(trash.moved(), [world.path(BUNDLE)]);
 }
 #[test]
 fn a_named_folder_on_another_volume_is_refused() {
@@ -333,6 +391,7 @@ fn a_named_folder_on_another_volume_is_refused() {
         home: Path::new("/dev"),
         probe: &MockChecker::none(),
         trash: &trash,
+        open_files: &NoOpenFiles,
         cancel: None,
         progress: None,
         policy: &lease,

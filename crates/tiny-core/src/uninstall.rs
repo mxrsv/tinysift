@@ -622,6 +622,7 @@ pub fn prepare_plan(plan: &Plan) -> Result<CheckedPlan> {
 pub fn execute_prepared_plan(plan: &CheckedPlan, hard: bool, consent: Consent) -> Result<()> {
     use crate::clean::finder_trash::FinderTrash;
     use crate::clean::fs_safe::SafeDelete;
+    use crate::clean::open_files::ProcessOpenFiles;
     use crate::clean::process::RunnerProbe;
     use crate::clean::protection_store::ProtectionStore;
     use crate::runner::RealRunner;
@@ -636,6 +637,7 @@ pub fn execute_prepared_plan(plan: &CheckedPlan, hard: bool, consent: Consent) -
         home: &home,
         probe: &RunnerProbe(&RealRunner),
         trash: &FinderTrash,
+        open_files: &ProcessOpenFiles::new(),
         cancel: None,
         progress: None,
         policy: &lease,

@@ -243,6 +243,9 @@ enum UninstallCopy {
         case .duplicateBundleId: return "Another installed app now has the same identifier, so its leftovers may be shared."
         case let .nameClaimed(app, path):
             return "\(app) now uses the name “\((path as NSString).lastPathComponent)” too, so that folder may not be this app’s alone."
+        case let .folderInUse(holder, path):
+            return "“\(holder)” is using the folder “\((path as NSString).lastPathComponent)”. Quit it, or leave that folder unchecked."
+        case .claimsUnknown: return "A folder of apps could not be read, so TinySift cannot rule out another app that uses the same folder name."
         case .inventoryUnavailable: return "The installed apps could not be listed, so a second copy of this app cannot be ruled out."
         }
     }
@@ -313,7 +316,8 @@ enum UninstallCopy {
         return ([lead] + rest.compactMap { $0 }).joined(separator: ", ")
     }
 
-    /// The result line's words: what went and, once the app itself did, how much of the person's data is still here, whatever kept it.
+    /// The result line's words: what went and, once the app itself did, how much of the person's data is still here. A folder another app
+    /// may own is not counted as theirs.
     static func movedLine(_ payoff: UninstallPayoff, figures: HeroFigures.Uninstall) -> String {
         let moved = "\(CleanCopy.bytes(figures.movedBytes)) moved to the Trash"
         guard figures.appMoved, payoff.leftBytes > 0 else { return moved }
@@ -321,7 +325,7 @@ enum UninstallCopy {
     }
 
     static let leftTitle = "Left on this Mac"
-    static let leftText = "TinySift did not move these: they were not checked, or you asked it to keep them."
+    static let leftText = "TinySift did not move these. Each row says why."
 
     static func notSelected(_ count: Int) -> String {
         "\(CleanCopy.items(count)) \(count == 1 ? "was" : "were") not selected and \(count == 1 ? "stays" : "stay") where \(count == 1 ? "it is" : "they are")."

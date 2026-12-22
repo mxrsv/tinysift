@@ -158,6 +158,14 @@ pub enum FfiUninstallRefusal {
         app: String,
         path: String,
     },
+    /// A program is using a selected folder that was found by name.
+    FolderInUse {
+        holder: String,
+        path: String,
+    },
+    /// A folder of apps could not be read, so another app that uses the name of
+    /// a selected folder cannot be ruled out.
+    ClaimsUnknown,
     /// The installed apps could not be listed, so a second copy cannot be ruled out.
     InventoryUnavailable,
 }
@@ -268,6 +276,10 @@ pub(super) fn refusal(
             reason,
         },
         UninstallRefusal::ExecutableUnknown => FfiUninstallRefusal::ExecutableUnknown,
+        UninstallRefusal::FolderInUse { path, holder } => FfiUninstallRefusal::FolderInUse {
+            holder,
+            path: path.to_string_lossy().into_owned(),
+        },
         UninstallRefusal::AppRunning(app) => FfiUninstallRefusal::AppRunning { app },
         UninstallRefusal::AppCheckFailed { name, error } => {
             FfiUninstallRefusal::AppCheckFailed { app: name, error }

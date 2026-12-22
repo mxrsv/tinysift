@@ -357,8 +357,8 @@ fn folders_of_macos_and_shared_runtimes_are_never_offered() {
 fn two_folders_that_differ_only_in_case_hold_each_other() {
     let found = ["Fixture".to_string(), "fixture".to_string()];
     let app = Path::new("/nowhere/App.app");
-    assert!(hold("Fixture", &found, app, Some(&[])).is_some());
-    assert_eq!(hold("Fixture", &found[..1], app, Some(&[])), None);
+    assert!(hold("Logs", "Fixture", &found, app, Some(&[])).is_some());
+    assert_eq!(hold("Logs", "Fixture", &found[..1], app, Some(&[])), None);
 }
 
 #[test]
@@ -384,6 +384,13 @@ fn the_steam_folder_is_held_for_what_it_holds() {
     mac.folder("Application Support/Steam");
     let reason = locked_reason(&mac.scan_with(&app, &[]));
     assert!(reason.contains("games"), "{reason}");
+    mac.folder("Logs/Steam");
+    let items = mac.scan_with(&app, &[]);
+    assert_eq!(
+        items[1].ownership,
+        Ownership::Named,
+        "its logs hold no game"
+    );
 }
 
 /// A folder of apps that could not be read may hold one that uses the name;

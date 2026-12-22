@@ -475,6 +475,15 @@ import TinyEngine
         if let id = second.pendingConfirmation { await second.finishConfirmation(true, previewId: id)?.value }
         try check(second.payoff?.leftBytes == 1_730 && second.payoff?.left.map(\.sizeBytes) == [30, 100],
                   "a ticked folder that did not move is still counted as left; its own row says why")
+        let outcomes: [(FfiItemOutcome, Bool)] = [
+            (.movedToTrash, true), (.skipped(reason: .missing, detail: nil), true), (.skipped(reason: .changed, detail: nil), false),
+            (.failed(reason: .other, detail: "x", sourceStillPresent: false), true),
+            (.failed(reason: .other, detail: "x", sourceStillPresent: true), false), (.notAttempted, false),
+        ]
+        try check(outcomes.allSatisfy { $0.0.leavesNothing == $0.1 }, "what is no longer there is not counted as left")
+        try check(UninstallCopy.refusal(.folderInUse(holder: "node", path: "/Users/alice/Library/Application Support/Claude"))
+                  == "“node” is using the folder “Claude”. Quit it, or leave that folder unchecked.", "a folder in use names the program and the way out")
+        try check(!UninstallCopy.refusal(.claimsUnknown).contains("second copy"), "an unread folder of apps is not called a second copy")
         try check(UninstallCopy.namedNote("/Users/alice/Library/Logs/Cursor", app: "Grok Build")?.hasPrefix("“Cursor” is the name Grok Build gives itself. ") == true
                   && UninstallCopy.namedNote("/Users/alice/Library/Logs/claude", app: "Claude") == "Usually records of what an app did",
                   "a folder with another name than the app's says whose name it is")

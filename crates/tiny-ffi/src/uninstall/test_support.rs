@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use tiny_core::clean::finder_trash::TrashError;
+use tiny_core::clean::open_files::Running;
 use tiny_core::clean::protection::RuleScope;
 use tiny_core::clean::protection_store::ProtectionStore;
 use tiny_core::uninstall::AppDetails;
@@ -43,6 +44,22 @@ impl AppProbe for FakeProbe {
             return Err("probe unavailable".into());
         }
         Ok(self.running.load(Ordering::SeqCst))
+    }
+}
+
+/// The program using every path that is asked about, if any.
+#[derive(Default)]
+pub(super) struct FakeOpenFiles(pub(super) Mutex<Option<String>>);
+
+impl OpenFiles for FakeOpenFiles {
+    fn holder_inside(&self, _path: &Path) -> Option<String> {
+        self.0.lock().unwrap().clone()
+    }
+    fn running_from(&self, _path: &Path) -> Running {
+        Running::Nobody
+    }
+    fn held_by(&self, _path: &Path, _names: &[&str]) -> Running {
+        Running::Nobody
     }
 }
 
@@ -155,6 +172,7 @@ pub(super) struct World {
     pub(super) session: Arc<TinySession>,
     pub(super) catalog: FakeCatalog,
     pub(super) probe: FakeProbe,
+    pub(super) open_files: FakeOpenFiles,
     pub(super) listener: Listener,
 }
 
@@ -237,6 +255,7 @@ impl World {
                 running: AtomicBool::new(false),
                 fails: AtomicBool::new(false),
             },
+            open_files: FakeOpenFiles::default(),
             listener: Listener::default(),
             root,
             home,
@@ -290,6 +309,7 @@ impl World {
             catalog: &self.catalog,
             probe: &self.probe,
             trash,
+            open_files: &self.open_files,
         };
         let ids: Vec<String> = items.iter().map(|s| s.to_string()).collect();
         self.session

@@ -681,7 +681,10 @@ for everything, and `-y` never do. It becomes report-only when another app in th
 the name (declared name, file name, bundle id, or executable unless that app is background-only),
 when the name is on the fixed list of macOS and shared folders, when two folders differ only by case,
 or under an O5 doubt. The desktop also holds it when a folder of apps could not be read
-(`claims_known`), and skips one a program is running from (`nothing_runs_inside`). A command-line tool that uses the same name is not visible to core. The app
+(`claims_known`), and refuses the run with `ClaimsUnknown` when that is found only then. A run with a
+selected named folder that a running program uses (its executable, working folder or an open file, as
+Clean asks) is refused with `FolderInUse` before the bundle moves, and the folder is skipped if a
+program starts using it after that. A command-line tool that uses the same name is not visible to core. The app
 asks for `by_name` only while [`NamedLeftoversSwitch`](../../macos/Sources/Tiny/UninstallState.swift)
 is on, so a release build does not look.
 

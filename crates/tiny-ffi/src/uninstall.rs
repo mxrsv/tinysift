@@ -16,6 +16,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use tiny_core::clean::checked_execute::ItemOutcome;
 use tiny_core::clean::finder_trash::{FinderTrash, Trash};
+use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
 use tiny_core::clean::process::{AppProbe, RunnerProbe};
 use tiny_core::clean::protection::{Matcher, PolicySnapshot};
 use tiny_core::options::{NameSearch, UninstallOptions};
@@ -90,6 +91,7 @@ pub(crate) struct Seams<'a> {
     pub(crate) catalog: &'a dyn AppCatalog,
     pub(crate) probe: &'a dyn AppProbe,
     pub(crate) trash: &'a dyn Trash,
+    pub(crate) open_files: &'a dyn OpenFiles,
 }
 
 #[uniffi::export]
@@ -155,6 +157,7 @@ impl TinySession {
             catalog: &SystemCatalog,
             probe: &probe,
             trash: &FinderTrash,
+            open_files: &ProcessOpenFiles::new(),
         };
         self.execute_uninstall(
             &preview_id,
@@ -391,6 +394,7 @@ impl TinySession {
             home: &home,
             probe: seams.probe,
             trash: seams.trash,
+            open_files: seams.open_files,
             cancel: Some(token.flag()),
             progress: Some(&report),
             policy: &policy,
@@ -541,7 +545,7 @@ fn recheck_owners(run: &Run, catalog: &dyn AppCatalog, home: &Path) -> Result<()
         .filter(|item| *item.ownership() == Ownership::Named)
         .collect();
     if !named.is_empty() && !catalog.claims_known(home) {
-        return Err(refused(FfiUninstallRefusal::InventoryUnavailable));
+        return Err(refused(FfiUninstallRefusal::ClaimsUnknown));
     }
     let claimed = named.into_iter().find_map(|item| {
         let folder = item.path().file_name()?.to_str()?;

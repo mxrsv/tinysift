@@ -932,7 +932,44 @@ fn an_unread_folder_of_apps_holds_a_named_folder() {
     let run = world.run(&trash, &preview, &[BUNDLE, NAMED]);
     assert_eq!(
         expect_refusal(run.unwrap_err()),
-        FfiUninstallRefusal::InventoryUnavailable
+        FfiUninstallRefusal::ClaimsUnknown
+    );
+    assert!(trash.moved_names().is_empty());
+    let preview = world.preview();
+    let run = world.run(&trash, &preview, &[BUNDLE, PREFS]);
+    assert_eq!(run.unwrap().moved_count, 2);
+}
+
+/// The real inventory says so too: `~/Applications` is asked first, so this
+/// reads no folder of this Mac.
+#[test]
+fn the_real_catalog_reports_an_unread_user_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let world = World::new();
+    let user = world.home.join("Applications");
+    std::fs::create_dir_all(&user).unwrap();
+    let mode = |bits| std::fs::set_permissions(&user, std::fs::Permissions::from_mode(bits));
+    mode(0o000).unwrap();
+    let known = catalog::SystemCatalog.claims_known(&world.home);
+    mode(0o755).unwrap();
+    assert!(!known);
+}
+
+/// Refused while the app is still installed: once it is gone, its folder can no
+/// longer be reviewed.
+#[test]
+fn a_program_using_a_picked_named_folder_refuses_the_run() {
+    let world = World::with_named_folder("Orchard");
+    let trash = FakeTrash::default();
+    *world.open_files.0.lock().unwrap() = Some("node".into());
+    let preview = world.preview();
+    let run = world.run(&trash, &preview, &[BUNDLE, NAMED]);
+    assert_eq!(
+        expect_refusal(run.unwrap_err()),
+        FfiUninstallRefusal::FolderInUse {
+            holder: "node".into(),
+            path: item(&preview, NAMED).path.clone(),
+        }
     );
     assert!(trash.moved_names().is_empty());
     let preview = world.preview();

@@ -83,16 +83,18 @@ pub fn app_folders_readable(applications: &Path, others: &[&Path]) -> bool {
         Ok(entries) => entries.collect::<Result<Vec<_>, _>>().ok(),
         Err(error) => (error.kind() == ErrorKind::NotFound).then(Vec::new),
     };
-    let nested_readable = entries(applications).is_some_and(|found| {
-        found
-            .iter()
-            .filter(|entry| !entry.path().extension().is_some_and(|e| e == "app"))
-            .all(|entry| match entry.file_type() {
-                Ok(kind) => !kind.is_dir() || entries(&entry.path()).is_some(),
-                Err(_) => false,
-            })
-    });
-    nested_readable && others.iter().all(|dir| entries(dir).is_some())
+    let nested_readable = || {
+        entries(applications).is_some_and(|found| {
+            found
+                .iter()
+                .filter(|entry| !entry.path().extension().is_some_and(|e| e == "app"))
+                .all(|entry| match entry.file_type() {
+                    Ok(kind) => !kind.is_dir() || entries(&entry.path()).is_some(),
+                    Err(_) => false,
+                })
+        })
+    };
+    others.iter().all(|dir| entries(dir).is_some()) && nested_readable()
 }
 
 fn bundle_id(app: &Path, runner: &dyn CommandRunner) -> Option<String> {

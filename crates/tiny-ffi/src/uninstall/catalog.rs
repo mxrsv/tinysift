@@ -56,9 +56,7 @@ pub(crate) trait AppCatalog {
     }
     /// Whether every folder `twin_inventory` reads could be read. An app in one
     /// that could not may use any name, so a folder found by name is then held.
-    fn claims_known(&self, _home: &Path) -> bool {
-        true
-    }
+    fn claims_known(&self, home: &Path) -> bool;
     /// Every copy that could share a bundle id with an app being removed,
     /// for the duplicate-bundle-id check (O5): `identities`, then
     /// `nested_identities`, `user_identities` and `system_identities`. Wider
