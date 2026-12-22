@@ -47,6 +47,8 @@ struct SettingsView: View {
     let metadata: AppMetadata
     /// The app's login item; nil in scenes and checks, whose General page then has no Open at login row.
     let launchAtLogin: LaunchAtLogin?
+    /// What the scan schedule remembers, for Clean's status lines; a scene gives its own.
+    let scanStore: ScheduledScanStore
     @State private var section: SettingsSection
     @State private var protectionPanel: ProtectionPanel
     /// The app's alerts; without them there is no Alerts section.
@@ -60,12 +62,14 @@ struct SettingsView: View {
 
     init(permissions: PermissionsState, clean: CleanState, updater: AppUpdater,
          initialSection: SettingsSection = .initial, initialProtectionPanel: ProtectionPanel = .none,
-         metadata: AppMetadata = .current(), launchAtLogin: LaunchAtLogin? = nil) {
+         metadata: AppMetadata = .current(), launchAtLogin: LaunchAtLogin? = nil,
+         scanStore: ScheduledScanStore = ScheduledScanStore()) {
         self.permissions = permissions
         self.clean = clean
         self.updater = updater
         self.metadata = metadata
         self.launchAtLogin = launchAtLogin
+        self.scanStore = scanStore
         _section = State(initialValue: initialSection)
         _protectionPanel = State(initialValue: initialProtectionPanel)
     }
@@ -80,7 +84,7 @@ struct SettingsView: View {
             case .monitor: MonitorSettingsView()
             case .alerts: AlertsSettingsView()
             case .agents: AgentsSettingsView()
-            case .clean: CleanSettingsView(clean: clean, panel: $protectionPanel, focus: $protectionFocus)
+            case .clean: CleanSettingsView(clean: clean, panel: $protectionPanel, focus: $protectionFocus, scanStore: scanStore)
             case .updates: UpdatesSettingsView(updater: updater, actions: clean.actions)
             case .about: AboutSettingsView(metadata: metadata)
             }

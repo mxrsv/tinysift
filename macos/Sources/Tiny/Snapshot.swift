@@ -21,6 +21,7 @@ extension Main {
         case settingsPermissions = "settings-permissions", settingsClean = "settings-clean", settingsUpdates = "settings-updates",
              settingsAbout = "settings-about", settingsKept = "settings-kept", settingsPermissionsBusy = "settings-permissions-busy",
              settingsCleanTrash = "settings-clean-trash", settingsCleanBusy = "settings-clean-busy",
+             settingsCleanSchedule = "settings-clean-schedule", settingsCleanScheduleDenied = "settings-clean-schedule-denied",
              settingsUpdatesReady = "settings-updates-ready", settingsUpdatesChecking = "settings-updates-checking",
              settingsPermissionsObserved = "settings-permissions-observed", settingsKeptEmpty = "settings-kept-empty",
              settingsKeptUnavailable = "settings-kept-unavailable", settingsGeneral = "settings-general",

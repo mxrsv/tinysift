@@ -38,7 +38,7 @@ struct AlertsSettingsView: View {
     }
 }
 
-/// The words Settings › Alerts and Smart Clean's `Scan automatically` card share.
+/// The words Settings › Alerts and Settings › Clean's `Scan automatically` share.
 enum AlertsCopy {
     static let turnedOff = "Notifications are turned off for TinySift in macOS."
     static let toastsTitle = "Show alerts under the menu bar item"
@@ -94,8 +94,8 @@ private struct AlertsList: View {
     private func row(_ kind: AlertKind) -> some View {
         SettingsRow(icon: kind.settingsIcon, title: kind.title) {
             if kind == .scheduledScan {
-                // R6: the scan alert's level and switch live on Smart Clean's `Scan automatically` card; one place per control.
-                LookButton(title: Self.setOnSmartClean, height: Theme.LookSize.smallControl) { alerts.onOpen(.scheduledScan) }
+                // The scan alert's level and switch sit with the schedule, in Settings › Clean (release 0.17 B14).
+                LookButton(title: Self.setInClean, height: Theme.LookSize.smallControl) { SettingsRoute.shared.section = .clean }
                     .fixedSize()
             } else {
                 HStack(spacing: Theme.Space.s3) {
@@ -110,7 +110,7 @@ private struct AlertsList: View {
         }
     }
 
-    static let setOnSmartClean = "Set on Smart Clean"
+    static let setInClean = "Set in Clean"
 }
 
 extension AlertKind {
