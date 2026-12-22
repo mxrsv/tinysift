@@ -24,7 +24,8 @@ import TinyEngine
         try await ticksHoldStillWhileACleansPreviewLoads()
         try await aTickAfterAnotherDropOfThePreviewIsNotPutBack()
         try await theHeadlineFollowsAPreviewThatLeftAnItemOut()
-        print("PASS: 16 board Review sheet checks (the headline follows a preview that left an item out, the button's prune included, ticks and Select all hold still while a Clean's preview loads, a tick after another drop of the preview is not put back, "
+        try await aPreviewThatTakesNothingSaysWhy()
+        print("PASS: 17 board Review sheet checks (a Clean whose preview takes nothing says why and gives the ticks back, the headline follows a preview that left an item out, the button's prune included, ticks and Select all hold still while a Clean's preview loads, a tick after another drop of the preview is not put back, "
               + "Select all ticks every group as its own tick would or clears them all, in three states, "
               + "locked with the rows; a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, folder Smart Clean and Large Files Here from disk keep the tile, start ticks, largest first with the board's four above the divider, no tick on report-only "
               + "groups or a kept scan, Clean sends only the ticked IDs, Cancel sends nothing, the footer is the confirmation's split, one "
@@ -397,6 +398,28 @@ extension BoardReviewTests {
         await engine.configure { $0.addRule("/d/cargo/cg-2") }
         let left = try await pressClean(clean, answer: false).copy
         try check(left?.message.hasPrefix(headline(2, 1_000)) == true, "without the item a new rule keeps: \(String(describing: left?.message))")
+    }
+
+    /// A press whose every ticked item core keeps (rules made since the scan) has nothing to confirm: it says why instead of ending in
+    /// silence, and the ticks come back.
+    fileprivate static func aPreviewThatTakesNothingSaysWhy() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        tick(["pkg"], in: clean)
+        let ticked = clean.selection
+        try check(ticked == ["cg-1", "cg-2"], "the packages are ticked: \(ticked.sorted())")
+        await engine.configure {
+            $0.addRule("/d/cargo/cg-1")
+            $0.addRule("/d/cargo/cg-2")
+        }
+        var shown = false
+        var confirmed = false
+        BoardReviewClean.request(clean: clean, busy: false, confirmed: { confirmed = true }, present: { _, _, _, _ in shown = true })
+        try await until { clean.actions.notice != nil }
+        for _ in 0..<40 { await Task.yield() }
+        try check(!shown && !confirmed, "nothing to confirm, nothing ran")
+        try check(clean.actions.notice?.tone == .warning, "the press is answered with a warning: \(String(describing: clean.actions.notice))")
+        try check(clean.selection == ticked, "the ticks come back: \(clean.selection.sorted())")
     }
 
     /// B4 (D103): Clean Inside from the Startup disk sheet opens Review in place with a crumb back to the disk, shows the folder chip,

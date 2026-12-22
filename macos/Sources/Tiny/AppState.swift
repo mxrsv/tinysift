@@ -617,7 +617,7 @@ final class AppState {
     /// ends, Browsers', Large Files' and Duplicates' (the last two on the home's list and a folder's). Any other report changes nothing.
     func trashEmptied(by report: FfiRemovalReport) {
         guard report.results.contains(where: { $0.outcome == .trashEmptied }) else { return }
-        browsers.trashEmptied()
+        browsers.trashEmptied(by: report)
         for files in [largeFiles, largeFilesFolder?.files] { files?.trashEmptied() }
         for page in [duplicates, duplicatesFolder?.state] { page?.trashEmptied() }
     }

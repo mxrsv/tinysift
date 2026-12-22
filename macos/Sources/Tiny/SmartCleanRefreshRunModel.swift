@@ -122,6 +122,12 @@ enum SmartCleanRefreshConfirmation {
             started(confirmed)
         }
         hooks.restoresTicksWithoutRun = true
+        // Core kept every ticked item back (a Kept rule or a recreated file since the scan): there is nothing to confirm, so the press
+        // is answered with the first item's reason.
+        hooks.noConfirmation = {
+            guard clean.error == nil, let preview = clean.preview, preview.items.isEmpty, let left = preview.excluded.first else { return }
+            clean.actions.post(ActionNotice(tone: .warning, text: clean.exclusionText(left)))
+        }
         return hooks
     }
 
