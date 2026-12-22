@@ -15,7 +15,7 @@ struct TinyNativeApp: App {
                 .registersOpenWindow(id: Self.mainWindowID) { [delegate] open in delegate.openWindowActionAppeared(open) }
                 .registersOpenSettings { [delegate] open in delegate.openSettingsActionAppeared(open) }
                 .environment(\.appSettings, delegate.state.settings)
-                // Smart Clean's `Scan automatically` holds the scan alert's level and switch.
+                // Smart Clean's `Auto:` button sets the schedule through it, which may ask macOS for notifications.
                 .environment(\.alertMonitor, delegate.alerts)
         }
         .windowStyle(.hiddenTitleBar)

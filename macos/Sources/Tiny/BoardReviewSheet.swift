@@ -31,6 +31,9 @@ struct BoardReviewSheetView: View {
         var emptyTrash: () -> Void = {}
         /// The Full Disk Access guide, from the unread line.
         var allowAccess: () -> Void = {}
+        /// The header's `Auto:` menu: a step picked, and Settings › Clean.
+        var pickSchedule: (ScanSchedule) -> Void = { _ in }
+        var scheduleSettings: () -> Void = {}
     }
 
     let review: BoardReview
@@ -43,6 +46,8 @@ struct BoardReviewSheetView: View {
     var folderLocked = false
     /// What macOS says of Full Disk Access now, for the unread line.
     var access = UnreadAccess.unknown
+    /// How often TinySift scans by itself, for the header's button; nil hides it (a folder's Smart Clean has no schedule).
+    var schedule: ScanSchedule?
     /// The items of a group, read only for the one open row (D80); nil for a group the Review panel does not know.
     var items: (String) -> BoardReviewItems? = { _ in nil }
     /// The selection, for the items' ticks.
@@ -64,7 +69,8 @@ struct BoardReviewSheetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(review: BoardReview, focus: BoardReviewFocus = .top, trail: [BoardCrumbStep] = [], lastClean: String? = nil,
-         folderLocked: Bool = false, access: UnreadAccess = .unknown, items: @escaping (String) -> BoardReviewItems? = { _ in nil }, ticked: Set<String> = [],
+         folderLocked: Bool = false, access: UnreadAccess = .unknown, schedule: ScanSchedule? = nil,
+         items: @escaping (String) -> BoardReviewItems? = { _ in nil }, ticked: Set<String> = [],
          expanded: Bool = false, actions: Actions = Actions()) {
         self.review = review
         self.focus = focus
@@ -72,6 +78,7 @@ struct BoardReviewSheetView: View {
         self.lastClean = lastClean
         self.folderLocked = folderLocked
         self.access = access
+        self.schedule = schedule
         self.items = items
         self.ticked = ticked
         self.actions = actions
@@ -145,6 +152,9 @@ struct BoardReviewSheetView: View {
             // A caption, not a figure: SF Pro, never rounded numerals (build line (9)).
             Text(review.subtitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
         } buttons: {
+            if let schedule {
+                BoardScheduleButton(schedule: schedule, pick: actions.pickSchedule, settings: actions.scheduleSettings)
+            }
             if review.scanning {
                 BoardSheetButton(title: BoardReview.stop, action: actions.stop).help("Stop the scan")
             } else if review.body != .never && review.body != .kept {
@@ -554,6 +564,8 @@ struct BoardReviewSheetHost: View {
     /// UR-M1: the `Always keep this path?` dialog an item's `Always keep…` opens, over the board as Smart Clean's page hosts it.
     @State private var protectionPanel = ProtectionPanel.none
     @FocusState private var protectionFocus: ProtectionFocus?
+    @Environment(\.alertMonitor) private var alerts
+    @Environment(\.openSettings) private var openSettings
     /// How often that dialog has closed: the item that opened it takes the keys back each time (`keepDialogClosures`).
     @State private var keepDialogClosures = 0
 
@@ -567,7 +579,8 @@ struct BoardReviewSheetHost: View {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
                                      lastClean: folder == nil ? state.boardResult(now: context.date)?.lastClean : nil,
                                      folderLocked: folder?.clean.holdsFolderPage == true,
-                                     access: UnreadAccess(state.permissions.observation(.fullDiskAccess)), items: { items($0, in: activeClean) },
+                                     access: UnreadAccess(state.permissions.observation(.fullDiskAccess)),
+                                     schedule: folder == nil ? state.settings.scanSchedule : nil, items: { items($0, in: activeClean) },
                                      ticked: activeClean.selection, actions: actions(folder: folder, clean: activeClean))
                     // Each state draws its own sheet: opened groups and scroll never carry between a folder and the whole Mac.
                     .id(ObjectIdentifier(activeClean))
@@ -622,7 +635,18 @@ struct BoardReviewSheetHost: View {
             trailBack: { state.boardBack(steps: $0) },
             leaveFolder: { state.leaveSmartCleanFolder() },
             emptyTrash: { state.boardEmptyTrash() },
-            allowAccess: { state.permissions.showGuide(.fullDiskAccess) }
+            allowAccess: { state.permissions.showGuide(.fullDiskAccess) },
+            pickSchedule: { schedule in
+                if let alerts {
+                    Task { await alerts.setScanSchedule(schedule) }
+                } else {
+                    state.settings.scanSchedule = schedule
+                }
+            },
+            scheduleSettings: {
+                SettingsRoute.shared.section = .clean
+                openSettings()
+            }
         )
     }
 }

@@ -51,11 +51,18 @@ struct CleanPageEngine: CleanEngine {
 }
 
 extension CleanState {
-    /// The person is in the middle of something on this state: a review, a preview being built or shown, an open confirmation, ticks,
-    /// or a run's result line. A scheduled scan waits for it (CA2).
+    /// The person is in the middle of something on this state: a review, a preview being built or shown, an open confirmation, or, for a
+    /// day after they touched it, their ticks, a run's result line or why a run failed. A scheduled scan waits for it (CA2). The ticks every scan sets by
+    /// itself hold nothing, and nothing holds for good: TinySift stays open for weeks in the menu bar, and a scan by hand the person did
+    /// not follow with a Clean would otherwise stop the schedule without a word (release 0.17 B14).
     var holdsUser: Bool {
-        preview != nil || previewLoading || reviewing || pendingConfirmation != nil || !selection.isEmpty || showsResult
+        if preview != nil || previewLoading || reviewing || pendingConfirmation != nil { return true }
+        guard let touchedAt, !selection.isEmpty || showsResult || error != nil else { return false }
+        return now().timeIntervalSince(touchedAt) < Self.touchHolds
     }
+
+    /// How long ticks the person changed, or a run's result line, keep a scheduled scan away.
+    static let touchHolds: TimeInterval = 24 * 60 * 60
 }
 
 extension AppState {

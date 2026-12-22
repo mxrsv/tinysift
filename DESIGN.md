@@ -410,7 +410,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
      card title has no explanatory subtitle (owner, 2026-12-08: the large label already tells the user). A second quiet line
      stays only when it carries data (a count, CPU, memory, a port, a size, the disk's name) or a state (`No access`).
      No label badges; names truncate with an ellipsis, figures never do.
-- **The app draws no focus ring.** Keyboard focus tints the control with the hover fill, and a click leaves no tint. A control
+- **The app draws no focus ring.** Keyboard focus tints the control with the hover fill, and a click leaves no tint, also
+  when a popover the click opened closes and gives the focus back ([`ClickFocus`](macos/Sources/Tiny/ClickFocus.swift)). A control
   takes focus through [`statsActivatable`](macos/Sources/Tiny/StatsControls.swift), which owns the tint; a face too light or
   dark for it passes `focusTint`. A board tile and the top bar's warning chip pass a clear `focusTint` and lighten their 1 pt rim
   to `Board.focusRim` (50% white, 4.7:1 on the tile) instead: the tint over a whole tile put its caption at 2.9:1 (owner,
@@ -821,7 +822,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `slow`; it leaves, or gives way to another sheet, as one fade within `base`. Reduced motion keeps only the fades, within `base`;
   a scene render shows it settled. A new focus inside the open Review sheet moves no sheet. It still needs the Motion review.
   The Review sheet (step 4, D29, D30; inferred from the render "Sift — Review Sheet" where the spec is silent): `Smart Clean`
-  over `<selected> selected of <found> found · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; the held-app
+  over `<selected> selected of <found> found · scanned <age>`, the schedule's button (`Auto: Off`, `Auto: Weekly`: a calendar, the words, a chevron, opening
+  the steps and `More in Settings…`; owner, 2026-12-22; none in a folder's Smart Clean), Scan Again (⌘R; Stop while a scan runs) and Close; the held-app
   line under the header; one flat list of 52 pt rows (the tick box, the group's symbol, its name, its catalogue pill in
   caption gray or `Can’t undo` in red, the figure white when ticked and gray when not, `of <whole>` when partly ticked, a
   round chevron that opens the group's items inside its row); a quiet caption `Not on the board · N groups` after the board's four; `TinySift can’t remove these for you`

@@ -413,8 +413,7 @@ extension AppState {
         // From a tile, the chip, a toast, Search or the menu bar: a new trail (D154). A sheet's own Review follows (`boardFollow`).
         boardTrail = []
         leaveSmartCleanFolder()
-        // After a scheduled scan, the first open ticks what a hand scan would have (CA2), so the sheet's figure is what Clean takes.
-        clean.applyDeferredStart()
+        // After a scheduled scan, the first open ticks what a hand scan would have (CA2, `boardSheet`), so the sheet's figure is what Clean takes.
         boardSheet = .review(smartCleanFolder == nil ? focus : .top)
     }
 

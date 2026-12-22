@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import Foundation
 import TinyEngine
 
@@ -9,11 +9,14 @@ import TinyEngine
         try upAndDownTakeTheNearestLine()
         try aWrappedRowIsItsOwnLine()
         try noFocusStartsAtTheFirstTile()
+        try aClickLeavesNoTintWhenFocusComesBack()
+        try aKeyBringsTheTintBack()
+        try theEventSaysWhatMovedFocus()
         try theLineNeedsTwoReadings()
         try theLineSpansFromTheFirstReading()
         try onlyPressureWithAWordDrawsTheLine()
         try await swapIsRecordedWithTheBoardAlone()
-        print("PASS: 8 board key and swap line checks (left and right, up and down, a wrapped row, first focus, two readings, the line's span, the tile's graphic, swap recorded only with the board or RAM)")
+        print("PASS: 11 board key and swap line checks (left and right, up and down, a wrapped row, first focus, no tint after a click, the tint after a key, what moved focus, two readings, the line's span, the tile's graphic, swap recorded only with the board or RAM)")
     }
 
     /// Three lines as the board draws them: SYSTEM, TOOLS with APPS beside it or wrapped below it, AGENTS.
@@ -55,6 +58,44 @@ import TinyEngine
         try check(move(nil, .down) == "cpu" && move("board-strips", .left) == "cpu", "the first tile of the first line")
         try check(move("a tile that left", .right) == "cpu", "a focused tile that is gone starts over")
         try check(BoardFocusMove.target(from: nil, .down, frames: [:]) == nil, "no tiles, nowhere")
+    }
+
+    private static func aClickLeavesNoTintWhenFocusComesBack() throws {
+        var tile = ClickFocus()
+        tile.clicked()
+        tile.focusGained(by: .other)
+        try check(tile.fromClick, "a click opened the popover, Esc or the window coming back returns the focus: no tint")
+        var opened = ClickFocus()
+        opened.keyPressed()
+        opened.focusGained(by: .pointer)
+        try check(opened.fromClick, "a click outside closes a popover Return opened: no tint either")
+    }
+
+    private static func aKeyBringsTheTintBack() throws {
+        var tile = ClickFocus()
+        try check(!tile.fromClick, "focus no click gave shows")
+        tile.clicked()
+        tile.focusGained(by: .navigationKey)
+        try check(!tile.fromClick, "an arrow or Tab back to a tile clicked before shows")
+        tile.clicked()
+        tile.keyPressed()
+        tile.focusGained(by: .other)
+        try check(!tile.fromClick, "Return opens the popover and Esc closes it: the tile still shows where the keyboard is")
+    }
+
+    private static func theEventSaysWhatMovedFocus() throws {
+        func key(_ code: UInt16) -> ClickFocus.Cause {
+            .init(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                   characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code))
+        }
+        func mouse(_ type: NSEvent.EventType) -> ClickFocus.Cause {
+            .init(NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                     eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        try check([48, 123, 124, 125, 126].allSatisfy { key($0) == .navigationKey }, "Tab and the arrows move focus")
+        try check(key(53) == .other && key(36) == .other, "Esc and Return do not")
+        try check(mouse(.leftMouseDown) == .pointer && mouse(.leftMouseUp) == .pointer, "a press and its release are the pointer")
+        try check(mouse(.mouseMoved) == .other && ClickFocus.Cause(nil) == .other, "a moving pointer or no event says nothing")
     }
 
     private static func record(_ swap: [UInt64?]) -> MachineRecord {

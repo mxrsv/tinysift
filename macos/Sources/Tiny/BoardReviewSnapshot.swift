@@ -107,6 +107,7 @@ extension Main {
                                              trail: scene == .boardReviewFromDisk || scene == .boardReviewFolder
                                                  ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [],
                                              access: scene == .boardReviewUnread ? .blocked : .unknown,
+                                             schedule: folderScope == nil ? (worst ? .monthly : .off) : nil,
                                              items: { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }, ticked: clean.selection,
                                              expanded: scene == .boardReviewItemsWorst)
                     }

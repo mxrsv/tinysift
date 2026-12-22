@@ -99,9 +99,12 @@ import TinyEngine
         state.permissions.dismiss()
         try check(state.clean.phase != .scanning, "nothing scans before access")
         mac.granted = true
+        // Held, or the fake scan can end while the same read still asks about Finder, before the check looks.
+        await engine.holdDiscovery()
         await state.permissions.refreshOnActivation().value
         try check(state.screen == .overview && state.clean.phase == .scanning && state.permissions.sheet == nil && !state.boardScanAsks,
                   "back in the app with access, the board scans: \(state.clean.phase)")
+        await engine.releaseDiscovery()
         for _ in 0..<200 where state.clean.phase == .scanning { try? await Task.sleep(for: .milliseconds(10)) }
         await state.permissions.refreshOnActivation().value
         let log = await engine.callLog

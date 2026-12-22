@@ -57,6 +57,7 @@ All decisions are the owner's, 2026-12-14, in chat, unless dated otherwise. S14 
 | S21 | Reset all settings leaves S11's switch as the user set it, beside Kept paths, permissions and Open at login, so a reset never starts sending the Claude Code token again; Reset's note names it (owner, 2026-12-17). | After Reset, S11 keeps its value. | AC7 |
 | S22 | An Alerts card holds one alert's controls together (Notify, its level, how long it holds) on a second line, an exception to DESIGN.md's one trailing control per row; with Notify off the card's other controls dim (owner, 2026-12-17). | DESIGN.md's Settings rule names the exception. | AC3 |
 | S23 | Pause all alerts stops notifications and the toasts under the menu bar item; the board's disk chip (master D45) still shows, since it is a state on screen, not an interruption; the Alerts cards do not dim (owner, 2026-12-17). | Paused: no notification, no toast; the chip follows `diskFull` as before. | AC7 |
+| S24 | Changes S3: the schedule is also set on Smart Clean, by one compact button beside Scan Again (Off, every week, every month) over the same setting. Settings › Clean keeps the whole schedule. The 0.16 choices ship ahead of this redesign in 0.17.0 ([release 0.17](2026-12-20-release-0.17.md) R12, B14); the daily and 2-week choices stay with the redesign (owner, 2026-12-22; the split of the choices is the agent's). S17 ships with it, narrowed by the agent to a Mac never scanned, so a 0.16 schedule keeps running. | Both places read and write `AppSettings.scanSchedule`. | AC4 |
 
 ## Inferred, not decided
 

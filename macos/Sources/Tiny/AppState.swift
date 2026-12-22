@@ -179,6 +179,8 @@ final class AppState {
         didSet {
             if boardSheet == nil { boardTrail = [] }
             dropCleansOfClosedSheets()
+            // However the Review sheet comes up (a tile, a link in another sheet, Back), it shows a scheduled scan's ticks (CA2).
+            showDeferredStartIfOpen()
         }
     }
     /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.
@@ -264,7 +266,8 @@ final class AppState {
             reconcile()
             if visible && !oldValue {
                 acknowledgeAppsIfShown()
-                if screen.isCleanSurface { clean.applyDeferredStart() }
+                // A scheduled scan may have run while the window was closed or covered with the Review sheet still open.
+                showDeferredStartIfOpen()
             }
         }
     }

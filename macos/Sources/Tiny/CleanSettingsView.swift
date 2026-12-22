@@ -1,17 +1,20 @@
 import SwiftUI
 
-/// Settings… › Clean uses the shared session; its rule panel is hosted by the entire Settings window. `Scan automatically` lives on
-/// Smart Clean (R3).
+/// Settings… › Clean uses the shared session; its rule panel is hosted by the entire Settings window. The whole
+/// scan schedule is here (`ScanAutomaticallySettings`, release 0.17 B14).
 struct CleanSettingsView: View {
     let clean: CleanState
+    let permissions: PermissionsState
     @Binding var panel: ProtectionPanel
     var focus: FocusState<ProtectionFocus?>.Binding
+    var scanStore = ScheduledScanStore()
     @Environment(\.appSettings) private var settings
 
     private static let busyReason = "Wait for the current operation to finish before changing this setting."
 
     var body: some View {
         SettingsPage(title: "Clean") {
+            ScanAutomaticallySettings(clean: clean, permissions: permissions, store: scanStore)
             SettingsGroup("Scanning") {
                 SettingsChoiceRow(icon: .symbol("clock"), title: "Build output is idle after",
                                   note: clean.canChangeIdleDays ? nil : Self.busyReason,

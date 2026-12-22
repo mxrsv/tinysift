@@ -85,6 +85,15 @@ final class AlertMonitor {
         if permission == .notAsked { await turnOnNotifications() }
     }
 
+    /// `Scan automatically`, from Settings › Clean or Smart Clean's sheet. The scan's `Notify` starts on, so turning the schedule on is the
+    /// press that asks macOS (AL5): the switch alone never would, and the notice would go nowhere without a word (release 0.17 B14).
+    func setScanSchedule(_ schedule: ScanSchedule) async {
+        settings.scanSchedule = schedule
+        guard schedule != .off, notifies(.scheduledScan) else { return }
+        await refreshPermission()
+        if permission == .notAsked { await turnOnNotifications() }
+    }
+
     func setLevel(_ kind: AlertKind, _ value: Int) {
         guard let spec = kind.level else { return }
         var levels = settings.alertLevels

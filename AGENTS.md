@@ -46,9 +46,22 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - Before touching `scan`, Storage, disk or process readings, read [traps](docs/internals/traps.md#storage-scan) and [platform](docs/internals/overview.md#platform) (thread pools, macOS tools).
 - Before changing CLI flags, output, TUI or `--json` keys, read the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), and update them in the same commit.
 - When you meet a term, read the one [glossary](docs/internals/glossary.md). Before a release (app DMG or CLI archive), read the [release guide](docs/operations/release.md). Before a commit or PR, read [CONTRIBUTING](CONTRIBUTING.md#commits).
-- Before saying a fix is done, commit it and run `python3 scripts/check-fix-tests.py`: its tests must fail on the code before it.
-- Never run `scripts/test-native.sh` or snapshot scenes locally on the maintainer’s Mac — and never ask or propose running them locally — unless the maintainer proactively instructs a local run. This covers every mode (`--quick`, `--scenes`, `--packaged-only`), indirect callers, and both daytime and overnight work. Run all native checks on GitHub-hosted [CI](#ci).
-- Before saying a task is done, verify native coverage under [CI](#ci) and run: `python3 scripts/check-deletion-calls.py`, `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
+- Before saying a fix to shipping Rust is done, commit it and run `python3 scripts/check-fix-tests.py`, or push where
+  `git config core.hooksPath` prints `.githooks`, whose pre-push hook runs it: its tests must fail on the code before it.
+- Never run `scripts/test-native.sh` or snapshot scenes locally on the maintainer’s Mac — and never ask or propose running them locally — unless the maintainer proactively instructs a local run. This covers every mode (`--quick`, `--scenes`, `--packaged-only`), indirect callers, and both daytime and overnight work. Native checks run on GitHub-hosted [CI](#ci), when the maintainer asks for a run.
+- Before saying a task is done, run the checks its diff against `origin/main` can break, once, on the final commit, and name in the report
+  the ones left out and why:
+  - `crates/**`, `Cargo.*`, a Rust, rustfmt or clippy config file, `scripts/check-deletion-calls.py` or `scripts/deletion-call-sites.txt`: `python3 scripts/check-deletion-calls.py`,
+    `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` and
+    `cargo test --workspace --all-targets --locked`. While iterating, run only the tests you touch (`cargo test -p <package> <name>`).
+  - `CleanCatalog.swift`, `AgentSessions.swift` or `docs/app-metadata.json`: `node scripts/export-site-metadata.mjs --check`.
+  - `macos/**`: `scripts/build-native-app.sh`, which compiles the app and runs none of its checks. The native checks run in CI only, when
+    the maintainer asks ([CI](#ci)); until then the PR and the report say `native checks: not run`.
+  - `scripts/release*`, `scripts/test-release-safety.py` or `ci.yml`: `python3 scripts/test-release-safety.py` (no CI job runs it).
+  - `.githooks/**`: the changed hook by hand, on an input it must refuse and one it must pass.
+  - Anything else (docs, specs): the commit hooks alone; no cargo and no CI.
+  Why: two thirds of commits touch only `macos/` and a third only docs, and no Rust test reads a file outside `crates/` (2026-12-22).
+- Drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
 - Before touching any area the traps file lists (deletion, cleanup sizes, desktop protection, running locally, scan, disk breakdown, process readings, login items, native integration), read [docs/internals/traps.md](docs/internals/traps.md).
 - Before editing the desktop app (`macos/`), read [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md) and [build traps](docs/internals/desktop-traps.md).
 - Before changing any UI or visual rule, read [DESIGN.md](DESIGN.md) and the [desktop guide](docs/user/desktop.md).
@@ -209,15 +222,20 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
 
 ## CI
 
-- CI runs only by hand: nothing starts on a push or a pull request, and `main` requires no status check (owner, 2026-12-14).
-  The checks listed under [Map](#map) are the gate before a merge. Why: many sessions open PRs at once, and CI on every
-  PR queued them for ~30 min.
-- Start it with `gh workflow run ci.yml --ref <branch>` (full, ~24 min) or add `-f quick=true` to skip `macos-app`, the release
-  build and scene renders (~10 min). It checks the branch against where it left `main`, and its open pull request if any.
-- For changes matching [CI](.github/workflows/ci.yml) `NATIVE_PATHS` (both daytime and overnight), run full GitHub-hosted CI on the branch before completion or merge.
-  Verify both native jobs passed on the current inputs. A quick run alone misses packaging and scenes.
-  Never run or ask to run native tests locally; if hosted checks are unavailable, leave required checks pending and report the blocker.
-- Before release, verify full CI coverage on `main` with [release policy](scripts/release-policy.py).
+- Start CI only when the maintainer asks for a run, on a branch or on `main` (owner, 2026-12-22; replaces the 2026-12-21 rule of a full
+  run before every native merge). One ask covers one PR or commit, reruns until it is green included. Nothing starts on a push or a pull
+  request, and `main` requires no status check. The checks listed under [Map](#map) are the gate before a merge. Why: a full run takes
+  14-25 min, and many sessions starting one per PR waited up to 69 min for a runner.
+- A merge without a run is not a tested one: the PR and the report say `native checks: not run`, and a change that needs a run most
+  (file deletion, consent, packaging) says so in one line, once, without waiting for it.
+- Start it with `gh workflow run ci.yml --ref <branch>` (full) or add `-f quick=true` to skip `macos-app`, the packaged app and
+  scene renders. It checks the branch against where it left `main`, and its open pull request if any.
+- A branch run reuses what its change cannot affect: the native bridge, the text read in byte-identical scene pictures, a debug build
+  for the scenes when only app code changed (the release build is then checked in `macos`), and no Rust jobs without a Rust input. A run on `main` reuses nothing. When `macos` fails,
+  the run stops and GitHub shows it as cancelled: read the `macos` job ([details](docs/operations/development.md#what-a-branch-run-reuses)).
+- When asked, run it on the final commit: a new run cancels the branch's running one. Verify both native jobs passed on the current
+  inputs; a quick run alone misses packaging and scenes. Never run or ask to run native tests locally.
+- A release still needs a green full run on `main` ([release policy](scripts/release-policy.py)): ask the maintainer for it when preparing one.
   Never let [release-app.sh](scripts/release-app.sh) fall back to local native tests unless the maintainer proactively requests it; never bypass checks.
 - Overnight batch and release rules (repo-specific): if any batch or integration fix touches file-deletion logic, stop immediately and notify the maintainer; preserve [release.md](docs/operations/release.md#app-release-checklist) second-Mac install/Gatekeeper checks (mark `not checked (requires another Mac)` on the release card when no second Mac is available); track real usage strictly through the existing privacy-preserving daily Clean counter (no analytics, never infer returning-user counts) — if the daily Clean average stays below the prior 4-week average for 2 consecutive weeks, investigate and propose a roadmap review (only the maintainer changes roadmap priorities); keep owner approval on every release and revisit autonomous non-deletion patch releases only after 3–5 release cards run cleanly.
 
