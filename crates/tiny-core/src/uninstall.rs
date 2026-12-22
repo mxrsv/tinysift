@@ -1,10 +1,12 @@
 mod checked;
+mod named;
 mod ownership;
 
 pub use checked::{
     build_checked_plan, execute_checked_uninstall, CheckedItem, CheckedPlan, ItemResult,
     StopReason, UninstallContext, UninstallRefusal, UninstallReport,
 };
+pub use named::{name_claimant, NAMED_KEPT_REASON};
 pub use ownership::{doubt_reason, valid_bundle_id, Consent, LeftoverClass, Ownership};
 
 use crate::engine_error;
@@ -16,6 +18,9 @@ use std::process::Command;
 
 /// The installed-app folder both the CLI and the desktop list.
 pub const APPLICATIONS_DIR: &str = "/Applications";
+
+/// The folders of the apps that come with macOS.
+pub const SYSTEM_APP_DIRS: [&str; 2] = ["/System/Applications", "/System/Applications/Utilities"];
 const SYSTEM_BUNDLE_PREFIX: &str = "com.apple.";
 
 /// Apple-managed apps that may appear in /Applications across macOS versions.
@@ -151,16 +156,29 @@ pub fn list_applications() -> Result<Vec<AppEntry>> {
 /// Like `list_applications`, but reads only each app's bundle identifier, for
 /// the duplicate-bundle-id check (O5). Size and last use are left empty.
 pub fn list_app_identities() -> Result<Vec<AppEntry>> {
-    Ok(app_paths()?
+    Ok(app_paths()?.into_iter().map(identity).collect())
+}
+
+/// The entry with only the app's name and identifier read.
+fn identity(path: PathBuf) -> AppEntry {
+    AppEntry {
+        name: app_name(&path),
+        bundle_id: read_bundle_id(&path),
+        path,
+        size: 0,
+        last_used_days: None,
+    }
+}
+
+/// The apps that come with macOS, with only their names and identifiers: they
+/// can claim a folder's name (`name_claimant`), though none is ever listed for
+/// removal. A folder that cannot be read has no apps.
+pub fn list_system_app_identities() -> Vec<AppEntry> {
+    SYSTEM_APP_DIRS
         .into_iter()
-        .map(|path| AppEntry {
-            name: app_name(&path),
-            bundle_id: read_bundle_id(&path),
-            path,
-            size: 0,
-            last_used_days: None,
-        })
-        .collect())
+        .flat_map(|dir| app_paths_in(Path::new(dir)).unwrap_or_default())
+        .map(identity)
+        .collect()
 }
 
 /// The CPU architectures an app's executable is built for, the way Finder's
@@ -260,8 +278,11 @@ fn mach_o_arch(head: &[u8]) -> AppArch {
 }
 
 fn app_paths() -> Result<Vec<PathBuf>> {
-    let entries = fs::read_dir(APPLICATIONS_DIR)
-        .with_context(|| format!("failed to read {}", APPLICATIONS_DIR))?;
+    app_paths_in(Path::new(APPLICATIONS_DIR))
+}
+
+fn app_paths_in(dir: &Path) -> Result<Vec<PathBuf>> {
+    let entries = fs::read_dir(dir).with_context(|| format!("failed to read {}", dir.display()))?;
     Ok(entries
         .flatten()
         .map(|entry| entry.path())
@@ -565,6 +586,7 @@ pub fn build_plan_in(
             app.bundle_id.as_deref(),
             inventory,
             &app.path,
+            opts.by_name,
         ));
     }
 
@@ -600,6 +622,7 @@ pub fn prepare_plan(plan: &Plan) -> Result<CheckedPlan> {
 pub fn execute_prepared_plan(plan: &CheckedPlan, hard: bool, consent: Consent) -> Result<()> {
     use crate::clean::finder_trash::FinderTrash;
     use crate::clean::fs_safe::SafeDelete;
+    use crate::clean::open_files::ProcessOpenFiles;
     use crate::clean::process::RunnerProbe;
     use crate::clean::protection_store::ProtectionStore;
     use crate::runner::RealRunner;
@@ -614,6 +637,7 @@ pub fn execute_prepared_plan(plan: &CheckedPlan, hard: bool, consent: Consent) -
         home: &home,
         probe: &RunnerProbe(&RealRunner),
         trash: &FinderTrash,
+        open_files: &ProcessOpenFiles::new(),
         cancel: None,
         progress: None,
         policy: &lease,
@@ -673,6 +697,18 @@ pub fn execute_plan(plan: &Plan, hard: bool, consent: Consent) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_apps_that_come_with_macos_are_read_with_their_identifiers() {
+        let apps = list_system_app_identities();
+        for (name, id) in [
+            ("Notes", "com.apple.Notes"),
+            ("Terminal", "com.apple.Terminal"),
+        ] {
+            let app = apps.iter().find(|app| app.name == name).unwrap();
+            assert_eq!(app.bundle_id.as_deref(), Some(id));
+        }
+    }
 
     #[test]
     fn parse_mdls_unix_reads_date_time_and_zone() {
@@ -829,6 +865,7 @@ mod tests {
             shallow: false,
             leftovers_only: true,
             force: false,
+            by_name: crate::options::NameSearch::Off,
         };
         let plan = build_plan_in(&app, &opts, Some(&[]), Some(home.path())).unwrap();
         assert_eq!(plan.items.len(), 1);

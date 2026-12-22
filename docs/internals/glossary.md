@@ -273,8 +273,10 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 
 ## Uninstall
 
-- **Leftover** — A `~/Library` path keyed by the app's bundle identifier. Not: cache (a leftover
-  may be preferences or containers).
+- **Leftover** — A `~/Library` path keyed by the app's bundle identifier, or a named folder. Not: cache
+  (a leftover may be preferences or containers).
+- **Named folder** (`Ownership::Named`) — A leftover known only by the name the app declares for itself
+  ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)). Never removed unless it was picked by itself.
 - **Blocked** — A plan that must not run: a system app, or a Homebrew cask without `--force`.
   One blocked plan stops the whole invocation.
 - **Uninstall preview** — The app's reviewed uninstall of one installed app: core's plan frozen by

@@ -23,24 +23,34 @@ it. `--sort` orders the list: `last-used` (default, least recently used first), 
 The `.app` bundle, plus these exact entries for the app's bundle identifier, all under
 `~/Library`: `Application Support/<id>`, `Caches/<id>`, `Containers/<id>`, `HTTPStorages/<id>`,
 `WebKit/<id>`, `Preferences/<id>.plist`, `Saved Application State/<id>.savedState`,
-`HTTPStorages/<id>.binarycookies` and `LaunchAgents/<id>.plist`. `Logs` is not touched.
+`HTTPStorages/<id>.binarycookies` and `LaunchAgents/<id>.plist`. Folders in `Application Support`,
+`Caches` and `Logs` that carry the app's own name are listed too, and never removed.
 
 The report labels every line:
 
 - `app` — the `.app` bundle.
 - `cache` — `Caches/<id>`; the app rebuilds it.
 - `data` — every other exact entry above (settings, app data, cookies, saved state, LaunchAgents).
+- `name-match` — a folder directly inside `Application Support`, `Caches` or `Logs` whose whole name is
+  the name the app declares for itself (letter case aside), such as `Application Support/Claude`.
+  Many apps keep most of their data there. It is **never removed** by `sift`, with or without `-y` or
+  `--hard`: a name proves less than an identifier, and the menu has one answer for everything. Look
+  inside before you delete one yourself: a command-line tool can use the same name, and so can an app
+  outside the top level of `/Applications`, which `sift` does not read.
 - `report-only` — shown with a reason but **never removed**: LaunchAgents named
   `<id>.<suffix>.plist`, Group Containers named `<id>`, `group.<id>`, `<anything>.<id>`,
   `<id>.<anything>` or containing `.<id>.` (they are shared between apps), and every exact
   entry when another installed app has the same bundle identifier or `/Applications` could not
   be listed. Names that merely start with or contain the identifier without a `.` boundary
-  (`<id>Helper`) are not listed.
+  (`<id>Helper`) are not listed. A `name-match` folder becomes `report-only` when another installed
+  app at the top level of `/Applications` uses the name too, when macOS or several apps share it, when
+  it also holds the games Steam installed, or when two folders differ only by case.
 - `uncertain` — shown with a reason but **never removed**: the entry, or its parent folder, is
   a symbolic link rather than a real file or folder.
 
-Folders derived from the app's display name, top-level dot folders and system `/Library` are
-never looked at. The subtotal counts only what the run can remove: with `-y` it leaves out `data` entries.
+Other folders that only resemble the app's name, top-level dot folders and system `/Library` are
+never looked at. How a name is matched is in
+[`named.rs`](../../crates/tiny-core/src/uninstall/named.rs). The subtotal counts only what the run can remove: with `-y` it leaves out `data` entries.
 
 If `sift` cannot read the app's bundle identifier, or it is not a valid reverse-DNS name
 (at least two dot-separated parts of letters, digits and `-`, with no `/` or `..`), it lists
@@ -57,7 +67,7 @@ After the report:
 - **Cancel**.
 
 Choosing Move to Trash or Hard delete in the menu removes the app and all `cache` and `data`
-entries. `report-only` and `uncertain` entries are never removed by any action.
+entries. `name-match`, `report-only` and `uncertain` entries are never removed by any action.
 
 `-y` skips the menu and moves to the Trash, but only the app and `cache` entries: `data`
 entries are kept and the output says how many. Run without `-y` to remove them. **`-y --hard`

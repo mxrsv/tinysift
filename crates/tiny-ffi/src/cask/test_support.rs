@@ -184,6 +184,9 @@ impl AppCatalog for FakeCatalog {
     fn user_identities(&self, _home: &Path) -> Vec<AppEntry> {
         self.user_apps.lock().unwrap().clone()
     }
+    fn claims_known(&self, _home: &Path) -> bool {
+        true
+    }
     fn applications_root(&self) -> &Path {
         &self.root
     }

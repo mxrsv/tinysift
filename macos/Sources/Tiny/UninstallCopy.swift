@@ -54,13 +54,14 @@ enum UninstallCopy {
     // MARK: Review
 
     enum Group: CaseIterable {
-        case app, rebuilt, yourData, shown, unchecked
+        case app, rebuilt, yourData, named, shown, unchecked
 
         var title: String {
             switch self {
             case .app: "App"
             case .rebuilt: "Rebuilt automatically"
             case .yourData: "Your data"
+            case .named: "Under this app’s name"
             case .shown: "Shown, never moved"
             case .unchecked: "Could not be checked"
             }
@@ -71,6 +72,7 @@ enum UninstallCopy {
             case .app: ""
             case .rebuilt: "The app creates these again when needed."
             case .yourData: "Kept unless you check them. Gone from the app once emptied from the Trash."
+            case .named: "Matched by name only. Kept unless you check them."
             case .shown: "Not provably this app’s alone."
             case .unchecked: "Something about these looks unsafe, so TinySift leaves them alone."
             }
@@ -82,6 +84,7 @@ enum UninstallCopy {
             case .app: "APP"
             case .rebuilt: "CACHE"
             case .yourData: "DATA"
+            case .named: "NAME"
             case .shown: "SHARED"
             case .unchecked: "UNVERIFIED"
             }
@@ -93,16 +96,19 @@ enum UninstallCopy {
         case .app: .app
         case .cache: .rebuilt
         case .data: .yourData
+        case .named: .named
         case .reportOnly: .shown
         case .uncertain: .unchecked
         }
     }
 
     /// The one line under a row: what a data item holds, or why an item is never moved.
-    static func note(for item: FfiUninstallItem) -> String? {
+    /// `app` is the name the list shows, for a folder the app names differently.
+    static func note(for item: FfiUninstallItem, app: String? = nil) -> String? {
         switch item.ownership {
         case .reportOnly(let reason), .uncertain(let reason): return ownershipReason(reason)
         case .data: return dataPurpose(item.path)
+        case .named: return namedNote(item.path, app: app)
         case .app, .cache: return nil
         }
     }
@@ -113,8 +119,30 @@ enum UninstallCopy {
         case "its parent folder is not a real directory": return "Its folder is a link or not a real folder, so TinySift cannot be sure what it holds."
         case _ where reason.hasPrefix("name only starts with the bundle id"):
             return "Its name only starts with the app’s identifier; it may belong to a helper or another app."
+        // Starts with the other app's name, which keeps its own capitals ("iTerm uses this name too").
+        case _ where reason.hasSuffix(" uses this name too"): return reason + "."
         default: return sentence(reason)
         }
+    }
+
+    /// An app can name itself otherwise than its file: "Grok Build" declares "Cursor". The folder is spelled as the app declares it, so
+    /// the note says whose name it is before what the folder usually holds.
+    static func namedNote(_ path: String, app: String?) -> String? {
+        let folder = (path as NSString).lastPathComponent
+        let same = app.map { $0.caseInsensitiveCompare(folder) == .orderedSame } ?? true
+        let parts = [same ? nil : "“\(folder)” is the name \(app ?? "this app") gives itself.", namedPurpose(path).map { $0 + (same ? "" : ".") }]
+        let words = parts.compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+
+    /// What a folder found by the app's name usually holds: only its place says so, hence "Usually".
+    static func namedPurpose(_ path: String) -> String? {
+        let purposes: [(folder: String, text: String)] = [
+            ("/Library/Application Support/", "Usually settings, documents and sign-ins an app saved"),
+            ("/Library/Caches/", "Usually files an app makes again when needed"),
+            ("/Library/Logs/", "Usually records of what an app did"),
+        ]
+        return purposes.first { path.contains($0.folder) }?.text
     }
 
     /// What the standard Library folder an exact-name leftover sits in usually holds.
@@ -213,6 +241,11 @@ enum UninstallCopy {
         case .appRunning(let app): return "\(app) is running. Quit it first; the review never quits it for you."
         case let .appCheckFailed(app, error): return "TinySift could not check whether \(app) is running (\(error))."
         case .duplicateBundleId: return "Another installed app now has the same identifier, so its leftovers may be shared."
+        case let .nameClaimed(app, path):
+            return "\(app) now uses the name “\((path as NSString).lastPathComponent)” too, so that folder may not be this app’s alone."
+        case let .folderInUse(holder, path):
+            return "“\(holder)” is using the folder “\((path as NSString).lastPathComponent)”. Quit it, or leave that folder unchecked."
+        case .claimsUnknown: return "A folder of apps could not be read, so TinySift cannot rule out another app that uses the same folder name."
         case .inventoryUnavailable: return "The installed apps could not be listed, so a second copy of this app cannot be ruled out."
         }
     }
@@ -282,6 +315,17 @@ enum UninstallCopy {
         ]
         return ([lead] + rest.compactMap { $0 }).joined(separator: ", ")
     }
+
+    /// The result line's words: what went and, once the app itself did, how much of the person's data is still here. A folder another app
+    /// may own is not counted as theirs.
+    static func movedLine(_ payoff: UninstallPayoff, figures: HeroFigures.Uninstall) -> String {
+        let moved = "\(CleanCopy.bytes(figures.movedBytes)) moved to the Trash"
+        guard figures.appMoved, payoff.leftBytes > 0 else { return moved }
+        return "\(moved) · \(CleanCopy.bytes(payoff.leftBytes)) of its data left"
+    }
+
+    static let leftTitle = "Left on this Mac"
+    static let leftText = "TinySift did not move these. Each row says why."
 
     static func notSelected(_ count: Int) -> String {
         "\(CleanCopy.items(count)) \(count == 1 ? "was" : "were") not selected and \(count == 1 ? "stays" : "stay") where \(count == 1 ? "it is" : "they are")."

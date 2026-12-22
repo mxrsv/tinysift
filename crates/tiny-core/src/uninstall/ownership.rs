@@ -1,6 +1,7 @@
 //! Ownership rules for uninstall leftovers (spec rules O1-O5).
 
 use super::{AppEntry, ItemKind, RemovalItem};
+use crate::options::NameSearch;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -34,19 +35,27 @@ pub enum Ownership {
     AppBundle,
     /// Exact-name leftover of this app (O2).
     Owned { class: LeftoverClass },
+    /// A folder named exactly as the app declares itself, which no other
+    /// installed app claims (`named`). A name proves less than an
+    /// identifier, so only a choice of this very item removes it.
+    Named,
     /// Listed for information, never removed (O3, O5).
     ReportOnly { reason: String },
     /// Could not be verified safe; never removed (O5).
     Uncertain { reason: String },
 }
 
-/// Who chose the action: `-y` acts on the safe subset, the menu on everything owned.
+/// Who chose the action: `-y` acts on the safe subset, the menu on everything
+/// owned, the desktop on what was ticked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Consent {
     /// Non-interactive (`-y`): app bundle and regenerable leftovers only.
     Unattended,
-    /// The user picked the action in the interactive menu.
+    /// The user picked the action in the interactive menu, which takes
+    /// everything owned in one answer.
     Explicit,
+    /// The user picked each item by itself (the desktop's review).
+    PerItem,
 }
 
 impl Ownership {
@@ -59,7 +68,8 @@ impl Ownership {
             } => true,
             Self::Owned {
                 class: LeftoverClass::DataRisk,
-            } => consent == Consent::Explicit,
+            } => consent != Consent::Unattended,
+            Self::Named => consent == Consent::PerItem,
             Self::ReportOnly { .. } | Self::Uncertain { .. } => false,
         }
     }
@@ -119,7 +129,7 @@ pub fn doubt_reason(
 /// on a case-insensitive volume) or reached through a symlink that resolves
 /// to it (`~/Applications/Claude.app` linking to the app itself), which goes
 /// with the app and holds no copy of its own. Unreadable means "not the same".
-fn same_entry(a: &Path, b: &Path) -> bool {
+pub(super) fn same_entry(a: &Path, b: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     let same = |x: std::io::Result<fs::Metadata>, y: std::io::Result<fs::Metadata>| matches!((x, y), (Ok(x), Ok(y)) if x.dev() == y.dev() && x.ino() == y.ino());
     a == b
@@ -127,9 +137,11 @@ fn same_entry(a: &Path, b: &Path) -> bool {
         || same(fs::metadata(a), fs::metadata(b))
 }
 
-enum Match {
+pub(super) enum Match {
     Exact(LeftoverClass),
     Boundary(&'static str),
+    /// Found by the app's declared name, with what holds it back, if anything.
+    Named(Option<String>),
 }
 
 fn exact_candidates(library: &Path, id: &str) -> Vec<(PathBuf, Match)> {
@@ -169,7 +181,7 @@ fn boundary_candidates(library: &Path, id: &str) -> Vec<(PathBuf, Match)> {
         .collect()
 }
 
-fn matching_entries(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
+pub(super) fn matching_entries(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -181,13 +193,16 @@ fn matching_entries(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
 }
 
 /// Lists the leftovers of the app, each tagged with its ownership. Nothing is
-/// listed without a valid bundle id (O1); display-name paths, shared roots,
-/// dot folders and system `/Library` are never candidates (O4).
+/// listed without a valid bundle id (O1); shared roots, dot folders and
+/// system `/Library` are never candidates (O4). With `by_name` the folders
+/// [`named`](super::named) finds under the app's declared name are listed too;
+/// no other path built from a name is a candidate.
 pub(crate) fn find_leftovers(
     home: &Path,
     bundle_id: Option<&str>,
     inventory: Option<&[AppEntry]>,
     app_path: &Path,
+    by_name: NameSearch,
 ) -> Vec<RemovalItem> {
     let Some(id) = bundle_id.filter(|b| valid_bundle_id(b)) else {
         return Vec::new();
@@ -196,10 +211,16 @@ pub(crate) fn find_leftovers(
     let library = home.join("Library");
     let mut candidates = exact_candidates(&library, id);
     candidates.extend(boundary_candidates(&library, id));
-    candidates
+    let mut items: Vec<_> = candidates
         .into_iter()
         .filter_map(|(path, m)| leftover_item(home, &library, path, m, doubt))
-        .collect()
+        .collect();
+    if by_name != NameSearch::Off {
+        items.extend(super::named::find_named(
+            home, &library, id, app_path, inventory, doubt, by_name,
+        ));
+    }
+    items
 }
 
 fn is_real_dir(path: &Path) -> bool {
@@ -208,7 +229,7 @@ fn is_real_dir(path: &Path) -> bool {
 
 /// Builds the item for an existing candidate strictly inside `library` that is
 /// not protected. Symlinks and symlinked ancestors are listed as uncertain.
-fn leftover_item(
+pub(super) fn leftover_item(
     home: &Path,
     library: &Path,
     path: PathBuf,
@@ -233,6 +254,11 @@ fn leftover_item(
         }
     } else {
         match (m, doubt) {
+            (Match::Named(Some(reason)), _) => Ownership::ReportOnly { reason },
+            (Match::Named(None), Some(reason)) => Ownership::ReportOnly {
+                reason: reason.into(),
+            },
+            (Match::Named(None), None) => Ownership::Named,
             (Match::Boundary(reason), _) | (Match::Exact(_), Some(reason)) => {
                 Ownership::ReportOnly {
                     reason: reason.into(),
@@ -317,7 +343,7 @@ mod tests {
     }
 
     fn scan(home: &Path, inv: Option<&[AppEntry]>) -> Vec<RemovalItem> {
-        find_leftovers(home, Some(ID), inv, &app_path())
+        find_leftovers(home, Some(ID), inv, &app_path(), NameSearch::Off)
     }
 
     #[test]
@@ -466,7 +492,14 @@ mod tests {
     fn display_name_and_dot_folders_are_ignored() {
         let home = lib_home(&["Application Support/App", "Caches/App"]);
         fs::create_dir_all(home.path().join(".App")).unwrap();
-        assert!(find_leftovers(home.path(), Some(ID), Some(&[]), &app_path()).is_empty());
+        assert!(find_leftovers(
+            home.path(),
+            Some(ID),
+            Some(&[]),
+            &app_path(),
+            NameSearch::On
+        )
+        .is_empty());
     }
 
     #[test]
@@ -511,7 +544,9 @@ mod tests {
     fn invalid_or_missing_id_lists_nothing() {
         let home = lib_home(&["Caches/com.example.App"]);
         for id in [Some("../.."), Some("."), Some(".."), Some("a/b"), None] {
-            assert!(find_leftovers(home.path(), id, Some(&[]), &app_path()).is_empty());
+            assert!(
+                find_leftovers(home.path(), id, Some(&[]), &app_path(), NameSearch::On).is_empty()
+            );
         }
     }
 
@@ -540,6 +575,11 @@ mod tests {
         for (o, unattended, explicit) in cases {
             assert_eq!(o.allows(Consent::Unattended), unattended, "{o:?}");
             assert_eq!(o.allows(Consent::Explicit), explicit, "{o:?}");
+            assert_eq!(o.allows(Consent::PerItem), explicit, "{o:?}");
         }
+        // A folder found by name goes only when it was picked by itself.
+        assert!(!Ownership::Named.allows(Consent::Unattended));
+        assert!(!Ownership::Named.allows(Consent::Explicit));
+        assert!(Ownership::Named.allows(Consent::PerItem));
     }
 }

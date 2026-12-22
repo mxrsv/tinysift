@@ -219,8 +219,19 @@ fn item_label(item: &RemovalItem) -> &'static str {
         Ownership::Owned {
             class: LeftoverClass::DataRisk,
         } => "data",
+        Ownership::Named => "name-match",
         Ownership::ReportOnly { .. } => "report-only",
         Ownership::Uncertain { .. } => "uncertain",
+    }
+}
+
+/// Why the command never removes `item`, whatever is answered; `None` for one
+/// it may remove.
+pub fn kept_reason(item: &RemovalItem) -> Option<&str> {
+    match &item.ownership {
+        Ownership::ReportOnly { reason } | Ownership::Uncertain { reason } => Some(reason),
+        Ownership::Named => Some(NAMED_KEPT_REASON),
+        Ownership::AppBundle | Ownership::Owned { .. } => None,
     }
 }
 
@@ -284,9 +295,7 @@ fn print_plans(plans: &[Plan], opts: &UninstallOpts) {
                 format_bytes(item.size),
                 item.path.display()
             );
-            if let Ownership::ReportOnly { reason } | Ownership::Uncertain { reason } =
-                &item.ownership
-            {
+            if let Some(reason) = kept_reason(item) {
                 println!("              ↳ {}", reason);
             }
         }
