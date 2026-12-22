@@ -46,6 +46,7 @@ The owner approved the direction as a whole on 2026-12-22, after seeing the meas
 | D3 | A folder found by name is never ticked ahead. | It starts unticked in every build, caches and logs included. | AC3 |
 | D4 | Every check made right before a deletion stays. | The route, fingerprint, real-parent, home-volume, running-app and Always keep checks of [`checked.rs`](../../crates/tiny-core/src/uninstall/checked.rs) apply unchanged, and D2's claim is read again before the move. | AC4 |
 | D5 | Ask Homebrew's record which apps it installed, not the app's name. | An app a cask installed is blocked whatever the cask is called. | AC5 |
+| D6 | An exception to D2: Claude's folder can be ticked although Claude Code's background helper has an executable named `claude` (owner, 2026-12-22, chosen over locking it). | An app that only runs in the background (`LSBackgroundOnly`) does not claim a folder by its executable name alone; its declared name, file name and identifier still count. | AC2 |
 
 ## Inferred, not decided
 
@@ -92,7 +93,8 @@ The owner approved the direction as a whole on 2026-12-22, after seeing the meas
    prefix, a suffix, a spacing variant, a name with `/` or `..`, a two-character name, the file name alone and the executable name alone find nothing.
 2. Core tests: a folder claimed by a second app (by declared name, file name, executable or identifier; at the top level, one folder down, in
    `~/Applications` or a system app), one on the fixed list, and every named folder under an unreadable inventory or beside a second copy
-   with the same identifier are listed and refused by `execute_checked_uninstall`.
+   with the same identifier are listed and refused by `execute_checked_uninstall`. A background-only app
+   whose executable alone has the name does not lock it (D6); one whose declared name has it does.
 3. Tests: the preview's start selection holds no named folder; `sift uninstall` with `-y`, with `--hard` and through its menu leaves them in place and lists them as kept.
 4. FFI tests: a claimant that appears between preview and execute refuses the run with nothing moved; a named folder that was replaced, sits
    on another volume or is held by an Always keep rule is not moved.
@@ -109,12 +111,6 @@ The owner approved the direction as a whole on 2026-12-22, after seeing the meas
 - Tests use temporary homes and fixture bundles; none reads the real `/Applications` or runs a real uninstall.
 - Mole was read for comparison only; no code is copied from it.
 
-## Open questions
-
-- Q1, needs the owner because it decides what may be removed: Claude Code installs a background helper whose executable is named `claude`,
-  so D2 as written locks Claude's 1.6 GB folder. Recommended: an app that only runs in the background (`LSBackgroundOnly`) does not claim a
-  folder by its executable name alone; its declared name, file name and identifier still count.
-
 ## Build order
 
 1. Core: declared names, the match, the claims and the fixed list, and the CLI's listing. Verify: AC1 to AC3's core and CLI tests.
@@ -125,10 +121,10 @@ The owner approved the direction as a whole on 2026-12-22, after seeing the meas
 
 ## Status
 
-- Next: the owner's answer to Q1 and approval of this spec, then Build order step 1.
-- Issues: this spec → MXR-251. Steps 1 to 3 and step 4 get one issue each once the spec is approved.
+- Next: Build order step 1.
+- Issues: this spec → MXR-251. Steps 1 to 3 and step 4 have one issue each.
 - Checkout / branch / PR: `.claude/worktrees/uninstall-leftovers-spec` / `docs/uninstall-leftovers-spec` / see the PR.
 - Checks run: read-only measurements on the owner's Mac (2026-12-22); no code was changed.
-- Blockers: the owner's approval.
+- Blockers: none. The owner approved this spec on 2026-12-22.
 
 /goal AC1 to AC8 pass, and the owner accepts the review and the result line in the real window
