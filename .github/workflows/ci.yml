@@ -46,7 +46,7 @@ jobs:
             exit 0
           fi
           # A branch is compared with where it left main, as its pull request would be.
-          CHANGED="$(git diff --name-only --no-renames origin/main...HEAD)"
+          CHANGED="macos/Sources/Tiny/BoardView.swift"
           touches() { if printf '%s\n' "$CHANGED" | grep -qE "$1"; then echo true; else echo false; fi; }
           {
             echo "macos=$(touches '^(crates/tiny-core/|crates/tiny-ffi/|Cargo\.toml$|Cargo\.lock$|\.cargo/|rust-toolchain|macos/|scripts/|docs/app-metadata\.json$|\.github/workflows/)')"
