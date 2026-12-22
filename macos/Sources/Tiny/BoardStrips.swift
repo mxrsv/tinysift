@@ -49,7 +49,8 @@ struct BoardClean: Equatable {
     static let childCount = 4
 
     /// Smart Clean's own Clean while it runs (D78): what it has processed so far, `Cleaning… 3 of 12 · 25%`, the meter's level, and
-    /// whether macOS's password dialog holds the run, when Stop cannot reach it and the caption says so.
+    /// whether Stop is off, with the caption saying why: macOS's password dialog holds the run, or Stop was pressed and the run has not
+    /// ended yet (`Stopping…`).
     struct Cleaning: Equatable {
         let processed: String
         let caption: String
@@ -63,11 +64,12 @@ struct BoardClean: Equatable {
             self.stopHeld = stopHeld
         }
 
-        /// From the run's band figures (`SmartCleanRefreshRun`), as the Smart Clean page's Cleaning reads them.
-        init(run: SmartCleanRefreshRun, waitingForAuthentication: Bool) {
-            self.init(processed: run.processedText,
-                      caption: SmartCleanRefreshRun.caption(run, waitingForAuthentication: waitingForAuthentication),
-                      level: run.level, stopHeld: waitingForAuthentication)
+        /// From the run's band figures (`SmartCleanRefreshRun`), as the Smart Clean page's Cleaning reads them. `stopping` is
+        /// `CleanState.runStopping`.
+        init(run: SmartCleanRefreshRun, waitingForAuthentication: Bool, stopping: Bool) {
+            let caption = SmartCleanRefreshRun.caption(run, waitingForAuthentication: waitingForAuthentication)
+            self.init(processed: run.processedText, caption: stopping && !waitingForAuthentication ? PageCleanRunNotice.stopping : caption,
+                      level: run.level, stopHeld: waitingForAuthentication || stopping)
         }
     }
 
@@ -88,7 +90,8 @@ struct BoardClean: Equatable {
         smart.barLane = true
         if let cleaning {
             // D78: a running Clean looks like the scan: what it has processed so far in white, its count and percent, the white bar,
-            // and the whole tile is Stop, held while macOS's password dialog waits. The groups keep their figures dimmed until the report.
+            // and the whole tile is Stop, off while macOS's password dialog waits and once pressed. The groups keep their figures dimmed
+            // until the report.
             let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) })
             smart.graphic = .stop
             smart.target = cleaning.stopHeld ? nil : .smartCleanStop
@@ -441,7 +444,8 @@ struct BoardApps: Equatable {
             items.target = .reason
         case .count(let count):
             items.state = .value("\(count)")
-            items.caption = LoginItemsCopy.openAtLogin.lowercased()
+            // The sheet's words (D242): the figure counts background items too, so it is not only what opens at login.
+            items.caption = LoginItemsCopy.itemsOn(count)
         }
         tiles = [applications, items]
     }
@@ -450,8 +454,8 @@ struct BoardApps: Equatable {
 // MARK: AGENTS
 
 /// The AGENTS strip (D13, D48): one 2x limit tile per tool account with a limit source, then one 1x tile per live session, most CPU
-/// first, the rest in a More. Claude's limit comes only while the board is on (D128, D141): `AppState.boardLimits` leaves it out
-/// otherwise. A tool with no limit source shows its sessions only.
+/// first (`AgentSessions.tileOrder`), the rest in a More. Claude's limit comes only while the board is on (D128, D141):
+/// `AppState.boardLimits` leaves it out otherwise. A tool with no limit source shows its sessions only.
 struct BoardAgents: Equatable {
     let tiles: [BoardTileContent]
 
@@ -538,12 +542,14 @@ struct BoardAgents: Equatable {
 
     init(limits: [Limit], sessions: [Session]) {
         var tiles = Self.limitTiles(limits, tab: false)
-        let ranked = sessions.sorted { ($0.cpu ?? -1) > ($1.cpu ?? -1) }
+        let ranked = AgentSessions.tileOrder(sessions, cpu: \.cpu, id: \.id)
         let shown = ranked.count > Self.sessionCount + 1 ? Array(ranked.prefix(Self.sessionCount)) : ranked
         tiles += shown.map { session in
             var tile = BoardTileContent(id: "session-\(session.id)", label: session.label, glyph: .tool(session.tool), width: .one,
                                         state: .warming, target: .session(session.id))
             tile.labelMayCut = true
+            // The glyph alone shows the tool, so VoiceOver says its name.
+            tile.spokenLabel = "\(session.tool.displayName), \(session.label)"
             if let cpu = session.cpu {
                 tile.state = .value(ResourceFormat.decimal(cpu / 100, digits: 1))
                 tile.caption = "cores"

@@ -123,6 +123,10 @@ import TinyEngine
         let five = board(limits: [], sessions: (0..<5).map { session("s\($0)", cpu: Double(10 - $0)) })
         try check(ids(five) == ["session-s0", "session-s1", "session-s2", "sessions-more"] && five.rows[2].last?.figure == "+2",
                   "no limit: three sessions and More: \(ids(five))")
+        let quiet = board(sessions: [session("b", cpu: 3), session("a", cpu: 1)])
+        try check(ids(quiet) == ["limit-codex", "session-a", "session-b"], "both read 0.0, so the id orders them: \(ids(quiet))")
+        let idle = board(sessions: [session("c", cpu: 4), session("b", cpu: 3), session("a", cpu: 1)])
+        try check(ids(idle) == ["limit-codex", "session-a", "sessions-more"], "the one slot does not move on a tiny change: \(ids(idle))")
         try check(ids(board(limits: [], sessions: [])) == ["agents-none"], "none: No agents running")
         try check(ids(board(limits: [codex, BoardAgents.Limit(tool: .openCode, window: "Weekly", percentLeft: 40, share: 0.4)])).count == 2,
                   "two limits fill the row while no session waits")

@@ -11,8 +11,37 @@ import TinyEngine
         try appQuitResolution()
         try await appQuitStillRunningNeverEscalates()
         try await alertOrderKeysAndSingleAction()
+        try everyOpenDialogStaysUntilItAnswers()
         try await runningBannerPrecedesRetainedNotice()
-        print("PASS: 9 action checks (copy, confirmation, busy, marker, listeners, app resolution, app quit, alert, banner)")
+        print("PASS: 10 action checks (copy, confirmation, busy, marker, listeners, app resolution, app quit, alert, two open dialogs, banner)")
+    }
+
+    /// Release 0.17 H2: a second dialog (a link that would not open, over a Clean confirmation) took the one slot that kept a panel alive,
+    /// and either answer emptied it. Each open dialog is now held until its own answer, in whichever order they answer.
+    private static func everyOpenDialogStaysUntilItAnswers() throws {
+        try check(ConfirmDialog.isFree, "no dialog is open to start with")
+        for newestFirst in [true, false] {
+            var clean: [ConfirmResponse] = [], link: [ConfirmResponse] = []
+            let first = ConfirmDialog.hold(completion: { clean.append($0) }, { ConfirmDialogPanel(host: nil, completion: $0) })
+            let second = ConfirmDialog.hold(completion: { link.append($0) }, { ConfirmDialogPanel(above: nil, completion: $0) })
+            try check(ConfirmDialog.current === second && !ConfirmDialog.isFree, "two dialogs, the newest current")
+            if newestFirst {
+                second.resolve(.confirm)
+                try check(link == [.confirm] && clean.isEmpty, "only the answered one completes")
+                try check(ConfirmDialog.current === first && !ConfirmDialog.isFree && ConfirmDialog.hostWindow() == nil,
+                          "the Clean confirmation is still held, and no window takes another")
+                first.resolve(.cancel)
+            } else {
+                first.resolve(.cancel)
+                try check(clean == [.cancel] && link.isEmpty && ConfirmDialog.current === second && !ConfirmDialog.isFree,
+                          "answering the older one leaves the newer held")
+                second.resolve(.confirm)
+            }
+            first.resolve(.confirm)
+            second.resolve(.cancel)
+            try check(clean == [.cancel] && link == [.confirm], "each completes exactly once: \(clean) \(link)")
+            try check(ConfirmDialog.isFree && ConfirmDialog.current == nil, "free once both answered")
+        }
     }
 
     private static func runningBannerPrecedesRetainedNotice() async throws {

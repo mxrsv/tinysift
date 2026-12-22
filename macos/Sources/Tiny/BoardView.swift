@@ -117,7 +117,10 @@ struct BoardWindow: View {
         case .smartClean: state.openReviewSheet(.top)
         // The scan runs on the board (D32, D34); CLEAN's strip asks the first-scan question itself, before this.
         case .smartCleanScan: state.boardScanSmartClean()
-        case .smartCleanStop: state.boardStopSmartClean()
+        case .smartCleanStop:
+            state.boardStopSmartClean()
+            // The tile stops being a button while the run ends, so the press is said, not only drawn.
+            if state.clean.runStopping { AccessibilityNotification.Announcement(PageCleanRunNotice.stopping).post() }
         case .cleanGroup(let id): state.openReviewSheet(.group(id))
         case .cleanMore: state.openReviewSheet(.more)
         // AGENTS' strip opens a session's popover itself (`BoardTileContent.sessionPopover`); a session target opened any other way

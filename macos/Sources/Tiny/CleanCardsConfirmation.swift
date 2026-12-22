@@ -1,7 +1,8 @@
 import Foundation
 
 /// What one Clean control runs and says (CS2, CR6): its name, the items it would run and the figure on it. The row's and the round
-/// button's figures come from one query, `CleanHeadroomBasis`, so the number on the control is the number in its confirmation.
+/// button's figures come from one query, `CleanHeadroomBasis`, so the number on the control is the number in its confirmation, unless
+/// core's preview takes something else (`taking(items:split:)`).
 struct CleanControlScope: Equatable {
     /// "Project build files" for a row, "Developer" for the round button.
     let name: String
@@ -41,6 +42,26 @@ struct CleanControlScope: Equatable {
 
     var isEmpty: Bool { candidateIDs.isEmpty }
     var emptiesTrash: Bool { categoryIDs == ["trash"] }
+
+    /// This scope as core's preview takes it, for the confirmation's headline: `items` and `split` are the preview's. The same count and
+    /// figure leave the scope as it is, so the number on the button is the number in its dialog. They differ when core left an item out
+    /// (a Kept rule saved since Swift last read the rules, a folder holding an item that stays) or counts blocks the items share with each
+    /// other; the headline then says what goes, with the marks of the sentences under it. A tool's prune is counted as on the button:
+    /// apart from what surely goes, except where the button added it or nothing else is left.
+    func taking(items count: Int, split: HeroFigures.CleanSplit) -> CleanControlScope {
+        let pruneOnButton = shown.map { $0.bytes > totals.bytes ? $0.bytes - totals.bytes : 0 } ?? 0
+        let prune = split.total == 0 ? split.toPrune : min(pruneOnButton, split.toPrune)
+        let taken = split.total.saturatingAdd(prune)
+        guard count != items || CleanFigure.sizeText(taken) != CleanFigure.sizeText(bytes) else { return self }
+        let limits = split.uncertainty.union(CleanSizeUncertainty(upperBound: prune > 0))
+        var scope = CleanControlScope(name: name, candidateIDs: candidateIDs, categoryIDs: categoryIDs,
+                                      totals: CleanScopeTotals(count: count, bytes: split.total, pruneBytes: split.toPrune,
+                                                               isFloor: limits.unreadable, uncertainty: limits))
+        scope.shown = Shown(bytes: taken, mark: CleanSizeMark(limits))
+        scope.note = note
+        scope.folder = folder
+        return scope
+    }
 }
 
 /// The confirmation of a row's or the round button's Clean (CS4): the existing copy for the preview, with the scope named.

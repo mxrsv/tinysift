@@ -772,6 +772,17 @@ final class DuplicatesState {
     /// Empty Trash from the board's result line stopped on macOS refusing Finder Automation: the line stays and says so.
     func noteEmptyTrashRefused() { emptyTrashRefused = true }
 
+    /// A Clean elsewhere emptied the Trash (`AppState.trashEmptied(by:)`): nothing is left there to put back or to empty, so Undo and
+    /// Empty Trash end as they do once an Undo put every copy back. The line stays, with the groups that stayed and why.
+    func trashEmptied() {
+        guard let run = lastRun else { return }
+        if notice == DuplicatesCopy.moved(figure: run.freed.text, copies: run.movedCopies, groups: run.movedGroups) {
+            notice = DuplicatesCopy.emptied(copies: run.movedCopies, groups: run.movedGroups)
+        }
+        lastRun = nil
+        emptyTrashRefused = false
+    }
+
     /// Dismisses the run's notice; Undo goes with it.
     func dismissNotice() {
         guard !isWorking else { return }

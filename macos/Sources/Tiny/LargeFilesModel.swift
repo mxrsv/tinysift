@@ -201,6 +201,11 @@ enum LargeFilesCopy {
         "\(files(summary.moved)) in the Trash · frees \(summary.freed.text) once it is emptied"
     }
 
+    /// `moved` once another Clean emptied the Trash: "3 files moved · the Trash was emptied. 2 stayed where they were".
+    static func emptied(_ summary: LargeFilesMoveSummary) -> String {
+        ["\(files(summary.moved)) moved · the Trash was emptied", stayed(summary)].compactMap { $0 }.joined(separator: ". ")
+    }
+
     /// "2 stayed where they were", the second part of `moved`; nil when every file moved.
     static func stayed(_ summary: LargeFilesMoveSummary) -> String? {
         summary.stayed > 0 ? "\(summary.stayed) stayed where \(summary.stayed == 1 ? "it was" : "they were")" : nil

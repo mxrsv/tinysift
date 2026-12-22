@@ -315,14 +315,16 @@ struct BoardReview: Equatable {
         return operations
     }
 
-    /// Clean pressed: the selection as the board shows it, nothing more. `present` replaces the dialog in checks.
+    /// Clean pressed: the selection as the board shows it, nothing more. `ask` lets the sheet drop the press (`AppState.boardCleanAsk`);
+    /// `present` replaces the dialog in checks.
     static func request(clean: CleanState, busy: Bool, folder: String? = nil, navigation: CleanCardsNavigation = CleanCardsNavigation(),
-                        permissions: PermissionsState? = nil, confirmed: @escaping @MainActor () -> Void = {},
+                        permissions: PermissionsState? = nil, ask: CleanAsk? = nil, confirmed: @escaping @MainActor () -> Void = {},
                         started: @escaping @MainActor (CleanConfirmed) -> Void = { _ in },
                         present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil) {
         let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
         var operations = operations(clean: clean, navigation: navigation, permissions: permissions, confirmed: confirmed, started: started)
         if let present { operations.showConfirmation = present }
+        if let ask { operations.ask = ask }
         operations.requestClean(scope(removal: removal, clean: clean, folder: folder), rowID: nil, busy: busy)
     }
 }

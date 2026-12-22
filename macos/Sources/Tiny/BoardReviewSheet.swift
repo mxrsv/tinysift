@@ -623,14 +623,7 @@ struct BoardReviewSheetHost: View {
             tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0), in: clean, openReview: { _ in }) },
             tickAll: { BoardReview.tickAll(in: clean) },
             tickItem: { BoardReviewItems.toggle($0, in: clean) },
-            clean: {
-                BoardReviewClean.request(clean: clean, busy: state.actions.isRunning, folder: folder?.display,
-                                         navigation: state.cleanNavigation, permissions: state.permissions,
-                                         started: { confirmed in
-                                             // D103: a folder Clean stays inside the Review sheet and never touches Smart Clean's tile.
-                                             if folder == nil { state.boardCleanStarted(confirmed) }
-                                         })
-            },
+            clean: { state.boardRequestClean() },
             manual: { line in
                 switch line.action {
                 case .getXcode: NSWorkspace.shared.open(SmartCleanManual.xcodeStoreURL)

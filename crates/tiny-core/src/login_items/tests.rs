@@ -884,6 +884,36 @@ fn exact_bundle_id_label_and_wrapper_agents_are_resolved() {
     assert!(listed(&report, "dev.t.open"));
 }
 
+#[test]
+fn an_open_at_login_app_and_its_owner_go_by_the_apps_shown_name() {
+    let fx = Fixture::new();
+    let named = |app: &Path| {
+        fs::write(
+            app.join("Contents/Info.plist"),
+            fake::xml("<key>CFBundleDisplayName</key><string>Logitech G HUB</string>"),
+        )
+        .unwrap();
+    };
+    let indexed = fx.app("lghub", "com.logi.ghub");
+    named(&indexed);
+    let outside = fx.dir.path().join("Elsewhere/lghub.app");
+    make_bundle(&outside, "lghub", "com.logi.ghub");
+    named(&outside);
+    let gone = fx.dir.path().join("Elsewhere/oldtool.app");
+    let mac = FakeMac::default();
+    let list = MemoryList::with(&[&indexed, &outside, &gone]);
+    let report = discover(&fx.env(&mac, &list));
+    let row = |app: &Path| {
+        let id = format!("login:{}", app.display());
+        let item = report.items.iter().find(|i| i.id == id).unwrap();
+        (item.name.as_str(), item.owner.name.as_deref())
+    };
+    let both = ("Logitech G HUB", Some("Logitech G HUB"));
+    assert_eq!(row(&indexed), both);
+    assert_eq!(row(&outside), both);
+    assert_eq!(row(&gone), ("oldtool", Some("oldtool")));
+}
+
 // ---------- AC10: first paint ----------
 
 #[test]

@@ -29,7 +29,8 @@ import TinyEngine
         try await aPartlyMovedCopyLeavesTheListAndTheRestStaysEditable()
         try await onlyAnEmptiedTrashEndsTheLineAndItsUndo()
         try await aFullyMovedListSaysNothingIsLeftAfterEmptyTrash()
-        print("PASS: 17 board Duplicates sheet checks (caption scope and age with no figure, the card's size and the footer's count, chips with what is selected behind them, an open group's facts and copies, a clone family's figure once, ten copies then Show more, the bodies with no list, Undo and Empty Trash on the result line with Finder off and Stop while moving, a skipped group with its reason, after a move the list edits and Undo puts back the last move only, a later move that took nothing keeps the earlier Undo, a keeper chosen after the move survives Undo or the line says it could not, the switch off keeps the list read-only, a copy with one link in the Trash leaves the list at once, only an emptied Trash ends the line and its Undo, a fully moved list reads nothing left, the lock says what runs)")
+        try await aSmartCleanThatEmptiedTheTrashEndsUndo()
+        print("PASS: 18 board Duplicates sheet checks (caption scope and age with no figure, the card's size and the footer's count, chips with what is selected behind them, an open group's facts and copies, a clone family's figure once, ten copies then Show more, the bodies with no list, Undo and Empty Trash on the result line with Finder off and Stop while moving, a skipped group with its reason, after a move the list edits and Undo puts back the last move only, a later move that took nothing keeps the earlier Undo, a keeper chosen after the move survives Undo or the line says it could not, the switch off keeps the list read-only, a copy with one link in the Trash leaves the list at once, only an emptied Trash ends the line and its Undo, a fully moved list reads nothing left, the lock says what runs, a Smart Clean that emptied the Trash ends Undo and Empty Trash, at home and in a folder, and keeps the line)")
     }
 
     private static func group(_ id: String, _ kind: String, _ megabytes: UInt64, copies: Int = 2) -> Spec {
@@ -386,6 +387,44 @@ import TinyEngine
         try check(message.title == DuplicatesCopy.emptyTitle && message.sentences.isEmpty && message.button == .scanAgain,
                   "after Empty Trash the body does not claim the scan found nothing: \(message)")
         try check(BoardDuplicatesSheet.lockedReason(state) == BoardDuplicatesSheet.waitForOperation, "a lock with no scan running says to wait for the operation")
+    }
+
+    /// Release 0.17 C4, as on Large Files: a Smart Clean's report that says the Trash was emptied ends the move's Undo and Empty Trash, on
+    /// the home's list and a folder's. The line stays, no longer promising space, and so do the groups that stayed.
+    private static func aSmartCleanThatEmptiedTheTrashEndsUndo() async throws {
+        let name = "tinysift-board-duplicates-app-\(UUID().uuidString)"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let defaults = UserDefaults(suiteName: name)!
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: name)
+        }
+        let engine = FakeDuplicatesEngine()
+        await engine.use([group("a", "video", 900), group("b", "archive", 300)])
+        await engine.keeperChanges(in: "b")
+        let app = AppState(cleanEngine: FakeCleanEngine(), duplicatesEngine: engine, markerDirectory: directory, cleanDefaults: defaults)
+
+        func ended(_ page: DuplicatesState, stays: String, _ what: String) async throws {
+            page.readFreeSpace = { nil }
+            page.toggleSelectAll()
+            try await move(page)
+            try check(page.canUndo, "\(what): the move offers Undo")
+            app.clean.reportArrived(report([.deleted]))
+            try check(page.canUndo, "\(what): a run that left the Trash alone leaves Undo")
+            app.clean.reportArrived(report([.trashEmptied]))
+            let line = try unwrap(result(page), "\(what): the line stays")
+            try check(!page.canUndo && line.actions.isEmpty && line.dismissable, "\(what): no Undo, no Empty Trash, a ×: \(line.actions)")
+            try check(line.title == DuplicatesCopy.emptied(copies: 1, groups: 1) && line.detail?.hasPrefix("\(stays).bin: its 1 extra copy stayed") == true,
+                      "\(what): what moved and what stayed keep standing: \(line)")
+        }
+
+        await app.duplicates.scan()?.value
+        try await ended(app.duplicates, stays: "b", "the home's list")
+        // Groups of its own: the engine refuses a copy the first move already took.
+        await engine.use([group("c", "video", 900), group("d", "archive", 300)])
+        await engine.keeperChanges(in: "d")
+        await app.openDuplicates(folder: NSHomeDirectory() + "/Developer", fromStorage: false)?.value
+        try await ended(try unwrap(app.duplicatesFolder?.state, "the folder's list"), stays: "d", "a folder's list")
     }
 
     private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {

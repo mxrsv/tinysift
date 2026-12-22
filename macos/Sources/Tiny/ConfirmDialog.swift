@@ -30,8 +30,12 @@ enum ConfirmResponse: Equatable { case cancel, confirm }
 /// window or sheet it belongs to. Cancel comes first and takes both Return and Escape; the action has no key equivalent,
 /// and a click on the scrim does nothing.
 @MainActor enum ConfirmDialog {
-    /// The dialog on screen, held here until it answers: nothing else keeps a panel alive, and one at a time is the rule.
-    private(set) static var current: ConfirmDialogPanel?
+    /// Every dialog on screen, oldest first, each held here until it answers: nothing else keeps a panel alive. One at a time is the
+    /// rule, but a link that would not open says so whatever else is up (`SupportNavigation.presentFailure`), and that question must not
+    /// take the place of the one already standing.
+    private static var held: [(id: UUID, panel: ConfirmDialogPanel)] = []
+    /// The newest dialog still on screen; nil when none is.
+    static var current: ConfirmDialogPanel? { held.last?.panel }
     /// The app's settings store, whose `Look` each panel draws in: the app delegate hands over its one store at launch, so a switch
     /// in Settings reaches an open dialog at once. Until then, a store over the standard defaults.
     static var settings = AppSettings()
@@ -51,11 +55,7 @@ enum ConfirmResponse: Equatable { case cancel, confirm }
     @discardableResult
     static func present(_ copy: ConfirmationCopy, on window: NSWindow?,
                         completion: @escaping @MainActor (ConfirmResponse) -> Void) -> ConfirmDialogPanel {
-        let panel = ConfirmDialogPanel(host: window) { response in
-            current = nil
-            completion(response)
-        }
-        current = panel
+        let panel = hold(completion: completion) { ConfirmDialogPanel(host: window, completion: $0) }
         // A panel is an AppKit root of its own: it takes the Look from the app's store, as the windows do.
         panel.contentView = NSHostingView(rootView: ConfirmDialogScene(copy: copy, covers: window != nil) { [weak panel] in
             panel?.resolve($0)
@@ -71,19 +71,28 @@ enum ConfirmResponse: Equatable { case cancel, confirm }
     @discardableResult
     static func present(_ copy: ConfirmationCopy, above anchor: NSWindow?,
                         completion: @escaping @MainActor (ConfirmResponse) -> Void) -> ConfirmDialogPanel {
-        let panel = ConfirmDialogPanel(above: anchor) { response in
-            current = nil
-            completion(response)
-        }
-        current = panel
+        let panel = hold(completion: completion) { ConfirmDialogPanel(above: anchor, completion: $0) }
         panel.contentView = NSHostingView(rootView: ConfirmDialogScene(copy: copy, covers: false) { [weak panel] in panel?.resolve($0) }
             .lookMaterialRoot(settings))
         panel.show()
         return panel
     }
 
-    /// No other confirmation is on screen: one at a time is the rule.
-    static var isFree: Bool { current == nil }
+    /// Keeps the panel `make` builds until it answers, then lets go of that one only and runs `completion`; any other open dialog
+    /// stays held. It shows nothing, so a check can hold two.
+    static func hold(completion: @escaping @MainActor (ConfirmResponse) -> Void,
+                     _ make: (@escaping @MainActor (ConfirmResponse) -> Void) -> ConfirmDialogPanel) -> ConfirmDialogPanel {
+        let id = UUID()
+        let panel = make { response in
+            held.removeAll { $0.id == id }
+            completion(response)
+        }
+        held.append((id: id, panel: panel))
+        return panel
+    }
+
+    /// No confirmation is on screen: one at a time is the rule.
+    static var isFree: Bool { held.isEmpty }
 
     /// The last step of a review sheet (Clean, Uninstall): one confirmation, mapped once. With no window to hold it
     /// nothing runs, and `unavailable` says why.
@@ -98,8 +107,8 @@ enum ConfirmResponse: Equatable { case cancel, confirm }
         // A popover (the Ports list) can be the key window, but it is too small to hold a dialog; use the app's own window.
         // While the Clean review sheet is open it is the key window and the main window is occupied by it, so a
         // sheet is accepted too: the confirmation covers the review sheet, never the busy window.
-        guard let window = [NSApp.keyWindow, NSApp.mainWindow].compactMap({ $0 }).first(where: { $0.isSheet || $0.canBecomeMain }),
-              window.attachedSheet == nil, current == nil else { return nil }
+        guard isFree, let window = [NSApp.keyWindow, NSApp.mainWindow].compactMap({ $0 }).first(where: { $0.isSheet || $0.canBecomeMain }),
+              window.attachedSheet == nil else { return nil }
         return window
     }
 }

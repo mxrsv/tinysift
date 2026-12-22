@@ -104,6 +104,18 @@ import TinyEngine
         signed.notAppleSigned = true
         try check(BoardLoginItemsSheet.Row.of(signed).warning == "Not signed by Apple", "a com.apple item Apple did not sign warns")
         try check(alt.spoken == "AltTab, At login · Running · test.AltTab", "VoiceOver reads the name and its line: \(alt.spoken)")
+        // Core names a launch item by its label: the line says the program, else the plist, and the label only when there is neither.
+        var ghub = LoginItemsTests.item("gui:ghub", "com.logi.ghub", owner: LoginItemsTests.owner("Logitech G HUB"))
+        ghub.label = "com.logi.ghub"
+        ghub.program = "/Applications/lghub.app/Contents/MacOS/lghub_agent"
+        ghub.plistPath = "/Library/LaunchAgents/com.logi.ghub.plist"
+        try check(row(ghub).line == "Logitech G HUB · At login · /Applications/lghub.app/Contents/MacOS/lghub_agent",
+                  "a label equal to the name gives way to the program: \(row(ghub).line)")
+        ghub.program = nil
+        try check(row(ghub).line == "Logitech G HUB · At login · /Library/LaunchAgents/com.logi.ghub.plist",
+                  "with no program, to the plist path: \(row(ghub).line)")
+        ghub.plistPath = nil
+        try check(row(ghub).line == "Logitech G HUB · At login · com.logi.ghub", "with neither, the label stays: \(row(ghub).line)")
     }
 
     private static func theResultLineKeepsUndoWithNoDismiss() async throws {

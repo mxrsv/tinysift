@@ -18,6 +18,7 @@ import TinyEngine
 //   AppState.boardFollow(_:)         a sheet opened from the open one, which waits behind it for Back (D154)
 //   AppState.boardBack(steps:)       Back, ⌘[ or a crumb step: the sheet it came from, where it was (D154, D158)
 //   AppState.boardCrumb(now:)        the open sheet's crumb: where the person came from, oldest first (D158)
+//   AppState.boardRequestClean()     the Review sheet's Clean, dropped when the sheet goes before its confirmation is up
 //   AppState.boardCleanStarted(_:)   a Clean confirmed on the board started: its sheet closes, and the Result sheet opens when it ends (D70)
 //   AppState.boardResult(now:)       the Result sheet for Smart Clean's last run, while its report stands (D39, D71 to D77, D83, D84)
 //   AppState.boardEmptyTrash()       the Result sheet's Empty Trash: the Trash row's own scan, preview and red confirmation (D28)
@@ -130,7 +131,7 @@ extension AppState {
         guard clean.phase == .executing, SmartCleanRefreshState.ranHere(clean), let meter = clean.runMeter else { return nil }
         let plan = boardCleanPlan ?? SmartCleanRefreshRunPlan(cardOf: [:], totalBytes: meter.items.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }, totalMark: .exact)
         return BoardClean.Cleaning(run: SmartCleanRefreshRun(meter: meter, plan: plan, at: now),
-                                   waitingForAuthentication: clean.waitingForAuthentication)
+                                   waitingForAuthentication: clean.waitingForAuthentication, stopping: clean.runStopping)
     }
 
     /// AGENTS' limits as the board and the menu bar popover read them: each tool's first window with its reset or projected run-out
@@ -232,10 +233,12 @@ extension AppState {
         }
     }
 
-    /// The scanning tile's Stop: the Smart Clean page's own Stop, which also forgets a press waiting behind the scan (SN6). Read-only.
+    /// The scanning or cleaning tile's Stop: the Smart Clean page's own Stop, which also forgets a press waiting behind the scan (SN6).
+    /// Read-only.
     func boardStopSmartClean() {
         // Behind macOS's password dialog Stop cannot reach a run: only the dialog's Cancel ends it (the page's rule, `stopHeld`).
-        guard !clean.waitingForAuthentication else { return }
+        // A run already asked to stop ends at core's next check: a second press has nothing to add.
+        guard !clean.waitingForAuthentication, !clean.runStopping else { return }
         clean.cancel()
     }
 
@@ -414,6 +417,36 @@ extension AppState {
         boardSheet = .review(smartCleanFolder == nil ? focus : .top)
     }
 
+    /// The Review sheet's Clean, on the folder's Smart Clean while one is open (D103), else the whole Mac's: the app's one preview and
+    /// confirmation, dropped when the sheet goes first (`boardCleanAsk`). A folder's Clean stays inside the sheet and never touches Smart
+    /// Clean's tile. `present` replaces the dialog in checks.
+    func boardRequestClean(present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil) {
+        let folder = smartCleanFolder
+        BoardReviewClean.request(clean: folder?.clean ?? clean, busy: actions.isRunning, folder: folder?.display,
+                                 navigation: cleanNavigation, permissions: permissions, ask: boardCleanAsk(),
+                                 started: { [weak self] confirmed in
+                                     if folder == nil { self?.boardCleanStarted(confirmed) }
+                                 }, present: present)
+    }
+
+    /// A Clean pressed on the open sheet: kept until its confirmation is up, so leaving that sheet meanwhile (Close, Esc, Back, a link, an
+    /// alert) drops it. With no sheet open there is none to leave.
+    func boardCleanAsk() -> CleanAsk {
+        let ask = CleanAsk()
+        boardCleanAsks.removeAll { !$0.ask.isWaiting }
+        if let sheet = boardSheet?.kind { boardCleanAsks.append((sheet: sheet, ask: ask)) }
+        return ask
+    }
+
+    /// The open sheet changed (`boardSheet`): a Clean whose confirmation is still on its way goes with the sheet it was pressed on, so no
+    /// dialog appears over what the person opened instead. A confirmation already up, and a run, are left alone.
+    func dropCleansOfClosedSheets() {
+        guard !boardCleanAsks.isEmpty else { return }
+        let left = boardCleanAsks.filter { $0.sheet != boardSheet?.kind }
+        boardCleanAsks.removeAll { $0.sheet != boardSheet?.kind }
+        for asked in left { asked.ask.drop() }
+    }
+
     /// A Clean confirmed on the board (the Review sheet's, or the Result sheet's Empty Trash) started its run: the sheet closes, so the
     /// run shows on Smart Clean's tile, and the Result sheet opens by itself when the run's report arrives (D70). A confirmed Clean
     /// whose run never started leaves the sheet open: it says why (`CleanState.error`). Returns the wait, for checks.
@@ -474,10 +507,14 @@ extension AppState {
     }
 
     /// The Result sheet's Empty Trash: the Trash row scanned again, its own preview and red confirmation (D28), under Smart Clean's
-    /// hooks, so the run is Smart Clean's and the next Result sheet speaks for it.
-    func boardEmptyTrash() {
-        SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: permissions, started: { [weak self] in self?.boardCleanStarted($0) })
-            .emptyTrash()
+    /// hooks, so the run is Smart Clean's and the next Result sheet speaks for it. Leaving the sheet while the row is scanned or its
+    /// preview is built drops it, as the Review sheet's Clean. `present` replaces the dialog in checks.
+    func boardEmptyTrash(present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil) {
+        var operations = SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: permissions,
+                                                                  started: { [weak self] in self?.boardCleanStarted($0) })
+        if let present { operations.showConfirmation = present }
+        operations.ask = boardCleanAsk()
+        operations.emptyTrash()
     }
 
     /// The sheet's inputs from what the window already holds: the last measurement (or the one saved, A16), the live disk reading the

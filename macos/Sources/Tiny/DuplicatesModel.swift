@@ -292,6 +292,11 @@ enum DuplicatesCopy {
         "\(figure) in the Trash · \(Self.copies(copies)) from \(Self.groups(groups)). Empty the Trash to get the space back."
     }
 
+    /// `moved` once another Clean emptied the Trash.
+    static func emptied(copies: Int, groups: Int) -> String {
+        "\(Self.copies(copies)) from \(Self.groups(groups)) moved · the Trash was emptied."
+    }
+
     static func stoppedRun(moved: Int, of total: Int) -> String { "Stopped: \(count(moved)) of \(copies(total)) moved." }
 
     static let nothingMoved = "Nothing was moved."

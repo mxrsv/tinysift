@@ -22,7 +22,12 @@ import TinyEngine
         try await sheetsOpenedFromSheetsGoBackOneStep()
         try await aStayedRowListsItsPathsLargestFirst()
         try await anOpenToolSheetKeepsItsTrailWhenItRescopes()
-        print("PASS: 13 board Result sheet checks (Scan Folder… in a sheet opened from the disk sheet keeps its crumb; a sheet opened from a sheet takes its place with a crumb and Back, never a loop, Show Disk "
+        try await leavingTheReviewSheetDropsTheCleanOnItsWay()
+        try await aDroppedCleanNeverAsksForALaterPress()
+        try await leavingTheResultSheetDropsItsEmptyTrash()
+        try await stopOnTheTileSaysSoUntilTheRunEnds()
+        print("PASS: 17 board Result sheet checks (leaving the Review sheet by Close, a link, Back or an alert drops a Clean whose preview still loads and puts the ticks back, a dropped press never asks for a later one, "
+              + "the Result sheet's Empty Trash goes the same way, the tile says Stopping… from the press until the run ends and the next run starts with its Stop; Scan Folder… in a sheet opened from the disk sheet keeps its crumb; a sheet opened from a sheet takes its place with a crumb and Back, never a loop, Show Disk "
               + "measures nothing and the disk sheet knows the clean; a Stayed row's paths largest first, adding up to its figure; a confirmed run opens it by itself while the tile shows the run with its Stop, a run that "
               + "threw opens the Review sheet, the Startup disk sheet stays and the result follows it, a popover or Find Large Files forgets it, a run that threw under the disk sheet opens the Review sheet after it, a refused Clean says why, a Review sheet opened mid-run turns into the result, the next scan drops it, the lead figure and its colour, one Stayed row per cause and the GitHub invite's rule)")
     }
@@ -99,8 +104,7 @@ import TinyEngine
         state.clean.toggle(card: "user-caches")
         state.clean.toggle(card: "logs")
         state.openReviewSheet()
-        BoardReviewClean.request(clean: state.clean, busy: false, started: { state.boardCleanStarted($0) },
-                                 present: { _, _, _, decide in decide(true) })
+        state.boardRequestClean(present: { _, _, _, decide in decide(true) })
     }
 
     private static func until(_ condition: () async -> Bool) async throws {
@@ -371,6 +375,141 @@ import TinyEngine
         state.boardFollow(.review(.top))
         state.openReviewSheet(.top)
         try check(state.boardTrail.isEmpty, "a sheet from a tile starts with no crumb")
+    }
+
+    /// Release 0.17 C3: a Clean whose preview still loads goes with the Review sheet it was pressed on, whichever way the person leaves: no
+    /// confirmation over what is open instead, no toast, no sheet reopened, and the ticks from before the press.
+    private static func leavingTheReviewSheetDropsTheCleanOnItsWay() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        state.clean.setTicks(in: Set(state.clean.categories.map(\.id)), to: [])
+        state.clean.toggle(card: "user-caches")
+        let before = state.clean.selection
+        let ways: [(name: String, leave: @MainActor () -> Void, open: BoardSheet?)] = [
+            ("Close", { state.boardSheet = nil }, nil),
+            ("a link", { state.boardFollow(.largeFiles) }, .largeFiles),
+            ("Back", { state.boardBack() }, .disk),
+            ("a CPU alert", { state.openAlertPage(.cpu) }, nil),
+        ]
+        for way in ways {
+            state.openDiskSheet()
+            state.boardFollow(.review(.top))
+            await engine.holdPreviews()
+            var asked = 0
+            state.boardRequestClean(present: { _, _, _, decide in asked += 1; decide(true) })
+            try await until { await engine.heldPreviewCount == 1 }
+            way.leave()
+            try check(state.boardSheet == way.open && !state.clean.previewLoading && state.clean.cleanScope == nil,
+                      "\(way.name): the preview is dropped at once and the scope given back: \(String(describing: state.boardSheet))")
+            try check(state.clean.selection == before, "\(way.name): the ticks are as before the press: \(state.clean.selection.sorted())")
+            await engine.releasePreviews()
+            try await Task.sleep(nanoseconds: 50_000_000)
+            try check(asked == 0 && state.clean.pendingConfirmation == nil && state.actions.notice == nil && state.boardSheet == way.open,
+                      "\(way.name): nothing asks, says or reopens anything: \(asked) \(String(describing: state.actions.notice))")
+        }
+        let executed = await engine.executed
+        try check(executed.isEmpty, "nothing ran")
+    }
+
+    /// The dropped press's preview can answer after a second press has its own: only the second asks, and once.
+    private static func aDroppedCleanNeverAsksForALaterPress() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        state.openReviewSheet()
+        await engine.holdPreviews()
+        var first = 0, second = 0
+        var answer: (@MainActor (Bool) -> Void)?
+        state.boardRequestClean(present: { _, _, _, _ in first += 1 })
+        try await until { await engine.heldPreviewCount == 1 }
+        state.boardSheet = nil
+        state.openReviewSheet()
+        state.boardRequestClean(present: { _, _, _, decide in
+            second += 1
+            answer = decide
+        })
+        try await until { await engine.heldPreviewCount == 2 }
+        await engine.releasePreview(at: 1)
+        try await until { second == 1 }
+        await engine.releasePreview()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(first == 0 && second == 1 && state.clean.pendingConfirmation != nil, "one confirmation, the second press's: \(first) \(second)")
+        // Once the confirmation is up it is the person's to answer: the sheet going under it drops nothing.
+        state.openAlertPage(.cpu)
+        try check(state.clean.pendingConfirmation != nil, "an open confirmation stands")
+        answer?(false)
+        try check(state.clean.pendingConfirmation == nil, "and its answer is taken")
+    }
+
+    /// The Result sheet's Empty Trash scans the Trash row, then builds its preview: leaving the sheet during either drops it.
+    private static func leavingTheResultSheetDropsItsEmptyTrash() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        let trash = T.category("trash", risk: .destructive, desktop: .emptyTrash,
+                               candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")], comesBack: .notRecoverable)
+        await engine.useCategories(universe + [trash])
+        await engine.answerRemoval(with: report(mixed))
+        pressClean(state)
+        try await until { state.boardSheet == .result }
+        let ran = await engine.executed.count
+        var asked = 0
+        // While its scan runs.
+        await engine.holdDiscovery()
+        state.boardEmptyTrash(present: { _, _, _, decide in asked += 1; decide(false) })
+        try await until { state.clean.phase == .scanning }
+        state.boardSheet = nil
+        await engine.releaseDiscovery()
+        try await until { state.clean.phase == .ready }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        let previews = await engine.heldPreviewCount
+        try check(asked == 0 && previews == 0 && !state.clean.previewLoading && state.actions.notice == nil, "left during the scan: nothing asks or is said")
+        // While its preview is built.
+        state.boardSheet = .result
+        await engine.holdPreviews()
+        state.boardEmptyTrash(present: { _, _, _, decide in asked += 1; decide(false) })
+        try await until { await engine.heldPreviewCount == 1 }
+        state.boardSheet = nil
+        await engine.releasePreviews()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(asked == 0 && state.clean.pendingConfirmation == nil && !state.clean.selection.contains("tr-1"), "left during the preview: nothing asks and the Trash is not ticked")
+        try check(state.boardResult(now: Date()) != nil, "the run's result stays as it was")
+        // Left open, it asks.
+        state.boardSheet = .result
+        state.boardEmptyTrash(present: { _, _, _, decide in asked += 1; decide(false) })
+        try await until { asked == 1 }
+        let after = await engine.executed.count
+        try check(after == ran, "and a Cancel runs nothing")
+    }
+
+    /// Release 0.17 C5: core reads a cancel only between items, so the tile says `Stopping…` and is no button from the press until the run
+    /// ends, in the same place as its count. The next run starts with a Stop of its own.
+    private static func stopOnTheTileSaysSoUntilTheRunEnds() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.answerRemoval(with: report(mixed, stopped: .cancelled))
+        await engine.holdRemoval()
+        pressClean(state)
+        try await until { await engine.removalHeld }
+        let running = state.boardClean(now: Date()).tiles[0]
+        try check(running.target == .smartCleanStop && running.spoken.contains(", \(BoardTileContent.stop),"), "running, the tile is Stop: \(running.spoken)")
+        state.boardStopSmartClean()
+        let stopping = state.boardClean(now: Date()).tiles[0]
+        try check(state.clean.phase == .executing && stopping.captionText == PageCleanRunNotice.stopping && stopping.target == nil,
+                  "pressed, it says so and Stop is off: \(String(describing: stopping.captionText))")
+        try check(stopping.graphic == running.graphic && stopping.figure != nil && stopping.progress != nil, "nothing else on the tile moves")
+        try check(stopping.spoken.hasSuffix(PageCleanRunNotice.stopping) && !stopping.spoken.contains(", \(BoardTileContent.stop),"),
+                  "VoiceOver reads it, with no Stop to press: \(stopping.spoken)")
+        await engine.releaseRemoval()
+        try await until { state.boardSheet == .result }
+        try check(!state.clean.runStopping, "the press ends with its run")
+        // The next run.
+        await state.boardScanSmartClean()?.value
+        await engine.holdRemoval()
+        pressClean(state)
+        try await until { await engine.removalHeld }
+        let next = state.boardClean(now: Date()).tiles[0]
+        try check(next.target == .smartCleanStop && next.caption?.hasPrefix("Cleaning") == true, "a new run has a fresh Stop: \(String(describing: next.caption))")
+        await engine.releaseRemoval()
+        try await until { state.boardSheet == .result }
     }
 
     /// D156: a Stayed row lists its cause's paths largest first, each with its size from the report, which add up to the row's figure; the

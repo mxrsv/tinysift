@@ -447,6 +447,16 @@ final class LargeFilesState {
         emptyTrashRefused = false
     }
 
+    /// A Clean elsewhere emptied the Trash (`AppState.trashEmptied(by:)`): nothing is left there to put back or to empty, so Undo and
+    /// Empty Trash end as they do once an Undo put every file back. The line stays with what moved and what stayed.
+    func trashEmptied() {
+        guard let move = lastMove else { return }
+        // An Undo's own line (`2 files put back`) already says what happened; only the move's line promises space.
+        if notice == LargeFilesCopy.moved(move) { notice = LargeFilesCopy.emptied(move) }
+        lastMove = nil
+        emptyTrashRefused = false
+    }
+
     /// Empty Trash ended on macOS refusing Finder Automation (R4): the move's notice stays, and says why.
     func noteEmptyTrashRefused() { emptyTrashRefused = true }
 

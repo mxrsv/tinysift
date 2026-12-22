@@ -19,7 +19,8 @@ import TinyEngine
         try aCeilingFitsItsTile()
         try aToolWithNoFigureIsADoor()
         try aFirstScanSaysWhatToPress()
-        print("PASS: 13 board strip checks (a first scan says Review and clean, Smart Clean's green bar follows the children and fills its width, CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, CLEAN labels fit at semibold, sizes fit a 1x tile, a ceiling fits its tile, a tool with no figure is a door that says where it stands)")
+        try theLoginItemsTileCountsItemsOn()
+        print("PASS: 14 board strip checks (the Login Items tile says items on, a first scan says Review and clean, Smart Clean's green bar follows the children and fills its width, CLEAN adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, CLEAN labels fit at semibold, sizes fit a 1x tile, a ceiling fits its tile, a tool with no figure is a door that says where it stands)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -174,6 +175,15 @@ import TinyEngine
         try check(width("of weekly limit left") < room, "the short form always fits")
         try check(agents.tiles.dropFirst(2).prefix(3).map(\.label) == ["p5", "p4", "p3"], "most CPU first")
         try check(agents.tiles.last?.figure == "+3" && agents.tiles.last?.caption == "sessions", "More takes the rest")
+        // Sessions that all read `0.0` keep their places by id, whatever their raw CPU does; a busier figure still leads.
+        let quiet = [("a", 0.5), ("b", 1.0), ("c", 2.0), ("d", 3.0), ("e", 4.0), ("f", 30.0)].map {
+            BoardAgents.Session(id: $0.0, tool: .codex, label: "repo-\($0.0)", cpu: $0.1)
+        }
+        let steady = BoardAgents(limits: [], sessions: quiet).tiles
+        try check(steady.map(\.id) == ["session-f", "session-a", "session-b", "sessions-more"],
+                  "the figure the tile shows ranks, equal figures by id: \(steady.map(\.id))")
+        try check(steady.dropFirst().first?.spoken == "Codex, repo-a, \(ResourceFormat.decimal(0, digits: 1)), cores",
+                  "VoiceOver names the session's tool: \(steady.dropFirst().first?.spoken ?? "nil")")
         let four = BoardAgents(limits: [], sessions: Array(sessions.prefix(4)))
         try check(four.tiles.count == 4 && !four.tiles.contains { $0.id == "sessions-more" }, "four sessions need no More")
         try check(four.tiles.allSatisfy(\.labelMayCut), "user folder session names may cut off")
@@ -188,6 +198,15 @@ import TinyEngine
     }
 
     /// D49, D52: the default size is the widest row and 40 pt a side by four rows; the minimum width wraps APPS and the strips scroll.
+    /// D242: the tile's figure counts background items too, so it reads the sheet's `items on`.
+    private static func theLoginItemsTileCountsItemsOn() throws {
+        func tile(_ count: Int) -> BoardTileContent? {
+            BoardApps(installed: .reading, updates: nil, loginItemsOn: .count(count)).tiles.first { $0.id == "login-items" }
+        }
+        try check(tile(9)?.caption == "items on" && tile(1)?.caption == "item on", "the sheet's words: \(tile(9)?.caption ?? "nil")")
+        try check(tile(9)?.spoken == "Login Items, 9, items on", "VoiceOver says them: \(tile(9)?.spoken ?? "nil")")
+    }
+
     private static func theWindowHugsTheBoard() throws {
         let every: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .docker, .browsers]
         try check(BoardLayout.widestRow(listed: every) == 1030, "TOOLS and APPS side by side: \(BoardLayout.widestRow(listed: every))")
