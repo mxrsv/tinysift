@@ -50,6 +50,9 @@ struct BoardTileContent: Equatable, Identifiable {
         case halfDots(used: Int)
         /// Smart Clean's round blue arrow: the tile opens its Review, or its first scan (the spec's "Smart Clean arrow").
         case go
+        /// The arrow with its words, once this session's scan found something (release 0.17 B13, owner 2026-12-21): `Review and clean`
+        /// and the arrow in one blue capsule, so a first scan's result says what to press; the tile opens its Review.
+        case review(String)
         /// Smart Clean's round gray Stop while its scan runs (D34, the scanning draft): the tile stops the scan.
         case stop
         /// A limit's bar under the value: the share left, 0 to 1.
@@ -146,6 +149,8 @@ struct BoardTileContent: Equatable, Identifiable {
         }
         if graphic == .stop { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
+        // What the click does comes last, after what the tile reads (B13).
+        if case .review(let words) = graphic { parts.append(words) }
         // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
         if let age = limit?.age { parts.append("read \(age)") }
         if lowLimit { parts.append(BoardTileContent.warning) }

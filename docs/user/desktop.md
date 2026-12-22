@@ -177,7 +177,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu offers **Clean Inside This
   Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
 - **CLEAN** is Smart Clean: its tile scans in place (the first scan asks about Full Disk Access in a
-  [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total, and opens the
+  [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total with **Review and clean** beside its arrow, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group, or clears them all when every one is ticked; like the groups' ticks, it waits
   while a scan or a clean runs. Its children and **More** open the same sheet at their group. After a run the [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
