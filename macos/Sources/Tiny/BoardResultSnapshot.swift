@@ -13,18 +13,19 @@ import TinyEngine
 /// `board-review-after-clean`: the Review sheet after that run, with `Last clean` and Show Result (D84).
 /// `board-result-stayed-open`: `board-result` with its largest cause's twelve paths open inside its row, one gone since the run, the parts
 /// scrolling under a fixed header (D156; render "— Stayed Open").
+/// `board-result-unread` (release 0.17 T3): `board-result-clean` after a scan without Full Disk Access, at the window's minimum width.
 extension Main {
     static let boardResultScenes: Set<SnapshotScene> = [.boardResult, .boardResultClean, .boardResultTrash, .boardResultWorst,
-                                                       .boardReviewAfterClean, .boardResultStayedOpen]
+                                                       .boardReviewAfterClean, .boardResultStayedOpen, .boardResultUnread]
 
     @MainActor static func renderBoardResult(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
-        let worst = scene == .boardResultWorst
+        let worst = scene == .boardResultWorst || scene == .boardResultUnread
         let ending: SmartCleanRefreshFinishingEngine.Ending = switch scene {
-        case .boardResultClean, .boardResultTrash: .complete
+        case .boardResultClean, .boardResultTrash, .boardResultUnread: .complete
         default: .causes
         }
         let actions = ActionState(terminate: { _, _ in .alreadyExited }, quitApp: { _ in .alreadyExited }, marker: InFlightMarker(directory: markers))
-        let engine = SmartCleanRefreshFinishingEngine(inner: CleanCardsLiveEngine(found: SmartCleanFixture.busy), ending: ending)
+        let engine = SmartCleanRefreshFinishingEngine(inner: CleanCardsLiveEngine(found: scene == .boardResultUnread ? BoardFixture.unread : SmartCleanFixture.busy), ending: ending)
         let clean = CleanState(engine: engine, actions: actions, defaults: cleanDefaults, now: { BoardFixture.now })
         // The free space before the run and after it, as Smart Clean's Done scenes read it; nothing freed leaves it as it was.
         let after = scene == .boardResultTrash ? LookSmartCleanScene.freeBefore : LookSmartCleanScene.freeAfter
@@ -34,7 +35,7 @@ extension Main {
         if scene == .boardResultTrash { clean.setTrashesRebuilt(true) }
         switch scene {
         case .boardResultWorst: LookSmartCleanScene.tick(.all, in: clean)
-        case .boardResultClean: LookSmartCleanScene.tick(.largest(4), in: clean)
+        case .boardResultClean, .boardResultUnread: LookSmartCleanScene.tick(.largest(4), in: clean)
         // App Caches alone, its rebuilt items to the Trash: the run frees nothing.
         case .boardResultTrash: LookSmartCleanScene.tick(.only("user-caches"), in: clean)
         default: break
@@ -44,7 +45,7 @@ extension Main {
         for _ in 0..<300 where clean.report == nil || clean.phase == .executing { try await Task.sleep(for: .milliseconds(20)) }
         guard let done = SmartCleanRefreshDone.make(clean: clean) else { throw CocoaError(.fileNoSuchFile) }
         let free = LookSmartCleanFreeSpace(before: LookSmartCleanScene.freeBefore, now: after, capacity: nil)
-        var result = BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
+        var result = BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean), unread: BoardResult.unread(clean: clean),
                                       finishedAt: clean.runRecorder.current?.finishedAt, now: BoardFixture.now, home: ReviewFixture.home)
         // The fixture run leaves one path per cause; the opened cause here held twelve caches, which add up to its figure, and one of
         // them is gone since the run.
@@ -69,7 +70,7 @@ extension Main {
         } else {
             // `board-result-stayed-open`: the largest cause opened inside its row, as a click on its disclosure leaves it (D156).
             AnyView(BoardSheetFrame(close: {}, hugsContent: true) {
-                BoardResultSheetView(result: result, star: star,
+                BoardResultSheetView(result: result, star: star, access: scene == .boardResultUnread ? .blocked : .unknown,
                                      opening: scene == .boardResultStayedOpen ? Set(result.stayed.prefix(1).map(\.id)) : [],
                                      exists: { !$0.hasSuffix(goneName) })
             })
