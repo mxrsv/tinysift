@@ -84,7 +84,7 @@ struct SettingsView: View {
             case .monitor: MonitorSettingsView()
             case .alerts: AlertsSettingsView()
             case .agents: AgentsSettingsView()
-            case .clean: CleanSettingsView(clean: clean, panel: $protectionPanel, focus: $protectionFocus, scanStore: scanStore)
+            case .clean: CleanSettingsView(clean: clean, permissions: permissions, panel: $protectionPanel, focus: $protectionFocus, scanStore: scanStore)
             case .updates: UpdatesSettingsView(updater: updater, actions: clean.actions)
             case .about: AboutSettingsView(metadata: metadata)
             }

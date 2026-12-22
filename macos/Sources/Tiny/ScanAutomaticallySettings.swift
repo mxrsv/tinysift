@@ -1,34 +1,39 @@
+import AppKit
 import SwiftUI
 
-/// Settings › Clean's `Scan automatically` (release 0.17 B14): the whole schedule. The three steps; while one is picked, `Time`, `Only on
-/// power` (a Mac with a battery) and `Notify when it finds`; then what the schedule did and will do. It writes settings and the scan alert's
-/// level and switch, never a scan: `ScheduledScan` decides when the read-only scan runs, so it can change at any time.
+/// Settings › Clean's `Scan automatically` (release 0.17 B14): the whole schedule in four rows. How often, with the next scan's day under it;
+/// then, while it is on, when to notify, the hour it waits for and power. It writes settings and the scan alert's level and switch, never a
+/// scan: `ScheduledScan` decides when the read-only scan runs, so it can change at any time. The Smart Clean sheet's `Auto:` button
+/// (`BoardScheduleButton`) sets the same `AppSettings.scanSchedule`.
 struct ScanAutomaticallySettings: View {
     let clean: CleanState
+    let permissions: PermissionsState
     var store = ScheduledScanStore()
     var hasBattery = NavigationSections.macHasBattery
     var power: any PowerSource = SystemPowerSource()
     @Environment(\.appSettings) private var settings
     @Environment(\.alertMonitor) private var alerts
 
+    /// The line under `How often` follows the clock and the charger.
     private static let refresh: TimeInterval = 60
 
     var body: some View {
         SettingsGroup(ScanScheduleCopy.title) {
-            SettingsChoiceRow(icon: .symbol("calendar"), title: ScanScheduleCopy.howOften, note: ScanScheduleCopy.note,
-                              values: ScanSchedule.allCases, label: \.title,
-                              selection: Binding(get: { settings.scanSchedule }, set: { settings.scanSchedule = $0 }))
+            TimelineView(.periodic(from: .now, by: Self.refresh)) { context in
+                SettingsChoiceRow(icon: .symbol("calendar"), title: ScanScheduleCopy.howOften, note: facts.note(now: context.date),
+                                  values: ScanSchedule.allCases, label: \.title,
+                                  selection: Binding(get: { settings.scanSchedule }, set: { pick($0) }))
+            }
             if settings.scanSchedule != .off {
-                SettingsRow(icon: .symbol("clock"), title: ScanScheduleCopy.time) {
-                    LookMenuButton(items: hourItems, label: ScanScheduleCopy.time,
-                                   title: settings.scanHour.map(ScanScheduleLines.clock) ?? ScanScheduleCopy.anyTime).fixedSize()
+                if let alerts { notify(alerts) }
+                SettingsRow(icon: .symbol("clock"), title: ScanScheduleCopy.notBefore) {
+                    LookMenuButton(items: hourItems, label: ScanScheduleCopy.notBefore,
+                                   title: settings.scanHour.map(ScanScheduleCopy.clock) ?? ScanScheduleCopy.noHour).fixedSize()
                 }
                 if hasBattery {
                     SettingsSwitchRow(title: ScanScheduleCopy.power, isOn: Binding(
                         get: { settings.scanNeedsPower }, set: { settings.scanNeedsPower = $0 }), icon: .symbol("bolt"))
                 }
-                if let alerts { notify(alerts) }
-                TimelineView(.periodic(from: .now, by: Self.refresh)) { context in status(now: context.date) }
             }
         }
         // What macOS allows, read when the page shows and when TinySift comes back, as Alerts does.
@@ -38,12 +43,26 @@ struct ScanAutomaticallySettings: View {
         }
     }
 
-    /// `Any time`, then the day's hours under their heading.
+    private func pick(_ schedule: ScanSchedule) {
+        if let alerts {
+            Task { await alerts.setScanSchedule(schedule) }
+        } else {
+            settings.scanSchedule = schedule
+        }
+    }
+
+    private var facts: ScanScheduleFacts {
+        ScanScheduleFacts(schedule: settings.scanSchedule, hour: settings.scanHour, needsPower: settings.scanNeedsPower, hasBattery: hasBattery,
+                          onMains: power.isOnMains, lastFinished: ScheduledScan.lastFinished(lastScan: clean.lastScan?.finishedAt, store: store),
+                          lastAttempt: store.lastAttemptAt, scanning: clean.phase == .scanning, asksAccess: permissions.asksBeforeScan)
+    }
+
+    /// `Not set`, then the day's hours under a line.
     private var hourItems: [LookMenuItem] {
         let picked = settings.scanHour
-        return [LookMenuItem(title: ScanScheduleCopy.anyTime, checked: picked == nil) { settings.scanHour = nil }]
+        return [LookMenuItem(title: ScanScheduleCopy.noHour, checked: picked == nil) { settings.scanHour = nil }]
             + (0...23).map { hour in
-                LookMenuItem(title: ScanScheduleLines.clock(hour), checked: picked == hour, section: ScanScheduleCopy.hoursHeading) {
+                LookMenuItem(title: ScanScheduleCopy.clock(hour), checked: picked == hour, section: ScanScheduleCopy.notBefore) {
                     settings.scanHour = hour
                 }
             }
@@ -61,37 +80,14 @@ struct ScanAutomaticallySettings: View {
                     .labelsHidden().toggleStyle(SettingsSwitchStyle()).fixedSize()
             }
         }
-        if on, alerts.permission == .turnedOff {
-            SettingsRow(icon: .symbol(Severity.warning.symbol, tone: Theme.Look.warning), title: AlertsCopy.turnedOff) {
-                SettingsButton(title: PermissionCopy.openSettings) { alerts.openSystemSettings() }
+        // The switch is on and nothing would arrive: said here, with the way out. A schedule kept from 0.16 was never asked about.
+        if on, alerts.permission != .allowed {
+            let asked = alerts.permission == .turnedOff
+            SettingsRow(icon: .symbol(Severity.warning.symbol, tone: Theme.Look.warning), title: asked ? AlertsCopy.turnedOff : ScanScheduleCopy.notAsked) {
+                SettingsButton(title: asked ? PermissionCopy.openSettings : ScanScheduleCopy.allow) {
+                    if asked { alerts.openSystemSettings() } else { Task { await alerts.turnOnNotifications() } }
+                }
             }
-        }
-    }
-
-    private func status(now: Date) -> some View {
-        let last = ScanScheduleLines.last(lastScan: clean.lastScan, lastRunAt: store.lastRunAt)
-        let next = ScanScheduleLines.next(schedule: settings.scanSchedule, hour: settings.scanHour, needsPower: settings.scanNeedsPower,
-                                          hasBattery: hasBattery,
-                                          lastFinished: ScheduledScan.lastFinished(lastScan: clean.lastScan?.finishedAt, store: store),
-                                          lastAttempt: store.lastAttemptAt, scanning: clean.phase == .scanning, onMains: power.isOnMains, now: now)
-        let lines = [last, next].compactMap { $0 }
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(lines.indices, id: \.self) { index in
-                SettingsRow(icon: icon(lines[index].mark), title: lines[index].what,
-                            value: lines[index].detail.isEmpty ? nil : lines[index].detail)
-                    .accessibilityElement(children: .combine)
-            }
-        }
-    }
-
-    private func icon(_ mark: ScanScheduleLine.Mark) -> SettingsIcon {
-        switch mark {
-        case .done: .symbol("checkmark.circle")
-        case .next: .symbol("clock.arrow.2.circlepath")
-        case .running: .symbol("magnifyingglass")
-        case .missed: .symbol("clock.arrow.circlepath")
-        case .waitsPower: .symbol("bolt.fill", tone: Theme.Look.warning)
-        case .failed: .symbol(Severity.warning.symbol, tone: Theme.Look.warning)
         }
     }
 }

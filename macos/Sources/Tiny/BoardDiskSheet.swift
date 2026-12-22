@@ -622,6 +622,9 @@ struct BoardSheetButton: View {
     var title: String?
     /// An app's icon before the title, `sheetGroupIcon` square.
     var icon: NSImage?
+    /// A symbol before the title, and a chevron after it on a button that opens a menu.
+    var leading: String?
+    var opensMenu = false
     var symbol: String?
     var label: String?
     var size = BoardLayout.sheetButton
@@ -632,6 +635,13 @@ struct BoardSheetButton: View {
     init(title: String, icon: NSImage? = nil, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
+        self.action = action
+    }
+
+    init(title: String, leading: String, opensMenu: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.leading = leading
+        self.opensMenu = opensMenu
         self.action = action
     }
 
@@ -651,7 +661,12 @@ struct BoardSheetButton: View {
                             Image(nsImage: icon).resizable().interpolation(.high)
                                 .frame(width: BoardLayout.sheetGroupIcon, height: BoardLayout.sheetGroupIcon).accessibilityHidden(true)
                         }
+                        if let leading { Image(systemName: leading).font(.icon(.small)).accessibilityHidden(true) }
                         Text(title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
+                        if opensMenu {
+                            Image(systemName: "chevron.down").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.caption)
+                                .accessibilityHidden(true)
+                        }
                     }
                         .padding(.horizontal, Theme.Space.s3)
                         .frame(height: BoardLayout.sheetButton)
@@ -667,6 +682,30 @@ struct BoardSheetButton: View {
         .buttonStyle(.handPlain)
         .onHover { hovering = $0 }
         .accessibilityLabel(label ?? title ?? "")
+    }
+}
+
+/// `Auto: Weekly` on the Smart Clean sheet's header, beside Scan Again (release 0.17 B14, the owner's pick): the schedule's steps in a menu,
+/// then the way to the rest of it in Settings › Clean.
+struct BoardScheduleButton: View {
+    let schedule: ScanSchedule
+    let pick: (ScanSchedule) -> Void
+    let settings: () -> Void
+    @State private var anchor = LookMenuAnchor()
+
+    var body: some View {
+        BoardSheetButton(title: ScanScheduleCopy.button(schedule), leading: "calendar", opensMenu: true, action: show)
+            .background(LookMenuAnchorView(anchor: anchor))
+            .help(ScanScheduleCopy.buttonHelp)
+            .accessibilityLabel(ScanScheduleCopy.title)
+            .accessibilityValue(schedule.title)
+    }
+
+    /// As `LookMenuButton` opens its menu: on the next turn of the run loop, out of the click.
+    private func show() {
+        guard let view = anchor.view, view.window != nil else { return }
+        let menu = LookPopUpMenu(items: ScanScheduleCopy.menu(schedule, pick: pick, settings: settings))
+        Task { @MainActor in menu.popUp(under: view) }
     }
 }
 

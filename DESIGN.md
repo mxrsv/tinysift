@@ -821,7 +821,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `slow`; it leaves, or gives way to another sheet, as one fade within `base`. Reduced motion keeps only the fades, within `base`;
   a scene render shows it settled. A new focus inside the open Review sheet moves no sheet. It still needs the Motion review.
   The Review sheet (step 4, D29, D30; inferred from the render "Sift — Review Sheet" where the spec is silent): `Smart Clean`
-  over `<selected> selected of <found> found · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; the held-app
+  over `<selected> selected of <found> found · scanned <age>`, the schedule's button (`Auto: Off`, `Auto: Weekly`: a calendar, the words, a chevron, opening
+  the steps and `More in Settings…`; owner, 2026-12-22; none in a folder's Smart Clean), Scan Again (⌘R; Stop while a scan runs) and Close; the held-app
   line under the header; one flat list of 52 pt rows (the tick box, the group's symbol, its name, its catalogue pill in
   caption gray or `Can’t undo` in red, the figure white when ticked and gray when not, `of <whole>` when partly ticked, a
   round chevron that opens the group's items inside its row); a quiet caption `Not on the board · N groups` after the board's four; `TinySift can’t remove these for you`

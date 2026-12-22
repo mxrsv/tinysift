@@ -105,10 +105,14 @@ smaller window sizes.
   reads no token and sends nothing, and Claude's limit comes from the status-line step alone
   ([setting](../../macos/Sources/Tiny/AgentsSettingsView.swift)). Claude's limit tile on the board and in the popover shows in every build while **Claude Code** is on and has a reading; until then the Agents sheet offers **Show Claude limits**. Codex's limits come from the end of its newest session log, archived ones included.
 - [**Clean**](../../macos/Sources/Tiny/CleanSettingsView.swift) starts with **Scan automatically**
-  ([group](../../macos/Sources/Tiny/ScanAutomaticallySettings.swift)): **Off** (the default), **Every week** or **Every month**. While it is on,
-  **Time** holds the scan until an hour of the due day, **Only on power** (on a Mac with a battery, on by default) waits for the charger,
-  **Notify when it finds** sets the size that sends a notification, and two lines say when the last scan ran and when the next is due.
-  A scheduled scan only reads; nothing is removed until you clean ([scheduler](../../macos/Sources/Tiny/ScheduledScan.swift)).
+  ([group](../../macos/Sources/Tiny/ScanAutomaticallySettings.swift)): **Off** (the default), **Every week** or **Every month**. The line under it
+  names the day of the next scan, or what a due scan waits for. While it is on, **Notify me when it finds at least** sets the size that sends a
+  notification (5 GB, on by default; turning the schedule on asks macOS for permission the first time), **Don’t start before** holds the
+  scan until an hour of the due day, and **Only while plugged in** (on a Mac with a battery, on by default) waits for the charger. The
+  **Auto:** button on Smart Clean's sheet, beside **Scan Again**, sets the same schedule. TinySift must be open, in the menu bar at least;
+  a scan missed while it was closed runs after the next start. A scan waits while something else runs, while Smart Clean's sheet is open on
+  screen, and for a day after you change a tick or clean. It only reads: nothing is removed until you clean, and your ticks come back,
+  except the Trash's ([scheduler](../../macos/Sources/Tiny/ScheduledScan.swift)).
   The page also has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that

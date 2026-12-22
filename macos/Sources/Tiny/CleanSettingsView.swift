@@ -4,6 +4,7 @@ import SwiftUI
 /// scan schedule is here (`ScanAutomaticallySettings`, release 0.17 B14).
 struct CleanSettingsView: View {
     let clean: CleanState
+    let permissions: PermissionsState
     @Binding var panel: ProtectionPanel
     var focus: FocusState<ProtectionFocus?>.Binding
     var scanStore = ScheduledScanStore()
@@ -13,7 +14,7 @@ struct CleanSettingsView: View {
 
     var body: some View {
         SettingsPage(title: "Clean") {
-            ScanAutomaticallySettings(clean: clean, store: scanStore)
+            ScanAutomaticallySettings(clean: clean, permissions: permissions, store: scanStore)
             SettingsGroup("Scanning") {
                 SettingsChoiceRow(icon: .symbol("clock"), title: "Build output is idle after",
                                   note: clean.canChangeIdleDays ? nil : Self.busyReason,

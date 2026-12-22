@@ -74,6 +74,9 @@ final class CleanState {
     private(set) var selection: Set<String> = []
     /// The hero shows the last run's result until the selection changes or a new scan starts.
     private(set) var showsResult = false
+    /// When the person last changed a tick here, or a run they confirmed ended. A scheduled scan waits a day after it (`holdsUser`); the
+    /// ticks a scan sets by itself are not the person's and hold nothing.
+    @ObservationIgnored private(set) var touchedAt: Date?
     /// The scope the run behind that result had (nil: the whole discovery), so a card screen shows the result only where it is in view.
     private(set) var resultScope: Set<String>?
     private(set) var progress: FfiProgress?
@@ -207,7 +210,7 @@ final class CleanState {
         guard let held = deferredStart, selection.isEmpty, discoveryVersion == held.discovery else { return [] }
         return held.ids
     }
-    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored let now: () -> Date
     @ObservationIgnored private let defaults: UserDefaults
     /// False for Smart Clean's folder state (FS11): Last scan, and so the menu bar, the sidebar,
     /// Overview and `Scan automatically`, stays the whole home's. Such a state neither reads, writes nor forgets the saved figure.
@@ -540,6 +543,7 @@ final class CleanState {
               Self.isSelectable(category), !blockedByScope(category), rowOutcome(for: id)?.isComplete != true else { return }
         let ids = Set(category.candidates.map(\.id))
         if !ids.isDisjoint(with: selection) { selection.subtract(ids) } else { selection.formUnion(clickAdds(category)) }
+        touchedAt = now()
         selectionChanged()
     }
 
@@ -560,6 +564,7 @@ final class CleanState {
             guard !protection.isHeld(id), !cleanedIDs.contains(id) else { return }
             selection.insert(id)
         }
+        touchedAt = now()
         selectionChanged()
     }
 
@@ -577,6 +582,7 @@ final class CleanState {
         let next = selection.subtracting(items.subtracting(wanted)).union(items.intersection(wanted).subtracting(blocked))
         guard next != selection else { return }
         selection = next
+        touchedAt = now()
         selectionChanged()
     }
 
@@ -831,6 +837,7 @@ final class CleanState {
         safeSelection.subtract(outcomes.doneIDs)
         selectionChanged()
         showsResult = true
+        touchedAt = now()
         resultScope = scope
     }
 
