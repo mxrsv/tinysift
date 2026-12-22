@@ -46,9 +46,19 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - Before touching `scan`, Storage, disk or process readings, read [traps](docs/internals/traps.md#storage-scan) and [platform](docs/internals/overview.md#platform) (thread pools, macOS tools).
 - Before changing CLI flags, output, TUI or `--json` keys, read the command's [user guide](docs/README.md#user-guides) (keys: [scan](docs/user/scan.md#json-output), [processes](docs/user/processes.md#reading-the-list)) and the README [command table](README.md#commands), and update them in the same commit.
 - When you meet a term, read the one [glossary](docs/internals/glossary.md). Before a release (app DMG or CLI archive), read the [release guide](docs/operations/release.md). Before a commit or PR, read [CONTRIBUTING](CONTRIBUTING.md#commits).
-- Before saying a fix is done, commit it and run `python3 scripts/check-fix-tests.py`: its tests must fail on the code before it.
+- Before saying a fix to shipping Rust is done, commit it and push, or run `python3 scripts/check-fix-tests.py`, which the pre-push hook
+  runs: its tests must fail on the code before it.
 - Never run `scripts/test-native.sh` or snapshot scenes locally on the maintainer’s Mac — and never ask or propose running them locally — unless the maintainer proactively instructs a local run. This covers every mode (`--quick`, `--scenes`, `--packaged-only`), indirect callers, and both daytime and overnight work. Run all native checks on GitHub-hosted [CI](#ci).
-- Before saying a task is done, verify native coverage under [CI](#ci) and run: `python3 scripts/check-deletion-calls.py`, `cargo fmt --all --check`, `cargo test --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and `node scripts/export-site-metadata.mjs --check`, as [CI](.github/workflows/ci.yml) runs; drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
+- Before saying a task is done, run the checks its diff against `origin/main` can break, once, on the final commit, and name in the report
+  the ones left out and why:
+  - `crates/**`, `Cargo.*`, `scripts/check-deletion-calls.py` or `scripts/deletion-call-sites.txt`: `python3 scripts/check-deletion-calls.py`,
+    `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` and
+    `cargo test --workspace --all-targets --locked`. While iterating, run only the tests you touch (`cargo test -p <package> <name>`).
+  - `CleanCatalog.swift`, `AgentSessions.swift` or `docs/app-metadata.json`: `node scripts/export-site-metadata.mjs --check`.
+  - [`NATIVE_PATHS`](.github/workflows/ci.yml): full hosted CI on the branch ([CI](#ci)).
+  - Anything else (docs, specs): the commit hooks alone; no cargo and no CI.
+  Why: two thirds of commits touch only `macos/` and a third only docs, and no Rust test reads a file outside `crates/` (2026-12-22).
+- Drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
 - Before touching any area the traps file lists (deletion, cleanup sizes, desktop protection, running locally, scan, disk breakdown, process readings, login items, native integration), read [docs/internals/traps.md](docs/internals/traps.md).
 - Before editing the desktop app (`macos/`), read [architecture](docs/internals/desktop-overview.md), [cleanup on top of the contract](docs/internals/desktop-clean.md) and [build traps](docs/internals/desktop-traps.md).
 - Before changing any UI or visual rule, read [DESIGN.md](DESIGN.md) and the [desktop guide](docs/user/desktop.md).
