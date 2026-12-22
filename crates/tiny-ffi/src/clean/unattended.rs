@@ -3,10 +3,13 @@
 //! (docs/specs/2026-12-22-scheduled-clean.md).
 
 use tiny_core::clean::providers::{category_section, comes_back, Section};
-use tiny_core::clean::types::{ComesBack, Evidence, RiskLevel};
+use tiny_core::clean::types::{CleanItem, ComesBack, Evidence, RiskLevel};
 
 use super::{CleanScope, DeleteMode, FfiDesktopAction, FfiPreview, StoredCandidate};
 use crate::{FfiError, TinySession};
+
+/// `~/Library/Caches`, the folders no other category lists.
+const APP_CACHES: &str = "user-caches";
 
 #[uniffi::export]
 impl TinySession {
@@ -38,7 +41,7 @@ impl TinySession {
 /// comes back only when the person runs something (Playwright's browsers).
 fn may_go_unattended(candidate: &StoredCandidate) -> bool {
     let item = &candidate.item;
-    item.risk == RiskLevel::Safe
+    (item.risk == RiskLevel::Safe || is_owned_app_cache(item))
         && category_section(&item.category_id) == Some(Section::Rebuilt)
         && !matches!(
             comes_back(&item.category_id),
@@ -46,6 +49,16 @@ fn may_go_unattended(candidate: &StoredCandidate) -> bool {
         )
         && candidate.desktop_action == FfiDesktopAction::MoveToTrash
         && !item.evidence.iter().any(is_doubt)
+}
+
+/// An app cache is rated Review, and the owner lets the schedule take it when
+/// its app or tool is known (2026-12-22, spec A8). No other Review item goes.
+fn is_owned_app_cache(item: &CleanItem) -> bool {
+    item.category_id == APP_CACHES
+        && item
+            .evidence
+            .iter()
+            .any(|fact| matches!(fact, Evidence::OwningApp { .. }))
 }
 
 /// A fact that asks for a person's eye, whatever the risk level says.

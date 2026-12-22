@@ -57,6 +57,42 @@ fn an_item_that_needs_a_look_stays() {
     assert_eq!(taken, ["log"]);
 }
 
+fn owned(id: &'static str, root: &Path) -> Fixture {
+    Fixture {
+        risk: RiskLevel::Review,
+        evidence: vec![Evidence::OwningApp {
+            name: "sccache".into(),
+        }],
+        ..Fixture::new(id, root)
+    }
+}
+
+#[test]
+fn an_app_cache_with_a_known_owner_goes_although_it_is_rated_review() {
+    let taken = taken_beside("unattended-owned", |root| owned("user-caches", root));
+    assert_eq!(taken, ["log", "other"]);
+}
+
+#[test]
+fn an_app_cache_with_facts_but_no_owner_stays() {
+    for (name, fact) in [
+        ("unattended-no-owner", Evidence::NotGitRepo),
+        ("unattended-owner-unknown", Evidence::OwningAppUnknown),
+    ] {
+        let taken = taken_beside(name, |root| Fixture {
+            evidence: vec![fact],
+            ..owned("user-caches", root)
+        });
+        assert_eq!(taken, ["log"], "{name}");
+    }
+}
+
+#[test]
+fn a_known_owner_opens_no_other_review_category() {
+    let taken = taken_beside("unattended-owned-other", |root| owned("jetbrains", root));
+    assert_eq!(taken, ["log"]);
+}
+
 #[test]
 fn the_persons_own_files_stay_even_when_safe() {
     let taken = taken_beside("unattended-files", |root| {

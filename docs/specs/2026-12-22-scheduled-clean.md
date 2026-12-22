@@ -29,11 +29,12 @@ not come back by itself.
 | --- | --- | --- | --- |
 | A1 | Off until the person turns it on; turning the schedule on does not turn it on. | A new or updated install only scans. | agent |
 | A2 | Core chooses the items; the app sends no list. | The call takes no candidate ID. | agent |
-| A3 | Only a Safe item of a category whose section is Rebuilt and whose route is a move to the Trash. A category that comes back only by a command (Playwright, Cypress, Puppeteer, Xcode's derived data) stays. Narrower than what a scan ticks for a person, who still sees the list. | Review items, Your files, build output, the Trash row, tools and administrator items stay. | agent |
+| A3 | Only a Safe item of a category whose section is Rebuilt and whose route is a move to the Trash. A category that comes back only by a command (Playwright, Cypress, Puppeteer, Xcode's derived data) stays. Narrower than what a scan ticks for a person, who still sees the list. | Review items other than A8's, Your files, build output, the Trash row, tools and administrator items stay. | agent |
 | A4 | Every item moves to the Trash, whatever Settings says about rebuilt items: nobody watched the run, so a mistake must be one Put Back away. The disk gains space only once the Trash is emptied. | No item of the preview is permanent. | agent |
 | A5 | A private-looking item and one no installed app claims stay. Models, macOS installers and agent release backups stay because they are Review; an item a running process holds is left by the run's own check. | As stated. | agent |
 | A6 | Kept rules, the 15-minute preview, single use, the busy gate and every re-check before acting apply as they do to a Clean by hand. | The run goes through `clean_remove`. | contract |
 | A7 | Behind a `DevFlag` until the owner says it is on for release. | A distribution build has no such choice. | AGENTS.md |
+| A8 | One Review category goes too: `user-caches` (`~/Library/Caches`), and only a folder whose app or tool is known. Its other rules are A3 to A6's. | A cache no app claims stays; so does every other Review category. | owner: app caches go ("có, cho tự dọn cache của app luôn", 2026-12-22); agent: only with a known owner |
 
 A1 changes two promises the owner has to approve before release: `PRODUCT.md` ("Clean changes nothing until the user confirms") and the
 schedule's note ("Only looks for space; you choose what to clean."). Turning the option on would be the confirmation.
@@ -60,5 +61,9 @@ schedule's note ("Only looks for space; you choose what to clean."). Turning the
   as written leaves the option with almost nothing to do. The owner decides how far to widen it.
 - The same run showed that Playwright's, Cypress's and Puppeteer's browsers were allowed in although only a reinstall brings them back;
   closed test-first the same day.
+- 2026-12-22, A8 built test-first in core. Removing "only this category" or "a known owner" fails a test each. Electron apps' caches
+  (`electron-app-caches`) stay: their items carry no owner fact.
+- A cache whose tool is running is not in the scan at all, so it waits for a later period: on the owner's Mac that is `sccache`'s 7.6 GB
+  whenever a Rust build is recent.
 - Known limit: when someone is using the app as the scan ends, that period only scans; the next try is a period later.
-- Waits for the owner: the four questions under Goal, A4 (the Trash frees no space by itself), and the two promises A1 changes.
+- Waits for the owner: whether the person ticks which groups go, the four questions under Goal, A4 (the Trash frees no space by itself), and the two promises A1 changes.
