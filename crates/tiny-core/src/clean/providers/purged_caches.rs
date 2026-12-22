@@ -3,7 +3,9 @@
 //! prune the cache's size is only a ceiling ("up to"), never part of a sure
 //! figure, and in Trash mode the folder moves to the Trash instead. pip's
 //! cache is this category's only when a real `pip3` can empty it
-//! ([`real_pip`]); otherwise it stays one of `user-caches`' folders.
+//! ([`real_pip`]); otherwise it stays one of `user-caches`' folders. A `pip3`
+//! empties only the parts its version knows, so the cache is offered only
+//! while that `pip3` counts something to purge ([`nothing_to_purge`]).
 
 use super::home;
 use std::path::Path;
@@ -13,7 +15,7 @@ use crate::error::Result;
 
 use super::dev_caches::{prunable_cache, still_tool_path, tool_path};
 use super::tool_command::run_tool_command;
-use super::{execute_tool_command, CleanProvider, DesktopTool};
+use super::{execute_tool_command, run_tool, CleanProvider, DesktopTool};
 use crate::clean::fs_safe::is_dir_safe;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
@@ -98,6 +100,7 @@ const PIP_ID: &str = "pip-cache";
 const PIP_LABEL: &str = "pip cache";
 const PIP_CACHE_DIR: &[&str] = &["cache", "dir"];
 const PIP_PURGE: &[&str] = &["cache", "purge"];
+const PIP_CACHE_INFO: &[&str] = &["cache", "info"];
 /// pip's cache on macOS unless `PIP_CACHE_DIR` moves it.
 const PIP_DEFAULT_DIR: &str = "Library/Caches/pip";
 /// Real `pip3` binaries, never `/usr/bin/pip3`: without the Command Line
@@ -180,7 +183,14 @@ impl CleanProvider for PipCache {
     }
     fn run_desktop_tool(&self, _item: &CleanItem) -> std::result::Result<(), String> {
         let pip = self.pip().ok_or("pip3 was not found")?;
-        run_tool_command(self.runner.as_ref(), pip, PIP_PURGE)
+        // Before pip 22 a purge that finds nothing exits 1 ("No matching
+        // packages"): nothing was left to remove, so nothing failed.
+        run_tool_command(self.runner.as_ref(), pip, PIP_PURGE).or_else(|failure| {
+            match nothing_to_purge(self.runner.as_ref(), pip) {
+                true => Ok(()),
+                false => Err(failure),
+            }
+        })
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let pip = self.pip().ok_or("pip3 was not found")?;
@@ -188,8 +198,29 @@ impl CleanProvider for PipCache {
     }
 }
 
+/// Whether `pip` itself counts no file its purge would remove. A pip before
+/// 23.3 neither counts nor empties `http-v2`, where later ones keep their
+/// downloads, and none empties `selfcheck/`. False when it does not clearly
+/// say so.
+fn nothing_to_purge(runner: &dyn CommandRunner, pip: &str) -> bool {
+    let Ok(info) = run_tool(runner, pip, PIP_CACHE_INFO) else {
+        return false;
+    };
+    // "Number of HTTP files: 0", and "Number of wheels: 0" or, later,
+    // "Number of locally built wheels: 0".
+    let count = |kind: &str| {
+        info.stdout.lines().find_map(|line| {
+            let (name, count) = line.trim().split_once(": ")?;
+            (name.starts_with("Number of ") && name.ends_with(kind))
+                .then(|| count.trim().parse::<u64>().ok())?
+        })
+    };
+    info.success() && count("HTTP files") == Some(0) && count("wheels") == Some(0)
+}
+
 /// The cache `pip` names, which must be absolute. Nothing when the default
-/// is absent or no real `pip3` is found: `user-caches` lists it then.
+/// is absent or no real `pip3` is found (`user-caches` lists it then), or
+/// when that `pip3` has nothing in it to purge.
 fn pip_cache(
     ctx: &ScanContext<'_>,
     runner: &dyn CommandRunner,
@@ -207,6 +238,9 @@ fn pip_cache(
         Some(path) if path.is_absolute() => path,
         _ => return Ok(Vec::new()),
     };
+    if nothing_to_purge(runner, pip) {
+        return Ok(Vec::new());
+    }
     Ok(prunable_cache(
         ctx,
         &path,
@@ -322,6 +356,93 @@ mod tests {
         assert_eq!(pip.run_desktop_tool(&item(PIP_ID, &cache)), Ok(()));
         let calls = runner.output_calls.lock().unwrap().clone();
         assert_eq!(calls.last().unwrap(), "/opt/homebrew/bin/pip3 cache purge");
+    }
+
+    /// `pip3 cache info` of pip 21.2.4, which says "Number of wheels".
+    fn old_info(http: u32, wheels: u32) -> String {
+        format!(
+            "Package index page cache location: /c/pip/http\n\
+             Package index page cache size: 0 bytes\n\
+             Number of HTTP files: {http}\n\
+             Wheels location: /c/pip/wheels\n\
+             Wheels size: 0 bytes\n\
+             Number of wheels: {wheels}\n"
+        )
+    }
+
+    /// The same of pip 23.3 and later.
+    fn new_info(http: u32, wheels: u32) -> String {
+        format!(
+            "Package index page cache location (pip v23.3+): /c/pip/http-v2\n\
+             Package index page cache location (older pips): /c/pip/http\n\
+             Package index page cache size: 0 bytes\n\
+             Number of HTTP files: {http}\n\
+             Locally built wheels location: /c/pip/wheels\n\
+             Locally built wheels size: 0 bytes\n\
+             Number of locally built wheels: {wheels}\n"
+        )
+    }
+
+    /// MXR-240: a newer pip filled `http-v2`, which the Command Line Tools'
+    /// pip 21.2.4 never empties, so every scan offered the same bytes again.
+    #[test]
+    fn pip_offers_its_cache_only_while_its_own_purge_has_something_to_remove() {
+        let home = tempfile::tempdir().unwrap();
+        let cache = home.path().join(PIP_DEFAULT_DIR);
+        std::fs::create_dir_all(cache.join("http-v2")).unwrap();
+        std::fs::write(cache.join("http-v2/f"), vec![1u8; 8192]).unwrap();
+        let listed = |status: i32, info: &str| {
+            let runner = MockRunner::new()
+                .with_which(BREW_PIP)
+                .with_exit(BREW_PIP, PIP_CACHE_DIR, 0, &printed(&cache))
+                .with_exit(BREW_PIP, PIP_CACHE_INFO, status, info);
+            pip_cache(
+                &ScanContext::unchecked(),
+                &runner,
+                Some(BREW_PIP),
+                home.path(),
+            )
+            .unwrap()
+            .len()
+        };
+        assert_eq!(listed(0, &old_info(0, 0)), 0);
+        assert_eq!(listed(0, &new_info(0, 0)), 0);
+        for info in [old_info(3, 0), old_info(0, 1), new_info(10, 0)] {
+            assert_eq!(listed(0, &info), 1, "{info}");
+        }
+        // Only a clear "nothing" takes the row away.
+        assert_eq!(listed(1, &old_info(0, 0)), 1);
+        assert_eq!(listed(0, ""), 1);
+        assert_eq!(listed(0, "Number of HTTP files: 0\n"), 1);
+        assert_eq!(
+            listed(0, "Number of HTTP files: 0\nNumber of wheels: ?\n"),
+            1
+        );
+    }
+
+    /// Before pip 22 a purge with nothing to remove exits 1.
+    #[test]
+    fn a_failed_pip_purge_is_a_failure_only_while_something_is_left_to_purge() {
+        let cache = Path::new("/c/pip");
+        let purge = |info: Option<String>| {
+            let mut runner = MockRunner::new().with_which(BREW_PIP).with_output(
+                BREW_PIP,
+                PIP_PURGE,
+                Ok(crate::runner::CommandOutcome {
+                    status: Some(1),
+                    stdout: String::new(),
+                    stderr: "ERROR: No matching packages\n".into(),
+                }),
+            );
+            if let Some(info) = info {
+                runner = runner.with_exit(BREW_PIP, PIP_CACHE_INFO, 0, &info);
+            }
+            PipCache::with_runner(Arc::new(runner)).run_desktop_tool(&item(PIP_ID, cache))
+        };
+        assert_eq!(purge(Some(old_info(0, 0))), Ok(()));
+        let failed = "/opt/homebrew/bin/pip3 cache purge failed: ERROR: No matching packages";
+        assert_eq!(purge(Some(old_info(2, 0))), Err(failed.into()));
+        assert_eq!(purge(None), Err(failed.into()), "pip could not say");
     }
 
     #[test]
