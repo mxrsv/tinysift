@@ -66,6 +66,18 @@ fn the_persons_own_files_stay_even_when_safe() {
 }
 
 #[test]
+fn what_comes_back_only_when_the_person_reinstalls_it_stays() {
+    for (name, id) in [
+        ("unattended-playwright", "playwright"),
+        ("unattended-cypress", "cypress"),
+        ("unattended-puppeteer", "puppeteer"),
+    ] {
+        let taken = taken_beside(name, |root| Fixture::new(id, root));
+        assert_eq!(taken, ["log"], "{id}");
+    }
+}
+
+#[test]
 fn what_has_no_way_to_the_trash_stays_and_stops_nothing() {
     let taken = taken_beside("unattended-tool", |root| Fixture {
         desktop: false,

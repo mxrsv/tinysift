@@ -29,7 +29,7 @@ not come back by itself.
 | --- | --- | --- | --- |
 | A1 | Off until the person turns it on; turning the schedule on does not turn it on. | A new or updated install only scans. | agent |
 | A2 | Core chooses the items; the app sends no list. | The call takes no candidate ID. | agent |
-| A3 | Only a Safe item of a category whose section is Rebuilt and whose route is a move to the Trash. Narrower than what a scan ticks for a person, who still sees the list. | Review items, Your files, build output, the Trash row, tools and administrator items stay. | agent |
+| A3 | Only a Safe item of a category whose section is Rebuilt and whose route is a move to the Trash. A category that comes back only by a command (Playwright, Cypress, Puppeteer, Xcode's derived data) stays. Narrower than what a scan ticks for a person, who still sees the list. | Review items, Your files, build output, the Trash row, tools and administrator items stay. | agent |
 | A4 | Every item moves to the Trash, whatever Settings says about rebuilt items: nobody watched the run, so a mistake must be one Put Back away. The disk gains space only once the Trash is emptied. | No item of the preview is permanent. | agent |
 | A5 | A private-looking item and one no installed app claims stay. Models, macOS installers and agent release backups stay because they are Review; an item a running process holds is left by the run's own check. | As stated. | agent |
 | A6 | Kept rules, the 15-minute preview, single use, the busy gate and every re-check before acting apply as they do to a Clean by hand. | The run goes through `clean_remove`. | contract |
@@ -54,5 +54,11 @@ schedule's note ("Only looks for space; you choose what to clean."). Turning the
   schedule, the run after a scheduled scan, the notification.
 - Native checks: not run (CI starts only when the owner asks, and they asked for unit tests here). No test covers the wiring itself:
   `CleanState.cleanUnattended`, the setting, the Settings row. Criteria 2 and 3 are open until the real window shows them.
+- 2026-12-22, real window (6e30ed1, owner's Mac, last scan moved back 8 days): the due scan started by itself 30 s after launch, the Clean
+  followed with no press, 16 crash reports and logs moved to the Trash, 2 items held by a process stayed, and the toast said `Moved 5,8 MB to
+  the Trash, 2 items stayed.` **It took 5.8 MB of 9.3 GB found**: core rates nearly every cache Review (App Caches alone held 7.99 GB), so A3
+  as written leaves the option with almost nothing to do. The owner decides how far to widen it.
+- The same run showed that Playwright's, Cypress's and Puppeteer's browsers were allowed in although only a reinstall brings them back;
+  closed test-first the same day.
 - Known limit: when someone is using the app as the scan ends, that period only scans; the next try is a period later.
 - Waits for the owner: the four questions under Goal, A4 (the Trash frees no space by itself), and the two promises A1 changes.

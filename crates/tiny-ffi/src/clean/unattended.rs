@@ -2,8 +2,8 @@
 //! items, so no list the app sends can widen it
 //! (docs/specs/2026-12-22-scheduled-clean.md).
 
-use tiny_core::clean::providers::{category_section, Section};
-use tiny_core::clean::types::{Evidence, RiskLevel};
+use tiny_core::clean::providers::{category_section, comes_back, Section};
+use tiny_core::clean::types::{ComesBack, Evidence, RiskLevel};
 
 use super::{CleanScope, DeleteMode, FfiDesktopAction, FfiPreview, StoredCandidate};
 use crate::{FfiError, TinySession};
@@ -34,11 +34,16 @@ impl TinySession {
     }
 }
 
-/// Deny by default: a category without a section is never taken.
+/// Deny by default: a category without a section is never taken, nor one that
+/// comes back only when the person runs something (Playwright's browsers).
 fn may_go_unattended(candidate: &StoredCandidate) -> bool {
     let item = &candidate.item;
     item.risk == RiskLevel::Safe
         && category_section(&item.category_id) == Some(Section::Rebuilt)
+        && !matches!(
+            comes_back(&item.category_id),
+            Some(ComesBack::Rebuild { .. })
+        )
         && candidate.desktop_action == FfiDesktopAction::MoveToTrash
         && !item.evidence.iter().any(is_doubt)
 }
