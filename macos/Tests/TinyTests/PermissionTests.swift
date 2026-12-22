@@ -27,9 +27,13 @@ import Foundation
     private static func theAppIconDragsAsFinderDoes() throws {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("tinysift-test-drag-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
-        let types = AppIconDrag.writer(for: URL(fileURLWithPath: "/Applications/TinySift.app")).writableTypes(for: pasteboard)
-        try check(types.contains(.fileURL) && types.contains(NSPasteboard.PasteboardType("NSFilenamesPboardType")),
-                  "the icon writes the file URL and the file names: \(types.map(\.rawValue))")
+        // What a writer reports and what the pasteboard holds differ: the file names appear only once it is written.
+        pasteboard.clearContents()
+        try check(pasteboard.writeObjects([AppIconDrag.writer(for: URL(fileURLWithPath: "/Applications/TinySift.app"))]),
+                  "the pasteboard takes the icon's drag")
+        let names = pasteboard.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String]
+        try check(pasteboard.types?.contains(.fileURL) == true && names == ["/Applications/TinySift.app"],
+                  "the icon writes the file URL and the file names: \((pasteboard.types ?? []).map(\.rawValue)), \(names ?? [])")
         try check(AppIconDrag.operations.contains(.copy) && !AppIconDrag.operations.contains(.move)
                   && !AppIconDrag.operations.contains(.delete), "a drop copies or links, never moves or deletes")
     }
