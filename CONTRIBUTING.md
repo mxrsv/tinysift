@@ -15,7 +15,7 @@ by the [trademark policy](TRADEMARK.md).
 
 ## Building and verifying locally
 
-Run the same gates as [CI](.github/workflows/ci.yml):
+Run the gates of [CI](.github/workflows/ci.yml) that your change can break (the Rust block for a change under `crates/`, for example):
 
 ```bash
 # Rust engine, CLI, and FFI

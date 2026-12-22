@@ -23,7 +23,14 @@ require_clean_distribution() {
 }
 if [ "${TINY_DISTRIBUTION:-0}" = 1 ]; then require_clean_distribution; fi
 printf 'Core revision: %s%s\n' "$ACTUAL" "${DIRTY:+ (local changes)}"
-"$CORE/scripts/build-ffi.sh" "$GENERATED"
+# CI restores macos/Generated from a cache keyed on the Rust inputs and sets TINY_FFI_REUSE=1 on a hit (ci.yml), so an unchanged core
+# is not compiled again (~3 min a job). A distribution build always compiles: it must come from the exact tree it names.
+if [ "${TINY_FFI_REUSE:-0}" = 1 ] && [ "${TINY_DISTRIBUTION:-0}" != 1 ] &&
+  [ -s "$GENERATED/libtiny_ffi.a" ] && [ -s "$GENERATED/tiny_ffi.swift" ] && [ -s "$GENERATED/module.modulemap" ]; then
+  printf 'Reusing the cached native bridge in %s\n' "$GENERATED"
+else
+  "$CORE/scripts/build-ffi.sh" "$GENERATED"
+fi
 # A distribution build must also fail if a writer changes the tree while FFI compiles.
 if [ "${TINY_DISTRIBUTION:-0}" = 1 ]; then
   AFTER_HEAD="$(git -C "$CORE" rev-parse --verify HEAD)"

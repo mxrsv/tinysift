@@ -353,6 +353,7 @@ cmd_{command} 0.1.4 {args}
         checked = commit('macos/Sources/a.swift')
         docs = commit('docs/notes.md')
         readme = commit('README.md')
+        cli = commit('crates/tiny/src/main.rs')
         swift = commit('macos/Sources/b.swift')
         rust = commit('crates/tiny-core/src/lib.rs')
         script = commit('scripts/x.sh')
@@ -391,7 +392,7 @@ cmd_{command} 0.1.4 {args}
                 env=env, text=True, capture_output=True,
             )
 
-        for target in [checked, docs, readme]:
+        for target in [checked, docs, readme, cli]:
             with self.subTest(target=target):
                 result = app_ci([checked], target)
                 self.assertEqual((result.returncode, result.stdout.strip()), (0, checked), result.stderr)

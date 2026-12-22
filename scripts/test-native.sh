@@ -2,23 +2,27 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # --quick stops after the logic checks (lint, repo rules, debug build, native-checks, Sparkle startup), about 2 min
-# instead of 6; it skips the release build and the scene renders. CI and the run before a merge use no flags.
+# instead of 6; it skips the packaged app and the scene renders. TINY_BUILD_CONFIG=debug builds that app without optimizing.
 # --packaged-only runs only the part --quick skips (the release build, the packaged app check and the scene renders), so CI
 # runs the two halves side by side on two runners.
+# --no-scenes, with --packaged-only, stops before the scene renders.
 # --scenes REGEX renders only the scenes whose name matches, for example --scenes 'large-files|smart-clean'.
 QUICK=0
 PACKAGED_ONLY=0
+NO_SCENES=0
 SCENE_FILTER=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --quick) QUICK=1 ;;
     --packaged-only) PACKAGED_ONLY=1 ;;
+    --no-scenes) NO_SCENES=1 ;;
     --scenes) SCENE_FILTER="${2:?--scenes needs a pattern}"; shift ;;
-    *) echo "usage: $0 [--quick | --packaged-only] [--scenes REGEX]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--quick | --packaged-only [--no-scenes]] [--scenes REGEX]" >&2; exit 2 ;;
   esac
   shift
 done
 [ "$QUICK$PACKAGED_ONLY" != 11 ] || { echo "usage: --quick and --packaged-only are the two halves; pass one" >&2; exit 2; }
+[ "$NO_SCENES$PACKAGED_ONLY" != 10 ] || { echo "usage: --no-scenes goes with --packaged-only" >&2; exit 2; }
 # One gate at a time on this Mac: this waits its turn behind a gate in another worktree or the CI runner (gate-lock.sh).
 source "$ROOT/scripts/gate-lock.sh"
 gate_lock_acquire
@@ -142,6 +146,8 @@ python3 "$ROOT/scripts/check-scene-list.py" --self-test
 python3 "$ROOT/scripts/check-scene-list.py"
 # The cut-text check's own rules; the pictures are read after the scene renders.
 python3 "$ROOT/scripts/check-scene-text.py" --self-test
+# Which pictures are read again and which reuse an earlier reading.
+python3 "$ROOT/scripts/read-scene-text.py" --self-test
 # The parallel scene runner's own rules (timeout, overflow, table row floor).
 python3 "$ROOT/scripts/render-scenes.py" --self-test
 # A surface names its role: a page, card, control or floating fill painted
@@ -207,6 +213,9 @@ cases = [
     (["--distribution"], {"TINY_VERSION": "0.1.0"}, "TINY_BUILD_NUMBER is required"),
     (["--distribution"], {"TINY_VERSION": "0.1.0", "TINY_BUILD_NUMBER": "1"}, "Developer ID"),
     (["--distribution", "--smoke-hooks"], {}, "one build mode"),
+    (["--distribution"], {"TINY_BUILD_CONFIG": "debug"}, "development builds only"),
+    (["--canary"], {"TINY_BUILD_CONFIG": "debug"}, "development builds only"),
+    ([], {"TINY_BUILD_CONFIG": "fast"}, "release or debug"),
 ]
 with tempfile.TemporaryDirectory(prefix="tinysift-build-check-") as directory:
     checkout = pathlib.Path(directory)
@@ -839,6 +848,7 @@ PY
 # Before any render, the scene check: every scene draws a surface the app reaches (a listed screen, the popover, a listed Settings
 # section). Why: scenes of retired screens kept rendering green and were read as the app (spec 2026-12-05-snapshot-scenes-follow-app).
 "$PACKAGED_APP/Contents/MacOS/Tiny" --check-scenes || { echo "FAIL: a scene draws a surface the app does not reach" >&2; exit 1; }
+if [ "$NO_SCENES" = 1 ]; then echo "PASS: packaged app; the scene renders were skipped"; exit 0; fi
 # Render every scene group off-screen: a scene that fails or overflows sideways fails the run.
 # Each scene is its own process, so they render side by side, one per performance core unless TINY_SCENE_JOBS says otherwise.
 source "$ROOT/scripts/scenes.sh"
@@ -874,7 +884,9 @@ fi
 # No scene's picture shows a text cut off with "…", beyond the texts marked `mayCutOff()`, the app's own copy and the debt in
 # scripts/scene-cut-text.txt. One process reads every picture back: renders that each started text recognition at once hung
 # setting up its model cache (2026-12-12).
-"$PACKAGED_APP/Contents/MacOS/Tiny" --read-scene-text "$UPDATER_CHECK_DIR" >"$UPDATER_CHECK_DIR/scene-text.txt" ||
+# TINY_SCENE_TEXT_CACHE, set by CI, reuses what it read in a byte-identical picture before; unset, every picture is read.
+python3 "$ROOT/scripts/read-scene-text.py" --binary "$PACKAGED_APP/Contents/MacOS/Tiny" --folder "$UPDATER_CHECK_DIR" \
+  --out "$UPDATER_CHECK_DIR/scene-text.txt" ${TINY_SCENE_TEXT_CACHE:+--cache "$TINY_SCENE_TEXT_CACHE"} ||
   { echo "FAIL: the scene pictures could not be read back for cut-off text" >&2; exit 1; }
 python3 "$ROOT/scripts/check-scene-text.py" "$UPDATER_CHECK_DIR/scene-text.txt"
 # Each scene empties its own Clean defaults suite, but macOS keeps the empty file; drop them so runs do not pile them up.

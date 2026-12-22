@@ -16,6 +16,13 @@ case "${1:-}" in
   --canary) CANARY=1 ;;
   *) printf 'Usage: %s [--smoke-hooks|--distribution|--canary]\n' "$0" >&2; exit 2 ;;
 esac
+# TINY_BUILD_CONFIG=debug compiles in about 2 minutes instead of 6 on a hosted runner: CI's branch runs draw the scenes from it (ci.yml).
+CONFIG="${TINY_BUILD_CONFIG:-release}"
+case "$CONFIG" in
+  release) ;;
+  debug) [ "$DISTRIBUTION$CANARY" = 00 ] || { printf 'TINY_BUILD_CONFIG=debug is for development builds only.\n' >&2; exit 2; } ;;
+  *) printf 'TINY_BUILD_CONFIG must be release or debug.\n' >&2; exit 2 ;;
+esac
 BUILD_FLAGS=(-Xswiftc -DTINY_SNAPSHOTS)
 if [ "$DISTRIBUTION" -eq 1 ]; then BUILD_FLAGS=(); fi
 if [ "$CANARY" -eq 1 ]; then
@@ -72,8 +79,8 @@ if os.environ["TINY_DISTRIBUTION"] == "1":
         fail("TINY_SIGN_IDENTITY must name a Developer ID Application certificate")
 PY
 "$ROOT/scripts/build-tiny-ffi.sh"
-swift build --package-path "$ROOT/macos" -c release ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"}
-BIN="$(swift build --package-path "$ROOT/macos" -c release ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} --show-bin-path)"
+swift build --package-path "$ROOT/macos" -c "$CONFIG" ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"}
+BIN="$(swift build --package-path "$ROOT/macos" -c "$CONFIG" ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} --show-bin-path)"
 APP="$ROOT/macos/.build/TinySift Dev.app"
 if [ "$DISTRIBUTION" -eq 1 ]; then APP="$ROOT/macos/.build/TinySift.app"; fi
 if [ "$CANARY" -eq 1 ]; then APP="$ROOT/macos/.build/TinySift Canary.app"; fi
