@@ -12,6 +12,7 @@ import Foundation
 //                                                           and its paths largest first, which the row opens (D156)
 //   BoardResult.Left                                        what the scan still lists after the run, opening the Review sheet (D71)
 //   BoardResult.left(clean:)                                what is left after the run (D71)
+//   BoardResult.unread(clean:)                              the groups the scan could not read in full (release 0.17 T3)
 //   BoardResult.lastClean                                   the Review sheet's line that opens a closed Result sheet again (D84)
 
 struct BoardResult: Equatable {
@@ -130,12 +131,14 @@ struct BoardResult: Equatable {
     /// The one-time GitHub invite: a run that freed something, was not stopped and left nothing (Kept → where: under Done's rule).
     let asksStar: Bool
     let left: Left?
+    /// The groups the scan before the run could not read in full (`SmartCleanUnread`), so neither the run nor `left` speaks for them.
+    let unread: [String]
 
     /// The sheet for a run's report. `freeSpace`: the reading before the run and the disk now. `left`: the groups the scan still lists.
     /// `finishedAt`: when the report arrived (`CleanRunReport.finishedAt`).
     /// `home` abbreviates a Stayed path's folder to `~` (scenes pass the fixture's).
-    static func make(done: SmartCleanRefreshDone, freeSpace: LookSmartCleanFreeSpace?, left: Left?, finishedAt: Date?, now: Date,
-                     home: String = NSHomeDirectory()) -> BoardResult {
+    static func make(done: SmartCleanRefreshDone, freeSpace: LookSmartCleanFreeSpace?, left: Left?, unread: [String] = [], finishedAt: Date?,
+                     now: Date, home: String = NSHomeDirectory()) -> BoardResult {
         let summary = done.summary
         let stayed = (summary?.failures ?? []).filter(\.isFailure).map {
             Stayed(id: $0.kind, sentence: $0.sentence, action: $0.action, items: StayedItem.of($0, home: home))
@@ -160,7 +163,7 @@ struct BoardResult: Equatable {
                            figures: figures, leadIsCleanable: done.freedBytes > 0, emptiesTrash: trashBytes > 0,
                            freeLine: freeSpace?.line, notes: notes, stayed: stayed,
                            asksStar: !done.stopped && done.freedBytes > 0 && stayed.isEmpty && done.stopLine == nil,
-                           left: left)
+                           left: left, unread: unread)
     }
 
     /// What the scan still lists after the run, as the Review sheet counts it (its groups and the found figure of its header); nil when
@@ -171,6 +174,11 @@ struct BoardResult: Equatable {
         guard !results.rows.isEmpty, bytes > 0 else { return nil }
         return Left(figure: CleanFigure.amount(bytes, mark: CleanSizeMark.combined(results.layout.cards.map(\.available.mark))),
                     groups: results.rows.count)
+    }
+
+    /// What the scan could not read, its groups in the Review sheet's order.
+    @MainActor static func unread(clean: CleanState) -> [String] {
+        SmartCleanUnread.names(clean: clean, rowOrder: SmartCleanRefreshResults.make(clean: clean).rows.map(\.id))
     }
 
     /// `Last clean: 17.1 GB freed · 1.1 GB stayed`: the Review sheet's line while the run's report stands (D84).

@@ -22,6 +22,8 @@ struct BoardResultSheetView: View {
         var showDisk: () -> Void = {}
         /// Back to the sheet `steps` back in the trail (D154).
         var trailBack: (Int) -> Void = { _ in }
+        /// The Full Disk Access guide, from the unread line.
+        var allowAccess: () -> Void = {}
     }
 
     let result: BoardResult
@@ -31,6 +33,8 @@ struct BoardResultSheetView: View {
     var blocked: String?
     /// The one-time GitHub invite's model; nil draws none (checks and scenes that do not show it).
     var star: GitHubStar?
+    /// What macOS says of Full Disk Access now, for the unread line.
+    var access = UnreadAccess.unknown
     var actions = Actions()
     /// Causes whose command was copied: their action now reads Scan Again, as Done's does.
     @State private var copied: Set<CleanFailureGroup.Kind> = []
@@ -41,6 +45,7 @@ struct BoardResultSheetView: View {
     var exists: (String) -> Bool = { Finder.existing($0) != nil }
 
     init(result: BoardResult, trail: [BoardCrumbStep] = [], blocked: String? = nil, star: GitHubStar? = nil,
+         access: UnreadAccess = .unknown,
          opening: Set<CleanFailureGroup.Kind> = [], exists: @escaping (String) -> Bool = { Finder.existing($0) != nil },
          actions: Actions = Actions()) {
         self.result = result
@@ -48,6 +53,7 @@ struct BoardResultSheetView: View {
         self.trail = trail
         self.blocked = blocked
         self.star = star
+        self.access = access
         self.actions = actions
         _opened = State(initialValue: opening)
     }
@@ -66,6 +72,9 @@ struct BoardResultSheetView: View {
                 parts
                 parts.lookTableScroll(rows: scrollRows)
             }
+            // Over Left to clean, whose figure is a floor for the same reason; last on the sheet when nothing is left.
+            BoardUnreadNotice(names: result.unread, access: access, allow: actions.allowAccess)
+                .padding(.bottom, result.left == nil ? Theme.Space.s3 : 0)
             if let left = result.left { leftRow(left) }
         }
         .accessibilityElement(children: .contain)
@@ -244,7 +253,8 @@ struct BoardResultSheetHost: View {
             if let result = state.boardResult(now: context.date) {
                 BoardSheetFrame(close: close, hugsContent: true) {
                     BoardResultSheetView(result: result, trail: state.boardCrumb(now: context.date),
-                                         blocked: state.clean.scanBlockedReason, star: .shared, actions: actions)
+                                         blocked: state.clean.scanBlockedReason, star: .shared,
+                                         access: UnreadAccess(state.permissions.observation(.fullDiskAccess)), actions: actions)
                 }
             } else {
                 Color.clear.onAppear { state.boardDrop(.result) }
@@ -272,7 +282,8 @@ struct BoardResultSheetHost: View {
             // Review and Show Disk open their sheet in this one's place, which waits behind it for Back (D154, D155).
             review: { state.boardFollow(.review(.top)) },
             showDisk: { state.boardFollow(.disk) },
-            trailBack: { state.boardBack(steps: $0) }
+            trailBack: { state.boardBack(steps: $0) },
+            allowAccess: { state.permissions.showGuide(.fullDiskAccess) }
         )
     }
 }

@@ -71,7 +71,8 @@ extension Main {
         case boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
              boardEmptyTrash = "board-empty-trash"
-        case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing"
+        case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
+             boardReviewUnread = "board-review-unread", boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models"
         case boardEdit = "board-edit", boardEditReset = "board-edit-reset"

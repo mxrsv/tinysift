@@ -95,7 +95,7 @@ enum SceneSurface: Equatable {
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",
                                          "board-review-items-models", "board-review-held", "board-review-scanning",
-                                         "board-review-from-disk", "board-review-folder"]),
+                                         "board-review-from-disk", "board-review-folder", "board-review-unread"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
                                              "board-large-files-none", "board-large-files-failed", "board-large-files-more",
                                              "board-large-files-from-disk"]),
@@ -126,7 +126,7 @@ enum SceneSurface: Equatable {
                                             "board-processes-fold", "board-processes-refused", "board-processes-ended"]),
         (.view("BoardEditTopBar"), ["board-edit", "board-edit-reset"]),
         (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-worst",
-                                          "board-result-stayed-open"]),
+                                          "board-result-stayed-open", "board-result-unread"]),
     ])
 
     private static func table(_ rows: [(SceneSurface, [String])]) -> [String: SceneSurface] {

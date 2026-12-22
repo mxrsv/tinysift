@@ -469,7 +469,8 @@ extension AppState {
         // the reading from before; the disk's own reading only when the recorder has none after the run.
         let after = (record?.freeSpace.count ?? 0) > 1 ? record?.freeSpace.last?.freeBytes : CleanDiskReading(storage.diskCapacity)?.free
         let free = LookSmartCleanFreeSpace(before: record?.freeSpace.first?.freeBytes, now: after, capacity: nil)
-        return BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean), finishedAt: record?.finishedAt, now: now)
+        return BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
+                                unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now)
     }
 
     /// The Result sheet's Empty Trash: the Trash row scanned again, its own preview and red confirmation (D28), under Smart Clean's
