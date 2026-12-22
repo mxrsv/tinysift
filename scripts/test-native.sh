@@ -567,6 +567,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
   "$ROOT/macos/Sources/Tiny/BoardArrangement.swift"
   "$ROOT/macos/Sources/Tiny/BoardFocusMove.swift"
+  "$ROOT/macos/Sources/Tiny/ClickFocus.swift"
   "$ROOT/macos/Sources/Tiny/BoardPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardSessionPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardDiskSheetModel.swift"
