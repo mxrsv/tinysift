@@ -6,7 +6,8 @@ extension View {
     func statsSurface() -> some View { modifier(StatsSurface()) }
 
     /// Click, Tab with Return or Space, and VoiceOver all do `action`. Keyboard focus tints the control, never a ring: focus a
-    /// click gave stays untinted until focus leaves or a key is pressed, even after the pointer has moved away.
+    /// click gave stays untinted until a key moves focus or is pressed on the control, even after the pointer has moved away or a
+    /// popover took the focus and gave it back (`ClickFocus`).
     /// `focusTint` is for a control whose face is too light or dark for the usual tint to show. `focusShown` hears when the keyboard
     /// tint shows or goes, for a control that adds a second cue of its own (a heavier label), since a tint alone can be faint.
     /// `onDoubleClick`: the second click of a double click does this instead of `action` (the first click has done `action` already).
@@ -40,7 +41,7 @@ private struct StatsActivatable<ID: Hashable>: ViewModifier {
     /// The second click of a double click does this instead of `action`.
     var onDoubleClick: (() -> Void)?
     @State private var hovering = false
-    @State private var clicked = false
+    @State private var click = ClickFocus()
     @FocusState private var own: Bool
 
     private var focused: Bool { keyed.map { $0.binding.wrappedValue == $0.id } ?? own }
@@ -57,22 +58,22 @@ private struct StatsActivatable<ID: Hashable>: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: cornerRadius)
         content.contentShape(shape).handCursor()
             .onTapGesture {
-                clicked = true
+                click.clicked()
                 if let onDoubleClick, Self.secondClick { onDoubleClick() } else { action() }
             }
             .onHover { hovering = $0 }
             .focusable().focusEffectDisabled()
             .modifier(StatsFocusBinding(keyed: keyed, own: $own))
-            .onChange(of: focused) { _, now in if !now { clicked = false } }
+            .onChange(of: focused) { _, now in if now { click.focusGained(by: .init(NSApp.currentEvent)) } }
             .onKeyPress(keys: [.return, .space]) { press in
-                clicked = false
+                click.keyPressed()
                 if press.key == .return, let onReturn { onReturn() }
                 else if press.key == .space, let onSpace { onSpace() }
                 else { action() }
                 return .handled
             }
-            .overlay { if focused && !hovering && !clicked { shape.fill(focusTint).allowsHitTesting(false) } }
-            .onChange(of: focused && !hovering && !clicked) { _, shown in focusShown?(shown) }
+            .overlay { if focused && !hovering && !click.fromClick { shape.fill(focusTint).allowsHitTesting(false) } }
+            .onChange(of: focused && !hovering && !click.fromClick) { _, shown in focusShown?(shown) }
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default, action)
     }
