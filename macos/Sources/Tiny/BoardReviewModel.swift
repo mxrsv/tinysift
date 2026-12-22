@@ -115,6 +115,9 @@ struct BoardReview: Equatable {
     var cleanHeld: String?
     /// Why the last scan, preview or Clean failed (`CleanState.error`), as Smart Clean's page shows it in its notices; nil when none.
     var notice: String?
+    /// The groups this session's finished scan could not read in full (`SmartCleanUnread`); empty while a scan runs, and on a kept scan,
+    /// which saved figures and not what was unread.
+    var unread: [String] = []
     /// Why a tick does nothing now (a scan or a clean runs, `CleanReviewPanelModel.lockReason`).
     var locked: String?
     /// Select all's box: on when every group is, off when none has anything ticked, mixed otherwise (`SmartCleanRefreshResults.allCheck`);
