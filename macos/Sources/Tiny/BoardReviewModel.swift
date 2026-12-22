@@ -183,6 +183,9 @@ struct BoardReview: Equatable {
         review.folder = folder
         if folder != nil { review.folderResult = FolderResult.make(clean: clean, appName: appName) }
         review.notice = clean.error?.message
+        if !review.scanning, review.body == .groups || review.body == .nothing {
+            review.unread = SmartCleanUnread.names(clean: clean, rowOrder: review.rows.map(\.id))
+        }
         return review
     }
 
