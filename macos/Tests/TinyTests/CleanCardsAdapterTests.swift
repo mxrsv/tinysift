@@ -15,6 +15,7 @@ import TinyEngine
         try await everyFigureEqualsWhatItsCleanRemoves()
         try await reportOnlyIsASentenceNotARow()
         try await confirmationNamesTheScope()
+        try await theHeadlineSaysWhatThePreviewTakes()
         try await aRowCleanRunsItsScopeAndLeavesTheTicksAlone()
         try await cancellingAndBusyGuardChangeNothing()
         try await aScanElsewhereLeavesAScreenCurrent()
@@ -25,7 +26,7 @@ import TinyEngine
         try await runtimeImagesWithoutXcodeSendThePersonToSystemSettings()
         try await aGroupWhoseOnlyFindingIsReportOnlyIsScanned()
         print(
-            "PASS: 14 CleanCardsAdapter checks (row state per reading incl. Waiting, ranking and still while scanning, figures equal what each Clean removes, round button words, report-only sentence, confirmation wording, a row's run and its dimmed badge, cancel and busy guard, scan elsewhere, scope release, failed and missing-tool wording, result only where its run is in view, tool labels, Open System Settings without Xcode, a report-only finding is scanned)"
+            "PASS: 15 CleanCardsAdapter checks (row state per reading incl. Waiting, ranking and still while scanning, figures equal what each Clean removes, round button words, report-only sentence, confirmation wording, the headline says what a preview that left something out takes, a row's run and its dimmed badge, cancel and busy guard, scan elsewhere, scope release, failed and missing-tool wording, result only where its run is in view, tool labels, Open System Settings without Xcode, a report-only finding is scanned)"
         )
     }
 
@@ -228,6 +229,59 @@ import TinyEngine
         try check(shown.title == "Move Developer to the Trash?", "the round button names its screen: \(shown.title)")
         shown = try await copy(adapter(clean, .filesTrash).rowControl("trash"))
         try check(shown.title == "Empty the Trash?" && shown.confirmLabel == "Empty Trash" && shown.isDestructive, "the Trash: Empty, red: \(shown)")
+    }
+
+    /// Release 0.17 C6: the headline came from Swift's scope and the sentences from core's preview, so an item core left out was counted and
+    /// weighed in one and not in the other. The preview wins, and only where the two differ: a Kept rule saved since the last reading, a
+    /// folder core drops for the Review item it holds, with a tool's prune and a shared-block ceiling marked as they are below.
+    private static func theHeadlineSaysWhatThePreviewTakes() async throws {
+        func headline(_ clean: CleanState, _ scope: CleanControlScope?) async throws -> (title: String, figure: String, message: String) {
+            guard let scope else { throw CheckFailure(message: "no scope") }
+            var shown: ConfirmationCopy?
+            var operations = ops(clean, .developer)
+            operations.showConfirmation = { _, copy, _, decide in
+                shown = copy
+                decide(false)
+            }
+            operations.requestClean(scope, rowID: nil, busy: false)
+            for _ in 0..<400 where shown == nil { try await Task.sleep(for: .milliseconds(5)) }
+            for _ in 0..<40 { await Task.yield() }
+            guard let shown else { throw CheckFailure(message: "no confirmation") }
+            return (shown.title, shown.message.components(separatedBy: " from ").first ?? "", shown.message)
+        }
+        func figure(_ items: Int, _ bytes: UInt64, _ mark: CleanSizeMark = .exact) -> String {
+            "\(CleanCopy.items(items)) · \(CleanFigure.amount(bytes, mark: mark).replacingOccurrences(of: " ", with: "\u{00A0}"))"
+        }
+
+        let uv = T.category("uv", candidates: [T.candidate("uv-0", size: 900, path: "/Users/alice/uv/item")], comesBack: .redownload, prunes: true)
+        let shared = T.category("cargo", candidates: [T.candidate("cargo-0", size: 400, path: "/Users/alice/cargo/item", upperBound: true)])
+        let (clean, engine, _, cleanup) = await make([shared, cat("npm", size: 300), uv])
+        defer { cleanup() }
+        await clean.scanAll(screen: .developer)?.value
+        let scope = adapter(clean, .developer).rowControl("pkg")
+        var said = try await headline(clean, scope)
+        try check(said.figure == figure(3, 700), "the preview takes the scope: the control's own number, unmarked as there: \(said)")
+
+        await engine.configure { $0.addRule("/Users/alice/npm/item") }
+        said = try await headline(clean, scope)
+        try check(said.figure == figure(2, 400, .upTo), "a rule Swift has not read holds npm: one item and its size fewer: \(said)")
+        try check(said.message.contains("\(CleanFigure.amount(400, mark: .upTo).replacingOccurrences(of: " ", with: "\u{00A0}")) can’t be put back."),
+                  "the same number as the sentence below: \(said.message)")
+
+        await engine.configure { $0.addRule("/Users/alice/cargo/item") }
+        said = try await headline(clean, scope)
+        try check(said.title == "Prune Downloaded packages?" && said.figure == figure(1, 900, .upTo), "only the tool's prune is left: \(said)")
+
+        // Core drops the folder for the unselected Review item inside and keeps its ticked child: as many items, another amount.
+        let nested = T.category("gradle-maven", candidates: [
+            T.candidate("g", size: 500, path: "/g"), T.candidate("g-a", size: 100, path: "/g/a"), T.candidate("g-b", risk: .review, size: 50, path: "/g/b"),
+        ])
+        let (folder, _, _, done) = await make([nested])
+        defer { done() }
+        await folder.scanAll(screen: .developer)?.value
+        let whole = CleanControlScope(name: "Gradle", candidateIDs: ["g", "g-a"], categoryIDs: ["gradle-maven"], totals: CleanScopeTotals(count: 1, bytes: 500))
+        said = try await headline(folder, whole)
+        try check(said.figure == figure(1, 100), "the child alone goes: \(said)")
     }
 
     /// CS2, CS5: a row's Clean runs its scope, not the ticks; the Review ticks elsewhere stay; the row stays, dimmed, with its badge and one

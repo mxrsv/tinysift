@@ -19,7 +19,8 @@ import TinyEngine
         try await aSavedScanDatesTheCaptionAfterARelaunch()
         try await aHeldMoveSaysWhy()
         try await aLineWithoutUndoCanBeDismissed()
-        print("PASS: 8 board Large Files sheet checks (caption scope and age with no figure, the card's figure and the selection's size, the footer's count with no size and `selected` for `picked`, hidden picks said, All with no count and only kinds that have files, ten rows then Show more, the result line's Undo and Empty Trash with Stop while moving, the saved scan's age in the caption after a relaunch, a move held by a write elsewhere says why, a line without Undo keeps its ×)")
+        try await aSmartCleanThatEmptiedTheTrashEndsUndo()
+        print("PASS: 9 board Large Files sheet checks (caption scope and age with no figure, the card's figure and the selection's size, the footer's count with no size and `selected` for `picked`, hidden picks said, All with no count and only kinds that have files, ten rows then Show more, the result line's Undo and Empty Trash with Stop while moving, the saved scan's age in the caption after a relaunch, a move held by a write elsewhere says why, a line without Undo keeps its ×, a Smart Clean that emptied the Trash ends Undo and Empty Trash, at home and in a folder, and keeps the line)")
     }
 
     private static func row(_ id: String, _ group: LargeFilesGroup, _ megabytes: UInt64, lens: String = "video") -> FfiLargeFile {
@@ -194,6 +195,51 @@ import TinyEngine
         try check(!undone.actions.contains(.undo) && undone.dismissable, "the put-back line has no Undo, so it has a ×: \(undone.actions)")
         state.dismissNotice()
         try check(BoardLargeFilesSheet.Result.of(state, finder: .observed("read")) == nil, "the × takes the line away")
+    }
+
+    /// Release 0.17 C4: Undo stayed offered after a Smart Clean, the home's or a folder's, had emptied the Trash it puts back from. It ends
+    /// with that run's report, with Empty Trash, on the home's list and a folder's; the line and what stayed keep standing.
+    private static func aSmartCleanThatEmptiedTheTrashEndsUndo() async throws {
+        let name = "tinysift-board-large-app-\(UUID().uuidString)"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let defaults = UserDefaults(suiteName: name)!
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: name)
+        }
+        let engine = FakeLargeFilesEngine()
+        await engine.use(found)
+        let clean = FakeFolderCleanEngine()
+        let app = AppState(cleanEngine: clean, largeFilesEngine: engine, markerDirectory: directory, cleanDefaults: defaults)
+        func move(_ files: LargeFilesState) async throws {
+            files.toggle("i1")
+            var previewId: String?
+            await files.requestMove { _, id in previewId = id }?.value
+            await files.finishConfirmation(true, previewId: try unwrap(previewId, "a preview"))?.value
+            try check(files.canUndo, "the move offers Undo")
+        }
+        func ended(_ files: LargeFilesState, _ what: String) throws {
+            let line = try unwrap(BoardLargeFilesSheet.Result.of(files, finder: .observed("read")), "\(what): the line stays")
+            try check(!files.canUndo && line.actions.isEmpty && line.dismissable, "\(what): no Undo, no Empty Trash, a ×: \(line.actions)")
+            try check(line.title == "1 file moved · the Trash was emptied", "\(what): the line no longer promises space: \(line.title)")
+        }
+
+        await app.largeFiles.scan()?.value
+        try await move(app.largeFiles)
+        var untouched = FakeCleanEngine.everyOutcome(stopped: nil)
+        untouched.results = untouched.results.filter { $0.outcome != .trashEmptied }
+        app.clean.reportArrived(untouched)
+        try check(app.largeFiles.canUndo, "a run that left the Trash alone leaves Undo")
+        app.clean.reportArrived(FakeCleanEngine.everyOutcome(stopped: nil))
+        try ended(app.largeFiles, "the home's list")
+
+        let folder = NSHomeDirectory() + "/Developer"
+        await app.openLargeFiles(folder: folder, fromStorage: false)?.value
+        let scoped = try unwrap(app.largeFilesFolder?.files, "the folder's list")
+        try await move(scoped)
+        await app.openSmartClean(folder: folder, fromStorage: false)?.value
+        try unwrap(app.smartCleanFolder?.clean, "the folder's Smart Clean").reportArrived(FakeCleanEngine.everyOutcome(stopped: nil))
+        try ended(scoped, "a folder's list, by a folder's Smart Clean")
     }
 
     private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {

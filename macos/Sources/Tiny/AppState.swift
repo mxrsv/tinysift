@@ -176,7 +176,10 @@ final class AppState {
     /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open. Closing it closes
     /// the whole trail behind it (D154: Esc and a click on the dimmed board close every sheet).
     var boardSheet: BoardSheet? {
-        didSet { if boardSheet == nil { boardTrail = [] } }
+        didSet {
+            if boardSheet == nil { boardTrail = [] }
+            dropCleansOfClosedSheets()
+        }
     }
     /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.
     /// Empty for a sheet opened from a tile, the chip, a toast, Search or the menu bar.
@@ -188,6 +191,8 @@ final class AppState {
         editor.seed(hiddenPages: settings.hiddenSidebarPages)
         return editor
     }()
+    /// The Cleans pressed on a board sheet whose confirmation is not up yet, each with the sheet it was pressed on (`boardCleanAsk`).
+    @ObservationIgnored var boardCleanAsks: [(sheet: BoardSheet.Kind, ask: CleanAsk)] = []
     /// Smart Clean's run a Clean confirmed on the board started, until its report arrives and the Result sheet opens (widget-board D70).
     @ObservationIgnored var boardCleanRun: UUID?
     /// What that run was confirmed with, read as it started (its ticks are cleared when the report arrives): the tile's `of` (D78).
@@ -535,8 +540,8 @@ final class AppState {
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
-        // Browsers' Undo restores from a backup in the Trash: any run on the shared state that emptied it ends the Undo, on screen or not.
-        clean.reportArrived = { [weak self] in self?.browsers.trashEmptied(by: $0) }
+        // An Undo puts back from the Trash: any run on the shared state that emptied it ends every page's Undo, on screen or not.
+        clean.reportArrived = { [weak self] in self?.trashEmptied(by: $0) }
         clean.writeElsewhere = { [weak self] in self?.runningWrite(besides: .clean) != nil || self?.smartCleanFolderBusy == true }
         // The disk measurement and a folder scan share Storage's scan slot in core: each waits for the other.
         storage.writeElsewhere = { [weak self] in self?.runningWrite(besides: .storage) != nil || self?.breakdown.holdsSlot == true }
@@ -606,6 +611,15 @@ final class AppState {
 
     isolated deinit {
         sleepObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+    }
+
+    /// A finished Clean's report, the whole home's or a folder's: when it says the Trash was emptied, every Undo that puts back from it
+    /// ends, Browsers', Large Files' and Duplicates' (the last two on the home's list and a folder's). Any other report changes nothing.
+    func trashEmptied(by report: FfiRemovalReport) {
+        guard report.results.contains(where: { $0.outcome == .trashEmptied }) else { return }
+        browsers.trashEmptied()
+        for files in [largeFiles, largeFilesFolder?.files] { files?.trashEmptied() }
+        for page in [duplicates, duplicatesFolder?.state] { page?.trashEmptied() }
     }
 
     /// Storage Explorer shows `Find large files` (LF4): the disk reading is not normal

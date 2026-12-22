@@ -122,7 +122,7 @@ struct MenuBarBoard: Equatable {
                 }
             }
         }
-        let ranked = sessions.sorted { ($0.cpu ?? -1) > ($1.cpu ?? -1) }
+        let ranked = AgentSessions.tileOrder(sessions, cpu: \.cpu, id: \.id)
         let room = rowUnits - shown.count * 2
         var tiles = shown
         if ranked.count <= room {

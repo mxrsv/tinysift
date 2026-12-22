@@ -180,7 +180,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total with **Review and clean** beside its arrow, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group, or clears them all when every one is ticked; like the groups' ticks, it waits
-  while a scan or a clean runs. Its children and **More** open the same sheet at their group. After a run the [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
+  while a scan or a clean runs. Closing the sheet before the confirmation appears cancels that Clean. While a clean runs, its tile is
+  **Stop**; once pressed it says *Stopping…* until the item under way is done. Its children and **More** open the same sheet at their group. After a run the [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
   says what was freed, what moved to the Trash and what stayed.
 - **TOOLS**, **APPS** and **AGENTS** show their figures and limits. A [TOOLS tile](../../macos/Sources/Tiny/BoardTile.swift) with no
   figure shows its icon and name and says where it stands: *not scanned yet*, *scanned 9 days ago* once its last scan is older than
@@ -192,9 +193,9 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   first. Force Quit stays in the session line's **⋯**, and every process in the full process list.
 - APPS' **Login Items** tile opens the [Login Items sheet](../../macos/Sources/Tiny/BoardLoginItemsSheetView.swift): how many of the
   items that start on their own are on, with a bar of those running now, waiting and off, then **Open at login** and **In the
-  background**, ten items each before **Show N more**. Each item names its app, when it starts, whether it runs and what it runs, and
-  has a switch that acts at once. A turned-off item gets **Undo** on the line under the header, which stays until **Refresh** (⌘R)
-  or the next switch, closing the sheet included. A lock marks an item TinySift cannot switch: its switch says why, and for an
+  background**, ten items each before **Show N more**. Each item names its app, when it starts, whether it runs and what it runs (a
+  background item's label, or its program or plist file where the label is already its name), and has a switch that acts at once. A turned-off item gets **Undo**
+  on the line under the header, which stays until **Refresh** (⌘R) or the next switch, closing the sheet included. A lock marks an item TinySift cannot switch: its switch says why, and for an
   item System Settings can switch it offers **Open Login Items**. **System Settings** in the header opens Login Items there.
 - **…** › **Edit Board** reorders tiles within their strip, hides or shows them, and reorders strips.
 

@@ -37,6 +37,7 @@ extension CleanState {
     func cancel() {
         scopeLedger.dequeue()
         queuedBehindStep = false
+        noteStop()
         token?.cancel()
     }
 

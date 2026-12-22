@@ -26,6 +26,37 @@ struct CleanConfirmed {
     let run: Task<Void, Never>?
 }
 
+/// One press of Clean, from the press until its confirmation is up or cannot come. Whoever drew the control keeps it, to drop the press
+/// when that control goes while the preview is still being built (`AppState.boardCleanAsk`). Once the confirmation is on screen the
+/// question is the person's to answer, and a confirmed run is out of its reach: `drop()` then does nothing.
+@MainActor final class CleanAsk {
+    private enum Stage { case waiting, dropped, ended }
+    private var stage = Stage.waiting
+    private var putBack: (@MainActor () -> Void)?
+
+    var isWaiting: Bool { stage == .waiting }
+    var isDropped: Bool { stage == .dropped }
+
+    /// Drops the press: no confirmation, no word, and what it staged goes back.
+    func drop() {
+        guard isWaiting else { return }
+        stage = .dropped
+        let putBack = putBack
+        self.putBack = nil
+        putBack?()
+    }
+
+    /// What a drop puts back, once the press has staged something.
+    func onDrop(_ putBack: @escaping @MainActor () -> Void) { if isWaiting { self.putBack = putBack } }
+
+    /// The confirmation is up, or none is coming.
+    func end() {
+        guard isWaiting else { return }
+        stage = .ended
+        putBack = nil
+    }
+}
+
 /// What a Headroom screen does when someone acts on it: scan, stop, reveal, ask for access and clean (
 /// NV2, SN1–SN6, CS2–CS5). Every scan goes through the scoped calls of `CleanState` (so the union rule and the queue apply) and every
 /// Clean through its one preview, confirmation and run path, so the held IDs, the consent rules and the in-flight marker are the old
@@ -47,6 +78,9 @@ struct CleanConfirmed {
     var showConfirmation: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void) = { clean, copy, previewId, decide in
         ConfirmDialog.confirmMove(copy, unavailable: { clean.confirmationUnavailable(previewId); decide(false) }, finish: decide)
     }
+
+    /// The press this asks for: an integrator that can drop it (the board's sheets) passes its own.
+    var ask = CleanAsk()
 
     var screenScope: Set<String> { Set((CleanCatalog.cards[screen] ?? []).flatMap(\.categoryIDs)) }
 
@@ -138,7 +172,8 @@ struct CleanConfirmed {
 
     /// A fresh preview of exactly `scope`, then one confirmation that names it (CS4), then the run.
     func requestClean(_ scope: CleanControlScope, rowID: String?, busy: Bool) {
-        guard blocker(scope, busy: busy) == nil else { return }
+        guard !ask.isDropped else { return }
+        guard blocker(scope, busy: busy) == nil else { ask.end(); return }
         let before = clean.selection
         stage(scope)
         let staged = clean.selection
@@ -167,14 +202,25 @@ struct CleanConfirmed {
                 restore(before, staged: staged, in: scope)
             }
         }
-        let preview = clean.confirmPreview { copy, previewId in
+        // The control went while the preview was being built (its sheet closed): the preview is dropped with the press, as the Review
+        // panel's own closing drops one, and the ticks go back. No hook hears of it: the person left, so nothing is said or reopened.
+        ask.onDrop {
+            answered.value = true
+            clean.closeReview()
+            restore(before, staged: staged, in: scope)
+        }
+        let preview = clean.confirmPreview(for: ask) { copy, previewId in
+            ask.end()
             answered.previewID = previewId
-            showConfirmation(clean, CleanCardsConfirmation.copy(copy, scope: scope), previewId, decide)
+            // Core may leave an item out or count shared blocks: the headline says what this preview takes, as its sentences do.
+            let taken = clean.preview.map { scope.taking(items: $0.items.count, split: clean.selectionSplit) } ?? scope
+            showConfirmation(clean, CleanCardsConfirmation.copy(copy, scope: taken), previewId, decide)
         }
         // No confirmation appeared (the preview failed, or something else holds the engine): nothing was staged for good.
         Task {
             await preview?.value
-            if answered.previewID == nil {
+            if answered.previewID == nil, !ask.isDropped {
+                ask.end()
                 // Told first, while Clean's error still says why: putting the ticks back clears it.
                 hooks.noConfirmation()
                 restore(before, staged: staged, in: scope)
@@ -192,8 +238,11 @@ struct CleanConfirmed {
             let scan = clean.scan(screen: .filesTrash, requesting: [Self.trashID], keepingFeedback: true)
             let step = scan == nil ? nil : clean.stepScan
             await scan?.value
+            // The sheet it was pressed on went while the row was scanned: nothing asks and nothing is said.
+            guard !ask.isDropped else { return }
             let removal = clean.headroomBasis.ownClean(in: [Self.trashID])
             guard !removal.isEmpty else {
+                ask.end()
                 // Nothing to take: the press is answered, not swallowed, and only from this scan's own outcome (`lastScanRead`; `error`
                 // may already be gone, cleared by a scan that waited behind this one). A scan that could not start waits its turn, and
                 // one that failed has its own line.

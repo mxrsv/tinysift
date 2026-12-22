@@ -23,7 +23,8 @@ import TinyEngine
         try await folderSmartCleanOpensFromDiskAndKeepsTile()
         try await ticksHoldStillWhileACleansPreviewLoads()
         try await aTickAfterAnotherDropOfThePreviewIsNotPutBack()
-        print("PASS: 15 board Review sheet checks (ticks and Select all hold still while a Clean's preview loads, a tick after another drop of the preview is not put back, "
+        try await theHeadlineFollowsAPreviewThatLeftAnItemOut()
+        print("PASS: 16 board Review sheet checks (the headline follows a preview that left an item out, the button's prune included, ticks and Select all hold still while a Clean's preview loads, a tick after another drop of the preview is not put back, "
               + "Select all ticks every group as its own tick would or clears them all, in three states, "
               + "locked with the rows; a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, folder Smart Clean and Large Files Here from disk keep the tile, start ticks, largest first with the board's four above the divider, no tick on report-only "
               + "groups or a kept scan, Clean sends only the ticked IDs, Cancel sends nothing, the footer is the confirmation's split, one "
@@ -381,6 +382,23 @@ extension BoardReviewTests {
         try check(clean.selection == before.subtracting(["uc-1"]), "uc-1 stays unticked, the rest as before: \(clean.selection.sorted())")
     }
 
+    /// Release 0.17 C6 on the board: the button adds a prune-only card's `up to` to its figure, so the headline of a preview that left a
+    /// kept item out counts it the same way and says less only by what core left out.
+    fileprivate static func theHeadlineFollowsAPreviewThatLeftAnItemOut() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        tick(["pkg", "android-sdk"], in: clean)
+        func headline(_ items: Int, _ bytes: UInt64) -> String {
+            let amount = CleanFigure.amount(bytes, mark: .upTo).replacingOccurrences(of: " ", with: "\u{00A0}")
+            return "\(CleanCopy.items(items)) · \(amount) from \(SmartCleanRefreshConfirmation.scopeName)."
+        }
+        let asked = try await pressClean(clean, answer: false).copy
+        try check(asked?.message.hasPrefix(headline(3, 1_500)) == true, "the button's figure while the preview agrees: \(String(describing: asked?.message))")
+        await engine.configure { $0.addRule("/d/cargo/cg-2") }
+        let left = try await pressClean(clean, answer: false).copy
+        try check(left?.message.hasPrefix(headline(2, 1_000)) == true, "without the item a new rule keeps: \(String(describing: left?.message))")
+    }
+
     /// B4 (D103): Clean Inside from the Startup disk sheet opens Review in place with a crumb back to the disk, shows the folder chip,
     /// names the folder in confirmation, never changes the Smart Clean tile's figures, and Find Large Files Here follows the disk sheet.
     fileprivate static func folderSmartCleanOpensFromDiskAndKeepsTile() async throws {
@@ -414,8 +432,19 @@ extension BoardReviewTests {
         let tileAfter = app.boardClean(now: Date())
         try check(tileAfter.tiles.first?.state == tileBefore.tiles.first?.state, "Smart Clean tile keeps whole Mac's figure")
 
+        // Release 0.17 C3 on a folder: Back while the Clean's preview loads drops it, so the folder can be left at once.
+        await cleanEngine.home.holdPreviews()
+        folder.clean.setTicks(in: ["node-modules"], to: ["nm-1"])
+        var asked = 0
+        app.boardRequestClean(present: { _, _, _, decide in asked += 1; decide(false) })
+        try await until { await cleanEngine.home.heldPreviewCount == 1 }
+        try check(folder.clean.previewLoading, "the folder's preview is loading")
         app.boardBack()
         try check(app.boardSheet == .disk, "Back returns to the Startup disk sheet")
+        try check(!folder.clean.holdsFolderPage && folder.clean.selection == ["nm-1"], "the Clean is dropped and the tick stays")
+        await cleanEngine.home.releasePreviews()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(asked == 0 && folder.clean.pendingConfirmation == nil, "no confirmation over the disk sheet")
         app.leaveSmartCleanFolder()
         try check(app.smartCleanFolder == nil, "leaving returns to the whole Mac")
 

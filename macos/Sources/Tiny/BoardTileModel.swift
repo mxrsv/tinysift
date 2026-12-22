@@ -147,7 +147,8 @@ struct BoardTileContent: Equatable, Identifiable {
             let said = spokenFigure ?? shown
             parts.append(dimmed ? "last \(said)" : said)
         }
-        if graphic == .stop { parts.append(BoardTileContent.stop) }
+        // Named only while the tile can stop: held behind the password dialog, or once pressed, the caption says what it waits for.
+        if graphic == .stop, target == .smartCleanStop { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
         // What the click does comes last, after what the tile reads (B13).
         if case .review(let words) = graphic { parts.append(words) }

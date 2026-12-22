@@ -26,7 +26,7 @@ import TinyEngine
                   && AgentsMemory.sheetSize(1010 << 20, locale: Locale(identifier: "en_US")) == "1010 MB", "no thousands separator under a gigabyte")
     }
 
-    /// Two tools in one folder: `AgentSessions.make` numbers per tool, the sheet's list numbers across them in the order it shows them.
+    /// Two tools in one folder: `AgentSessions.make` numbers by age, the sheet's list numbers in the order it shows them.
     private static func labels() throws {
         func row(_ pid: UInt32, _ tool: String) -> FfiProcessInfo {
             FfiProcessInfo(pid: pid, name: tool, user: "me", isCurrentUser: true, parentPid: 1, startTime: UInt64(pid),

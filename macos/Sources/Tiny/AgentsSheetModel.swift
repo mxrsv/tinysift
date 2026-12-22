@@ -88,9 +88,8 @@ struct AgentsSheetModel {
         return max(1, Int(room / (BoardLayout.Width.two.points + BoardLayout.gap)))
     }
 
-    /// Each session's name in its repo's list (owner, 2026-12-18). `AgentSessions.make` numbers a folder's sessions per tool, so a
-    /// Claude Code and a Codex session in one folder both read `tinysift`; the list numbers them again across tools in the order it
-    /// shows them, so the lines read down `tinysift`, `tinysift (2)`, `tinysift (3)` and no two read the same.
+    /// Each session's name in its repo's list (owner, 2026-12-18). `AgentSessions.make` numbers a folder's sessions by age; the list
+    /// numbers them again in the order it shows them, so the lines read down `tinysift`, `tinysift (2)`, `tinysift (3)`.
     static func labels(_ sessions: [AgentSession]) -> [String: String] {
         var seen: [String: Int] = [:]
         return Dictionary(uniqueKeysWithValues: sessions.map { session in

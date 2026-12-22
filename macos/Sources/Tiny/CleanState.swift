@@ -101,7 +101,7 @@ final class CleanState {
     /// leaves the earlier report but not this, so a page never takes that report for the run it started or for one before it.
     private(set) var reportRun: UUID?
     /// Called with each run's report as it arrives, on the shared state and on a folder's: what must follow a run wherever the person is
-    /// (a run that emptied the Trash ends Browsers' Undo), with no view needed. Not called for a run that threw.
+    /// (a run that emptied the Trash ends every page's Undo), with no view needed. Not called for a run that threw.
     @ObservationIgnored var reportArrived: (FfiRemovalReport) -> Void = { _ in }
     /// The run Smart Clean's own Clean started (its operation ID, `markSmartCleanRun()`): a run started elsewhere (Large Files' Empty
     /// Trash, a card screen) never is, so Smart Clean's new page never shows it as its own.
@@ -109,6 +109,11 @@ final class CleanState {
     /// The run after whose Stop what was never reached keeps its ticks: only a run Smart Clean's new page started (smart-clean-refresh
     /// SR-2). Today's page and every other run clear their scope's ticks as before, so a release behaves as it did.
     private(set) var keepsUnreachedTicksRun: UUID?
+    /// The run whose Stop was pressed (its operation ID), so a press never carries over to the next run.
+    private(set) var stopAskedRun: UUID?
+    /// Stop was pressed on the running Clean, which has not ended yet: core reads a cancel only between items, and one Empty Trash can
+    /// take minutes.
+    var runStopping: Bool { phase == .executing && operation != nil && stopAskedRun == operation }
     /// When the running or last scan began, on this state's clock (`now`, which checks pin), so Smart Clean's `Elapsed` (SC-F20)
     /// survives leaving the page mid-scan.
     private(set) var scanStartedAt: Date?
@@ -719,10 +724,12 @@ final class CleanState {
 
     /// The hero's Clean: hands `present` the confirmation of the current preview. An old preview (core keeps one for 15
     /// minutes) is replaced by a fresh one first, so a list left open never forces a new scan; a failed request shows the
-    /// usual error and presents nothing.
+    /// usual error and presents nothing. So does a preview whose `ask` was dropped while it was being built, even when a later press has
+    /// a preview of its own by then.
     @discardableResult
-    func confirmPreview(present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
+    func confirmPreview(for ask: CleanAsk? = nil, present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
         let deliver = { @MainActor [self] in
+            guard ask?.isDropped != true else { return }
             if let copy = requestMove(), let previewId = pendingConfirmation { present(copy, previewId) }
         }
         guard preview == nil || previewExpired else { deliver(); return nil }
@@ -743,6 +750,9 @@ final class CleanState {
         }
         return execute(preview)
     }
+
+    /// Stop was pressed (`cancel()`): remembered for the run under way only. A scan ends at its next check and needs no word.
+    func noteStop() { if phase == .executing { stopAskedRun = operation } }
 
     /// Smart Clean's own Clean was just confirmed: the run it started, if one did, is Smart Clean's (`smartCleanRun`).
     func markSmartCleanRun(keepsUnreachedTicks: Bool = false) {
