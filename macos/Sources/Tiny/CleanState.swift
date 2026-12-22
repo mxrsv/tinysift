@@ -8,6 +8,8 @@ protocol CleanEngine: Sendable {
                        progress: any ProgressListener) async throws -> FfiDiscovery
     /// Rust freezes `mode` in the preview, with each item's route (`permanent`, `needsAdmin`).
     func cleanPreview(_ candidateIds: [String], mode: FfiDeleteMode) async throws -> FfiPreview
+    /// What a scheduled Clean may take, picked by core; nil when that is nothing.
+    func cleanPreviewUnattended() async throws -> FfiPreview?
     /// The saved "always keep" rules and what they say about each discovered candidate. Read-only.
     func cleanProtection() async throws -> FfiProtection
     /// Rule writes name a discovered candidate or a saved rule by ID, never a path, and pass back
@@ -27,6 +29,8 @@ protocol CleanEngine: Sendable {
 
 extension CleanEngine {
     func visibleCleanPlaceCount() async -> Int? { nil }
+    /// An engine that does not say takes nothing unattended.
+    func cleanPreviewUnattended() async throws -> FfiPreview? { nil }
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { [] }
 }
 
@@ -103,6 +107,8 @@ final class CleanState {
     /// The run `report` came from (its operation ID); nil from the moment any run starts until its report arrives. A run that throws
     /// leaves the earlier report but not this, so a page never takes that report for the run it started or for one before it.
     private(set) var reportRun: UUID?
+    /// The run that ended with no report, so nobody knows what it moved.
+    @ObservationIgnored private var brokenRun: UUID?
     /// Called with each run's report as it arrives, on the shared state and on a folder's: what must follow a run wherever the person is
     /// (a run that emptied the Trash ends every page's Undo), with no view needed. Not called for a run that threw.
     @ObservationIgnored var reportArrived: (FfiRemovalReport) -> Void = { _ in }
@@ -781,6 +787,24 @@ final class CleanState {
 
     // MARK: Execute
 
+    /// The schedule's own Clean, with nobody to confirm it: the person did when they turned it on. Core picks the items, the ticks are
+    /// neither read nor sent, and the run is `execute`'s, with every guard a confirmed one has.
+    func cleanUnattended() async -> ScheduledCleanFlow.Outcome {
+        guard phase == .ready, !isBusy, let preview = try? await engine.cleanPreviewUnattended() else { return .nothing }
+        // Asked again after the wait for core: the person may have pressed something meanwhile.
+        guard phase == .ready, !isBusy, pendingConfirmation == nil, let run = execute(preview) else { return .nothing }
+        let id = operation
+        await run.value
+        if let held = deferredStart {
+            let left = ScheduledCleanRule.heldTicks(held.ids, afterCleaning: cleanedIDs)
+            deferredStart = left.isEmpty ? nil : (held.discovery, left)
+        }
+        if let id, brokenRun == id { return .unknown }
+        guard let id, reportRun == id, let report else { return .nothing }
+        return .done(moved: report.bytesMovedToTrash, items: Int(report.movedCount),
+                     stayed: Int(report.failedCount + report.skippedCount + report.notAttemptedCount))
+    }
+
     private func execute(_ preview: FfiPreview) -> Task<Void, Never>? {
         // A scan that started elsewhere while the confirmation was open: core would answer busy, and that answer costs the review.
         guard !refusesWhileScanElsewhere() else { return nil }
@@ -831,6 +855,7 @@ final class CleanState {
                 runRecorder.fail(String(describing: error), at: now())
                 touchedAt = now()
                 // A Rust panic or bridge failure: items may or may not have moved.
+                brokenRun = id
                 actions.post(CleanCopy.unknownOutcome(summary))
                 requireRescan(CleanError(message: "TinySift could not confirm what was cleaned. Check the Trash and the paths you reviewed before scanning again.",
                                          needsRescan: true))

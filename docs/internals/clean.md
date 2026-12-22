@@ -277,7 +277,9 @@ instead of the home's project folders with every rule it applies there.
 ## A Clean with nobody watching
 
 `clean_preview_unattended()` ([`unattended.rs`](../../crates/tiny-ffi/src/clean/unattended.rs), spec
-[scheduled clean](../specs/2026-12-22-scheduled-clean.md)) builds the preview a scheduled Clean would run. Nothing in the app calls it yet.
+[scheduled clean](../specs/2026-12-22-scheduled-clean.md)) builds the preview a scheduled Clean would run.
+The app asks for it once a scheduled scan has finished ([`ScheduledCleanFlow`](../../macos/Sources/Tiny/ScheduledClean.swift)), only while
+the person's own choice is on and nobody is using the app, and only in development builds (`ScheduledCleanSwitch`).
 
 - **Core picks the items.** The call takes no candidate ID, so a wrong list from the app cannot widen it. It reads the home's scan only,
   and fails as `PreviewInvalid` when there is none.

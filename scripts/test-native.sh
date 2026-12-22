@@ -309,6 +309,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppSettings.swift"
   "$ROOT/macos/Sources/Tiny/GlobalShortcut.swift"
   "$ROOT/macos/Sources/Tiny/ScheduledScan.swift"
+  "$ROOT/macos/Sources/Tiny/ScheduledClean.swift"
+  "$ROOT/macos/Sources/Tiny/ScheduledCleanSwitch.swift"
   "$ROOT/macos/Sources/Tiny/SettingsSections.swift"
   "$ROOT/macos/Sources/Tiny/SceneSurfaces.swift"
   "$ROOT/macos/Sources/Tiny/DockPresence.swift"
@@ -793,6 +795,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/AppQuitControlTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanHeldQuitTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledScanTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/ScheduledCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RunOutAlertTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LaunchPresentationTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FirstRunLookTests.swift" \

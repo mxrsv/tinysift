@@ -337,9 +337,11 @@ struct ScanScheduleFacts {
     var scanning = false
     /// The first scan still asks about Full Disk Access (`PermissionsState.asksBeforeScan`).
     var asksAccess = false
+    /// The schedule also cleans, so its promise is no longer to only look.
+    var alsoCleans = false
 
     func note(now: Date, calendar: Calendar = .current) -> String {
-        [next(now: now, calendar: calendar), ScanScheduleCopy.note].compactMap { $0 }.joined(separator: " ")
+        [next(now: now, calendar: calendar), alsoCleans ? ScheduledCleanCopy.note : ScanScheduleCopy.note].compactMap { $0 }.joined(separator: " ")
     }
 
     /// Nil when Off. A date only while the clock is what the scan waits for; past it, what it waits for instead.

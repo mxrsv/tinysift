@@ -252,6 +252,12 @@ public actor Engine {
         }
     }
 
+    /// What a scheduled Clean may take from the home's last scan, picked by core and always bound for the Trash; nil when that is nothing.
+    public nonisolated func cleanPreviewUnattended() async throws -> FfiPreview? {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanPreviewUnattended() }
+    }
+
     /// Saved "always keep" rules, their revision and what they say about each discovered
     /// candidate. Read-only and ungated: an unreadable store is a status, contention is `busy`.
     public nonisolated func cleanProtection() async throws -> FfiProtection {

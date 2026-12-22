@@ -47,8 +47,12 @@ schedule's note ("Only looks for space; you choose what to clean."). Turning the
 
 ## Status
 
-- 2026-12-22: core part built test-first on `feat/scheduled-clean` (`clean_preview_unattended`), criterion 1 met: each rule of A3 to A5 was
-  removed in turn and a test failed every time. Nothing calls it yet.
-- Next: the app part (the choice, the run after a scheduled scan, the notification, the `DevFlag`). Its checks are native, so they run
-  on CI only when the owner asks for a run.
+- 2026-12-22, core: `clean_preview_unattended` built test-first, criterion 1 met. Each rule of A3 to A5 was removed in turn and a test
+  failed every time.
+- 2026-12-22, app: the rule, the order of steps and the words are plain Swift in `ScheduledClean.swift`, built test-first with
+  `ScheduledCleanTests` (13 checks), which compile and run alone. Wired behind `DevFlag.scheduledClean`: `Also clean` under Settings › Clean's
+  schedule, the run after a scheduled scan, the notification.
+- Native checks: not run (CI starts only when the owner asks, and they asked for unit tests here). No test covers the wiring itself:
+  `CleanState.cleanUnattended`, the setting, the Settings row. Criteria 2 and 3 are open until the real window shows them.
+- Known limit: when someone is using the app as the scan ends, that period only scans; the next try is a period later.
 - Waits for the owner: the four questions under Goal, A4 (the Trash frees no space by itself), and the two promises A1 changes.
