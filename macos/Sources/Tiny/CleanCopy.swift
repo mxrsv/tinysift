@@ -454,8 +454,8 @@ enum CleanCopy {
         switch reason {
         case .duplicate: return "Same path as another selected item; moved once."
         case .insideSelected: return "Inside another selected folder; moves with it."
-        case .coversUnselectedReview(let ids):
-            return "Not cleaned: it contains \(ids.count) review \(ids.count == 1 ? "item" : "items") you did not select. Select \(ids.count == 1 ? "it" : "them") too, or keep this folder."
+        case .coversUnselected(let ids):
+            return "Not cleaned: it contains \(ids.count) \(ids.count == 1 ? "item" : "items") you did not select. Select \(ids.count == 1 ? "it" : "them") too, or keep this folder."
         case .protected(let heldBy): return protection(heldBy, notDone: "Not cleaned")
         }
     }
@@ -797,9 +797,9 @@ enum CleanCopy {
 }
 
 extension FfiPreviewExclusion {
-    /// Left out because it would carry unselected review items (PC-C3).
+    /// Left out because it would carry items the selection does not hold (PC-C3).
     var blocksReview: Bool {
-        if case .coversUnselectedReview = reason { return true }
+        if case .coversUnselected = reason { return true }
         return false
     }
 

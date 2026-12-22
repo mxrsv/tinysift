@@ -243,10 +243,11 @@ actor FakeCleanEngine: CleanEngine {
         }
         selected.removeAll { item in excluded.contains { $0.candidateId == item.id } }
         for item in selected {
-            let review = all.filter { $0.id != item.id && $0.risk != .safe && !candidateIds.contains($0.id)
-                                      && CleanState.contains(item.path, $0.path) }.map(\.id)
-            if !review.isEmpty {
-                excluded.append(FfiPreviewExclusion(candidateId: item.id, path: item.path, reason: .coversUnselectedReview(candidateIds: review)))
+            // A Safe item at the very same path goes with it; one inside it has to be selected.
+            let unselected = all.filter { $0.id != item.id && !candidateIds.contains($0.id) && CleanState.contains(item.path, $0.path)
+                                          && ($0.risk != .safe || !CleanState.contains($0.path, item.path)) }.map(\.id)
+            if !unselected.isEmpty {
+                excluded.append(FfiPreviewExclusion(candidateId: item.id, path: item.path, reason: .coversUnselected(candidateIds: unselected)))
             }
         }
         selected.removeAll { item in excluded.contains { $0.candidateId == item.id } }

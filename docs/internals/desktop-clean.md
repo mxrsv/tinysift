@@ -24,8 +24,7 @@ that is removed for good by nature
 Core's consent contract is the selected ID list, so ticking Review items needs no core flag: only
 [`CleanState.preselected`](../../macos/Sources/Tiny/CleanState.swift) ticks them, and only in Rebuilt
 automatically (idle build output is the other thing it ticks; Your files and the Trash row never).
-It must also leave unticked any path equal to or above a Review or private-looking item that stays
-unticked, because core would exclude that path from the preview anyway and the hero total would
+It must also leave unticked any path above an item that stays unticked, or equal to a Review or private-looking one, because core would exclude that path from the preview anyway and the hero total would
 disagree with what runs. A changed selection drops the preview, so the Clean button waits for the next one.
 Native checks use [FakeCleanEngine](../../macos/Tests/TinyTests/FakeCleanEngine.swift), never real Trash.
 

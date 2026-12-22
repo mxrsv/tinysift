@@ -373,10 +373,10 @@ final class CleanState {
         return figures
     }
     @ObservationIgnored private var movable: (discovery: Int, held: Set<String>, mode: FfiDeleteMode, figures: HeroFigures.CleanMovable)?
-    /// Why Rust left an item out. A blocked item whose review items cannot be
+    /// Why Rust left an item out. A blocked item whose inner items cannot be
     /// selected (report-only, failed, destructive) can only be kept.
     func exclusionText(_ excluded: FfiPreviewExclusion) -> String {
-        guard case let .coversUnselectedReview(ids) = excluded.reason else { return CleanCopy.exclusion(excluded.reason) }
+        guard case let .coversUnselected(ids) = excluded.reason else { return CleanCopy.exclusion(excluded.reason) }
         let selectable = Set(categories.filter(Self.isSelectable).flatMap(\.candidates).map(\.id))
         return ids.allSatisfy(selectable.contains) ? CleanCopy.exclusion(excluded.reason) : CleanCopy.unmovableInside
     }

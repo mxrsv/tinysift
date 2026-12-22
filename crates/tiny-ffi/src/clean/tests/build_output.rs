@@ -303,7 +303,7 @@ fn safe_build_output_moves_without_review_consent_and_review_output_still_needs_
     assert!(preview.items.is_empty());
     assert_eq!(
         preview.excluded[0].reason,
-        FfiExclusionReason::CoversUnselectedReview {
+        FfiExclusionReason::CoversUnselected {
             candidate_ids: vec![active_id.clone()]
         }
     );

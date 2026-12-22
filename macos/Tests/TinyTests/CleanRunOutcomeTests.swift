@@ -171,8 +171,7 @@ import TinyEngine
             T.category("outer", candidates: [T.candidate("parent", size: 500, path: "/Users/alice/Library/Caches/app")]),
             T.category("inner", candidates: [T.candidate("child", size: 120, path: "/Users/alice/Library/Caches/app/thumbs")])])
         await clean.scan()?.value
-        clean.toggle(candidate: "child")
-        let preview = try await run(clean, engine, selecting: ["parent"], answers: ["parent": .deleted])
+        let preview = try await run(clean, engine, selecting: ["parent", "child"], answers: ["parent": .deleted])
         try check(preview.items.first?.covers.map(\.candidateId) == ["child"], "the preview says the parent carries the child")
         try check(clean.cleanedIDs == ["parent", "child"] && clean.rowOutcome(for: "inner")?.isComplete == true
                   && clean.rowOutcome(for: "inner")?.deletedBytes == 120, "the child is cleaned with the parent")

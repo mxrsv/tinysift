@@ -306,14 +306,14 @@ fn a_covered_category_from_another_scan_keeps_its_provider() {
     };
 
     // `dir/Caches` carries `browser`'s item, so `browser`'s guards must run.
-    let report = run(&["caches", "logs"]);
+    let report = run(&["caches", "browser", "logs"]);
     assert_eq!(outcomes(&report), vec![FfiItemOutcome::MovedToTrash; 2]);
     assert_eq!(
         *builds.lock().unwrap(),
         1,
         "scans with equal settings share one build"
     );
-    let report = run(&["caches"]);
+    let report = run(&["caches", "browser"]);
     assert_eq!(outcomes(&report), [FfiItemOutcome::MovedToTrash]);
     remove(&dir);
     remove(&other);
@@ -330,9 +330,7 @@ fn a_covered_category_is_judged_by_its_own_scans_options() {
     let all = nested(&dir, &other, None);
     discover_with(&session, &all[..1], with("caches", 10)).unwrap();
     let merged = discover_with(&session, &all[1..2], with("browser", 20)).unwrap();
-    let preview = session
-        .clean_preview(candidate_ids(&merged, "caches"))
-        .unwrap();
+    let preview = session.clean_preview(ids(&merged)).unwrap();
 
     let factory = |options: &CleanOptions| nested(&dir, &other, Some(options.idle_days));
     let probe = RecordingProbe::default();
@@ -479,7 +477,7 @@ fn a_review_item_in_another_category_still_blocks_its_parent_after_a_merge() {
     assert!(preview
         .excluded
         .iter()
-        .any(|e| matches!(e.reason, FfiExclusionReason::CoversUnselectedReview { .. })));
+        .any(|e| matches!(e.reason, FfiExclusionReason::CoversUnselected { .. })));
     remove(&dir);
 }
 
@@ -572,17 +570,17 @@ fn a_preview_of_a_rescanned_category_is_refused_unspent() {
 }
 
 #[test]
-fn a_rescan_that_drops_a_child_under_a_previewed_path_makes_the_preview_stale() {
+fn a_rescan_that_drops_a_twin_of_a_previewed_path_makes_the_preview_stale() {
     let (dir, other) = nested_dirs("shrunk");
     let session = TestSession::new();
-    let all = nested(&dir, &other, None);
-    scan(&session, &["caches"], &all[..1]).unwrap();
-    let merged = scan(&session, &["browser"], &all[1..2]).unwrap();
+    scan(&session, &["caches"], &one("caches", &dir)).unwrap();
+    // The same folder under another category, unselected: it goes along.
+    let merged = scan(&session, &["browser"], &one("browser", &dir)).unwrap();
     let preview = session
         .clean_preview(candidate_ids(&merged, "caches"))
         .unwrap();
 
-    // `browser` no longer lists anything inside the previewed folder.
+    // `browser` no longer lists the previewed folder.
     scan(&session, &["browser"], &[]).unwrap();
     let trash = FakeTrash::default();
     let providers = |_: &CleanOptions| nested(&dir, &other, None);

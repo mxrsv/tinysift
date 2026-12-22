@@ -24,8 +24,8 @@ use tiny_core::options::CleanOptions;
 
 use super::protection::protection_error;
 use super::{
-    app_runner, covers_unselected_review, unselected_review, FfiExecReport, FfiItemResult,
-    ProviderFactory, Slot, StoredCandidate,
+    app_runner, unselected_covers, FfiExecReport, FfiItemResult, ProviderFactory, Slot,
+    StoredCandidate,
 };
 use crate::session::CancellationToken;
 use crate::{FfiError, ProgressListener, TinySession};
@@ -278,39 +278,34 @@ impl TinySession {
         // rest, so a preview is stale only when a candidate it selected is
         // gone, or the set of candidates its paths cover changed. Every scan
         // gives the discovery a new ID, so while it is still the one the
-        // preview was built on, nothing changed and that pass is skipped.
+        // preview was built on, nothing changed and that check is skipped.
         let rescanned = discovery.id != preview.discovery_id;
-        if rescanned {
-            if preview
+        if rescanned
+            && preview
                 .selected
                 .iter()
                 .any(|id| !discovery.candidates.contains_key(id))
-            {
-                return Err(invalid("a category was rescanned; scan again"));
-            }
-            // One pass per item serves the coverage check and PC-C3 below.
-            let mut unselected_review = false;
-            for (id, plan) in &preview.items {
-                let covered = discovery.covered(id, &plan.item.path);
-                let unchanged = preview.covered.get(id).is_some_and(|before| {
+        {
+            return Err(invalid("a category was rescanned; scan again"));
+        }
+        let by_path = discovery.by_path();
+        for (id, plan) in &preview.items {
+            let path = &plan.item.path;
+            let covered = by_path.covered(id, path);
+            let unchanged = !rescanned
+                || preview.covered.get(id).is_some_and(|before| {
                     before
                         .iter()
                         .map(String::as_str)
                         .eq(covered.iter().map(|(other, _)| *other))
                 });
-                if !unchanged {
-                    return Err(invalid("a category was rescanned; scan again"));
-                }
-                unselected_review |= covers_unselected_review(&covered, &preview.selected);
+            if !unchanged {
+                return Err(invalid("a category was rescanned; scan again"));
             }
-            if unselected_review {
-                return Err(invalid("an item would move an unselected review item"));
-            }
-        } else if preview.items.iter().any(|(id, plan)| {
-            !unselected_review(discovery, id, &plan.item.path, &preview.selected).is_empty()
-        }) {
             // Defense in depth for PC-C3: preview already excluded these.
-            return Err(invalid("an item would move an unselected review item"));
+            if !unselected_covers(&covered, path, &preview.selected).is_empty() {
+                return Err(invalid("an item would move an unselected item"));
+            }
         }
         if preview.policy != *policy {
             *stored = None;

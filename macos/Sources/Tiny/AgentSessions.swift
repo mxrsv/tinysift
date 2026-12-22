@@ -120,12 +120,16 @@ enum AgentSessions {
     /// decimal), equal figures by id, so sessions that read the same never swap. An unmeasured session goes last.
     static func tileOrder<Session>(_ sessions: [Session], cpu: (Session) -> Double?, id: (Session) -> String) -> [Session] {
         let posix = Locale(identifier: "en_US_POSIX")
-        return sessions.map { session in
-            let shown = cpu(session).flatMap { Double(ResourceFormat.decimal($0 / 100, digits: 1, locale: posix)) }
-            return (session: session, shown: shown ?? -1, id: id(session))
+        let ranked = sessions.map { session -> (session: Session, shown: Double, id: String) in
+            var shown = -1.0
+            if let percent = cpu(session) { shown = Double(ResourceFormat.decimal(percent / 100, digits: 1, locale: posix)) ?? -1 }
+            return (session, shown, id(session))
         }
-        .sorted { $0.shown != $1.shown ? $0.shown > $1.shown : $0.id < $1.id }
-        .map(\.session)
+        let ordered = ranked.sorted { a, b in
+            if a.shown != b.shown { return a.shown > b.shown }
+            return a.id < b.id
+        }
+        return ordered.map { $0.session }
     }
 
     /// Everything started below `root` that is still attached to it: a process whose parent exited moved to launchd and left

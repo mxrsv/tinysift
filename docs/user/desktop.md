@@ -180,8 +180,10 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total with **Review and clean** beside its arrow, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group, or clears them all when every one is ticked; like the groups' ticks, it waits
-  while a scan or a clean runs. Closing the sheet before the confirmation appears cancels that Clean. While a clean runs, its tile is
-  **Stop**; once pressed it says *Stopping…* until the item under way is done. Its children and **More** open the same sheet at their group. After a run the [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
+  while a scan or a clean runs. An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
+  confirmation appears cancels that Clean. While a clean runs, its tile is **Stop**; once pressed it says *Stopping…* until the item
+  under way is done. Its children and **More** open the same sheet at their group. After a run the
+  [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
   says what was freed, what moved to the Trash and what stayed.
 - **TOOLS**, **APPS** and **AGENTS** show their figures and limits. A [TOOLS tile](../../macos/Sources/Tiny/BoardTile.swift) with no
   figure shows its icon and name and says where it stands: *not scanned yet*, *scanned 9 days ago* once its last scan is older than
