@@ -70,8 +70,9 @@ cannot affect, by the paths the [`changes` job](../../.github/workflows/ci.yml) 
   the Rust version and the runner image. [`build-tiny-ffi.sh`](../../scripts/build-tiny-ffi.sh) never reuses it in a distribution build.
 - [`read-scene-text.py`](../../scripts/read-scene-text.py) reads only the scene pictures that differ from ones already read.
   [`check-scene-text.py`](../../scripts/check-scene-text.py) still judges every scene.
-- When only app code changed, the scenes are drawn from a debug build (`TINY_BUILD_CONFIG=debug`). A change to Rust, the package,
-  resources, the build scripts or the workflow builds for release. A fault that only the optimizer brings out shows on `main`'s run.
+- When only app code changed, `macos-app` draws the scenes from a debug build (`TINY_BUILD_CONFIG=debug`), which draws the same
+  pictures, and the `macos` job makes the release build and checks the packaged app beside it. A change to Rust, the package,
+  resources, the build scripts or the workflow draws from the release build.
 - The `rust` and `fix-tests` jobs run only for a Rust input.
 - When the `macos` job fails, `stop-early` cancels the run to free its runner. GitHub shows that run as cancelled.
 

@@ -10,6 +10,9 @@ on:
         type: boolean
         default: false
 permissions: {}
+env:
+  # Pinned so a new stable release cannot break an unchanged commit; also part of the native bridge's cache key.
+  RUST_TOOLCHAIN: "1.99.0"
 # A newer run supersedes a branch's run. Runs on main are never cancelled: releases check commits there.
 concurrency:
   group: ci-${{ github.ref }}
@@ -49,7 +52,8 @@ jobs:
             echo "macos=$(touches '^(crates/tiny-core/|crates/tiny-ffi/|Cargo\.toml$|Cargo\.lock$|macos/|scripts/|docs/app-metadata\.json$|\.github/workflows/)')"
             # All the rust and fix-tests jobs read: no Rust test reads a file outside crates/.
             echo "rust=$(touches '^(crates/|Cargo\.toml$|Cargo\.lock$|scripts/(check-deletion-calls\.py|deletion-call-sites\.txt|check-fix-tests\.py)$|\.github/workflows/)')"
-            # macos-app builds for release where the build itself could change; app code alone draws its scenes from a debug build.
+            # Where the build itself could change, macos-app draws the scenes from the release build. For app code alone it draws them
+            # from a debug build, and the macos job makes and checks the release build beside it.
             if [ "$(touches '^(crates/tiny-core/|crates/tiny-ffi/|Cargo\.toml$|Cargo\.lock$|macos/(Package|Resources/)|scripts/(build-|test-native\.sh)|\.github/workflows/)')" = true ]
             then echo "config=release"; else echo "config=debug"; fi
           } >> "$GITHUB_OUTPUT"
@@ -66,10 +70,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Pinned Rust toolchain so a new stable release cannot break an unchanged commit.
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
         with:
-          toolchain: "1.99.0"
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Under a second, so it runs first: shipping Rust deletes files only at the sites in scripts/deletion-call-sites.txt.
@@ -139,7 +142,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
         with:
-          toolchain: "1.99.0"
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: python3 scripts/check-fix-tests.py --self-test
       # Green is the rust job's: it runs every test on the same commit.
@@ -175,7 +178,7 @@ jobs:
       # branch that changes none of them reuses it. A run on main never restores one: it builds everything, and its bridge is the
       # one branches reuse. A branch's own cache is readable by that branch alone.
       - id: bridge-key
-        run: echo "key=bridge-$ImageOS-$ImageVersion-rust-1.99.0-${{ hashFiles('crates/tiny-core/**', 'crates/tiny-ffi/**', 'Cargo.toml', 'Cargo.lock', 'scripts/build-ffi.sh', 'scripts/build-tiny-ffi.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=bridge-$ImageOS-$ImageVersion-rust-$RUST_TOOLCHAIN-${{ hashFiles('crates/tiny-core/**', 'crates/tiny-ffi/**', 'Cargo.toml', 'Cargo.lock', 'scripts/build-ffi.sh', 'scripts/build-tiny-ffi.sh') }}" >> "$GITHUB_OUTPUT"
       - id: bridge
         if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -188,7 +191,7 @@ jobs:
       - if: steps.bridge.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
         with:
-          toolchain: "1.99.0"
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
       - if: steps.bridge.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: node scripts/export-site-metadata.mjs --check
@@ -200,6 +203,9 @@ jobs:
           key: ${{ steps.bridge-key.outputs.key }}
       # The two halves of test-native.sh run side by side: logic checks here, release build and scene renders in macos-app.
       - run: scripts/test-native.sh --quick
+      # macos-app draws from a debug build here, so the release build and its packaged app check run in this job, after the quick checks.
+      - if: needs.changes.outputs.config == 'debug' && !inputs.quick
+        run: scripts/test-native.sh --packaged-only --no-scenes
 
   # The packaged app check and scene renders run unless the run was started with `quick`, which leaves the quick half alone.
   macos-app:
@@ -215,7 +221,7 @@ jobs:
           persist-credentials: false
       # The same bridge cache as in the macos job.
       - id: bridge-key
-        run: echo "key=bridge-$ImageOS-$ImageVersion-rust-1.99.0-${{ hashFiles('crates/tiny-core/**', 'crates/tiny-ffi/**', 'Cargo.toml', 'Cargo.lock', 'scripts/build-ffi.sh', 'scripts/build-tiny-ffi.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=bridge-$ImageOS-$ImageVersion-rust-$RUST_TOOLCHAIN-${{ hashFiles('crates/tiny-core/**', 'crates/tiny-ffi/**', 'Cargo.toml', 'Cargo.lock', 'scripts/build-ffi.sh', 'scripts/build-tiny-ffi.sh') }}" >> "$GITHUB_OUTPUT"
       - id: bridge
         if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -228,7 +234,7 @@ jobs:
       - if: steps.bridge.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
         with:
-          toolchain: "1.99.0"
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
       - if: steps.bridge.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: scripts/build-tiny-ffi.sh
@@ -242,7 +248,7 @@ jobs:
       - if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/scene-text
+          path: target/scene-text
           key: scene-text-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: scene-text-
       - run: scripts/test-native.sh --packaged-only
@@ -251,11 +257,11 @@ jobs:
           # Debug and release builds drew the same bytes in 56 of the 58 scenes compared on one runner (2026-12-22); the other two,
           # permissions-fda-observed and menu-bar-toasts, already differ from run to run. Main always builds for release.
           TINY_BUILD_CONFIG: ${{ needs.changes.outputs.config }}
-          TINY_SCENE_TEXT_CACHE: ${{ runner.temp }}/scene-text
-      - if: always() && hashFiles(format('{0}/scene-text/*.txt', runner.temp)) != ''
+          TINY_SCENE_TEXT_CACHE: target/scene-text
+      - if: always() && hashFiles('target/scene-text/*.txt') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/scene-text
+          path: target/scene-text
           key: scene-text-${{ github.run_id }}-${{ github.run_attempt }}
       # The scene pictures (renders of fixture data, not the running app), a failed run's too, for review without a local render.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

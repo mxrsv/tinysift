@@ -4,7 +4,7 @@
 Text recognition of 229 pictures takes over three minutes on a hosted runner, and most branches change a few pictures only (220 of
 229 were byte-identical between two branches' runs on 2026-12-21). With `--cache <folder>`, a picture's block of the reader's output
 is kept under a hash of everything it depends on: the picture, the marked frames and size its render printed, the reader's source
-(CutText.swift) and the macOS build whose recognition read it. Any difference reads the picture again. `scripts/check-scene-text.py`
+(CutText.swift), the macOS build and the runner image whose recognition read it. Any difference reads the picture again. `scripts/check-scene-text.py`
 judges the whole output every time, against the current copy and debt, so a cached picture is still checked.
 
 Without `--cache` every picture is read. CI gives a run on main an empty cache, so a release never relies on an earlier reading.
@@ -29,7 +29,8 @@ COMPLETE = "Text lines read:"
 
 def reader_identity():
     build = subprocess.run(["sw_vers", "-buildVersion"], check=True, capture_output=True, text=True).stdout.strip()
-    return hashlib.sha256(READER.read_bytes()).hexdigest() + " " + build
+    # The runner image fixes the Xcode, whose SDK picks the recognition revision; empty on a Mac outside CI.
+    return " ".join([hashlib.sha256(READER.read_bytes()).hexdigest(), build, os.environ.get("ImageVersion", "")])
 
 
 def picture_key(picture, identity):

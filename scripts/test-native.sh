@@ -5,20 +5,24 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # instead of 6; it skips the packaged app and the scene renders. TINY_BUILD_CONFIG=debug builds that app without optimizing.
 # --packaged-only runs only the part --quick skips (the release build, the packaged app check and the scene renders), so CI
 # runs the two halves side by side on two runners.
+# --no-scenes, with --packaged-only, stops before the scene renders.
 # --scenes REGEX renders only the scenes whose name matches, for example --scenes 'large-files|smart-clean'.
 QUICK=0
 PACKAGED_ONLY=0
+NO_SCENES=0
 SCENE_FILTER=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --quick) QUICK=1 ;;
     --packaged-only) PACKAGED_ONLY=1 ;;
+    --no-scenes) NO_SCENES=1 ;;
     --scenes) SCENE_FILTER="${2:?--scenes needs a pattern}"; shift ;;
-    *) echo "usage: $0 [--quick | --packaged-only] [--scenes REGEX]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--quick | --packaged-only [--no-scenes]] [--scenes REGEX]" >&2; exit 2 ;;
   esac
   shift
 done
 [ "$QUICK$PACKAGED_ONLY" != 11 ] || { echo "usage: --quick and --packaged-only are the two halves; pass one" >&2; exit 2; }
+[ "$NO_SCENES$PACKAGED_ONLY" != 10 ] || { echo "usage: --no-scenes goes with --packaged-only" >&2; exit 2; }
 # One gate at a time on this Mac: this waits its turn behind a gate in another worktree or the CI runner (gate-lock.sh).
 source "$ROOT/scripts/gate-lock.sh"
 gate_lock_acquire
@@ -840,6 +844,7 @@ PY
 # Before any render, the scene check: every scene draws a surface the app reaches (a listed screen, the popover, a listed Settings
 # section). Why: scenes of retired screens kept rendering green and were read as the app (spec 2026-12-05-snapshot-scenes-follow-app).
 "$PACKAGED_APP/Contents/MacOS/Tiny" --check-scenes || { echo "FAIL: a scene draws a surface the app does not reach" >&2; exit 1; }
+if [ "$NO_SCENES" = 1 ]; then echo "PASS: packaged app; the scene renders were skipped"; exit 0; fi
 # Render every scene group off-screen: a scene that fails or overflows sideways fails the run.
 # Each scene is its own process, so they render side by side, one per performance core unless TINY_SCENE_JOBS says otherwise.
 source "$ROOT/scripts/scenes.sh"

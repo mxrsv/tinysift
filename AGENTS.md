@@ -56,6 +56,8 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
     `cargo test --workspace --all-targets --locked`. While iterating, run only the tests you touch (`cargo test -p <package> <name>`).
   - `CleanCatalog.swift`, `AgentSessions.swift` or `docs/app-metadata.json`: `node scripts/export-site-metadata.mjs --check`.
   - [`NATIVE_PATHS`](.github/workflows/ci.yml): full hosted CI on the branch ([CI](#ci)).
+  - `scripts/release*`, `scripts/test-release-safety.py` or `ci.yml`: `python3 scripts/test-release-safety.py` (no CI job runs it).
+  - `.githooks/**`: the changed hook by hand, on an input it must refuse and one it must pass.
   - Anything else (docs, specs): the commit hooks alone; no cargo and no CI.
   Why: two thirds of commits touch only `macos/` and a third only docs, and no Rust test reads a file outside `crates/` (2026-12-22).
 - Drive `cargo run -p tinysift -- clean`/`uninstall` only with `--dry-run` ([verification](docs/operations/development.md#verification)).
@@ -225,7 +227,7 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
 - Start it with `gh workflow run ci.yml --ref <branch>` (full) or add `-f quick=true` to skip `macos-app`, the packaged app and
   scene renders. It checks the branch against where it left `main`, and its open pull request if any.
 - A branch run reuses what its change cannot affect: the native bridge, the text read in byte-identical scene pictures, a debug build
-  for the scenes when only app code changed, and no Rust jobs without a Rust input. A run on `main` reuses nothing. When `macos` fails,
+  for the scenes when only app code changed (the release build is then checked in `macos`), and no Rust jobs without a Rust input. A run on `main` reuses nothing. When `macos` fails,
   the run stops and GitHub shows it as cancelled: read the `macos` job ([details](docs/operations/development.md#what-a-branch-run-reuses)).
 - Start one run per batch of work, on the final commit: a new run cancels the branch's running one, and parallel sessions queue for
   the same few macOS runners (up to 69 min on 2026-12-21).
