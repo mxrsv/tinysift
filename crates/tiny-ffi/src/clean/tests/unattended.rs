@@ -1,0 +1,197 @@
+//! The preview a scheduled Clean runs with nobody watching
+//! (`clean_preview_unattended`): core picks its items, so what may enter it
+//! is decided here. Temp dirs and `FakeTrash` only.
+
+use tiny_core::clean::types::Evidence;
+
+use super::*;
+
+/// The names an unattended preview takes when one plain log and what `other`
+/// finds were scanned. `other` gets a folder holding one file, `other`.
+fn taken_beside(name: &str, other: impl FnOnce(&Path) -> Fixture) -> Vec<String> {
+    let dir = fixture_dir(name, &[], 0);
+    let (logs, others) = (dir.join("logs"), dir.join("others"));
+    for (folder, file) in [(&logs, "log"), (&others, "other")] {
+        std::fs::create_dir(folder).unwrap();
+        std::fs::write(folder.join(file), b"1234").unwrap();
+    }
+    let providers: Vec<Box<dyn CleanProvider>> = vec![
+        Box::new(Fixture::new("user-logs", &logs)),
+        Box::new(other(&others)),
+    ];
+    let session = TestSession::new();
+    let discovery = discover(&session, &providers).unwrap();
+    assert_eq!(ids(&discovery).len(), 2, "both were found");
+    let preview = session.clean_preview_unattended().unwrap().unwrap();
+    remove(&dir);
+    let mut names: Vec<_> = preview
+        .items
+        .iter()
+        .map(|item| item.path.rsplit('/').next().unwrap().to_string())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_safe_item_an_app_makes_again_goes_to_the_trash() {
+    let dir = fixture_dir("unattended-safe", &["a"], 4);
+    let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(Fixture::new("user-logs", &dir))];
+    let session = TestSession::new();
+    let discovery = discover(&session, &providers).unwrap();
+
+    let preview = session.clean_preview_unattended().unwrap().unwrap();
+
+    assert_eq!(preview.items.len(), 1);
+    assert_eq!(preview.items[0].candidate_id, ids(&discovery)[0]);
+    assert!(!preview.items[0].permanent, "it moves to the Trash");
+    remove(&dir);
+}
+
+#[test]
+fn an_item_that_needs_a_look_stays() {
+    let taken = taken_beside("unattended-review", |root| Fixture {
+        risk: RiskLevel::Review,
+        ..Fixture::new("user-caches", root)
+    });
+    assert_eq!(taken, ["log"]);
+}
+
+#[test]
+fn the_persons_own_files_stay_even_when_safe() {
+    let taken = taken_beside("unattended-files", |root| {
+        Fixture::new("downloads-old", root)
+    });
+    assert_eq!(taken, ["log"]);
+}
+
+#[test]
+fn what_has_no_way_to_the_trash_stays_and_stops_nothing() {
+    let taken = taken_beside("unattended-tool", |root| Fixture {
+        desktop: false,
+        ..Fixture::new("docker", root)
+    });
+    assert_eq!(taken, ["log"]);
+}
+
+#[test]
+fn a_private_looking_item_and_one_no_app_claims_stay() {
+    let private = Evidence::Sensitive {
+        reason: "recovery codes".into(),
+    };
+    for (name, doubt) in [
+        ("unattended-private", private),
+        ("unattended-unclaimed", Evidence::OwningAppUnknown),
+    ] {
+        let taken = taken_beside(name, |root| Fixture {
+            evidence: vec![doubt],
+            ..Fixture::new("user-caches", root)
+        });
+        assert_eq!(taken, ["log"], "{name}");
+    }
+}
+
+#[test]
+fn a_scan_with_nothing_to_take_is_no_error() {
+    let dir = fixture_dir("unattended-nothing", &["a"], 4);
+    let providers: Vec<Box<dyn CleanProvider>> =
+        vec![Box::new(Fixture::new("downloads-old", &dir))];
+    let session = TestSession::new();
+    discover(&session, &providers).unwrap();
+
+    let preview = session.clean_preview_unattended();
+
+    assert!(matches!(preview, Ok(None)), "{preview:?}");
+    remove(&dir);
+}
+
+#[test]
+fn without_a_scan_it_says_so_instead_of_nothing_to_take() {
+    let preview = TestSession::new().clean_preview_unattended();
+    assert!(
+        matches!(preview, Err(FfiError::PreviewInvalid { .. })),
+        "{preview:?}"
+    );
+}
+
+#[test]
+fn an_item_the_person_keeps_is_nothing_to_take() {
+    let dir = fixture_dir("unattended-kept", &["a"], 4);
+    let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(Fixture::new("user-logs", &dir))];
+    let session = TestSession::new();
+    let discovery = discover(&session, &providers).unwrap();
+    keep_candidate(&session, &ids(&discovery)[0]);
+
+    let preview = session.clean_preview_unattended();
+
+    assert!(matches!(preview, Ok(None)), "{preview:?}");
+    remove(&dir);
+}
+
+/// One item a scheduled Clean may take (`log`), and one of every kind it may
+/// not: a Review item, the person's file, a tool's, a private-looking one, build
+/// output, and a safe folder (`holder`) with a Review item inside.
+fn every_kind(dir: &Path) -> Vec<Box<dyn CleanProvider>> {
+    let at = |folder: &str| dir.join(folder);
+    let review = |id, folder: &str| Fixture {
+        risk: RiskLevel::Review,
+        ..Fixture::new(id, &at(folder))
+    };
+    vec![
+        Box::new(Fixture::new("user-logs", &at("logs"))),
+        Box::new(review("user-caches", "review")),
+        Box::new(Fixture::new("downloads-old", &at("files"))),
+        Box::new(Fixture {
+            desktop: false,
+            ..Fixture::new("docker", &at("tool"))
+        }),
+        Box::new(Fixture {
+            evidence: vec![Evidence::Sensitive {
+                reason: "recovery codes".into(),
+            }],
+            ..Fixture::new("vscode", &at("private"))
+        }),
+        Box::new(Fixture::new("rust-targets", &at("build"))),
+        Box::new(Fixture::new("jetbrains", &at("outer"))),
+        Box::new(review("electron-app-caches", "outer/holder")),
+    ]
+}
+
+#[test]
+fn a_run_moves_only_what_may_go_and_deletes_nothing() {
+    let dir = fixture_dir("unattended-run", &[], 0);
+    for file in [
+        "logs/log",
+        "review/cache",
+        "files/file",
+        "tool/image",
+        "private/codes",
+        "build/target",
+        "outer/holder/inside",
+    ] {
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"1234").unwrap();
+    }
+    let session = TestSession::new();
+    let discovery = discover(&session, &every_kind(&dir)).unwrap();
+    assert_eq!(ids(&discovery).len(), 8, "every kind was found");
+
+    let preview = session.clean_preview_unattended().unwrap().unwrap();
+    let trash = FakeTrash::default();
+    session
+        .remove_clean(
+            &preview.preview_id,
+            &|_: &CleanOptions| every_kind(&dir),
+            &NotRunning,
+            &trash,
+            &trash,
+            &trash,
+            &CancellationToken::default(),
+            &Progress::default(),
+        )
+        .unwrap();
+
+    assert_eq!(trash.steps(), ["trash log"]);
+    remove(&dir);
+}

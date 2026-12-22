@@ -1,0 +1,52 @@
+//! The preview a scheduled Clean runs with nobody watching. Core picks the
+//! items, so no list the app sends can widen it
+//! (docs/specs/2026-12-22-scheduled-clean.md).
+
+use tiny_core::clean::providers::{category_section, Section};
+use tiny_core::clean::types::{Evidence, RiskLevel};
+
+use super::{CleanScope, DeleteMode, FfiDesktopAction, FfiPreview, StoredCandidate};
+use crate::{FfiError, TinySession};
+
+#[uniffi::export]
+impl TinySession {
+    /// A preview of what a scheduled Clean may take from the home's last
+    /// scan, `None` when that is nothing. Every item moves to the Trash. Run
+    /// it with `clean_remove`.
+    pub fn clean_preview_unattended(&self) -> Result<Option<FfiPreview>, FfiError> {
+        let ids: Vec<_> = self
+            .clean_state()
+            .slot(CleanScope::Home)
+            .discovery_ref()
+            .ok_or_else(|| FfiError::PreviewInvalid {
+                detail: "no current discovery; scan again".into(),
+            })?
+            .candidates
+            .iter()
+            .filter(|(_, candidate)| may_go_unattended(candidate))
+            .map(|(id, _)| id.clone())
+            .collect();
+        if ids.is_empty() {
+            return Ok(None);
+        }
+        let preview = self.preview_clean(ids, DeleteMode::Trash)?;
+        Ok(Some(preview).filter(|preview| !preview.items.is_empty()))
+    }
+}
+
+/// Deny by default: a category without a section is never taken.
+fn may_go_unattended(candidate: &StoredCandidate) -> bool {
+    let item = &candidate.item;
+    item.risk == RiskLevel::Safe
+        && category_section(&item.category_id) == Some(Section::Rebuilt)
+        && candidate.desktop_action == FfiDesktopAction::MoveToTrash
+        && !item.evidence.iter().any(is_doubt)
+}
+
+/// A fact that asks for a person's eye, whatever the risk level says.
+fn is_doubt(fact: &Evidence) -> bool {
+    matches!(
+        fact,
+        Evidence::Sensitive { .. } | Evidence::OwningAppUnknown
+    )
+}

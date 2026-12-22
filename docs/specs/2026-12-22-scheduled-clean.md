@@ -1,0 +1,54 @@
+# The Auto schedule can also Clean
+
+Started: 2026-12-22 · Owner: maintainer · Repos: `tinysift-core` · Task: MXR-244
+
+## Goal
+
+A person who turns this on gets the space back on the schedule's day without opening the app, and never loses anything that does
+not come back by itself.
+
+- Demand evidence: the owner's own ask during the real-window walk of 0.17's schedule (2026-12-22): "thêm option có thể clean luôn
+  theo AUTO" (an option for Auto to Clean as well). They never read Review and press Clean on the figure alone
+  ([default ticks](2026-12-20-smart-clean-default-ticks.md)).
+- Not answered yet, asked on 2026-12-22: what is annoying today, for whom, what is true when it is solved, and what would make them
+  turn it off. Every decision below marked "agent" is a recommendation taken so the work can go on, never the owner's word.
+
+## Scope
+
+- Core picks what a scheduled Clean may take and builds its preview.
+- The app: an off-by-default choice beside the schedule, the run after a scheduled scan, and its notification.
+
+## Out of scope
+
+- A Clean by hand, its ticks, its confirmation and its routes. The CLI. Release 0.17.
+- Emptying the Trash, deleting for good, tools (`brew`, `uv`, ...), administrator deletion, project build output.
+
+## Decisions
+
+| ID | Decision | Observable | By |
+| --- | --- | --- | --- |
+| A1 | Off until the person turns it on; turning the schedule on does not turn it on. | A new or updated install only scans. | agent |
+| A2 | Core chooses the items; the app sends no list. | The call takes no candidate ID. | agent |
+| A3 | Only a Safe item of a category whose section is Rebuilt and whose route is a move to the Trash. Narrower than what a scan ticks for a person, who still sees the list. | Review items, Your files, build output, the Trash row, tools and administrator items stay. | agent |
+| A4 | Every item moves to the Trash, whatever Settings says about rebuilt items: nobody watched the run, so a mistake must be one Put Back away. The disk gains space only once the Trash is emptied. | No item of the preview is permanent. | agent |
+| A5 | A private-looking item and one no installed app claims stay. Models, macOS installers and agent release backups stay because they are Review; an item a running process holds is left by the run's own check. | As stated. | agent |
+| A6 | Kept rules, the 15-minute preview, single use, the busy gate and every re-check before acting apply as they do to a Clean by hand. | The run goes through `clean_remove`. | contract |
+| A7 | Behind a `DevFlag` until the owner says it is on for release. | A distribution build has no such choice. | AGENTS.md |
+
+A1 changes two promises the owner has to approve before release: `PRODUCT.md` ("Clean changes nothing until the user confirms") and the
+schedule's note ("Only looks for space; you choose what to clean."). Turning the option on would be the confirmation.
+
+## Acceptance criteria
+
+1. Core's unattended preview holds exactly the items A3 to A5 allow, and nothing else can enter it. Check: `clean::tests::unattended`.
+2. With the option on, a due schedule scans, then moves those items to the Trash, and says what it took. Check: native checks on CI,
+   then the real window.
+3. With the option off, a scheduled scan changes no file. Check: `ScheduledScanTests`.
+
+## Status
+
+- 2026-12-22: core part built test-first on `feat/scheduled-clean` (`clean_preview_unattended`), criterion 1 met: each rule of A3 to A5 was
+  removed in turn and a test failed every time. Nothing calls it yet.
+- Next: the app part (the choice, the run after a scheduled scan, the notification, the `DevFlag`). Its checks are native, so they run
+  on CI only when the owner asks for a run.
+- Waits for the owner: the four questions under Goal, A4 (the Trash frees no space by itself), and the two promises A1 changes.
