@@ -83,9 +83,8 @@ smaller window sizes.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found
-  space**, whose row has no level or switch, only **Set on Smart Clean**, which opens Smart Clean's Review
-  ([row](../../macos/Sources/Tiny/AlertsSettingsView.swift)). No screen sets the scan schedule in this version: a schedule set in an
-  earlier version still runs ([scheduler](../../macos/Sources/Tiny/ScheduledScan.swift)), and **Reset all settings** turns it off. Each sends one macOS notification per episode; while macOS has notifications
+  space**, whose row has no level or switch, only **Set in Clean**, which opens Settings › Clean, where they sit with the schedule
+  ([row](../../macos/Sources/Tiny/AlertsSettingsView.swift)). Each sends one macOS notification per episode; while macOS has notifications
   turned off for TinySift the page says so and opens System Settings. In development and canary builds only, every alert also
   drops a small dark toast under TinySift's menu bar item once per episode, whatever its **Notify** says, and once more if it gets
   worse (a Mac from Serious to Critical, a limit to 0%). It names the alert and its figure, goes after 6 seconds (it waits while the
@@ -105,7 +104,16 @@ smaller window sizes.
   needs no **Show Claude limits**. **Ask Anthropic for Claude Code limits** (on by default) turns that request off: off, the app
   reads no token and sends nothing, and Claude's limit comes from the status-line step alone
   ([setting](../../macos/Sources/Tiny/AgentsSettingsView.swift)). Claude's limit tile on the board and in the popover shows in every build while **Claude Code** is on and has a reading; until then the Agents sheet offers **Show Claude limits**. Codex's limits come from the end of its newest session log, archived ones included.
-- [**Clean**](../../macos/Sources/Tiny/CleanSettingsView.swift) has **Build output is idle after** (**7 days**, **14 days** or
+- [**Clean**](../../macos/Sources/Tiny/CleanSettingsView.swift) starts with **Scan automatically**
+  ([group](../../macos/Sources/Tiny/ScanAutomaticallySettings.swift)): **Off** (the default), **Every week** or **Every month**. The line under it
+  names the day of the next scan, or what a due scan waits for. While it is on, **Notify me when it finds at least** sets the size that sends a
+  notification (5 GB, on by default; turning the schedule on asks macOS for permission the first time), **Don’t start before** holds the
+  scan until an hour of the due day, and **Only while plugged in** (on a Mac with a battery, on by default) waits for the charger. The
+  **Auto:** button on Smart Clean's sheet, beside **Scan Again**, sets the same schedule. TinySift must be open, in the menu bar at least;
+  a scan missed while it was closed runs after the next start. A scan waits while something else runs, while a sheet is open on
+  screen, and for a day after you change a tick or clean. It only reads: nothing is removed until you clean, and your ticks come back,
+  except the Trash's ([scheduler](../../macos/Sources/Tiny/ScheduledScan.swift)).
+  The page also has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that
   many days. Choosing another number discards the results you have and the last-scan figure, because both were sorted by the old

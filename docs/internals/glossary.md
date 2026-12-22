@@ -426,8 +426,9 @@ never makes another screen's results stale.
 - **Global shortcut** (`KeyShortcut`) — The key combination, with Command, Control or Option, that shows and hides the popover from
   any app; none until recorded. Not: a menu item's key equivalent
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)).
-- **Scan automatically** (`ScanSchedule`) — Smart Clean's card choice Off, Every week or Every month for a scheduled scan: the
-  read-only Clean scan, run when due, from its hour (`scanHour`) and on mains unless **Only on power** is off (`scanNeedsPower`).
+- **Scan automatically** (`ScanSchedule`) — The choice Off, Every week or Every month in Settings › Clean and on Smart Clean's `Auto:` button for a
+  scheduled scan: the
+  read-only Clean scan, run when due, from its hour (`scanHour`) and on mains unless **Only while plugged in** is off (`scanNeedsPower`).
   Not: a Clean; it selects and removes nothing ([rule](../../macos/Sources/Tiny/ScheduledScan.swift)).
 - **Run-out** (`LimitRunOut`) — A limit window projected to be spent before it resets, by one of two rules: the window's
   forecast on Agents (`LimitHistory.runOut`, two readings a minute apart, `Out ~… · resets …`) or the alert's stricter

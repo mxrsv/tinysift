@@ -74,6 +74,9 @@ final class CleanState {
     private(set) var selection: Set<String> = []
     /// The hero shows the last run's result until the selection changes or a new scan starts.
     private(set) var showsResult = false
+    /// When the person last changed a tick here, or a run they confirmed ended. A scheduled scan waits a day after it (`holdsUser`); the
+    /// ticks a scan sets by itself are not the person's and hold nothing.
+    @ObservationIgnored private(set) var touchedAt: Date?
     /// The scope the run behind that result had (nil: the whole discovery), so a card screen shows the result only where it is in view.
     private(set) var resultScope: Set<String>?
     private(set) var progress: FfiProgress?
@@ -207,7 +210,7 @@ final class CleanState {
         guard let held = deferredStart, selection.isEmpty, discoveryVersion == held.discovery else { return [] }
         return held.ids
     }
-    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored let now: () -> Date
     @ObservationIgnored private let defaults: UserDefaults
     /// False for Smart Clean's folder state (FS11): Last scan, and so the menu bar, the sidebar,
     /// Overview and `Scan automatically`, stays the whole home's. Such a state neither reads, writes nor forgets the saved figure.
@@ -540,6 +543,7 @@ final class CleanState {
               Self.isSelectable(category), !blockedByScope(category), rowOutcome(for: id)?.isComplete != true else { return }
         let ids = Set(category.candidates.map(\.id))
         if !ids.isDisjoint(with: selection) { selection.subtract(ids) } else { selection.formUnion(clickAdds(category)) }
+        touchedAt = now()
         selectionChanged()
     }
 
@@ -560,6 +564,7 @@ final class CleanState {
             guard !protection.isHeld(id), !cleanedIDs.contains(id) else { return }
             selection.insert(id)
         }
+        touchedAt = now()
         selectionChanged()
     }
 
@@ -571,12 +576,14 @@ final class CleanState {
     }
 
     /// `setTicks(in:to:)` over some items rather than whole categories: a Smart Clean card holds part of a category (HC29).
-    func setTicks(of items: Set<String>, to wanted: Set<String>) {
+    /// `byPerson` is off for the ticks a page's own scan starts with, which hold no scheduled scan back (`touchedAt`).
+    func setTicks(of items: Set<String>, to wanted: Set<String>, byPerson: Bool = true) {
         guard phase == .ready, !protection.isWriting else { return }
         let blocked = protection.heldIDs.union(cleanedIDs)
         let next = selection.subtracting(items.subtracting(wanted)).union(items.intersection(wanted).subtracting(blocked))
         guard next != selection else { return }
         selection = next
+        if byPerson { touchedAt = now() }
         selectionChanged()
     }
 
@@ -803,9 +810,11 @@ final class CleanState {
                 finish(.ready)
             } catch let error as FfiError {
                 runRecorder.fail(String(describing: error), at: now())
+                touchedAt = now()
                 requireRescan(CleanCopy.error(error, during: .execute))
             } catch {
                 runRecorder.fail(String(describing: error), at: now())
+                touchedAt = now()
                 // A Rust panic or bridge failure: items may or may not have moved.
                 actions.post(CleanCopy.unknownOutcome(summary))
                 requireRescan(CleanError(message: "TinySift could not confirm what was cleaned. Check the Trash and the paths you reviewed before scanning again.",
@@ -831,6 +840,7 @@ final class CleanState {
         safeSelection.subtract(outcomes.doneIDs)
         selectionChanged()
         showsResult = true
+        touchedAt = now()
         resultScope = scope
     }
 

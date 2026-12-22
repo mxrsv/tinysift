@@ -20,7 +20,7 @@ extension Main {
                                                        .permissionsFinder, .permissionsSettings]
 
     static let settingsScenes: Set<SnapshotScene> = [.settingsPermissions, .settingsPermissionsBusy, .settingsClean, .settingsUpdates, .settingsAbout, .settingsKept,
-        .settingsCleanTrash, .settingsCleanBusy, .settingsUpdatesReady, .settingsUpdatesChecking,
+        .settingsCleanTrash, .settingsCleanBusy, .settingsCleanSchedule, .settingsCleanScheduleDenied, .settingsUpdatesReady, .settingsUpdatesChecking,
         .settingsPermissionsObserved, .settingsKeptEmpty, .settingsKeptUnavailable, .settingsGeneral, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet, .settingsMenuBar, .settingsMenuBarNumbers, .settingsMenuBarWarn, .settingsMenuBarWide, .settingsMonitor, .settingsAgents,
         .settingsAlerts, .settingsAlertsDenied, .settingsAlertsAllowed, .settingsAlertsWidest, .settingsPermissionsNotifications,
         // Look v2 region settings
@@ -63,7 +63,7 @@ extension Main {
         let updater = scene == .settingsUpdatesReady || scene == .settingsUpdatesChecking
             ? AppUpdater.snapshotState(automatic: true, checking: scene == .settingsUpdatesChecking) : AppUpdater()
         let section: SettingsSection = switch scene {
-        case .settingsClean, .settingsKept, .settingsCleanTrash, .settingsCleanBusy, .settingsKeptEmpty, .settingsKeptUnavailable: .clean
+        case .settingsClean, .settingsCleanSchedule, .settingsCleanScheduleDenied, .settingsKept, .settingsCleanTrash, .settingsCleanBusy, .settingsKeptEmpty, .settingsKeptUnavailable: .clean
         case .settingsUpdates, .settingsUpdatesReady, .settingsUpdatesChecking: .updates
         case .settingsAbout: .about
         case .settingsGeneral, .settingsPanes, .settingsGeneralApproval, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet: .general
@@ -86,8 +86,16 @@ extension Main {
         let alerts = try await alertMonitor(for: scene, settings: agents.settings)
         let live = menuBarLive(for: scene, settings: agents.settings)
         let shortcut = shortcutController(for: scene, settings: agents.settings)
+        // The schedule on, its last scan yesterday: every row of `Scan automatically`, over the scene's own store.
+        let scanStore = ScheduledScanStore(defaults: defaults)
+        if scene == .settingsCleanSchedule || scene == .settingsCleanScheduleDenied {
+            agents.settings.scanSchedule = .weekly
+            agents.settings.scanHour = 12
+            scanStore.lastRunAt = Date(timeIntervalSinceNow: -24 * 60 * 60)
+        }
         let view = SettingsView(permissions: permissions, clean: clean, updater: updater, initialSection: section,
-                                initialProtectionPanel: showsRules ? .rules : .none, launchAtLogin: loginItem)
+                                initialProtectionPanel: showsRules ? .rules : .none, launchAtLogin: loginItem,
+                                scanStore: scanStore)
             .environment(\.reviewHome, ReviewFixture.home)
             .environment(\.appSettings, agents.settings).environment(\.agentLimitsControl, agents)
             .environment(\.alertMonitor, alerts).environment(\.menuBarLive, live).environment(\.globalShortcut, shortcut)
@@ -148,7 +156,7 @@ extension Main {
     /// a development build does; only the release build has none.
     @MainActor private static func alertMonitor(for scene: SnapshotScene, settings: AppSettings) async throws -> AlertMonitor {
         let status: NotificationPermission = switch scene {
-        case .settingsAlertsDenied: .turnedOff
+        case .settingsAlertsDenied, .settingsCleanScheduleDenied: .turnedOff
         case .settingsAlertsAllowed: .allowed
         default: .notAsked
         }

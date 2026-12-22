@@ -246,7 +246,7 @@ final class ProjectsState {
             // D5: the start ticks are the proven sleeping projects' folders; the rest start unticked, whatever Clean's own start was.
             // Over every item of the page's categories, not only the grouped ones: Clean's start must leave no ungrouped folder ticked.
             let pageItems = Set(clean.categories.filter { Self.categoryIDs.contains($0.id) }.flatMap(\.candidates).map(\.id))
-            clean.setTicks(of: candidateIDs.union(pageItems), to: ProjectsModel.initialTicks(found))
+            clean.setTicks(of: candidateIDs.union(pageItems), to: ProjectsModel.initialTicks(found), byPerson: false)
             // D15: a scan ticks no worktree.
             setWorktreeTicks([:])
             if selected.map({ root in !found.contains { $0.root == root } }) == true { selected = nil }
