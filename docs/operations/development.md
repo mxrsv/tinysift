@@ -59,7 +59,9 @@ renders) jobs run side by side whenever the workflow's `NATIVE_PATHS` differ fro
 branch left `main` (always on `main`), `-f quick=true` skips `macos-app`, and `ci-gate` sums the run up.
 `macos-app` uploads every scene picture as the run's `scenes` artifact, kept 14 days, a failed run's included
 (`TINY_SCENE_KEEP_DIR` in [`test-native.sh`](../../scripts/test-native.sh)): `gh run download <run id> -n scenes -D <folder>`.
-They are renders of fixture data; label them as renders, never as the running app.
+They are renders of fixture data; label them as renders, never as the running app. Every `SnapshotScene` must be listed in
+[`scenes.sh`](../../scripts/scenes.sh), or [`check-scene-list.py`](../../scripts/check-scene-list.py) (`--quick`) fails: an unlisted
+scene is never rendered, checked or uploaded.
 
 #### What a branch run reuses
 
