@@ -49,7 +49,7 @@ DMG from [tinysift.app](https://tinysift.app) or the
 | **Agents** | Every Claude Code, Codex, Antigravity and OpenCode session, with CPU, memory and limits. |
 | **Menu bar** | The same readings in a popover; right-click for Smart Clean, Settings and updates. |
 | **Smart Clean** | Developer caches, logs and leftovers: Xcode DerivedData, simulators, `node_modules`, npm, pnpm, cargo and [more](docs/user/clean.md#categories). |
-| **Startup disk** | What fills the disk, by group, one level down into each group's largest items, and any folder's own level. |
+| **Disk** | What fills the disk, by group, one level down into each group's largest items, and any folder's own level. |
 
 Large Files, Duplicates, Projects, Browsers, Applications (Uninstall), Login Items and the full process list open as sheets over the
 board ([desktop guide](docs/user/desktop.md#sheets)).

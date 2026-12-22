@@ -158,8 +158,8 @@ the window's. Top to bottom:
 - One dark strip of tiles in three rows:
   - **Smart Clean**: what the last scan found and how old it is, or "No cleanup scan yet". The tile opens Smart Clean's Review and
     never starts a scan.
-  - **CPU** (share of the whole Mac and the busy cores), **Memory** (share used) and **Startup disk** (free space, with a dot for
-    every 2% used). CPU and Memory open their board popovers; the disk opens the Startup disk sheet.
+  - **CPU** (share of the whole Mac and the busy cores), **Memory** (GB in use and their share) and **Disk** (free space,
+    with a dot for every 2% used). CPU and Memory open their board popovers; Disk opens its sheet.
   - The agents: an agent limit with the share left, then the live sessions by CPU; when they do not fit, a **More** tile counts
     the rest. With none, "No agents running".
 
@@ -178,12 +178,13 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 
 ## The board
 
-- **SYSTEM** reads live and never scans: CPU and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile
-  with the last hour, the top five apps and agents (each with Quit on hover or keyboard focus) and **Open in Activity Monitor**. The
-  Startup disk tile opens the [Startup disk sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by group, one
-  level down into a group's ten largest items. A folder there opens its own level in place, with Back (⌘[); the header's **⋯** adds
-  **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu offers **Clean Inside This
-  Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
+- **SYSTEM** reads live and never scans: **CPU** shows the share in use, **Memory** the GB in use and **Disk** the GB free. CPU
+  and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile with the last hour, the top five apps
+  and agents (each with Quit on hover or keyboard focus) and **Open in Activity Monitor**. Memory's also says macOS's memory
+  pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
+  group, one level down into a group's ten largest items. A folder there opens its own level in place, with Back (⌘[); the
+  header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
+  offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
 - **CLEAN** is Smart Clean: its tile scans in place (the first scan asks about Full Disk Access in a
   [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total with **Review and clean** beside its arrow, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.

@@ -87,7 +87,7 @@ struct BoardWindow: View {
         }
         // A popover asked from outside (a notification) whose tiles are all hidden has nothing to hang from: a toast says where they are.
         .onChange(of: state.boardPopoverAsked, initial: true) { _, kind in
-            guard let kind, kind.tileKeys.allSatisfy(state.boardEditor.arrangement.hidden.contains) else { return }
+            guard let kind, state.boardEditor.arrangement.hidden.contains(kind.tileKey) else { return }
             state.boardPopoverAsked = nil
             state.actions.post(kind.hiddenNotice)
         }
@@ -206,7 +206,7 @@ private struct BoardCPUPopoverHost: View {
     }
 }
 
-/// The Memory popover on the window's live readings (D22: Pressure opens it too).
+/// The Memory popover on the window's live readings.
 private struct BoardMemoryPopoverHost: View {
     let state: AppState
     let actions: BoardPopoverActions
@@ -298,15 +298,15 @@ private struct BoardTrayHost: View {
 
 extension BoardPopoverKind {
     var hiddenNotice: ActionNotice {
-        let tiles = self == .cpu ? "CPU is hidden on the board. Show it" : "Memory and Pressure are hidden on the board. Show them"
-        return ActionNotice(tone: .info, text: "\(tiles) again in Edit Board.")
+        let tile = self == .cpu ? "CPU" : "Memory"
+        return ActionNotice(tone: .info, text: "\(tile) is hidden on the board. Show it again in Edit Board.")
     }
 
-    /// The saved keys of the tiles this popover hangs from (D22: Pressure opens Memory's).
-    var tileKeys: [String] {
+    /// The saved key of the tile this popover hangs from.
+    var tileKey: String {
         switch self {
-        case .cpu: ["cpu"]
-        case .memory: ["memory", "pressure"]
+        case .cpu: "cpu"
+        case .memory: "memory"
         }
     }
 }
@@ -315,7 +315,7 @@ extension BoardPopoverKind {
 extension AppState {
     fileprivate var boardSystemTiles: [BoardTileContent] {
         BoardSystem(usage: systemUsage, capacity: storage.diskCapacity ?? machine?.disk, sampling: sampledAt == nil && listError == nil,
-                    awaitsDisk: awaitsDiskReading, swap: machine?.swapLine() ?? .empty).tiles
+                    awaitsDisk: awaitsDiskReading).tiles
     }
 
     fileprivate func boardToolTiles(now: Date) -> [BoardTileContent] {
@@ -620,8 +620,8 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
     }
 }
 
-/// SYSTEM (D13): CPU, Memory and Pressure open their popover under the tile they hang from, with an arrow, the board not dimmed; Esc, a
-/// click outside or the close button shuts it, and a second click on its tile too (D22, D27). The tile shows the selected ring while its
+/// SYSTEM (D13): CPU and Memory open their popover under the tile they hang from, with an arrow, the board not dimmed; Esc, a
+/// click outside or the close button shuts it, and a second click on its tile too (D27). The tile shows the selected ring while its
 /// popover is open. The startup disk opens its page. A popover asked from outside the board (`AppState.boardPopoverAsked`: a toast, a
 /// notification, the menu bar popover's tile) opens under its tile as a click would.
 private struct BoardSystemStrip<Popover: View>: View {

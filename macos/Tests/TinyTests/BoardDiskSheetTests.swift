@@ -51,11 +51,11 @@ import TinyEngine
         try check(app.boardSheet == nil, "leaving the board closes its sheet, so it never comes back alone")
     }
 
-    /// D31: the Startup disk tile and the disk chip (`BoardView`'s `openChip`) both open the sheet, not the Storage page.
+    /// D31: the Disk tile and the disk chip (`BoardView`'s `openChip`) both open the sheet, not the Storage page.
     private static func theTileAndTheChipOpenTheSheet() throws {
         let disk = BoardSystem(usage: nil, capacity: FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 494_400_000_000,
                                                                      availableBytes: 69_500_000_000), sampling: false, awaitsDisk: false)
-        try check(disk.tiles.last?.target == .diskSheet, "the Startup disk tile opens the sheet: \(String(describing: disk.tiles.last?.target))")
+        try check(disk.tiles.last?.target == .diskSheet, "the Disk tile opens the sheet: \(String(describing: disk.tiles.last?.target))")
     }
 
     /// AGENTS.md: every number of the summary from one measurement. With a result, free and whole are the result's own, never the live
