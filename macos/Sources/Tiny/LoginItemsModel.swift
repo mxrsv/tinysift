@@ -30,7 +30,8 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
     let id: String
     let section: Section
     let name: String
-    /// What the second line names: an Open at Login app's path, a background item's label or program.
+    /// What the second line names: an Open at Login app's path; a background item's label, or its program or plist path where the label
+    /// only repeats the name.
     let detail: String
     /// The owner app's name; nil when no app owns it.
     var ownerName: String?
@@ -101,7 +102,9 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
         if section == .openAtLogin {
             detail = item.appPath ?? (lock == .systemSettings ? LoginItemsCopy.addedByItself(item.owner.name ?? item.name) : item.label ?? "")
         } else {
-            detail = item.label ?? item.program ?? item.plistPath ?? ""
+            // Core names a launch item by its label, so the program, then the plist, says what it runs; the label only if neither does.
+            let label = item.label == item.name ? nil : item.label
+            detail = label ?? item.program ?? item.plistPath ?? item.label ?? ""
         }
     }
 

@@ -385,7 +385,7 @@ impl Reader {
                 },
                 None => Owner {
                     state: OwnerState::Gone,
-                    name: Some(owner::app_name(path)),
+                    name: Some(owner::file_name(path)),
                     bundle_id: None,
                     app_path: None,
                 },
