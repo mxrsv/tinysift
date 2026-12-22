@@ -320,7 +320,12 @@ final class CleanState {
 
     var categories: [FfiCleanCategory] { discovery?.categories ?? [] }
     var reviewedCategories: [FfiCleanCategory] {
-        CleanReviewPresentation.reviewed(withoutCleaned(categories), selection: selection, covered: Set(coveredBy.keys),
+        // An unticked item that keeps its ticked folder in place is listed too, so the person finds what holds it.
+        let holding = (preview?.excluded ?? []).flatMap { left -> [String] in
+            if case .coversUnselected(let ids) = left.reason { return ids }
+            return []
+        }
+        return CleanReviewPresentation.reviewed(withoutCleaned(categories), selection: selection, covered: Set(coveredBy.keys).union(holding),
                                          held: protection.heldIDs, retained: reviewCategoryIDs)
     }
     /// A scan, a move or a rule change is running; each refuses the others.
