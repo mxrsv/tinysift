@@ -66,11 +66,16 @@ import TinyEngine
         let power = FakePower()
         let scan: ScheduledScan
         let store: ScheduledScanStore
+        /// Where a check's Clean writes its marker and run report: a temporary folder, never Application Support.
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-scheduled-scan-\(UUID().uuidString)")
 
         init(defaults: UserDefaults, permissions: PermissionsState? = nil, clock: @escaping () -> Date) {
             settings = AppSettings(defaults: defaults)
             engine = FakeCleanEngine()
-            state = AppState(processEngine: ScriptedProcessEngine(), cleanEngine: engine, permissions: permissions, cleanDefaults: defaults, now: clock, settings: settings)
+            state = AppState(processEngine: ScriptedProcessEngine(), cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults, now: clock, settings: settings)
+            state.clean.runRecorder.store = CleanRunReportStore(directory: directory.appendingPathComponent("clean-runs"))
+            state.clean.runRecorder.readFreeSpace = { nil }
+            state.clean.runRecorder.settleDelay = .zero
             store = ScheduledScanStore(defaults: defaults)
             scan = ScheduledScan(settings: settings, state: state, power: power, store: store, now: clock)
         }
@@ -679,7 +684,10 @@ import TinyEngine
             defer { cleanup() }
             var clock = start
             let launch = Launch(defaults: defaults, clock: { clock })
-            defer { launch.state.stop() }
+            defer {
+                launch.state.stop()
+                try? FileManager.default.removeItem(at: launch.directory)
+            }
             await launch.engine.useCategories(categories())
             launch.settings.scanSchedule = .weekly
             let clean = launch.state.clean
@@ -689,7 +697,7 @@ import TinyEngine
             await clean.requestPreview()?.value
             guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "preview and confirmation") }
             await clean.finishConfirmation(true, previewId: preview.previewId)?.value
-            try check((clean.error != nil) == fails, "the run \(fails ? "failed" : "ended")")
+            try check((clean.report == nil) == fails && (clean.error?.needsRescan == true) == fails, "the run \(fails ? "failed" : "ended")")
             try check(launch.scan.verdict() == .busy, "its \(fails ? "error" : "result") keeps the scan away")
             clock = clock.addingTimeInterval(day)
             try check(launch.scan.verdict() == .start, "for a day only")
