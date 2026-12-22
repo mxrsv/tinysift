@@ -6,10 +6,11 @@
 
 use std::path::Path;
 
-use tiny_core::cask::{list_apps_in, list_apps_one_level_in};
+use tiny_core::cask::{app_folders_readable, list_apps_in, list_apps_one_level_in};
 use tiny_core::uninstall::{
     list_app_identities, list_applications, list_system_app_identities, read_app_arch,
     read_app_details, read_bundle_executable, AppArch, AppDetails, AppEntry, APPLICATIONS_DIR,
+    SYSTEM_APP_DIRS,
 };
 
 use crate::clean::app_runner;
@@ -52,6 +53,11 @@ pub(crate) trait AppCatalog {
     /// a folder's name. The Uninstall listing never shows them.
     fn system_identities(&self) -> Vec<AppEntry> {
         Vec::new()
+    }
+    /// Whether every folder `twin_inventory` reads could be read. An app in one
+    /// that could not may use any name, so a folder found by name is then held.
+    fn claims_known(&self, _home: &Path) -> bool {
+        true
     }
     /// Every copy that could share a bundle id with an app being removed,
     /// for the duplicate-bundle-id check (O5): `identities`, then
@@ -107,5 +113,11 @@ impl AppCatalog for SystemCatalog {
 
     fn system_identities(&self) -> Vec<AppEntry> {
         list_system_app_identities()
+    }
+
+    fn claims_known(&self, home: &Path) -> bool {
+        let user = home.join("Applications");
+        let [system, utilities] = SYSTEM_APP_DIRS.map(Path::new);
+        app_folders_readable(Path::new(APPLICATIONS_DIR), &[&user, system, utilities])
     }
 }

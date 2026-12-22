@@ -523,6 +523,7 @@ fn check_item(
         check_path(target, ctx)?;
     }
     check_path(item, ctx)?;
+    nothing_runs_inside(item, ctx)?;
     policy_unchanged(ctx.policy).map_err(|stop| Halt::Stop(stop.into()))?;
     // The rules can change while the slow checks run.
     protection_skip(ctx.policy, &item.path)?;
@@ -530,6 +531,22 @@ fn check_item(
         return Err(Halt::Stop(StopReason::Cancelled));
     }
     Ok(())
+}
+
+/// A named folder can hold programs of its own (a tool the app downloaded),
+/// which the running-app check does not see: it asks about the bundle and the
+/// app's process name. The other leftovers keep to that check.
+fn nothing_runs_inside(item: &CheckedItem, ctx: &UninstallContext<'_>) -> Result<(), SkipReason> {
+    if item.ownership != Ownership::Named {
+        return Ok(());
+    }
+    match ctx.probe.probe_bundle(&item.path) {
+        Ok(false) => Ok(()),
+        Ok(true) => Err(SkipReason::InUse {
+            holder: "a program inside this folder".into(),
+        }),
+        Err(error) => Err(SkipReason::SafetyCheckFailed(error)),
+    }
 }
 
 /// The path checks, kept together so they sit right before the move.

@@ -299,6 +299,49 @@ fn a_named_folder_moves_only_when_picked_and_unchanged() {
     assert!(matches!(outcomes(&report)[1], ItemOutcome::Skipped(_)));
     assert_eq!(trash.moved(), [world.path(BUNDLE)]);
 }
+/// A named folder can hold programs that outlive the app or were started by
+/// something else (Claude keeps Claude Code in its own).
+#[test]
+fn a_named_folder_stays_while_a_program_runs_from_inside_it() {
+    use crate::clean::process::test_support::run_from;
+    let world = World::new();
+    let mut child = run_from(&world.path(NAMED).join("sub/bin"), "tiny-fixture-inside");
+    let trash = TestTrash::new();
+    let report = world.run(&[BUNDLE, NAMED], &trash);
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(
+        matches!(
+            &outcomes(&report)[1],
+            ItemOutcome::Skipped(SkipReason::InUse { .. })
+        ),
+        "{report:?}"
+    );
+    assert_eq!(trash.moved(), [world.path(BUNDLE)]);
+    // Once it has ended, the same choice goes ahead.
+    let trash = TestTrash::new();
+    world.run(&[BUNDLE, NAMED], &trash);
+    assert_eq!(trash.moved(), [world.path(BUNDLE), world.path(NAMED)]);
+}
+#[test]
+fn a_named_folder_on_another_volume_is_refused() {
+    let world = World::new();
+    let lease = world.store.lease().unwrap();
+    let trash = TestTrash::new();
+    let ctx = UninstallContext {
+        // devfs is a different device than the temp folder's volume.
+        home: Path::new("/dev"),
+        probe: &MockChecker::none(),
+        trash: &trash,
+        cancel: None,
+        progress: None,
+        policy: &lease,
+    };
+    assert_eq!(
+        check_path(&world.plan.items[NAMED], &ctx),
+        Err(SkipReason::NotOnHomeVolume)
+    );
+}
 #[test]
 fn unselected_items_are_never_moved() {
     let world = World::new();

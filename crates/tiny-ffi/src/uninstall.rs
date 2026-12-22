@@ -18,7 +18,7 @@ use tiny_core::clean::checked_execute::ItemOutcome;
 use tiny_core::clean::finder_trash::{FinderTrash, Trash};
 use tiny_core::clean::process::{AppProbe, RunnerProbe};
 use tiny_core::clean::protection::{Matcher, PolicySnapshot};
-use tiny_core::options::UninstallOptions;
+use tiny_core::options::{NameSearch, UninstallOptions};
 use tiny_core::uninstall::{
     blocked_reason, build_checked_plan, build_plan_in, doubt_reason, execute_checked_uninstall,
     name_claimant, valid_bundle_id, AppArch, AppEntry, CheckedPlan, Consent, ItemKind, Ownership,
@@ -304,7 +304,11 @@ impl TinySession {
             shallow: false,
             leftovers_only: false,
             force: false,
-            by_name,
+            by_name: match by_name {
+                false => NameSearch::Off,
+                true if catalog.claims_known(&home) => NameSearch::On,
+                true => NameSearch::Hold,
+            },
         };
         let plan = build_plan_in(&app, &opts, inventory.as_deref(), Some(&home))?;
         let executable = catalog.executable(&app.path);
@@ -530,19 +534,23 @@ fn recheck_owners(run: &Run, catalog: &dyn AppCatalog, home: &Path) -> Result<()
     if doubt.is_some() {
         return Err(refused(FfiUninstallRefusal::DuplicateBundleId));
     }
-    let claimed = run
+    let named: Vec<_> = run
         .selection
         .iter()
         .map(|&i| &run.plan.items()[i])
         .filter(|item| *item.ownership() == Ownership::Named)
-        .find_map(|item| {
-            let folder = item.path().file_name()?.to_str()?;
-            let app = name_claimant(folder, &run.app.path, &inventory)?;
-            Some(FfiUninstallRefusal::NameClaimed {
-                app,
-                path: lossy(item.path()),
-            })
-        });
+        .collect();
+    if !named.is_empty() && !catalog.claims_known(home) {
+        return Err(refused(FfiUninstallRefusal::InventoryUnavailable));
+    }
+    let claimed = named.into_iter().find_map(|item| {
+        let folder = item.path().file_name()?.to_str()?;
+        let app = name_claimant(folder, &run.app.path, &inventory)?;
+        Some(FfiUninstallRefusal::NameClaimed {
+            app,
+            path: lossy(item.path()),
+        })
+    });
     claimed.map_or(Ok(()), |refusal| Err(refused(refusal)))
 }
 

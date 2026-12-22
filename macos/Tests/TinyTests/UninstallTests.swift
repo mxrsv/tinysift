@@ -456,18 +456,28 @@ import TinyEngine
         await engine.useReport(report([("app", .movedToTrash), ("cache", .movedToTrash)], stopped: nil))
         await execute(state)
         guard let payoff = state.payoff, let figures = payoff.figures else { throw failure("payoff") }
-        try check(payoff.left.map(\.sizeBytes) == [30, 1_600] && payoff.leftBytes == 1_630 && payoff.unselectedCount == 4,
-                  "what was left is what they could have ticked: not a held or a locked one")
+        try check(payoff.left.map(\.sizeBytes) == [30, 1_600, 100] && payoff.leftBytes == 1_730 && payoff.unselectedCount == 4,
+                  "what was left is their data, a kept one too, not a folder another app may own")
+        try check(payoff.left.map(\.status) == ["Not selected", "Not selected", CleanCopy.protectionPill(.kept(ruleId: "r", rulePath: "/x"))],
+                  "each says why it stayed")
         try check(UninstallCopy.movedLine(payoff, figures: figures)
-                  == "\(CleanCopy.bytes(200)) moved to the Trash · \(CleanCopy.bytes(1_630)) of its data left", "the result line says both")
+                  == "\(CleanCopy.bytes(200)) moved to the Trash · \(CleanCopy.bytes(1_730)) of its data left", "the result line says both")
 
-        let (second, _, _, clean) = await opened(review)
+        let (second, secondEngine, _, clean) = await opened(review)
         defer { clean() }
         second.toggle("named")
         second.toggle("taken")
         try check(second.selection == ["app", "cache", "named"], "it takes a tick; a locked one does not")
         let asked = second.requestMove()
         try check(asked?.message.contains("including 1 with your data") == true, "the confirmation counts it as the person's data")
+        await secondEngine.useReport(report([("app", .movedToTrash), ("cache", .movedToTrash),
+                                             ("named", .skipped(reason: .heldByProcess, detail: nil))], stopped: nil))
+        if let id = second.pendingConfirmation { await second.finishConfirmation(true, previewId: id)?.value }
+        try check(second.payoff?.leftBytes == 1_730 && second.payoff?.left.map(\.sizeBytes) == [30, 100],
+                  "a ticked folder that did not move is still counted as left; its own row says why")
+        try check(UninstallCopy.namedNote("/Users/alice/Library/Logs/Cursor", app: "Grok Build")?.hasPrefix("“Cursor” is the name Grok Build gives itself. ") == true
+                  && UninstallCopy.namedNote("/Users/alice/Library/Logs/claude", app: "Claude") == "Usually records of what an app did",
+                  "a folder with another name than the app's says whose name it is")
         try check(UninstallCopy.refusal(.nameClaimed(app: "Other", path: "/Users/alice/Library/Logs/Discord")).contains("Other now uses the name “Discord” too"),
                   "a refusal names the app and the folder")
     }

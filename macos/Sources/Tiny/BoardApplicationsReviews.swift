@@ -301,7 +301,7 @@ private struct BoardUninstallItemRow: View {
                     .lineLimit(1).truncationMode(.middle).mayCutOff().help(item.path)
                 if item.kind == .appBundle, item.selectable { note("Always included") }
                 if let held = item.heldBy { note(CleanCopy.protection(held), warns: !CleanCopy.protectionIsPlainFact(held)) }
-                if let words = UninstallCopy.note(for: item) { note(words) }
+                if let words = UninstallCopy.note(for: item, app: uninstall.app?.name) { note(words) }
             }
             Spacer(minLength: Theme.Space.s2)
             if let held = item.heldBy {
@@ -498,7 +498,7 @@ struct BoardUninstallReport: View {
             Text(verbatim: CleanReviewPresentation.abbreviate(left.path)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                 .lineLimit(1).truncationMode(.middle).mayCutOff().help(left.path)
             Spacer(minLength: Theme.Space.s2)
-            Text("Not selected").font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label).lineLimit(1).fixedSize()
+            Text(left.status).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label).lineLimit(1).fixedSize()
             Text(CleanCopy.bytes(left.sizeBytes)).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(Theme.Look.Board.caption)
                 .frame(minWidth: BoardLayout.appsSize, alignment: .trailing)

@@ -13,6 +13,7 @@ use std::path::Path;
 
 use super::ownership::{leftover_item, matching_entries, same_entry, Match};
 use super::{AppEntry, RemovalItem};
+use crate::options::NameSearch;
 use crate::plist::{fold_name, read_app_names};
 
 /// The only folders of `~/Library` searched by name.
@@ -23,9 +24,13 @@ const MIN_NAME_CHARS: usize = 3;
 
 /// Why `sift uninstall` leaves a folder found by name where it is: its menu
 /// has one answer for every item, and a name alone needs one of its own.
-pub const NAMED_KEPT_REASON: &str = "found by the app's name only, so sift never removes it";
+pub const NAMED_KEPT_REASON: &str =
+    "matched only by the name the app gives itself, so sift never removes it";
 
 const REASON_SHARED: &str = "a folder with this name is used by macOS or by several apps";
+const REASON_GAMES: &str = "it also holds the games Steam installed";
+const REASON_UNREAD_APPS: &str =
+    "a folder of apps could not be read, so another app that uses this name cannot be ruled out";
 const REASON_TWO_SPELLINGS: &str =
     "two folders here differ only in letter case, so whose is whose is unknown";
 
@@ -63,8 +68,7 @@ const SHARED_NAMES: &[&str] = &[
     "Java",
     "Node",
     "Python",
-    // Vendors with one folder for all their products, and Steam's, which
-    // holds the games it installed.
+    // Vendors with one folder for all their products.
     "Adobe",
     "Autodesk",
     "BraveSoftware",
@@ -73,11 +77,13 @@ const SHARED_NAMES: &[&str] = &[
     "Logitech",
     "Microsoft",
     "Mozilla",
-    "Steam",
 ];
 
+/// Whether two names can be one entry on the disk. Broader than the match
+/// that offers a folder: APFS folds letters that change length ("ß" is "SS"),
+/// which only the upper case shows, and a claim must not be missed for it.
 fn same_name(a: &str, b: &str) -> bool {
-    fold_name(a) == fold_name(b)
+    fold_name(a).to_uppercase() == fold_name(b).to_uppercase()
 }
 
 /// True when a folder may be looked up under a declared name.
@@ -128,6 +134,9 @@ fn hold(
     if SHARED_NAMES.iter().any(|shared| same_name(shared, folder)) {
         return Some(REASON_SHARED.into());
     }
+    if same_name("Steam", folder) {
+        return Some(REASON_GAMES.into());
+    }
     if siblings
         .iter()
         .filter(|name| same_name(name, folder))
@@ -151,6 +160,7 @@ pub(super) fn find_named(
     app_path: &Path,
     inventory: Option<&[AppEntry]>,
     doubt: Option<&str>,
+    search: NameSearch,
 ) -> Vec<RemovalItem> {
     let declared: Vec<String> = read_app_names(&app_path.join("Contents/Info.plist"))
         .declared
@@ -163,7 +173,9 @@ pub(super) fn find_named(
     let mut items = Vec::new();
     for place in PLACES {
         let paths = matching_entries(&library.join(place), |entry| {
-            declared.iter().any(|name| same_name(name, entry))
+            declared
+                .iter()
+                .any(|name| fold_name(name) == fold_name(entry))
         });
         let found: Vec<String> = paths
             .iter()
@@ -174,7 +186,9 @@ pub(super) fn find_named(
             let listed = fs::symlink_metadata(&path)
                 .is_ok_and(|meta| meta.is_dir() || meta.file_type().is_symlink());
             if listed {
-                let held = hold(name, &found, app_path, inventory);
+                let held = hold(name, &found, app_path, inventory).or_else(|| {
+                    (search == NameSearch::Hold).then(|| REASON_UNREAD_APPS.to_string())
+                });
                 items.extend(leftover_item(
                     home,
                     library,

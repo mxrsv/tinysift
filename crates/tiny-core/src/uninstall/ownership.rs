@@ -1,6 +1,7 @@
 //! Ownership rules for uninstall leftovers (spec rules O1-O5).
 
 use super::{AppEntry, ItemKind, RemovalItem};
+use crate::options::NameSearch;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -201,7 +202,7 @@ pub(crate) fn find_leftovers(
     bundle_id: Option<&str>,
     inventory: Option<&[AppEntry]>,
     app_path: &Path,
-    by_name: bool,
+    by_name: NameSearch,
 ) -> Vec<RemovalItem> {
     let Some(id) = bundle_id.filter(|b| valid_bundle_id(b)) else {
         return Vec::new();
@@ -214,9 +215,9 @@ pub(crate) fn find_leftovers(
         .into_iter()
         .filter_map(|(path, m)| leftover_item(home, &library, path, m, doubt))
         .collect();
-    if by_name {
+    if by_name != NameSearch::Off {
         items.extend(super::named::find_named(
-            home, &library, id, app_path, inventory, doubt,
+            home, &library, id, app_path, inventory, doubt, by_name,
         ));
     }
     items
@@ -342,7 +343,7 @@ mod tests {
     }
 
     fn scan(home: &Path, inv: Option<&[AppEntry]>) -> Vec<RemovalItem> {
-        find_leftovers(home, Some(ID), inv, &app_path(), false)
+        find_leftovers(home, Some(ID), inv, &app_path(), NameSearch::Off)
     }
 
     #[test]
@@ -491,7 +492,14 @@ mod tests {
     fn display_name_and_dot_folders_are_ignored() {
         let home = lib_home(&["Application Support/App", "Caches/App"]);
         fs::create_dir_all(home.path().join(".App")).unwrap();
-        assert!(find_leftovers(home.path(), Some(ID), Some(&[]), &app_path(), true).is_empty());
+        assert!(find_leftovers(
+            home.path(),
+            Some(ID),
+            Some(&[]),
+            &app_path(),
+            NameSearch::On
+        )
+        .is_empty());
     }
 
     #[test]
@@ -536,7 +544,9 @@ mod tests {
     fn invalid_or_missing_id_lists_nothing() {
         let home = lib_home(&["Caches/com.example.App"]);
         for id in [Some("../.."), Some("."), Some(".."), Some("a/b"), None] {
-            assert!(find_leftovers(home.path(), id, Some(&[]), &app_path(), true).is_empty());
+            assert!(
+                find_leftovers(home.path(), id, Some(&[]), &app_path(), NameSearch::On).is_empty()
+            );
         }
     }
 

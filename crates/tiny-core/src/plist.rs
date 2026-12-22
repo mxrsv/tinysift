@@ -92,8 +92,8 @@ pub(crate) fn read_app_names(plist_path: &Path) -> AppNames {
     .unwrap_or_default()
 }
 
-/// `name` as two spellings of one file name compare: composed (NFC) and
-/// without letter case, as APFS treats them.
+/// `name` for comparing file names: composed (NFC) and in lower case. Narrower
+/// than APFS, which also folds letters that change length ("ß" and "SS").
 #[cfg(target_os = "macos")]
 pub(crate) fn fold_name(name: &str) -> String {
     if name.is_ascii() {

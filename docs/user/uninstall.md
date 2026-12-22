@@ -34,15 +34,17 @@ The report labels every line:
 - `name-match` — a folder directly inside `Application Support`, `Caches` or `Logs` whose whole name is
   the name the app declares for itself (letter case aside), such as `Application Support/Claude`.
   Many apps keep most of their data there. It is **never removed** by `sift`, with or without `-y` or
-  `--hard`: a name proves less than an identifier, and the menu has one answer for everything. To
-  remove it, delete the folder yourself after checking what is in it.
+  `--hard`: a name proves less than an identifier, and the menu has one answer for everything. Look
+  inside before you delete one yourself: a command-line tool can use the same name, and so can an app
+  outside the top level of `/Applications`, which `sift` does not read.
 - `report-only` — shown with a reason but **never removed**: LaunchAgents named
   `<id>.<suffix>.plist`, Group Containers named `<id>`, `group.<id>`, `<anything>.<id>`,
   `<id>.<anything>` or containing `.<id>.` (they are shared between apps), and every exact
   entry when another installed app has the same bundle identifier or `/Applications` could not
   be listed. Names that merely start with or contain the identifier without a `.` boundary
   (`<id>Helper`) are not listed. A `name-match` folder becomes `report-only` when another installed
-  app uses the name too, when macOS or several apps share it, or when two folders differ only by case.
+  app at the top level of `/Applications` uses the name too, when macOS or several apps share it, when
+  it also holds the games Steam installed, or when two folders differ only by case.
 - `uncertain` — shown with a reason but **never removed**: the entry, or its parent folder, is
   a symbolic link rather than a real file or folder.
 

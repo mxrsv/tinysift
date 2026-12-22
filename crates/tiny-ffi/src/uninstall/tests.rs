@@ -911,3 +911,31 @@ fn a_named_folder_that_changed_or_is_held_does_not_move() {
     assert!(invalid_input(run.unwrap_err()).contains("held by a saved rule"));
     assert!(trash.moved_names().is_empty());
 }
+
+/// An app in a folder that cannot be read may use the name: the named folder is
+/// held at the preview and refused at the run, and nothing else is.
+#[test]
+fn an_unread_folder_of_apps_holds_a_named_folder() {
+    let world = World::with_named_folder("Orchard");
+    world.catalog.unread_folder.store(true, Ordering::SeqCst);
+    let preview = world.preview();
+    assert!(matches!(
+        &item(&preview, NAMED).ownership,
+        FfiUninstallOwnership::ReportOnly { reason } if reason.contains("could not be read")
+    ));
+    assert!(item(&preview, "Caches/com.example.Fixture").selectable);
+
+    let world = World::with_named_folder("Orchard");
+    let trash = FakeTrash::default();
+    let preview = world.preview();
+    world.catalog.unread_folder.store(true, Ordering::SeqCst);
+    let run = world.run(&trash, &preview, &[BUNDLE, NAMED]);
+    assert_eq!(
+        expect_refusal(run.unwrap_err()),
+        FfiUninstallRefusal::InventoryUnavailable
+    );
+    assert!(trash.moved_names().is_empty());
+    let preview = world.preview();
+    let run = world.run(&trash, &preview, &[BUNDLE, PREFS]);
+    assert_eq!(run.unwrap().moved_count, 2);
+}

@@ -680,7 +680,8 @@ looked up by name without a valid bundle id. Such an item is `Ownership::Named`,
 for everything, and `-y` never do. It becomes report-only when another app in the inventory claims
 the name (declared name, file name, bundle id, or executable unless that app is background-only),
 when the name is on the fixed list of macOS and shared folders, when two folders differ only by case,
-or under an O5 doubt. A command-line tool that uses the same name is not visible to core. The app
+or under an O5 doubt. The desktop also holds it when a folder of apps could not be read
+(`claims_known`), and skips one a program is running from (`nothing_runs_inside`). A command-line tool that uses the same name is not visible to core. The app
 asks for `by_name` only while [`NamedLeftoversSwitch`](../../macos/Sources/Tiny/UninstallState.swift)
 is on, so a release build does not look.
 

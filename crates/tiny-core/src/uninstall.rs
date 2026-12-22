@@ -18,6 +18,9 @@ use std::process::Command;
 
 /// The installed-app folder both the CLI and the desktop list.
 pub const APPLICATIONS_DIR: &str = "/Applications";
+
+/// The folders of the apps that come with macOS.
+pub const SYSTEM_APP_DIRS: [&str; 2] = ["/System/Applications", "/System/Applications/Utilities"];
 const SYSTEM_BUNDLE_PREFIX: &str = "com.apple.";
 
 /// Apple-managed apps that may appear in /Applications across macOS versions.
@@ -171,7 +174,7 @@ fn identity(path: PathBuf) -> AppEntry {
 /// can claim a folder's name (`name_claimant`), though none is ever listed for
 /// removal. A folder that cannot be read has no apps.
 pub fn list_system_app_identities() -> Vec<AppEntry> {
-    ["/System/Applications", "/System/Applications/Utilities"]
+    SYSTEM_APP_DIRS
         .into_iter()
         .flat_map(|dir| app_paths_in(Path::new(dir)).unwrap_or_default())
         .map(identity)
@@ -860,7 +863,7 @@ mod tests {
             shallow: false,
             leftovers_only: true,
             force: false,
-            by_name: false,
+            by_name: crate::options::NameSearch::Off,
         };
         let plan = build_plan_in(&app, &opts, Some(&[]), Some(home.path())).unwrap();
         assert_eq!(plan.items.len(), 1);

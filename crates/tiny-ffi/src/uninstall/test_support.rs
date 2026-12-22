@@ -57,6 +57,8 @@ pub(super) struct FakeCatalog {
     /// Apps that come with macOS, which only the name check reads.
     pub(super) system: Mutex<Vec<AppEntry>>,
     pub(super) unreadable: AtomicBool,
+    /// A folder of apps outside the listing could not be read.
+    pub(super) unread_folder: AtomicBool,
     /// `None` makes the process name unknown.
     pub(super) executable: Mutex<Option<String>>,
 }
@@ -101,6 +103,9 @@ impl AppCatalog for FakeCatalog {
     }
     fn nested_identities(&self) -> Vec<AppEntry> {
         self.nested.lock().unwrap().clone()
+    }
+    fn claims_known(&self, _home: &Path) -> bool {
+        !self.unread_folder.load(Ordering::SeqCst)
     }
     fn system_identities(&self) -> Vec<AppEntry> {
         self.system.lock().unwrap().clone()
@@ -225,6 +230,7 @@ impl World {
                 user: Mutex::new(Vec::new()),
                 system: Mutex::new(Vec::new()),
                 unreadable: AtomicBool::new(false),
+                unread_folder: AtomicBool::new(false),
                 executable: Mutex::new(Some(EXE.into())),
             },
             probe: FakeProbe {

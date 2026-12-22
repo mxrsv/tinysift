@@ -88,7 +88,7 @@ impl Mac {
             app.bundle_id.as_deref(),
             inventory,
             &app.path,
-            true,
+            NameSearch::On,
         )
     }
 
@@ -220,7 +220,13 @@ fn nothing_is_looked_up_by_name_without_a_valid_identifier_or_when_off() {
     let mut app = mac.fixture();
     mac.folder("Application Support/Fixture");
     let inventory = [app.clone()];
-    let off = find_leftovers(&mac.home, Some(ID), Some(&inventory), &app.path, false);
+    let off = find_leftovers(
+        &mac.home,
+        Some(ID),
+        Some(&inventory),
+        &app.path,
+        NameSearch::Off,
+    );
     assert!(off.is_empty());
     for id in [None, Some("..".to_string())] {
         app.bundle_id = id;
@@ -338,7 +344,6 @@ fn folders_of_macos_and_shared_runtimes_are_never_offered() {
         "DiagnosticReports",
         "electron",
         "Google",
-        "Steam",
     ] {
         let mac = Mac::new();
         let app = mac.app("X", Some(ID), &[("CFBundleName", name)]);
@@ -360,4 +365,46 @@ fn two_folders_that_differ_only_in_case_hold_each_other() {
 fn composed_and_decomposed_accents_are_one_name() {
     assert!(same_name("Caf\u{e9}", "CAFE\u{301}"));
     assert!(!same_name("Caf\u{e9}", "Cafe"));
+}
+
+/// APFS keeps one entry for these, so a claim in the other spelling counts.
+#[test]
+fn a_claim_that_differs_only_as_apfs_folds_names_still_locks() {
+    let mac = Mac::new();
+    let app = mac.app("X", Some(ID), &[("CFBundleName", "Stra\u{df}e")]);
+    mac.folder("Application Support/Stra\u{df}e");
+    let other = mac.app("Other", None, &[("CFBundleName", "STRASSE")]);
+    assert!(locked_reason(&mac.scan_with(&app, &[other])).contains("uses this name too"));
+}
+
+#[test]
+fn the_steam_folder_is_held_for_what_it_holds() {
+    let mac = Mac::new();
+    let app = mac.app("Steam", Some(ID), &[("CFBundleName", "Steam")]);
+    mac.folder("Application Support/Steam");
+    let reason = locked_reason(&mac.scan_with(&app, &[]));
+    assert!(reason.contains("games"), "{reason}");
+}
+
+/// A folder of apps that could not be read may hold one that uses the name;
+/// the app's own identifier still vouches for its other leftovers.
+#[test]
+fn an_unread_folder_of_apps_holds_only_what_was_found_by_name() {
+    let mac = Mac::new();
+    let app = mac.fixture();
+    mac.folder("Application Support/Fixture");
+    mac.folder(&format!("Caches/{ID}"));
+    let inventory = [app.clone()];
+    let items = find_leftovers(
+        &mac.home,
+        Some(ID),
+        Some(&inventory),
+        &app.path,
+        NameSearch::Hold,
+    );
+    assert!(matches!(items[0].ownership, Ownership::Owned { .. }));
+    assert!(
+        matches!(&items[1].ownership, Ownership::ReportOnly { reason } if reason.contains("could not be read")),
+        "{items:?}"
+    );
 }

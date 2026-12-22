@@ -73,17 +73,15 @@ pub fn shown_path(path: &Path, library: Option<&Path>) -> String {
         .to_string()
 }
 
-/// What a kept entry's line names: where it sits, and for a folder found by
-/// name the folder itself with its size, since it can hold gigabytes.
+/// What a kept entry's line names: where it sits, and in the places searched by
+/// name, locked or not, the folder itself with its size: it can hold gigabytes.
 pub fn kept_subject(item: &RemovalItem, library: Option<&Path>) -> String {
-    match item.ownership {
-        Ownership::Named => format!(
-            "{} ({})",
-            shown_path(&item.path, library),
-            format_size(item.size)
-        ),
-        _ => kept_place(&item.path, library),
+    let place = kept_place(&item.path, library);
+    if !["Application Support", "Caches", "Logs"].contains(&place.as_str()) {
+        return place;
     }
+    let path = shown_path(&item.path, library);
+    format!("{path} ({})", format_size(item.size))
 }
 
 /// Where a kept entry sits: its folder under `~/Library` (`Group Containers`).
@@ -207,6 +205,18 @@ mod tests {
         );
         assert_eq!(kept_subject(&plan.items[3], library), "Group Containers");
         assert!(kept_reason(&plan.items[5]).is_some());
+        // One that is locked too still says which folder it is.
+        let locked = item(
+            "/L/Logs/A",
+            70,
+            Ownership::ReportOnly {
+                reason: "B uses this name too".into(),
+            },
+        );
+        assert_eq!(
+            kept_subject(&locked, library),
+            format!("Logs/A ({})", format_size(70))
+        );
         // The menu's consent is the one that removes `data` too.
         assert_eq!(MENU_CONSENT, Consent::Explicit);
         assert!(plan.items[2].ownership.allows(MENU_CONSENT));

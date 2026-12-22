@@ -77,7 +77,18 @@ pub struct UninstallOptions {
 
     /// Also list the folders named exactly as the app declares itself
     /// (`uninstall::named`). They go only when picked one by one.
-    pub by_name: bool,
+    pub by_name: NameSearch,
+}
+
+/// Whether leftovers are looked up by the app's declared name too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NameSearch {
+    Off,
+    On,
+    /// List them, each held: a folder of apps could not be read, so another
+    /// app that uses the name cannot be ruled out.
+    Hold,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

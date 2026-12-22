@@ -487,8 +487,11 @@ struct UninstallPayoff: Equatable, Identifiable {
     /// `nil` when the result could not be confirmed; then there is no moved amount.
     let report: FfiUninstallReport?
     let figures: HeroFigures.Uninstall?
-    /// The person's data in the review that they could have ticked and did not; empty while `NamedLeftoversSwitch` is off.
+    /// The person's data in the review that was not asked to move: unticked, or held by an Always keep rule. Empty while
+    /// `NamedLeftoversSwitch` is off, and `leftBytes` is then 0.
     let left: [Left]
+    /// All of the person's data that is still on the Mac: `left`, and what was asked to move and did not.
+    let leftBytes: UInt64
     /// Items of the review that were not asked to move.
     let unselectedCount: Int
     let unknownDetail: String?
@@ -496,10 +499,10 @@ struct UninstallPayoff: Equatable, Identifiable {
     struct Left: Equatable, Identifiable {
         let path: String
         let sizeBytes: UInt64
+        /// Why it stayed, in the words of the review's own row.
+        let status: String
         var id: String { path }
     }
-
-    var leftBytes: UInt64 { left.reduce(0) { $0.saturatingAdd($1.sizeBytes) } }
 
     init(app: FfiInstalledApp, report: FfiUninstallReport?, items: [FfiUninstallItem], chosen: [FfiUninstallItem],
          unknownDetail: String?) {
@@ -510,8 +513,12 @@ struct UninstallPayoff: Equatable, Identifiable {
         figures = report.map { HeroFigures.Uninstall($0, items: items, chosen: ids) }
         let unselected = items.filter { !ids.contains($0.itemId) }
         unselectedCount = unselected.count
-        left = NamedLeftoversSwitch.isOn ? unselected.filter { $0.selectable && $0.ownership.isPersonsData }
-            .map { Left(path: $0.path, sizeBytes: $0.sizeBytes) } : []
+        let data = NamedLeftoversSwitch.isOn ? items.filter(\.ownership.isPersonsData) : []
+        left = data.filter { !ids.contains($0.itemId) }.map {
+            Left(path: $0.path, sizeBytes: $0.sizeBytes, status: $0.heldBy.map(CleanCopy.protectionPill) ?? "Not selected")
+        }
+        let moved = Set((report?.results ?? []).filter { $0.outcome == .movedToTrash }.map(\.itemId))
+        leftBytes = data.filter { !moved.contains($0.itemId) }.reduce(0) { $0.saturatingAdd($1.sizeBytes) }
         self.unknownDetail = unknownDetail
     }
 }

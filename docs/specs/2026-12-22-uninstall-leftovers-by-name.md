@@ -57,10 +57,14 @@ The owner approved the direction as a whole on 2026-12-22, after seeing the meas
 | A name is ignored when it is shorter than three characters, starts with a dot, or holds `/`, `:` or a control character. Without a valid bundle identifier nothing is looked up by name either (O1 stands). | Agent's choice |
 | Who else can claim a folder (D2): every app in `twin_inventory` ([`catalog.rs`](../../crates/tiny-ffi/src/uninstall/catalog.rs)) and in `/System/Applications` with its `Utilities`, by declared name, file name, executable name or bundle identifier. An app whose Info.plist cannot be read claims its file name. The app itself, or a link to it, is not another claimant. An inventory that cannot be read, or a second copy with the same identifier (O5), locks every named folder. | Agent's choice: broad when it locks, narrow when it offers |
 | Folders that belong to macOS or to a shared runtime are never offered, whatever app declares the name: a fixed list in core (`AddressBook`, `CallHistoryDB`, `CloudDocs`, `CrashReporter`, `DiagnosticReports`, `Electron` and the like), checked by a test. | Agent's choice |
+| Steam's folder is held too, with its own reason: it holds the games Steam installed, not only Steam's data. | Agent's choice, 2026-12-22 |
+| A folder of apps that cannot be read (a vendor's folder, `~/Applications`) holds every named folder at the preview and refuses one at the run; other leftovers are not affected. | Build review, 2026-12-22 |
+| A ticked named folder is skipped while a program runs from inside it: Claude keeps Claude Code in its folder, and the running-app check asks only about the bundle and the app's process name. This adds a check and removes none (D4). | Build review, 2026-12-22 |
+| When the app's declared name is not the name the list shows (`Grok Build` declares `Cursor`), the row says whose name the folder has. | Build review, 2026-12-22 |
 | A command-line tool can share an app's name and core cannot see it (`Logs/mole`). D3 and the group's words are the only guard. | Measurement, 2026-12-22 |
 | `sift uninstall` lists named folders as kept, with the reason. Its menu takes everything selectable in one answer (`MENU_CONSENT`, [`model.rs`](../../crates/tiny/src/tui/pages/uninstall/model.rs)), so there is no per-folder consent to rely on; `-y` and `--hard` never take them. | Code read; follows D3 |
 | In the review they form their own group after Your data. Title `Under this app’s name`; subtitle `Matched by name only. Kept unless you check them.`; tag `NAME`. A locked one sits under Shown, never moved, with `<other app> uses this name too.` | Agent's proposal |
-| After an uninstall the result line also says what the person could have taken and did not: `1.6 GB of its data left`. Show Details lists those folders with their paths. Today the report only counts them (`UninstallCopy.notSelected`). | Agent's proposal: the review is often skimmed |
+| After an uninstall the result line also says how much of the person's data is still on the Mac, whatever kept it (unticked, held by an Always keep rule, or asked to move and not moved): `1.6 GB of its data left`. Show Details lists the ones not asked to move with their paths; before, the report only counted them (`UninstallCopy.notSelected`). | Agent's proposal: the review is often skimmed. Amended during the build (2026-12-22): counting only what was unticked read `4 KB left` after a ticked 1.5 GB folder failed to move |
 | Homebrew's record is each cask's `Caskroom/<token>/.metadata/INSTALL_RECEIPT.json`: all 38 casks on the owner's Mac have one, and all are read in 3 ms against about 1 s for `brew info`. The file is not a documented interface, so today's folder-name check stays as a second source: an app either one names is blocked. It is still needed for a cask that installs a package (Cloudflare WARP). | Measurement, 2026-12-22 |
 | D5 turns `Uninstall…` off for apps that have it today (iTerm and AltTab on the owner's Mac), with the existing Homebrew reason. | Follows D5 and widget-board D211 |
 | It ships after 0.17.0, whose scope is frozen (R6 of [release-0.17](2026-12-20-release-0.17.md)): both parts are older than 0.16.4, not regressions. Until the owner says it is on for release, the review's group and the result line's words sit behind a `DevFlag`. | R6; [AGENTS.md](../../AGENTS.md) |
@@ -121,10 +125,15 @@ The owner approved the direction as a whole on 2026-12-22, after seeing the meas
 
 ## Status
 
-- Next: Build order step 1.
-- Issues: this spec → MXR-251. Steps 1 to 3 and step 4 have one issue each.
-- Checkout / branch / PR: `.claude/worktrees/uninstall-leftovers-spec` / `docs/uninstall-leftovers-spec` / see the PR.
-- Checks run: read-only measurements on the owner's Mac (2026-12-22); no code was changed.
+- Next: Build order step 4 (Homebrew's record), in its own pull request. Then the owner looks at the review in the real window and
+  says whether the switch `namedLeftovers` is on for release; the cut-over deletes the switch.
+- Issues: this spec → MXR-251. Steps 1 to 3 → MXR-253. Step 4 → MXR-254.
+- Checkout / branch / PR: steps 1 to 3 on `feat/uninstall-leftovers-by-name`, see the PR.
+- Checks run (2026-12-22): AC1 to AC4 and AC8 by the Rust tests and checks, the app build included; AC7 with `--dry-run` on the
+  owner's Mac (Claude 1.52 GB and superwhisper 1.0 GB listed as `name-match`, both left out of the subtotal). A build review by a fresh
+  agent found eight defects, all fixed.
+- Not run: AC6's scene renders and every native check (CI only, when the owner asks); the Swift checks were type-checked, not run. No
+  real uninstall was made.
 - Blockers: none. The owner approved this spec on 2026-12-22.
 
 /goal AC1 to AC8 pass, and the owner accepts the review and the result line in the real window

@@ -103,11 +103,12 @@ enum UninstallCopy {
     }
 
     /// The one line under a row: what a data item holds, or why an item is never moved.
-    static func note(for item: FfiUninstallItem) -> String? {
+    /// `app` is the name the list shows, for a folder the app names differently.
+    static func note(for item: FfiUninstallItem, app: String? = nil) -> String? {
         switch item.ownership {
         case .reportOnly(let reason), .uncertain(let reason): return ownershipReason(reason)
         case .data: return dataPurpose(item.path)
-        case .named: return namedPurpose(item.path)
+        case .named: return namedNote(item.path, app: app)
         case .app, .cache: return nil
         }
     }
@@ -122,6 +123,16 @@ enum UninstallCopy {
         case _ where reason.hasSuffix(" uses this name too"): return reason + "."
         default: return sentence(reason)
         }
+    }
+
+    /// An app can name itself otherwise than its file: "Grok Build" declares "Cursor". The folder is spelled as the app declares it, so
+    /// the note says whose name it is before what the folder usually holds.
+    static func namedNote(_ path: String, app: String?) -> String? {
+        let folder = (path as NSString).lastPathComponent
+        let same = app.map { $0.caseInsensitiveCompare(folder) == .orderedSame } ?? true
+        let parts = [same ? nil : "“\(folder)” is the name \(app ?? "this app") gives itself.", namedPurpose(path).map { $0 + (same ? "" : ".") }]
+        let words = parts.compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: " ")
     }
 
     /// What a folder found by the app's name usually holds: only its place says so, hence "Usually".
@@ -302,15 +313,15 @@ enum UninstallCopy {
         return ([lead] + rest.compactMap { $0 }).joined(separator: ", ")
     }
 
-    /// The result line's words for a run that moved the app: what went, and how much of the person's data they left.
+    /// The result line's words: what went and, once the app itself did, how much of the person's data is still here, whatever kept it.
     static func movedLine(_ payoff: UninstallPayoff, figures: HeroFigures.Uninstall) -> String {
         let moved = "\(CleanCopy.bytes(figures.movedBytes)) moved to the Trash"
-        guard figures.appMoved, !payoff.left.isEmpty else { return moved }
+        guard figures.appMoved, payoff.leftBytes > 0 else { return moved }
         return "\(moved) · \(CleanCopy.bytes(payoff.leftBytes)) of its data left"
     }
 
     static let leftTitle = "Left on this Mac"
-    static let leftText = "You did not check these, so TinySift did not move them."
+    static let leftText = "TinySift did not move these: they were not checked, or you asked it to keep them."
 
     static func notSelected(_ count: Int) -> String {
         "\(CleanCopy.items(count)) \(count == 1 ? "was" : "were") not selected and \(count == 1 ? "stays" : "stay") where \(count == 1 ? "it is" : "they are")."
