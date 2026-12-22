@@ -26,14 +26,26 @@ struct SmartCleanHeldQuitButton: View {
     let names: [String]
     var blockedReason: String?
     let rescan: () -> Void
+    /// The button it is drawn as: the pill, or a board sheet's own button at a row's or an item line's size (widget-board D255).
+    var face = Face.pill
     @Environment(\.smartCleanHeldQuit) private var held
     @State private var working = false
+
+    enum Face { case pill, sheet, line }
 
     var body: some View {
         if let held, SmartCleanHeldQuitRules.groups(named: processes, in: held.groups()) != nil {
             let list = SmartCleanCards.list(names), spoken = AppQuitLabel.spoken(for: list)
-            LookButton(title: AppQuitLabel.title(for: list, namesApp: true), action: { start(held) })
+            button(AppQuitLabel.title(for: list, namesApp: true)) { start(held) }
                 .fixedSize().disabled(blockedReason != nil || working).help(blockedReason ?? spoken).accessibilityLabel(spoken)
+        }
+    }
+
+    @ViewBuilder private func button(_ title: String, action: @escaping () -> Void) -> some View {
+        switch face {
+        case .pill: LookButton(title: title, action: action)
+        case .sheet: BoardSheetButton(title: title, action: action)
+        case .line: BoardRowButton(title: title, action: action)
         }
     }
 

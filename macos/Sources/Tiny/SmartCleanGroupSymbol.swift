@@ -14,6 +14,9 @@ enum SmartCleanGroupSymbol {
 
     static func of(_ cardID: String) -> String { symbols[cardID] ?? "folder" }
 
+    /// What TinySift cannot remove (`SmartCleanManualLine`) is a category, not a group: it takes the symbol of the group it belongs to.
+    static func of(manual categoryID: String) -> String { of(categoryID == CleanModelNames.ollama ? "models" : "xc") }
+
     /// The same symbol on its System Settings tile: its `.fill` form, or the outline
     /// one drawn white where SF Symbols has no `.fill` (`globe`, `textformat`, `iphone`, `square.3.layers.3d`, `camera.viewfinder`,
     /// `chevron.left.forwardslash.chevron.right`, `clock.arrow.circlepath`, `testtube.2`).
