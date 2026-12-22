@@ -110,7 +110,7 @@ smaller window sizes.
   notification (5 GB, on by default; turning the schedule on asks macOS for permission the first time), **Don’t start before** holds the
   scan until an hour of the due day, and **Only while plugged in** (on a Mac with a battery, on by default) waits for the charger. The
   **Auto:** button on Smart Clean's sheet, beside **Scan Again**, sets the same schedule. TinySift must be open, in the menu bar at least;
-  a scan missed while it was closed runs after the next start. A scan waits while something else runs, while Smart Clean's sheet is open on
+  a scan missed while it was closed runs after the next start. A scan waits while something else runs, while a sheet is open on
   screen, and for a day after you change a tick or clean. It only reads: nothing is removed until you clean, and your ticks come back,
   except the Trash's ([scheduler](../../macos/Sources/Tiny/ScheduledScan.swift)).
   The page also has **Build output is idle after** (**7 days**, **14 days** or

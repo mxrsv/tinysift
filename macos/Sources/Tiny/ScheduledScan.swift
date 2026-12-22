@@ -199,6 +199,8 @@ enum ScheduledScanRule {
     /// stopped because the schedule went Off counts for nothing.
     private func finish(startedAt started: Date) async {
         running = nil
+        // Also after a stop or a failure, which leave an earlier scheduled scan's ticks still held for a sheet opened meanwhile.
+        state.showDeferredStartIfOpen()
         let byUser = !stoppedBySchedule
         stoppedBySchedule = false
         guard let found = state.clean.lastScan, found.finishedAt >= started else {
@@ -206,7 +208,6 @@ enum ScheduledScanRule {
             return
         }
         store.lastRunAt = found.finishedAt
-        state.showDeferredStartIfOpen()
         if byUser, settings.scanSchedule != .off { await onFinished(found) }
     }
 
@@ -270,21 +271,18 @@ enum ScheduledScanRule {
 extension AppState {
     /// CA2: nothing is running that a scan could disturb, and the user is not in the middle of anything. No scan of any page, no write (a
     /// clean, an uninstall, Homebrew, a worktree move, a Kept-paths edit) and no action; nothing the person holds in Smart Clean, Projects
-    /// or Browsers (`CleanState.holdsUser`, each page's own state, IS1); neither Smart Clean's Review nor its Result sheet, whose content
-    /// the scan replaces, open on a visible window; and the Mac awake (a dark wake is not the user's time). Not quiet now means the next
-    /// check tries again.
+    /// or Browsers (`CleanState.holdsUser`, each page's own state, IS1), nor a browser asked to quit for its Clean; no sheet open on a
+    /// visible window (the scan would replace Review's list, or hold up the Clean of another); and the Mac awake (a dark wake is not the
+    /// user's time). Not quiet now means the next check tries again.
     var isQuietForScheduledScan: Bool {
         runningScans.isEmpty && runningWrite(besides: .storage) == nil && !actions.isRunning
-            && !([clean] + pageCleanStates).contains(where: \.holdsUser) && !uninstall.isOpen
-            && !(windowReads && (screen.isCleanSurface || screen == .largeFiles || showsCleanSheet))
+            && !([clean] + pageCleanStates).contains(where: \.holdsUser) && !uninstall.isOpen && !browsers.isWorking
+            && !(windowReads && (screen.isCleanSurface || screen == .largeFiles || boardSheet != nil))
             && !asleep
     }
 
-    /// Smart Clean's Review or Result sheet is the open one.
-    private var showsCleanSheet: Bool { boardSheet?.kind == .review || boardSheet?.kind == .result }
-
-    /// A scheduled scan just finished with Smart Clean on a visible window (its Review sheet opened while the scan ran): nothing is waiting
-    /// for a first open, so tick now what a hand scan would have (`CleanState.applyDeferredStart`).
+    /// Smart Clean is on a visible window: a scheduled scan's ticks wait for no other open, so tick now what a hand scan would have
+    /// (`CleanState.applyDeferredStart`, which does nothing while a scan runs or once the ticks were shown).
     func showDeferredStartIfOpen() {
         if windowReads, screen.isCleanSurface || boardSheet?.kind == .review { clean.applyDeferredStart() }
     }
@@ -357,7 +355,7 @@ struct ScanScheduleFacts {
             return "\(failed ? "The last try failed. " : "")Next: \(Self.day(due, timeZone: calendar.timeZone))."
         }
         if needsPower, hasBattery, !onMains { return "Due now, once your Mac is plugged in." }
-        return "Due now, once TinySift isn’t busy."
+        return "Due now, once TinySift isn’t in use."
     }
 
     /// `Mon, Dec 28`: English whatever the Mac's region, like Clean's other dates.

@@ -27,11 +27,14 @@ import TinyEngine
         try theHourAndThePowerSwitchMoveTheDueMoment()
         try await theCardsSettingsReachTheScheduler()
         try await aSheetOpenedDuringTheScanGetsItsTicks()
+        try await theSheetThatComesBackKeepsItsTicks()
+        try await aCleanThatEndedHoldsTheScheduleForADay()
+        try await theFirstScanIsThePersons()
         try await turningTheScheduleOnAsksForNotifications()
         try theSheetsMenuSetsTheSameSchedule()
         try theLineSaysWhenTheNextScanComes()
         print(
-            "PASS: 22 scheduled scan checks (the hour and Only on power move the due moment and reach the scheduler, the line in Settings says when the next scan comes, the sheet's menu sets the same schedule, turning it on asks macOS for notifications, a sheet opened during the scan gets its ticks, Off never scans, due and mains and quiet, a month and a scan by hand, a missed scan at the next start, a failed scan retried later, a scheduled scan ticks nothing and a hand scan still preselects, a scan of some categories keeps the held start, Smart Clean's scan by ID, the alert once per episode at its level, the user's ticks, result, page, window and sleep keep it away, the first open after a scheduled scan ticks a hand scan's start once, a stopped scan counts and a failed one waits a day, Off stops the running scan with no alert and keeps the scan the user queued behind it, hand scans and cleans end the alert's episode and never fire it, a desktop Mac is on mains, Smart Clean's next-scan date agrees with the rule; the engine got no preview or clean request)"
+            "PASS: 25 scheduled scan checks (the hour and Only on power move the due moment and reach the scheduler, the line in Settings says when the next scan comes, the sheet's menu sets the same schedule, turning it on asks macOS for notifications, a sheet opened during the scan gets its ticks, Off never scans, due and mains and quiet, a month and a scan by hand, a missed scan at the next start, a failed scan retried later, a scheduled scan ticks nothing and a hand scan still preselects, a scan of some categories keeps the held start, Smart Clean's scan by ID, the alert once per episode at its level, the user's ticks, result, page, window and sleep keep it away, the first open after a scheduled scan ticks a hand scan's start once, a stopped scan counts and a failed one waits a day, Off stops the running scan with no alert and keeps the scan the user queued behind it, hand scans and cleans end the alert's episode and never fire it, a desktop Mac is on mains, Smart Clean's next-scan date agrees with the rule; the engine got no preview or clean request)"
         )
     }
 
@@ -64,10 +67,10 @@ import TinyEngine
         let scan: ScheduledScan
         let store: ScheduledScanStore
 
-        init(defaults: UserDefaults, clock: @escaping () -> Date) {
+        init(defaults: UserDefaults, permissions: PermissionsState? = nil, clock: @escaping () -> Date) {
             settings = AppSettings(defaults: defaults)
             engine = FakeCleanEngine()
-            state = AppState(processEngine: ScriptedProcessEngine(), cleanEngine: engine, cleanDefaults: defaults, now: clock, settings: settings)
+            state = AppState(processEngine: ScriptedProcessEngine(), cleanEngine: engine, permissions: permissions, cleanDefaults: defaults, now: clock, settings: settings)
             store = ScheduledScanStore(defaults: defaults)
             scan = ScheduledScan(settings: settings, state: state, power: power, store: store, now: clock)
         }
@@ -640,6 +643,76 @@ import TinyEngine
         try check(!launch.state.clean.selection.isEmpty, "the open sheet shows the scan's start ticks")
     }
 
+    /// B14: the window is covered or closed with the Review sheet open, a scheduled scan runs, and the sheet that comes back has its ticks;
+    /// so has a Review reached from another sheet.
+    private static func theSheetThatComesBackKeepsItsTicks() async throws {
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        var clock = start
+        let launch = Launch(defaults: defaults, clock: { clock })
+        defer { launch.state.stop() }
+        await launch.engine.useCategories(categories())
+        launch.settings.scanSchedule = .weekly
+        let clean = launch.state.clean
+        await clean.scan()?.value
+        launch.state.openReviewSheet()
+        clean.toggle(candidate: "c")
+        let own = clean.selection
+        launch.state.visible = false
+        clock = start.addingTimeInterval(8 * day)
+        try await expect(await launch.check(), "the scan runs behind the window")
+        launch.state.visible = true
+        try check(clean.selection == own, "the sheet shows the person's ticks again, got \(clean.selection.sorted())")
+        launch.state.boardSheet = nil
+        clock = clock.addingTimeInterval(8 * day)
+        try await expect(await launch.check(), "the next scan runs")
+        launch.state.boardSheet = .disk
+        try check(clean.selection.isEmpty, "another sheet leaves the ticks held")
+        launch.state.boardFollow(.review(.top))
+        try check(clean.selection == own, "a Review reached from another sheet has them")
+    }
+
+    /// B14: a Clean that just ended, or failed, holds the schedule for a day, so its words are not gone before the person reads them.
+    private static func aCleanThatEndedHoldsTheScheduleForADay() async throws {
+        for fails in [false, true] {
+            let (defaults, cleanup) = suite()
+            defer { cleanup() }
+            var clock = start
+            let launch = Launch(defaults: defaults, clock: { clock })
+            defer { launch.state.stop() }
+            await launch.engine.useCategories(categories())
+            launch.settings.scanSchedule = .weekly
+            let clean = launch.state.clean
+            await clean.scan()?.value
+            clock = start.addingTimeInterval(8 * day)
+            if fails { await launch.engine.failExecute(with: .Busy) }
+            await clean.requestPreview()?.value
+            guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "preview and confirmation") }
+            await clean.finishConfirmation(true, previewId: preview.previewId)?.value
+            try check((clean.error != nil) == fails, "the run \(fails ? "failed" : "ended")")
+            try check(launch.scan.verdict() == .busy, "its \(fails ? "error" : "result") keeps the scan away")
+            clock = clock.addingTimeInterval(day)
+            try check(launch.scan.verdict() == .start, "for a day only")
+        }
+    }
+
+    /// Settings-redesign S17: on a Mac never scanned the first scan, and its Full Disk Access question, are the person's.
+    private static func theFirstScanIsThePersons() async throws {
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        let probes = PermissionProbes(fullDiskAccess: { .blocked("blocked") }, finderAutomation: { .observed("allowed") })
+        let permissions = PermissionsState(defaults: defaults, probes: probes, open: { _ in true })
+        permissions.beginLaunch()
+        let launch = Launch(defaults: defaults, permissions: permissions, clock: { start })
+        defer { launch.state.stop() }
+        await launch.engine.useCategories(categories())
+        launch.settings.scanSchedule = .weekly
+        try check(permissions.asksBeforeScan && launch.scan.verdict() == .waitsForFirstScan, "the schedule waits")
+        try await expect(await !launch.check(), "and starts nothing")
+        permissions.scanWithoutAccess()
+        try check(launch.scan.verdict() == .start, "the question answered, it may start")
+    }
+
     /// B14, AL5: the scan's Notify starts on, so turning the schedule on asks macOS once; Off and a Notify turned off never ask.
     private static func turningTheScheduleOnAsksForNotifications() async throws {
         let (defaults, cleanup) = suite()
@@ -691,9 +764,9 @@ import TinyEngine
         try check(next(start) { $0.schedule = .off } == nil, "Off has no next scan")
         try check(ScanScheduleFacts(schedule: .off).note(now: start) == ScanScheduleCopy.note, "Off still says what a scan does")
         try check(next(start + Self.day) == "Next: \(day(start + 7 * Self.day)).", "ahead: the day")
-        try check(next(start + 7 * Self.day) == "Due now, once TinySift isn’t busy.", "due and held back")
+        try check(next(start + 7 * Self.day) == "Due now, once TinySift isn’t in use.", "due and held back")
         try check(next(start + 7 * Self.day) { $0.onMains = false } == "Due now, once your Mac is plugged in.", "due on battery")
-        try check(next(start + 7 * Self.day) { $0.onMains = false; $0.needsPower = false } == "Due now, once TinySift isn’t busy.", "power does not matter")
+        try check(next(start + 7 * Self.day) { $0.onMains = false; $0.needsPower = false } == "Due now, once TinySift isn’t in use.", "power does not matter")
         try check(next(start + 7 * Self.day) { $0.scanning = true } == "Scanning now.", "running")
         let tried = start + 8 * Self.day
         try check(next(tried + 60) { $0.lastAttempt = tried } == "The last try failed. Next: \(day(tried + Self.day)).", "a failed try and its next day")

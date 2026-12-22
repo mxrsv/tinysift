@@ -576,13 +576,14 @@ final class CleanState {
     }
 
     /// `setTicks(in:to:)` over some items rather than whole categories: a Smart Clean card holds part of a category (HC29).
-    func setTicks(of items: Set<String>, to wanted: Set<String>) {
+    /// `byPerson` is off for the ticks a page's own scan starts with, which hold no scheduled scan back (`touchedAt`).
+    func setTicks(of items: Set<String>, to wanted: Set<String>, byPerson: Bool = true) {
         guard phase == .ready, !protection.isWriting else { return }
         let blocked = protection.heldIDs.union(cleanedIDs)
         let next = selection.subtracting(items.subtracting(wanted)).union(items.intersection(wanted).subtracting(blocked))
         guard next != selection else { return }
         selection = next
-        touchedAt = now()
+        if byPerson { touchedAt = now() }
         selectionChanged()
     }
 
@@ -809,9 +810,11 @@ final class CleanState {
                 finish(.ready)
             } catch let error as FfiError {
                 runRecorder.fail(String(describing: error), at: now())
+                touchedAt = now()
                 requireRescan(CleanCopy.error(error, during: .execute))
             } catch {
                 runRecorder.fail(String(describing: error), at: now())
+                touchedAt = now()
                 // A Rust panic or bridge failure: items may or may not have moved.
                 actions.post(CleanCopy.unknownOutcome(summary))
                 requireRescan(CleanError(message: "TinySift could not confirm what was cleaned. Check the Trash and the paths you reviewed before scanning again.",
