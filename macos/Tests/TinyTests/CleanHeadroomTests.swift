@@ -235,13 +235,15 @@ import TinyEngine
                   "Old Agent Versions: its old releases, all in the round button: \(String(describing: byGroup["agent-versions"]))")
         try check(own("models") == 1000 && byGroup["models"] == 0, "AI models: its Clean removes 1000, none of it in the round button")
         try check(own("ed") == 40 && byGroup["ed"] == 0, "a path inside another group's round-button path is not counted twice: \(String(describing: byGroup["ed"]))")
-        try check(own("pkg") == 300 && byGroup["pkg"] == 300 && own("user-caches") == 100 && byGroup["user-caches"] == 100, "groups that are all round button")
+        try check(own("user-caches") == 100 && byGroup["user-caches"] == 100, "a group that is all round button")
+        try check(byGroup["pkg"] == 300 && own("pkg") == 0,
+                  "the round button names vs-1 too, so it takes the folder around it; the packages' own Clean does not name it and leaves the folder: \(own("pkg"))")
         try check(byGroup["logs"] == 0 && byGroup["xc"] == 0, "a group with nothing in the round button gets zero, not a missing part")
         try check(byGroup.values.reduce(0, +) == round.totals.bytes && round.totals.bytes == 800,
                   "the full parts add up to the round button's amount: \(byGroup.values.reduce(0, +)) vs \(round.totals.bytes)")
         try check(byGroup.keys.count == all.flatMap { C.cards[$0] ?? [] }.count, "every card has an entry, and card IDs are unique across screens")
-        try check(all.flatMap { C.cards[$0] ?? [] }.allSatisfy { (byGroup[$0.id] ?? 0) <= own($0.id) },
-                  "no group draws more full tone than its own Clean")
+        try check(all.flatMap { C.cards[$0] ?? [] }.allSatisfy { $0.id == "pkg" || (byGroup[$0.id] ?? 0) <= own($0.id) },
+                  "no group draws more full tone than its own Clean, but for the folder only a wider Clean may take")
         let within = basis.roundButton(screens: all, within: ["agent-releases"])
         try check(within.candidateIDs == ["ar-1"] && within.totals.bytes == 400, "the query also answers for a category set: \(within.candidateIDs)")
     }
