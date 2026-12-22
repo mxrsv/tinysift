@@ -8,9 +8,28 @@ use std::path::Path;
 /// when missing, unreadable, non-string, empty, or on non-macOS platforms.
 #[cfg(target_os = "macos")]
 pub(crate) fn read_string(plist_path: &Path, key: &str) -> Option<String> {
+    use objc2_foundation::NSString;
+
+    with_dictionary(plist_path, |dict| {
+        let value = dict.objectForKey(&NSString::from_str(key))?;
+        let text = value.downcast::<NSString>().ok()?.to_string();
+        let trimmed = text.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_string())
+    })
+}
+
+#[cfg(target_os = "macos")]
+type PlistDictionary =
+    objc2_foundation::NSDictionary<objc2_foundation::NSString, objc2::runtime::AnyObject>;
+
+/// Runs `read` on the dictionary in `plist_path`, a regular file only.
+#[cfg(target_os = "macos")]
+fn with_dictionary<T>(
+    plist_path: &Path,
+    read: impl FnOnce(&PlistDictionary) -> Option<T>,
+) -> Option<T> {
     use objc2::rc::autoreleasepool;
-    use objc2::runtime::AnyObject;
-    use objc2_foundation::{NSDictionary, NSString, NSURL};
+    use objc2_foundation::{NSString, NSURL};
 
     let meta = std::fs::symlink_metadata(plist_path).ok()?;
     if !meta.file_type().is_file() {
@@ -20,15 +39,80 @@ pub(crate) fn read_string(plist_path: &Path, key: &str) -> Option<String> {
     autoreleasepool(|_| {
         let url = NSURL::fileURLWithPath(&NSString::from_str(posix));
         // SAFETY: Foundation reads a local property list file into an immutable NSDictionary.
-        let dict =
-            unsafe { NSDictionary::<NSString, AnyObject>::dictionaryWithContentsOfURL_error(&url) }
-                .ok()?;
-        let key_ns = NSString::from_str(key);
-        let value = dict.objectForKey(&key_ns)?;
-        let text = value.downcast::<NSString>().ok()?.to_string();
-        let trimmed = text.trim();
-        (!trimmed.is_empty()).then(|| trimmed.to_string())
+        let dict = unsafe { PlistDictionary::dictionaryWithContentsOfURL_error(&url) }.ok()?;
+        read(&dict)
     })
+}
+
+/// What an app's Info.plist calls it, read in one pass.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct AppNames {
+    /// `CFBundleDisplayName`, then `CFBundleName`.
+    pub declared: Vec<String>,
+    /// `CFBundleExecutable`.
+    pub executable: Option<String>,
+    /// `LSBackgroundOnly`.
+    pub background_only: bool,
+}
+
+/// Reads [`AppNames`] from `plist_path`. Never follows a symlink there; an
+/// unreadable file has no names.
+#[cfg(target_os = "macos")]
+pub(crate) fn read_app_names(plist_path: &Path) -> AppNames {
+    use objc2_foundation::{NSNumber, NSString};
+
+    with_dictionary(plist_path, |dict| {
+        let text = |key: &str| {
+            let value = dict.objectForKey(&NSString::from_str(key))?;
+            let text = value.downcast::<NSString>().ok()?.to_string();
+            let trimmed = text.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        };
+        // A plist holds the flag as a boolean, a number or a string.
+        let background_only = dict
+            .objectForKey(&NSString::from_str("LSBackgroundOnly"))
+            .is_some_and(|value| match value.downcast::<NSNumber>() {
+                Ok(number) => number.boolValue(),
+                Err(value) => value.downcast::<NSString>().is_ok_and(|text| {
+                    matches!(
+                        text.to_string().trim().to_ascii_lowercase().as_str(),
+                        "1" | "yes" | "true"
+                    )
+                }),
+            });
+        Some(AppNames {
+            declared: ["CFBundleDisplayName", "CFBundleName"]
+                .into_iter()
+                .filter_map(text)
+                .collect(),
+            executable: text("CFBundleExecutable"),
+            background_only,
+        })
+    })
+    .unwrap_or_default()
+}
+
+/// `name` as two spellings of one file name compare: composed (NFC) and
+/// without letter case, as APFS treats them.
+#[cfg(target_os = "macos")]
+pub(crate) fn fold_name(name: &str) -> String {
+    if name.is_ascii() {
+        return name.to_ascii_lowercase();
+    }
+    objc2_foundation::NSString::from_str(name)
+        .precomposedStringWithCanonicalMapping()
+        .to_string()
+        .to_lowercase()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn fold_name(name: &str) -> String {
+    name.to_lowercase()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn read_app_names(_plist_path: &Path) -> AppNames {
+    AppNames::default()
 }
 
 #[cfg(not(target_os = "macos"))]

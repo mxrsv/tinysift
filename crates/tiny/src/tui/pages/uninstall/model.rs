@@ -6,7 +6,7 @@ use std::path::{Component, Path};
 
 use tiny_core::uninstall::{AppEntry, Consent, LeftoverClass, Ownership, Plan, RemovalItem};
 
-use crate::tui::widgets::size_format::format_count;
+use crate::tui::widgets::size_format::{format_count, format_size};
 
 /// The consent the command's interactive menu gives Move to Trash and Hard
 /// delete (`render/uninstall.rs`, `Consent::Explicit` when `-y` is not given):
@@ -58,15 +58,7 @@ pub fn label(item: &RemovalItem) -> &'static str {
         Ownership::Owned {
             class: LeftoverClass::DataRisk,
         } => "data",
-        Ownership::ReportOnly { .. } | Ownership::Uncertain { .. } => "kept",
-    }
-}
-
-/// The engine's reason for keeping an entry, if it keeps it.
-pub fn kept_reason(item: &RemovalItem) -> Option<&str> {
-    match &item.ownership {
-        Ownership::ReportOnly { reason } | Ownership::Uncertain { reason } => Some(reason),
-        Ownership::AppBundle | Ownership::Owned { .. } => None,
+        Ownership::Named | Ownership::ReportOnly { .. } | Ownership::Uncertain { .. } => "kept",
     }
 }
 
@@ -79,6 +71,19 @@ pub fn shown_path(path: &Path, library: Option<&Path>) -> String {
         .unwrap_or(path)
         .display()
         .to_string()
+}
+
+/// What a kept entry's line names: where it sits, and for a folder found by
+/// name the folder itself with its size, since it can hold gigabytes.
+pub fn kept_subject(item: &RemovalItem, library: Option<&Path>) -> String {
+    match item.ownership {
+        Ownership::Named => format!(
+            "{} ({})",
+            shown_path(&item.path, library),
+            format_size(item.size)
+        ),
+        _ => kept_place(&item.path, library),
+    }
 }
 
 /// Where a kept entry sits: its folder under `~/Library` (`Group Containers`).
@@ -139,6 +144,7 @@ pub fn figures(plan: &Plan) -> Figures {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render::uninstall::kept_reason;
     use std::path::PathBuf;
     use tiny_core::uninstall::ItemKind;
 
@@ -176,22 +182,31 @@ mod tests {
                     50,
                     Ownership::Uncertain { reason: "s".into() },
                 ),
+                item("/L/Application Support/A", 60, Ownership::Named),
             ],
             blocked: None,
         };
         let labels: Vec<_> = plan.items.iter().map(label).collect();
-        assert_eq!(labels, ["app", "cache", "data", "kept", "kept"]);
+        assert_eq!(labels, ["app", "cache", "data", "kept", "kept", "kept"]);
         assert_eq!(
             figures(&plan),
             Figures {
                 app: 10,
                 cache: 20,
                 data: 30,
-                kept: 2,
+                kept: 3,
                 items: 3,
                 removable: 60,
             }
         );
+        // A folder found by name is kept too, named with its size.
+        let library = Some(Path::new("/L"));
+        assert_eq!(
+            kept_subject(&plan.items[5], library),
+            format!("Application Support/A ({})", format_size(60))
+        );
+        assert_eq!(kept_subject(&plan.items[3], library), "Group Containers");
+        assert!(kept_reason(&plan.items[5]).is_some());
         // The menu's consent is the one that removes `data` too.
         assert_eq!(MENU_CONSENT, Consent::Explicit);
         assert!(plan.items[2].ownership.allows(MENU_CONSENT));

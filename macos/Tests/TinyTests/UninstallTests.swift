@@ -24,9 +24,11 @@ import TinyEngine
         try heroFiguresRankApps()
         try heroBarFollowsThePointer()
         try await payoffIsRetainedUntilDone()
+        try await aFolderFoundByNameIsThePersonsChoice()
+        try await theSwitchDecidesWhetherNamesAreSearched()
         try await appScreenUsesItsEngineAndHidesTheInspector()
         print(
-            "PASS: 18 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, loading arc lists what core lists)"
+            "PASS: 20 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, a folder found by name unticked and counted as the person's data, the switch, loading arc lists what core lists)"
         )
     }
 
@@ -436,6 +438,57 @@ import TinyEngine
         try check(executed == 2, "only the two confirmed runs executed")
     }
 
+    /// A folder found by the app's name (spec 2026-12-22-uninstall-leftovers-by-name): never ticked ahead, counted as the person's data
+    /// once ticked, and said after the run when it stayed.
+    private static func aFolderFoundByNameIsThePersonsChoice() async throws {
+        let before = NamedLeftoversSwitch.override
+        defer { NamedLeftoversSwitch.override = before }
+        NamedLeftoversSwitch.override = true
+        let locked = item("taken", .reportOnly(reason: "iTerm uses this name too"))
+        let review = preview(items: [item("app", .app), item("cache", .cache), item("data", .data, size: 30), item("named", .named, size: 1_600),
+                                     item("held", .data, heldBy: .kept(ruleId: "r", rulePath: "/x")), locked])
+        let (state, engine, _, cleanup) = await opened(review)
+        defer { cleanup() }
+        try check(state.selection == ["app", "cache"], "a folder found by name starts unticked")
+        try check(UninstallCopy.group(of: item("named", .named)) == .named && UninstallCopy.group(of: locked) == .shown,
+                  "it has its own group; a locked one is shown with what never moves")
+        try check(UninstallCopy.note(for: locked) == "iTerm uses this name too.", "the other app keeps its own capitals")
+        await engine.useReport(report([("app", .movedToTrash), ("cache", .movedToTrash)], stopped: nil))
+        await execute(state)
+        guard let payoff = state.payoff, let figures = payoff.figures else { throw failure("payoff") }
+        try check(payoff.left.map(\.sizeBytes) == [30, 1_600] && payoff.leftBytes == 1_630 && payoff.unselectedCount == 4,
+                  "what was left is what they could have ticked: not a held or a locked one")
+        try check(UninstallCopy.movedLine(payoff, figures: figures)
+                  == "\(CleanCopy.bytes(200)) moved to the Trash · \(CleanCopy.bytes(1_630)) of its data left", "the result line says both")
+
+        let (second, _, _, clean) = await opened(review)
+        defer { clean() }
+        second.toggle("named")
+        second.toggle("taken")
+        try check(second.selection == ["app", "cache", "named"], "it takes a tick; a locked one does not")
+        let asked = second.requestMove()
+        try check(asked?.message.contains("including 1 with your data") == true, "the confirmation counts it as the person's data")
+        try check(UninstallCopy.refusal(.nameClaimed(app: "Other", path: "/Users/alice/Library/Logs/Discord")).contains("Other now uses the name “Discord” too"),
+                  "a refusal names the app and the folder")
+    }
+
+    /// Off, core is not asked to look by name and the result line reads as before.
+    private static func theSwitchDecidesWhetherNamesAreSearched() async throws {
+        let before = NamedLeftoversSwitch.override
+        defer { NamedLeftoversSwitch.override = before }
+        for on in [true, false] {
+            NamedLeftoversSwitch.override = on
+            let (state, engine, _, cleanup) = await opened()
+            defer { cleanup() }
+            let asked = await engine.askedByName
+            try check(asked == [on], "the preview asks core by the switch")
+            await execute(state)
+            guard let payoff = state.payoff, let figures = payoff.figures else { throw failure("payoff") }
+            let line = UninstallCopy.movedLine(payoff, figures: figures)
+            try check(payoff.left.isEmpty != on && line.contains("left") == on, "only a build with the switch on says what was left")
+        }
+    }
+
     // MARK: Fixtures
 
     static func make(now: @escaping () -> Date = Date.init) -> (UninstallState, FakeUninstallEngine, InFlightMarker, () -> Void) {
@@ -468,7 +521,7 @@ import TinyEngine
     nonisolated static func item(_ id: String, _ ownership: FfiUninstallOwnership, size: UInt64? = nil, selectable: Bool? = nil,
                                  heldBy: FfiProtectionGuard? = nil) -> FfiUninstallItem {
         let movable: Bool = switch ownership {
-        case .app, .cache, .data: heldBy == nil
+        case .app, .cache, .data, .named: heldBy == nil
         case .reportOnly, .uncertain: false
         }
         let path = ownership == .app ? "/Applications/Discord.app" : "/Users/alice/Library/Caches/\(id)"
@@ -516,6 +569,8 @@ import TinyEngine
 /// Scripted uninstall engine; it never touches the filesystem.
 actor FakeUninstallEngine: UninstallEngine {
     private(set) var calls: [String] = []
+    /// `byName` of each preview asked for.
+    private(set) var askedByName: [Bool] = []
     private(set) var executions: [(preview: String, items: [String])] = []
     private(set) var markersDuringExecute: [String] = []
     private(set) var lastToken: CancellationToken?
@@ -576,8 +631,9 @@ actor FakeUninstallEngine: UninstallEngine {
                                 sizeBytes: 10, lastUsedDays: 2, blockedReason: "system app (com.apple.Safari) — refuse")]
     }
 
-    func uninstallPreview(_ appId: String) async throws -> FfiUninstallPreview {
+    func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
         calls.append("preview")
+        askedByName.append(byName)
         let failure = previewError, answer = nextPreview
         if holdingPreview { await withCheckedContinuation { heldPreview = $0 } }
         if let failure { throw failure }

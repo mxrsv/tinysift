@@ -323,3 +323,40 @@ fn cli_stops_after_a_kept_cache_refusal() {
     assert_eq!(report.results[2].outcome, ItemOutcome::NotAttempted);
     assert_eq!(trash.moved(), [world.path(BUNDLE)]);
 }
+
+/// The menu answers for every item at once, so no answer of it covers a
+/// folder found by name, even one named by its index.
+#[test]
+fn the_command_refuses_a_named_folder_on_both_routes() {
+    for permanent in [false, true] {
+        let world = World::new();
+        let lease = world.store.lease().unwrap();
+        let trash = TestTrash::new();
+        let delete = DeleteSink {
+            calls: Mutex::default(),
+            fail_on: None,
+        };
+        let ctx = UninstallContext {
+            home: &world.home,
+            probe: &MockChecker::none(),
+            trash: &trash,
+            cancel: None,
+            progress: None,
+            policy: &lease,
+        };
+        let run = execute_cli_uninstall(
+            &world.plan,
+            &BTreeSet::from([BUNDLE, NAMED]),
+            &ctx,
+            permanent.then_some(&delete as &dyn Delete),
+        );
+        assert_eq!(
+            run.unwrap_err(),
+            UninstallRefusal::NotSelectable {
+                index: NAMED,
+                reason: crate::uninstall::NAMED_KEPT_REASON.into(),
+            }
+        );
+        assert!(trash.moved().is_empty() && delete.calls.lock().unwrap().is_empty());
+    }
+}

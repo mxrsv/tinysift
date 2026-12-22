@@ -14,7 +14,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{ItemKind, Ownership, Plan};
+use super::{ItemKind, Ownership, Plan, NAMED_KEPT_REASON};
 use crate::clean::checked_execute::{
     ancestors_are_real_dirs, home_device, policy_unchanged, protection_skip, ItemOutcome,
     SkipReason, StopReason as CleanStop,
@@ -321,7 +321,7 @@ pub fn execute_checked_uninstall_action(
     ctx: &UninstallContext<'_>,
     delete: Option<&dyn Delete>,
 ) -> Result<UninstallReport, UninstallRefusal> {
-    execute_selected(plan, selection, ctx, delete, false)
+    execute_selected(plan, selection, ctx, delete, Route::Desktop)
 }
 
 /// Preserve the CLI's stop-on-first-failure contract without changing the
@@ -332,7 +332,26 @@ pub(super) fn execute_cli_uninstall(
     ctx: &UninstallContext<'_>,
     delete: Option<&dyn Delete>,
 ) -> Result<UninstallReport, UninstallRefusal> {
-    execute_selected(plan, selection, ctx, delete, true)
+    execute_selected(plan, selection, ctx, delete, Route::Cli)
+}
+
+/// Whose rules a run follows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Route {
+    /// The review: each item was picked by itself, and one that fails leaves
+    /// the others to go on.
+    Desktop,
+    /// The command: one answer for every item, and it stops at a failure.
+    Cli,
+}
+
+impl Route {
+    fn consent(self) -> Consent {
+        match self {
+            Self::Desktop => Consent::PerItem,
+            Self::Cli => Consent::Explicit,
+        }
+    }
 }
 
 fn execute_selected(
@@ -340,9 +359,9 @@ fn execute_selected(
     selection: &BTreeSet<usize>,
     ctx: &UninstallContext<'_>,
     delete: Option<&dyn Delete>,
-    stop_on_failure: bool,
+    route: Route,
 ) -> Result<UninstallReport, UninstallRefusal> {
-    let order = execution_order(plan, selection)?;
+    let order = execution_order(plan, selection, route.consent())?;
     let target = (!order
         .iter()
         .any(|&index| plan.items[index].kind == ItemKind::AppBundle))
@@ -385,7 +404,7 @@ fn execute_selected(
         };
         // The CLI stops at any failure/refusal. Both routes keep leftovers
         // when their bundle could not be removed.
-        blocked |= (stop_on_failure || item.kind == ItemKind::AppBundle)
+        blocked |= (route == Route::Cli || item.kind == ItemKind::AppBundle)
             && !matches!(outcome, ItemOutcome::MovedToTrash | ItemOutcome::Deleted);
         report.results.push(ItemResult {
             index,
@@ -402,10 +421,11 @@ fn execute_selected(
 }
 
 /// The selected indexes, the bundle first and then plan order. Selecting
-/// anything an explicit choice may not remove refuses the whole run.
+/// anything `consent` does not cover refuses the whole run.
 fn execution_order(
     plan: &CheckedPlan,
     selection: &BTreeSet<usize>,
+    consent: Consent,
 ) -> Result<Vec<usize>, UninstallRefusal> {
     if selection.is_empty() {
         return Err(UninstallRefusal::NothingSelected);
@@ -415,11 +435,12 @@ fn execution_order(
             .items
             .get(index)
             .ok_or(UninstallRefusal::UnknownItem(index))?;
-        if !item.ownership.allows(Consent::Explicit) {
+        if !item.ownership.allows(consent) {
             let reason = match &item.ownership {
                 Ownership::ReportOnly { reason } | Ownership::Uncertain { reason } => {
                     reason.clone()
                 }
+                Ownership::Named => NAMED_KEPT_REASON.into(),
                 _ => "not removable".into(),
             };
             return Err(UninstallRefusal::NotSelectable { index, reason });

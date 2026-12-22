@@ -54,6 +54,8 @@ pub(super) struct FakeCatalog {
     /// which only O5 reads.
     pub(super) nested: Mutex<Vec<AppEntry>>,
     pub(super) user: Mutex<Vec<AppEntry>>,
+    /// Apps that come with macOS, which only the name check reads.
+    pub(super) system: Mutex<Vec<AppEntry>>,
     pub(super) unreadable: AtomicBool,
     /// `None` makes the process name unknown.
     pub(super) executable: Mutex<Option<String>>,
@@ -99,6 +101,9 @@ impl AppCatalog for FakeCatalog {
     }
     fn nested_identities(&self) -> Vec<AppEntry> {
         self.nested.lock().unwrap().clone()
+    }
+    fn system_identities(&self) -> Vec<AppEntry> {
+        self.system.lock().unwrap().clone()
     }
 }
 
@@ -164,6 +169,19 @@ pub(super) fn app_entry(root: &Path, name: &str, id: Option<&str>) -> AppEntry {
     }
 }
 
+/// Writes an Info.plist that names the app at `path`.
+pub(super) fn declare(path: &Path, name: &str) {
+    std::fs::create_dir_all(path.join("Contents")).unwrap();
+    std::fs::write(
+        path.join("Contents/Info.plist"),
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>CFBundleName</key><string>{name}</string></dict></plist>"#
+        ),
+    )
+    .unwrap();
+}
+
 impl World {
     /// A home with a cache, app data, a preference file, a symlinked
     /// storage entry (uncertain) and a group container (report-only), plus
@@ -205,6 +223,7 @@ impl World {
                 apps: Mutex::new(installed),
                 nested: Mutex::new(Vec::new()),
                 user: Mutex::new(Vec::new()),
+                system: Mutex::new(Vec::new()),
                 unreadable: AtomicBool::new(false),
                 executable: Mutex::new(Some(EXE.into())),
             },
@@ -239,8 +258,19 @@ impl World {
         let apps = self.list();
         let app = apps.iter().find(|a| a.name == APP).unwrap();
         self.session
-            .preview_uninstall(&app.app_id, &self.catalog, &self.probe)
+            .preview_uninstall(&app.app_id, true, &self.catalog, &self.probe)
             .unwrap()
+    }
+
+    /// Makes the fixture app declare `name` and gives it a folder so called in
+    /// Application Support.
+    pub(super) fn with_named_folder(name: &str) -> Self {
+        let world = Self::new();
+        declare(&world.catalog.root.join(format!("{APP}.app")), name);
+        let folder = world.lib("Application Support").join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("blob"), b"1234").unwrap();
+        world
     }
 
     pub(super) fn execute(

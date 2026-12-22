@@ -80,7 +80,7 @@ The owner approved the direction as a whole on 2026-12-22, after seeing the meas
   | The matched folder is a symbolic link, or its parent is not a real folder | Listed under Could not be checked, never moved (`leftover_item`'s rule). |
   | An Always keep rule holds the folder | Shown with the rule, not selectable. |
   | The declared name equals the bundle identifier | One row, under the identifier's rule; never listed twice. |
-  | The folder cannot be measured in full | Its size reads as a lower bound, never as an exact figure. |
+  | The folder cannot be measured in full | Its size reads as every other leftover's does, with no mark. Amended during the build (agent, 2026-12-22): core's `dir_size_safe` returns only a number, so no leftover can say it is a lower bound today; that change covers every leftover and is its own fix. |
   | Homebrew is missing, or a receipt is unreadable or malformed | That receipt says nothing; the folder-name check still applies and the list loads. |
 
 - Touches existing features: O4 of the uninstall rules ("display-name paths are never candidates") now holds only outside the three

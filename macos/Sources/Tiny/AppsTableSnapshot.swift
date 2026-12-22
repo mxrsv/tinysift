@@ -49,7 +49,7 @@ actor AppsTableFixtureEngine: UninstallEngine {
         }
     }
 
-    func uninstallPreview(_ appId: String) async throws -> FfiUninstallPreview {
+    func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
         throw FfiError.PreviewInvalid(detail: "the review is not part of this fixture")
     }
 

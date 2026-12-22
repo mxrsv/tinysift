@@ -4,10 +4,9 @@
 use tiny_core::uninstall::{valid_bundle_id, AppEntry, Plan};
 
 use super::engine::UninstallEngine;
-use super::model::{
-    figures, kept_place, kept_reason, label, last_used, short_refusal, shown_path, AppRow,
-};
+use super::model::{figures, kept_subject, label, last_used, short_refusal, shown_path, AppRow};
 use super::{PlanRead, UninstallPage};
+use crate::render::uninstall::kept_reason;
 use crate::tui::pages::{Detail, KeyHint, PageView, ViewCtx};
 use crate::tui::styled_line::StyledLine;
 use crate::tui::widgets::phrases::plural;
@@ -254,7 +253,7 @@ impl<E: UninstallEngine> UninstallPage<E> {
         let path_width = width.saturating_sub(ENTRY_LABEL + ENTRY_SIZE + 1);
         let entries = plan.items.iter().flat_map(|item| match kept_reason(item) {
             Some(reason) => {
-                let text = format!("{}: {reason}", kept_place(&item.path, library));
+                let text = format!("{}: {reason}", kept_subject(item, library));
                 wrap(&text, width.saturating_sub(ENTRY_LABEL))
                     .into_iter()
                     .enumerate()

@@ -21,6 +21,7 @@ const CACHE: usize = 1;
 const DATA: usize = 2;
 const GROUP: usize = 3;
 const ODD: usize = 4;
+const NAMED: usize = 5;
 
 /// Records each move. `before` runs first (to swap the filesystem under the
 /// mover), `after` once the move is recorded.
@@ -134,6 +135,7 @@ impl World {
             lib.join("Application Support").join(ID),
             lib.join("Group Containers").join(format!("group.{ID}")),
             lib.join("Containers").join(ID),
+            lib.join("Application Support/App"),
         ];
         paths.iter().for_each(|p| make_dir(p));
         let items_gone: Vec<_> = vanish.iter().map(|&i| paths[i].clone()).collect();
@@ -149,6 +151,7 @@ impl World {
             Ownership::Uncertain {
                 reason: reason("odd"),
             },
+            Ownership::Named,
         ];
         let items = paths
             .into_iter()
@@ -270,6 +273,31 @@ fn explicit_selection_moves_bundle_first_then_leftovers() {
         (report.moved_count(), report.bytes_moved_to_trash()),
         (3, 12)
     );
+}
+/// A folder found by the app's name goes only from the desktop's review, where
+/// it was picked by itself, and under the checks every leftover gets.
+#[test]
+fn a_named_folder_moves_only_when_picked_and_unchanged() {
+    let world = World::new();
+    let trash = TestTrash::new();
+    world.run(&[BUNDLE, NAMED], &trash);
+    assert_eq!(trash.moved(), [world.path(BUNDLE), world.path(NAMED)]);
+
+    let world = World::new();
+    let named = world.path(NAMED);
+    fs::rename(&named, named.with_file_name("Older")).unwrap();
+    make_dir(&named);
+    let trash = TestTrash::new();
+    let report = world.run(&[BUNDLE, NAMED], &trash);
+    assert_eq!(outcomes(&report)[1], skipped(SkipReason::Changed));
+    assert_eq!(trash.moved(), [world.path(BUNDLE)]);
+
+    let world = World::new();
+    world.keep(&world.path(NAMED), RuleScope::Directory);
+    let trash = TestTrash::new();
+    let report = world.run(&[BUNDLE, NAMED], &trash);
+    assert!(matches!(outcomes(&report)[1], ItemOutcome::Skipped(_)));
+    assert_eq!(trash.moved(), [world.path(BUNDLE)]);
 }
 #[test]
 fn unselected_items_are_never_moved() {
@@ -667,7 +695,7 @@ fn build_refuses_blocked_inconsistent_and_unreadable_plans() {
 #[test]
 fn a_vanished_leftover_keeps_every_index_in_place() {
     let world = World::build(Some(EXE), &[CACHE]);
-    assert_eq!(world.plan.items().len(), 5);
+    assert_eq!(world.plan.items().len(), 6);
     let trash = TestTrash::new();
     let report = world.run(&[CACHE, DATA], &trash);
     assert_eq!(

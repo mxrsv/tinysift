@@ -2,13 +2,22 @@ import Foundation
 import Observation
 import TinyEngine
 
+/// Whether a review also lists the folders an app keeps under its own name, and says after the run what was left (spec
+/// 2026-12-22-uninstall-leftovers-by-name): on in development and canary builds, where the Develop menu turns it off and on; off in
+/// a release until the owner says it is on.
+enum NamedLeftoversSwitch {
+    nonisolated(unsafe) static var override: Bool?
+
+    static var isOn: Bool { override ?? DevFlags.shared.isOn(.namedLeftovers) }
+}
+
 /// The uninstall calls the Apps screen needs; `Engine` in the app, a fake in checks.
 protocol UninstallEngine: Sendable {
     func uninstallListApps() async throws -> [FfiInstalledApp]
     /// The names-first listing (sizes 0, each app's kind) and one app's size and last use; the Applications table reads them.
     func uninstallListAppNames() async throws -> [FfiNamedApp]
     func uninstallAppDetails(_ appId: String) async throws -> FfiAppDetails
-    func uninstallPreview(_ appId: String) async throws -> FfiUninstallPreview
+    func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview
     func uninstallExecute(_ previewId: String, itemIds: [String], token: CancellationToken,
                           progress: any ProgressListener) async throws -> FfiUninstallReport
 }
@@ -19,6 +28,11 @@ extension Engine: UninstallEngine {}
 extension UninstallEngine {
     func uninstallListAppNames() async throws -> [FfiNamedApp] { try await uninstallListApps().map { FfiNamedApp(app: $0, kind: .other) } }
     func uninstallAppDetails(_ appId: String) async throws -> FfiAppDetails { throw FfiError.Io(detail: "no app details") }
+}
+
+extension FfiUninstallOwnership {
+    /// Kept unless the person ticks it: their data by the app's identifier, or a folder known only by the app's name.
+    var isPersonsData: Bool { self == .data || self == .named }
 }
 
 extension FfiUninstallReport {
@@ -250,10 +264,10 @@ final class UninstallState {
         if !keepingMessage { setMessage(nil) }
         previewRequest = request
         previewLoading = true
-        let engine = engine
+        let engine = engine, byName = NamedLeftoversSwitch.isOn
         return Task {
             do {
-                let result = try await engine.uninstallPreview(app.appId)
+                let result = try await engine.uninstallPreview(app.appId, byName: byName)
                 guard previewRequest == request, phase == .reviewing else { return }
                 previewRequest = nil
                 previewLoading = false
@@ -273,7 +287,7 @@ final class UninstallState {
         }
     }
 
-    /// The app bundle and rebuilt caches start selected; data never does, and an item Rust marks
+    /// The app bundle and rebuilt caches start selected; data and a folder found by name never do, and an item Rust marks
     /// unselectable (shared, unverified, held by a kept path) is never in the selection.
     static func preselected(_ preview: FfiUninstallPreview) -> Set<String> {
         Set(preview.items.filter { $0.selectable && ($0.ownership == .app || $0.ownership == .cache) }.map(\.itemId))
@@ -313,7 +327,7 @@ final class UninstallState {
         pendingConfirmation = preview.previewId
         let chosen = selectedItems
         return UninstallCopy.confirmation(app: app.name, names: chosen.map { ($0.path as NSString).lastPathComponent },
-                                          bytes: selectedBytes, dataCount: chosen.filter { $0.ownership == .data }.count)
+                                          bytes: selectedBytes, dataCount: chosen.filter(\.ownership.isPersonsData).count)
     }
 
     /// Maps the confirmation once: only a confirmed, still-pending preview executes.
@@ -473,9 +487,19 @@ struct UninstallPayoff: Equatable, Identifiable {
     /// `nil` when the result could not be confirmed; then there is no moved amount.
     let report: FfiUninstallReport?
     let figures: HeroFigures.Uninstall?
+    /// The person's data in the review that they could have ticked and did not; empty while `NamedLeftoversSwitch` is off.
+    let left: [Left]
     /// Items of the review that were not asked to move.
     let unselectedCount: Int
     let unknownDetail: String?
+
+    struct Left: Equatable, Identifiable {
+        let path: String
+        let sizeBytes: UInt64
+        var id: String { path }
+    }
+
+    var leftBytes: UInt64 { left.reduce(0) { $0.saturatingAdd($1.sizeBytes) } }
 
     init(app: FfiInstalledApp, report: FfiUninstallReport?, items: [FfiUninstallItem], chosen: [FfiUninstallItem],
          unknownDetail: String?) {
@@ -484,7 +508,10 @@ struct UninstallPayoff: Equatable, Identifiable {
         appPath = app.path
         self.report = report
         figures = report.map { HeroFigures.Uninstall($0, items: items, chosen: ids) }
-        unselectedCount = items.filter { !ids.contains($0.itemId) }.count
+        let unselected = items.filter { !ids.contains($0.itemId) }
+        unselectedCount = unselected.count
+        left = NamedLeftoversSwitch.isOn ? unselected.filter { $0.selectable && $0.ownership.isPersonsData }
+            .map { Left(path: $0.path, sizeBytes: $0.sizeBytes) } : []
         self.unknownDetail = unknownDetail
     }
 }

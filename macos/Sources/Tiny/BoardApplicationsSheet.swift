@@ -308,7 +308,7 @@ final class BoardApplicationsSheet {
             if let figures = payoff.figures, payoff.report != nil {
                 return Line(mark: figures.notMoved.count > 0 ? .warning : .symbol("trash"),
                             title: UninstallCopy.payoffCaption(payoff.appName, figures: figures),
-                            detail: "\(CleanCopy.bytes(figures.movedBytes)) moved to the Trash", action: .showDetails, dismiss: .payoff)
+                            detail: UninstallCopy.movedLine(payoff, figures: figures), action: .showDetails, dismiss: .payoff)
             }
             return Line(mark: .warning, title: UninstallCopy.payoffCaption(payoff.appName, figures: nil), detail: payoff.unknownDetail,
                         dismiss: .payoff)

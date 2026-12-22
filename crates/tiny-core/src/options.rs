@@ -74,6 +74,10 @@ pub struct UninstallOptions {
     pub leftovers_only: bool,
 
     pub force: bool,
+
+    /// Also list the folders named exactly as the app declares itself
+    /// (`uninstall::named`). They go only when picked one by one.
+    pub by_name: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
