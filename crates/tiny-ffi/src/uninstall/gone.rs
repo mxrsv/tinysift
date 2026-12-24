@@ -330,7 +330,7 @@ mod tests {
 
     use tiny_core::runner::{CommandError, CommandOutcome, CommandOutput};
 
-    use super::super::test_support::{app_entry, FakeTrash, World};
+    use super::super::test_support::{app_entry, declare, FakeTrash, World};
     use super::*;
     use crate::clean::FfiItemOutcome;
 
@@ -374,6 +374,7 @@ mod tests {
             file.set_modified(month_ago).unwrap();
         }
         let user = app_entry(&world.home, "Home", Some("zz.home.App"));
+        declare(&user.path, "Home");
         world.catalog.user.lock().unwrap().push(user);
         world
     }
@@ -511,6 +512,30 @@ mod tests {
         assert!(trash.moved_names().is_empty());
     }
 
+    #[test]
+    fn an_app_that_cannot_be_identified_locks_the_list() {
+        let world = world();
+        let found = list(&world, true, KNOWN).unwrap();
+        let odd = world.home.join("Applications/Odd.app");
+        world
+            .catalog
+            .user
+            .lock()
+            .unwrap()
+            .push(app_entry(odd.parent().unwrap(), "Odd", None));
+        let trash = FakeTrash::default();
+        let app = found.apps[0].app_id.as_str();
+        let refused = move_apps(&world, &trash, &found.listing_id, &[app], KNOWN);
+        assert!(matches!(
+            refused,
+            Err(FfiError::UninstallRefused {
+                refusal: FfiUninstallRefusal::ClaimsUnknown
+            })
+        ));
+        assert!(!list(&world, true, KNOWN).unwrap().movable);
+        assert!(trash.moved_names().is_empty());
+    }
+
     /// The app is back by the time the run scans again.
     #[test]
     fn an_app_installed_since_keeps_its_files() {
@@ -548,7 +573,11 @@ mod tests {
         let found = list(&world, true, KNOWN).unwrap();
         let trash = FakeTrash::default();
         let app = found.apps[0].app_id.as_str();
-        assert!(move_apps(&world, &trash, &found.listing_id, &[app], "").is_err());
+        assert!(found.movable);
+        assert!(matches!(
+            move_apps(&world, &trash, &found.listing_id, &[app], ""),
+            Err(FfiError::Operation { .. })
+        ));
         assert!(trash.moved_names().is_empty());
         assert!(!world.session.is_busy());
     }
