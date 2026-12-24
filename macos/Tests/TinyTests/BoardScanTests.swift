@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import TinyEngine
 
@@ -25,6 +26,10 @@ import TinyEngine
         let first = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], scan: line, now: now).smart
         try check(first.state == .scanning && first.captionText == "Scanning · Xcode · 21 of 37 places"
                   && first.shortCaption == "Scanning · 21 of 37 places", "the caption names the place and the count: \(first)")
+        let font = NSFont.systemFont(ofSize: TypeScale.size(.micro)), room = BoardLayout.valueRoom(.two) - BoardLayout.goButton - BoardLayout.gap
+        try check(first.middleCaption == "Xcode · 21 of 37"
+                  && (first.middleCaption! as NSString).size(withAttributes: [.font: font]).width <= room,
+                  "where the words do not fit, the place and the count do, beside Stop: \(String(describing: first.middleCaption))")
         try check(first.progress == 21.0 / 37.0, "the bar fills by places checked")
         try check(first.graphic == .stop && first.target == .smartCleanStop && first.spoken.contains(BoardTileContent.stop),
                   "the arrow becomes Stop, and the tile stops the scan")
