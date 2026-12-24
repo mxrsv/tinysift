@@ -273,8 +273,10 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 
 ## Uninstall
 
-- **Leftover** — A `~/Library` path keyed by the app's bundle identifier. Not: cache (a leftover
-  may be preferences or containers).
+- **Leftover** — A `~/Library` path keyed by the app's bundle identifier, or a named folder. Not: cache
+  (a leftover may be preferences or containers).
+- **Named folder** (`Ownership::Named`) — A leftover known only by the name the app declares for itself
+  ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)). Never removed unless it was picked by itself.
 - **Blocked** — A plan that must not run: a system app, or a Homebrew cask without `--force`.
   One blocked plan stops the whole invocation.
 - **Uninstall preview** — The app's reviewed uninstall of one installed app: core's plan frozen by
@@ -415,10 +417,10 @@ never makes another screen's results stale.
   is `Numbers`
   ([model](../../macos/Sources/Tiny/MenuBarReadingsModel.swift)). Not: a popover tile, which opens a window page.
 - **Popover** (`MenuBarBoardFrame`, `MenuBarBoard`) — The menu bar item's one page, a small board: search, one strip of tiles
-  (Smart Clean; CPU, Memory, Startup disk; the agents), Top apps and a footer with the state words. A tile opens what its board
+  (Smart Clean; CPU, Memory, Disk; the agents), Top apps and a footer with the state words. A tile opens what its board
   tile opens. `PopoverPage` names the window page an active warning belongs to (CPU, Memory, Agents, Disk → Storage). Not: tabs or
   a rail (gone), the board's own CPU and Memory popovers, or a Settings choice (the popover has none).
-- **Free disk** — The menu bar reading of the startup disk's free space, in decimal units (`61 GB`). Not: the popover's Startup disk tile,
+- **Free disk** — The menu bar reading of the startup disk's free space, in decimal units (`61 GB`). Not: the popover's Disk tile,
   nor Storage, the window's page.
 - **Agent limit** (menu bar sense) — The menu bar reading of the percent left of the agent limit window closest to running out,
   labelled with the tool's logo and its window's name; absent while no limit is known. Not: a limit tile on Agents or the
@@ -426,8 +428,9 @@ never makes another screen's results stale.
 - **Global shortcut** (`KeyShortcut`) — The key combination, with Command, Control or Option, that shows and hides the popover from
   any app; none until recorded. Not: a menu item's key equivalent
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)).
-- **Scan automatically** (`ScanSchedule`) — Smart Clean's card choice Off, Every week or Every month for a scheduled scan: the
-  read-only Clean scan, run when due, from its hour (`scanHour`) and on mains unless **Only on power** is off (`scanNeedsPower`).
+- **Scan automatically** (`ScanSchedule`) — The choice Off, Every week or Every month in Settings › Clean and on Smart Clean's `Auto:` button for a
+  scheduled scan: the
+  read-only Clean scan, run when due, from its hour (`scanHour`) and on mains unless **Only while plugged in** is off (`scanNeedsPower`).
   Not: a Clean; it selects and removes nothing ([rule](../../macos/Sources/Tiny/ScheduledScan.swift)).
 - **Run-out** (`LimitRunOut`) — A limit window projected to be spent before it resets, by one of two rules: the window's
   forecast on Agents (`LimitHistory.runOut`, two readings a minute apart, `Out ~… · resets …`) or the alert's stricter

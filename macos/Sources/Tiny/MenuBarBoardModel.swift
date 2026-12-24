@@ -7,7 +7,7 @@ import TinyEngine
 //
 // Public API
 //   MenuBarBoard(usage:disk:sampling:awaitsDisk:clean:limits:sessions:readings:)   the rows, the apps and the footer from the board's derivations
-//   MenuBarBoard.rows                     Smart Clean 4x; CPU, Memory, Startup disk 2x; the agents (M10)
+//   MenuBarBoard.rows                     Smart Clean 4x; CPU, Memory, Disk 2x; the agents (M10)
 //   MenuBarBoard.pill                     `Normal`, or the worst active warning in its words and tone (M13, M21, M22)
 //   MenuBarBoard.agentTiles(limits:sessions:warnings:)   the AGENTS row within four units
 //   MenuBarBoardSize                      the popover's 470 pt width and its height for the apps rows that fit
@@ -34,6 +34,9 @@ struct MenuBarBoard: Equatable {
         let warnings = Self.warnings(readings)
         let system = BoardSystem(usage: usage, capacity: disk, sampling: sampling, awaitsDisk: awaitsDisk)
         var cpu = system.cpu, memory = system.memory, startup = Self.disk(system.disk, capacity: disk)
+        // The board draws CPU and Memory at 2x (D253); a row here holds four units, two of them the disk's.
+        cpu.width = .one
+        memory.width = .one
         // Each tile marks its own reading only: thermal and the limits warn in the footer and on their own tiles, never on CPU.
         cpu.severity = warnings.severity { $0 == .cpu }
         memory.severity = warnings.severity { $0 == .memory }
@@ -78,7 +81,7 @@ struct MenuBarBoard: Equatable {
     /// Today's popover line before a scan, which the popover cannot start.
     static let noScan = "No cleanup scan yet"
 
-    /// The Startup disk at 2x: the board's figure and caption, its grid at one dot per 2% used, from the same capacity reading.
+    /// The Disk at 2x: the board's figure and caption, its grid at one dot per 2% used, from the same capacity reading.
     static func disk(_ board: BoardTileContent, capacity: FfiDiskCapacity?) -> BoardTileContent {
         var tile = BoardTileContent(id: board.id, label: board.label, glyph: board.glyph, width: .two, state: board.state, target: board.target)
         tile.caption = board.caption
@@ -122,7 +125,7 @@ struct MenuBarBoard: Equatable {
                 }
             }
         }
-        let ranked = sessions.sorted { ($0.cpu ?? -1) > ($1.cpu ?? -1) }
+        let ranked = AgentSessions.tileOrder(sessions, cpu: \.cpu, id: \.id)
         let room = rowUnits - shown.count * 2
         var tiles = shown
         if ranked.count <= room {

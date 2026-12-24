@@ -88,15 +88,21 @@ enum AgentSessions {
             }
             return (root.row, root.tool, folder, folder == nil ? nil : directory)
         }
-        // Two sessions in one folder are separate sessions: the older keeps the plain name, the next are numbered.
+        // Two sessions in one folder name are separate sessions, whatever their tools: the older keeps the plain name, the next are
+        // numbered, so no two labels in the list read alike.
         let ordered = found.sorted { ($0.row.startTime, $0.row.pid) < ($1.row.startTime, $1.row.pid) }
         var seen: [String: Int] = [:]
+        var taken: Set<String> = []
         let sessions = ordered.map { root -> AgentSession in
             let name = root.folder ?? unknownFolder
-            let key = "\(root.tool.rawValue)/\(name)"
-            seen[key, default: 0] += 1
-            let number = seen[key] ?? 1
-            let label = number == 1 ? name : "\(name) (\(number))"
+            var number = seen[name, default: 0] + 1
+            var label = number == 1 ? name : "\(name) (\(number))"
+            // A folder may itself be named like a numbered one (`app (2)`).
+            while !taken.insert(label).inserted {
+                number += 1
+                label = "\(name) (\(number))"
+            }
+            seen[name] = number
             let members = [root.row] + descendants(of: root.row, children: children)
             let identity = root.row.identity
             return AgentSession(
@@ -108,6 +114,22 @@ enum AgentSessions {
             if a.usage.cpuPercent != b.usage.cpuPercent { return (a.usage.cpuPercent ?? -1) > (b.usage.cpuPercent ?? -1) }
             return a.id < b.id
         }
+    }
+
+    /// The session tiles' order, on the board and in the menu bar popover: the busiest first by the figure a tile shows (cores to one
+    /// decimal), equal figures by id, so sessions that read the same never swap. An unmeasured session goes last.
+    static func tileOrder<Session>(_ sessions: [Session], cpu: (Session) -> Double?, id: (Session) -> String) -> [Session] {
+        let posix = Locale(identifier: "en_US_POSIX")
+        let ranked = sessions.map { session -> (session: Session, shown: Double, id: String) in
+            var shown = -1.0
+            if let percent = cpu(session) { shown = Double(ResourceFormat.decimal(percent / 100, digits: 1, locale: posix)) ?? -1 }
+            return (session, shown, id(session))
+        }
+        let ordered = ranked.sorted { a, b in
+            if a.shown != b.shown { return a.shown > b.shown }
+            return a.id < b.id
+        }
+        return ordered.map { $0.session }
     }
 
     /// Everything started below `root` that is still attached to it: a process whose parent exited moved to launchd and left

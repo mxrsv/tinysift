@@ -39,7 +39,7 @@ it, or when the old code passes it without the fix's tests. It reads committed w
 ### Native macOS app
 
 Agents must follow the [local permission rule](../../AGENTS.md#map) for every invocation of
-`scripts/test-native.sh`, including wrappers. Use [hosted CI](../../AGENTS.md#ci) by default.
+`scripts/test-native.sh`, including wrappers. They run in [hosted CI](../../AGENTS.md#ci), when the maintainer asks for a run.
 
 ```bash
 node scripts/export-site-metadata.mjs --check
@@ -54,12 +54,29 @@ off-screen snapshot renders (~2 min instead of ~6 min).
 by hand: `gh workflow run ci.yml --ref <branch>` (never `pull_request_target`, with zero signing
 secrets). Nothing runs on a push or a pull request, and `main` requires no status check: the
 checks under [Verification](#verification) are the gate. Rust checks run with Rust 1.99.0; the `macos`
-(`test-native.sh --quick`) and `macos-app` (`test-native.sh --packaged-only`: release build and scene
-renders) jobs run side by side whenever Rust, Swift, scripts or the workflow differ from where the
+(`test-native.sh --quick`) and `macos-app` (`test-native.sh --packaged-only`: packaged app and scene
+renders) jobs run side by side whenever the workflow's `NATIVE_PATHS` differ from where the
 branch left `main` (always on `main`), `-f quick=true` skips `macos-app`, and `ci-gate` sums the run up.
 `macos-app` uploads every scene picture as the run's `scenes` artifact, kept 14 days, a failed run's included
 (`TINY_SCENE_KEEP_DIR` in [`test-native.sh`](../../scripts/test-native.sh)): `gh run download <run id> -n scenes -D <folder>`.
-They are renders of fixture data; label them as renders, never as the running app.
+They are renders of fixture data; label them as renders, never as the running app. Every `SnapshotScene` must be listed in
+[`scenes.sh`](../../scripts/scenes.sh), or [`check-scene-list.py`](../../scripts/check-scene-list.py) (`--quick`) fails: an unlisted
+scene is never rendered, checked or uploaded.
+
+#### What a branch run reuses
+
+A run on `main` builds and reads everything from scratch, because a release relies on it. A branch run saves the work its change
+cannot affect, by the paths the [`changes` job](../../.github/workflows/ci.yml) finds:
+
+- The native bridge (`macos/Generated`) comes from a cache keyed on `tiny-core`, `tiny-ffi`, the Cargo files, the bridge scripts,
+  the Rust version and the runner image. [`build-tiny-ffi.sh`](../../scripts/build-tiny-ffi.sh) never reuses it in a distribution build.
+- [`read-scene-text.py`](../../scripts/read-scene-text.py) reads only the scene pictures that differ from ones already read.
+  [`check-scene-text.py`](../../scripts/check-scene-text.py) still judges every scene.
+- When only app code changed, `macos-app` draws the scenes from a debug build (`TINY_BUILD_CONFIG=debug`), which draws the same
+  pictures, and the `macos` job makes the release build and checks the packaged app beside it. A change to Rust, the package,
+  resources, the build scripts or the workflow draws from the release build.
+- The `rust` and `fix-tests` jobs run only for a Rust input.
+- When the `macos` job fails, `stop-early` cancels the run to free its runner. GitHub shows that run as cancelled.
 
 The [CLI smoke tests](../../crates/tiny/tests/) use dry runs and owned disposable processes;
 native tests use [`FakeCleanEngine`](../../macos/Tests/TinyTests/FakeCleanEngine.swift). Tests
@@ -95,7 +112,7 @@ Dev and canary builds have a **Develop** menu in the menu bar ([`DevelopMenu`](.
 Unreleased Features it turns each feature that is not on for release off and on again ([`DevFlags`](../../macos/Sources/Tiny/DevFlags.swift)):
 
 - Every switch starts on. The choice is stored per bundle id, so the dev app and the canary keep their own.
-- The Docker page and the menu bar toasts come and go at once. The widget board builds the whole window at launch, so a change to it shows a
+- The Docker page, the menu bar toasts and the Smart Clean sheet's summary come and go at once. The widget board builds the whole window at launch, so a change to it shows a
   `Relaunch to Apply` item, and the next launch takes it.
 - A distribution build has no menu and keeps every switch off whatever is stored. Scenes, the stage tour and the native checks
   read no stored choice, so a render never follows the menu.
@@ -117,7 +134,7 @@ ditto "macos/.build/TinySift Canary.app" "/Applications/TinySift Canary.app"
   bundle id), its own Full Disk Access and Automation grants, and the Dock badge `canary` with the commit under the sidebar
   logo. The Claude limits tap's folder (`~/Library/Application Support/TinySift`) is shared with every build.
 - It compiles `TINY_UNRELEASED`, which turns on the switches of features not yet on for release (the Docker sheet, menu bar
-  toasts, agent worktrees on the Projects sheet; the Develop menu turns them off), and leaves out the snapshot scenes, fixtures and smoke hooks.
+  toasts, agent worktrees on the Projects sheet, folders found by name in the uninstall review, the Smart Clean sheet's summary; the Develop menu turns them off), and leaves out the snapshot scenes, fixtures and smoke hooks.
 - It has no update feed, so the released app never replaces it: rebuild it to move it forward. Its version is the last
   `app-v*` tag and its build number the commit count; set `TINY_VERSION` or `TINY_BUILD_NUMBER` to override them.
 - It is signed with the local development identity like a dev build, not notarized, and never published.

@@ -214,6 +214,22 @@ enum PermissionCopy {
         message.contains("Operation not permitted") || message.contains("Permission denied")
     }
 
+    /// A refused read in words, from core's text of it (`failed to read /p: Operation not permitted (os error 1)`); nil for any other
+    /// failure, a refusal that names no read (a signal to a process) included. Full Disk Access is offered only for what it opens: a
+    /// folder in the home that macOS itself refused. Outside the home the refusal is System Integrity Protection's, and
+    /// `Permission denied` is the file's own mode; neither changes with that switch.
+    static func readRefusal(_ detail: String, home: String = NSHomeDirectory()) -> String? {
+        guard deniesAccess(detail), let read = detail.range(of: "read "),
+              let end = detail.range(of: ": Operation not permitted") ?? detail.range(of: ": Permission denied"),
+              read.upperBound < end.lowerBound else { return nil }
+        let path = String(detail[read.upperBound..<end.lowerBound])
+        guard path.hasPrefix("/") || path.hasPrefix("~/") else { return nil }
+        let shown = path.hasPrefix("/") ? CleanReviewPresentation.abbreviate(path, home: home) : path
+        let refused = "macOS didn’t let TinySift read \(shown)."
+        guard shown.hasPrefix("~"), detail.contains("Operation not permitted") else { return refused }
+        return "\(refused) \(allowFullDisk), then scan again."
+    }
+
     // MARK: Guide actions
 
     static let openSettings = "Open System Settings"

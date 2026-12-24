@@ -86,9 +86,9 @@ extension CleanState {
     /// adds it for what a click on its category ticks, and `includingYourFiles` adds the Safe items of Your files for the
     /// same click. With the Settings switch on (`.trash`), what else has no Trash route (runtimes) is not preselected
     /// either, so the default selection only moves to the Trash.
-    /// Core leaves out a path that would carry an unselected Review or private-looking item (the same path or an ancestor
-    /// of one), so such a path is not preselected. One pass is enough: dropping a Review item only blocks paths that are
-    /// already ancestors of the item that dropped it.
+    /// Core leaves out a path that would carry an unselected item (one inside it, or a Review or private-looking one at the
+    /// same path), so such a path is not preselected. One pass is enough: an item dropped here holds an unticked item, and
+    /// every path above it already holds that one.
     static func preselected(_ discovery: FfiDiscovery, held: Set<String> = [], mode: FfiDeleteMode = .permanent,
                             includingAdministrator: Bool = false, includingYourFiles: Bool = false) -> Set<String> {
         // A category no card offers (Docker, SC1) never starts ticked, even when an all-categories scan returns it.

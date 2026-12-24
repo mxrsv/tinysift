@@ -30,17 +30,19 @@ import TinyEngine
         try check(BoardLayout.Width.allCases.map(\.points) == [100, 210, 320, 430], "four width classes: \(BoardLayout.Width.allCases.map(\.points))")
         try check(BoardLayout.Width.two.points == 2 * BoardLayout.Width.one.points + BoardLayout.gap, "a 2x tile spans one gap")
         let system = BoardSystem(usage: usage(), capacity: disk(free: 69_500_000_000), sampling: false, awaitsDisk: false)
-        try check(system.tiles.map(\.width) == [.one, .one, .two, .four], "SYSTEM: CPU 1x, Memory 1x, Pressure 2x, Startup disk 4x")
+        try check(system.tiles.map(\.width) == [.two, .two, .four], "SYSTEM: CPU 2x, Memory 2x, Disk 4x (D253)")
+        try check(system.tiles.map(\.label) == ["CPU", "Memory", "Disk"], "three tiles, and no Pressure: \(system.tiles.map(\.label))")
+        try check(system.tiles.map(\.width) == BoardLayout.systemTiles, "the window's default size counts the tiles the strip draws")
     }
 
     /// D10: a strip's width is its tiles, the gaps between them and its padding; its radius is the tile's plus that padding.
     private static func aStripHugsItsTiles() throws {
-        let tiles: CGFloat = 100 + 100 + 210 + 430, gaps: CGFloat = 3 * 10, padding: CGFloat = 2 * 10
-        try check(BoardLayout.stripWidth([.one, .one, .two, .four]) == tiles + gaps + padding, "SYSTEM's strip is 890 pt")
+        let tiles: CGFloat = 210 + 210 + 430, gaps: CGFloat = 2 * 10, padding: CGFloat = 2 * 10
+        try check(BoardLayout.stripWidth([.two, .two, .four]) == tiles + gaps + padding, "SYSTEM's strip is 890 pt")
         try check(BoardLayout.stripWidth([.three]) == 340, "a lone 3x tile and its padding")
         try check(BoardLayout.stripHeight == 120, "one tile tall and its padding")
         try check(Theme.Look.Board.stripRadius == Theme.Look.Board.tileRadius + BoardLayout.stripPadding, "strip radius = tile + padding")
-        try check(BoardLayout.stripWidth([.one, .one, .two, .four]) + 2 * BoardLayout.stripGap <= WindowLayout.previous.minimumWidth,
+        try check(BoardLayout.stripWidth([.two, .two, .four]) + 2 * BoardLayout.stripGap <= WindowLayout.previous.minimumWidth,
                   "SYSTEM fits the window's minimum width")
     }
 
@@ -49,9 +51,10 @@ import TinyEngine
         try check(system.cpu.figure == ResourceFormat.percent(36) && system.cpu.caption == LookOverviewModel.coresLine(percent: 36, cores: 12),
                   "CPU: the percent and the busy cores: \(system.cpu)")
         try check(system.cpu.glyph == .ring(.cpu, level: 0.36), "CPU's ring shows the same level")
-        try check(system.memory.figure == ResourceFormat.percent(14.8 / 24 * 100), "Memory leads with the used share: \(system.memory)")
-        try check(system.memory.caption == "\(ResourceFormat.decimal(14.8, digits: 1)) of 24 GB", "then used of total: \(system.memory.caption ?? "nil")")
-        try check(system.pressure.figure == "Normal" && system.pressure.caption == "No swap in use", "Pressure's word and swap: \(system.pressure)")
+        try check(system.memory.figure == "\(ResourceFormat.decimal(14.8, digits: 1)) GB", "Memory leads with the amount in use (D253): \(system.memory)")
+        try check(system.memory.caption == "\(ResourceFormat.percent(14.8 / 24 * 100)) of 24 GB", "then its share of the whole: \(system.memory.caption ?? "nil")")
+        guard case .ring(.memory, let level?) = system.memory.glyph else { return try check(false, "Memory keeps its ring: \(system.memory.glyph)") }
+        try check(abs(level - 14.8 / 24) < 0.001, "at the share the caption says: \(level)")
         let gb = { (value: Double) in ResourceFormat.decimal(value, digits: 1) + " GB" }
         try check(system.disk.figure == "\(gb(69.5)) free", "free space leads: \(system.disk)")
         try check(system.disk.caption == "of \(gb(494.4))", "of the whole disk, rounded as the free figure (rule 6)")
@@ -76,15 +79,14 @@ import TinyEngine
         try check(failed.tiles.allSatisfy { $0.state == .unavailable && $0.captionText == LookRegionStatus.unavailable }, "a failed read says Unavailable")
         var unread = usage()
         unread.memoryUsedBytes = nil
-        unread.memoryPressure = nil
         let partial = BoardSystem(usage: unread, capacity: disk(free: 0), sampling: false, awaitsDisk: false)
-        try check(partial.memory.state == .unavailable && partial.pressure.state == .unavailable, "an unread part is Unavailable, not 0%")
+        try check(partial.memory.state == .unavailable, "an unread part is Unavailable, not 0 GB")
         try check(partial.disk.figure == "0 MB free" && partial.disk.graphic == .dots(used: 100), "a full disk is a real 0")
     }
 
     private static func aTileSaysWhatItShows() throws {
         let system = BoardSystem(usage: usage(), capacity: disk(free: 69_500_000_000), sampling: false, awaitsDisk: false)
-        try check(system.disk.spoken == "Startup disk, \(system.disk.figure ?? ""), \(system.disk.caption ?? "")", "label, value, caption: \(system.disk.spoken)")
+        try check(system.disk.spoken == "Disk, \(system.disk.figure ?? ""), \(system.disk.caption ?? "")", "label, value, caption: \(system.disk.spoken)")
         let failed = BoardTileContent(id: "b", label: "Browsers", glyph: .symbol("globe"), width: .one, state: .failed("4"))
         try check(failed.dimmed && failed.captionText == BoardTileContent.scanFailed && failed.spoken == "Browsers, last 4, Scan failed",
                   "a failed scan keeps its last figure, dimmed: \(failed.spoken)")

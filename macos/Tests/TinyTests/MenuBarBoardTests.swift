@@ -69,8 +69,8 @@ import TinyEngine
         return MenuBarBoard(usage: usage, disk: disk, sampling: true, awaitsDisk: true, clean: clean, limits: limits, sessions: sessions, readings: readings)
     }
 
-    /// AC3, M10: CPU, Memory and the Startup disk read what the board's SYSTEM tiles read from the same sample; the disk is 2x with one
-    /// dot per 2% used.
+    /// AC3, M10: CPU, Memory and the Disk read what the board's SYSTEM tiles read from the same sample, CPU and Memory at 1x where the
+    /// board draws them at 2x (D253); the disk is 2x with one dot per 2% used.
     private static func figuresAreTheBoardTiles() throws {
         let system = BoardSystem(usage: usage(), capacity: disk(freeGB: 158.2), sampling: true, awaitsDisk: true)
         let model = board()
@@ -78,6 +78,7 @@ import TinyEngine
                   "three rows, each within a 4x tile: \(model.rows.map { $0.map(\.width) })")
         let row = model.rows[1]
         try check(row.map(\.id) == ["cpu", "memory", "disk"] && row.map(\.width) == [.one, .one, .two], "CPU 1x, Memory 1x, disk 2x")
+        try check(row.map(\.label) == ["CPU", "Memory", "Disk"], "the board's names: \(row.map(\.label))")
         try check(row[0].figure == system.cpu.figure && row[0].caption == system.cpu.caption && row[0].glyph == system.cpu.glyph,
                   "CPU is the board's: \(row[0])")
         try check(row[1].figure == system.memory.figure && row[1].caption == system.memory.caption, "Memory is the board's: \(row[1])")
@@ -123,6 +124,10 @@ import TinyEngine
         let five = board(limits: [], sessions: (0..<5).map { session("s\($0)", cpu: Double(10 - $0)) })
         try check(ids(five) == ["session-s0", "session-s1", "session-s2", "sessions-more"] && five.rows[2].last?.figure == "+2",
                   "no limit: three sessions and More: \(ids(five))")
+        let quiet = board(sessions: [session("b", cpu: 3), session("a", cpu: 1)])
+        try check(ids(quiet) == ["limit-codex", "session-a", "session-b"], "both read 0.0, so the id orders them: \(ids(quiet))")
+        let idle = board(sessions: [session("c", cpu: 4), session("b", cpu: 3), session("a", cpu: 1)])
+        try check(ids(idle) == ["limit-codex", "session-a", "sessions-more"], "the one slot does not move on a tiny change: \(ids(idle))")
         try check(ids(board(limits: [], sessions: [])) == ["agents-none"], "none: No agents running")
         try check(ids(board(limits: [codex, BoardAgents.Limit(tool: .openCode, window: "Weekly", percentLeft: 40, share: 0.4)])).count == 2,
                   "two limits fill the row while no session waits")

@@ -37,12 +37,15 @@ import TinyEngine
         let (clean, engine, _, cleanup) = make()
         defer { cleanup() }
         let safe = ["/", "/logs", "/logs/", "/logs/keep", "/logs/keep/", "/logs/keeper",
-                    "/logs/keep/child", "/logs/private", "/logs/private-other", "/logs/café"]
+                    "/logs/keep/child", "/logs/private", "/logs/private-other", "/logs/café", "/logs/inner"]
             .map { candidate($0, path: $0) }
         await engine.useCategories([
             category("safe", candidates: safe),
             category("review", risk: .review, candidates: [candidate("review", risk: .review, path: "/logs/keep")], comesBack: .trashOnly),
             category("private", candidates: [candidate("private", path: "/logs/private/key", evidence: [.sensitive(reason: "key")])]),
+            // Safe, and never ticked by a scan: one inside a folder keeps that folder, one at the same path does not.
+            category("unproven", candidates: [candidate("inside", path: "/logs/inner/file", evidence: [.notGitRepo]),
+                                              candidate("twin", path: "/logs/keeper", evidence: [.notGitRepo])]),
             category("unavailable", risk: .review, desktop: .reportOnly(reason: .notPerPathTrash),
                      candidates: [candidate("unicode", risk: .review, path: "/logs/café/file")])])
         await clean.scan()?.value
@@ -80,7 +83,7 @@ import TinyEngine
         clean.toggle(candidate: "review-2")
         try check(!clean.selection.contains("review-2"), "per-path exclusion")
         try check(!CleanState.isSelectable(category("report", desktop: .reportOnly(reason: .notPerPathTrash))), "report-only rule")
-        try await untickedChildMovesWithTickedParent()
+        try await untickedChildKeepsItsTickedParent()
         try await categoryCheckboxIsTriState()
     }
 
@@ -102,8 +105,8 @@ import TinyEngine
         try check(state("review") == .on, "a review category selects its review items when clicked")
     }
 
-    /// M1: a child under a ticked parent cannot be kept by unticking it; counts are deduplicated.
-    private static func untickedChildMovesWithTickedParent() async throws {
+    /// MXR-44: unticking a child keeps it, and the ticked folder that would carry it along; counts are deduplicated.
+    private static func untickedChildKeepsItsTickedParent() async throws {
         let (clean, engine, _, cleanup) = make()
         defer { cleanup() }
         await engine.useCategories([category("nested", candidates: [candidate("parent", path: "/d/p"), candidate("child", path: "/d/p/c")])])
@@ -113,8 +116,10 @@ import TinyEngine
         clean.toggle(candidate: "child")
         await clean.requestPreview()?.value
         while clean.previewLoading { await Task.yield() }
-        try check(clean.coveredBy["child"] == "/d/p", "an unticked child is shown as moving with its parent")
-        try check(clean.preview?.items.first?.covers.first { $0.candidateId == "child" }?.selected == false, "Rust reports it unselected")
+        try check(clean.preview?.items.isEmpty == true
+                  && clean.preview?.excluded.map(\.reason) == [.coversUnselected(candidateIds: ["child"])], "the parent stays with the unticked child")
+        try check(clean.effectiveSelection.isEmpty && clean.headroomBasis.selection(clean.selection, in: ["nested"]).whole.isEmpty,
+                  "and no figure counts it")
         try await siblingNamesCountOnce()
         try await blockedCopyMatchesSelectability()
         try await selectionSummaryCountsOverlapsOnce()
@@ -150,8 +155,8 @@ import TinyEngine
         let (clean, _, _, cleanup) = make()
         defer { cleanup() }
         await clean.scan()?.value
-        let selectable = FfiPreviewExclusion(candidateId: "safe-parent", path: "/p", reason: .coversUnselectedReview(candidateIds: ["review-1"]))
-        let reportOnly = FfiPreviewExclusion(candidateId: "safe-parent", path: "/p", reason: .coversUnselectedReview(candidateIds: ["review-1", "report-1"]))
+        let selectable = FfiPreviewExclusion(candidateId: "safe-parent", path: "/p", reason: .coversUnselected(candidateIds: ["review-1"]))
+        let reportOnly = FfiPreviewExclusion(candidateId: "safe-parent", path: "/p", reason: .coversUnselected(candidateIds: ["review-1", "report-1"]))
         try check(clean.exclusionText(selectable).contains("Select it too"), "selectable review items can be selected")
         try check(clean.exclusionText(reportOnly) == CleanCopy.unmovableInside, "report-only items cannot be selected, so keep the folder")
         clean.toggle(candidate: "safe-parent")
@@ -398,7 +403,7 @@ import TinyEngine
             }
         }, "every preselected item is a Rebuilt automatically item or project build output, never Your files or the Trash")
         // Independent of `CleanState.contains`: compare standardized path components. Core leaves out a path that would
-        // carry an unselected Review or private-looking item.
+        // carry an unselected item (a Safe one at the very same path aside, which this leaves to the containment check).
         let components = { (path: String) in URL(fileURLWithPath: path).standardizedFileURL.pathComponents }
         // Pseudo-paths such as `<simulator-runtime:ID>` are not on disk; standardizedFileURL would resolve them against the
         // working directory and make them look like children of whatever cache directory the run starts in.

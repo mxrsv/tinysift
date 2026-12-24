@@ -23,7 +23,12 @@ import TinyEngine
         try await folderSmartCleanOpensFromDiskAndKeepsTile()
         try await ticksHoldStillWhileACleansPreviewLoads()
         try await aTickAfterAnotherDropOfThePreviewIsNotPutBack()
-        print("PASS: 15 board Review sheet checks (ticks and Select all hold still while a Clean's preview loads, a tick after another drop of the preview is not put back, "
+        try await theHeadlineFollowsAPreviewThatLeftAnItemOut()
+        try await aPreviewThatTakesNothingSaysWhy()
+        try await theFigureFollowsTheTicks()
+        try await everyGroupNotReadIsInOneRow()
+        print("PASS: 19 board Review sheet checks (a Clean whose preview takes nothing says why and gives the ticks back, the headline follows a preview that left an item out, the button's prune included, ticks and Select all hold still while a Clean's preview loads, a tick after another drop of the preview is not put back, "
+              + "the figure, its bar and the count follow the ticks, every group not read in full is in one row and none of them reads as clean, "
               + "Select all ticks every group as its own tick would or clears them all, in three states, "
               + "locked with the rows; a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, folder Smart Clean and Large Files Here from disk keep the tile, start ticks, largest first with the board's four above the divider, no tick on report-only "
               + "groups or a kept scan, Clean sends only the ticked IDs, Cancel sends nothing, the footer is the confirmation's split, one "
@@ -63,6 +68,47 @@ import TinyEngine
 
     private static func review(_ clean: CleanState) -> BoardReview {
         BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent)
+    }
+
+    /// D254: the found figure over a part per row in the rows' order, the ticked amount as Clean shows it, the footer's count; a kept scan
+    /// shows its figure with nothing ticked.
+    private static func theFigureFollowsTheTicks() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        tick(["logs"], in: clean)
+        let one = review(clean)
+        try check(one.summary?.parts.map(\.id) == one.rows.map(\.id), "a part per row, in the rows' order")
+        try check(one.summary?.parts.filter { $0.ticked > 0 }.map(\.id) == ["logs"], "only the ticked group is green")
+        try check(one.summary?.selected == "\(CleanCopy.bytes(300)) selected" && one.cleanTitle.contains(CleanCopy.bytes(300)), "the amount Clean shows")
+        try check(one.countWords == "1 of \(one.rows.count) groups selected", one.countWords)
+        try check(one.caption == one.age && one.caption?.hasPrefix("scanned ") == true, "the header says only the scan's age: \(one.caption ?? "nil")")
+        tick([], in: clean)
+        let none = review(clean)
+        try check(none.summary?.selected == "Nothing selected" && none.countWords == "0 of \(none.rows.count) groups selected" && !none.canClean,
+                  "nothing ticked says so twice, by amount and by count")
+        let kept = BoardReview.kept([CleanLastScan.Card(id: "xc", found: 12_100_000_000, ticked: 5)], age: "scanned 2 days ago")
+        try check(kept.summary?.selected == nil && kept.summary?.parts.map(\.ticked) == [0] && kept.countWords == BoardReview.keptNote,
+                  "a kept scan ticks nothing and asks for a scan")
+    }
+
+    /// D255, D256: a group the scan could not read, skipped or failed on is in the warning row with its reason, and never in the grid.
+    private static func everyGroupNotReadIsInOneRow() async throws {
+        var partly = T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1")])
+        partly.unreadable = [FfiUnreadablePath(path: "/c/locked", entries: 1, detail: "Operation not permitted")]
+        var refused = T.category("font-quicklook-caches")
+        refused.unreadable = [FfiUnreadablePath(path: "/c/fonts", entries: 3, detail: "Operation not permitted")]
+        let (clean, _, cleanup) = await scanned([partly, refused, T.category("chat-caches", status: .appRunning(app: "Slack")),
+                                                 T.category("homebrew", status: .failed(detail: "brew exited 1")), T.category("browser-caches")])
+        defer { cleanup() }
+        let sheet = BoardReview.make(clean: clean, busy: false, now: Date(), appName: OpenAppName { $0 }, xcode: .absent)
+        try check(sheet.gap?.groups.map(\.id) == ["font-quicklook-caches", "user-caches", "chat", "homebrew"], "\(sheet.gap?.groups.map(\.id) ?? [])")
+        try check(sheet.gap?.groups.map(\.cause) == [.unread, .partly, .held(app: "Slack", process: "Slack"), .failed], "each with its cause")
+        try check(sheet.gap?.accessHelps == true, "two of them were not read")
+        try check(sheet.emptySections.flatMap(\.groups).map(\.id) == ["browser-caches"], "only a group that was read is said to hold nothing")
+
+        let (read, _, end) = await scanned()
+        defer { end() }
+        try check(review(read).gap == nil, "a scan that read everything has no row")
     }
 
     /// Only these groups ticked, each as its click takes it.
@@ -381,6 +427,45 @@ extension BoardReviewTests {
         try check(clean.selection == before.subtracting(["uc-1"]), "uc-1 stays unticked, the rest as before: \(clean.selection.sorted())")
     }
 
+    /// Release 0.17 C6 on the board: the button adds a prune-only card's `up to` to its figure, so the headline of a preview that left a
+    /// kept item out counts it the same way and says less only by what core left out.
+    fileprivate static func theHeadlineFollowsAPreviewThatLeftAnItemOut() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        tick(["pkg", "android-sdk"], in: clean)
+        func headline(_ items: Int, _ bytes: UInt64) -> String {
+            let amount = CleanFigure.amount(bytes, mark: .upTo).replacingOccurrences(of: " ", with: "\u{00A0}")
+            return "\(CleanCopy.items(items)) · \(amount) from \(SmartCleanRefreshConfirmation.scopeName)."
+        }
+        let asked = try await pressClean(clean, answer: false).copy
+        try check(asked?.message.hasPrefix(headline(3, 1_500)) == true, "the button's figure while the preview agrees: \(String(describing: asked?.message))")
+        await engine.configure { $0.addRule("/d/cargo/cg-2") }
+        let left = try await pressClean(clean, answer: false).copy
+        try check(left?.message.hasPrefix(headline(2, 1_000)) == true, "without the item a new rule keeps: \(String(describing: left?.message))")
+    }
+
+    /// A press whose every ticked item core keeps (rules made since the scan) has nothing to confirm: it says why instead of ending in
+    /// silence, and the ticks come back.
+    fileprivate static func aPreviewThatTakesNothingSaysWhy() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        tick(["pkg"], in: clean)
+        let ticked = clean.selection
+        try check(ticked == ["cg-1", "cg-2"], "the packages are ticked: \(ticked.sorted())")
+        await engine.configure {
+            $0.addRule("/d/cargo/cg-1")
+            $0.addRule("/d/cargo/cg-2")
+        }
+        var shown = false
+        var confirmed = false
+        BoardReviewClean.request(clean: clean, busy: false, confirmed: { confirmed = true }, present: { _, _, _, _ in shown = true })
+        try await until { clean.actions.notice != nil }
+        for _ in 0..<40 { await Task.yield() }
+        try check(!shown && !confirmed, "nothing to confirm, nothing ran")
+        try check(clean.actions.notice?.tone == .warning, "the press is answered with a warning: \(String(describing: clean.actions.notice))")
+        try check(clean.selection == ticked, "the ticks come back: \(clean.selection.sorted())")
+    }
+
     /// B4 (D103): Clean Inside from the Startup disk sheet opens Review in place with a crumb back to the disk, shows the folder chip,
     /// names the folder in confirmation, never changes the Smart Clean tile's figures, and Find Large Files Here follows the disk sheet.
     fileprivate static func folderSmartCleanOpensFromDiskAndKeepsTile() async throws {
@@ -414,8 +499,19 @@ extension BoardReviewTests {
         let tileAfter = app.boardClean(now: Date())
         try check(tileAfter.tiles.first?.state == tileBefore.tiles.first?.state, "Smart Clean tile keeps whole Mac's figure")
 
+        // Release 0.17 C3 on a folder: Back while the Clean's preview loads drops it, so the folder can be left at once.
+        await cleanEngine.home.holdPreviews()
+        folder.clean.setTicks(in: ["node-modules"], to: ["nm-1"])
+        var asked = 0
+        app.boardRequestClean(present: { _, _, _, decide in asked += 1; decide(false) })
+        try await until { await cleanEngine.home.heldPreviewCount == 1 }
+        try check(folder.clean.previewLoading, "the folder's preview is loading")
         app.boardBack()
         try check(app.boardSheet == .disk, "Back returns to the Startup disk sheet")
+        try check(!folder.clean.holdsFolderPage && folder.clean.selection == ["nm-1"], "the Clean is dropped and the tick stays")
+        await cleanEngine.home.releasePreviews()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(asked == 0 && folder.clean.pendingConfirmation == nil, "no confirmation over the disk sheet")
         app.leaveSmartCleanFolder()
         try check(app.smartCleanFolder == nil, "leaving returns to the whole Mac")
 

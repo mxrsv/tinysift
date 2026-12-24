@@ -120,7 +120,7 @@ What is listed, what is removed and what is refused are in
 - The highlighted app's leftovers are read as the cursor reaches it; the figure at the bottom is
   what Move to Trash or Hard delete removes for the ticked apps.
 - **The view always removes the app and its `cache` and `data` entries**, as the command's menu
-  does; `report-only` and `uncertain` entries, shown as `kept`, never move. There is no
+  does; `name-match`, `report-only` and `uncertain` entries, shown as `kept`, never move. There is no
   `--shallow` or `--leftovers-only` here.
 - `enter` builds each ticked app's plan again and opens the action box: Move to Trash, Dry-run
   or Hard delete, which asks again with Cancel focused. **Both boxes split the total into

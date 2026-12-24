@@ -24,8 +24,7 @@ that is removed for good by nature
 Core's consent contract is the selected ID list, so ticking Review items needs no core flag: only
 [`CleanState.preselected`](../../macos/Sources/Tiny/CleanState.swift) ticks them, and only in Rebuilt
 automatically (idle build output is the other thing it ticks; Your files and the Trash row never).
-It must also leave unticked any path equal to or above a Review or private-looking item that stays
-unticked, because core would exclude that path from the preview anyway and the hero total would
+It must also leave unticked any path above an item that stays unticked, or equal to a Review or private-looking one, because core would exclude that path from the preview anyway and the hero total would
 disagree with what runs. A changed selection drops the preview, so the Clean button waits for the next one.
 Native checks use [FakeCleanEngine](../../macos/Tests/TinyTests/FakeCleanEngine.swift), never real Trash.
 
@@ -70,7 +69,10 @@ sheet's Clean are three scopes, defined in [AGENTS.md](../../AGENTS.md). The fir
 [`CleanHeadroomBasis`](../../macos/Sources/Tiny/CleanHeadroom.swift) (`roundButton(screens:)`, `ownClean(in:)`), which never reads
 `CleanState.selection`; the Review sheet owns its ticks and its footer comes from
 [`CleanReviewPanesModel`](../../macos/Sources/Tiny/CleanReviewPanesModel.swift). Because a figure and a control read the same query,
-the number on a button is the number in its confirmation. Pressing a control stages exactly its IDs as the selection, takes a
+the number on a button is the number in its confirmation. The one exception is a preview that takes something else (a Kept rule saved
+outside the app, a folder core leaves out for what it holds, blocks the items share with each other): the headline then states the
+preview's own count and amount, as the sentences under it do
+([`CleanControlScope.taking`](../../macos/Sources/Tiny/CleanCardsConfirmation.swift)). Pressing a control stages exactly its IDs as the selection, takes a
 fresh preview, confirms, runs, and restores the earlier selection if the person cancels
 ([`CleanCardsOperations.requestClean`](../../macos/Sources/Tiny/CleanCardsOperations.swift)), so the FFI consent contract and Swift's
 selection enforcement above both still apply. Ticks that write the selection lock while that preview loads, as they do while a scan or a
@@ -79,7 +81,10 @@ run goes ([`CleanReviewPanelModel.lockReason`](../../macos/Sources/Tiny/CleanRev
 then would drop the preview, no confirmation would appear, and the restore would tick again what the person had just unticked (release
 0.17 B11). Something else can still drop the preview during the load (the Settings switch for rebuilt items, the idle days, a Kept
 rule), which opens the ticks early, so the restore puts back only the ticks still as the press staged them; a tick that changed since
-stays as it is. The basis re-runs the consent guard on what is left of a scope: a path above
+stays as it is. On the board a Clean belongs to the sheet it was pressed on until its confirmation is up: when that sheet stops being the
+open one first (Close, Back, a link, an alert), [`CleanAsk`](../../macos/Sources/Tiny/CleanCardsOperations.swift) drops the preview, no
+confirmation and no toast appear, and the ticks go back (`AppState.boardCleanAsk`, which a new Smart Clean control on a sheet must pass).
+The basis re-runs the consent guard on what is left of a scope: a path above
 an item the scope leaves out is dropped from every figure, because core would exclude it from the preview.
 
 **A card's figure is what its click takes** (FG4). A Smart Clean card reads
@@ -123,6 +128,11 @@ it and found nothing; a Trash that could not be read, or whose items nothing her
 answered with "could not empty the Trash from here", never claimed empty. Both read that scan's own outcome (`lastScanRead`), not
 `error`, which a scan waiting behind it may already have cleared.
 
+**A run that emptied the Trash ends every Undo that puts back from it.** `CleanState.reportArrived` reaches
+[`AppState.trashEmptied(by:)`](../../macos/Sources/Tiny/AppState.swift) from the whole home's state and a folder's, with no view needed;
+Browsers, Large Files and Duplicates (home and folder) each drop Undo and Empty Trash there and keep the rest of their line. A page that
+adds an Undo from the Trash adds itself to that method.
+
 **Run report** ([`CleanRunReport`](../../macos/Sources/Tiny/CleanRunReport.swift), RM4). `CleanState` begins one at execute with
 the preview's figures and a free-space reading, fills it from the report, reads free space again right after and once more after
 `settleDelay` (30 s, one task, no timer), and rewrites the same file each time. Only the app sets `runRecorder.store`
@@ -139,7 +149,8 @@ report settles the meter, after which the level stops at what was removed and wh
 be removed" figure. The level and count are bytes from the confirmed preview; the freed figure always comes from the report's
 measured bytes ([`CleanDoneModel`](../../macos/Sources/Tiny/CleanDoneModel.swift)), never from that live count. The 1.2 s minimum fill is
 the view's pace (the run view waits for it before the check), so a fast run is
-not slowed in the engine.
+not slowed in the engine. Core reads a cancel only between items, so `CleanState.runStopping` holds from the Stop until the run ends, tied
+to that run's operation: the board's tile says `Stopping…` and is no button meanwhile.
 
 ## Projects page
 

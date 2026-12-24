@@ -3,7 +3,8 @@ import Foundation
 /// What each `--snapshot` scene draws (spec 2026-12-05-snapshot-scenes-follow-app, R3). Plain code, outside `TINY_SNAPSHOTS`, so the
 /// logic checks compile it: a scene that draws a page the sidebar does not list, or a Settings section the
 /// window does not list fails `SceneSurfaceTests`; `scripts/check-scene-views.py` fails a `.view` or `.specimen` type nothing in the app
-/// reaches; the snapshot binary's `--check-scenes` fails a scene with no entry here, or an entry that names no scene.
+/// reaches; the snapshot binary's `--check-scenes` fails a scene with no entry here, or an entry that names no scene;
+/// `scripts/check-scene-list.py` fails a scene named twice here (the second row would replace the first) or one scenes.sh never renders.
 /// Why: scenes of retired screens kept rendering green and were read as the app.
 enum SceneSurface: Equatable {
     /// A page of the main window, as the sidebar opens it.
@@ -50,7 +51,8 @@ enum SceneSurface: Equatable {
                                                         "permissions-finder"]),
         (.settings(.permissions), ["permissions-settings", "settings-permissions", "settings-permissions-busy",
             "settings-permissions-observed", "settings-permissions-notifications"]),
-        (.settings(.clean), ["settings-clean", "settings-kept", "settings-clean-trash", "settings-clean-busy", "settings-kept-empty",
+        (.settings(.clean), ["settings-clean", "settings-kept", "settings-clean-trash", "settings-clean-busy", "settings-clean-schedule",
+            "settings-clean-schedule-denied", "settings-kept-empty",
             "settings-kept-unavailable"]),
         (.settings(.updates), ["settings-updates", "settings-updates-ready", "settings-updates-checking"]),
         (.settings(.about), ["settings-about"]),
@@ -80,8 +82,8 @@ enum SceneSurface: Equatable {
         // An agent session's popover: under a session tile, or a session line of the Agents sheet.
         (.view("BoardSessionPopoverView"), ["board-session-popover", "board-session-popover-worst", "agents-sheet-session-popover"]),
                         // The widget board: the main window.
-        (.view("BoardView"), ["board", "board-first-scan", "board-first-scan-ask", "board-scanning", "board-cleaning", "board-worst",
-                              "board-scan-failed", "board-reason-worst"]),
+        // A scene that draws a popover over the board names the popover's view, its own row below.
+        (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-worst"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
         (.view("BoardScanAskView"), ["board-first-scan-ask"]),
@@ -93,7 +95,8 @@ enum SceneSurface: Equatable {
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",
                                          "board-review-items-models", "board-review-held", "board-review-scanning",
-                                         "board-review-from-disk", "board-review-folder"]),
+                                         "board-review-from-disk", "board-review-folder", "board-review-unread",
+                                         "board-review-unread-open", "board-review-summary-off"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
                                              "board-large-files-none", "board-large-files-failed", "board-large-files-more",
                                              "board-large-files-from-disk"]),
@@ -117,14 +120,15 @@ enum SceneSurface: Equatable {
                                                "board-applications-failed", "board-applications-waiting", "board-applications-no-match",
                                                "board-applications-no-homebrew", "board-applications-quit-refused", "board-applications-updating",
                                                "board-applications-updates", "board-applications-uninstall", "board-applications-uninstall-running",
-                                               "board-applications-uninstalled", "board-applications-report"]),
+                                               "board-applications-uninstall-named", "board-applications-uninstalled",
+                                               "board-applications-report"]),
         (.view("BoardProcessesSheetHost"), ["board-processes", "board-processes-memory", "board-processes-first", "board-processes-unavailable",
                                             "board-processes-nomatch", "board-processes-worst"]),
         (.view("BoardProcessesLevelView"), ["board-processes-detail", "board-processes-detail-memory", "board-processes-session",
                                             "board-processes-fold", "board-processes-refused", "board-processes-ended"]),
         (.view("BoardEditTopBar"), ["board-edit", "board-edit-reset"]),
         (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-worst",
-                                          "board-result-stayed-open"]),
+                                          "board-result-stayed-open", "board-result-unread"]),
     ])
 
     private static func table(_ rows: [(SceneSurface, [String])]) -> [String: SceneSurface] {

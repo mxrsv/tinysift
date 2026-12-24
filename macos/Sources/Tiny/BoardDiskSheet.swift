@@ -112,30 +112,23 @@ struct BoardDiskSheetView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if let notice { noticeLine(notice) }
-            // The summary scrolls away with the list, on the shared scroll of a list of rows (`LookTable.swift`).
-            VStack(alignment: .leading, spacing: 0) {
-                if sheet.showsDiskSummary {
-                    summary
-                } else if let folderSummary = sheet.folderSummary {
-                    folderSummaryCard(folderSummary)
+            // The summary scrolls away with the list, on the shared scroll of a list of rows (`LookTable.swift`). A body with no rows has
+            // nothing to scroll: its words stand in the middle of the room under the summary.
+            if centred {
+                VStack(alignment: .leading, spacing: 0) {
+                    aboveList
+                    BoardSheetCentred { content }
                 }
-                // The one crumb line, under the summary (D158): where the person came from and the level shown, never the title alone.
-                if !crumbSteps.isEmpty {
-                    BoardSheetCrumb(steps: crumbSteps, back: back)
-                        .padding(.top, sheet.showsDiskSummary || sheet.folderSummary != nil ? Theme.Space.s4 : 0)
-                        .padding(.bottom, Theme.Space.s3)
-                } else if sheet.showsDiskSummary {
-                    // The summary's gap to the list, where the crumb would stand.
-                    Color.clear.frame(height: Theme.Space.s4).accessibilityHidden(true)
+                .padding(.horizontal, BoardLayout.sheetInset)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    aboveList
+                    content
                 }
-                if showsToolbar {
-                    toolbar.padding(.bottom, Theme.Space.s3)
-                }
-                content
+                .padding(.horizontal, BoardLayout.sheetInset)
+                .padding(.bottom, BoardLayout.sheetInset)
+                .lookTableScroll(rows: rowCount)
             }
-            .padding(.horizontal, BoardLayout.sheetInset)
-            .padding(.bottom, BoardLayout.sheetInset)
-            .lookTableScroll(rows: rowCount)
         }
         // A row left by a click (a level opened) never gets its hover's end: its part goes dark with the list it was in.
         .onChange(of: sheet.level) {
@@ -148,6 +141,36 @@ struct BoardDiskSheetView: View {
             } else {
                 QuickLookPanel.shared.follow(nil)
             }
+        }
+    }
+
+    /// The summary, the crumb and the filter line, over the list or the words in its place.
+    @ViewBuilder private var aboveList: some View {
+        if sheet.showsDiskSummary {
+            summary
+        } else if let folderSummary = sheet.folderSummary {
+            folderSummaryCard(folderSummary)
+        }
+        // The one crumb line, under the summary (D158): where the person came from and the level shown, never the title alone.
+        if !crumbSteps.isEmpty {
+            BoardSheetCrumb(steps: crumbSteps, back: back)
+                .padding(.top, sheet.showsDiskSummary || sheet.folderSummary != nil ? Theme.Space.s4 : 0)
+                .padding(.bottom, Theme.Space.s3)
+        } else if sheet.showsDiskSummary {
+            // The summary's gap to the list, where the crumb would stand.
+            Color.clear.frame(height: Theme.Space.s4).accessibilityHidden(true)
+        }
+        if showsToolbar {
+            toolbar.padding(.bottom, Theme.Space.s3)
+        }
+    }
+
+    /// Never measured, measuring, failed or an empty folder. With the filter line shown the list keeps its scroll, so a filter that
+    /// matches nothing does not rebuild the field being typed in.
+    private var centred: Bool {
+        switch sheet.body {
+        case .intro, .measuring, .failed, .empty: !showsToolbar
+        case .rows, .noMatch: false
         }
     }
 
@@ -622,6 +645,9 @@ struct BoardSheetButton: View {
     var title: String?
     /// An app's icon before the title, `sheetGroupIcon` square.
     var icon: NSImage?
+    /// A symbol before the title, and a chevron after it on a button that opens a menu.
+    var leading: String?
+    var opensMenu = false
     var symbol: String?
     var label: String?
     var size = BoardLayout.sheetButton
@@ -632,6 +658,13 @@ struct BoardSheetButton: View {
     init(title: String, icon: NSImage? = nil, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
+        self.action = action
+    }
+
+    init(title: String, leading: String, opensMenu: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.leading = leading
+        self.opensMenu = opensMenu
         self.action = action
     }
 
@@ -651,7 +684,12 @@ struct BoardSheetButton: View {
                             Image(nsImage: icon).resizable().interpolation(.high)
                                 .frame(width: BoardLayout.sheetGroupIcon, height: BoardLayout.sheetGroupIcon).accessibilityHidden(true)
                         }
+                        if let leading { Image(systemName: leading).font(.icon(.small)).accessibilityHidden(true) }
                         Text(title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
+                        if opensMenu {
+                            Image(systemName: "chevron.down").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.caption)
+                                .accessibilityHidden(true)
+                        }
                     }
                         .padding(.horizontal, Theme.Space.s3)
                         .frame(height: BoardLayout.sheetButton)
@@ -667,6 +705,30 @@ struct BoardSheetButton: View {
         .buttonStyle(.handPlain)
         .onHover { hovering = $0 }
         .accessibilityLabel(label ?? title ?? "")
+    }
+}
+
+/// `Auto: Weekly` on the Smart Clean sheet's header, beside Scan Again (release 0.17 B14, the owner's pick): the schedule's steps in a menu,
+/// then the way to the rest of it in Settings › Clean.
+struct BoardScheduleButton: View {
+    let schedule: ScanSchedule
+    let pick: (ScanSchedule) -> Void
+    let settings: () -> Void
+    @State private var anchor = LookMenuAnchor()
+
+    var body: some View {
+        BoardSheetButton(title: ScanScheduleCopy.button(schedule), leading: "calendar", opensMenu: true, action: show)
+            .background(LookMenuAnchorView(anchor: anchor))
+            .help(ScanScheduleCopy.buttonHelp)
+            .accessibilityLabel(ScanScheduleCopy.title)
+            .accessibilityValue(schedule.title)
+    }
+
+    /// As `LookMenuButton` opens its menu: on the next turn of the run loop, out of the click.
+    private func show() {
+        guard let view = anchor.view, view.window != nil else { return }
+        let menu = LookPopUpMenu(items: ScanScheduleCopy.menu(schedule, pick: pick, settings: settings))
+        Task { @MainActor in menu.popUp(under: view) }
     }
 }
 

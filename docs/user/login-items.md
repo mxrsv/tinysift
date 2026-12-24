@@ -32,6 +32,10 @@ own Login Items switches say is not read.
 - **OWNER** is the app the item belongs to: the app its program sits in, else an app its plist names,
   else an app signed by the same developer. `(gone)` or `app is gone` means an app was named and no
   app with that name or bundle ID is installed. `-` means nothing names an app.
+  An app goes by its bundle's file name; where that has no capital letter and no space (`lghub`), by
+  the display name, else the bundle name, inside the app (English localization first), when one reads
+  better
+  ([`app_name`](../../crates/tiny-core/src/login_items/owner.rs)). A gone app has only its file name.
 - **NOW** shows the process ID when it is running.
 - **STARTS** is `at login`, `always on` (launchd restarts it), `scheduled`, `on demand`, or `off`
   when it is switched off.

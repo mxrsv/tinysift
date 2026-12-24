@@ -41,6 +41,8 @@ _spec.loader.exec_module(rules)
 FIX_TITLE = re.compile(r"^fix(?:\([^)]*\))?!?:")
 NO_TEST = re.compile(r"^Test: none, *(\S.*)$", re.MULTILINE)
 FAILED_TEST = re.compile(r"^test (\S+) \.\.\. FAILED$", re.MULTILINE)
+# CI's toolchain action asks cargo for colour, whose codes sit before `error[E0599]:` and hide it from the patterns here.
+PLAIN_OUTPUT = {"CARGO_TERM_COLOR": "never"}
 COMPILE_ERROR = re.compile(r"^error(?:\[E\d+\])?: ", re.MULTILINE)
 HOW = ("add a test that fails without the fix, or, when no test can reach the bug, write `Test: none, <reason>` on its own line "
        "in the pull request body (a commit message when run locally)")
@@ -182,7 +184,7 @@ def package(root, crate):
 def cargo_test(tree, packages, names=()):
     command = ["cargo", "test", "--locked", "--no-fail-fast", *[f"--package={name}" for name in packages], "--", *names]
     result = subprocess.run(command, cwd=tree, capture_output=True, text=True,
-                            env={**os.environ, "CARGO_TARGET_DIR": str(ROOT / "target")})
+                            env={**os.environ, "CARGO_TARGET_DIR": str(ROOT / "target"), **PLAIN_OUTPUT})
     return result.returncode, result.stdout + result.stderr
 
 

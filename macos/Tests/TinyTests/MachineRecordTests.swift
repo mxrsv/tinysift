@@ -182,7 +182,7 @@ private final class FakeLoginItem: LoginItem {
         try check(recorder.latest?.cpuPercent == 30, "the newest reading is kept for the popover")
     }
 
-    /// Swap is recorded at every sample, for the board's swap line (D129) and the RAM page's 1 hour change (DA2, RA1).
+    /// Swap is recorded at every sample while the RAM region is on, for its 1 hour change (DA2, RA1).
     private static func swapJoinsEverySample() async throws {
         func record(regions: Set<StatsRegion>, swap: UInt64?) async -> [UInt64?] {
             let engine = FakeMachineEngine()
@@ -196,8 +196,8 @@ private final class FakeLoginItem: LoginItem {
         try check(on == [2_000, 2_005], "the RAM region records swap used at every sample")
         let unreadable = await record(regions: [.ram], swap: nil)
         try check(unreadable == [nil, nil], "an unreadable swap is nil, never zero")
-        let board = await record(regions: [], swap: 2_000)
-        try check(board == [2_000, 2_005], "the board's Pressure tile records swap with no region on (D129)")
+        let off = await record(regions: [], swap: 2_000)
+        try check(off == [nil, nil], "with the region off the sample stays as it was")
     }
 
     /// One disk sample about every ten minutes from the reads the recorder already makes, in a file across Quit, only while the

@@ -6,10 +6,11 @@
 
 use std::path::Path;
 
-use tiny_core::cask::{list_apps_in, list_apps_one_level_in};
+use tiny_core::cask::{app_folders_readable, list_apps_in, list_apps_one_level_in};
 use tiny_core::uninstall::{
-    list_app_identities, list_applications, read_app_arch, read_app_details,
-    read_bundle_executable, AppArch, AppDetails, AppEntry, APPLICATIONS_DIR,
+    list_app_identities, list_applications, list_system_app_identities, read_app_arch,
+    read_app_details, read_bundle_executable, AppArch, AppDetails, AppEntry, APPLICATIONS_DIR,
+    SYSTEM_APP_DIRS,
 };
 
 use crate::clean::app_runner;
@@ -48,16 +49,26 @@ pub(crate) trait AppCatalog {
     fn nested_identities(&self) -> Vec<AppEntry> {
         Vec::new()
     }
+    /// The apps that come with macOS (`/System/Applications`), which can claim
+    /// a folder's name. The Uninstall listing never shows them.
+    fn system_identities(&self) -> Vec<AppEntry> {
+        Vec::new()
+    }
+    /// Whether every folder `twin_inventory` reads could be read. An app in one
+    /// that could not may use any name, so a folder found by name is then held.
+    fn claims_known(&self, home: &Path) -> bool;
     /// Every copy that could share a bundle id with an app being removed,
     /// for the duplicate-bundle-id check (O5): `identities`, then
-    /// `nested_identities` and `user_identities`. Wider than the listing on
-    /// purpose: a second copy in any of them keeps the leftovers it shares. `Err`
-    /// only when `identities` fails; the other two have no apps when their
-    /// folder cannot be read.
+    /// `nested_identities`, `user_identities` and `system_identities`. Wider
+    /// than the listing on purpose: a second copy in any of them keeps the
+    /// leftovers it shares, and an app in any of them can claim a folder's
+    /// name (`name_claimant`). `Err` only when `identities` fails; the others
+    /// have no apps when their folder cannot be read.
     fn twin_inventory(&self, home: &Path) -> Result<Vec<AppEntry>, FfiError> {
         let mut apps = self.identities()?;
         apps.extend(self.nested_identities());
         apps.extend(self.user_identities(home));
+        apps.extend(self.system_identities());
         Ok(apps)
     }
 }
@@ -96,5 +107,15 @@ impl AppCatalog for SystemCatalog {
 
     fn nested_identities(&self) -> Vec<AppEntry> {
         list_apps_one_level_in(Path::new(APPLICATIONS_DIR), app_runner().as_ref())
+    }
+
+    fn system_identities(&self) -> Vec<AppEntry> {
+        list_system_app_identities()
+    }
+
+    fn claims_known(&self, home: &Path) -> bool {
+        let user = home.join("Applications");
+        let [system, utilities] = SYSTEM_APP_DIRS.map(Path::new);
+        app_folders_readable(Path::new(APPLICATIONS_DIR), &[&user, system, utilities])
     }
 }

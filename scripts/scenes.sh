@@ -6,7 +6,9 @@
 SEARCH_SCENES=(search-results search-actions search-confirm search-none search-results-light search-actions-light search-confirm-light
   search-none-light)
 # Settings.
-SETTINGS_SCENES=(permissions-fda-observed permissions-fda-reopen settings-alerts settings-alerts-denied settings-alerts-allowed settings-permissions-notifications settings-alerts-widest
+SETTINGS_SCENES=(permissions-fda permissions-fda-observed permissions-fda-reopen permissions-finder permissions-settings
+  settings-clean-trash settings-clean-busy settings-clean-schedule settings-clean-schedule-denied settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
+  settings-menu-bar-numbers settings-menu-bar-warn settings-menu-bar-wide settings-alerts settings-alerts-denied settings-alerts-allowed settings-permissions-notifications settings-alerts-widest
   settings-general settings-general-glass settings-panes settings-panes-min settings-menu-bar settings-monitor
   settings-agents settings-clean settings-permissions settings-updates settings-about settings-kept
   settings-general-login-off settings-general-shortcut settings-general-shortcut-set settings-general-recording
@@ -24,13 +26,13 @@ POPOVER_SCENES=(menu-bar-close-notice menu-bar-close-notice-light menu-bar-toast
   popover-search-refused popover-search-unmeasured popover-search-left popover-search-short)
 # Shared blocks and specimens.
 BLOCKS_SCENES=(blocks-logos blocks-logos-light blocks-toast blocks-notice blocks-surfaces blocks-notice-glass
-  blocks-surfaces-glass blocks-broom blocks-board-tiles)
+  blocks-surfaces-glass blocks-broom blocks-board-tiles blocks-confirm-dialogs)
 # The widget board, its Agents sheet and an agent session's popover.
 BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-waiting agents-sheet-offer agents-sheet-limit agents-sheet-unavailable agents-sheet-worst
   agents-sheet-session-popover board-session-popover board-session-popover-worst
   board board-first-scan board-first-scan-ask board-scanning board-cleaning board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
-  board-review-never board-review-nothing board-empty-trash
+  board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-summary-off board-result-unread board-empty-trash
   board-review-items board-review-items-worst board-review-items-models
   board-result board-result-clean board-result-trash board-result-worst board-review-after-clean
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-disk-held board-edit board-edit-reset
@@ -51,7 +53,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-applications board-applications-blocked board-applications-many board-applications-calculating board-applications-first
   board-applications-empty board-applications-failed board-applications-waiting board-applications-no-match board-applications-no-homebrew
   board-applications-quit-refused board-applications-updating board-applications-updates board-applications-uninstall
-  board-applications-uninstall-running board-applications-uninstalled board-applications-report
+  board-applications-uninstall-running board-applications-uninstall-named board-applications-uninstalled board-applications-report
   board-processes board-processes-memory board-processes-detail board-processes-detail-memory board-processes-session board-processes-fold
   board-processes-refused board-processes-ended board-processes-first board-processes-unavailable board-processes-nomatch board-processes-worst)
 SCENE_GROUPS=(search settings popover blocks board)

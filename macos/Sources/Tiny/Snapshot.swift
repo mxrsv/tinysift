@@ -21,6 +21,7 @@ extension Main {
         case settingsPermissions = "settings-permissions", settingsClean = "settings-clean", settingsUpdates = "settings-updates",
              settingsAbout = "settings-about", settingsKept = "settings-kept", settingsPermissionsBusy = "settings-permissions-busy",
              settingsCleanTrash = "settings-clean-trash", settingsCleanBusy = "settings-clean-busy",
+             settingsCleanSchedule = "settings-clean-schedule", settingsCleanScheduleDenied = "settings-clean-schedule-denied",
              settingsUpdatesReady = "settings-updates-ready", settingsUpdatesChecking = "settings-updates-checking",
              settingsPermissionsObserved = "settings-permissions-observed", settingsKeptEmpty = "settings-kept-empty",
              settingsKeptUnavailable = "settings-kept-unavailable", settingsGeneral = "settings-general",
@@ -70,7 +71,9 @@ extension Main {
         case boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
              boardEmptyTrash = "board-empty-trash"
-        case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing"
+        case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
+             boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
+             boardReviewSummaryOff = "board-review-summary-off", boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models"
         case boardEdit = "board-edit", boardEditReset = "board-edit-reset"
@@ -115,6 +118,7 @@ extension Main {
              boardApplicationsQuitRefused = "board-applications-quit-refused", boardApplicationsUpdating = "board-applications-updating",
              boardApplicationsUpdates = "board-applications-updates", boardApplicationsUninstall = "board-applications-uninstall",
              boardApplicationsUninstallRunning = "board-applications-uninstall-running",
+             boardApplicationsUninstallNamed = "board-applications-uninstall-named",
              boardApplicationsUninstalled = "board-applications-uninstalled", boardApplicationsReport = "board-applications-report"
         case boardProcesses = "board-processes", boardProcessesMemory = "board-processes-memory", boardProcessesDetail = "board-processes-detail",
              boardProcessesDetailMemory = "board-processes-detail-memory", boardProcessesSession = "board-processes-session",

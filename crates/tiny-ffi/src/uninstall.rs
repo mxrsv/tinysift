@@ -16,13 +16,14 @@ use std::time::{Duration, Instant, SystemTime};
 
 use tiny_core::clean::checked_execute::ItemOutcome;
 use tiny_core::clean::finder_trash::{FinderTrash, Trash};
+use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
 use tiny_core::clean::process::{AppProbe, RunnerProbe};
 use tiny_core::clean::protection::{Matcher, PolicySnapshot};
-use tiny_core::options::UninstallOptions;
+use tiny_core::options::{NameSearch, UninstallOptions};
 use tiny_core::uninstall::{
     blocked_reason, build_checked_plan, build_plan_in, doubt_reason, execute_checked_uninstall,
-    valid_bundle_id, AppArch, AppEntry, CheckedPlan, Consent, ItemKind, UninstallContext,
-    UninstallReport,
+    name_claimant, valid_bundle_id, AppArch, AppEntry, CheckedPlan, Consent, ItemKind, Ownership,
+    UninstallContext, UninstallReport,
 };
 
 use crate::clean::{app_runner, guards, protection_error, FfiProtectionGuard, PREVIEW_TTL};
@@ -90,6 +91,7 @@ pub(crate) struct Seams<'a> {
     pub(crate) catalog: &'a dyn AppCatalog,
     pub(crate) probe: &'a dyn AppProbe,
     pub(crate) trash: &'a dyn Trash,
+    pub(crate) open_files: &'a dyn OpenFiles,
 }
 
 #[uniffi::export]
@@ -122,11 +124,16 @@ impl TinySession {
     /// Builds a preview for one app of the current listing: the bundle and
     /// its leftovers as core classifies them, frozen for execution. Replaces
     /// any earlier preview. Reads the saved "always keep" rules; unreadable
-    /// rules fail it (`ProtectionUnavailable`).
-    pub fn uninstall_preview(&self, app_id: String) -> Result<FfiUninstallPreview, FfiError> {
+    /// rules fail it (`ProtectionUnavailable`). `by_name` also looks for the
+    /// folders the app keeps under its own name (`FfiUninstallOwnership::Named`).
+    pub fn uninstall_preview(
+        &self,
+        app_id: String,
+        by_name: bool,
+    ) -> Result<FfiUninstallPreview, FfiError> {
         let runner = app_runner();
         let probe = RunnerProbe(runner.as_ref());
-        self.preview_uninstall(&app_id, &SystemCatalog, &probe)
+        self.preview_uninstall(&app_id, by_name, &SystemCatalog, &probe)
     }
 
     /// Moves the selected items of a preview to Trash through Finder. The
@@ -150,6 +157,7 @@ impl TinySession {
             catalog: &SystemCatalog,
             probe: &probe,
             trash: &FinderTrash,
+            open_files: &ProcessOpenFiles::new(),
         };
         self.execute_uninstall(
             &preview_id,
@@ -280,6 +288,7 @@ impl TinySession {
     pub(crate) fn preview_uninstall(
         &self,
         app_id: &str,
+        by_name: bool,
         catalog: &dyn AppCatalog,
         probe: &dyn AppProbe,
     ) -> Result<FfiUninstallPreview, FfiError> {
@@ -298,6 +307,11 @@ impl TinySession {
             shallow: false,
             leftovers_only: false,
             force: false,
+            by_name: match by_name {
+                false => NameSearch::Off,
+                true if catalog.claims_known(&home) => NameSearch::On,
+                true => NameSearch::Hold,
+            },
         };
         let plan = build_plan_in(&app, &opts, inventory.as_deref(), Some(&home))?;
         let executable = catalog.executable(&app.path);
@@ -374,12 +388,13 @@ impl TinySession {
                 .cloned()
                 .unwrap_or_else(|| index.to_string())
         };
-        recheck_twin(&run, seams.catalog, &home)?;
+        recheck_owners(&run, seams.catalog, &home)?;
         let report = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         let ctx = UninstallContext {
             home: &home,
             probe: seams.probe,
             trash: seams.trash,
+            open_files: seams.open_files,
             cancel: Some(token.flag()),
             progress: Some(&report),
             policy: &policy,
@@ -504,9 +519,10 @@ fn resolve_selection(
 
 /// O5 again, with a fresh inventory (`twin_inventory`): leftovers were
 /// classified as owned when no other copy of the app existed. Another copy
-/// installed since (or an unreadable inventory) refuses the run. A
-/// bundle-only run touches nothing the copies share, so it is not rechecked.
-fn recheck_twin(run: &Run, catalog: &dyn AppCatalog, home: &Path) -> Result<(), FfiError> {
+/// installed since (or an unreadable inventory) refuses the run, and so does
+/// another app that now claims the name of a selected folder. A
+/// bundle-only run touches nothing the apps share, so it is not rechecked.
+fn recheck_owners(run: &Run, catalog: &dyn AppCatalog, home: &Path) -> Result<(), FfiError> {
     let leftover_selected = run
         .selection
         .iter()
@@ -515,11 +531,31 @@ fn recheck_twin(run: &Run, catalog: &dyn AppCatalog, home: &Path) -> Result<(), 
         return Ok(());
     };
     let inventory = catalog.twin_inventory(home).ok();
-    match doubt_reason(&run.app.path, id, inventory.as_deref()) {
-        None => Ok(()),
-        Some(_) if inventory.is_none() => Err(refused(FfiUninstallRefusal::InventoryUnavailable)),
-        Some(_) => Err(refused(FfiUninstallRefusal::DuplicateBundleId)),
+    let doubt = doubt_reason(&run.app.path, id, inventory.as_deref());
+    let Some(inventory) = inventory else {
+        return Err(refused(FfiUninstallRefusal::InventoryUnavailable));
+    };
+    if doubt.is_some() {
+        return Err(refused(FfiUninstallRefusal::DuplicateBundleId));
     }
+    let named: Vec<_> = run
+        .selection
+        .iter()
+        .map(|&i| &run.plan.items()[i])
+        .filter(|item| *item.ownership() == Ownership::Named)
+        .collect();
+    if !named.is_empty() && !catalog.claims_known(home) {
+        return Err(refused(FfiUninstallRefusal::ClaimsUnknown));
+    }
+    let claimed = named.into_iter().find_map(|item| {
+        let folder = item.path().file_name()?.to_str()?;
+        let app = name_claimant(folder, &run.app.path, &inventory)?;
+        Some(FfiUninstallRefusal::NameClaimed {
+            app,
+            path: lossy(item.path()),
+        })
+    });
+    claimed.map_or(Ok(()), |refusal| Err(refused(refusal)))
 }
 
 fn refused(refusal: FfiUninstallRefusal) -> FfiError {
@@ -604,7 +640,7 @@ fn preview_items(
                 size_bytes: item.size(),
                 kind: item.kind().into(),
                 ownership: item.ownership().into(),
-                selectable: item.ownership().allows(Consent::Explicit) && held.is_none(),
+                selectable: item.ownership().allows(Consent::PerItem) && held.is_none(),
                 held_by: held,
             }
         })

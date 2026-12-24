@@ -57,8 +57,6 @@ struct BoardTileContent: Equatable, Identifiable {
         case stop
         /// A limit's bar under the value: the share left, 0 to 1.
         case bar(Double)
-        /// Pressure's swap line (D129): swap in use since launch, up to the machine record's six hours.
-        case line(LookLine)
     }
 
     /// The value's colour: white, or green for Smart Clean's found total only (D8).
@@ -67,7 +65,7 @@ struct BoardTileContent: Equatable, Identifiable {
     let id: String
     let label: String
     var glyph: Glyph
-    let width: BoardLayout.Width
+    var width: BoardLayout.Width
     var state: State
     /// What a click opens; nil for a tile that opens nothing yet.
     var target: BoardTarget? = nil
@@ -140,14 +138,15 @@ struct BoardTileContent: Equatable, Identifiable {
         }
     }
 
-    /// What VoiceOver says for the tile, one button (DESIGN.md "Board › Tiles"): `Startup disk, 69.5 GB free, of 494.4 GB`.
+    /// What VoiceOver says for the tile, one button (DESIGN.md "Board › Tiles"): `Disk, 69.5 GB free, of 494.4 GB`.
     var spoken: String {
         var parts = [spokenLabel ?? label]
         if let shown = figure {
             let said = spokenFigure ?? shown
             parts.append(dimmed ? "last \(said)" : said)
         }
-        if graphic == .stop { parts.append(BoardTileContent.stop) }
+        // Named only while the tile can stop: held behind the password dialog, or once pressed, the caption says what it waits for.
+        if graphic == .stop, target == .smartCleanStop { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
         // What the click does comes last, after what the tile reads (B13).
         if case .review(let words) = graphic { parts.append(words) }
@@ -196,7 +195,7 @@ enum BoardFigure {
     /// The words a figure may lead with: a ceiling's and an estimate's (`CleanSizeMark.lead`), and the 1x estimate mark.
     private static let leads = [CleanSizeMark.upTo.lead + " ", CleanSizeMark.both.lead + " ", estimateMark]
 
-    /// Splits off the leading words and at the space before a size unit; nil for a figure with no size unit (`36%`, `142`, `Normal`).
+    /// Splits off the leading words and at the space before a size unit; nil for a figure with no size unit (`36%`, `142`).
     static func split(_ figure: String) -> (lead: String, number: String, unit: String)? {
         let lead = leads.first { figure.hasPrefix($0) } ?? ""
         let measure = figure.dropFirst(lead.count)
@@ -237,39 +236,34 @@ enum BoardRingTone: Equatable, Sendable {
     case cpu, memory
 }
 
-/// The SYSTEM strip (D13, D18; spec "Tiles and their data"): CPU 1x, Memory 1x, Pressure 2x, Startup disk 4x, live, with no scan.
+/// The SYSTEM strip (D13, D18, D253; spec "Tiles and their data"): CPU 2x, Memory 2x, Disk 4x, live, with no scan.
 /// Derived from the readings the window already holds, so a scene and a check feed the same derivation the window does. A reading
 /// not in yet is `warming`, one that could not be read `unavailable`: never a zero (D17).
 struct BoardSystem: Equatable {
     private(set) var cpu: BoardTileContent
     private(set) var memory: BoardTileContent
-    private(set) var pressure: BoardTileContent
     private(set) var disk: BoardTileContent
 
-    var tiles: [BoardTileContent] { [cpu, memory, pressure, disk] }
+    var tiles: [BoardTileContent] { [cpu, memory, disk] }
 
     static let label = "System"
 
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.
-    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, swap: LookLine = .empty) {
+    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool) {
         let missing: BoardTileContent.State = sampling ? .warming : .unavailable
         cpu = Self.cpu(usage, missing: missing)
         memory = Self.memory(usage, missing: missing)
-        pressure = Self.pressure(usage, missing: missing)
-        // Only beside a word, and only once a stretch has two readings to join. The board alone passes `swap`.
-        if pressure.figure != nil, swap.runs.contains(where: { $0.count >= 2 }) { pressure.graphic = .line(swap) }
         disk = Self.disk(capacity, missing: awaitsDisk ? .warming : .unavailable)
-        // CPU and Memory open their popovers, Pressure Memory's (D22, D27); the disk opens its sheet (D31).
+        // CPU and Memory open their popovers (D27); the disk opens its sheet (D31).
         cpu.target = .popover(.cpu)
         memory.target = .popover(.memory)
-        pressure.target = .popover(.memory)
         disk.target = .diskSheet
     }
 
     /// `36%` and `4.3 of 12 cores` (`LookOverviewModel.cpu`, `coresLine`); warming until two samples (`cpuWarmingUp`).
     static func cpu(_ usage: FfiSystemUsage?, missing: BoardTileContent.State) -> BoardTileContent {
-        var tile = BoardTileContent(id: "cpu", label: "CPU", glyph: .ring(.cpu, level: nil), width: .one, state: missing)
+        var tile = BoardTileContent(id: "cpu", label: "CPU", glyph: .ring(.cpu, level: nil), width: .two, state: missing)
         guard let usage else { return tile }
         let reading = LookOverviewModel.cpu(usage, line: .empty)
         if let figure = reading.figure, let percent = usage.cpuPercent {
@@ -282,40 +276,25 @@ struct BoardSystem: Equatable {
         return tile
     }
 
-    /// `62%` and `14.8 of 24 GB`: the used share leads (spec, Memory 1x), from the same bytes `LookMemoryModel.reading` reads.
+    /// `14.8 GB` and `62% of 24 GB` (`LookMemoryModel.reading`, as the Processes sheet writes them): the amount leads (D253), the ring
+    /// keeps the share.
     static func memory(_ usage: FfiSystemUsage?, missing: BoardTileContent.State) -> BoardTileContent {
-        var tile = BoardTileContent(id: "memory", label: "Memory", glyph: .ring(.memory, level: nil), width: .one, state: missing)
+        var tile = BoardTileContent(id: "memory", label: "Memory", glyph: .ring(.memory, level: nil), width: .two, state: missing)
         guard let usage else { return tile }
-        guard let ram = OverviewRAM(usage: usage) else {
+        let (reading, _) = LookMemoryModel.reading(usage, line: .empty)
+        guard let ram = OverviewRAM(usage: usage), let figure = reading.figure else {
             tile.state = .unavailable
             return tile
         }
-        let share = Double(ram.used) / Double(ram.total)
-        tile.state = .value(ResourceFormat.percent(share * 100))
-        tile.caption = ResourceFormat.memoryOf(used: ram.used, total: ram.total)
-        tile.glyph = .ring(.memory, level: min(share, 1))
-        return tile
-    }
-
-    /// macOS's pressure word (`LookMemoryModel.word`) and the swap in use; no pressure history exists, so its line is the swap's (D129). Memory's chip, since
-    /// the tile opens Memory's popover (D22; owner, 2026-12-17).
-    static func pressure(_ usage: FfiSystemUsage?, missing: BoardTileContent.State) -> BoardTileContent {
-        var tile = BoardTileContent(id: "pressure", label: "Pressure", glyph: .symbol("memorychip"), width: .two, state: missing)
-        guard let usage else { return tile }
-        guard let pressure = usage.memoryPressure else {
-            tile.state = .unavailable
-            return tile
-        }
-        tile.state = .value(LookMemoryModel.word(Severity.memory(pressure)))
-        if let used = usage.swapUsedBytes, let total = usage.swapTotalBytes {
-            tile.caption = total == 0 ? "No swap in use" : "\(OverviewRAM.text(used)) swap"
-        }
+        tile.state = .value(figure)
+        tile.caption = reading.second
+        tile.glyph = .ring(.memory, level: min(Double(ram.used) / Double(ram.total), 1))
         return tile
     }
 
     /// `69.5 GB free` over `of 494.4 GB` and one dot per hundredth of the disk, all from one capacity reading (AGENTS.md).
     static func disk(_ capacity: FfiDiskCapacity?, missing: BoardTileContent.State) -> BoardTileContent {
-        var tile = BoardTileContent(id: "disk", label: "Startup disk", glyph: .symbol("internaldrive"), width: .four, state: missing)
+        var tile = BoardTileContent(id: "disk", label: "Disk", glyph: .symbol("internaldrive"), width: .four, state: missing)
         guard let capacity else { return tile }
         guard capacity.totalBytes > 0 else {
             tile.state = .unavailable

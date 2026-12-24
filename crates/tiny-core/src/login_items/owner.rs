@@ -23,7 +23,7 @@ pub enum OwnerState {
 #[serde(rename_all = "camelCase")]
 pub struct Owner {
     pub state: OwnerState,
-    /// The app's name: its bundle's file name without `.app`.
+    /// The app's name ([`app_name`]); a gone app has only its file name.
     pub name: Option<String>,
     pub bundle_id: Option<String>,
     /// Where the installed app is; `None` when gone or unknown.
@@ -101,7 +101,9 @@ impl AppIndex {
             if let Some(id) = &app.bundle_id {
                 by_id.entry(id.to_ascii_lowercase()).or_insert(index);
             }
-            by_name.entry(app.name.to_lowercase()).or_insert(index);
+            by_name
+                .entry(file_name(&app.path).to_lowercase())
+                .or_insert(index);
         }
         Self {
             apps,
@@ -116,6 +118,8 @@ impl AppIndex {
             .map(|i| &self.apps[*i])
     }
 
+    /// The app whose bundle's file name (without `.app`) is `name`, so a
+    /// moved app is found whatever name it is shown by.
     pub fn by_name(&self, name: &str) -> Option<&InstalledApp> {
         self.by_name
             .get(&name.to_lowercase())
@@ -159,7 +163,38 @@ fn is_app(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "app") && is_plain_dir(path)
 }
 
+/// The name an app is shown by: its bundle's file name, unless that reads
+/// like a machine name (`lghub`); then `CFBundleDisplayName`, else
+/// `CFBundleName`, when one reads like a name, from the English
+/// `InfoPlist.strings` first (where `lghub` keeps `Logitech G HUB`), then
+/// `Info.plist`. A good file name is kept, as many apps' plist names are
+/// worse (`Visual Studio Code` says `Code`).
 pub fn app_name(path: &Path) -> String {
+    let file = file_name(path);
+    if !is_machine_name(&file) {
+        return file;
+    }
+    let contents = path.join("Contents");
+    ["en", "en-US", "English", "Base"]
+        .into_iter()
+        .map(|l| contents.join(format!("Resources/{l}.lproj/InfoPlist.strings")))
+        .chain([contents.join("Info.plist")])
+        .flat_map(|plist| {
+            ["CFBundleDisplayName", "CFBundleName"]
+                .into_iter()
+                .filter_map(move |key| crate::plist::read_string(&plist, key))
+        })
+        .find(|name| !is_machine_name(name))
+        .unwrap_or(file)
+}
+
+/// No uppercase letter and no space.
+fn is_machine_name(name: &str) -> bool {
+    !name.chars().any(|c| c.is_uppercase() || c.is_whitespace())
+}
+
+/// The bundle's file name without `.app`.
+pub(super) fn file_name(path: &Path) -> String {
     path.file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())
@@ -216,12 +251,12 @@ pub fn resolve(
                 app_path: Some(app),
             };
         }
-        if let Some(moved) = index.by_name(&app_name(&app)) {
+        if let Some(moved) = index.by_name(&file_name(&app)) {
             return Owner::installed(moved);
         }
         gone = Some(Owner {
             state: OwnerState::Gone,
-            name: Some(app_name(&app)),
+            name: Some(file_name(&app)),
             bundle_id: None,
             app_path: None,
         });
@@ -328,5 +363,146 @@ mod tests {
             Some("Alpha")
         );
         assert!(idx.by_label_prefix("com.example.alphabet").is_none());
+    }
+
+    /// `<folder>.app` under `root` with `names` as its Info.plist strings.
+    fn bundle(root: &Path, folder: &str, names: &[(&str, &str)]) -> PathBuf {
+        let app = root.join(format!("{folder}.app"));
+        fs::create_dir_all(app.join("Contents")).unwrap();
+        let keys: String = names
+            .iter()
+            .map(|(key, value)| format!("<key>{key}</key><string>{value}</string>"))
+            .collect();
+        fs::write(
+            app.join("Contents/Info.plist"),
+            format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>{keys}</dict></plist>"
+            ),
+        )
+        .unwrap();
+        app
+    }
+
+    #[test]
+    fn a_machine_folder_name_gives_way_to_the_name_the_app_shows() {
+        let dir = tempfile::tempdir().unwrap();
+        let name =
+            |folder: &str, names: &[(&str, &str)]| app_name(&bundle(dir.path(), folder, names));
+        assert_eq!(
+            name(
+                "lghub",
+                &[
+                    ("CFBundleDisplayName", " Logitech G HUB "),
+                    ("CFBundleName", "LGHUB")
+                ]
+            ),
+            "Logitech G HUB"
+        );
+        assert_eq!(
+            name(
+                "logioptionsplus_agent",
+                &[("CFBundleName", "Logi Options+")]
+            ),
+            "Logi Options+"
+        );
+        // A blank or machine-like display name is passed over.
+        assert_eq!(
+            name(
+                "blank",
+                &[("CFBundleDisplayName", "  "), ("CFBundleName", "Blank App")]
+            ),
+            "Blank App"
+        );
+        assert_eq!(
+            name(
+                "agentd",
+                &[
+                    ("CFBundleDisplayName", "agent_d"),
+                    ("CFBundleName", "Agent")
+                ]
+            ),
+            "Agent"
+        );
+        // Nothing better: the folder's name stays.
+        assert_eq!(
+            name("ghosttool", &[("CFBundleName", "ghost_tool")]),
+            "ghosttool"
+        );
+        assert_eq!(name("bare", &[]), "bare");
+    }
+
+    /// The shape of `lghub` and `logioptionsplus_agent`: the machine name in
+    /// `Info.plist`, the shown one only in the English `InfoPlist.strings`.
+    #[test]
+    fn the_english_localized_name_wins_over_a_machine_name_in_info_plist() {
+        let dir = tempfile::tempdir().unwrap();
+        for localization in ["en", "en-US", "English", "Base"] {
+            let app = bundle(
+                &dir.path().join(localization),
+                "lghub",
+                &[("CFBundleDisplayName", "lghub"), ("CFBundleName", "lghub")],
+            );
+            let lproj = app.join(format!("Contents/Resources/{localization}.lproj"));
+            fs::create_dir_all(&lproj).unwrap();
+            fs::write(
+                lproj.join("InfoPlist.strings"),
+                "\"CFBundleDisplayName\" = \"Logitech G HUB\";\n",
+            )
+            .unwrap();
+            assert_eq!(app_name(&app), "Logitech G HUB", "{localization}");
+        }
+    }
+
+    #[test]
+    fn a_folder_name_that_reads_like_a_name_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        for (folder, shown) in [
+            ("Visual Studio Code", "Code"),
+            ("Google Chrome", "Google Chrome"),
+            ("Grok Build", "Cursor"),
+            ("iTerm", "iTerm2"),
+            ("zoom us", "Zoom"),
+        ] {
+            let app = bundle(
+                dir.path(),
+                folder,
+                &[("CFBundleDisplayName", shown), ("CFBundleName", shown)],
+            );
+            assert_eq!(app_name(&app), folder);
+        }
+    }
+
+    #[test]
+    fn every_way_to_an_owner_gives_one_name_and_a_moved_app_is_found_by_file_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let apps = dir.path().join("Applications");
+        let names = [("CFBundleDisplayName", "Logitech G HUB")];
+        let indexed = bundle(&apps, "lghub", &names);
+        let outside = bundle(&dir.path().join("Elsewhere"), "lghub", &names);
+        let index = AppIndex::read(std::slice::from_ref(&apps));
+        let program = |app: &Path| app.join("Contents/MacOS/agent");
+        let moved = dir.path().join("Old/lghub.app");
+
+        for owner in [
+            resolve(&index, Some(&program(&indexed)), &[], None),
+            resolve(&index, None, &[], Some(&indexed)),
+            resolve(&AppIndex::default(), None, &[], Some(&outside)),
+            resolve(&index, Some(&program(&outside)), &[], None),
+            resolve(&index, Some(&program(&moved)), &[], None),
+        ] {
+            assert_eq!(owner.state, OwnerState::Installed);
+            assert_eq!(owner.name.as_deref(), Some("Logitech G HUB"));
+        }
+        assert_eq!(
+            index.by_name("lghub").map(|a| a.path.as_path()),
+            Some(indexed.as_path())
+        );
+
+        // A gone app has only its file name.
+        let gone = resolve(&AppIndex::default(), Some(&program(&moved)), &[], None);
+        assert_eq!(
+            (gone.state, gone.name.as_deref()),
+            (OwnerState::Gone, Some("lghub"))
+        );
     }
 }

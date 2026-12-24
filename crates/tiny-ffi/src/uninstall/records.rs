@@ -63,6 +63,10 @@ pub enum FfiUninstallOwnership {
     Cache,
     /// An exact-name leftover holding settings or data; needs explicit selection.
     Data,
+    /// A folder named as the app declares itself, which no other installed app
+    /// claims. A name proves less than an identifier, so it needs its own
+    /// explicit selection.
+    Named,
     /// Listed for information, never selectable.
     ReportOnly { reason: String },
     /// Could not be verified safe, never selectable.
@@ -117,8 +121,8 @@ pub struct FfiUninstallPreview {
 }
 
 /// A run refused after the preview was spent (the app is running or its
-/// check failed, its process name is unknown, a second copy appeared, or
-/// the plan is inconsistent): build a new preview. Selection mistakes are
+/// check failed, its process name is unknown, a second copy or another app
+/// that claims a selected name appeared, or the plan is inconsistent): build a new preview. Selection mistakes are
 /// refused earlier as `FfiError::InvalidInput` and spend nothing;
 /// `NothingSelected` and `NotSelectable` remain only as core's own defence.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -148,6 +152,20 @@ pub enum FfiUninstallRefusal {
     },
     /// Another installed app now has the same bundle identifier.
     DuplicateBundleId,
+    /// Another installed app now claims the name of a selected folder that was
+    /// found by name.
+    NameClaimed {
+        app: String,
+        path: String,
+    },
+    /// A program is using a selected folder that was found by name.
+    FolderInUse {
+        holder: String,
+        path: String,
+    },
+    /// A folder of apps could not be read, so another app that uses the name of
+    /// a selected folder cannot be ruled out.
+    ClaimsUnknown,
     /// The installed apps could not be listed, so a second copy cannot be ruled out.
     InventoryUnavailable,
 }
@@ -211,6 +229,7 @@ impl From<&Ownership> for FfiUninstallOwnership {
             Ownership::Owned {
                 class: LeftoverClass::DataRisk,
             } => Self::Data,
+            Ownership::Named => Self::Named,
             Ownership::ReportOnly { reason } => Self::ReportOnly {
                 reason: reason.clone(),
             },
@@ -257,6 +276,10 @@ pub(super) fn refusal(
             reason,
         },
         UninstallRefusal::ExecutableUnknown => FfiUninstallRefusal::ExecutableUnknown,
+        UninstallRefusal::FolderInUse { path, holder } => FfiUninstallRefusal::FolderInUse {
+            holder,
+            path: path.to_string_lossy().into_owned(),
+        },
         UninstallRefusal::AppRunning(app) => FfiUninstallRefusal::AppRunning { app },
         UninstallRefusal::AppCheckFailed { name, error } => {
             FfiUninstallRefusal::AppCheckFailed { app: name, error }

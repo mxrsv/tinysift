@@ -343,9 +343,10 @@ pub enum FfiExclusionReason {
     Duplicate { kept_candidate_id: String },
     /// A selected ancestor moves this path with it.
     InsideSelected { parent_candidate_id: String },
-    /// Moving this path would also move Review-risk candidates the user did
-    /// not select (PC-C3); it is kept only when all of them are selected.
-    CoversUnselectedReview { candidate_ids: Vec<String> },
+    /// Moving this path would also move candidates the user did not select
+    /// (PC-C3): any inside it, or a Review-risk one at the same path. It goes
+    /// only when all of them are selected.
+    CoversUnselected { candidate_ids: Vec<String> },
     /// A saved "always keep" rule holds this path (or Tiny's own storage, or
     /// whether a rule applies could not be decided). Not a Review risk: only
     /// removing the rule (or fixing the store) lets it move. Its selected

@@ -53,6 +53,7 @@ extension Main {
         let modified = Date().addingTimeInterval(-90 * 86_400)
         try await renderInTitledWindow(
             BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+                .environment(\.boardOpenTiles, BoardSheet.largeFiles.tiles)
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         // Two days after the scan, as the render says.

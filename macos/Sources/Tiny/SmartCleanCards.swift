@@ -125,7 +125,7 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
         case needsAdministrator
         /// Its app is open, so the scan skipped it (SL4a): core's process name.
         case held(app: String)
-        /// macOS refused the read (UR-M4).
+        /// The scan could not read all of it, so nothing says it is clean (UR-M4, T3): the group is named in `BoardUnreadNotice` too.
         case unread
         /// The scan of one of its categories failed.
         case failed
@@ -248,7 +248,11 @@ enum SmartCleanCards {
         if found.contains(where: { if case .failed = $0.status { true } else { false } }) { return .failed }
         let left = found.filter { category in category.candidates.contains { !gone.contains($0.id) } }
         if left.contains(where: { $0.needsAdmin || $0.desktopAction == .reportOnly(reason: .needsAdministrator) }) { return .needsAdministrator }
-        if !left.isEmpty { return .nothingToClean }
+        // Core lists a folder macOS refused as an item of no size (the Trash, a browser's cache), so the group is not empty, only unread.
+        let unread = found.contains { category in
+            !category.unreadable.isEmpty || category.candidates.contains { $0.unreadableEntries > 0 && !gone.contains($0.id) }
+        }
+        if !left.isEmpty { return unread ? .unread : .nothingToClean }
         return found.contains { !$0.candidates.isEmpty } ? .cleaned : .nothingFound
     }
 

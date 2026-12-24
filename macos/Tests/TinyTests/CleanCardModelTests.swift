@@ -60,6 +60,10 @@ import Foundation
         try check(CleanSizeMark.spoken(written: figure.text) == "at least " + CleanCopy.bytes(9_830 * mb)
                   && CleanSizeMark.spoken(written: ceiling.text) == ceiling.text && CleanSizeMark.spoken(written: "1,2 GB") == "1,2 GB",
                   "a figure a model only wrote is spoken in words: a trailing + is \"at least\"")
+        let ofWhole = { (bytes: UInt64, mark: CleanSizeMark) in CleanFigure.part(CleanFigure(bytes: bytes, mark: mark), of: CleanFigure(bytes: 12_700_000_000)) }
+        try check(ofWhole(4_300_000_000, .exact) == ResourceFormat.decimal(4.3, digits: 1), "one unit is said once: \(ofWhole(4_300_000_000, .exact))")
+        try check(ofWhole(640_000_000, .exact) == "640 MB", "two units are both said: \(ofWhole(640_000_000, .exact))")
+        try check(ofWhole(4_300_000_000, .atLeast) == CleanFigure.amount(4_300_000_000, mark: .atLeast), "a floor keeps its unit and mark")
         try check(CleanFigure(bytes: 0).value == "0" && CleanFigure(bytes: 0).unit == "KB", "nothing reads 0 KB, not 0 bytes")
         try check(CleanFigure.amount(0, mark: .exact) == "0 KB" && CleanFigure.amount(2 * gb, mark: .upTo) == "up to " + CleanCopy.bytes(2 * gb)
                   && CleanFigure.amount(2 * gb, mark: .atLeast) == CleanCopy.bytes(2 * gb) + "+"

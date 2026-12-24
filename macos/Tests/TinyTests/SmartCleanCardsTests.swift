@@ -76,6 +76,15 @@ import TinyEngine
         try check(SmartCleanCards.emptyReason([], heldBy: nil, gone: []) == nil, "no result for the group: nothing is said")
         try check(SmartCleanCards.emptyReason([found], heldBy: nil, gone: []) == .nothingToClean, "something there that no tick takes")
         try check(SmartCleanCards.emptyReason([found], heldBy: nil, gone: ["t-1"]) == .cleaned, "all of it already removed")
+        // Core lists a folder macOS refused as an item of no size: the row says so, as the sheet's unread line does.
+        var refusedItem = item("br-1", 0, "/Users/alice/Library/Caches/com.apple.Safari")
+        refusedItem.unreadableEntries = 1
+        let browsers = T.category("browser-caches", candidates: [refusedItem])
+        try check(SmartCleanCards.emptyReason([browsers], heldBy: nil, gone: []) == .unread, "an item nothing was read in is unread, not clean")
+        try check(SmartCleanCards.emptyReason([browsers], heldBy: nil, gone: ["br-1"]) == .cleaned, "once removed it is cleaned")
+        var partly = found
+        partly.unreadable = refused.unreadable
+        try check(SmartCleanCards.emptyReason([partly], heldBy: nil, gone: []) == .unread, "nor is a group with a folder left out beside its item")
         try check(SmartCleanCards.emptyReason([found], heldBy: "Finder", gone: []) == .held(app: "Finder"), "an open app wins over what is there")
     }
 }

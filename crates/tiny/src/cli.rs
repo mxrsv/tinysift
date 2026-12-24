@@ -302,6 +302,7 @@ impl From<&UninstallOpts> for tiny_core::options::UninstallOptions {
             shallow: value.shallow,
             leftovers_only: value.leftovers_only,
             force: value.force,
+            by_name: tiny_core::options::NameSearch::On,
         }
     }
 }

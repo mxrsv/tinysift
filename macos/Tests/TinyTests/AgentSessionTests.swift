@@ -113,6 +113,16 @@ import TinyEngine
         let sessions = AgentSessions.make(rows, workingDirectories: [20: "/p/model-lab", 21: "/p/model-lab"])
         try check(Set(sessions.map(\.label)) == ["model-lab", "model-lab (2)"], "the older keeps the plain name")
         try check(sessions.first { $0.root.pid == 21 }?.label == "model-lab (2)", "the newer one is numbered")
+
+        // Two tools share one count per folder name, so no two sessions read alike; a folder named like a numbered one steps on.
+        let mixed = [row(20, "claude", parent: nil, start: 100), row(21, "claude", parent: nil, start: 200),
+                     row(22, "codex", parent: nil, start: 300), row(23, "codex", parent: nil, start: 400),
+                     row(24, "claude", parent: nil, start: 500)]
+        let labels = AgentSessions.make(mixed, workingDirectories: [20: "/p/.claude", 21: "/p/.claude", 22: "/q/.claude",
+                                                                    23: "/p/.claude", 24: "/p/.claude (2)"])
+            .sorted { $0.root.pid < $1.root.pid }.map(\.label)
+        try check(labels == [".claude", ".claude (2)", ".claude (3)", ".claude (4)", ".claude (2) (2)"],
+                  "every label is unique, the older session keeps the plain name: \(labels)")
     }
 
     private static func unreadableFolderIsSaidNotGuessed() throws {
