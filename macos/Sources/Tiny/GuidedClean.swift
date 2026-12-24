@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-// The guided first clean (spec 2026-12-24-onboarding-and-tour): the welcome card, then three steps on the real Smart Clean sheet. Logic
+// The guided first clean (spec 2026-12-24-onboarding-and-tour): the welcome card, Smart Clean's tile, then three steps on its sheet. Logic
 // only: which step stands, when it shows, and what ends the flow. It never scans, ticks or cleans by itself.
 //
 // Public API
@@ -26,7 +26,7 @@ enum GuidedCleanSwitch {
 }
 
 @MainActor @Observable final class GuidedClean {
-    enum Step: Int, CaseIterable, Sendable { case welcome, scan, choose, clean }
+    enum Step: Int, CaseIterable, Sendable { case welcome, open, scan, choose, clean }
 
     /// The flow waits for the scan `Allow Full Disk Access` keeps across macOS's relaunch.
     nonisolated static let resumeKey = "guidedCleanResumes"
@@ -63,6 +63,7 @@ extension AppState {
     var guidedStep: GuidedClean.Step? {
         guard GuidedCleanSwitch.isOn, let step = guided.step, permissions.sheet == nil else { return nil }
         if step == .welcome { return boardSheet == nil ? .welcome : nil }
+        if step == .open { return boardSheet == nil && clean.phase != .scanning && clean.phase != .executing ? .open : nil }
         guard boardSheet?.kind == .review, smartCleanFolder == nil, !boardAsksInSheet, clean.phase != .scanning, clean.phase != .executing else { return nil }
         let results = SmartCleanStatus.of(clean).mode == .results
         return (step == .scan) != results ? step : nil
@@ -77,12 +78,9 @@ extension AppState {
     /// `Show Tour` can start: nothing scans, cleans or covers the board.
     var canShowTour: Bool { GuidedCleanSwitch.isOn && boardSheet == nil && smartCleanFolder == nil && !clean.isBusy }
 
-    /// `Get Started`, and `Show Tour`: the sheet, unscanned, at the first step that fits.
-    func guidedBegin() {
-        openReviewSheet(.top)
-        guard smartCleanFolder == nil else { return guided.end() }
-        guided.go(to: guidedHasGroups ? .choose : .scan)
-    }
+    /// `Get Started`, and `Show Tour`: Smart Clean's tile, which the person presses, so they know where to come back to. No sheet opens
+    /// by itself (owner, 2026-12-24).
+    func guidedBegin() { guided.go(to: .open) }
 
     /// The sheet's own scan button was pressed: the step is done once the scan runs or its question stands.
     func guidedScanPressed() {
@@ -99,7 +97,7 @@ extension AppState {
     func guidedPhaseChanged() {
         guard let step = guided.step, step != .welcome else { return }
         if clean.phase == .executing { return guided.end() }
-        guard step != .scan, clean.phase != .scanning, !boardScanAsks else { return }
+        guard step == .choose || step == .clean, clean.phase != .scanning, !boardScanAsks else { return }
         if clean.scanFailed || clean.stoppedScanSaid || !guidedHasGroups { guided.end() }
     }
 
@@ -107,7 +105,9 @@ extension AppState {
     func guidedSheetChanged() {
         guard let step = guided.step else { return }
         switch boardSheet?.kind {
-        case .review: if step == .welcome { guided.end() }
+        case .review:
+            // The tile was pressed: on to the scan, or to the groups when this session's scan already found some.
+            if step == .open { guided.go(to: guidedHasGroups ? .choose : .scan) } else if step == .welcome { guided.end() }
         case nil: if step == .scan || step == .clean { guided.end() }
         default: guided.end()
         }

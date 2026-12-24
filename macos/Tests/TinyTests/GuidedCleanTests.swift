@@ -31,7 +31,9 @@ import TinyEngine
         state.guided.go(to: .welcome)
         try check(state.guidedStep == .welcome, "the welcome shows on the board")
         state.guidedBegin()
-        try check(state.guidedStep == .scan && state.boardSheet?.kind == .review, "Get Started opens the sheet at the scan")
+        try check(state.guidedStep == .open && state.boardSheet == nil, "Get Started points at Smart Clean's tile and opens nothing")
+        openFromTile(state)
+        try check(state.guidedStep == .scan && state.boardSheet?.kind == .review, "pressing the tile opens the sheet at the scan")
         var log = await engine.callLog
         try check(log.isEmpty, "and scans nothing")
         let none = state.boardScanSmartClean()
@@ -53,6 +55,7 @@ import TinyEngine
         let (state, _, cleanup) = make(fullDisk: .observed("read"))
         defer { cleanup() }
         state.guidedBegin()
+        openFromTile(state)
         let scan = state.boardScanSmartClean()
         state.guidedScanPressed()
         state.boardStopSmartClean()
@@ -81,6 +84,12 @@ import TinyEngine
         before.keepForRelaunch()
         let after = GuidedClean(defaults: defaults)
         try check(after.takeResume() && !after.takeResume(), "the kept flow goes on once")
+    }
+
+    /// The tile's press during the tour, and the window's answer to the sheet it opens.
+    private static func openFromTile(_ state: AppState) {
+        state.openReviewSheet(.top)
+        state.guidedSheetChanged()
     }
 
     private static func make(fullDisk: PermissionObservation) -> (AppState, FakeCleanEngine, () -> Void) {

@@ -1,15 +1,15 @@
 import SwiftUI
 
 // The guided first clean as drawn (spec 2026-12-24-onboarding-and-tour): a welcome card over the dimmed board, then a ring and a small
-// card at one real control of the Smart Clean sheet, everything else dimmed. Drawn inside the window: a system popover closes on an
+// card at Smart Clean's tile and at one real control of its sheet after another, everything else dimmed. Drawn inside the window: a system popover closes on an
 // outside click and sits outside the dim.
 //
 // Public API
 //   GuidedCleanHost(state:anchors:)   the flow on the window's state
 //   View.guidedTarget(_:)             the control a step points at
 
-/// What a step points at in the Smart Clean sheet. `list` is the groups' viewport, which cuts a list longer than it.
-enum GuidedTarget: Hashable { case scan, groups, list, clean }
+/// What a step points at: Smart Clean's tile, then controls of its sheet. `list` is the groups' viewport, which cuts a list longer than it.
+enum GuidedTarget: Hashable { case tile, scan, groups, list, clean }
 
 struct GuidedAnchors: PreferenceKey {
     static let defaultValue: [GuidedTarget: Anchor<CGRect>] = [:]
@@ -24,7 +24,7 @@ private struct GuidedStepKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// The step drawn over the sheet: its control reports where it is, and the sheet's own Esc waits for the step's.
+    /// The step drawn over the board or the sheet: its control reports where it is, and the sheet's own Esc waits for the step's.
     var guidedStep: GuidedClean.Step? {
         get { self[GuidedStepKey.self] }
         set { self[GuidedStepKey.self] = newValue }
@@ -40,6 +40,15 @@ private struct GuidedTargetModifier: ViewModifier {
             // Reported only while a step shows, so an ordinary scroll of the list redraws no overlay.
             if step != nil { anchors[target] = anchor }
         }
+    }
+}
+
+/// Smart Clean's tile among CLEAN's.
+struct GuidedTileTarget: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on { content.guidedTarget(.tile) } else { content }
     }
 }
 
@@ -78,6 +87,7 @@ struct GuidedCleanHost: View {
     private func target(_ step: GuidedClean.Step, in geometry: GeometryProxy) -> CGRect? {
         switch step {
         case .welcome: return nil
+        case .open: return anchors[.tile].map { geometry[$0] }
         case .scan: return anchors[.scan].map { geometry[$0] }
         case .clean: return anchors[.clean].map { geometry[$0] }
         case .choose:
@@ -100,7 +110,7 @@ private struct GuidedDim: Shape {
     }
 }
 
-/// Steps 2 to 4: the dim, the ring, and the step's card under the control, or over it where there is no room under.
+/// The steps after the welcome: the dim, the ring, and the step's card under the control, or over it where there is no room under.
 struct GuidedStepOverlay: View {
     let step: GuidedClean.Step
     let target: CGRect?
@@ -117,8 +127,8 @@ struct GuidedStepOverlay: View {
     var body: some View {
         GeometryReader { geometry in
             let hole = target.map { $0.insetBy(dx: -BoardLayout.guideRingGap, dy: -BoardLayout.guideRingGap) }
-            // A button's ring is a capsule, the list's a tile's corner.
-            let radius = step == .choose ? Theme.Look.Board.tileRadius : (hole?.height ?? 0) / 2
+            // A button's ring is a capsule; the tile's and the list's follow a tile's corner.
+            let radius = step == .choose || step == .open ? Theme.Look.Board.tileRadius + BoardLayout.guideRingGap : (hole?.height ?? 0) / 2
             GuidedDim(hole: hole, radius: radius)
                 .fill(Theme.Look.Board.guideScrim, style: FillStyle(eoFill: true))
                 // A click on the dim does nothing. In the last step the control takes none either: the tour never leads into a Clean.
@@ -164,8 +174,8 @@ struct GuidedStepOverlay: View {
             HStack(spacing: Theme.Space.s2) {
                 GuidedDots(step: step)
                 Spacer(minLength: 0)
-                if step == .scan || !last { BoardSheetButton(title: "Skip", action: skip).keyboardShortcut(.cancelAction) }
-                if step != .scan {
+                if pressesControl || !last { BoardSheetButton(title: "Skip", action: skip).keyboardShortcut(.cancelAction) }
+                if !pressesControl {
                     BoardActionButton(title: last ? "Done" : "Next", action: next).keyboardShortcut(.defaultAction)
                 }
             }
@@ -175,15 +185,19 @@ struct GuidedStepOverlay: View {
         .overlay { shape.strokeBorder(Theme.Look.Board.tileRim, lineWidth: 1) }
         .shadow(color: Theme.Look.Board.popoverShadow, radius: Theme.Look.Board.popoverShadowRadius, y: Theme.Look.Board.popoverShadowY)
         // With no Skip on it, Esc ends the last step as Done does.
-        .background { if step != .scan, last { MenuShortcut(key: .escape, modifiers: [], disabled: false, action: skip) } }
+        .background { if !pressesControl, last { MenuShortcut(key: .escape, modifiers: [], disabled: false, action: skip) } }
         .accessibilityElement(children: .contain)
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
 
+    /// The step ends by pressing the control itself, so its card has only Skip.
+    private var pressesControl: Bool { step == .open || step == .scan }
+
     private var title: String {
         switch step {
         case .welcome: ""
+        case .open: "Start here"
         case .scan: "Scan first"
         case .choose: "Choose what goes"
         case .clean: "Clean when you’re ready"
@@ -193,6 +207,7 @@ struct GuidedStepOverlay: View {
     private var line: String {
         switch step {
         case .welcome: ""
+        case .open: "Smart Clean finds what you can clear."
         case .scan: "It only reads. Nothing is removed."
         case .choose: "Uncheck anything you want to keep."
         case .clean: "TinySift asks once more before it starts."
@@ -200,7 +215,7 @@ struct GuidedStepOverlay: View {
     }
 }
 
-/// The four steps, the current one white.
+/// The steps, the current one white.
 struct GuidedDots: View {
     let step: GuidedClean.Step
 

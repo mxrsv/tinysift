@@ -81,12 +81,12 @@ struct BoardWindow: View {
                 }
             }
             .animation(BoardSheetMotion.exit, value: state.boardSheet?.kind)
-            .environment(\.guidedStep, state.guidedStep)
         }
         // The guided first clean stands over the board and its sheet, and finds the control it points at by its anchor.
         .overlayPreferenceValue(GuidedAnchors.self) { anchors in
             if GuidedCleanSwitch.isOn { GuidedCleanHost(state: state, anchors: anchors) }
         }
+        .environment(\.guidedStep, state.guidedStep)
         // ⌘R scans Smart Clean again once it has results (D67, Kept); an open sheet's own ⌘R takes the key while it shows.
         .background(BoardRescanKey(state: state))
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
@@ -122,6 +122,8 @@ struct BoardWindow: View {
     }
 
     private func open(_ target: BoardTarget) {
+        // The tour's first press opens Smart Clean's sheet and scans nothing: its next step points at the scan there.
+        if state.guidedStep == .open, [.smartClean, .smartCleanScan].contains(target) { return state.openReviewSheet(.top) }
         switch target {
         case .screen(.largeFiles): state.openLargeFiles()
         case .screen(let screen): state.screen = screen
@@ -640,12 +642,15 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
     @ViewBuilder let reason: (BoardTileContent, _ close: @escaping () -> Void) -> Reason
     /// The tile whose failed scan's reason is open.
     @State private var explaining: String?
+    @Environment(\.guidedStep) private var guidedStep
 
     var body: some View {
         BoardArranged(strip: .clean, tiles: tiles, arrows: false) { tiles in
             BoardStrip(label: BoardClean.label) {
                 ForEach(tiles) { tile in
-                    let opens: (() -> Void)? = tile.target == .reason ? { explaining = explaining == tile.id ? nil : tile.id }
+                    // The tour points at Smart Clean's tile to open its sheet, a failed scan's too.
+                    let guided = guidedStep == .open && tile.id == BoardClean.smartCleanID
+                    let opens: (() -> Void)? = guided ? { open(.smartClean) } : tile.target == .reason ? { explaining = explaining == tile.id ? nil : tile.id }
                         : tile.target.map { target in { open(target) } }
                     BoardTile(content: tile, open: opens, selected: asks(tile) || explaining == tile.id || inline == tile.id)
                         .popover(isPresented: presented(tile), arrowEdge: .bottom) {
@@ -660,6 +665,7 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
                             }
                         }
                         .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
+                        .modifier(GuidedTileTarget(on: tile.id == BoardClean.smartCleanID))
                 }
             }
         }
