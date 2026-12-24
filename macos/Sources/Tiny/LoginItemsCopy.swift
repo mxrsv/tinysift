@@ -54,6 +54,8 @@ enum LoginItemsCopy {
     static let noOwner = "No app owns it"
     static let unknownOwner = "Unknown owner"
     static let notSignedByApple = "Not signed by Apple"
+    /// A signature not judged yet, or that macOS kept from being judged.
+    static let notChecked = "Not checked"
     static let turnedBackOn = "Turned back on by its app"
     static let cantRead = "Can’t read this item"
 

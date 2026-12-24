@@ -209,7 +209,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   items that start on their own are on, with a bar of those running now, waiting and off, then **Open at login** and **In the
   background**, ten items each before **Show N more**. Each item names its app, when it starts, whether it runs and what it runs (a
   background item's label, or its program or plist file where the label is already its name), and has a switch that acts at once. A turned-off item gets **Undo**
-  on the line under the header, which stays until **Refresh** (⌘R) or the next switch, closing the sheet included. A lock marks an item TinySift cannot switch: its switch says why, and for an
+  on the line under the header, which stays until **Refresh** (⌘R) or the next switch, closing the sheet included. An item in Documents, Desktop, Downloads, a cloud folder or another volume is
+  opened only once this sheet is, so macOS may ask for that folder then, and it says *Not checked* until its signature is read. A lock marks an item TinySift cannot switch: its switch says why, and for an
   item System Settings can switch it offers **Open Login Items**. **System Settings** in the header opens Login Items there.
 - **…** › **Edit Board** reorders tiles within their strip, hides or shows them, and reorders strips.
 

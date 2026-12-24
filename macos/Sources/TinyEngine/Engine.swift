@@ -395,9 +395,10 @@ public actor Engine {
 
     /// The signature step over the last `loginItems` read (`codesign`, seconds for many items, cached by core). Read-only and
     /// ungated, so it never holds up Refresh or a switch.
-    public nonisolated func loginItemSignatures() async -> [FfiLoginItemCheck] {
+    /// `background` is a step nobody asked for: it opens nothing in a folder macOS asks about.
+    public nonisolated func loginItemSignatures(background: Bool) async -> [FfiLoginItemCheck] {
         let session = self.session
-        return await Self.onQueue(Self.ioQueue) { session.loginItemSignatures() }
+        return await Self.onQueue(Self.ioQueue) { session.loginItemSignatures(background: background) }
     }
 
     /// Turns one switchable item off (`launchctl disable`, then `bootout` when it should stop now, or out of the Open at Login
