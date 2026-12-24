@@ -1,127 +1,140 @@
-# Onboarding cards and a product tour on the first launch
+# A guided first clean, and one place to scan
 
 Started: 2026-12-24 · Owner: maintainer · Repo: `tinysift`
 
 ## Goal
 
-A person who opens TinySift for the first time learns in under a minute what the board is, that nothing is removed before they review
-it, and where to start. Three picture cards introduce the app, then a three-step tour points at the real board and ends on the first
-scan. Every step can be skipped, and the tour can be shown again.
+A person who opens TinySift for the first time gets from the welcome to their first clean in one flow of four steps: welcome, scan, choose,
+Clean. To make that flow one place, Smart Clean's scan moves into its sheet: today the first scan runs in the tile, the Full Disk Access
+question hangs from the tile as a popover, and the next scan starts in the sheet.
 
-- Demand evidence: the owner asked for a product tour and for onboarding (2026-12-24). No outside user has asked.
-- Pre-build test: done on 2026-12-24 with pictures. The owner compared five kinds of onboarding, picked the picture cards, then approved
-  the mocks of the cards and of the tour with the dark overlay.
-- Post-ship check: the owner opens a build under a new bundle identifier, as a new person would, and reaches the first scan without help.
-  The app has no analytics, so no completion rate is measured.
+- Demand evidence: the owner asked for onboarding and a product tour, then for a tour that mainly teaches how to clean, then noticed that
+  Smart Clean scans from two places (all 2026-12-24). No outside user has asked.
+- Pre-build test: done on 2026-12-24 with pictures. The owner compared five kinds of onboarding and three rounds of mocks, and approved the last one.
+- Post-ship check: the owner opens a build under a new bundle identifier, as a new person would, and reaches the Clean button without
+  help. The app has no analytics, so no completion rate is measured.
 
 ## Scope
 
-- Three cards over the board on the first launch of a fresh install.
-- A three-step tour over the real board: Disk, the `…` menu, Smart Clean.
-- `Show Tour` in the `…` menu.
-- One `DevFlag` for both.
+- Part A: every scan of Smart Clean a person starts opens its sheet, which holds the Full Disk Access question, the progress and the results.
+- Part B: one welcome card, then three steps on the sheet itself under a dark overlay, and `Show Tour` in the `…` menu.
+- A `DevFlag` for each part.
 
 ## Out of scope
 
-- Asking for Full Disk Access or Finder Automation. The first scan and Settings › Permissions already ask, and their screens do not change.
-- Choosing a look, a sign-in, an email field, or any setting inside the cards.
-- A "What's New" screen after an update.
-- A tour of the sheets, Settings or the menu bar popover.
+- The Full Disk Access guide's own screen, Finder Automation, and Settings › Permissions.
+- What a scan finds, what is ticked ahead, the confirmation, and every deletion route.
+- The scans of Large Files, Duplicates, Projects, Docker and Browsers: they already run in their sheets (D94).
+- A folder's Smart Clean, which already runs in the sheet (D103).
+- A "What's New" screen, a tour of the rest of the board, and any setting inside the welcome.
 - A third-party package, and TipKit: Apple's [TipKit page](https://developer.apple.com/documentation/tipkit) says not to use tips to guide people through an app.
 
 ## Decisions
 
 | ID | Owner's decision (confirmed, in English) | Requirement | Acceptance check |
 | --- | --- | --- | --- |
-| D1 | Onboarding is picture cards, one after another (kind B of the five shown). | Three cards, each a picture, a title and one line, with page dots, `Skip` and `Continue`. | AC1, AC6 |
-| D2 | The product tour stays, after the cards. | The last card's button is `Show Me Around` and starts the tour. | AC1 |
-| D3 | The tour has a dark overlay around the thing it points at (chosen over no overlay). | Everything but the pointed control is dimmed; the control keeps its colours and wears the blue ring. | AC2, AC6 |
+| D1 | Smart Clean scans in one place, its sheet. | Pressing `Scan this Mac` on the tile opens the sheet and starts there; the question, the progress and the results show in it. No popover hangs from the tile for a scan. | AC1, AC2 |
+| D2 | Onboarding and the tour are one flow. | One row of four dots: welcome, scan, choose, Clean. | AC4 |
+| D3 | Onboarding is a card with a picture (kind B of the five shown), cut from three cards to one. | The welcome is one card: picture, title, one line, `Skip`, `Get Started`. | AC4, AC8 |
+| D4 | The tour mainly teaches how to clean. | The three steps after the welcome point at Scan, the groups and Clean, and at nothing else. | AC4 |
+| D5 | A dark overlay surrounds what a step points at (chosen over no overlay). | Everything but the pointed control is dimmed; the control keeps its colours and wears the blue ring. | AC8 |
 
-These change four decisions of [widget-board](2026-12-13-widget-board.md), whose rows are amended in the commit that builds each part:
-D33 and D65 (no welcome step; the look picker stays gone), D27 (a popover never dims the board; the tour is the one exception) and D23
-(the `…` menu gains a fourth item).
+These change decisions of [widget-board](2026-12-13-widget-board.md), whose rows are amended in the commit that builds each part:
+D32 (the question under the tile) and D151 (the failed tile's Scan Again scans on the board) by D1; D33 and D65 (no welcome step; the look
+picker stays gone) by D3; D27 (the board is not dimmed) by D5; D23 (the `…` menu) by `Show Tour`. D34 stands for the bar in both places.
+D265 stands: on a scanning tile only the round Stop takes a click.
 
 ## Copy
 
-Drawn in the mocks the owner approved.
+Drawn in the mock the owner approved. The words on the sheet itself are today's, except the question's shorter line.
 
 | Place | Title | Line | Buttons |
 | --- | --- | --- | --- |
-| Card 1, the board | Welcome to TinySift | See what fills your Mac, all on one board. | Skip, Continue |
-| Card 2, the Smart Clean tile with a result | Clean without surprises | You review everything before it’s removed. | Skip, Continue |
-| Card 3, the menu bar popover | Always in your menu bar | Close the window. TinySift stays one click away. | Skip, Show Me Around |
-| Tour 1, the Disk tile | Start with your disk | Click any tile to see what’s inside. | Skip, Next |
-| Tour 2, the `…` button | Make it yours | Hide or move tiles with Edit Board. | Skip, Next |
-| Tour 3, the Smart Clean tile | Free up space | Start with a scan. It only reads. | Done, Scan this Mac |
-
-Card 2's line is true while the Auto schedule cannot clean. If [`ScheduledCleanSwitch`](../../macos/Sources/Tiny/ScheduledCleanSwitch.swift)
-goes on for release, that cut-over checks this line again.
+| Welcome card, with a picture of the board | Welcome to TinySift | See what fills your Mac, and clear it safely. | Skip, Get Started |
+| Step 2, at the sheet's `Scan this Mac` | Scan first | It only reads. Nothing is removed. | Skip |
+| The question, in the sheet | Full Disk Access | Without it, some folders are left out. Scanning only reads. | Scan Without It, Allow Full Disk Access |
+| Step 3, at the groups | Choose what goes | Uncheck anything you want to keep. | Skip, Next |
+| Step 4, at the sheet's Clean button | Clean when you’re ready | TinySift asks once more before it starts. | Done |
 
 ## Inferred, not decided
 
 | Line | Source |
 | --- | --- |
-| A fresh install is a launch whose defaults hold neither [`PermissionState.introKey`](../../macos/Sources/Tiny/PermissionState.swift) nor a stored look, read where [`FirstRunLook`](../../macos/Sources/Tiny/FirstRunLook.swift) reads them, before this launch writes any key. Today's app writes the first one at every launch that finds it missing. Step 1 checks that the released 0.16 does too; if not, it adds a key 0.16 always writes. A reinstall that kept its settings does not show the cards. | Code read; 0.16 not checked |
-| The cards show once. They count as seen when they first appear, not when they are finished, so quitting halfway does not bring them back (Apple's onboarding guidance: do not present a skipped tutorial again). | Agent's choice |
-| `Skip` on a card or a step ends everything, the tour included. Esc does the same. A click on the dim does nothing, so a stray click does not lose the tour. | Agent's choice |
-| The pointed control does not act during the tour, and neither does the rest of the board; only the step's own buttons do. | Agent's choice |
-| Cards and tour draw inside the window, not as system popovers: a system popover closes by itself on an outside click and sits outside the dim. The tour finds its controls by anchor, as scenes place a popover (`BoardPopoverAnchor`, [`BoardView`](../../macos/Sources/Tiny/BoardView.swift)). | Agent's choice |
-| The pictures are drawn by the app's own views over fixed sample figures, not image files, so they never show an old design. Hidden from VoiceOver, which reads the title and the line. | Agent's choice |
-| `Show Tour` starts the tour alone, without the cards. It is off while a sheet or Edit Board is open. | Agent's choice |
-| When Smart Clean already has a result, is scanning or is cleaning, tour step 3 has one button, `Done`. | Agent's choice |
+| The sheet already has a body for never scanned and one for scanning (`BoardReview.Body`, [`BoardReviewModel`](../../macos/Sources/Tiny/BoardReviewModel.swift)); Part A adds the question's body and changes who opens the sheet. | Code read |
+| "A scan a person starts" is the tile, ⌘R on the board, the menu bar's and Search's scan, a failed tile's `Scan Again`, and the relaunch after `Allow Full Disk Access`. A scheduled scan opens nothing. | Agent's choice |
+| Opening the sheet any other way still scans nothing (D94). `Get Started` opens it without scanning, so the person presses the real button. | D94; Agent's choice |
+| Closing the sheet during a scan does not stop it; the tile shows the progress, as today. | D94 |
+| A fresh install is a launch whose defaults hold neither [`PermissionState.introKey`](../../macos/Sources/Tiny/PermissionState.swift) nor a stored look, read where [`FirstRunLook`](../../macos/Sources/Tiny/FirstRunLook.swift) reads them, before this launch writes any key. Today's app writes the first one at every launch that finds it missing. Step 2 of the build checks that the released 0.16 does too; if not, it adds a key 0.16 always writes. | Code read; 0.16 not checked |
+| The welcome shows once and counts as seen when it appears, so quitting halfway does not bring it back. | Agent's choice, from Apple's onboarding guidance |
+| `Skip`, on the card or a step, and Esc end the whole flow and leave the sheet as it is. A click on the dim does nothing, so a stray click does not lose the tour. | Agent's choice |
+| Only step 2's pointed control acts during its step: pressing `Scan this Mac` is how the step ends. In step 3 the ticks work too. In step 4 the Clean button does not act until `Done`: the tour never leads into a deletion by itself. | Agent's choice |
+| Between steps 2 and 3, while the question stands or the scan runs, nothing is dimmed and no step shows. | The approved mock |
+| Steps are drawn inside the window, found by anchor (`BoardPopoverAnchor`, [`BoardView`](../../macos/Sources/Tiny/BoardView.swift)); a system popover closes on an outside click and sits outside the dim. | Agent's choice |
+| The welcome's picture is drawn by the app's own views over fixed sample figures, so it never shows an old design. VoiceOver skips it. | Agent's choice |
+| `Show Tour` opens the sheet at the first step that fits: scan when nothing was scanned, else choose. It is off while Smart Clean scans or cleans, and while another sheet or Edit Board is open. | Agent's choice |
 | Built after 0.17.0, whose scope is frozen (R6 of [release-0.17](2026-12-20-release-0.17.md)). | R6 |
 
 ## Behavior and error cases
 
-- Entry: the first time the window appears on a fresh install. A login launch that shows no window keeps the cards for the first time it
-  does. Snapshot, smoke and other noninteractive runs never show them.
-- Exit: `Skip`, Esc, `Done`, or `Scan this Mac`, which closes the tour and starts the board's own scan (`boardScanSmartClean()`). That scan
-  asks its Full Disk Access question under the tile as it does today.
+- Entry: the first time the window appears on a fresh install. A login launch that shows no window keeps the welcome for the first time it
+  does. Snapshot, smoke and other noninteractive runs never show it.
+- Exit: `Skip`, Esc or `Done`. None of them scans, ticks or cleans.
 - States:
 
   | State | Behavior |
   | --- | --- |
-  | The Disk tile is hidden in Edit Board (`Show Tour` later) | Step 1 is left out and the dots count two. Smart Clean cannot be hidden (widget-board D58), and the `…` button is always there. |
-  | The board is scrolled, or the window is resized | The step scrolls its control into view; the opening, ring and step card follow the control. |
-  | The step card does not fit under its control | It goes above; it never leaves the window. |
-  | A notification, the menu bar popover or a shortcut opens a sheet or another page | The cards or the tour end, and what was asked for opens. |
-  | macOS quits TinySift during the cards or the tour | They do not return; `Show Tour` is there. |
-  | Reduce Motion | Cards and steps change by a fade, with no slide and no moving opening. |
+  | The question stands when `Scan this Mac` is pressed | The sheet's body becomes the question. `Scan Without It` scans in the sheet. `Allow Full Disk Access` opens today's guide over it and keeps the scan (`PendingScan`). |
+  | macOS quits and reopens TinySift for the access | The kept scan opens the sheet and runs there. In the first flow, step 3 follows it: the flow's place is kept as long as the pending scan (30 minutes). |
+  | The scan finds nothing, fails or is stopped | The sheet says so as today, and the flow ends. |
+  | The person closes the sheet during the scan | The flow waits; step 3 shows if they open the sheet's results in the same session. |
+  | The scan finds groups, but none is ticked ahead | Step 3 shows. Step 4 points at the disabled Clean button only if something is ticked by then; else step 3 is the last and its button is `Done`. |
+  | A folder's Smart Clean is open, or another action holds the scan | `boardScanSmartClean()`'s rules stand, its toast included; the sheet opens only when the scan can start or wait. |
+  | A notification, the menu bar popover or a shortcut opens something else | The flow ends, and what was asked for opens. |
+  | The window is resized, or the list is scrolled | The opening, ring and step card follow the control; a card with no room under it goes above, and never leaves the window. |
+  | Reduce Motion | Card and steps change by a fade, with no slide. |
   | Increase Contrast, Liquid Glass | The dim, the ring and the text keep the contrast [DESIGN.md](../../DESIGN.md) asks for in both looks. |
 
-- Keyboard and VoiceOver: Return presses the blue button, Esc skips, Tab moves between the two buttons only. Each card and step takes
-  VoiceOver's focus as it appears and reads its title, line and `1 of 3`; the board behind is hidden from it.
+- Keyboard and VoiceOver: Return presses the blue button, Esc ends the flow, Tab moves between the step's buttons and the control it points
+  at. The card and each step take VoiceOver's focus as they appear and read their title, line and place (`2 of 4`); what is dimmed is hidden from it.
 
 ## Acceptance criteria
 
-1. Logic checks: with neither key stored the cards show once, then the tour; with either stored nothing shows; `Skip`, Esc and a quit at
-   any card or step leave nothing to show at the next launch; a launch with no window keeps them for the first window.
-2. Logic checks: the steps are Disk, `…`, Smart Clean; without Disk they are two; step 3 offers `Scan this Mac` only when a scan can start
-   from an unscanned state; opening a sheet ends the tour.
-3. Logic check: `Scan this Mac` calls the board's scan once through the fake engine, and with Full Disk Access unanswered the question shows instead of a scan.
-4. Logic checks: with the switch off, no cards, no `Show Tour`, and the board opens as in 0.17.
-5. Every font and colour is a token; `check-token-values.py` and the snapshot text check find nothing new.
-6. Scene renders: each card, each step, step 3 with a result, and the smallest window. Then screenshots of the real window, once the owner allows the launch.
-7. By hand on a build with a new bundle identifier: the whole path with the pointer, again with the keyboard only, and again with VoiceOver.
-8. `scripts/build-native-app.sh` builds. Native checks run in CI when the owner asks.
+1. Logic checks: each way in listed above opens the sheet once and starts one scan through the fake engine; a scheduled scan and opening the
+   sheet start none and open none; closing the sheet does not stop a scan.
+2. Logic checks: with Full Disk Access unanswered, the press shows the question in the sheet and scans nothing; each answer does what the
+   popover's does today, the scan after a relaunch included.
+3. The popover's view, its state (`boardScanAsking`) and its scenes are gone in the commit that cuts Part A over.
+4. Logic checks: with neither key stored the welcome shows once, then scan, choose, Clean in that order; with either stored nothing shows;
+   `Skip`, Esc and a quit leave nothing to show at the next launch, except the kept scan's case.
+5. Logic checks: an empty, failed or stopped scan ends the flow; `Show Tour` starts at choose when results are there.
+6. Logic check: no step calls preview or execute on the fake engine, and no exit does.
+7. Logic checks: with both switches off, the tile, the popover and the first launch are 0.17's.
+8. Scene renders of the approved mock's six pictures, the smallest window included. Then screenshots of the real window, once the owner allows the launch.
+9. By hand on a build with a new bundle identifier: the whole flow up to the confirmation, which is cancelled; with the pointer, with the keyboard only, and with VoiceOver.
+10. Every font and colour is a token: `check-token-values.py` and `check-scene-text.py` find nothing new. `scripts/build-native-app.sh`
+    builds. Native checks run in CI when the owner asks.
 
 ## Constraints
 
-- The cards and the tour write only their own "seen" key; they start nothing but the scan the person presses.
-- No tour text or picture holds a figure from the person's Mac, except the real board behind the tour.
+- Consent does not change: only the person's own Clean, then the confirmation, removes anything.
+- The flow writes only its own keys.
+- No figure from the person's Mac appears in the welcome's picture.
 - No new package.
 
 ## Build order
 
-1. The rules as pure logic: fresh install, steps, exits, the `DevFlag`. Verify: AC1, AC2 and AC4's logic checks.
-2. The tour's overlay and step card on the board, with `Show Tour`; amend D23 and D27. Verify: AC2, AC3 and the scenes.
-3. The three cards and their pictures, then the hand-over to the tour; amend D33 and D65. Verify: AC1, AC6 and AC7.
-4. The [desktop guide](../user/desktop.md) and [DESIGN.md](../../DESIGN.md), each in the commit that builds its part.
+1. Part A behind its switch: the question's body, then the ways in; amend D32 and D151. Its own pull request. Verify: AC1, AC2, AC7.
+2. The flow's rules as pure logic: fresh install, steps, exits, the second switch. Verify: AC4 to AC7.
+3. The overlay and the three steps, with `Show Tour`; amend D23 and D27. Verify: AC6 and the scenes.
+4. The welcome card and its picture; amend D33 and D65. Verify: AC8 and AC9.
+5. The [desktop guide](../user/desktop.md) and [DESIGN.md](../../DESIGN.md), each in the commit that builds its part. AC3 lands with Part A's cut-over.
+
+Part B needs Part A: its steps point at the sheet.
 
 ## Status
 
 - Next: Build order step 1, after 0.17.0 is out.
-- Mocks: approved by the owner on 2026-12-24; kept in the project's files, not in the repository.
-- Open: whether it is on for release. Until the owner says yes it ships behind the switch.
+- Mock: approved by the owner on 2026-12-24; kept in the project's files, not in the repository.
+- Open: whether each part is on for release. Until the owner says yes it ships behind its switch.
 - Checks run: none, no code yet.
 - Blockers: 0.17.0.
