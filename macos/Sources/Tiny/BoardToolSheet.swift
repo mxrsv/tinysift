@@ -526,6 +526,9 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                         .padding(.vertical, Theme.Space.s3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                    hold?.places.record(BoardToolHold.detailsID(id), BoardReviewPlaces.Place(y: 0, height: height, viewport: 0))
+                }
                 .transition(.opacity)
             }
         }
@@ -914,7 +917,8 @@ struct BoardRowButton: View {
 }
 
 /// Holds the clicked line where it is on screen when the row open above it closes, as the Review sheet does (`BoardReviewPlaces`; the
-/// clicked line never moves, owner 2026-12-17). The swap is drawn at once: a slide would move the line under the pointer.
+/// clicked line never moves, owner 2026-12-17). The swap is drawn at once: a slide would move the line under the pointer. The scroll can
+/// only give back what the list is scrolled by: nearer its top than the closing details are tall, the rows slide up as they always did.
 @MainActor struct BoardToolHold {
     struct Pin: Equatable {
         let line: String
@@ -930,7 +934,8 @@ struct BoardRowButton: View {
     func open(_ id: String, _ disclose: () -> Void) {
         let line = BoardReviewPlaces.lineID(id)
         // Read before the change: the close moves the line.
-        guard Self.closesAbove(id, open: openRow, in: ids), let anchor = places.anchor(for: line) else { return disclose() }
+        guard Self.closesAbove(id, open: openRow, in: ids), let openRow, let closing = places.place(Self.detailsID(openRow))?.height,
+              let top = places.place(Self.topID)?.y, -top >= closing, let anchor = places.anchor(for: line) else { return disclose() }
         var still = Transaction()
         still.disablesAnimations = true
         withTransaction(still) {
@@ -938,6 +943,10 @@ struct BoardRowButton: View {
             pin(Pin(line: line, anchor: anchor))
         }
     }
+
+    /// The list's content, whose top is how far the list is scrolled, and a row's open details.
+    static let topID = "#top"
+    static func detailsID(_ row: String) -> String { "\(row)#details" }
 
     static func closesAbove(_ id: String, open: String?, in ids: [String]) -> Bool {
         guard let open, let above = ids.firstIndex(of: open), let here = ids.firstIndex(of: id) else { return false }
@@ -983,6 +992,9 @@ struct BoardToolList<Content: View>: View {
     var body: some View {
         stack
             .environment(\.boardToolHold, hold)
+            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .scrollView).minY }) { top in
+                places.record(BoardToolHold.topID, BoardReviewPlaces.Place(y: top, height: 0, viewport: 0))
+            }
             .padding(.horizontal, BoardLayout.sheetInset)
             .padding(.bottom, Theme.Space.s4)
             .onKeyPress(.downArrow) { move(1) }

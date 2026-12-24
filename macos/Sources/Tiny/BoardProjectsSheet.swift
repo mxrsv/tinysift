@@ -232,3 +232,8 @@ import TinyEngine
         }
     }
 }
+
+extension ProjectsModel.WorktreeRow {
+    /// `BoardProjectsSheet.focusID`, as a list's identity.
+    var focusID: String { BoardProjectsSheet.focusID(self) }
+}

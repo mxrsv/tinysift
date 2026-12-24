@@ -121,9 +121,11 @@ struct BoardProjectsSheetView: View {
             // Lazy: a Mac can hold over a thousand projects once `Show N more` is opened.
             ForEach(split.shown) { row in
                 projectRow(row)
-                ForEach(row.worktrees) { worktree in
+                // The arrows scroll to a row by its focus id, before it is built too.
+                ForEach(row.worktrees, id: \.focusID) { worktree in
                     worktreeRow(worktree, tool: logos[worktree.id])
                         .padding(.leading, Self.childIndent)
+                        .id(worktree.focusID)
                 }
             }
             if !split.hidden.isEmpty {
@@ -255,7 +257,6 @@ struct BoardProjectsSheetView: View {
                             },
                             hover: { EmptyView() },
                             details: { worktreeDetails(worktree) })
-            .id(BoardProjectsSheet.focusID(worktree))
     }
 
     /// Where an open worktree's facts start: their symbols before the name's edge, their words on it.

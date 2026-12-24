@@ -739,6 +739,7 @@ struct BoardReviewSheetHost: View {
     static func moreID(_ group: String) -> String { "\(group)#more" }
 
     func record(_ id: String, _ place: Place) { places[id] = place }
+    func place(_ id: String) -> Place? { places[id] }
 
     /// The anchor that puts `id`'s top back where it was read: `scrollTo` lines up the same unit point of the line and of the viewport, so
     /// a top at `y` is the point `y / (viewport - height)` of both. Nil when the line was never read or is taller than the viewport.
