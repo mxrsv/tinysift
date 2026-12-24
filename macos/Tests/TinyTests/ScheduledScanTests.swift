@@ -29,12 +29,16 @@ import TinyEngine
         try await aSheetOpenedDuringTheScanGetsItsTicks()
         try await theSheetThatComesBackKeepsItsTicks()
         try await aCleanThatEndedHoldsTheScheduleForADay()
+        try await theSchedulesCleanKeepsTheFigureAndTheTicksLeft()
+        try await aSheetOpenedDuringTheCleanGetsItsTicks()
+        try await aPersonBackWhileCoreAnswersIsNotCleanedUnder()
+        try await turningItOffStopsTheSchedulesCleanOnly()
         try await theFirstScanIsThePersons()
         try await turningTheScheduleOnAsksForNotifications()
         try theSheetsMenuSetsTheSameSchedule()
         try theLineSaysWhenTheNextScanComes()
         print(
-            "PASS: 25 scheduled scan checks (the hour and Only on power move the due moment and reach the scheduler, the line in Settings says when the next scan comes, the sheet's menu sets the same schedule, turning it on asks macOS for notifications, a sheet opened during the scan gets its ticks, Off never scans, due and mains and quiet, a month and a scan by hand, a missed scan at the next start, a failed scan retried later, a scheduled scan ticks nothing and a hand scan still preselects, a scan of some categories keeps the held start, Smart Clean's scan by ID, the alert once per episode at its level, the user's ticks, result, page, window and sleep keep it away, the first open after a scheduled scan ticks a hand scan's start once, a stopped scan counts and a failed one waits a day, Off stops the running scan with no alert and keeps the scan the user queued behind it, hand scans and cleans end the alert's episode and never fire it, a desktop Mac is on mains, Smart Clean's next-scan date agrees with the rule; the engine got no preview or clean request)"
+            "PASS: 29 scheduled scan checks (the schedule's own Clean keeps the figure and the ticks left, an open sheet gets them, a person back in the app or turning it off stops it, the hour and Only on power move the due moment and reach the scheduler, the line in Settings says when the next scan comes, the sheet's menu sets the same schedule, turning it on asks macOS for notifications, a sheet opened during the scan gets its ticks, Off never scans, due and mains and quiet, a month and a scan by hand, a missed scan at the next start, a failed scan retried later, a scheduled scan ticks nothing and a hand scan still preselects, a scan of some categories keeps the held start, Smart Clean's scan by ID, the alert once per episode at its level, the user's ticks, result, page, window and sleep keep it away, the first open after a scheduled scan ticks a hand scan's start once, a stopped scan counts and a failed one waits a day, Off stops the running scan with no alert and keeps the scan the user queued behind it, hand scans and cleans end the alert's episode and never fire it, a desktop Mac is on mains, Smart Clean's next-scan date agrees with the rule; the engine got no preview or clean request)"
         )
     }
 
@@ -646,6 +650,123 @@ import TinyEngine
         await launch.engine.releaseDiscovery()
         await task?.value
         try check(!launch.state.clean.selection.isEmpty, "the open sheet shows the scan's start ticks")
+    }
+
+    /// A launch whose schedule also cleans, wired as the app wires it; core lets it take `ids`. `said` collects what it told the person.
+    private static func cleaningLaunch(_ defaults: UserDefaults, taking ids: [String], said: @escaping (String) -> Void) async -> Launch {
+        let launch = Launch(defaults: defaults, clock: { start })
+        await launch.engine.useCategories(categories())
+        await launch.engine.allowUnattended(ids)
+        await launch.engine.streamRemoval()
+        launch.settings.scanSchedule = .weekly
+        launch.settings.scanAlsoCleans = true
+        launch.scan.onFinished = { [state = launch.state] _ in
+            await state.scheduledScanFinished(sayFound: { said("found") }, say: { said($0) })
+        }
+        return launch
+    }
+
+    /// Polls until `condition` holds, so a check never waits for a run that did not start.
+    private static func wait(_ what: String, until condition: () async -> Bool) async throws {
+        for _ in 0..<200 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try check(false, "timed out: \(what)")
+    }
+
+    /// The Clean took one item of three: Last scan says what is left, never 0, and the first open ticks only that.
+    private static func theSchedulesCleanKeepsTheFigureAndTheTicksLeft() async throws {
+        ScheduledCleanSwitch.override = true
+        defer { ScheduledCleanSwitch.override = nil }
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        var said: [String] = []
+        let launch = await cleaningLaunch(defaults, taking: ["c"]) { said.append($0) }
+        defer { launch.state.stop() }
+        let clean = launch.state.clean
+        await launch.engine.holdRemoval()
+        let task = launch.scan.check()
+        try await wait("the Clean runs") { await launch.engine.removalHeld }
+        let found = clean.lastScan?.bytes ?? 0
+        await launch.engine.releaseRemoval()
+        await task?.value
+        try check(found > 4 * gigabyte && clean.lastScan?.bytes == found - 4 * gigabyte, "Last scan loses what moved, got \(found) then \(String(describing: clean.lastScan?.bytes))")
+        try check(said.count == 1 && said[0].hasPrefix("Moved ") && launch.state.actions.notice?.text == said[0], "said once, and in the app too, got \(said)")
+        launch.state.openReviewSheet()
+        try check(clean.selection == ["a", "a-child", "b"], "the first open ticks what is left, got \(clean.selection.sorted())")
+    }
+
+    /// Review opened while the schedule's Clean runs shows its ticks once the run ends.
+    private static func aSheetOpenedDuringTheCleanGetsItsTicks() async throws {
+        ScheduledCleanSwitch.override = true
+        defer { ScheduledCleanSwitch.override = nil }
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        let launch = await cleaningLaunch(defaults, taking: ["c"]) { _ in }
+        defer { launch.state.stop() }
+        await launch.engine.holdRemoval()
+        let task = launch.scan.check()
+        try await wait("the Clean runs") { await launch.engine.removalHeld }
+        launch.state.openReviewSheet()
+        await launch.engine.releaseRemoval()
+        await task?.value
+        try check(launch.state.clean.selection == ["a", "a-child", "b"], "the open sheet has its ticks, got \(launch.state.clean.selection.sorted())")
+    }
+
+    /// Core is still answering when the person opens Review, or turns the choice off: nothing runs and the scan's own notice goes out.
+    private static func aPersonBackWhileCoreAnswersIsNotCleanedUnder() async throws {
+        ScheduledCleanSwitch.override = true
+        defer { ScheduledCleanSwitch.override = nil }
+        let changes: [(String, (Launch) -> Void)] = [
+            ("Review opened", { $0.state.openReviewSheet() }), ("turned off", { $0.settings.scanAlsoCleans = false }),
+            ("schedule off", { $0.settings.scanSchedule = .off })]
+        for (what, change) in changes {
+            let (defaults, cleanup) = suite()
+            defer { cleanup() }
+            var said: [String] = []
+            let launch = await cleaningLaunch(defaults, taking: ["c"]) { said.append($0) }
+            defer { launch.state.stop() }
+            await launch.engine.holdPreviews()
+            let task = launch.scan.check()
+            try await wait("core is asked") { await launch.engine.heldPreviewCount == 1 }
+            change(launch)
+            await launch.engine.releasePreviews()
+            await task?.value
+            try await expect(await launch.engine.executed.isEmpty && said == ["found"], "\(what): nothing is cleaned, got \(said)")
+        }
+    }
+
+    /// Off, or `Also clean` off, ends the schedule's run before its next item. A run the person started goes on.
+    private static func turningItOffStopsTheSchedulesCleanOnly() async throws {
+        ScheduledCleanSwitch.override = true
+        defer { ScheduledCleanSwitch.override = nil }
+        let changes: [(AppSettings) -> Void] = [{ $0.scanSchedule = .off }, { $0.scanAlsoCleans = false }]
+        for change in changes {
+            let (defaults, cleanup) = suite()
+            defer { cleanup() }
+            let launch = await cleaningLaunch(defaults, taking: ["b", "c"]) { _ in }
+            defer { launch.state.stop() }
+            launch.scan.start()
+            defer { launch.scan.stop() }
+            await launch.engine.streamRemoval(pausingAfter: 2)
+            let task = launch.scan.check()
+            try await wait("the second item is next") { await launch.engine.streamPaused }
+            change(launch.settings)
+            try await wait("the stop is asked") { launch.state.clean.runStopping }
+            await launch.engine.resumeStream()
+            await task?.value
+            let report = launch.state.clean.report
+            try check(report?.stopped == .cancelled && report?.movedCount == 1, "one item moved, the next did not, got \(String(describing: report?.movedCount))")
+        }
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        let launch = Launch(defaults: defaults, clock: { start })
+        defer { launch.state.stop() }
+        await launch.engine.useCategories(categories())
+        await launch.state.clean.scan()?.value
+        launch.state.clean.stopUnattendedRun()
+        try check(!launch.state.clean.runStopping, "nothing of the schedule's runs: nothing is stopped")
     }
 
     /// B14: the window is covered or closed with the Review sheet open, a scheduled scan runs, and the sheet that comes back has its ticks;

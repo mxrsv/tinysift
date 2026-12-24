@@ -284,10 +284,11 @@ the person's own choice is on and nobody is using the app, and only in developme
 - **Core picks the items.** The call takes no candidate ID, so a wrong list from the app cannot widen it. It reads the home's scan only,
   and fails as `PreviewInvalid` when there is none.
 - **Deny by default.** An item enters only when it is Safe, its category's section is Rebuilt and needs no command to come back
-  (`ComesBack::Rebuild`, such as Playwright's browsers), its action is a move to the Trash, and no fact marks it private-looking or
+  (`ComesBack::Rebuild`, such as Playwright's browsers), it is not an old agent release, the scan could fingerprint it, its action is a move to the Trash, and no fact marks it private-looking or
   without an owning app. This is narrower than what a scan ticks for a person: build output and Review items stay, with one exception.
   A folder that holds anything left out stays too, by the preview's own rule.
-- **The one Review exception** is `user-caches`, and only a folder with an `OwningApp` fact (`is_owned_app_cache`). A Review rating is
+- **The one Review exception** is `user-caches`, and only a folder with an `OwningApp` fact outside a vendor's
+  folder (`is_owned_app_cache`): inside `Google`, that fact names Chrome whichever app made the cache. A Review rating is
   about a person reading the row first, so never widen this to another category without the maintainer's word.
 - **Always the Trash**, whatever delete mode the app uses.
 - `None` means nothing to take, a Kept rule on every item included. Run a preview with `clean_remove`, with every check it makes.

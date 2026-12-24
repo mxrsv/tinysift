@@ -29,12 +29,14 @@ not come back by itself.
 | --- | --- | --- | --- |
 | A1 | Off until the person turns it on; turning the schedule on does not turn it on. | A new or updated install only scans. | agent |
 | A2 | Core chooses the items; the app sends no list. | The call takes no candidate ID. | agent |
-| A3 | Only a Safe item of a category whose section is Rebuilt and whose route is a move to the Trash. A category that comes back only by a command (Playwright, Cypress, Puppeteer, Xcode's derived data) stays. Narrower than what a scan ticks for a person, who still sees the list. | Review items other than A8's, Your files, build output, the Trash row, tools and administrator items stay. | agent |
-| A4 | Every item moves to the Trash, whatever Settings says about rebuilt items: nobody watched the run, so a mistake must be one Put Back away. The disk gains space only once the Trash is emptied. | No item of the preview is permanent. | agent |
+| A3 | Only a Safe item of a category whose section is Rebuilt and whose route is a move to the Trash. A category that comes back only by a command (Playwright, Cypress, Puppeteer, Xcode's derived data) stays, and so do old releases of agent tools (`agent-releases`), which only installing that version brings back. Narrower than what a scan ticks for a person, who still sees the list. | Review items other than A8's, Your files, build output, the Trash row, tools and administrator items stay. | agent |
+| A4 | Every item moves to the Trash, whatever Settings says about rebuilt items: nobody watched the run, so what it took must still be there. Finder offers no Put Back for these moves: a person drags the item out of the Trash. The disk gains space only once the Trash is emptied. | No item of the preview is permanent. | owner, 2026-12-24, over deleting for good |
 | A5 | A private-looking item and one no installed app claims stay. Models, macOS installers and agent release backups stay because they are Review; an item a running process holds is left by the run's own check. | As stated. | agent |
 | A6 | Kept rules, the 15-minute preview, single use, the busy gate and every re-check before acting apply as they do to a Clean by hand. | The run goes through `clean_remove`. | contract |
 | A7 | Behind a `DevFlag` until the owner says it is on for release. | A distribution build has no such choice. | AGENTS.md |
-| A8 | One Review category goes too: `user-caches` (`~/Library/Caches`), and only a folder whose app or tool is known. Its other rules are A3 to A6's. | A cache no app claims stays; so does every other Review category. | owner: app caches go ("có, cho tự dọn cache của app luôn", 2026-12-22); agent: only with a known owner |
+| A8 | One Review category goes too: `user-caches` (`~/Library/Caches`), and only a folder whose app or tool is known. A folder inside a vendor's (`Google`, `BraveSoftware`) stays: its owner is read from the vendor's name, whichever app made it. Its other rules are A3 to A6's. | A cache no app claims stays; so does every other Review category. | owner: app caches go ("có, cho tự dọn cache của app luôn", 2026-12-22); agent: only with a known owner |
+| A9 | Turning the schedule or `Also clean` off, or coming back to the app before the run starts, stops the scheduled Clean. A run under way ends before its next item; what moved stays in the Trash. | No item moves after the item under way. | agent |
+| A10 | What a scheduled Clean did is always shown in the app; the notification follows the scan's Notify switch and macOS's permission. | An in-app notice after every run that moved or tried to move something. | agent |
 
 A1 changes two promises the owner has to approve before release: `PRODUCT.md` ("Clean changes nothing until the user confirms") and the
 schedule's note ("Only looks for space; you choose what to clean."). Turning the option on would be the confirmation.
@@ -68,4 +70,10 @@ schedule's note ("Only looks for space; you choose what to clean."). Turning the
 - 2026-12-22, A8 on the owner's Mac, scan and preview only, nothing moved: 13 items, 8.37 GB with `sccache` idle (its cache is 8.29 GB of
   it), 75.7 MB while it ran. No real Clean has run with A8 yet. After one, the next Rust build starts without its cache.
 - Known limit: when someone is using the app as the scan ends, that period only scans; the next try is a period later.
-- Waits for the owner: whether the person ticks which groups go, the four questions under Goal, A4 (the Trash frees no space by itself), and the two promises A1 changes.
+- 2026-12-24, High review of #268 (find, break, then check, each by a fresh agent). Fixed: Last scan fell to 0 after the run; a Review
+  sheet opened during it kept no ticks; a vendor folder's caches passed as known; the run went on after the person came back or turned it
+  off; one log that vanished during the scan stopped the whole Clean; a run could end with nothing said (A10); agent releases went (A3).
+- Known limits from that review: after a scheduled Clean empties a category, the next scan's figure leaves new items in it out until the app
+  restarts, as after a Clean by hand (the Clean still takes them). The running-app check asks by process name, which misses tools that run
+  as scripts (`pnpm`, perhaps `brew` and others); only the open-files check covers those. The latter is older than this feature and is its own fix.
+- Waits for the owner: whether the person ticks which groups go, the four questions under Goal, and the two promises A1 changes.

@@ -109,6 +109,8 @@ final class CleanState {
     private(set) var reportRun: UUID?
     /// The run that ended with no report, so nobody knows what it moved.
     @ObservationIgnored private var brokenRun: UUID?
+    /// The run the schedule started (`cleanUnattended`), so turning the schedule off stops that one and never the person's own.
+    @ObservationIgnored private var unattendedRun: UUID?
     /// Called with each run's report as it arrives, on the shared state and on a folder's: what must follow a run wherever the person is
     /// (a run that emptied the Trash ends every page's Undo), with no view needed. Not called for a run that threw.
     @ObservationIgnored var reportArrived: (FfiRemovalReport) -> Void = { _ in }
@@ -788,12 +790,13 @@ final class CleanState {
     // MARK: Execute
 
     /// The schedule's own Clean, with nobody to confirm it: the person did when they turned it on. Core picks the items, the ticks are
-    /// neither read nor sent, and the run is `execute`'s, with every guard a confirmed one has.
-    func cleanUnattended() async -> ScheduledCleanFlow.Outcome {
+    /// neither read nor sent, and the run is `execute`'s, with every guard a confirmed one has. `stillWanted` is asked after the wait
+    /// for core: the person may have turned it off, or come back to the app.
+    func cleanUnattended(stillWanted: () -> Bool) async -> ScheduledCleanFlow.Outcome {
         guard phase == .ready, !isBusy, let preview = try? await engine.cleanPreviewUnattended() else { return .nothing }
-        // Asked again after the wait for core: the person may have pressed something meanwhile.
-        guard phase == .ready, !isBusy, pendingConfirmation == nil, let run = execute(preview) else { return .nothing }
+        guard phase == .ready, !isBusy, pendingConfirmation == nil, stillWanted(), let run = execute(preview) else { return .nothing }
         let id = operation
+        unattendedRun = id
         await run.value
         if let held = deferredStart {
             let left = ScheduledCleanRule.heldTicks(held.ids, afterCleaning: cleanedIDs)
@@ -801,8 +804,17 @@ final class CleanState {
         }
         if let id, brokenRun == id { return .unknown }
         guard let id, reportRun == id, let report else { return .nothing }
+        // What vanished by itself did not stay.
+        let vanished = report.results.filter { if case .skipped(reason: .missing, detail: _) = $0.outcome { true } else { false } }.count
         return .done(moved: report.bytesMovedToTrash, items: Int(report.movedCount),
-                     stayed: Int(report.failedCount + report.skippedCount + report.notAttemptedCount))
+                     stayed: Int(report.failedCount + report.skippedCount + report.notAttemptedCount) - vanished, stopped: report.stopped == .cancelled)
+    }
+
+    /// The person turned the schedule or its Clean off: its run ends before the next item. What moved already stays in the Trash.
+    func stopUnattendedRun() {
+        guard phase == .executing, let operation, operation == unattendedRun else { return }
+        noteStop()
+        token?.cancel()
     }
 
     private func execute(_ preview: FfiPreview) -> Task<Void, Never>? {
@@ -1080,7 +1092,8 @@ final class CleanState {
     /// not the Mac's figure, so a saved result stays. The finish time stays the scan's.
     private func followSelectionInLastScan() {
         guard let lastScan, discovery != nil, Set(CleanCatalog.offeredIDs).subtracting(projectsCategories).isSubset(of: scopeLedger.covered) else { return }
-        let next = lastScanRecord(by: selection, basis: cachedHeadroomBasis, finishedAt: lastScan.finishedAt)
+        // A scheduled scan's ticks that nobody has seen count: with nothing ticked the figure would fall to 0 after the schedule's Clean.
+        let next = lastScanRecord(by: selection.union(unshownHeldStart), basis: cachedHeadroomBasis, finishedAt: lastScan.finishedAt)
         if next != lastScan { remember(next) }
     }
 

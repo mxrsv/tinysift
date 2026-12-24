@@ -13,13 +13,14 @@ enum ScheduledCleanTests {
         try whatStayedIsSaid()
         try nothingToTakeSaysNothingAboutCleaning()
         try aCleanThatMovedNothingNeverSaysItMoved()
+        try aStopBeforeTheFirstItemIsNotAFailure()
         try await turnedOffTheCleanIsNeverCalled()
         try await turnedOnItCleansOnceAndSaysOneThing()
         try await someoneBackInTheAppStopsItBeforeTheClean()
         try anEmptyItemThatMovedIsNeverCalledNothing()
         try await aRunThatBrokeOffSendsThemToTheTrash()
         try whatWasCleanedIsNotTickedOnTheFirstOpen()
-        print("PASS: 13 scheduled clean checks")
+        print("PASS: 14 scheduled clean checks")
     }
 
     private static func whileTheChoiceIsOffAScanNeverCleans() throws {
@@ -50,6 +51,11 @@ enum ScheduledCleanTests {
     private static func aCleanThatMovedNothingNeverSaysItMoved() throws {
         try expectWords(moved: 0, items: 0, stayed: 1, "Couldn’t move 1 item to the Trash. Nothing was removed.")
         try expectWords(moved: 0, items: 0, stayed: 2, "Couldn’t move 2 items to the Trash. Nothing was removed.")
+    }
+
+    private static func aStopBeforeTheFirstItemIsNotAFailure() throws {
+        let words = ScheduledCleanCopy.body(moved: 0, items: 0, stayed: 2, stopped: true) { "\($0)" }
+        try expect(words == "Stopped before anything moved to the Trash.", "stopped, got \(words ?? "nothing")")
     }
 
     /// Runs the flow after a finished scan and keeps what it called, in order.

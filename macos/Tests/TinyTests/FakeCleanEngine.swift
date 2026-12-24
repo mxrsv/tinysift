@@ -294,6 +294,14 @@ actor FakeCleanEngine: CleanEngine {
                           bytesRequested: requested, bytesNeedingAdmin: admin, bytesPruneUpTo: pruneUpTo)
     }
 
+    /// What core would let a scheduled Clean take; nil, as before a check sets it, is nothing.
+    private var unattendedIDs: [String]?
+    func allowUnattended(_ ids: [String]) { unattendedIDs = ids }
+    func cleanPreviewUnattended() async throws -> FfiPreview? {
+        guard let unattendedIDs else { return nil }
+        return try await cleanPreview(unattendedIDs, mode: .trash)
+    }
+
     func cleanRemove(_ previewId: String, token: CancellationToken,
                      progress: any ProgressListener) async throws -> FfiRemovalReport {
         callLog.append("execute")

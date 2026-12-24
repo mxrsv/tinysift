@@ -87,6 +87,50 @@ fn an_app_cache_with_facts_but_no_owner_stays() {
     }
 }
 
+/// A vendor's folder says `Google Chrome` for every app's cache inside it.
+#[test]
+fn a_cache_in_a_vendors_folder_stays_whoever_it_names() {
+    let dir = fixture_dir("unattended-vendor", &[], 0);
+    let caches = dir.join("Library/Caches");
+    for folder in ["Google/Other App", "org.example.App"] {
+        std::fs::create_dir_all(caches.join(folder)).unwrap();
+        std::fs::write(caches.join(folder).join("cache"), b"1234").unwrap();
+    }
+    let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(owned("user-caches", &caches))];
+    let session = TestSession::new();
+    let discovery = discover(&session, &providers).unwrap();
+    assert_eq!(ids(&discovery).len(), 2, "both were found");
+
+    let preview = session.clean_preview_unattended().unwrap().unwrap();
+
+    let names: Vec<_> = preview
+        .items
+        .iter()
+        .map(|item| item.path.rsplit('/').next().unwrap())
+        .collect();
+    assert_eq!(names, ["org.example.App"]);
+    remove(&dir);
+}
+
+/// A log rotated away while the scan still ran must not stop the others.
+#[test]
+fn an_item_gone_before_the_scan_ended_does_not_stop_the_rest() {
+    let dir = fixture_dir("unattended-gone", &["log"], 4);
+    let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(Fixture {
+        extra: vec![dir.join("rotated")],
+        ..Fixture::new("user-logs", &dir)
+    })];
+    let session = TestSession::new();
+    let discovery = discover(&session, &providers).unwrap();
+    assert_eq!(ids(&discovery).len(), 2, "the scan listed both");
+
+    let preview = session.clean_preview_unattended().unwrap().unwrap();
+
+    assert_eq!(preview.items.len(), 1);
+    assert!(preview.items[0].path.ends_with("/log"));
+    remove(&dir);
+}
+
 #[test]
 fn a_known_owner_opens_no_other_review_category() {
     let taken = taken_beside("unattended-owned-other", |root| owned("jetbrains", root));
@@ -107,6 +151,7 @@ fn what_comes_back_only_when_the_person_reinstalls_it_stays() {
         ("unattended-playwright", "playwright"),
         ("unattended-cypress", "cypress"),
         ("unattended-puppeteer", "puppeteer"),
+        ("unattended-agent-releases", "agent-releases"),
     ] {
         let taken = taken_beside(name, |root| Fixture::new(id, root));
         assert_eq!(taken, ["log"], "{id}");

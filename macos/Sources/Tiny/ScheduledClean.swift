@@ -16,15 +16,16 @@ enum ScheduledCleanCopy {
     static let title = "Scheduled clean"
     static let row = "Also clean"
     /// The whole promise while the choice is on, in place of "Only looks for space; you choose what to clean."
-    static let note = "Moves caches and logs that rebuild themselves to the Trash."
+    static let note = "Moves app caches, logs and crash reports to the Trash."
     static let unknown = "TinySift could not confirm what it moved. Check the Trash."
 
     /// `moved` is what the run measured, never the scan's figure.
     /// Nil when there was nothing to take: the scan's own notice stands.
-    static func body(moved: UInt64, items movedItems: Int, stayed: Int, amount: (UInt64) -> String) -> String? {
+    static func body(moved: UInt64, items movedItems: Int, stayed: Int, stopped: Bool = false, amount: (UInt64) -> String) -> String? {
         let items = "\(stayed) \(stayed == 1 ? "item" : "items")"
         switch (movedItems > 0, stayed > 0) {
         case (false, false): return nil
+        case (false, true) where stopped: return "Stopped before anything moved to the Trash."
         case (false, true): return "Couldn’t move \(items) to the Trash. Nothing was removed."
         case (true, _):
             let left = stayed > 0 ? ", \(items) stayed" : ""
@@ -40,7 +41,7 @@ enum ScheduledCleanCopy {
         case nothing
         /// The run broke off with no report: items may or may not have moved.
         case unknown
-        case done(moved: UInt64, items: Int, stayed: Int)
+        case done(moved: UInt64, items: Int, stayed: Int, stopped: Bool = false)
     }
 
     let isOn: () -> Bool
@@ -57,8 +58,8 @@ enum ScheduledCleanCopy {
         switch await clean() {
         case .nothing: await sayFound()
         case .unknown: await say(ScheduledCleanCopy.unknown)
-        case .done(let moved, let items, let stayed):
-            guard let words = ScheduledCleanCopy.body(moved: moved, items: items, stayed: stayed, amount: amount) else { return await sayFound() }
+        case .done(let moved, let items, let stayed, let stopped):
+            guard let words = ScheduledCleanCopy.body(moved: moved, items: items, stayed: stayed, stopped: stopped, amount: amount) else { return await sayFound() }
             await say(words)
         }
     }

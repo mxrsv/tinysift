@@ -250,9 +250,11 @@ enum ScheduledScanRule {
             // A new hour or power rule can make the scan due now (R3, R4).
             _ = settings.scanHour
             _ = settings.scanNeedsPower
+            _ = settings.scanAlsoCleans
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
+                if self.settings.scanSchedule == .off || !self.settings.scanAlsoCleans { self.state.clean.stopUnattendedRun() }
                 // Off ends the period: a failure's wait does not carry into the schedule the user turns on next.
                 if self.settings.scanSchedule == .off {
                     self.stopRunningScan()
@@ -285,6 +287,30 @@ extension AppState {
     /// (`CleanState.applyDeferredStart`, which does nothing while a scan runs or once the ticks were shown).
     func showDeferredStartIfOpen() {
         if windowReads, screen.isCleanSurface || boardSheet?.kind == .review { clean.applyDeferredStart() }
+    }
+
+    /// What follows a finished scheduled scan: the schedule's own Clean when the person turned it on, then one notice. A Clean's words are
+    /// also shown in the app, since files moved and macOS may not be allowed to say so.
+    func scheduledScanFinished(sayFound: @escaping () async -> Void, say: @escaping (String) async -> Void) async {
+        let isOn = { ScheduledCleanSwitch.isOn && self.settings.scanAlsoCleans && self.settings.scanSchedule != .off }
+        let isQuiet = { self.isQuietForScheduledScan }
+        await ScheduledCleanFlow(
+            isOn: isOn,
+            isQuiet: isQuiet,
+            clean: {
+                let outcome = await self.clean.cleanUnattended(stillWanted: { isOn() && isQuiet() })
+                // A sheet opened while it ran could not take the held ticks then.
+                self.showDeferredStartIfOpen()
+                return outcome
+            },
+            sayFound: sayFound,
+            say: { words in
+                // A run that broke off has its own notice already (`CleanState.execute`).
+                if words != ScheduledCleanCopy.unknown { self.actions.post(ActionNotice(tone: .info, text: words)) }
+                await say(words)
+            },
+            amount: CleanCopy.bytes
+        ).scanFinished()
     }
 
     /// The scan the user's own button starts (Overview's `Find space to clean`) without opening a page: Smart Clean's one scan of every

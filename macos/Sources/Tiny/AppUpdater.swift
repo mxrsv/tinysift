@@ -410,17 +410,10 @@ import TinyEngine
         let scan = ScheduledScan(settings: state.settings, state: state, power: SystemPowerSource(), store: ScheduledScanStore())
         let state = state
         scan.onFinished = { [weak alerts] found in
-            await ScheduledCleanFlow(
-                isOn: { ScheduledCleanSwitch.isOn && state.settings.scanAlsoCleans },
-                isQuiet: { state.isQuietForScheduledScan },
-                clean: { await state.clean.cleanUnattended() },
-                sayFound: {
-                    guard found.isUpperBound != true else { return }
-                    await alerts?.scheduledScanFinished(bytes: found.bytes, isLowerBound: found.isLowerBound)
-                },
-                say: { await alerts?.scheduledCleanFinished($0) },
-                amount: CleanCopy.bytes
-            ).scanFinished()
+            await state.scheduledScanFinished(sayFound: {
+                guard found.isUpperBound != true else { return }
+                await alerts?.scheduledScanFinished(bytes: found.bytes, isLowerBound: found.isLowerBound)
+            }, say: { await alerts?.scheduledCleanFinished($0) })
         }
         scan.start()
         scheduledScan = scan

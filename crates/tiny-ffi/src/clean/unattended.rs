@@ -2,6 +2,7 @@
 //! items, so no list the app sends can widen it
 //! (docs/specs/2026-12-22-scheduled-clean.md).
 
+use tiny_core::clean::providers::user_caches::in_vendor_folder;
 use tiny_core::clean::providers::{category_section, comes_back, Section};
 use tiny_core::clean::types::{CleanItem, ComesBack, Evidence, RiskLevel};
 
@@ -10,6 +11,8 @@ use crate::{FfiError, TinySession};
 
 /// `~/Library/Caches`, the folders no other category lists.
 const APP_CACHES: &str = "user-caches";
+/// Old releases of agent tools: only installing that version brings one back.
+const AGENT_RELEASES: &str = "agent-releases";
 
 #[uniffi::export]
 impl TinySession {
@@ -38,7 +41,9 @@ impl TinySession {
 }
 
 /// Deny by default: a category without a section is never taken, nor one that
-/// comes back only when the person runs something (Playwright's browsers).
+/// comes back only when the person runs something (Playwright's browsers) or
+/// installs that version again. An item that was gone before the scan could
+/// fingerprint it is left out, since one of those refuses the whole preview.
 fn may_go_unattended(candidate: &StoredCandidate) -> bool {
     let item = &candidate.item;
     (item.risk == RiskLevel::Safe || is_owned_app_cache(item))
@@ -47,14 +52,18 @@ fn may_go_unattended(candidate: &StoredCandidate) -> bool {
             comes_back(&item.category_id),
             Some(ComesBack::Rebuild { .. })
         )
+        && item.category_id != AGENT_RELEASES
+        && candidate.fingerprint.is_some()
         && candidate.desktop_action == FfiDesktopAction::MoveToTrash
         && !item.evidence.iter().any(is_doubt)
 }
 
 /// An app cache is rated Review, and the owner lets the schedule take it when
-/// its app or tool is known (2026-12-22, spec A8). No other Review item goes.
+/// its app or tool is known (2026-12-22, spec A8). A vendor's folder names its
+/// owner without looking, so it does not count. No other Review item goes.
 fn is_owned_app_cache(item: &CleanItem) -> bool {
     item.category_id == APP_CACHES
+        && !in_vendor_folder(&item.path)
         && item
             .evidence
             .iter()
