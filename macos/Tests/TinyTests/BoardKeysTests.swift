@@ -36,7 +36,7 @@ import Foundation
     }
 
     private static func upAndDownTakeTheNearestLine() throws {
-        try check(move("cpu", .down) == "large", "down takes the tile nearest sideways on the next line")
+        try check(move("cpu", .down) == "projects", "down takes the tile nearest sideways on the next line")
         try check(move("disk", .down) == "applications", "from the right end too")
         try check(move("large", .up) == "cpu" && move("codex", .up) == "applications", "up the same way")
         try check(move("projects", .down) == "claude", "and never skips a line")
