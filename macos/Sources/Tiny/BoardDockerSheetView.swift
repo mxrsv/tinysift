@@ -53,8 +53,7 @@ struct BoardDockerSheetView: View {
                 groups(list.groups)
                 footer(list.footer)
             case .message(let message):
-                body(message)
-                Spacer(minLength: 0)
+                BoardSheetCentred { body(message) }
             }
         }
     }

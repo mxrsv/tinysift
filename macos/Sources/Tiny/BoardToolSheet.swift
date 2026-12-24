@@ -16,6 +16,7 @@ import SwiftUI
 //   BoardToolResult(mark:title:detail:actions:)   the result line under the header (D92, D104): a × only without Undo, so Undo is never dropped
 //   BoardToolNotice(text:...)                  a warning line under the header: the orange triangle, a sentence, the tool's actions
 //   BoardToolFooter(words:...)                 the selection's words and the System Blue button that names its action and size
+//   BoardSheetCentred { ... }                 a body with no list, in the middle of the room under the header
 //   BoardToolMessage(title:text:...)           the body of a sheet with no list: what it looks at, a scan's count, why it ended
 //   BoardRowButton(title:...)                  a 24 pt capsule button for a row's hover and details
 //   BoardToolList(...)                         the list's scroll: the shared row scroll with the arrow keys
@@ -785,6 +786,21 @@ struct BoardToolFooter<Accessories: View>: View {
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.vertical, Theme.Space.s4)
         .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
+    }
+}
+
+/// The body of a sheet with nothing to list (never scanned, scanning, failed, nothing found): its message in the middle of the room left
+/// under the header, so the sheet keeps its height and its message keeps one place from the first Scan to the end of the scan.
+struct BoardSheetCentred<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            content
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

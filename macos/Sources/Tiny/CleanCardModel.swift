@@ -125,6 +125,13 @@ struct CleanFigure: Equatable, Sendable {
     static func amount(_ bytes: UInt64, mark: CleanSizeMark) -> String {
         mark.write(sizeText(bytes))
     }
+
+    /// The first half of a partly selected figure, the one form every sheet writes: the unit is said once when both halves share it
+    /// (`4.3` of 12.7 GB) and on both when they do not (`640 MB` of 3.2 GB). A half that carries a mark keeps its unit, since the mark
+    /// is written around the whole size (`4.3 GB+`).
+    static func part(_ part: CleanFigure, of whole: CleanFigure) -> String {
+        part.unit == whole.unit && part.mark == .exact && whole.mark == .exact ? part.value : part.text
+    }
 }
 
 /// What a run did to an item or a whole row, said once where its size was (CS5): a neutral badge.

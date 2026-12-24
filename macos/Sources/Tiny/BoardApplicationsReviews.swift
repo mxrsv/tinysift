@@ -147,9 +147,10 @@ struct BoardUninstallReview: View {
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { banners }
                 .padding(.horizontal, BoardLayout.sheetInset)
             if uninstall.previewLoading {
-                BoardToolMessage(title: "Checking \(appName) and the files it leaves behind…", spinning: true) { EmptyView() }
+                BoardSheetCentred { BoardToolMessage(title: "Checking \(appName) and the files it leaves behind…", spinning: true) { EmptyView() } }
+            } else {
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
         }
     }
 
@@ -371,9 +372,10 @@ struct BoardUpdateReview: View {
                 VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { message }
                     .padding(.horizontal, BoardLayout.sheetInset)
                 if cask.previewLoading {
-                    BoardToolMessage(title: CaskCopy.checkingUpdates, spinning: true) { EmptyView() }
+                    BoardSheetCentred { BoardToolMessage(title: CaskCopy.checkingUpdates, spinning: true) { EmptyView() } }
+                } else {
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
             }
         }
     }

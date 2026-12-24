@@ -41,7 +41,8 @@ import TinyEngine
 
     private static func capacityBeforeAScanIsUsedAndAvailable() throws {
         let before = LookCapacity(capacity: .available(disk(availableGB: 248)), report: nil, cells: [], sameVolume: true, home: home)
-        try check(before.number == "248" && before.unit == "GB available" && before.total == "of 500 GB", "available of the total, no scan needed")
+        try check(before.number == ResourceFormat.decimal(248, digits: 1) && before.unit == "GB available"
+                  && before.total == "of \(ResourceFormat.diskSize(500 * gigabyte))", "available of the total, no scan needed")
         try check(before.segments.map(\.kind) == [.used, .available], "one grey used part, then what is available")
         try check(before.segments.reduce(0) { $0 + $1.weight } == Double(500 * gigabyte), "the two parts are the disk")
         try check(LookCapacity(capacity: .unknown, report: nil, cells: [], sameVolume: false).number == "—", "not read yet")

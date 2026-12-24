@@ -21,6 +21,16 @@ extension EnvironmentValues {
     }
 }
 
+private struct BoardOpenTilesKey: EnvironmentKey { static let defaultValue: Set<String> = [] }
+
+extension EnvironmentValues {
+    /// The tiles whose sheet covers the board now (`BoardSheet.tiles`).
+    var boardOpenTiles: Set<String> {
+        get { self[BoardOpenTilesKey.self] }
+        set { self[BoardOpenTilesKey.self] = newValue }
+    }
+}
+
 /// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
 /// tile is in (D14). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
 /// the app's tint, never a ring.
@@ -29,8 +39,12 @@ struct BoardTile: View {
     var open: (() -> Void)? = nil
     /// The tile's popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
     var selected = false
+    /// The open sheet's tile shows the same ring behind the dim.
+    @Environment(\.boardOpenTiles) private var openTiles
     @State private var hovering = false
     @Environment(\.boardBarLane) private var stripLane
+
+    private var ringed: Bool { selected || openTiles.contains(content.id) }
 
     /// The value group stands `BoardLayout.barLane` higher: in a strip that can show a bar, or on a tile that can (the HIDDEN tray).
     private var lane: Bool {
@@ -92,7 +106,7 @@ struct BoardTile: View {
             Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius)
         }
         .overlay { shape.strokeBorder(hovering ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
-        .overlay { if selected { shape.strokeBorder(Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
+        .overlay { if ringed { shape.strokeBorder(Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
         .contentShape(shape)
     }
 

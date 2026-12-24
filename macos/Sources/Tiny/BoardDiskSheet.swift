@@ -112,30 +112,23 @@ struct BoardDiskSheetView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if let notice { noticeLine(notice) }
-            // The summary scrolls away with the list, on the shared scroll of a list of rows (`LookTable.swift`).
-            VStack(alignment: .leading, spacing: 0) {
-                if sheet.showsDiskSummary {
-                    summary
-                } else if let folderSummary = sheet.folderSummary {
-                    folderSummaryCard(folderSummary)
+            // The summary scrolls away with the list, on the shared scroll of a list of rows (`LookTable.swift`). A body with no rows has
+            // nothing to scroll: its words stand in the middle of the room under the summary.
+            if centred {
+                VStack(alignment: .leading, spacing: 0) {
+                    aboveList
+                    BoardSheetCentred { content }
                 }
-                // The one crumb line, under the summary (D158): where the person came from and the level shown, never the title alone.
-                if !crumbSteps.isEmpty {
-                    BoardSheetCrumb(steps: crumbSteps, back: back)
-                        .padding(.top, sheet.showsDiskSummary || sheet.folderSummary != nil ? Theme.Space.s4 : 0)
-                        .padding(.bottom, Theme.Space.s3)
-                } else if sheet.showsDiskSummary {
-                    // The summary's gap to the list, where the crumb would stand.
-                    Color.clear.frame(height: Theme.Space.s4).accessibilityHidden(true)
+                .padding(.horizontal, BoardLayout.sheetInset)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    aboveList
+                    content
                 }
-                if showsToolbar {
-                    toolbar.padding(.bottom, Theme.Space.s3)
-                }
-                content
+                .padding(.horizontal, BoardLayout.sheetInset)
+                .padding(.bottom, BoardLayout.sheetInset)
+                .lookTableScroll(rows: rowCount)
             }
-            .padding(.horizontal, BoardLayout.sheetInset)
-            .padding(.bottom, BoardLayout.sheetInset)
-            .lookTableScroll(rows: rowCount)
         }
         // A row left by a click (a level opened) never gets its hover's end: its part goes dark with the list it was in.
         .onChange(of: sheet.level) {
@@ -148,6 +141,36 @@ struct BoardDiskSheetView: View {
             } else {
                 QuickLookPanel.shared.follow(nil)
             }
+        }
+    }
+
+    /// The summary, the crumb and the filter line, over the list or the words in its place.
+    @ViewBuilder private var aboveList: some View {
+        if sheet.showsDiskSummary {
+            summary
+        } else if let folderSummary = sheet.folderSummary {
+            folderSummaryCard(folderSummary)
+        }
+        // The one crumb line, under the summary (D158): where the person came from and the level shown, never the title alone.
+        if !crumbSteps.isEmpty {
+            BoardSheetCrumb(steps: crumbSteps, back: back)
+                .padding(.top, sheet.showsDiskSummary || sheet.folderSummary != nil ? Theme.Space.s4 : 0)
+                .padding(.bottom, Theme.Space.s3)
+        } else if sheet.showsDiskSummary {
+            // The summary's gap to the list, where the crumb would stand.
+            Color.clear.frame(height: Theme.Space.s4).accessibilityHidden(true)
+        }
+        if showsToolbar {
+            toolbar.padding(.bottom, Theme.Space.s3)
+        }
+    }
+
+    /// Never measured, measuring, failed or an empty folder. With the filter line shown the list keeps its scroll, so a filter that
+    /// matches nothing does not rebuild the field being typed in.
+    private var centred: Bool {
+        switch sheet.body {
+        case .intro, .measuring, .failed, .empty: !showsToolbar
+        case .rows, .noMatch: false
         }
     }
 

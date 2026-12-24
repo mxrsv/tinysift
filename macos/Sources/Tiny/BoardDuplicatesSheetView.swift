@@ -79,8 +79,7 @@ struct BoardDuplicatesSheetView: View {
                 BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.moveTitle, enabled: page.canMove, help: sheet.moveHelp,
                                 action: actions.move) { EmptyView() }
             } else {
-                message
-                Spacer(minLength: 0)
+                BoardSheetCentred { message }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: page.detailsGroup)
