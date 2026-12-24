@@ -19,7 +19,8 @@ pub struct ItemCheck {
     /// A better owner found through the team id, when the item had none.
     /// Or the owner read from an item [`open_deferred`] opened.
     pub owner: Option<Owner>,
-    /// The process of an app [`open_deferred`] opened, when it runs.
+    /// The process of an Open at Login app [`open_deferred`] opened, when it
+    /// runs. A launch item's is known from the first paint.
     pub pid: Option<u32>,
 }
 
@@ -38,6 +39,9 @@ pub fn open_deferred(report: &mut LoginItemsReport) {
             }
         }
         if item.kind == ItemKind::OpenAtLogin {
+            if let Some(name) = &item.owner.name {
+                item.name = name.clone();
+            }
             item.pid = item
                 .owner
                 .bundle_id
@@ -119,7 +123,9 @@ pub fn check_signatures(
                 not_apple_signed: is_apple_label && !apple,
                 team_id,
                 owner,
-                pid: item.pid.filter(|_| item.opened),
+                pid: item
+                    .pid
+                    .filter(|_| item.opened && item.kind == ItemKind::OpenAtLogin),
             }
         })
         .collect()

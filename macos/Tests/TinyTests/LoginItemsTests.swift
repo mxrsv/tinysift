@@ -11,9 +11,9 @@ final class FakeLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
     private var answer: (String, LoginItemsState.Direction) -> FfiLoginItemChange
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private(set) var reads = 0
-    /// Whether each signature step was a background one, and whether reads leave items unopened.
+    /// Whether each signature step was a background one, and the items reads leave unopened.
     private(set) var backgroundChecks: [Bool] = []
-    var defers = false
+    var defers: [String] = []
     private(set) var calls: [String] = []
     private var holdChanges = false
     var readError: FfiError?
@@ -21,7 +21,7 @@ final class FakeLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
     func hold() { lock.withLock { holdChanges = true } }
 
     init(items: [FfiLoginItem]) {
-        report = FfiLoginItemsReport(items: items, openAtLoginAvailable: true, warnings: [], deferred: false)
+        report = FfiLoginItemsReport(items: items, openAtLoginAvailable: true, warnings: [], deferred: [])
         answer = { id, direction in
             FfiLoginItemChange(id: id, outcome: direction == .off ? .offAndStopped : .on, succeeded: true, enabled: direction == .on,
                                loaded: direction == .on, pid: nil, refusal: nil, detail: nil, recordError: nil)
@@ -29,7 +29,7 @@ final class FakeLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
     }
 
     func set(items: [FfiLoginItem], available: Bool = true, warnings: [String] = []) {
-        lock.withLock { report = FfiLoginItemsReport(items: items, openAtLoginAvailable: available, warnings: warnings, deferred: false) }
+        lock.withLock { report = FfiLoginItemsReport(items: items, openAtLoginAvailable: available, warnings: warnings, deferred: []) }
     }
 
     func set(checks: [FfiLoginItemCheck]) { lock.withLock { self.checks = checks } }
@@ -215,17 +215,23 @@ private final class OwnLoginItem: LoginItem {
             for _ in 0..<500 where engine.backgroundChecks.count < checks { try await Task.sleep(for: .milliseconds(2)) }
         }
         let engine = FakeLoginItemsEngine(items: fixture)
-        engine.defers = true
+        engine.defers = ["login:zen"]
         let (state, _) = state(engine)
         state.readIfNeeded()
         try await settle(engine, checks: 1)
         try check(engine.backgroundChecks == [true], "launch checks in the background: \(engine.backgroundChecks)")
         await state.sheetOpened()?.value
         try check(engine.backgroundChecks == [true, false] && engine.reads == 1, "the sheet checks what launch left: \(engine.backgroundChecks)")
-        try check(state.sheetOpened() == nil, "a second opening checks nothing new")
+        try check(row(state, "login:zen")?.name == "Zen", "with no verdict the row stays as listed")
+        engine.set(checks: [FfiLoginItemCheck(id: "login:zen", apple: false, notAppleSigned: false, teamId: nil,
+                                              owner: owner("Zen Browser"), pid: 9)])
+        await state.sheetOpened()?.value
+        try check(engine.backgroundChecks == [true, false, false], "an item with no verdict is checked at the next opening")
+        try check(row(state, "login:zen")?.name == "Zen Browser" && row(state, "login:zen")?.running == true, "the opened app’s name and process show")
+        try check(state.sheetOpened() == nil, "a later opening checks nothing new")
 
         let early = FakeLoginItemsEngine(items: fixture)
-        early.defers = true
+        early.defers = ["login:zen"]
         let (racing, _) = Self.state(early)
         racing.readIfNeeded()
         racing.sheetOpened()

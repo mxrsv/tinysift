@@ -80,8 +80,8 @@ final class LoginItemsState {
     /// The person opened the sheet or asked for a read. Until then the signature step opens nothing in a folder macOS asks about, so
     /// launching the app raises no permission question (D268); from then on it checks every item.
     @ObservationIgnored private var asked = false
-    /// The last read left such items unchecked.
-    @ObservationIgnored private var deferred = false
+    /// Such items of the last read, by id, until a check answers for them.
+    @ObservationIgnored private var deferred: Set<String> = []
 
     init(engine: any LoginItemsEngine, actions: ActionState, now: @escaping () -> Date = Date.init) {
         self.engine = engine
@@ -129,7 +129,7 @@ final class LoginItemsState {
     func sheetOpened() -> Task<Void, Never>? {
         asked = true
         if phase == .idle { return read(endingNotice: true) }
-        guard deferred, phase != .reading else { return nil }
+        guard !deferred.isEmpty, phase != .reading else { return nil }
         let read = generation
         return Task { await signatures(read) }
     }
@@ -165,7 +165,7 @@ final class LoginItemsState {
                 coreRows = report.items.map { LoginItemRow($0, listAvailable: report.openAtLoginAvailable) }
                 readAt = now()
                 phase = .loaded
-                deferred = report.deferred
+                deferred = Set(report.deferred)
                 if !report.warnings.isEmpty, !keepsUndo {
                     notice = LoginItemsNotice(tone: .warning, text: LoginItemsCopy.readWarning(report.warnings))
                 }
@@ -188,11 +188,11 @@ final class LoginItemsState {
     /// The slow step after the first paint: drops what Apple signed, marks `com.apple.*` items Apple did not sign, and names a better
     /// owner where the developer's team id found one.
     private func signatures(_ read: Int) async {
-        let background = !asked
-        if !background { deferred = false }
-        let checks = await engine.loginItemSignatures(background: background)
+        let checks = await engine.loginItemSignatures(background: !asked)
         guard read == generation, !checks.isEmpty else { return }
         let byID = Dictionary(checks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // One macOS held up has no verdict: the next opening checks it again.
+        deferred.subtract(byID.keys)
         coreRows = coreRows.compactMap { row in
             guard let check = byID[row.id] else { return row }
             if check.apple { return nil }

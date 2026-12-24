@@ -29,7 +29,7 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
 
     let id: String
     let section: Section
-    let name: String
+    var name: String
     /// What the second line names: an Open at Login app's path; a background item's label, or its program or plist path where the label
     /// only repeats the name.
     let detail: String
@@ -56,11 +56,14 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
     /// Folds the slow signature check's verdict into this row, including a developer-team owner when found.
     mutating func apply(_ check: FfiLoginItemCheck) {
         notAppleSigned = notAppleSigned || check.notAppleSigned
-        if check.pid != nil { running = true }
+        // An app turned off since the check started keeps what core read back.
+        if on, check.pid != nil { running = true }
         guard let found = check.owner else { return }
         let name = found.state == .unknown ? nil : found.name
         ownerName = name
         ownerState = found.state
+        // An Open at Login app is its own owner, and may have been listed by its file name until it was opened.
+        if section == .openAtLogin, let name { self.name = name }
         ownerKey = Self.ownerKey(state: found.state, bundleID: found.bundleId, name: name)
         if let path = found.appPath { iconPath = path }
         if let bundleID = found.bundleId, Self.tinySiftBundleIDs.contains(bundleID) { isTinySift = true }

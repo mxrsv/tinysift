@@ -131,9 +131,9 @@ pub struct FfiLoginItemsReport {
     /// section's switches are locked.
     pub open_at_login_available: bool,
     pub warnings: Vec<String>,
-    /// Some items' files lie in a folder macOS asks about and were not
-    /// opened: they stay unchecked until `login_item_signatures(false)`.
-    pub deferred: bool,
+    /// The items whose files lie in a folder macOS asks about and were not
+    /// opened, by id: they stay unchecked until `login_item_signatures(false)`.
+    pub deferred: Vec<String>,
 }
 
 /// The signature step's verdict on one row.
@@ -401,7 +401,12 @@ fn report_record(report: &LoginItemsReport) -> FfiLoginItemsReport {
         items: report.items.iter().map(item_record).collect(),
         open_at_login_available: report.open_at_login_available,
         warnings: report.warnings.clone(),
-        deferred: report.items.iter().any(|item| item.deferred),
+        deferred: report
+            .items
+            .iter()
+            .filter(|item| item.deferred)
+            .map(|item| item.id.clone())
+            .collect(),
     }
 }
 
