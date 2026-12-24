@@ -713,8 +713,8 @@ stores nothing a preview or an execute could take. It holds a scan slot of its o
 ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
 macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
 hidden and tool folders Spotlight skips (five levels down), running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
-it left a container or a saved window state, or settings beside other data; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
-unread or changed since keeps its vendor's others off the list too. So an app
+it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
+unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. So an app
 whose vendor still has something on the Mac is missed on purpose. Identifiers that share their first three labels are one row (four
 after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`). An app on a drive that is not connected, or one outside the app folders that Spotlight has not
 indexed, can still be listed. The call

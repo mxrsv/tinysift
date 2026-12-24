@@ -11,7 +11,7 @@
 //!   ([`PresentApps`]). That covers most helpers and extensions; those with
 //!   another vendor are read from inside the installed apps;
 //! - the identifier was an app's, not a library's: it has a container or a
-//!   saved window state, or settings beside something else;
+//!   saved window state, or settings and data under the same identifier;
 //! - all of it could be read, and nothing in it changed for [`IDLE_DAYS`].
 //!   One that fails this keeps every app of its vendor off the list: the rest
 //!   may be its parts.
@@ -425,10 +425,25 @@ pub fn find_gone_apps(
         }
     }
 
-    let kept = by_app(found);
+    let mut kept: Vec<Group> = by_app(found)
+        .into_iter()
+        .map(|found| Group {
+            id: shared_labels(&found),
+            was_an_app: was_an_app(&found),
+            found,
+        })
+        .collect();
+    // What proves no app makes no row, but a recent change in it still says
+    // that its vendor is in use.
+    let vendors: HashSet<Option<String>> = kept
+        .iter()
+        .filter(|group| group.was_an_app)
+        .map(|group| vendor(&group.id))
+        .collect();
+    kept.retain(|group| vendors.contains(&vendor(&group.id)));
     let paths: Vec<&Path> = kept
         .iter()
-        .flat_map(|(_, found)| found.iter().map(|found| found.path.as_path()))
+        .flat_map(|group| group.found.iter().map(|found| found.path.as_path()))
         .collect();
     let sizing = ScanContext::worker(cancel);
     let mut measured = size_all_newest_checked(&paths, &sizing).into_iter();
@@ -437,8 +452,10 @@ pub fn find_gone_apps(
     let mut in_use: HashSet<Option<String>> = HashSet::new();
     let mut apps: Vec<GoneApp> = kept
         .into_iter()
-        .filter_map(|(bundle_id, found)| {
-            let mut sized: Vec<(u64, i64, PathBuf)> = found
+        .filter_map(|group| {
+            let bundle_id = group.id;
+            let mut sized: Vec<(u64, i64, PathBuf)> = group
+                .found
                 .into_iter()
                 .zip(measured.by_ref())
                 .map(|(found, (size, newest))| (size, newest.unwrap_or(found.changed), found.path))
@@ -459,7 +476,7 @@ pub fn find_gone_apps(
                 in_use.insert(vendor(&bundle_id));
                 return None;
             }
-            Some(GoneApp {
+            group.was_an_app.then(|| GoneApp {
                 bundle_id,
                 size: sized.iter().map(|(size, ..)| size).sum(),
                 last_changed,
@@ -489,6 +506,13 @@ struct Found {
     proof: Proof,
     /// The entry's own modification time, for a folder that holds no file.
     changed: i64,
+}
+
+/// What one app, or something that may be none, left.
+struct Group {
+    id: String,
+    was_an_app: bool,
+    found: Vec<Found>,
 }
 
 /// The entries of `folder` that belong to no app in `present`. Names are read
@@ -563,24 +587,9 @@ fn app_labels(id: &str) -> usize {
     }
 }
 
-/// The apps in `found`, one group each. An identifier is proven alone or with
-/// the ones that extend it, before the parts of an app come together: the
-/// settings of one library and the data of another prove no app.
-fn by_app(found: Vec<Found>) -> Vec<(String, Vec<Found>)> {
-    let proven = grouped(found, |_| usize::MAX)
-        .into_iter()
-        .filter(|found| was_an_app(found))
-        .flatten()
-        .collect();
-    grouped(proven, app_labels)
-        .into_iter()
-        .map(|found| (shared_labels(&found), found))
-        .collect()
-}
-
-/// Groups, without case, the identifiers that extend a shorter one found, and
-/// those that share as many labels as `named_by` says.
-fn grouped(found: Vec<Found>, named_by: fn(&str) -> usize) -> Vec<Vec<Found>> {
+/// Groups by app, without case: identifiers that share the labels that name an
+/// app, or that extend a shorter one found.
+fn by_app(found: Vec<Found>) -> Vec<Vec<Found>> {
     let ids: HashSet<String> = found
         .iter()
         .map(|found| found.id.to_ascii_lowercase())
@@ -588,7 +597,7 @@ fn grouped(found: Vec<Found>, named_by: fn(&str) -> usize) -> Vec<Vec<Found>> {
     let mut groups: BTreeMap<String, Vec<Found>> = BTreeMap::new();
     for found in found {
         let id = found.id.to_ascii_lowercase();
-        let named_by = named_by(&id);
+        let named_by = app_labels(&id);
         let app = id
             .match_indices('.')
             .enumerate()
@@ -617,9 +626,17 @@ fn shared_labels(found: &[Found]) -> String {
     shared.join(".")
 }
 
+/// Whether one identifier in `found` proves it was an app's. The settings of
+/// one library and the data of another prove nothing.
 fn was_an_app(found: &[Found]) -> bool {
-    let has = |proof| found.iter().any(|found| found.proof == proof);
-    has(Proof::App) || (has(Proof::Settings) && has(Proof::Data))
+    let has = |id: &str, proof| {
+        found
+            .iter()
+            .any(|found| found.proof == proof && found.id.eq_ignore_ascii_case(id))
+    };
+    found.iter().any(|one| {
+        one.proof == Proof::App || (one.proof == Proof::Settings && has(&one.id, Proof::Data))
+    })
 }
 
 #[cfg(test)]
@@ -730,6 +747,8 @@ mod tests {
         home.file("Caches/com.crash.sdk/a", 10, OLD);
         home.file("Application Support/com.crash.sdk/a", 10, OLD);
         home.file("Preferences/io.tool.cli.plist", 10, OLD);
+        // Settings of one library, data of two others.
+        home.file("Logs/net.lib.sdk/a", 10, OLD);
         home.file("Preferences/net.lib.sdk.core.plist", 10, OLD);
         home.file("Caches/net.lib.sdk.net/a", 10, OLD);
         home.file("Preferences/org.acme.Paint.plist", 10, OLD);
@@ -762,6 +781,17 @@ mod tests {
         home.file("Containers/org.acme.PaintHelper/Data/a", 10, OLD);
         home.file("Containers/net.site.Draw/Data/a", 10, OLD);
         assert_eq!(home.ids(&["com.other.App"]), ["net.site.Draw"]);
+    }
+
+    #[test]
+    fn a_recent_change_in_data_that_proves_no_app_still_keeps_its_vendor_off_the_list() {
+        for recent in ["org.acme.paint.core", "org.acme.Other"] {
+            let home = Home::new();
+            home.file("Containers/org.acme.paint.Share/Data/a", 10, OLD);
+            assert_eq!(home.ids(&["com.other.App"]), ["org.acme.paint.Share"]);
+            home.file(&format!("Caches/{recent}/a"), 10, NOW);
+            assert!(home.ids(&["com.other.App"]).is_empty(), "{recent}");
+        }
     }
 
     #[test]
