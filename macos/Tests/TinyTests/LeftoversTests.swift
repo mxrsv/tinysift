@@ -132,7 +132,7 @@ import TinyEngine
         defer { LeftoversSwitch.override = nil }
         LeftoversSwitch.override = true
         try await withGuard { actions, marker in
-            func sheet(_ leftovers: LeftoversState) -> BoardApplicationsSheet {
+            @MainActor func sheet(_ leftovers: LeftoversState) -> BoardApplicationsSheet {
                 BoardApplicationsSheet(uninstall: UninstallState(engine: FakeUninstallEngine(marker: marker), actions: actions),
                                        cask: CaskState(engine: FakeCaskEngine(marker: marker), actions: actions), actions: actions,
                                        leftovers: leftovers, measuring: { false }, resolveQuit: { _, _ in .unavailable("no quit here") })

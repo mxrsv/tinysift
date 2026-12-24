@@ -225,7 +225,7 @@ final class LeftoversState {
         progress = nil
         message = nil
         phase = .moving
-        let relay = ProgressRelay { update in Task { @MainActor [weak self] in self?.receive(update, for: marker) } }
+        let relay = ProgressRelay { [weak self] update in Task { @MainActor [weak self] in self?.receive(update, for: marker) } }
         return Task {
             do {
                 phase = .moved(try await engine.uninstallMoveLeftovers(found.listingId, appIds: chosen.map(\.appId), token: token, progress: relay))
