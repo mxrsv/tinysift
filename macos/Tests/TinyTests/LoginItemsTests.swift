@@ -241,8 +241,8 @@ private final class OwnLoginItem: LoginItem {
         let (racing, _) = Self.state(early)
         racing.readIfNeeded()
         racing.sheetOpened()
-        try await settle(early, checks: 1)
-        try check(early.backgroundChecks == [false] && early.reads == 1, "a sheet opened during the launch read is served by it: \(early.backgroundChecks)")
+        try await settle(early, checks: 2)
+        try check(early.backgroundChecks == [true, false] && early.reads == 1, "a sheet opened during the launch read is served by it, other rows first: \(early.backgroundChecks)")
 
         let plain = FakeLoginItemsEngine(items: fixture)
         let (calm, _) = Self.state(plain)

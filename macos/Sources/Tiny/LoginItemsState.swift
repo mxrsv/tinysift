@@ -80,6 +80,8 @@ final class LoginItemsState {
     /// The person opened the sheet or asked for a read. Until then the signature step opens nothing in a folder macOS asks about, so
     /// launching the app raises no permission question (D268); from then on it checks every item.
     @ObservationIgnored private var asked = false
+    /// The step that opens the items left unchecked. It waits as long as macOS asks the person, so only one runs at a time.
+    @ObservationIgnored private var opening: Task<Void, Never>?
     /// The last read's items no check has judged though one should have (`LoginItemRow.unchecked`).
     private var hasUnchecked: Bool { coreRows.contains(where: \.unchecked) }
 
@@ -129,9 +131,9 @@ final class LoginItemsState {
     func sheetOpened() -> Task<Void, Never>? {
         asked = true
         if phase == .idle { return read(endingNotice: true) }
-        guard hasUnchecked, phase != .reading else { return nil }
+        guard hasUnchecked, phase != .reading, opening == nil else { return nil }
         let read = generation
-        return Task { await signatures(read) }
+        return Task { await checkUnchecked(read) }
     }
 
     /// Reads everything that starts on its own again (⌘R). During a change it waits for the change to end; a read already running
@@ -190,9 +192,25 @@ final class LoginItemsState {
     }
 
     /// The slow step after the first paint: drops what Apple signed, marks `com.apple.*` items Apple did not sign, and names a better
-    /// owner where the developer's team id found one.
+    /// owner where the developer's team id found one. What may make macOS ask comes last and only once the person looks, so no other row
+    /// waits for the answer.
     private func signatures(_ read: Int) async {
-        let checks = await engine.loginItemSignatures(background: !asked)
+        fold(await engine.loginItemSignatures(background: true), read)
+        if asked { await checkUnchecked(read) }
+    }
+
+    private func checkUnchecked(_ read: Int) async {
+        while let running = opening { await running.value }
+        guard read == generation, hasUnchecked else { return }
+        let task = Task {
+            fold(await engine.loginItemSignatures(background: false), read)
+            opening = nil
+        }
+        opening = task
+        await task.value
+    }
+
+    private func fold(_ checks: [FfiLoginItemCheck], _ read: Int) {
         guard read == generation, !checks.isEmpty else { return }
         let byID = Dictionary(checks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         coreRows = coreRows.compactMap { row in

@@ -308,14 +308,16 @@ fn verdict(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) -> O
 /// repeat a path the item's author chose.
 /// Waits for as long as macOS asks the person about the folder.
 pub(super) fn refused(path: &Path) -> bool {
-    let opened = if path.is_dir() {
-        std::fs::read_dir(path).map(|_| ())
-    } else if path.is_file() {
-        std::fs::File::open(path).map(|_| ())
-    } else {
-        // Gone, or a pipe that would never answer.
-        return false;
-    };
+    let opened = std::fs::metadata(path).and_then(|found| {
+        if found.is_dir() {
+            std::fs::read_dir(path).map(|_| ())
+        } else if found.is_file() {
+            std::fs::File::open(path).map(|_| ())
+        } else {
+            // A pipe would never answer.
+            Ok(())
+        }
+    });
     opened.is_err_and(|e| e.raw_os_error() == Some(libc::EPERM))
 }
 
