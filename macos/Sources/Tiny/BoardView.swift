@@ -53,7 +53,7 @@ struct BoardWindow: View {
             openSearch: { state.statsSearchOpen = true },
             topBar: { BoardTopBarHost(state: state, openChip: { open(.diskSheet) }, openSearch: { state.statsSearchOpen = true },
                                       openSettings: { openSettings() }) },
-            storage: { BoardStorageStrip(tile: state.boardSystem.disk, open: open) },
+            storage: { BoardStorageHost(state: state, open: open) },
             clean: { BoardCleanHost(state: state, open: open) },
             tools: { BoardToolsHost(state: state, open: open) },
             apps: { BoardAppsHost(state: state, open: open) },
@@ -158,6 +158,15 @@ private struct BoardTopBarHost: View {
         // Search waits while a sheet covers the board, in the menu as on ⌘K: it would open over the sheet. So does Edit Board.
         BoardTopBar(chip: chip, searchable: state.shows(.search) && state.boardSheet == nil, openChip: openChip, openSearch: openSearch,
                     openSettings: openSettings, edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil)
+    }
+}
+
+private struct BoardStorageHost: View {
+    let state: AppState
+    let open: (BoardTarget) -> Void
+
+    var body: some View {
+        BoardStorageStrip(tile: state.boardSystem.disk, open: open)
     }
 }
 

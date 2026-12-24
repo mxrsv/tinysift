@@ -45,10 +45,8 @@ import Foundation
     }
 
     private static func generatedTilesAreLocked() throws {
-        for id in ["smart-clean", "agents-none"] {
-            try check(BoardArrangement.isLocked(id), "\(id) has no controls (D25, D58)")
-        }
-        for id in ["cpu", "disk", "tool.projects", "sessions", "applications", "login-items", "limit-codex", "limit-claudeCode-work"] {
+        try check(BoardArrangement.isLocked("smart-clean"), "Smart Clean has no controls (D58)")
+        for id in ["agents-none", "cpu", "disk", "tool.projects", "sessions", "applications", "login-items", "limit-codex", "limit-claudeCode-work"] {
             try check(!BoardArrangement.isLocked(id), "\(id) is a fixed tile (D25, D122)")
         }
         let agents = [tile("limit-claudeCode"), tile("limit-codex"), tile("sessions")]
@@ -199,9 +197,22 @@ import Foundation
         let editor = BoardEditor(defaults: store)
         editor.seed(hiddenPages: [.cpu, .storage, .duplicates, .agents, .overview, .smartClean])
         let hidden = editor.arrangement.hidden
-        try check(hidden.isSuperset(of: ["cpu", "disk", "tool.duplicates", "limit-claudeCode", "limit-codex"]) && !hidden.contains("memory"),
+        try check(hidden.isSuperset(of: ["cpu", "disk", "tool.duplicates", "limit-claudeCode", "limit-codex", "sessions"]) && !hidden.contains("memory"),
                   "a hidden sidebar page's tile starts hidden (D123): \(hidden)")
         try check(!hidden.contains("smart-clean"), "Smart Clean never")
+        let idle = BoardAgents(limits: [], sessions: []).tiles
+        try check(editor.arrangement.arranged(idle, in: .agents).shown.isEmpty
+                  && editor.arrangement.arranged(idle, in: .agents).hidden.map(\.id) == ["agents-none"],
+                  "with no agent running, the tile that says so waits in the tray with Sessions")
+        var alone = BoardArrangement.standard
+        alone.move("agents-none", to: 0, in: .agents, tiles: idle)
+        try check(alone == .standard, "alone in its strip, a drag that drops it where it stood saves nothing")
+        var restored = editor.arrangement
+        restored.show("agents-none")
+        try check(!restored.hidden.contains("sessions") && restored.arranged(idle, in: .agents).shown.map(\.id) == ["agents-none"],
+                  "its + brings Sessions back")
+        restored.hide("agents-none")
+        try check(restored.hidden.contains("sessions") && restored.arranged(idle, in: .agents).shown.isEmpty, "and its − hides both again")
         editor.change { $0.show("cpu") }
         let again = BoardEditor(defaults: store)
         again.seed(hiddenPages: [.cpu, .memory])
