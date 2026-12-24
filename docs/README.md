@@ -23,6 +23,7 @@
 - [Desktop build traps](internals/desktop-traps.md) — Swift, SwiftPM and bundle constraints.
 - [Design language](../DESIGN.md) — colour tokens, typography, layout and motion rules for the macOS app.
 - [Development](operations/development.md) — Rust and Swift build commands, FFI bindings and verification gates.
+- [Review](operations/review.md) — how much review a pull request needs, by risk, and how to run it.
 - [Releases](operations/release.md) — app DMG and CLI archive tags, assets, notes and checks.
 - [Contributing](../CONTRIBUTING.md) — commit rules, verification gates and CLA.
 - [App metadata](app-metadata.json) — generated catalogue of Smart Clean places and detected coding agents (`scripts/export-site-metadata.mjs`).
