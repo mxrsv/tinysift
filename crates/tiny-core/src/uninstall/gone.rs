@@ -1,6 +1,7 @@
 //! What apps that are no longer on this Mac left in `~/Library`, found by
-//! bundle identifier. Read-only: nothing here removes a path or hands one to
-//! code that does.
+//! bundle identifier. Read-only: moving any of it is
+//! [`execute_checked_leftovers`](super::execute_checked_leftovers)' job, which
+//! takes a scan made again for the run.
 //!
 //! The clean category `app-orphans` guesses from folder names. This scan
 //! lists an app only when all of this holds, and leaves out the ones it
@@ -378,6 +379,13 @@ fn running_bundle_ids(home: &Path) -> Vec<String> {
         .collect()
 }
 
+/// One file or folder a gone app left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoneItem {
+    pub path: PathBuf,
+    pub size: u64,
+}
+
 /// One app that is gone and what it left.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GoneApp {
@@ -385,7 +393,7 @@ pub struct GoneApp {
     /// parts' when only those are left.
     pub bundle_id: String,
     /// Largest first; its helpers' and extensions' included.
-    pub paths: Vec<PathBuf>,
+    pub items: Vec<GoneItem>,
     pub size: u64,
     /// Unix seconds.
     pub last_changed: i64,
@@ -480,7 +488,10 @@ pub fn find_gone_apps(
                 bundle_id,
                 size: sized.iter().map(|(size, ..)| size).sum(),
                 last_changed,
-                paths: sized.into_iter().map(|(.., path)| path).collect(),
+                items: sized
+                    .into_iter()
+                    .map(|(size, _, path)| GoneItem { path, size })
+                    .collect(),
             })
         })
         .collect();
@@ -699,8 +710,8 @@ mod tests {
         assert_eq!(scan.apps.len(), 1);
         let app = &scan.apps[0];
         assert!(app.bundle_id.eq_ignore_ascii_case("org.acme.Paint"));
-        assert_eq!(app.paths.len(), 4);
-        assert_eq!(app.paths[0], home.path("Containers/org.acme.Paint"));
+        assert_eq!(app.items.len(), 4);
+        assert_eq!(app.items[0].path, home.path("Containers/org.acme.Paint"));
         assert!(app.size >= 9_000);
         assert_eq!(app.last_changed, OLD + 5);
         assert!(scan.unread_places.is_empty());

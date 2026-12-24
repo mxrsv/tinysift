@@ -49,6 +49,8 @@ pub(crate) struct UninstallState {
     next_id: u64,
     listing: Option<StoredListing>,
     preview: Option<StoredPreview>,
+    /// The Leftovers listing.
+    gone: Option<gone::StoredGone>,
     /// Test override for `PREVIEW_TTL`.
     ttl: Option<Duration>,
 }

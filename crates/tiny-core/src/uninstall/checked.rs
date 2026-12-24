@@ -28,6 +28,10 @@ use crate::clean::trash_plan::protected_reason;
 use crate::progress::ProgressCallback;
 use crate::uninstall::Consent;
 
+mod leftovers;
+
+pub use leftovers::{execute_checked_leftovers, CheckedLeftovers, LeftoversContext};
+
 /// Progress operation name.
 const OPERATION: &str = "uninstall";
 
@@ -162,16 +166,17 @@ pub fn build_checked_plan(
             ItemKind::AppBundle => applications_root,
             ItemKind::Leftover => library.as_path(),
         };
-        let fingerprint = match fs::symlink_metadata(&item.path) {
-            Ok(meta) => Ok(PathFingerprint::of(&meta)),
-            Err(error) if item.kind == ItemKind::AppBundle => {
-                return Err(UninstallRefusal::Unreadable {
-                    path: item.path.clone(),
-                    error: error.to_string(),
-                })
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Err(SkipReason::Missing),
-            Err(error) => Err(SkipReason::SafetyCheckFailed(error.to_string())),
+        let fingerprint = match item.kind {
+            ItemKind::AppBundle => match fs::symlink_metadata(&item.path) {
+                Ok(meta) => Ok(PathFingerprint::of(&meta)),
+                Err(error) => {
+                    return Err(UninstallRefusal::Unreadable {
+                        path: item.path.clone(),
+                        error: error.to_string(),
+                    })
+                }
+            },
+            ItemKind::Leftover => leftover_fingerprint(&item.path),
         };
         items.push(CheckedItem {
             path: item.path.clone(),
@@ -200,6 +205,15 @@ pub fn build_checked_plan(
         target,
         items,
     })
+}
+
+/// A leftover's identity now, or why it will be skipped.
+fn leftover_fingerprint(path: &Path) -> Result<PathFingerprint, SkipReason> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => Ok(PathFingerprint::of(&meta)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(SkipReason::Missing),
+        Err(error) => Err(SkipReason::SafetyCheckFailed(error.to_string())),
+    }
 }
 
 /// One bundle at most, and `AppBundle` ownership exactly on bundle items.
@@ -374,7 +388,7 @@ fn execute_selected(
         .any(|&index| plan.items[index].kind == ItemKind::AppBundle))
     .then_some(&plan.target);
     if target.is_some() {
-        check_path(&plan.target, ctx).map_err(|reason| {
+        check_path(&plan.target, ctx.home).map_err(|reason| {
             UninstallRefusal::InconsistentPlan(format!(
                 "the app changed or cannot be validated: {reason:?}"
             ))
@@ -505,7 +519,16 @@ fn act_on(
             },
         };
     }
-    match ctx.trash.move_to_trash(&item.path) {
+    trash_item(item, ctx.trash, stopped)
+}
+
+/// Moves one checked item; an Automation denial ends the run.
+fn trash_item(
+    item: &CheckedItem,
+    trash: &dyn Trash,
+    stopped: &mut Option<StopReason>,
+) -> ItemOutcome {
+    match trash.move_to_trash(&item.path) {
         Ok(()) => ItemOutcome::MovedToTrash,
         Err(error) => {
             if matches!(error, TrashError::AutomationDenied(_)) {
@@ -537,9 +560,9 @@ fn check_item(
         Err(error) => return Err(Halt::Stop(StopReason::AppCheckFailed(error))),
     }
     if let Some(target) = target {
-        check_path(target, ctx)?;
+        check_path(target, ctx.home)?;
     }
-    check_path(item, ctx)?;
+    check_path(item, ctx.home)?;
     if let Some(holder) = named_holder(item, ctx) {
         return Err(SkipReason::InUse { holder }.into());
     }
@@ -563,7 +586,7 @@ fn named_holder(item: &CheckedItem, ctx: &UninstallContext<'_>) -> Option<String
 }
 
 /// The path checks, kept together so they sit right before the move.
-fn check_path(item: &CheckedItem, ctx: &UninstallContext<'_>) -> Result<(), SkipReason> {
+fn check_path(item: &CheckedItem, home: &Path) -> Result<(), SkipReason> {
     let meta = fs::symlink_metadata(&item.path).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound => SkipReason::Missing,
         _ => SkipReason::SafetyCheckFailed(e.to_string()),
@@ -577,12 +600,12 @@ fn check_path(item: &CheckedItem, ctx: &UninstallContext<'_>) -> Result<(), Skip
     if !ancestors_are_real_dirs(&item.path) || !strictly_inside(&item.path, &item.container) {
         return Err(SkipReason::OutsideRoots);
     }
-    if let Some(reason) = protected_reason(&item.path, Some(ctx.home), false) {
+    if let Some(reason) = protected_reason(&item.path, Some(home), false) {
         return Err(SkipReason::ProtectedPath(reason));
     }
     // Finder may delete permanently on a volume without a Trash, so nothing
     // moves from another volume than the home folder, the bundle included.
-    if meta.dev() != home_device(Some(ctx.home))? {
+    if meta.dev() != home_device(Some(home))? {
         return Err(SkipReason::NotOnHomeVolume);
     }
     Ok(())

@@ -1,31 +1,50 @@
-//! The Leftovers listing: what apps no longer on this Mac left behind.
-//! Read-only. It returns display text, no item ID, and stores nothing, so no
-//! call that moves files can be fed from it.
+//! The Leftovers listing and its move to Trash: what apps no longer on this
+//! Mac left behind.
+//!
+//! A scan stores its apps, frozen by core, under a single-use listing ID that
+//! expires like an uninstall preview. Swift names that ID and app IDs, never a
+//! path. A run scans again under the operation gate and moves an app only when
+//! the new scan finds exactly what was listed.
 
+use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
+use tiny_core::clean::finder_trash::FinderTrash;
+use tiny_core::clean::open_files::ProcessOpenFiles;
+use tiny_core::clean::protection::{Matcher, PolicySnapshot};
 use tiny_core::runner::CommandRunner;
-use tiny_core::uninstall::{find_gone_apps, present_apps, GoneApp};
+use tiny_core::uninstall::{
+    execute_checked_leftovers, find_gone_apps, present_apps, CheckedLeftovers, GoneApp, GoneApps,
+    LeftoversContext, PresentApps,
+};
 
 use super::catalog::{AppCatalog, SystemCatalog};
-use crate::clean::app_runner;
+use super::{exec_report, held_by, records, refused, FfiUninstallRefusal, FfiUninstallReport};
+use crate::clean::{app_runner, protection_error, FfiProtectionGuard, PREVIEW_TTL};
 use crate::session::{CancellationToken, ScanSlot};
-use crate::{lossy, unix_seconds, FfiError, TinySession};
+use crate::{lossy, unix_seconds, FfiError, ProgressListener, TinySession};
 
 /// One app that is gone and what it left in `~/Library`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FfiGoneApp {
+    /// Opaque; valid only for the listing that returned it.
+    pub app_id: String,
     pub bundle_id: String,
     /// Largest first, for display and Show in Finder; never accepted back.
     pub paths: Vec<String>,
     pub size_bytes: u64,
     /// When any of its files last changed, in seconds since 1970.
     pub last_changed_at: i64,
+    /// The saved "always keep" rule that holds one of its items, if any. Such
+    /// an app cannot be selected.
+    pub held_by: Option<FfiProtectionGuard>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FfiGoneApps {
+    pub listing_id: String,
     /// Largest first.
     pub apps: Vec<FfiGoneApp>,
     /// Folders that could not be read in full, so apps may be missing.
@@ -33,14 +52,36 @@ pub struct FfiGoneApps {
     /// The names of apps on this Mac whose identifier, or a helper's, could not be read: what
     /// they keep may be listed.
     pub unidentified_apps: Vec<String>,
+    /// Whether anything listed may be moved: other apps' containers were read
+    /// and every app on this Mac could be identified.
+    pub movable: bool,
+    /// How long the listing can be acted on.
+    pub expires_in_seconds: u64,
+}
+
+/// A listing the session holds for one run.
+pub(crate) struct StoredGone {
+    id: String,
+    /// The app IDs, by place in `plan`.
+    app_ids: Vec<String>,
+    selectable: Vec<bool>,
+    plan: CheckedLeftovers,
+    movable: bool,
+    /// Both clocks, as for an uninstall preview.
+    expires_at: Instant,
+    expires_at_wall: SystemTime,
+    consumed: bool,
+    policy: PolicySnapshot,
 }
 
 #[uniffi::export]
 impl TinySession {
     /// Lists the apps no longer on this Mac that left files in `~/Library`.
-    /// Holds the `GoneApps` scan slot. `with_containers` also reads other apps'
-    /// containers: pass it only with Full Disk Access, or macOS asks the
-    /// person. Fails when it cannot tell which apps are installed.
+    /// Holds the `GoneApps` scan slot and replaces the previous listing.
+    /// `with_containers` also reads other apps' containers: pass it only with
+    /// Full Disk Access, or macOS asks the person. Without it the listing is
+    /// for looking only. Fails when it cannot tell which apps are installed,
+    /// or cannot read the saved "always keep" rules.
     pub fn uninstall_gone_apps(
         &self,
         with_containers: bool,
@@ -53,6 +94,60 @@ impl TinySession {
             app_runner().as_ref(),
         )
     }
+
+    /// Moves everything the selected apps of a listing left to Trash through
+    /// Finder. An unknown, held or empty selection and a listing that is only
+    /// for looking are `InvalidInput` and spend nothing; a changed rule set
+    /// drops the listing. The listing is then spent and the scan is made
+    /// again: an app it no longer finds just as listed keeps all its files.
+    /// Every outcome after that is in the report.
+    pub fn uninstall_move_leftovers(
+        &self,
+        listing_id: String,
+        app_ids: Vec<String>,
+        token: Arc<CancellationToken>,
+        progress: Arc<dyn ProgressListener>,
+    ) -> Result<FfiUninstallReport, FfiError> {
+        let runner = app_runner();
+        let seams = LeftoverSeams {
+            catalog: &SystemCatalog,
+            runner: runner.as_ref(),
+            trash: &FinderTrash,
+            open_files: &ProcessOpenFiles::new(),
+        };
+        self.move_leftovers(&listing_id, &app_ids, &seams, &token, progress.as_ref())
+    }
+}
+
+/// What a run touches besides the session: injected in tests.
+pub(crate) struct LeftoverSeams<'a> {
+    pub(crate) catalog: &'a dyn AppCatalog,
+    pub(crate) runner: &'a dyn CommandRunner,
+    pub(crate) trash: &'a dyn tiny_core::clean::finder_trash::Trash,
+    pub(crate) open_files: &'a dyn tiny_core::clean::open_files::OpenFiles,
+}
+
+/// The scan itself, for the listing and again for a run. The caller holds the gate.
+fn scan(
+    home: &Path,
+    with_containers: bool,
+    token: &CancellationToken,
+    catalog: &dyn AppCatalog,
+    runner: &dyn CommandRunner,
+) -> Result<(GoneApps, PresentApps), FfiError> {
+    if !catalog.claims_known(home) {
+        return Err(FfiError::Io {
+            detail: "a folder of apps cannot be read, so what is installed is unknown".into(),
+        });
+    }
+    let inventory = catalog.twin_inventory(home)?;
+    token.check()?;
+    let present = present_apps(home, &inventory, runner, Some(token.flag()))?;
+    token.check()?;
+    let now = unix_seconds(SystemTime::now());
+    let found = find_gone_apps(home, &present, with_containers, now, Some(token.flag()));
+    token.check()?;
+    Ok((found, present))
 }
 
 impl TinySession {
@@ -66,21 +161,48 @@ impl TinySession {
         runner: &dyn CommandRunner,
     ) -> Result<FfiGoneApps, FfiError> {
         let _gate = self.begin_scan(ScanSlot::GoneApps)?;
+        self.uninstall_state().gone = None;
         let home = self.clean_home()?;
-        if !catalog.claims_known(&home) {
-            return Err(FfiError::Io {
-                detail: "a folder of apps cannot be read, so what is installed is unknown".into(),
-            });
-        }
-        let inventory = catalog.twin_inventory(&home)?;
-        token.check()?;
-        let present = present_apps(&home, &inventory, runner, Some(token.flag()))?;
-        token.check()?;
-        let now = unix_seconds(SystemTime::now());
-        let found = find_gone_apps(&home, &present, with_containers, now, Some(token.flag()));
-        token.check()?;
+        let (found, present) = scan(&home, with_containers, token, catalog, runner)?;
+        let plan = CheckedLeftovers::freeze(&found.apps, &home);
+        // Rules are read without the state lock (lock order).
+        let policy = self.load_policy()?;
+        let matcher = Matcher::new();
+        let held: Vec<Option<FfiProtectionGuard>> = (0..found.apps.len())
+            .map(|index| {
+                let items = plan.items_of(index).unwrap_or_default();
+                items
+                    .iter()
+                    .find_map(|item| held_by(&policy, &matcher, item.path()))
+            })
+            .collect();
+        let movable = with_containers && present.unidentified.is_empty();
+        let mut state = self.uninstall_state();
+        let ttl = state.ttl.unwrap_or(PREVIEW_TTL);
+        let listing_id = format!("g{}", state.next_id());
+        let app_ids: Vec<String> = (0..found.apps.len())
+            .map(|index| format!("{listing_id}-{index}"))
+            .collect();
+        state.gone = Some(StoredGone {
+            id: listing_id.clone(),
+            app_ids: app_ids.clone(),
+            selectable: held.iter().map(Option::is_none).collect(),
+            plan,
+            movable,
+            expires_at: Instant::now() + ttl,
+            expires_at_wall: SystemTime::now() + ttl,
+            consumed: false,
+            policy,
+        });
         Ok(FfiGoneApps {
-            apps: found.apps.into_iter().map(record).collect(),
+            listing_id,
+            apps: found
+                .apps
+                .into_iter()
+                .zip(app_ids)
+                .zip(held)
+                .map(|((app, app_id), held_by)| record(app, app_id, held_by))
+                .collect(),
             unread_places: found.unread_places.iter().map(|p| lossy(p)).collect(),
             unidentified_apps: present
                 .unidentified
@@ -88,16 +210,116 @@ impl TinySession {
                 .filter_map(|app| app.file_stem())
                 .map(|name| name.to_string_lossy().into_owned())
                 .collect(),
+            movable,
+            expires_in_seconds: ttl.as_secs(),
         })
+    }
+
+    /// `uninstall_move_leftovers` with injected seams (the test seam). The
+    /// saved rules stay locked until the report is built, and the lease is
+    /// taken before the listing is spent.
+    pub(crate) fn move_leftovers(
+        &self,
+        listing_id: &str,
+        app_ids: &[String],
+        seams: &LeftoverSeams<'_>,
+        token: &CancellationToken,
+        progress: &dyn ProgressListener,
+    ) -> Result<FfiUninstallReport, FfiError> {
+        let home = self.clean_home()?;
+        let _gate = self.begin()?;
+        let store = self.protection_store(&home);
+        let policy = store.lease().map_err(protection_error)?;
+        self.remember_policy(policy.snapshot())
+            .map_err(protection_error)?;
+        let (plan, selection) = self.consume_gone(listing_id, app_ids, policy.snapshot())?;
+        let (now, present) = scan(&home, true, token, seams.catalog, seams.runner)?;
+        if !present.unidentified.is_empty() {
+            return Err(refused(FfiUninstallRefusal::ClaimsUnknown));
+        }
+        let report = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
+        let ctx = LeftoversContext {
+            home: &home,
+            trash: seams.trash,
+            open_files: seams.open_files,
+            cancel: Some(token.flag()),
+            progress: Some(&report),
+            policy: &policy,
+        };
+        let executed = execute_checked_leftovers(&plan, &selection, &now.apps, &ctx)
+            .map_err(|r| refused(records::refusal(r, |index| index.to_string())))?;
+        let item_ids: Vec<String> = (0..plan.items().len())
+            .map(|index| format!("{listing_id}-item-{index}"))
+            .collect();
+        Ok(exec_report(&item_ids, executed))
+    }
+
+    /// Resolves the selection, then marks the listing spent under the lock.
+    fn consume_gone(
+        &self,
+        listing_id: &str,
+        app_ids: &[String],
+        policy: &PolicySnapshot,
+    ) -> Result<(CheckedLeftovers, BTreeSet<usize>), FfiError> {
+        let invalid = |detail: &str| FfiError::PreviewInvalid {
+            detail: detail.into(),
+        };
+        let mut state = self.uninstall_state();
+        let listing = state
+            .gone
+            .as_mut()
+            .filter(|listing| listing.id == listing_id)
+            .ok_or_else(|| invalid("unknown or replaced list"))?;
+        if listing.consumed {
+            return Err(invalid("list already used"));
+        }
+        if Instant::now() >= listing.expires_at || SystemTime::now() >= listing.expires_at_wall {
+            return Err(invalid("list expired"));
+        }
+        let selection = resolve(listing, app_ids)?;
+        if listing.policy != *policy {
+            state.gone = None;
+            return Err(FfiError::ProtectionChanged);
+        }
+        listing.consumed = true;
+        Ok((listing.plan.clone(), selection))
     }
 }
 
-fn record(app: GoneApp) -> FfiGoneApp {
+/// App IDs to places in the listing; anything a caller can get wrong is
+/// `InvalidInput`.
+fn resolve(listing: &StoredGone, app_ids: &[String]) -> Result<BTreeSet<usize>, FfiError> {
+    let invalid = |detail: String| FfiError::InvalidInput { detail };
+    if !listing.movable {
+        return Err(invalid("this list is only for looking".into()));
+    }
+    if app_ids.is_empty() {
+        return Err(invalid("nothing is selected".into()));
+    }
+    app_ids
+        .iter()
+        .map(|id| {
+            let index = listing
+                .app_ids
+                .iter()
+                .position(|known| known == id)
+                .ok_or_else(|| invalid(format!("unknown app {id}")))?;
+            match listing.selectable[index] {
+                true => Ok(index),
+                false => Err(invalid(format!("app {id} is held by a saved rule"))),
+            }
+        })
+        .collect()
+}
+
+fn record(app: GoneApp, app_id: String, held_by: Option<FfiProtectionGuard>) -> FfiGoneApp {
     FfiGoneApp {
+        app_id,
         bundle_id: app.bundle_id,
-        paths: app.paths.iter().map(|path| lossy(path)).collect(),
+        paths: app.items.iter().map(|item| lossy(&item.path)).collect(),
         size_bytes: app.size,
         last_changed_at: app.last_changed,
+        held_by,
     }
 }
 
@@ -108,8 +330,9 @@ mod tests {
 
     use tiny_core::runner::{CommandError, CommandOutcome, CommandOutput};
 
-    use super::super::test_support::{app_entry, World};
+    use super::super::test_support::{app_entry, FakeTrash, World};
     use super::*;
+    use crate::clean::FfiItemOutcome;
 
     /// Spotlight answering with `0` as its output.
     struct Spotlight(&'static str);
@@ -208,5 +431,163 @@ mod tests {
             .session
             .list_gone_apps(true, &token, &world.catalog, &Spotlight(KNOWN));
         assert!(matches!(ended, Err(FfiError::Cancelled)));
+    }
+
+    fn move_apps(
+        world: &World,
+        trash: &FakeTrash<'_>,
+        listing: &str,
+        apps: &[&str],
+        spotlight: &'static str,
+    ) -> Result<FfiUninstallReport, FfiError> {
+        let seams = LeftoverSeams {
+            catalog: &world.catalog,
+            runner: &Spotlight(spotlight),
+            trash,
+            open_files: &world.open_files,
+        };
+        let ids: Vec<String> = apps.iter().map(|id| id.to_string()).collect();
+        let token = CancellationToken::new();
+        world
+            .session
+            .move_leftovers(listing, &ids, &seams, &token, &world.listener)
+    }
+
+    #[test]
+    fn a_listed_app_moves_once() {
+        let world = world();
+        let found = list(&world, true, KNOWN).unwrap();
+        assert!(found.movable && found.apps[0].held_by.is_none());
+        let trash = FakeTrash::default();
+        let app = found.apps[0].app_id.as_str();
+        let report = move_apps(&world, &trash, &found.listing_id, &[app], KNOWN).unwrap();
+        assert_eq!((report.moved_count, report.failed_count), (1, 0));
+        assert_eq!(
+            *trash.moved.lock().unwrap(),
+            [world.lib("Containers/zz.gone.App")]
+        );
+        let again = move_apps(&world, &trash, &found.listing_id, &[app], KNOWN);
+        assert!(matches!(again, Err(FfiError::PreviewInvalid { .. })));
+        assert_eq!(trash.moved_names().len(), 1);
+        assert!(!world.session.is_busy());
+    }
+
+    #[test]
+    fn a_wrong_selection_moves_nothing_and_spends_nothing() {
+        let world = world();
+        let found = list(&world, true, KNOWN).unwrap();
+        let trash = FakeTrash::default();
+        let app = found.apps[0].app_id.as_str();
+        for wrong in [&[][..], &["nope"], &[app, "nope"]] {
+            let refused = move_apps(&world, &trash, &found.listing_id, wrong, KNOWN);
+            assert!(matches!(refused, Err(FfiError::InvalidInput { .. })));
+        }
+        assert!(matches!(
+            move_apps(&world, &trash, "other", &[app], KNOWN),
+            Err(FfiError::PreviewInvalid { .. })
+        ));
+        assert!(trash.moved_names().is_empty());
+        assert!(move_apps(&world, &trash, &found.listing_id, &[app], KNOWN).is_ok());
+    }
+
+    #[test]
+    fn a_list_made_without_containers_is_only_for_looking() {
+        let world = world();
+        // Settings and data prove the app without its container.
+        for below in ["Preferences/zz.gone.App.plist", "Caches/zz.gone.App/a"] {
+            let file = world.lib(below);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, b"1").unwrap();
+            let month_ago = SystemTime::now() - Duration::from_secs(30 * 86_400);
+            let file = std::fs::File::options().write(true).open(&file).unwrap();
+            file.set_modified(month_ago).unwrap();
+        }
+        let found = list(&world, false, KNOWN).unwrap();
+        assert!(!found.movable && found.apps.len() == 1);
+        let trash = FakeTrash::default();
+        let app = found.apps[0].app_id.as_str();
+        let refused = move_apps(&world, &trash, &found.listing_id, &[app], KNOWN);
+        assert!(matches!(refused, Err(FfiError::InvalidInput { .. })));
+        assert!(trash.moved_names().is_empty());
+    }
+
+    /// The app is back by the time the run scans again.
+    #[test]
+    fn an_app_installed_since_keeps_its_files() {
+        let world = world();
+        let found = list(&world, true, KNOWN).unwrap();
+        let trash = FakeTrash::default();
+        let app = found.apps[0].app_id.as_str();
+        let back = "/Applications/Gone.app   kMDItemCFBundleIdentifier = zz.gone.App\n";
+        let report = move_apps(&world, &trash, &found.listing_id, &[app], back).unwrap();
+        assert_eq!((report.moved_count, report.skipped_count), (0, 1));
+        assert!(matches!(
+            report.results[0].outcome,
+            FfiItemOutcome::Skipped { .. }
+        ));
+        assert!(trash.moved_names().is_empty());
+    }
+
+    /// Something inside the listed folder changed, which its own identity
+    /// does not show.
+    #[test]
+    fn an_app_used_since_keeps_its_files() {
+        let world = world();
+        let found = list(&world, true, KNOWN).unwrap();
+        std::fs::write(world.lib("Containers/zz.gone.App/Data/blob"), b"5678").unwrap();
+        let trash = FakeTrash::default();
+        let app = found.apps[0].app_id.as_str();
+        let report = move_apps(&world, &trash, &found.listing_id, &[app], KNOWN).unwrap();
+        assert_eq!((report.moved_count, report.skipped_count), (0, 1));
+        assert!(trash.moved_names().is_empty());
+    }
+
+    #[test]
+    fn a_new_scan_that_cannot_tell_moves_nothing() {
+        let world = world();
+        let found = list(&world, true, KNOWN).unwrap();
+        let trash = FakeTrash::default();
+        let app = found.apps[0].app_id.as_str();
+        assert!(move_apps(&world, &trash, &found.listing_id, &[app], "").is_err());
+        assert!(trash.moved_names().is_empty());
+        assert!(!world.session.is_busy());
+    }
+
+    #[test]
+    fn a_kept_path_cannot_be_selected_and_a_rule_added_later_drops_the_list() {
+        let world = world();
+        let found = list(&world, true, KNOWN).unwrap();
+        world.save_rule(&world.lib("Containers/zz.gone.App/Data"));
+        let trash = FakeTrash::default();
+        let app = found.apps[0].app_id.as_str();
+        assert!(matches!(
+            move_apps(&world, &trash, &found.listing_id, &[app], KNOWN),
+            Err(FfiError::ProtectionChanged)
+        ));
+        let found = list(&world, true, KNOWN).unwrap();
+        assert!(found.apps[0].held_by.is_some());
+        let app = found.apps[0].app_id.as_str();
+        assert!(matches!(
+            move_apps(&world, &trash, &found.listing_id, &[app], KNOWN),
+            Err(FfiError::InvalidInput { .. })
+        ));
+        assert!(trash.moved_names().is_empty());
+    }
+
+    #[test]
+    fn an_expired_or_replaced_list_moves_nothing() {
+        let world = world();
+        let trash = FakeTrash::default();
+        let old = list(&world, true, KNOWN).unwrap();
+        world.session.uninstall_state().ttl = Some(Duration::ZERO);
+        let found = list(&world, true, KNOWN).unwrap();
+        for listing in [&old, &found] {
+            let app = listing.apps[0].app_id.as_str();
+            assert!(matches!(
+                move_apps(&world, &trash, &listing.listing_id, &[app], KNOWN),
+                Err(FfiError::PreviewInvalid { .. })
+            ));
+        }
+        assert!(trash.moved_names().is_empty());
     }
 }
