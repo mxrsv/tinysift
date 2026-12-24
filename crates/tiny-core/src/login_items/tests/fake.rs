@@ -31,8 +31,8 @@ pub struct State {
     pub teams: HashMap<PathBuf, String>,
     /// `codesign` never answers about these, as while macOS asks.
     pub unanswered: HashSet<PathBuf>,
-    /// The person answered Don't Allow for these.
-    pub denied: HashSet<PathBuf>,
+    /// `codesign` answers the Apple test about these, then hangs on the team.
+    pub teamless: HashSet<PathBuf>,
     next_pid: u32,
 }
 
@@ -168,20 +168,15 @@ impl FakeMac {
 
     fn codesign(&self, args: &[&str]) -> Result<CommandOutcome, CommandError> {
         let state = self.state.lock().unwrap();
-        if args
-            .last()
-            .is_some_and(|path| state.unanswered.contains(Path::new(path)))
-        {
+        let hangs = args.last().is_some_and(|path| {
+            state.unanswered.contains(Path::new(path))
+                || (args[0] == "-dv" && state.teamless.contains(Path::new(path)))
+        });
+        if hangs {
             return Err(CommandError::Timeout {
                 bin: CODESIGN.into(),
                 timeout_ms: 15_000,
             });
-        }
-        if args
-            .last()
-            .is_some_and(|path| state.denied.contains(Path::new(path)))
-        {
-            return exit(1, String::new(), "x: Operation not permitted");
         }
         match args {
             ["--verify", "-R=anchor apple", "--", path] => {

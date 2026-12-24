@@ -1032,21 +1032,28 @@ fn the_app_opens_nothing_in_a_guarded_folder_until_asked() {
         );
     }
 
-    // A check macOS holds up or refuses judges nothing and is not remembered;
-    // what was read from an app is still told.
+    // A check macOS holds up judges nothing and is not remembered; what was
+    // read from an app is still told.
     open_deferred(&mut report);
     let pretend = item(&report, "com.apple.pretend").id.clone();
-    let hold = |set: fn(&mut fake::State) -> &mut std::collections::HashSet<std::path::PathBuf>| {
-        set(&mut mac.state.lock().unwrap()).extend([script.clone(), app.clone()]);
-        let checks = check_signatures(&report, &mac, &cache);
-        set(&mut mac.state.lock().unwrap()).clear();
-        let script = checks.iter().find(|c| c.id == pretend).unwrap();
-        assert!(!script.checked && !script.not_apple_signed, "{script:?}");
-        let login = checks.iter().find(|c| c.id.starts_with("login:")).unwrap();
-        assert!(!login.checked && login.pid == Some(77), "{login:?}");
-    };
-    hold(|s| &mut s.unanswered);
-    hold(|s| &mut s.denied);
+    mac.state
+        .lock()
+        .unwrap()
+        .unanswered
+        .extend([script.clone(), app.clone()]);
+    let checks = check_signatures(&report, &mac, &cache);
+    mac.state.lock().unwrap().unanswered.clear();
+    let held = checks.iter().find(|c| c.id == pretend).unwrap();
+    assert!(!held.checked && !held.not_apple_signed, "{held:?}");
+    let login = checks.iter().find(|c| c.id.starts_with("login:")).unwrap();
+    assert!(!login.checked && login.pid == Some(77), "{login:?}");
+
+    // Only the team lookup hangs: that Apple did not sign it is known.
+    mac.state.lock().unwrap().teamless.insert(script.clone());
+    let checks = check_signatures(&report, &mac, &cache);
+    mac.state.lock().unwrap().teamless.clear();
+    let teamless = checks.iter().find(|c| c.id == pretend).unwrap();
+    assert!(teamless.checked && teamless.not_apple_signed);
 
     // Asked for: everything is opened and judged.
     let checks = check_signatures(&report, &mac, &cache);

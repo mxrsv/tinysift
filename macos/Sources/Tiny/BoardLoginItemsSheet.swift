@@ -108,6 +108,7 @@ import TinyEngine
                 case .installed: if row.ownerName == nil { note = LoginItemsCopy.noOwner }
                 }
             }
+            if row.unchecked, note != LoginItemsCopy.cantRead { note = LoginItemsCopy.notChecked }
             if row.turnedBackOn { note = LoginItemsCopy.turnedBackOn }
             if row.notAppleSigned { warning = LoginItemsCopy.notSignedByApple }
             if let owner = row.ownerName, owner != row.name, row.ownerInstalled { parts.append(owner) }

@@ -265,7 +265,7 @@ pub fn check(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) ->
 
 /// `None` when nothing was judged: `codesign` did not finish, as while macOS
 /// waits for the person to answer its question about the file's folder, or
-/// they answered Don't Allow (`EPERM`; a file mode gives `EACCES` instead).
+/// they answered Don't Allow.
 fn verdict(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) -> Option<Signature> {
     if let Some(found) = cache.get(path) {
         return Some(found);
@@ -278,20 +278,24 @@ fn verdict(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) -> O
             CODESIGN_TIMEOUT,
         )
         .ok()?;
-    if !verified.success() && verified.stderr.contains("Operation not permitted") {
+    if !verified.success() && refused(path) {
         return None;
     }
     let apple = verified.success();
     let team_id = if apple {
         None
     } else {
-        let outcome = runner
-            .output(
-                CODESIGN,
-                &["-dv", "--verbose=2", "--", &path_text],
-                CODESIGN_TIMEOUT,
-            )
-            .ok()?;
+        let Ok(outcome) = runner.output(
+            CODESIGN,
+            &["-dv", "--verbose=2", "--", &path_text],
+            CODESIGN_TIMEOUT,
+        ) else {
+            // Not Apple's is known; whose it is can be asked again.
+            return Some(Signature {
+                apple: false,
+                team_id: None,
+            });
+        };
         parse_team_id(&outcome.stderr).or(parse_team_id(&outcome.stdout))
     };
     let signature = Signature { apple, team_id };
@@ -299,10 +303,22 @@ fn verdict(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) -> O
     Some(signature)
 }
 
+/// Whether macOS keeps this process out of `path`: `EPERM`, where a file mode
+/// gives `EACCES`. Asked of the file, never read from `codesign`'s words, which
+/// repeat a path the item's author chose.
+fn refused(path: &Path) -> bool {
+    let opened = if path.is_dir() {
+        std::fs::read_dir(path).map(|_| ())
+    } else {
+        std::fs::File::open(path).map(|_| ())
+    };
+    opened.is_err_and(|e| e.raw_os_error() == Some(libc::EPERM))
+}
+
 /// Checks every path, `CHECK_THREADS` at a time, on a pool of its own so
 /// nothing queues behind or ahead of Rayon's global pool. Paths already in
-/// `cache` are answered without spawning any threads; one whose check did not
-/// finish is left out.
+/// `cache` are answered without spawning any threads; one that could not be
+/// judged is left out.
 pub fn check_all(
     paths: &[PathBuf],
     runner: &dyn CommandRunner,

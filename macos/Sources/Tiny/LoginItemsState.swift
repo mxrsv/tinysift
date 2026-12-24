@@ -80,8 +80,8 @@ final class LoginItemsState {
     /// The person opened the sheet or asked for a read. Until then the signature step opens nothing in a folder macOS asks about, so
     /// launching the app raises no permission question (D268); from then on it checks every item.
     @ObservationIgnored private var asked = false
-    /// Such items of the last read, by id, until a check answers for them.
-    @ObservationIgnored private var deferred: Set<String> = []
+    /// The last read's items no check has judged though one should have (`LoginItemRow.unchecked`).
+    private var hasUnchecked: Bool { coreRows.contains(where: \.unchecked) }
 
     init(engine: any LoginItemsEngine, actions: ActionState, now: @escaping () -> Date = Date.init) {
         self.engine = engine
@@ -124,12 +124,12 @@ final class LoginItemsState {
         if phase == .idle { _ = read(endingNotice: true) }
     }
 
-    /// The sheet opened: reads if nothing has yet, and checks the items the launch left unchecked. A read still running checks them itself.
+    /// The sheet opened: reads if nothing has yet, and checks the items left unchecked. A read still running checks them itself.
     @discardableResult
     func sheetOpened() -> Task<Void, Never>? {
         asked = true
         if phase == .idle { return read(endingNotice: true) }
-        guard !deferred.isEmpty, phase != .reading else { return nil }
+        guard hasUnchecked, phase != .reading else { return nil }
         let read = generation
         return Task { await signatures(read) }
     }
@@ -162,10 +162,14 @@ final class LoginItemsState {
             do {
                 let report = try await engine.loginItems()
                 guard read == generation else { return }
-                coreRows = report.items.map { LoginItemRow($0, listAvailable: report.openAtLoginAvailable) }
+                let deferred = Set(report.deferred)
+                coreRows = report.items.map {
+                    var row = LoginItemRow($0, listAvailable: report.openAtLoginAvailable)
+                    row.unchecked = deferred.contains(row.id)
+                    return row
+                }
                 readAt = now()
                 phase = .loaded
-                deferred = Set(report.deferred)
                 if !report.warnings.isEmpty, !keepsUndo {
                     notice = LoginItemsNotice(tone: .warning, text: LoginItemsCopy.readWarning(report.warnings))
                 }
@@ -191,8 +195,6 @@ final class LoginItemsState {
         let checks = await engine.loginItemSignatures(background: !asked)
         guard read == generation, !checks.isEmpty else { return }
         let byID = Dictionary(checks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        // One macOS held up or refused stays unchecked: the next opening checks it again.
-        deferred.subtract(checks.filter(\.checked).map(\.id))
         coreRows = coreRows.compactMap { row in
             guard let check = byID[row.id] else { return row }
             if check.apple { return nil }

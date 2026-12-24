@@ -222,7 +222,8 @@ private final class OwnLoginItem: LoginItem {
         try check(engine.backgroundChecks == [true], "launch checks in the background: \(engine.backgroundChecks)")
         await state.sheetOpened()?.value
         try check(engine.backgroundChecks == [true, false] && engine.reads == 1, "the sheet checks what launch left: \(engine.backgroundChecks)")
-        try check(row(state, "login:zen")?.name == "Zen", "with no verdict the row stays as listed")
+        try check(row(state, "login:zen")?.name == "Zen", "with no answer the row stays as listed")
+        try check(row(state, "login:zen")?.unchecked == true && row(state, "login:better")?.unchecked == false, "and only it is unchecked")
         func zen(checked: Bool) -> FfiLoginItemCheck {
             FfiLoginItemCheck(id: "login:zen", checked: checked, apple: false, notAppleSigned: false, teamId: nil,
                               owner: owner("Zen Browser"), pid: 9)
