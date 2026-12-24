@@ -15,6 +15,8 @@ that is not true** (a size, a "clean", a "done").
 - **pre-existing**: a bug the diff did not add or make worse. List it apart; it does not hold up the pull request.
 - Name the class of the bug and every place in the diff that shares it, in one finding.
 - Start the report with the count: `2 important, 1 nit`, or `Nothing to fix`. End with what could not be checked by reading.
+- A trade-off the docs state is not a bug. If no maintainer approval is written beside it, list it as a question for the
+  maintainer.
 - Skip lock files and generated files (`docs/app-metadata.json`, `macos/Generated/`), and what a script under
   [Checks](AGENTS.md#checks) already refuses before a merge. No nits on prose; a wrong command, path or contract in a doc
   is a finding.
@@ -53,6 +55,8 @@ Applies when the diff changes a model, a `CleanState`, an actor or background wo
 - important: a result that arrives after the user cancelled, left or started again, and still overwrites the newer state.
 - important: a fix or an update wired to a view (`onChange`, `onAppear`) that must also happen while that view is closed.
 - important: one screen changes data and another keeps showing the old copy.
+- nit: a reading that ticks every second is read outside the view that shows it, so its neighbours redraw too. important when
+  the extra CPU is measured.
 
 ## macOS interface
 
