@@ -22,12 +22,15 @@ struct BoardApplicationsSheetView: View {
     /// The sheets this one was opened from (D154): the crumb under the header names them.
     var trail: [BoardCrumbStep] = []
     var trailBack: (Int) -> Void = { _ in }
+    /// Opens the Full Disk Access guide for the Leftovers list; nil where it has nothing to do.
+    var reviewAccess: (() -> Void)?
     /// A scene's row drawn as under the pointer (a bundle path); the running app never sets it.
     var pointed: String?
 
     var body: some View {
         switch sheet.face {
-        case .list: list
+        case .list:
+            if let leftovers = sheet.shownLeftovers { leftoversList(leftovers) } else { list }
         case .review: BoardUninstallReview(sheet: sheet, group: group, close: close)
         case .updates: BoardUpdateReview(sheet: sheet, close: close)
         case .report:
@@ -46,7 +49,37 @@ struct BoardApplicationsSheetView: View {
                 LookMenuButton(items: menu, label: "More", boxed: true, height: BoardLayout.sheetButton).help("More")
             }
             if let line = sheet.line { resultLine(line) }
+            segments
             content(rows)
+        }
+    }
+
+    @ViewBuilder private func leftoversList(_ leftovers: LeftoversState) -> some View {
+        switch leftovers.phase {
+        case .moving, .moved: BoardLeftoversRunView(leftovers: leftovers, close: close)
+        default: leftoversScan(leftovers)
+        }
+    }
+
+    private func leftoversScan(_ leftovers: LeftoversState) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BoardToolHeader(title: BoardApplicationsSheet.title, caption: LeftoversCopy.caption, scanning: leftovers.isScanning,
+                            scanHeld: leftovers.scanHeld, scanAgain: { leftovers.scan() }, stop: { leftovers.stop() }, close: close,
+                            trail: trail, trailBack: trailBack) { EmptyView() }
+            if let line = sheet.line { resultLine(line) }
+            segments
+            BoardLeftoversView(leftovers: leftovers, reviewAccess: reviewAccess)
+        }
+    }
+
+    /// `Installed 128` and `Leftovers 4`, while the sheet has a Leftovers list.
+    @ViewBuilder private var segments: some View {
+        if sheet.offersLeftovers {
+            LookSegmented(items: BoardApplicationsSheet.Segment.allCases.map {
+                LookSegmented<BoardApplicationsSheet.Segment>.Item(id: $0, title: $0 == .installed ? "Installed" : "Leftovers",
+                                                                   count: sheet.count($0).map { "\($0)" })
+            }, picked: sheet.segment, label: "Applications sections", compact: true, pickedFill: Theme.Look.Board.action) { sheet.segment = $0 }
+                .fixedSize().padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
         }
     }
 
@@ -399,7 +432,7 @@ private struct BoardApplicationsRow: View {
 /// One action of a row: a round 24 pt symbol or a 24 pt capsule with its words. It takes focus through `statsActivatable` under an id of
 /// its row, so the row's actions stay drawn while the keyboard is on one. Off, it is gray, a press on a wait is still heard (the sheet
 /// names the wait), and its tooltip says why.
-private struct BoardApplicationsRowAction: View {
+struct BoardApplicationsRowAction: View {
     var symbol: String?
     var title: String?
     let label: String
@@ -442,7 +475,7 @@ struct BoardApplicationsSheetHost: View {
     init(state: AppState) {
         self.state = state
         _sheet = State(initialValue: BoardApplicationsSheet(
-            uninstall: state.uninstall, cask: state.cask, actions: state.actions,
+            uninstall: state.uninstall, cask: state.cask, actions: state.actions, leftovers: state.leftovers,
             measuring: { state.breakdown.holdsSlot },
             resolveQuit: { path, name in await state.resolveUninstallQuit(path: path, name: name) }))
     }
@@ -454,7 +487,9 @@ struct BoardApplicationsSheetHost: View {
                 BoardApplicationsSheetView(sheet: sheet, running: state.runningBundlePaths,
                                            group: { path in state.groups.first { $0.bundlePath == path } },
                                            stopMeasurement: { state.breakdown.cancel() }, close: close,
-                                           trail: state.boardCrumb(now: context.date), trailBack: { state.boardBack(steps: $0) })
+                                           trail: state.boardCrumb(now: context.date), trailBack: { state.boardBack(steps: $0) },
+                                           reviewAccess: UnreadAccess(state.permissions.observation(.fullDiskAccess)).offersReview
+                                               ? { state.permissions.showGuide(.fullDiskAccess) } : nil)
             }
         }
         .task(id: uninstall.isWaitingToList) { uninstall.loadAutomatically() }
@@ -467,7 +502,10 @@ struct BoardApplicationsSheetHost: View {
             sheet.finishRun = { AppsFlows.finish(cask: cask, uninstall: uninstall) }
             sheet.updateAfterRun = { AppsFlows.updateAfterRun($0, cask: cask, uninstall: uninstall) }
         }
-        .onDisappear { _ = sheet.close() }
+        .onDisappear {
+            _ = sheet.close()
+            state.leftovers.leave()
+        }
     }
 
     private func close() {

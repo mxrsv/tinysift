@@ -31,12 +31,14 @@ use crate::session::{CancellationToken, ScanSlot};
 use crate::{lossy, unix_seconds, FfiError, ProgressListener, TinySession};
 
 pub(crate) mod catalog;
+mod gone;
 mod records;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
 mod tests;
 
+pub use gone::*;
 pub use records::*;
 
 use catalog::{AppCatalog, SystemCatalog};
@@ -47,6 +49,8 @@ pub(crate) struct UninstallState {
     next_id: u64,
     listing: Option<StoredListing>,
     preview: Option<StoredPreview>,
+    /// The Leftovers listing.
+    gone: Option<gone::StoredGone>,
     /// Test override for `PREVIEW_TTL`.
     ttl: Option<Duration>,
 }

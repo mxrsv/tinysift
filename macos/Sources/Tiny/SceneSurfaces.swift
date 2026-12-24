@@ -121,7 +121,7 @@ enum SceneSurface: Equatable {
                                                "board-applications-no-homebrew", "board-applications-quit-refused", "board-applications-updating",
                                                "board-applications-updates", "board-applications-uninstall", "board-applications-uninstall-running",
                                                "board-applications-uninstall-named", "board-applications-uninstalled",
-                                               "board-applications-report"]),
+                                               "board-applications-report", "board-applications-leftovers"]),
         (.view("BoardProcessesSheetHost"), ["board-processes", "board-processes-memory", "board-processes-first", "board-processes-unavailable",
                                             "board-processes-nomatch", "board-processes-worst"]),
         (.view("BoardProcessesLevelView"), ["board-processes-detail", "board-processes-detail-memory", "board-processes-session",

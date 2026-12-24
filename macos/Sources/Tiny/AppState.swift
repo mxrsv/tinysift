@@ -410,6 +410,8 @@ final class AppState {
     let loginItems: LoginItemsState
     /// Installed apps and the uninstall review; opening Apps lists, nothing previews or moves until asked.
     let uninstall: UninstallState
+    /// What apps no longer on this Mac left behind, for the Applications sheet's Leftovers list (`LeftoversSwitch`).
+    let leftovers: LeftoversState
     /// Get apps and Updates on Homebrew; the Applications page draws Updates in every build. Without `appUpdatesOn` nothing asks
     /// Homebrew until one of those tabs opens.
     let cask: CaskState
@@ -493,6 +495,7 @@ final class AppState {
     init(engine: Engine = Engine(), processEngine: (any ProcessEngine)? = nil, cleanEngine: (any CleanEngine)? = nil,
          storageEngine: (any StorageEngine)? = nil, largeFilesEngine: (any LargeFilesEngine)? = nil,
          duplicatesEngine: (any DuplicatesEngine)? = nil, dockerEngine: (any DockerEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
+         leftoversEngine: (any LeftoversEngine)? = nil,
          caskEngine: (any CaskEngine)? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
          browserTabSource: (any BrowserTabSource)? = nil, loginItemsEngine: (any LoginItemsEngine)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
          cleanDefaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
@@ -536,6 +539,7 @@ final class AppState {
                                  actions: sharedActions, worktrees: worktrees, now: now)
         docker = DockerState(engine: dockerEngine ?? engine, actions: actions)
         uninstall = UninstallState(engine: uninstallEngine ?? engine, actions: actions)
+        leftovers = LeftoversState(engine: leftoversEngine ?? engine, actions: actions, now: now)
         loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
@@ -582,6 +586,12 @@ final class AppState {
         browsers.safariData = self.permissions.safariData
         docker.writeElsewhere = { [weak self] in self?.runningWrite(besides: .docker) }
         docker.scanElsewhere = { [weak self] in self?.runningScan(besides: .docker)?.holdsUp }
+        leftovers.writeElsewhere = { [weak self] in self?.runningWrite(besides: .leftovers) }
+        leftovers.scanElsewhere = { [weak self] in self?.runningScan(besides: .leftovers)?.holdsUp }
+        leftovers.readsContainers = { [weak self] in
+            guard let self else { return false }
+            return UnreadAccess(self.permissions.observation(.fullDiskAccess)) == .observed
+        }
         uninstall.scanElsewhere = { [weak self] in self?.runningScan(besides: .appList)?.holdsUp }
         cask.scanElsewhere = { [weak self] in self?.runningScan(besides: .caskList)?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
@@ -677,6 +687,7 @@ final class AppState {
         if uninstall.isListing { scans.append(.appList) }
         if cask.isLoadingLists { scans.append(.caskList) }
         if docker.isScanning { scans.append(.docker) }
+        if leftovers.isScanning { scans.append(.leftovers) }
         return scans
     }
 
@@ -692,6 +703,7 @@ final class AppState {
         if own != .duplicates, duplicates.isWorking || duplicatesFolder?.state.isWorking == true { return "Duplicates" }
         // A review's preview takes the gate as a write too, for as long as core builds it.
         if own != .appList, uninstall.phase == .executing || uninstall.previewLoading { return "the uninstall" }
+        if own != .leftovers, leftovers.isMoving { return "the leftovers move" }
         if own != .caskList, cask.isExecuting || cask.previewLoading { return "Homebrew" }
         if own != .docker, docker.cleaning { return "Docker" }
         if worktrees.isMoving { return "the worktree move" }

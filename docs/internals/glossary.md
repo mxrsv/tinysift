@@ -222,7 +222,8 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Busy** (`FfiError::Busy`) — The [session](../../crates/tiny-ffi/src/session.rs) gate
   refused the call, rather than queueing it. A write (a move, a delete, an install, a rule, a
   gated preview) holds the gate alone. A scan holds one **scan slot** (`ScanSlot`: Clean,
-  Clean Projects, Clean Browsers, Storage, Large Files, Apps, Casks, Browsers, Login Items, Duplicates): scans in different slots run together, a second scan in
+  Clean Projects, Clean Browsers, Storage, Large Files, Apps, Casks, Browsers, Login Items, Duplicates,
+  Docker, Gone Apps): scans in different slots run together, a second scan in
   the same slot is `Busy`, and any scan refuses a write. A process signal
   ([`process_terminate`](../../crates/tiny-ffi/src/processes.rs)) does not take it. Not: locked.
 - **Network throughput** (`NetworkThroughput`, `FfiNetworkThroughput`) — Whole-machine bytes
@@ -277,6 +278,9 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   (a leftover may be preferences or containers).
 - **Named folder** (`Ownership::Named`) — A leftover known only by the name the app declares for itself
   ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)). Never removed unless it was picked by itself.
+- **Gone app** (`GoneApp`) — An app no longer on this Mac that still has leftovers, found by bundle identifier
+  ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)); the app's **Leftovers** list shows them and moves ticked ones to the Trash. Not: orphan,
+  the CLI's `app-orphans` category, which guesses from folder names.
 - **Blocked** — A plan that must not run: a system app, or a Homebrew cask without `--force`.
   One blocked plan stops the whole invocation.
 - **Uninstall preview** — The app's reviewed uninstall of one installed app: core's plan frozen by

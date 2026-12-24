@@ -304,6 +304,28 @@ pub fn runs_from(folder: &Path) -> bool {
     })
 }
 
+/// The executable of every process, leaving out those that cannot be read.
+#[cfg(target_os = "macos")]
+pub(crate) fn running_executables() -> Vec<PathBuf> {
+    let pids = super::working_dir::all_pids().into_iter();
+    pids.filter_map(super::macos_proc::read_exe).collect()
+}
+
+/// The executable of every process, leaving out those that cannot be read.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn running_executables() -> Vec<PathBuf> {
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::new().with_exe(UpdateKind::Always),
+    );
+    let processes = system.processes().values();
+    processes
+        .filter_map(|process| process.exe().map(Path::to_path_buf))
+        .collect()
+}
+
 /// The name a fresh lookup reports for `pid`, as `terminate` sees it.
 #[cfg(not(target_os = "macos"))]
 fn fresh_name(pid: u32) -> Option<String> {
