@@ -3,6 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # --quick stops after the logic checks (lint, repo rules, debug build, native-checks, Sparkle startup), about 2 min
 # instead of 6; it skips the packaged app and the scene renders. TINY_BUILD_CONFIG=debug builds that app without optimizing.
+# --no-app, with --quick, builds only TinyEngine, all the checks link; CI's quick run compiles the app on another runner beside it.
 # --packaged-only runs only the part --quick skips (the release build, the packaged app check and the scene renders), so CI
 # runs the two halves side by side on two runners.
 # --no-scenes, with --packaged-only, stops before the scene renders.
@@ -10,19 +11,22 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 QUICK=0
 PACKAGED_ONLY=0
 NO_SCENES=0
+NO_APP=0
 SCENE_FILTER=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --quick) QUICK=1 ;;
     --packaged-only) PACKAGED_ONLY=1 ;;
     --no-scenes) NO_SCENES=1 ;;
+    --no-app) NO_APP=1 ;;
     --scenes) SCENE_FILTER="${2:?--scenes needs a pattern}"; shift ;;
-    *) echo "usage: $0 [--quick | --packaged-only [--no-scenes]] [--scenes REGEX]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--quick [--no-app] | --packaged-only [--no-scenes]] [--scenes REGEX]" >&2; exit 2 ;;
   esac
   shift
 done
 [ "$QUICK$PACKAGED_ONLY" != 11 ] || { echo "usage: --quick and --packaged-only are the two halves; pass one" >&2; exit 2; }
 [ "$NO_SCENES$PACKAGED_ONLY" != 10 ] || { echo "usage: --no-scenes goes with --packaged-only" >&2; exit 2; }
+[ "$NO_APP$QUICK" != 10 ] || { echo "usage: --no-app goes with --quick" >&2; exit 2; }
 # One gate at a time on this Mac: this waits its turn behind a gate in another worktree or the CI runner (gate-lock.sh).
 source "$ROOT/scripts/gate-lock.sh"
 gate_lock_acquire
@@ -250,7 +254,9 @@ PY
 # Xcode 27.2, SwiftPM builds with swiftbuild by default, which puts the module and one `TinyEngine.o` straight in the products
 # folder, so the compile below failed with "no such module 'TinyEngine'" (2026-11-30). Native is deprecated: moving these checks
 # to `swift test` targets removes this pin.
-swift build --build-system native --package-path "$ROOT/macos"
+BUILD_TARGET=()
+[ "$NO_APP" = 0 ] || BUILD_TARGET=(--target TinyEngine)
+swift build --build-system native --package-path "$ROOT/macos" ${BUILD_TARGET[@]+"${BUILD_TARGET[@]}"}
 BIN="$(swift build --build-system native --package-path "$ROOT/macos" --show-bin-path)"
 SPARKLE="$ROOT/macos/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64"
 # TINY_LOGIC_CHECKS leaves out the delegate's menu bar, whose popover is screens the checks do not compile.
@@ -828,6 +834,7 @@ PY
 codesign --force --sign - "$CHECK_APP"
 "$CHECK_APP/Contents/MacOS/native-checks" --updater-startup-check
 if [ "$QUICK" = 1 ]; then
+  [ "$NO_APP" = 0 ] || echo "NOTE: --no-app: the app itself was not compiled here"
   echo "PASS: quick run; the packaged app and scene renders were skipped, run without --quick before the merge"
   exit 0
 fi

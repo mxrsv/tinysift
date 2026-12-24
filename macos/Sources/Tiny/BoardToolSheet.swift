@@ -982,6 +982,8 @@ struct BoardToolList<Content: View>: View {
     /// For a list with one row open at a time: the open row's id, or `.some(nil)` while none is. A row opened below it stays where it was
     /// clicked while the open one closes (`BoardToolHold`). Nil for a list whose rows open on their own.
     var openRow: String??
+    /// What stands over the rows and scrolls away with them (the Browsers sheet's warnings and summary, D267); each part has its own inset.
+    var above: AnyView?
     @ViewBuilder var content: () -> Content
     /// A lazy list scrolls the row that took the focus into view: ↓ past the rows built so far reaches the next one.
     @State private var scrollTarget: String?
@@ -990,18 +992,34 @@ struct BoardToolList<Content: View>: View {
     @State private var places = BoardReviewPlaces()
 
     var body: some View {
-        stack
+        column
             .environment(\.boardToolHold, hold)
             .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .scrollView).minY }) { top in
                 places.record(BoardToolHold.topID, BoardReviewPlaces.Place(y: top, height: 0, viewport: 0))
             }
-            .padding(.horizontal, BoardLayout.sheetInset)
             .padding(.bottom, Theme.Space.s4)
-            .onKeyPress(.downArrow) { move(1) }
-            .onKeyPress(.upArrow) { move(-1) }
             .onChange(of: focus.wrappedValue) { _, id in QuickLookPanel.shared.follow(id.flatMap(path)) }
             .onChange(of: pin) { _, now in if now != nil { pin = nil } }
             .lookTableScroll(rows: rows, target: pin?.line ?? (lazy ? scrollTarget : nil), anchor: pin?.anchor)
+    }
+
+    @ViewBuilder private var column: some View {
+        if let above {
+            VStack(alignment: .leading, spacing: 0) {
+                above
+                rowStack
+            }
+        } else {
+            rowStack
+        }
+    }
+
+    /// The rows with their arrow keys: a button in `above` that has the focus takes no arrow.
+    private var rowStack: some View {
+        stack
+            .padding(.horizontal, BoardLayout.sheetInset)
+            .onKeyPress(.downArrow) { move(1) }
+            .onKeyPress(.upArrow) { move(-1) }
     }
 
     private var hold: BoardToolHold? {

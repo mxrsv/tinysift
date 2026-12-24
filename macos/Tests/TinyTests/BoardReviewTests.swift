@@ -19,6 +19,7 @@ import TinyEngine
         try theCleanTargetsOpenTheSheet()
         try await aFailedPreviewSaysWhyAndHoldsClean()
         try await aFailedFirstScanSaysWhyAndOffersTheScan()
+        try await aStoppedScanIsNoWarning()
         try await selectAllTicksEveryGroupOrClearsThem()
         try await folderSmartCleanOpensFromDiskAndKeepsTile()
         try await ticksHoldStillWhileACleansPreviewLoads()
@@ -354,6 +355,31 @@ extension BoardReviewTests {
         let sheet = review(clean)
         try check(sheet.body == .never && sheet.rows.isEmpty, "nothing found to list: \(sheet.body)")
         try check(sheet.notice != nil, "the failure is said: \(String(describing: sheet.notice))")
+    }
+
+    /// D267: a scan the person stopped is said in the header with no warning line, over the last scan's groups or with nothing kept; a
+    /// failure after it warns again.
+    fileprivate static func aStoppedScanIsNoWarning() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        await engine.failDiscover(with: .Cancelled)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let stopped = review(clean)
+        try check(stopped.stopped && stopped.notice == nil, "no warning line: \(String(describing: stopped.notice))")
+        try check(stopped.caption?.hasPrefix(BoardReview.scanStopped) == true && stopped.releasedCaption.hasPrefix(BoardReview.scanStopped),
+                  "the header says it: \(stopped.caption ?? "nil")")
+        await engine.failDiscover(with: .Busy)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let failed = review(clean)
+        try check(!failed.stopped && failed.notice != nil, "a failed scan still warns: \(String(describing: failed.notice))")
+
+        let (first, firstEngine, _, firstCleanup) = T.make()
+        defer { firstCleanup() }
+        await firstEngine.failDiscover(with: .Cancelled)
+        await first.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let never = review(first)
+        try check(never.body == .never && never.notice == nil && never.caption == BoardReview.scanStopped,
+                  "nothing kept: \(never.caption ?? "nil")")
     }
 
     /// Release 0.17 B11: a tick changed while a Clean's preview loads used to drop that preview, so no dialog appeared, and the press then
