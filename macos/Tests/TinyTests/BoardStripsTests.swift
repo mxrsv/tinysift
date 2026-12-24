@@ -392,10 +392,10 @@ import TinyEngine
         try check(BoardLayout.valueWidth("26.2 GB free", step: BoardFigure.leadStep) <= room, "26.2 GB free leads at hero in \(room) pt")
         try check(BoardLayout.valueWidth("987.6 GB free", step: BoardFigure.steps[0]) <= room, "987.6 GB free fits at the figure step")
         let caption = NSFont.systemFont(ofSize: TypeScale.size(.micro))
-        let tall = NSFont.systemFont(ofSize: TypeScale.size(BoardFigure.leadStep), weight: TypeScale.Weight.title.appKit)
+        let tall = NSFont.systemFont(ofSize: TypeScale.size(.hero), weight: TypeScale.Weight.title.appKit)
         func line(_ font: NSFont) -> CGFloat { ceil(font.ascender - font.descender + font.leading) }
-        let used = BoardLayout.labelLine + line(tall) + line(caption)
-        try check(used <= BoardLayout.tileHeight - 2 * BoardLayout.tileInset, "the label, the figure and the caption fit 80 pt: \(used)")
+        let used = BoardLayout.labelLine + line(tall) + line(caption) + BoardLayout.barLane
+        try check(used <= BoardLayout.tileHeight - 2 * BoardLayout.tileInset, "the label, the figure, the caption and the bar's lane fit 80 pt: \(used)")
     }
 
     private static func cards(_ list: [(String, UInt64)], ceilings: Set<String> = []) -> [SmartCleanCard] {
