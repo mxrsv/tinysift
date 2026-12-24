@@ -138,6 +138,7 @@ extension CleanCopy {
     static let afterYourFiles = "They wait in the Trash until you empty it."
     static let afterXcodeRest = "Xcode makes or downloads most of it again when needed."
     static let afterRuntimes = "Simulator systems come back only when you download them again in Xcode."
+    static let afterSimulators = "Data inside a deleted simulator is gone."
     static let afterTrash = "They’re gone for good."
 
     /// What follows from cleaning `card`, for a group that needs a decision (`Review first`, `Your files`, `Large downloads`, `Can’t undo`);
@@ -153,12 +154,14 @@ extension CleanCopy {
         case "models": return CleanModelNames.reviewComesBack
         case "out", "recent": return reviewProjectComesBack
         case "xc":
-            let found = Set(categories.filter { !$0.candidates.isEmpty }.map(\.id))
+            // What Clean cannot take (a report-only category) has nothing to follow.
+            let found = Set(categories.filter { CleanState.isActionable($0) && !$0.candidates.isEmpty }.map(\.id))
             let runtimes: Set<String> = ["simulator-runtimes", "simulator-runtime-images"]
             var lines: [String] = []
             if found.contains("xcode-derived") { lines.append(reviewXcodeRebuilds) }
-            if found.isEmpty || !found.subtracting(runtimes.union([xcodeArchivesID, "xcode-derived"])).isEmpty { lines.append(afterXcodeRest) }
+            if found.isEmpty || !found.subtracting(runtimes.union([xcodeArchivesID, "xcode-derived", "simulator-devices"])).isEmpty { lines.append(afterXcodeRest) }
             if !found.isDisjoint(with: runtimes) { lines.append(afterRuntimes) }
+            if found.contains("simulator-devices") { lines.append(afterSimulators) }
             if found.contains(xcodeArchivesID) { lines.append(reviewArchivesLost) }
             return lines.joined(separator: " ")
         default: return card.pill == "Your files" ? afterYourFiles : nil

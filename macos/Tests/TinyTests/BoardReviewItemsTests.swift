@@ -80,6 +80,7 @@ import TinyEngine
         try check(line("xcode-devicesupport") == CleanCopy.afterXcodeRest, "no archive found, none named: \(line("xcode-devicesupport") ?? "nil")")
         try check(line(CleanCopy.xcodeArchivesID) == CleanCopy.reviewArchivesLost, "an archive cannot be made again")
         try check(line("simulator-runtimes") == CleanCopy.afterRuntimes, "a simulator system comes back only by hand")
+        try check(line("simulator-devices") == CleanCopy.afterSimulators, "a deleted simulator's data is gone")
         try check(line("xcode-derived", CleanCopy.xcodeArchivesID) == "\(CleanCopy.reviewXcodeRebuilds) \(CleanCopy.reviewArchivesLost)",
                   "build files are named only where some were found")
         let (clean, cleanup) = await scanned()

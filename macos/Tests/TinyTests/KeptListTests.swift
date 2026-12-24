@@ -168,7 +168,7 @@ import TinyEngine
                   "the last list and its figure stay")
     }
 
-    /// A list lives 7 days from its scan: a rescan stopped on day 6 leaves it dated day 0 (a move goes through the same date).
+    /// A list lives 7 days from its scan: a rescan stopped on day 6 leaves it dated day 0 (a move takes its date from the same place, not tried here).
     private static func aStoppedRescanGivesAnOldListNoNewDate() async throws {
         let rig = Rig()
         defer { rig.end() }
