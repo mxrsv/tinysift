@@ -180,6 +180,7 @@ impl Reader<'_> {
             is_tinysift: false,
             check_path: None,
             deferred: false,
+            opened: false,
         }
     }
 
@@ -363,15 +364,6 @@ impl Reader<'_> {
         item
     }
 
-    /// A deferred app goes by its file name: its own name is inside it.
-    fn app_name(path: &Path, deferred: bool) -> String {
-        if deferred {
-            owner::file_name(path)
-        } else {
-            owner::app_name(path)
-        }
-    }
-
     fn open_at_login_item(&self, app: &ListedApp) -> LoginItem {
         let id = match (&app.path, &app.name) {
             (Some(path), _) => format!("login:{}", path.display()),
@@ -390,7 +382,11 @@ impl Reader<'_> {
         item.name = app
             .path
             .as_deref()
-            .map(|path| Self::app_name(path, item.deferred))
+            .map(if item.deferred {
+                owner::file_name
+            } else {
+                owner::app_name
+            })
             .or_else(|| app.name.clone())
             .unwrap_or_default();
         item.app_path = app.path.clone();
@@ -398,19 +394,13 @@ impl Reader<'_> {
         item.owner = match &app.path {
             Some(path) => match self.index.by_path(path) {
                 Some(found) => Owner::installed(found),
-                None if std::fs::symlink_metadata(path).is_ok() => Owner {
-                    state: OwnerState::Installed,
-                    name: Some(Self::app_name(path, item.deferred)),
-                    bundle_id: (!item.deferred)
-                        .then(|| {
-                            crate::plist::read_string(
-                                &path.join("Contents/Info.plist"),
-                                "CFBundleIdentifier",
-                            )
-                        })
-                        .flatten(),
-                    app_path: Some(path.clone()),
-                },
+                None if std::fs::symlink_metadata(path).is_ok() => {
+                    if item.deferred {
+                        Owner::unopened(path)
+                    } else {
+                        Owner::opened(path)
+                    }
+                }
                 None => Owner {
                     state: OwnerState::Gone,
                     name: Some(owner::file_name(path)),
@@ -551,6 +541,7 @@ pub fn discover(env: &Env) -> LoginItemsReport {
         items,
         open_at_login_available,
         warnings,
+        running_apps: reader.launchd.running_apps,
     }
 }
 

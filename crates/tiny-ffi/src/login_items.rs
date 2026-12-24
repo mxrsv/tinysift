@@ -131,8 +131,8 @@ pub struct FfiLoginItemsReport {
     /// section's switches are locked.
     pub open_at_login_available: bool,
     pub warnings: Vec<String>,
-    /// A background read left some items' files unopened, so they stay
-    /// unchecked: read again with `background: false` once the person looks.
+    /// Some items' files lie in a folder macOS asks about and were not
+    /// opened: they stay unchecked until `login_item_signatures(false)`.
     pub deferred: bool,
 }
 
@@ -144,8 +144,11 @@ pub struct FfiLoginItemCheck {
     pub apple: bool,
     pub not_apple_signed: bool,
     pub team_id: Option<String>,
-    /// A better owner, found through the team id.
+    /// A better owner, found through the team id or inside an app the first
+    /// paint did not open.
     pub owner: Option<FfiLoginItemOwner>,
+    /// The process of such an app, when it runs.
+    pub pid: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -199,17 +202,15 @@ pub struct FfiLoginItemChange {
 impl TinySession {
     /// The first paint: everything that starts on its own, without
     /// signature checks (a few tens of ms). Takes the Login Items scan slot.
-    /// `background` is a read nobody asked for: neither it nor the signature
-    /// step after it opens a file in a folder macOS asks about.
-    pub fn login_items(&self, background: bool) -> Result<FfiLoginItemsReport, FfiError> {
+    /// Opens no file in a folder macOS asks about, so it raises no question
+    /// and never waits for one with the slot held.
+    pub fn login_items(&self) -> Result<FfiLoginItemsReport, FfiError> {
         let _gate = self.begin_scan(ScanSlot::LoginItems)?;
         let home = home()?;
         let runner = RealRunner;
         let list = SessionList;
         let mut env = Env::for_home(&home, &runner, &list);
-        if background {
-            env.guarded = GuardedFolders::for_home(&home);
-        }
+        env.guarded = GuardedFolders::for_home(&home);
         let report = login_items::discover(&env);
         let out = report_record(&report);
         self.login_items_state().last = Some(report);
@@ -218,15 +219,20 @@ impl TinySession {
 
     /// The slow step over the last `login_items` read: `codesign` in
     /// parallel, cached across calls. Read-only and outside the gate.
-    /// Empty before any `login_items`.
-    pub fn login_item_signatures(&self) -> Vec<FfiLoginItemCheck> {
+    /// Empty before any `login_items`. A `background` step, which nobody asked
+    /// for, leaves the `deferred` items unchecked; otherwise it opens them, and
+    /// macOS may ask the person for their folder.
+    pub fn login_item_signatures(&self, background: bool) -> Vec<FfiLoginItemCheck> {
         let (report, cache) = {
             let state = self.login_items_state();
             (state.last.clone(), Arc::clone(&state.signatures))
         };
-        let Some(report) = report else {
+        let Some(mut report) = report else {
             return Vec::new();
         };
+        if !background {
+            login_items::open_deferred(&mut report);
+        }
         let checks = login_items::check_signatures(&report, &RealRunner, &cache);
         checks.iter().map(check_record).collect()
     }
@@ -406,6 +412,7 @@ fn check_record(check: &ItemCheck) -> FfiLoginItemCheck {
         not_apple_signed: check.not_apple_signed,
         team_id: check.team_id.clone(),
         owner: check.owner.as_ref().map(owner_record),
+        pid: check.pid,
     }
 }
 
@@ -421,7 +428,7 @@ mod tests {
             session.login_item_turn_off("gui:/nowhere/x.plist".into()),
             Err(FfiError::Busy)
         ));
-        assert!(matches!(session.login_items(true), Err(FfiError::Busy)));
+        assert!(matches!(session.login_items(), Err(FfiError::Busy)));
         drop(scan);
         let write = session.begin().unwrap();
         assert!(matches!(
@@ -452,6 +459,6 @@ mod tests {
 
     #[test]
     fn the_signature_step_is_empty_before_a_read() {
-        assert!(TinySession::new().login_item_signatures().is_empty());
+        assert!(TinySession::new().login_item_signatures(false).is_empty());
     }
 }

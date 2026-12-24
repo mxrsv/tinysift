@@ -29,6 +29,8 @@ pub struct State {
     pub failing: HashSet<&'static str>,
     pub apple_signed: HashSet<PathBuf>,
     pub teams: HashMap<PathBuf, String>,
+    /// `codesign` never answers about these, as while macOS asks.
+    pub unanswered: HashSet<PathBuf>,
     next_pid: u32,
 }
 
@@ -164,6 +166,15 @@ impl FakeMac {
 
     fn codesign(&self, args: &[&str]) -> Result<CommandOutcome, CommandError> {
         let state = self.state.lock().unwrap();
+        if args
+            .last()
+            .is_some_and(|path| state.unanswered.contains(Path::new(path)))
+        {
+            return Err(CommandError::Timeout {
+                bin: CODESIGN.into(),
+                timeout_ms: 15_000,
+            });
+        }
         match args {
             ["--verify", "-R=anchor apple", "--", path] => {
                 if state.apple_signed.contains(Path::new(path)) {

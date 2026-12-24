@@ -268,9 +268,9 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   `/usr/libexec` or `/usr/sbin` or is signed by Apple
   ([`deny.rs`](../../crates/tiny-core/src/login_items/deny.rs)); never listed or touched. Not: a
   `com.apple.*` label, which alone hides nothing and, unsigned, is flagged `notAppleSigned`.
-- **Deferred item** (`deferred`) — A login item whose files lie in a folder macOS asks about, listed by a background read without
-  opening them ([`guarded.rs`](../../crates/tiny-core/src/login_items/guarded.rs)). Unchecked, so neither cleared nor suspicious; the
-  Login Items sheet reads again and checks it.
+- **Deferred item** (`deferred`) — A login item whose files lie in a folder macOS asks about, listed by the app
+  without opening them ([`guarded.rs`](../../crates/tiny-core/src/login_items/guarded.rs)). Unchecked, so neither cleared nor suspicious; opening
+  the Login Items sheet checks it.
 - **Turned-off record** (`TurnedOff`) — Core's own note of what TinySift turned off
   ([`records.rs`](../../crates/tiny-core/src/login_items/records.rs)), so an Open at Login app that
   macOS no longer lists is still drawn Off with a working switch after a relaunch.

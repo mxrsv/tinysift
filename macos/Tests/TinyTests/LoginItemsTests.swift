@@ -11,9 +11,9 @@ final class FakeLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
     private var answer: (String, LoginItemsState.Direction) -> FfiLoginItemChange
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private(set) var reads = 0
-    /// Whether each read was a background one, and whether such a read leaves items unchecked.
-    private(set) var backgroundReads: [Bool] = []
-    var defersInBackground = false
+    /// Whether each signature step was a background one, and whether reads leave items unopened.
+    private(set) var backgroundChecks: [Bool] = []
+    var defers = false
     private(set) var calls: [String] = []
     private var holdChanges = false
     var readError: FfiError?
@@ -46,18 +46,22 @@ final class FakeLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
         for continuation in held { continuation.resume() }
     }
 
-    func loginItems(background: Bool) async throws -> FfiLoginItemsReport {
+    func loginItems() async throws -> FfiLoginItemsReport {
         try lock.withLock {
             reads += 1
-            backgroundReads.append(background)
             if let readError { throw readError }
             var report = report
-            report.deferred = background && defersInBackground
+            report.deferred = defers
             return report
         }
     }
 
-    func loginItemSignatures() async -> [FfiLoginItemCheck] { lock.withLock { checks } }
+    func loginItemSignatures(background: Bool) async -> [FfiLoginItemCheck] {
+        lock.withLock {
+            backgroundChecks.append(background)
+            return checks
+        }
+    }
 
     func loginItemTurnOff(_ id: String) async throws -> FfiLoginItemChange { await change(id, .off) }
 
@@ -98,10 +102,10 @@ private final class OwnLoginItem: LoginItem {
         try await aBusyGuardRefusesVisibly()
         try await tinySiftsOwnRowIsAddedOnce()
         try await aFailedFirstReadIsSaidAndALaterOneKeepsTheList()
-        try await onlyTheSheetChecksWhatTheLaunchReadLeft()
+        try await onlyTheSheetChecksWhatTheLaunchLeft()
         print(
             "PASS: 10 Login Items checks (listed in every build, groups and order, owner notes, pending/done/Undo, locked press, "
-                + "real state read back, Refresh during a change, busy guard, signature step, TinySift's own row, failed reads, launch read)")
+                + "real state read back, Refresh during a change, busy guard, signature step, TinySift's own row, failed reads, launch check)")
     }
 
     // MARK: Fixtures
@@ -205,35 +209,34 @@ private final class OwnLoginItem: LoginItem {
         try check(state.notice?.text == "BetterDisplay won’t open at login.", "an app that opens at login says it won’t")
     }
 
-    /// D268: the launch read is a background one; opening the sheet reads again only when that read left items unchecked, and once.
-    private static func onlyTheSheetChecksWhatTheLaunchReadLeft() async throws {
-        func settle(_ state: LoginItemsState, _ engine: FakeLoginItemsEngine, reads: Int) async throws {
-            for _ in 0..<500 where engine.reads < reads || state.isReading { try await Task.sleep(for: .milliseconds(2)) }
+    /// D268: the launch checks in the background; opening the sheet checks once what that left, and never reads the list again (D94).
+    private static func onlyTheSheetChecksWhatTheLaunchLeft() async throws {
+        func settle(_ engine: FakeLoginItemsEngine, checks: Int) async throws {
+            for _ in 0..<500 where engine.backgroundChecks.count < checks { try await Task.sleep(for: .milliseconds(2)) }
         }
         let engine = FakeLoginItemsEngine(items: fixture)
-        engine.defersInBackground = true
+        engine.defers = true
         let (state, _) = state(engine)
         state.readIfNeeded()
-        try await settle(state, engine, reads: 1)
-        state.readIfNeeded()
-        try check(engine.backgroundReads == [true], "launch reads once, in the background: \(engine.backgroundReads)")
+        try await settle(engine, checks: 1)
+        try check(engine.backgroundChecks == [true], "launch checks in the background: \(engine.backgroundChecks)")
         await state.sheetOpened()?.value
-        try check(engine.backgroundReads == [true, false], "the sheet reads what launch left: \(engine.backgroundReads)")
-        try check(state.sheetOpened() == nil && engine.reads == 2, "a second opening reads nothing new")
+        try check(engine.backgroundChecks == [true, false] && engine.reads == 1, "the sheet checks what launch left: \(engine.backgroundChecks)")
+        try check(state.sheetOpened() == nil, "a second opening checks nothing new")
 
         let early = FakeLoginItemsEngine(items: fixture)
-        early.defersInBackground = true
+        early.defers = true
         let (racing, _) = Self.state(early)
         racing.readIfNeeded()
         racing.sheetOpened()
-        try await settle(racing, early, reads: 2)
-        try check(early.backgroundReads == [true, false], "a sheet opened during the launch read is followed by a full one: \(early.backgroundReads)")
+        try await settle(early, checks: 1)
+        try check(early.backgroundChecks == [false] && early.reads == 1, "a sheet opened during the launch read is served by it: \(early.backgroundChecks)")
 
         let plain = FakeLoginItemsEngine(items: fixture)
         let (calm, _) = Self.state(plain)
         calm.readIfNeeded()
-        try await settle(calm, plain, reads: 1)
-        try check(calm.sheetOpened() == nil && plain.reads == 1, "with nothing left unchecked the sheet reads nothing (D94)")
+        try await settle(plain, checks: 1)
+        try check(calm.sheetOpened() == nil && plain.reads == 1, "with nothing left unchecked the sheet runs nothing")
     }
 
     private static func aLockedPressSaysWhyAndRunsNothing() async throws {

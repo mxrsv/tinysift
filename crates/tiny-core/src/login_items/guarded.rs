@@ -1,6 +1,6 @@
-//! Folders macOS asks the person about before a program reads them. A read
-//! nobody asked for (at launch) opens nothing there, or the first thing the
-//! app shows is a permission question about a folder it never mentioned.
+//! Folders macOS asks the person about before a program reads them. The app's
+//! first paint opens nothing there, or the first thing it shows is a
+//! permission question about a folder it never mentioned.
 
 use std::path::{Path, PathBuf};
 
@@ -16,7 +16,7 @@ const IN_HOME: &[&str] = &[
 /// Removable and network volumes are asked about too.
 const VOLUMES: &str = "/Volumes";
 
-/// The folders a read leaves alone; empty when the person asked for it.
+/// The folders a read leaves alone; empty for one that opens everything.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GuardedFolders {
     roots: Vec<PathBuf>,
@@ -47,8 +47,15 @@ impl GuardedFolders {
     /// Whether opening `path` could make macOS ask: it, or what its links
     /// lead to, lies in one of the folders.
     pub fn covers(&self, path: &Path) -> bool {
-        !self.roots.is_empty()
-            && (self.holds(path) || path.canonicalize().is_ok_and(|real| self.holds(&real)))
+        if self.roots.is_empty() {
+            return false;
+        }
+        // A file that is gone still leads somewhere: its nearest folder does.
+        self.holds(path)
+            || path
+                .ancestors()
+                .find_map(|part| part.canonicalize().ok())
+                .is_some_and(|real| self.holds(&real))
     }
 
     /// Letter case is ignored, as the startup disk ignores it.
@@ -101,6 +108,11 @@ mod tests {
         std::fs::write(home.join("Documents/tool"), b"").unwrap();
         let link = dir.path().join("tool");
         std::os::unix::fs::symlink(home.join("Documents/tool"), &link).unwrap();
-        assert!(GuardedFolders::for_home(&home).covers(&link));
+        let folder = dir.path().join("tools");
+        std::os::unix::fs::symlink(home.join("Documents"), &folder).unwrap();
+        let guarded = GuardedFolders::for_home(&home);
+        assert!(guarded.covers(&link));
+        assert!(guarded.covers(&folder.join("A.app/Contents/MacOS/gone")));
+        assert!(!guarded.covers(&dir.path().join("gone")));
     }
 }

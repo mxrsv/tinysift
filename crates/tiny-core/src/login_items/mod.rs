@@ -10,9 +10,10 @@
 //! own items and fills `not_apple_signed` and team owners. `sfltool` is
 //! never run: it can raise an administrator prompt.
 //!
-//! A read nobody asked for sets [`Env::guarded`]: an item whose files lie in
-//! a folder macOS asks about is listed from its plist alone, marked
-//! `deferred` and left unchecked by both steps, never judged.
+//! The app sets [`Env::guarded`]: an item whose files lie in a folder macOS
+//! asks about is listed from its plist alone, marked `deferred` and left
+//! unchecked by both steps, never judged. [`open_deferred`] ends that before
+//! the signature step, once the person looks at the list.
 //!
 //! Writes ([`turn_off`], [`turn_on`]) act only on `switchable` items, in
 //! the user's own `gui/<uid>` domain or the Open at Login list, and never
@@ -42,7 +43,7 @@ use crate::runner::CommandRunner;
 pub use actions::{
     stops_now, turn_off, turn_on, ChangeOutcome, ChangeReport, LoginItemError, Refusal,
 };
-pub use check::{apply_checks, check_signatures, list, ItemCheck};
+pub use check::{apply_checks, check_signatures, list, open_deferred, ItemCheck};
 pub use deny::SignatureCache;
 pub use discover::{control_for, discover, start_kind};
 pub use guarded::GuardedFolders;
@@ -190,6 +191,9 @@ pub struct LoginItem {
     /// what the paths alone say and the signature check passes it by.
     #[serde(skip)]
     pub deferred: bool,
+    /// [`open_deferred`] has opened it: its check carries what was read.
+    #[serde(skip)]
+    pub(crate) opened: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -201,6 +205,9 @@ pub struct LoginItemsReport {
     pub open_at_login_available: bool,
     /// What could not be read; the list is still drawn without it.
     pub warnings: Vec<String>,
+    /// Running apps by bundle id, for the items [`open_deferred`] opens.
+    #[serde(skip)]
+    pub(crate) running_apps: std::collections::HashMap<String, u32>,
 }
 
 /// The folders read.

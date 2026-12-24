@@ -970,7 +970,7 @@ fn first_paint_over_80_items_is_fast_and_signatures_are_cached() {
 // ---------- Folders macOS asks about ----------
 
 #[test]
-fn a_read_nobody_asked_for_opens_nothing_in_a_guarded_folder() {
+fn the_app_opens_nothing_in_a_guarded_folder_until_asked() {
     let fx = Fixture::new();
     let home = fx.dir.path().join("home");
     let documents = home.join("Documents");
@@ -999,7 +999,10 @@ fn a_read_nobody_asked_for_opens_nothing_in_a_guarded_folder() {
     );
     fx.user_agent("dev.t.link", &link.to_string_lossy(), "");
     fx.user_agent("dev.t.outside", &outside.to_string_lossy(), "");
-    let mac = FakeMac::default();
+    let mac = FakeMac::default().with(|s| {
+        s.gui
+            .insert("application.com.example.mine.1.2".into(), Some(77));
+    });
     let list = MemoryList::with(&[&app]);
     let mut env = fx.env(&mac, &list);
     env.guarded = GuardedFolders::for_home(&home);
@@ -1028,9 +1031,19 @@ fn a_read_nobody_asked_for_opens_nothing_in_a_guarded_folder() {
         );
     }
 
+    // A check macOS holds up says nothing, and is not remembered.
+    open_deferred(&mut report);
+    mac.state.lock().unwrap().unanswered.insert(script.clone());
+    let checks = check_signatures(&report, &mac, &cache);
+    let pretend = item(&report, "com.apple.pretend").id.clone();
+    assert!(checks.iter().all(|c| c.id != pretend), "{checks:?}");
+    mac.state.lock().unwrap().unanswered.clear();
+
     // Asked for: everything is opened and judged.
-    env.guarded = GuardedFolders::none();
-    let report = super::list(&env, &cache);
+    let checks = check_signatures(&report, &mac, &cache);
+    let login = checks.iter().find(|c| c.id.starts_with("login:")).unwrap();
+    assert_eq!(login.pid, Some(77), "its bundle id says it runs");
+    apply_checks(&mut report, &checks);
     assert!(report
         .items
         .iter()

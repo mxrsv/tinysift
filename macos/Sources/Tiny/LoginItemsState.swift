@@ -15,8 +15,8 @@ import TinyEngine
 //   LoginItemsNotice                       the sheet's one result line (pending, done with Undo, a problem, a locked press)
 
 protocol LoginItemsEngine: Sendable {
-    func loginItems(background: Bool) async throws -> FfiLoginItemsReport
-    func loginItemSignatures() async -> [FfiLoginItemCheck]
+    func loginItems() async throws -> FfiLoginItemsReport
+    func loginItemSignatures(background: Bool) async -> [FfiLoginItemCheck]
     func loginItemTurnOff(_ id: String) async throws -> FfiLoginItemChange
     func loginItemTurnOn(_ id: String) async throws -> FfiLoginItemChange
 }
@@ -77,8 +77,8 @@ final class LoginItemsState {
     @ObservationIgnored private var rereadAfterChange = false
     /// Bumped by each read, so a slow signature step from an older read is dropped.
     @ObservationIgnored private var generation = 0
-    /// The person opened the sheet or asked for a read. Until then a read opens nothing in a folder macOS asks about, so launching the
-    /// app raises no permission question (D268); from then on every read opens everything.
+    /// The person opened the sheet or asked for a read. Until then the signature step opens nothing in a folder macOS asks about, so
+    /// launching the app raises no permission question (D268); from then on it checks every item.
     @ObservationIgnored private var asked = false
     /// The last read left such items unchecked.
     @ObservationIgnored private var deferred = false
@@ -124,13 +124,14 @@ final class LoginItemsState {
         if phase == .idle { _ = read(endingNotice: true) }
     }
 
-    /// The sheet opened: reads if nothing has yet, or if the background read left items unchecked. A background read still running is
-    /// followed by a full one.
+    /// The sheet opened: reads if nothing has yet, and checks the items the launch left unchecked. A read still running checks them itself.
     @discardableResult
     func sheetOpened() -> Task<Void, Never>? {
         asked = true
-        guard phase == .idle || deferred else { return nil }
-        return read(endingNotice: false)
+        if phase == .idle { return read(endingNotice: true) }
+        guard deferred, phase != .reading else { return nil }
+        let read = generation
+        return Task { await signatures(read) }
     }
 
     /// Reads everything that starts on its own again (⌘R). During a change it waits for the change to end; a read already running
@@ -156,11 +157,10 @@ final class LoginItemsState {
         phase = .reading
         generation += 1
         let read = generation
-        let background = !asked
         ownItem?.refresh()
         return Task {
             do {
-                let report = try await engine.loginItems(background: background)
+                let report = try await engine.loginItems()
                 guard read == generation else { return }
                 coreRows = report.items.map { LoginItemRow($0, listAvailable: report.openAtLoginAvailable) }
                 readAt = now()
@@ -169,11 +169,7 @@ final class LoginItemsState {
                 if !report.warnings.isEmpty, !keepsUndo {
                     notice = LoginItemsNotice(tone: .warning, text: LoginItemsCopy.readWarning(report.warnings))
                 }
-                if background, asked, deferred {
-                    await self.read(endingNotice: false)?.value
-                } else {
-                    await signatures(read)
-                }
+                await signatures(read)
             } catch {
                 guard read == generation else { return }
                 // A read refused or failed after an earlier one keeps that list and says why; with nothing read, the page says it.
@@ -192,7 +188,9 @@ final class LoginItemsState {
     /// The slow step after the first paint: drops what Apple signed, marks `com.apple.*` items Apple did not sign, and names a better
     /// owner where the developer's team id found one.
     private func signatures(_ read: Int) async {
-        let checks = await engine.loginItemSignatures()
+        let background = !asked
+        if !background { deferred = false }
+        let checks = await engine.loginItemSignatures(background: background)
         guard read == generation, !checks.isEmpty else { return }
         let byID = Dictionary(checks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         coreRows = coreRows.compactMap { row in

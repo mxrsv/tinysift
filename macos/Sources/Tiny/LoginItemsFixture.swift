@@ -137,13 +137,13 @@ final class DisplayLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
         self.stallsChange = stallsChange
     }
 
-    func loginItems(background: Bool) async throws -> FfiLoginItemsReport {
+    func loginItems() async throws -> FfiLoginItemsReport {
         if stallsRead { try await Task.sleep(for: .seconds(3_600)) }
         if failsRead { throw FfiError.Busy }
         return FfiLoginItemsReport(items: items, openAtLoginAvailable: true, warnings: [], deferred: false)
     }
 
-    func loginItemSignatures() async -> [FfiLoginItemCheck] { [] }
+    func loginItemSignatures(background: Bool) async -> [FfiLoginItemCheck] { [] }
 
     func loginItemTurnOff(_ id: String) async throws -> FfiLoginItemChange {
         if stallsChange { try await Task.sleep(for: .seconds(3_600)) }

@@ -56,6 +56,7 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
     /// Folds the slow signature check's verdict into this row, including a developer-team owner when found.
     mutating func apply(_ check: FfiLoginItemCheck) {
         notAppleSigned = notAppleSigned || check.notAppleSigned
+        if check.pid != nil { running = true }
         guard let found = check.owner else { return }
         let name = found.state == .unknown ? nil : found.name
         ownerName = name
@@ -92,7 +93,8 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
         running = item.pid != nil
         notAppleSigned = item.notAppleSigned
         turnedBackOn = item.turnedBackOn
-        isTinySift = item.isTinysift
+        // Core knows it by its bundle id, which it does not read while the app lies in a folder macOS asks about (D268).
+        isTinySift = item.isTinysift || (item.appPath != nil && item.appPath == Bundle.main.bundlePath)
         switch item.control {
         case .switchable: lock = section == .openAtLogin && !listAvailable && item.location == .loginItemsList ? .listUnavailable : nil
         case .admin: lock = .admin

@@ -254,10 +254,20 @@ impl SignatureCache {
     }
 }
 
-/// Checks one file, through the cache.
+/// Checks one file, through the cache. A check that did not finish reads as
+/// unsigned here, and is not remembered.
 pub fn check(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) -> Signature {
+    verdict(path, runner, cache).unwrap_or(Signature {
+        apple: false,
+        team_id: None,
+    })
+}
+
+/// `None` when `codesign` did not finish, as while macOS waits for the person
+/// to answer its question about the file's folder.
+fn verdict(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) -> Option<Signature> {
     if let Some(found) = cache.get(path) {
-        return found;
+        return Some(found);
     }
     let path_text = path.to_string_lossy();
     let apple = runner
@@ -266,27 +276,29 @@ pub fn check(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) ->
             &["--verify", "-R=anchor apple", "--", &path_text],
             CODESIGN_TIMEOUT,
         )
-        .is_ok_and(|outcome| outcome.success());
+        .ok()?
+        .success();
     let team_id = if apple {
         None
     } else {
-        runner
+        let outcome = runner
             .output(
                 CODESIGN,
                 &["-dv", "--verbose=2", "--", &path_text],
                 CODESIGN_TIMEOUT,
             )
-            .ok()
-            .and_then(|outcome| parse_team_id(&outcome.stderr).or(parse_team_id(&outcome.stdout)))
+            .ok()?;
+        parse_team_id(&outcome.stderr).or(parse_team_id(&outcome.stdout))
     };
     let signature = Signature { apple, team_id };
     cache.put(path, signature.clone());
-    signature
+    Some(signature)
 }
 
 /// Checks every path, `CHECK_THREADS` at a time, on a pool of its own so
 /// nothing queues behind or ahead of Rayon's global pool. Paths already in
-/// `cache` are answered without spawning any threads.
+/// `cache` are answered without spawning any threads; one whose check did not
+/// finish is left out.
 pub fn check_all(
     paths: &[PathBuf],
     runner: &dyn CommandRunner,
@@ -314,12 +326,12 @@ pub fn check_all(
         Ok(pool) => pool.install(|| {
             uncached
                 .par_iter()
-                .map(|path| ((*path).clone(), check(path, runner, cache)))
+                .filter_map(|path| Some(((*path).clone(), verdict(path, runner, cache)?)))
                 .collect()
         }),
         Err(_) => uncached
             .iter()
-            .map(|path| ((*path).clone(), check(path, runner, cache)))
+            .filter_map(|path| Some(((*path).clone(), verdict(path, runner, cache)?)))
             .collect(),
     };
     results.extend(fresh);

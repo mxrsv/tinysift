@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use super::discover::{discover, is_tinysift, sort_items};
-use super::{deny, Env, LoginItem, LoginItemsReport, Owner, OwnerState, SignatureCache};
+use super::discover::{discover, is_app_executable, is_tinysift, sort_items};
+use super::{deny, Env, ItemKind, LoginItem, LoginItemsReport, Owner, OwnerState, SignatureCache};
 use crate::runner::CommandRunner;
 /// What the signature check found for one item.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,12 +17,40 @@ pub struct ItemCheck {
     pub not_apple_signed: bool,
     pub team_id: Option<String>,
     /// A better owner found through the team id, when the item had none.
+    /// Or the owner read from an item [`open_deferred`] opened.
     pub owner: Option<Owner>,
+    /// The process of an app [`open_deferred`] opened, when it runs.
+    pub pid: Option<u32>,
+}
+
+/// Opens what the first paint left alone (`deferred`), for a person who asked:
+/// macOS may put its folder question now. The signature step then checks these
+/// items too. Read-only.
+pub fn open_deferred(report: &mut LoginItemsReport) {
+    for item in report.items.iter_mut().filter(|item| item.deferred) {
+        item.deferred = false;
+        item.opened = true;
+        item.runs_app_executable = is_app_executable(item.program.as_deref());
+        if item.owner.bundle_id.is_none() {
+            if let Some(app) = item.owner.app_path.clone() {
+                item.owner = Owner::opened(&app);
+                item.is_tinysift = is_tinysift(&item.owner);
+            }
+        }
+        if item.kind == ItemKind::OpenAtLogin {
+            item.pid = item
+                .owner
+                .bundle_id
+                .as_ref()
+                .and_then(|id| report.running_apps.get(id).copied());
+        }
+    }
 }
 
 /// The slow step: `codesign` on every item's program (or script), in
-/// parallel, cached. Read-only. A `deferred` item gets no verdict at all: it
-/// is unchecked, neither cleared nor suspicious.
+/// parallel, cached. Read-only. A `deferred` item, and one `codesign`
+/// did not finish on, gets no verdict at all: it is unchecked, neither cleared
+/// nor suspicious.
 pub fn check_signatures(
     report: &LoginItemsReport,
     runner: &dyn CommandRunner,
@@ -65,7 +93,7 @@ pub fn check_signatures(
     report
         .items
         .iter()
-        .filter(|item| !item.deferred)
+        .filter(|item| !item.deferred && (item.check_path.is_none() || signature(item).is_some()))
         .map(|item| {
             let found = signature(item);
             let apple = found.is_some_and(|s| s.apple);
@@ -80,13 +108,18 @@ pub fn check_signatures(
                         .as_ref()
                         .and_then(|t| teams.get(t).cloned().flatten())
                 })
-                .flatten();
+                .flatten()
+                .or_else(|| {
+                    (item.opened && item.owner.state == OwnerState::Installed)
+                        .then(|| item.owner.clone())
+                });
             ItemCheck {
                 id: item.id.clone(),
                 apple,
                 not_apple_signed: is_apple_label && !apple,
                 team_id,
                 owner,
+                pid: item.pid.filter(|_| item.opened),
             }
         })
         .collect()

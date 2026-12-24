@@ -40,6 +40,29 @@ impl Owner {
         }
     }
 
+    /// An app the index does not hold, named from its own files.
+    pub(super) fn opened(app: &Path) -> Self {
+        Self {
+            state: OwnerState::Installed,
+            name: Some(app_name(app)),
+            bundle_id: crate::plist::read_string(
+                &app.join("Contents/Info.plist"),
+                "CFBundleIdentifier",
+            ),
+            app_path: Some(app.to_path_buf()),
+        }
+    }
+
+    /// The same app without opening it: its file name, and no bundle id.
+    pub(super) fn unopened(app: &Path) -> Self {
+        Self {
+            state: OwnerState::Installed,
+            name: Some(file_name(app)),
+            bundle_id: None,
+            app_path: Some(app.to_path_buf()),
+        }
+    }
+
     pub fn installed(app: &InstalledApp) -> Self {
         Self {
             state: OwnerState::Installed,
@@ -262,22 +285,10 @@ fn resolve_with(
         }
         if is_plain_dir(&app) {
             // Installed somewhere the index does not look.
-            if !opens {
-                return Owner {
-                    state: OwnerState::Installed,
-                    name: Some(file_name(&app)),
-                    bundle_id: None,
-                    app_path: Some(app),
-                };
-            }
-            return Owner {
-                state: OwnerState::Installed,
-                name: Some(app_name(&app)),
-                bundle_id: crate::plist::read_string(
-                    &app.join("Contents/Info.plist"),
-                    "CFBundleIdentifier",
-                ),
-                app_path: Some(app),
+            return if opens {
+                Owner::opened(&app)
+            } else {
+                Owner::unopened(&app)
             };
         }
         if let Some(moved) = index.by_name(&file_name(&app)) {
