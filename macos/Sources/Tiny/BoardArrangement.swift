@@ -70,8 +70,8 @@ struct BoardArrangement: Equatable, Codable, Sendable {
 
     static func key(of tool: AppState.Screen) -> String { "tool.\(String(describing: tool))" }
 
-    /// A tile with no hide control and no drag: Smart Clean (D58), and the tile that says no agent runs (D25).
-    static func isLocked(_ tileID: String) -> Bool { ["smart-clean", "agents-none"].contains(tileID) }
+    /// A tile with no hide control and no drag: Smart Clean (D58).
+    static func isLocked(_ tileID: String) -> Bool { tileID == "smart-clean" }
 
     /// The tiles whose sidebar page was hidden in Settings, for the board's first opening (D123).
     static func keys(hiding page: AppState.Screen) -> [String] {
@@ -116,8 +116,8 @@ struct BoardArrangement: Equatable, Codable, Sendable {
         let full = fullOrder(free, in: strip)
         let rank = Dictionary(uniqueKeysWithValues: full.enumerated().map { ($1, $0) })
         let sorted = free.sorted { rank[Self.key($0.id), default: 0] < rank[Self.key($1.id), default: 0] }
-        let all = sorted + tiles.filter { Self.isLocked($0.id) }
-        return (all.filter { !hidden.contains(Self.key($0.id)) }, all.filter { hidden.contains(Self.key($0.id)) })
+        return (sorted.filter { !hidden.contains(Self.key($0.id)) } + tiles.filter { Self.isLocked($0.id) },
+                sorted.filter { hidden.contains(Self.key($0.id)) })
     }
 
     private func fullOrder(_ free: [BoardTileContent], in strip: BoardStripID) -> [String] {

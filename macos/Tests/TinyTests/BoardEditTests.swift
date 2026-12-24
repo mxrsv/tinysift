@@ -45,10 +45,8 @@ import Foundation
     }
 
     private static func generatedTilesAreLocked() throws {
-        for id in ["smart-clean", "agents-none"] {
-            try check(BoardArrangement.isLocked(id), "\(id) has no controls (D25, D58)")
-        }
-        for id in ["cpu", "disk", "tool.projects", "sessions", "applications", "login-items", "limit-codex", "limit-claudeCode-work"] {
+        try check(BoardArrangement.isLocked("smart-clean"), "Smart Clean has no controls (D58)")
+        for id in ["agents-none", "cpu", "disk", "tool.projects", "sessions", "applications", "login-items", "limit-codex", "limit-claudeCode-work"] {
             try check(!BoardArrangement.isLocked(id), "\(id) is a fixed tile (D25, D122)")
         }
         let agents = [tile("limit-claudeCode"), tile("limit-codex"), tile("sessions")]
@@ -210,6 +208,8 @@ import Foundation
         restored.show("agents-none")
         try check(!restored.hidden.contains("sessions") && restored.arranged(idle, in: .agents).shown.map(\.id) == ["agents-none"],
                   "its + brings Sessions back")
+        restored.hide("agents-none")
+        try check(restored.hidden.contains("sessions") && restored.arranged(idle, in: .agents).shown.isEmpty, "and its − hides both again")
         editor.change { $0.show("cpu") }
         let again = BoardEditor(defaults: store)
         again.seed(hiddenPages: [.cpu, .memory])
