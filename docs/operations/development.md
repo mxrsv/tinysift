@@ -57,6 +57,9 @@ checks under [Verification](#verification) are the gate. Rust checks run with Ru
 (`test-native.sh --quick`) and `macos-app` (`test-native.sh --packaged-only`: packaged app and scene
 renders) jobs run side by side whenever the workflow's `NATIVE_PATHS` differ from where the
 branch left `main` (always on `main`), `-f quick=true` skips `macos-app`, and `ci-gate` sums the run up.
+In a quick run without a Rust input, `macos` passes `--no-app` and links the checks against `TinyEngine` alone, while `macos-build`
+compiles the whole app beside it. Every other run compiles the app in `macos`: GitHub runs at most five macOS jobs of one account at
+once, and a run with a Rust input already takes three or four.
 `macos-app` uploads every scene picture as the run's `scenes` artifact, kept 14 days, a failed run's included
 (`TINY_SCENE_KEEP_DIR` in [`test-native.sh`](../../scripts/test-native.sh)): `gh run download <run id> -n scenes -D <folder>`.
 They are renders of fixture data; label them as renders, never as the running app. Every `SnapshotScene` must be listed in

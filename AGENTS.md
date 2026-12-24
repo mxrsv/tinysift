@@ -86,7 +86,7 @@ Needs macOS 14+ on Apple silicon, Rust 1.91+ and Swift 6.2+ ([build from source]
 | `scripts/build-native-app.sh` | Build and locally sign `macos/.build/TinySift Dev.app` |
 | `open "macos/.build/TinySift Dev.app"` | Launch the dev app locally |
 | `swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS` then `cp "$(swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS --show-bin-path)/Tiny" "macos/.build/TinySift Dev.app/Contents/MacOS/Tiny"` | Fast incremental debug rebuild (~30 s) replacing only the binary inside the dev app. Quit the app first; run `scripts/build-tiny-ffi.sh` first if FFI types changed |
-| `scripts/test-native.sh [--quick \| --packaged-only]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders; `--quick` and `--packaged-only` are the two halves CI runs side by side; `--scenes REGEX` renders only the matching scenes |
+| `scripts/test-native.sh [--quick [--no-app] \| --packaged-only]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders; `--quick` and `--packaged-only` are the two halves CI runs side by side; `--scenes REGEX` renders only the matching scenes |
 | `node scripts/export-site-metadata.mjs [--check]` | Export or verify `docs/app-metadata.json` from `CleanCatalog.swift` and `AgentSessions.swift` |
 | `scripts/build-native-app.sh --canary` | The maintainer's own `macos/.build/TinySift Canary.app`: unreleased switches on, no scenes, no update feed ([canary](docs/operations/development.md#canary-build)) |
 | `scripts/build-native-app.sh --distribution` | Developer ID signed `TinySift.app` from a clean working tree |
@@ -231,7 +231,7 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
 - A merge without a run is not a tested one: the PR and the report say `native checks: not run`, and a change that needs a run most
   (file deletion, consent, packaging) says so in one line, once, without waiting for it.
 - Start it with `gh workflow run ci.yml --ref <branch>` (full) or add `-f quick=true` to skip `macos-app`, the packaged app and
-  scene renders. It checks the branch against where it left `main`, and its open pull request if any.
+  scene renders (without a Rust input, `macos-build` then compiles the app beside the logic checks). It checks the branch against where it left `main`, and its open pull request if any.
 - A branch run reuses what its change cannot affect: the native bridge, the text read in byte-identical scene pictures, a debug build
   for the scenes when only app code changed (the release build is then checked in `macos`), and no Rust jobs without a Rust input. A run on `main` reuses nothing. When `macos` fails,
   the run stops and GitHub shows it as cancelled: read the `macos` job ([details](docs/operations/development.md#what-a-branch-run-reuses)).
