@@ -311,7 +311,9 @@ private struct GuidedAccessSteps: View {
         VStack(alignment: .leading, spacing: Theme.Space.s4) {
             ForEach(Array(PermissionCopy.fullDiskSteps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
-                    Text("\(index + 1).").font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.caption)
+                    Text("\(index + 1)").font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
+                        .frame(width: Theme.Space.s6, height: Theme.Space.s6)
+                        .background(Theme.Look.Board.row, in: Circle())
                     step.text(icon: PermissionGuideView.appIcon).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
                         .fixedSize(horizontal: false, vertical: true)
                 }
