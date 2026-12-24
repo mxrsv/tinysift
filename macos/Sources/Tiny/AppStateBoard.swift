@@ -536,16 +536,12 @@ extension AppState {
     }
 
     /// The sheet's inputs from what the window already holds: the last measurement (or the one saved, A16), the live disk reading the
-    /// tile shows, the samples kept across Quit, Smart Clean's found figure exactly as its tile writes it, and the folder level's state.
+    /// tile shows, the samples kept across Quit, Smart Clean's found figure as its tile writes it, without its `found`, and the folder level's state.
     func boardDiskInputs(now: Date, parentGroup: FfiDiskGroup? = nil, sort: BoardDiskSheet.Sort = .largest,
                          query: String = "") -> BoardDiskSheet.Inputs {
         let capacity = storage.diskCapacity ?? machine?.disk
         let failure: String? = if case .failed(let message) = breakdown.phase { message } else { nil }
-        let found: String? = {
-            let smart = boardClean(now: now).smart
-            guard smart.valueTone == .cleanable, case .value(let figure) = smart.state else { return nil }
-            return figure
-        }()
+        let found = boardClean(now: now).foundAmount
         let observed: Bool = if case .observed = permissions.observation(.fullDiskAccess) { true } else { false }
         let folder = BoardDiskSheet.Inputs.Folder(phase: storage.phase, progress: storage.progress, crumbs: storage.crumbs,
                                                   scannedAt: storage.scannedAt, scanHeld: storage.scanHeldReason,
