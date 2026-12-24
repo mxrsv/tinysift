@@ -216,19 +216,19 @@ struct GuidedStepOverlay: View {
     }
 }
 
-/// The steps, the current one white.
+/// The steps of the tour, the current one white.
 struct GuidedDots: View {
     let step: GuidedClean.Step
 
     var body: some View {
         HStack(spacing: Theme.Space.s1) {
-            ForEach(GuidedClean.Step.allCases, id: \.self) { each in
+            ForEach(GuidedClean.Step.tour, id: \.self) { each in
                 Circle().fill(each == step ? Theme.Look.Board.value : Theme.Look.Board.tileTrack)
                     .frame(width: BoardLayout.captionDot, height: BoardLayout.captionDot)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(step.rawValue + 1) of \(GuidedClean.Step.allCases.count)")
+        .accessibilityLabel("\((GuidedClean.Step.tour.firstIndex(of: step) ?? 0) + 1) of \(GuidedClean.Step.tour.count)")
     }
 }
 
@@ -257,7 +257,6 @@ struct GuidedWelcome: View {
                 .padding(.top, Theme.Space.s4)
                 Spacer(minLength: Theme.Space.s4)
                 HStack(spacing: Theme.Space.s2) {
-                    GuidedDots(step: .welcome)
                     Spacer(minLength: 0)
                     BoardSheetButton(title: "Skip", action: skip).keyboardShortcut(.cancelAction)
                     BoardActionButton(title: "Get Started", action: start).keyboardShortcut(.defaultAction)

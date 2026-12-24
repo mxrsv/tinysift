@@ -77,6 +77,7 @@ import TinyEngine
     private static func accessIsAskedAfterTheWelcome() throws {
         let (state, _, cleanup) = make(fullDisk: .blocked("blocked"))
         defer { cleanup() }
+        try check(GuidedClean.Step.tour == [.open, .scan, .choose, .clean], "the dots count the tour's four steps, not the welcome")
         state.guided.go(to: .welcome)
         state.guidedStart()
         try check(state.permissions.sheet == .guide(.fullDiskAccess) && state.guidedStep == nil, "Get Started opens the guide, and no step shows over it")

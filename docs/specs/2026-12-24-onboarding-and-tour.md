@@ -34,7 +34,7 @@ question hangs from the tile as a popover, and the next scan starts in the sheet
 | ID | Owner's decision (confirmed, in English) | Requirement | Acceptance check |
 | --- | --- | --- | --- |
 | D1 | Smart Clean scans in one place, its sheet. | Pressing `Scan this Mac` on the tile opens the sheet and starts there; the question, the progress and the results show in it. No popover hangs from the tile for a scan. | AC1, AC2 |
-| D2 | Onboarding and the tour are one flow. | One row of five dots: welcome, the tile, scan, choose, Clean. | AC4 |
+| D2 | Onboarding and the tour are one flow. | Four dots on the steps after the welcome: the tile, scan, choose, Clean. The welcome has none (2026-12-24: a single card with a row of dots confused the owner). | AC4 |
 | D3 | Onboarding is a card with a picture (kind B of the five shown), cut from three cards to one. | The welcome is one card: picture, title, one line, the promise of D6, `Skip`, `Get Started`. | AC4, AC8 |
 | D4 | The tour mainly teaches how to clean. | The steps after the welcome point at Smart Clean's tile, Scan, the groups and Clean, and at nothing else. | AC4 |
 | D5 | A dark overlay surrounds what a step points at (chosen over no overlay). | Everything but the pointed control is dimmed; the control keeps its colours and wears the blue ring. | AC8 |
@@ -101,7 +101,7 @@ Drawn in the mock the owner approved, but for the tile's step (D7). The words on
   | Increase Contrast, Liquid Glass | The dim, the ring and the text keep the contrast [DESIGN.md](../../DESIGN.md) asks for in both looks. |
 
 - Keyboard and VoiceOver: Return presses the blue button, Esc ends the flow, Tab moves between the step's buttons and the control it points
-  at. The card and each step take VoiceOver's focus as they appear and read their title, line and place (`2 of 5`); what is dimmed is hidden from it.
+  at. The card and each step take VoiceOver's focus as they appear and read their title, line and place (`2 of 4`; the welcome has no place); what is dimmed is hidden from it.
 
 ## Acceptance criteria
 

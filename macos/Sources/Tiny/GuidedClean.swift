@@ -26,7 +26,11 @@ enum GuidedCleanSwitch {
 }
 
 @MainActor @Observable final class GuidedClean {
-    enum Step: Int, CaseIterable, Sendable { case welcome, open, scan, choose, clean }
+    enum Step: Int, CaseIterable, Sendable { case welcome, open, scan, choose, clean
+
+        /// The steps the dots count: the welcome is one card on its own, not a step of the tour (owner, 2026-12-24).
+        static let tour = allCases.filter { $0 != .welcome }
+    }
 
     /// Where the flow goes on after macOS quits and reopens TinySift for Full Disk Access, and since when: `["step": Int, "at": Date]`.
     nonisolated static let resumeKey = "guidedCleanResumes"
