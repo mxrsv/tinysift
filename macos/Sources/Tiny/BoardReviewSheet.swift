@@ -250,7 +250,8 @@ struct BoardReviewSheetView: View {
 
     /// Nothing to scroll: a scan, a sheet never scanned, or a scan that found nothing and leaves no line to list.
     private var centred: Bool {
-        if gapOpens { return false }
+        // A warning row that opens keeps the list's scroll while closed too, so its chevron keeps its place and its focus.
+        if summarized, review.gap?.heldOnly == false { return false }
         switch review.body {
         case .scanning, .never: return true
         case .nothing: return review.manual.isEmpty && review.empty.isEmpty && review.emptySections.isEmpty
