@@ -31,6 +31,8 @@ pub struct State {
     pub teams: HashMap<PathBuf, String>,
     /// `codesign` never answers about these, as while macOS asks.
     pub unanswered: HashSet<PathBuf>,
+    /// The person answered Don't Allow for these.
+    pub denied: HashSet<PathBuf>,
     next_pid: u32,
 }
 
@@ -174,6 +176,12 @@ impl FakeMac {
                 bin: CODESIGN.into(),
                 timeout_ms: 15_000,
             });
+        }
+        if args
+            .last()
+            .is_some_and(|path| state.denied.contains(Path::new(path)))
+        {
+            return exit(1, String::new(), "x: Operation not permitted");
         }
         match args {
             ["--verify", "-R=anchor apple", "--", path] => {

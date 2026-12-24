@@ -140,6 +140,8 @@ pub struct FfiLoginItemsReport {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiLoginItemCheck {
     pub id: String,
+    /// False when macOS kept the signature from being judged: unchecked.
+    pub checked: bool,
     /// Signed by Apple: drop the row.
     pub apple: bool,
     pub not_apple_signed: bool,
@@ -413,6 +415,7 @@ fn report_record(report: &LoginItemsReport) -> FfiLoginItemsReport {
 fn check_record(check: &ItemCheck) -> FfiLoginItemCheck {
     FfiLoginItemCheck {
         id: check.id.clone(),
+        checked: check.checked,
         apple: check.apple,
         not_apple_signed: check.not_apple_signed,
         team_id: check.team_id.clone(),

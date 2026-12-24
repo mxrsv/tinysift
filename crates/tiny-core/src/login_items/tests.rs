@@ -1016,6 +1016,7 @@ fn the_app_opens_nothing_in_a_guarded_folder_until_asked() {
     assert_eq!(inapp.owner.bundle_id, None);
     let checks = check_signatures(&report, &mac, &cache);
     assert_eq!(checks.len(), 1, "only the item outside: {checks:?}");
+    assert!(checks[0].checked);
     apply_checks(&mut report, &checks);
     let asked = mac.calls.lock().unwrap().join("\n");
     assert!(asked.contains(&*outside.to_string_lossy()));
@@ -1031,13 +1032,21 @@ fn the_app_opens_nothing_in_a_guarded_folder_until_asked() {
         );
     }
 
-    // A check macOS holds up says nothing, and is not remembered.
+    // A check macOS holds up or refuses judges nothing and is not remembered;
+    // what was read from an app is still told.
     open_deferred(&mut report);
-    mac.state.lock().unwrap().unanswered.insert(script.clone());
-    let checks = check_signatures(&report, &mac, &cache);
     let pretend = item(&report, "com.apple.pretend").id.clone();
-    assert!(checks.iter().all(|c| c.id != pretend), "{checks:?}");
-    mac.state.lock().unwrap().unanswered.clear();
+    let hold = |set: fn(&mut fake::State) -> &mut std::collections::HashSet<std::path::PathBuf>| {
+        set(&mut mac.state.lock().unwrap()).extend([script.clone(), app.clone()]);
+        let checks = check_signatures(&report, &mac, &cache);
+        set(&mut mac.state.lock().unwrap()).clear();
+        let script = checks.iter().find(|c| c.id == pretend).unwrap();
+        assert!(!script.checked && !script.not_apple_signed, "{script:?}");
+        let login = checks.iter().find(|c| c.id.starts_with("login:")).unwrap();
+        assert!(!login.checked && login.pid == Some(77), "{login:?}");
+    };
+    hold(|s| &mut s.unanswered);
+    hold(|s| &mut s.denied);
 
     // Asked for: everything is opened and judged.
     let checks = check_signatures(&report, &mac, &cache);

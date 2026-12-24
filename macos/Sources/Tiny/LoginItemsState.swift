@@ -191,8 +191,8 @@ final class LoginItemsState {
         let checks = await engine.loginItemSignatures(background: !asked)
         guard read == generation, !checks.isEmpty else { return }
         let byID = Dictionary(checks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        // One macOS held up has no verdict: the next opening checks it again.
-        deferred.subtract(byID.keys)
+        // One macOS held up or refused stays unchecked: the next opening checks it again.
+        deferred.subtract(checks.filter(\.checked).map(\.id))
         coreRows = coreRows.compactMap { row in
             guard let check = byID[row.id] else { return row }
             if check.apple { return nil }

@@ -223,12 +223,17 @@ private final class OwnLoginItem: LoginItem {
         await state.sheetOpened()?.value
         try check(engine.backgroundChecks == [true, false] && engine.reads == 1, "the sheet checks what launch left: \(engine.backgroundChecks)")
         try check(row(state, "login:zen")?.name == "Zen", "with no verdict the row stays as listed")
-        engine.set(checks: [FfiLoginItemCheck(id: "login:zen", apple: false, notAppleSigned: false, teamId: nil,
-                                              owner: owner("Zen Browser"), pid: 9)])
+        func zen(checked: Bool) -> FfiLoginItemCheck {
+            FfiLoginItemCheck(id: "login:zen", checked: checked, apple: false, notAppleSigned: false, teamId: nil,
+                              owner: owner("Zen Browser"), pid: 9)
+        }
+        engine.set(checks: [zen(checked: false)])
         await state.sheetOpened()?.value
         try check(engine.backgroundChecks == [true, false, false], "an item with no verdict is checked at the next opening")
         try check(row(state, "login:zen")?.name == "Zen Browser" && row(state, "login:zen")?.running == true, "the opened app’s name and process show")
-        try check(state.sheetOpened() == nil, "a later opening checks nothing new")
+        engine.set(checks: [zen(checked: true)])
+        await state.sheetOpened()?.value
+        try check(state.sheetOpened() == nil && engine.backgroundChecks.count == 4, "judged once, a later opening checks nothing new")
 
         let early = FakeLoginItemsEngine(items: fixture)
         early.defers = ["login:zen"]

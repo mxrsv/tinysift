@@ -12,6 +12,9 @@ use crate::runner::CommandRunner;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemCheck {
     pub id: String,
+    /// False when nothing was judged ([`deny`]): the item stays unchecked, and
+    /// only what [`open_deferred`] read is told.
+    pub checked: bool,
     /// Signed by Apple: the item is dropped from the list.
     pub apple: bool,
     pub not_apple_signed: bool,
@@ -52,9 +55,9 @@ pub fn open_deferred(report: &mut LoginItemsReport) {
 }
 
 /// The slow step: `codesign` on every item's program (or script), in
-/// parallel, cached. Read-only. A `deferred` item, and one `codesign`
-/// did not finish on, gets no verdict at all: it is unchecked, neither cleared
-/// nor suspicious.
+/// parallel, cached. Read-only. A `deferred` item gets no check, and
+/// one macOS kept `codesign` from judging gets no verdict: unchecked, neither
+/// cleared nor suspicious.
 pub fn check_signatures(
     report: &LoginItemsReport,
     runner: &dyn CommandRunner,
@@ -97,9 +100,10 @@ pub fn check_signatures(
     report
         .items
         .iter()
-        .filter(|item| !item.deferred && (item.check_path.is_none() || signature(item).is_some()))
+        .filter(|item| !item.deferred)
         .map(|item| {
             let found = signature(item);
+            let checked = item.check_path.is_none() || found.is_some();
             let apple = found.is_some_and(|s| s.apple);
             let team_id = found.and_then(|s| s.team_id.clone());
             let is_apple_label = item
@@ -120,7 +124,8 @@ pub fn check_signatures(
             ItemCheck {
                 id: item.id.clone(),
                 apple,
-                not_apple_signed: is_apple_label && !apple,
+                checked,
+                not_apple_signed: is_apple_label && checked && !apple,
                 team_id,
                 owner,
                 pid: item
@@ -139,7 +144,7 @@ pub fn apply_checks(report: &mut LoginItemsReport, checks: &[ItemCheck]) {
         .retain(|item| by_id.get(item.id.as_str()).is_none_or(|check| !check.apple));
     for item in &mut report.items {
         if let Some(check) = by_id.get(item.id.as_str()) {
-            item.signature_checked = true;
+            item.signature_checked = check.checked;
             item.not_apple_signed = item.not_apple_signed || check.not_apple_signed;
             if let Some(owner) = &check.owner {
                 item.owner = owner.clone();
