@@ -1027,11 +1027,11 @@ extension Theme.Look {
         /// A focused tile's or the top bar chip's rim (D59): keyboard focus lightens the edge only, at 4.7:1 on `tile`, and leaves the text
         /// as it is. The focus tint over the whole tile dropped its caption to 2.9:1 (contrast review, 2026-12-21).
         static let focusRim = Color.white.opacity(0.5)
-        /// Radii (`rounded` tokens of the board): a tile 20, a strip 30 (the tile's plus the strip's 10 pt padding), a row 10.
-        static let tileRadius: CGFloat = 20
-        static let stripRadius: CGFloat = 30
+        /// Radii (`rounded` tokens of the board, D264): a tile 12, a strip 22 (the tile's plus the strip's 10 pt padding), a row 10.
+        static let tileRadius: CGFloat = 12
+        static let stripRadius: CGFloat = 22
         static let rowRadius: CGFloat = 10
-        /// A popover (step 3, D27): the sheet's fill at 96% (Stitch's `#161618` at 96% with blur), radius 20 as a tile's. A scene,
+        /// A popover (step 3, D27): the sheet's fill at 96% (Stitch's `#161618` at 96% with blur), radius 20 as macOS's own. A scene,
         /// where macOS's popover window is not drawn, adds a 12% white rim and a soft shadow like that window's; Stitch's `0 24 64` at
         /// 65% black reached 28 pt up into the tile the popover hangs from and dimmed its figure.
         static let popover = sheet.opacity(0.96)

@@ -747,7 +747,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white) and the whole tile stops the scan;
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in, ending
   before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
-  4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the 20 pt corners; a strip
+  4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the tile's corners; a strip
   or menu bar row that can show one keeps that 8 pt lane under every value, SYSTEM and STORAGE too since they stand
   beside AGENTS and CLEAN, so a row shares one baseline and never moves when a bar comes or goes; only TOOLS and APPS sit 8 pt lower (owner 2026-12-20, spec D231).
   A running clean looks the same (owner 2026-12-16, spec D78): the value is what the run has processed so far, in white, the
@@ -768,7 +768,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 
 | Stitch value | App mapping | Status |
 | --- | --- | --- |
-| Tile radius 20, strip and sheet radius 30, row radius 10 | `Board.tileRadius`, `Board.stripRadius`, `Board.rowRadius`; 30 = 20 + the strip's 10 padding (Visual axes rule 7) | Inferred; built |
+| Tile radius 12, strip and sheet radius 22, row radius 10 (spec D264) | `Board.tileRadius`, `Board.stripRadius`, `Board.rowRadius`; 22 = 12 + the strip's 10 padding (Visual axes rule 7) | Owner, 2026-12-24; built |
 | Strip padding and tile gap 10, unit 5 | `BoardLayout.stripPadding`, `gap`, `Width.points`; a board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10) depend on it | Inferred; built |
 | Top bar 52 | `BoardLayout.topBar` | Inferred; built |
 | Window size | The board's own default: the widest row (810 pt) and 40 pt each side, never under the 1024 pt minimum, by four rows' height: three for the board and one so the sheets keep their room, with the board centred in a taller window; it can shrink to 640 pt; computed by `BoardLayout.defaultWindow` | Owner, D49; D258 |
@@ -808,7 +808,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   (`Wait for Clean to finish.`), never a press that closes the popover and changes nothing. A limit's has no
   button: its source is read on its own schedule (`BoardReasonPopoverView`; scenes `board-scan-failed`, `board-reason-worst`).
 - **Sheet** (long lists, file previews): 85% of the window's height (the Result sheet hugs its content up to that; owner
-  2026-12-16, spec D75), 760 pt wide, 30 pt top radius, a grab handle, the board
+  2026-12-16, spec D75), 760 pt wide, 22 pt top radius (D264), a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A sheet's title carries no symbol
   (spec D157) and is centred on the 32 pt line of its header's buttons, its caption under both (`BoardSheetHeading`, D229); a summary
   card's sides take the rows' 14 pt inset, and a group's heading inside a list starts on it (D229). A level opens in place with a
