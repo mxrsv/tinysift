@@ -165,5 +165,13 @@ enum AlertCopy {
                            toast: MenuBarToastCopy.scanToast(id: kind.rawValue, bytes: bytes, isLowerBound: isLowerBound))
     }
 
+    /// `words` are `ScheduledCleanCopy`'s.
+    static func scheduledCleanNotice(_ words: String) -> AlertNotice {
+        let kind = AlertKind.scheduledScan
+        return AlertNotice(id: "\(kind.rawValue).clean", kind: kind, title: ScheduledCleanCopy.title, body: words,
+                           toast: MenuBarToast(id: "\(kind.rawValue).clean", kind: kind, icon: .broom, severity: nil, title: ScheduledCleanCopy.title,
+                                               before: words, figure: "", after: "", spokenLine: words))
+    }
+
     private static func percent(_ value: Double) -> Int { Int(max(0, value).rounded()) }
 }

@@ -1,8 +1,8 @@
 # Desktop app
 
 TinySift is the native Mac app (a local build is named TinySift Dev). Its main window is one
-[board](../../macos/Sources/Tiny/BoardView.swift) of live tiles in five dark strips, **SYSTEM**, **CLEAN**, **TOOLS**, **APPS** and
-**AGENTS** ([strips](../../macos/Sources/Tiny/BoardStrips.swift)), under a thin top bar with the wordmark, a warning
+[board](../../macos/Sources/Tiny/BoardView.swift) of live tiles in six dark strips, **STORAGE**, **CLEAN**, **TOOLS**, **APPS**, **SYSTEM**
+and **AGENTS** ([strips](../../macos/Sources/Tiny/BoardStrips.swift)), under a thin top bar with the wordmark, a warning
 chip when an alert stands, and a **…** menu (Edit Board, Search, Settings…). There is no sidebar. Each tile shows one real figure and opens its
 details in a popover or a sheet, never inside the tile. What it reads stays on your Mac, apart from one number per Clean (see **Add to
 the total cleaned on tinysift.app** under Settings), and removing files requires confirmation. TinySift is free and open source under
@@ -178,29 +178,30 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 
 ## The board
 
-- **SYSTEM** reads live and never scans: **CPU** shows the share in use, **Memory** the GB in use and **Disk** the GB free. CPU
-  and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile with the last hour, the top five apps
+- **STORAGE** and **SYSTEM** read live and never scan: **Disk** shows the GB free, in orange once 85% of the disk is used, **CPU** the
+  share in use and **Memory** the GB in use. CPU and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile with the last hour, the top five apps
   and agents (each with Quit on hover or keyboard focus) and **Open in Activity Monitor**. Memory's also says macOS's memory
   pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
   group, one level down into a group's ten largest items. A folder there opens its own level in place, with Back (⌘[); the
   header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
-- **CLEAN** is Smart Clean: its tile scans in place (the first scan asks about Full Disk Access in a
-  [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total with **Review and clean** beside its arrow, and opens the
+- **CLEAN** holds **Projects**, which opens its own sheet, and **Smart Clean**, whose tile scans in place (the first scan asks about Full Disk Access in a
+  [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total over **Review and clean**, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group, or clears them all when every one is ticked; like the groups' ticks, it waits
   while a scan or a clean runs. An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
-  confirmation appears cancels that Clean. While a clean runs, its tile is **Stop**; once pressed it says *Stopping…* until the item
-  under way is done. Its children and **More** open the same sheet at their group. After a run the
+  confirmation appears cancels that Clean. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
+  Once pressed during a clean, the tile says *Stopping…* until the item
+  under way is done. After a run the
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
   says what was freed, what moved to the Trash and what stayed. When the scan could not read some folders, both sheets say so, name the
   groups it affects and offer **Allow Full Disk Access** while macOS does not grant it
   ([rule](../../macos/Sources/Tiny/LookSmartCleanModel.swift)). After you allow it, scan again: the line describes the scan you are looking at.
-- **TOOLS**, **APPS** and **AGENTS** show their figures and limits. A [TOOLS tile](../../macos/Sources/Tiny/BoardTile.swift) with no
+- **TOOLS**, **APPS** and **AGENTS** show their figures and limits; a limit at 10% or less is orange. A [TOOLS tile](../../macos/Sources/Tiny/BoardTile.swift) with no
   figure shows its icon and name and says where it stands: *not scanned yet*, *scanned 9 days ago* once its last scan is older than
   7 days, or *scan stopped*; click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
   TinySift restarts. The **Agents** sheet lists the limits and the running sessions by
-  repo. An AGENTS session tile, or a session line on the Agents sheet, opens the session's
+  repo. The **Sessions** tile counts the running sessions, says how many are working, and opens that sheet. A session line there opens the session's
   [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
   time and memory, its ports, PID and parent, its five busiest processes, and **Open Folder**, **Copy Path** and **Quit…**, which asks
   first. Force Quit stays in the session line's **⋯**, and every process in the full process list.

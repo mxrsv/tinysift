@@ -93,8 +93,8 @@ struct ProcessesView: View {
     static var minimumWidth: CGFloat { WindowLayout.minimumWidth }
     /// The board opens at its own size (spec 2026-12-13-widget-board, D49).
     static var defaultWidth: CGFloat { BoardLayout.defaultWindow(listed: NavigationSections.listed).width }
-    /// The board's four rows never scroll in a wide window at its minimum height (D49, D52).
-    static var minimumHeight: CGFloat { max(WindowLayout.minimumHeight, BoardLayout.height(rows: 4)) }
+    /// The board's three rows never scroll in a wide window at its minimum height (D49, D52, D258).
+    static var minimumHeight: CGFloat { max(WindowLayout.minimumHeight, BoardLayout.height(rows: BoardRowID.allCases.count)) }
     static var defaultHeight: CGFloat { BoardLayout.defaultWindow(listed: NavigationSections.listed).height }
 }
 

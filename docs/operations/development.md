@@ -159,6 +159,18 @@ The builder uses the native Rust host target and this repository's `target/`, ig
 copies `tiny_ffi.swift` into `macos/Sources/TinyEngine/tiny_ffi.swift`. Distribution builds
 (`TINY_DISTRIBUTION=1`) require a clean working tree before and after compilation.
 
+### The local bridge cache
+
+On a Mac, [`build-tiny-ffi.sh`](../../scripts/build-tiny-ffi.sh) keeps finished bridges in `~/Library/Caches/tinysift-build`, about
+60 MB each, so a worktree whose Rust matches one already built compiles nothing and gets no `target/` from it.
+
+- The key covers `tiny-core`, `tiny-ffi`, the Cargo files and the bridge scripts as they are on disk (uncommitted edits
+  included), the Rust, C and SDK versions, and the Cargo settings and variables read from outside the checkout.
+- The binding generator is cached as one binary, so a miss leaves only the release build in the worktree's `target/`.
+- The 12 bridges and 3 generators used last are kept. The folder is safe to delete when no build is running.
+- A distribution build and CI never use it. `TINY_FFI_CACHE=` (empty) turns it off for one build; an absolute path moves it.
+- [`test-ffi-cache.py`](../../scripts/test-ffi-cache.py) checks all of this over a stand-in `cargo`.
+
 New record fields and options come with defaults, but a new enum case breaks an exhaustive Swift
 `switch`. Regenerate the bindings and handle every case when extending the interface.
 

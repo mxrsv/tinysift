@@ -194,6 +194,14 @@ import TinyEngine
         covered.dismissNotice()
         try check(covered.notice == nil && panicMarker.pending.isEmpty, "dismissing the launch notice clears its markers")
 
+        let unattended = ActionNotice(tone: .info, text: "Moved 4 GB to the Trash.", staysUntilDismissed: true)
+        covered.post(unattended)
+        covered.post(ActionNotice(tone: .success, text: "a later result"))
+        covered.dismissNotice()
+        try check(covered.notice == unattended, "a notice that waits for the person returns after a later one")
+        covered.dismissNotice()
+        try check(covered.notice == nil, "and leaves once dismissed itself")
+
         let unwritable = ActionState(terminate: recorder.terminate, quitApp: { _ in .exited },
                                      marker: InFlightMarker(directory: URL(fileURLWithPath: "/dev/null/markers")))
         let before = recorder.calls.count

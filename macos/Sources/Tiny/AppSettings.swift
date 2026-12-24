@@ -48,6 +48,7 @@ final class AppSettings {
         static let scanSchedule = "settings.scanSchedule"
         static let scanHour = "settings.scanHour"
         static let scanNeedsPower = "settings.scanNeedsPower"
+        static let scanAlsoCleans = "settings.scanAlsoCleans"
     }
 
     /// One default per setting.
@@ -68,6 +69,7 @@ final class AppSettings {
         static let scanSchedule = ScanSchedule.off
         static let scanHour: Int? = nil
         static let scanNeedsPower = true
+        static let scanAlsoCleans = false
     }
 
     /// The values the pickers offer; anything else stored reads as the default.
@@ -348,6 +350,15 @@ final class AppSettings {
         set { withMutation(keyPath: \.scanNeedsPower) { defaults.set(newValue, forKey: Key.scanNeedsPower) } }
     }
 
+    /// The schedule goes on to Clean what core lets it take (`ScheduledCleanFlow`). Off until the person turns it on.
+    var scanAlsoCleans: Bool {
+        get {
+            access(keyPath: \.scanAlsoCleans)
+            return defaults.object(forKey: Key.scanAlsoCleans) as? Bool ?? Default.scanAlsoCleans
+        }
+        set { withMutation(keyPath: \.scanAlsoCleans) { defaults.set(newValue, forKey: Key.scanAlsoCleans) } }
+    }
+
     // MARK: Reset (SW4)
 
     /// Every setting above back to its default. It removes only this store's keys: the look, the Trash switch, the sidebar width,
@@ -369,6 +380,7 @@ final class AppSettings {
         forget(\.scanSchedule, Key.scanSchedule)
         forget(\.scanHour, Key.scanHour)
         forget(\.scanNeedsPower, Key.scanNeedsPower)
+        forget(\.scanAlsoCleans, Key.scanAlsoCleans)
     }
 
     /// SW4: Reset's question, what returns to its default and what stays. Nothing resets before the user confirms. The look is named

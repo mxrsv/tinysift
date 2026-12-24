@@ -111,7 +111,12 @@ import TinyEngine
         try check(scanning.target == .smartClean && scanning.graphic == .go && scanning.progress != nil,
                   "a running scan keeps its progress and the arrow, never Stop: \(scanning)")
         let found = BoardClean(phase: .results, cards: [], lastScan: nil, pills: [:], now: now)
-        try check(board(clean: found).rows[0][0].figure == found.tiles.first?.figure, "the found figure is the board's")
+        try check(board(clean: found).rows[0][0].figure == found.smart.figure, "the found figure is the board's")
+        let card = SmartCleanCard(id: "xc", name: "xc", family: .developer, categoryIDs: [], available: CleanFigure(bytes: 9_000_000_000),
+                                  availableBytes: 9_000_000_000, selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
+        let kept = CleanLastScan(bytes: 9_000_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-2 * 86_400))
+        let ready = BoardClean(phase: .results, cards: [card], lastScan: kept, pills: [:], cleanable: true, now: now)
+        try check(board(clean: ready).rows[0][0].caption == "scanned 2 days ago", "a result keeps its age here (D260): \(board(clean: ready).rows[0][0])")
     }
 
     /// The AGENTS row within four units: a limit and two sessions; with three or more, one session and More `+N`, never `+1`.
@@ -146,6 +151,7 @@ import TinyEngine
         let low = board(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 6, share: 0.06)],
                         warningLimits: [AttentionLimit(tool: .codex, window: "5-hour", percentLeft: 6)])
         try check(low.rows[2][0].severity == .warning && low.pill.text == "Codex limit low", "a low limit marks its tile: \(low.pill)")
+        try check(!low.rows[2][0].low && !busy.rows[1][2].low, "with one mark, the popover's own, never the board's as well (D259)")
         let spent = board(warningLimits: [AttentionLimit(tool: .codex, window: "5-hour", percentLeft: 0)])
         try check(spent.rows[2][0].severity == .critical && spent.pill.severity == .critical, "a spent limit is critical")
         let weekly = board(warningLimits: [AttentionLimit(tool: .codex, window: "Weekly", percentLeft: 6)])
@@ -180,7 +186,5 @@ import TinyEngine
         state.boardSheet = nil
         state.openFromPopoverBoard(.popover(.memory))
         try check(state.screen == .overview && state.boardPopoverAsked == .memory, "Memory opens its popover on the board")
-        state.openFromPopoverBoard(.cleanGroup("xc"))
-        try check(state.screen == .overview && state.boardSheet == .review(.group("xc")), "a CLEAN group opens its Review row")
     }
 }

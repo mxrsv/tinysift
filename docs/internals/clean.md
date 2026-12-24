@@ -274,6 +274,25 @@ instead of the home's project folders with every rule it applies there.
   every slot's preview, the pages' included.
 - `clean_discard_folder` forgets the folder slot (the app's way back to the whole home); nothing is scanned.
 
+## A Clean with nobody watching
+
+`clean_preview_unattended()` ([`unattended.rs`](../../crates/tiny-ffi/src/clean/unattended.rs), spec
+[scheduled clean](../specs/2026-12-22-scheduled-clean.md)) builds the preview a scheduled Clean would run.
+The app asks for it once a scheduled scan has finished ([`ScheduledCleanFlow`](../../macos/Sources/Tiny/ScheduledClean.swift)), only while
+the person's own choice is on and nobody is using the app, and only in development builds (`ScheduledCleanSwitch`).
+
+- **Core picks the items.** The call takes no candidate ID, so a wrong list from the app cannot widen it. It reads the home's scan only,
+  and fails as `PreviewInvalid` when there is none.
+- **Deny by default.** An item enters only when it is Safe, its category's section is Rebuilt and needs no command to come back
+  (`ComesBack::Rebuild`, such as Playwright's browsers), it is not an old agent release, the scan could fingerprint it, its action is a move to the Trash, and no fact marks it private-looking or
+  without an owning app. This is narrower than what a scan ticks for a person: build output and Review items stay, with one exception.
+  A folder that holds anything left out stays too, by the preview's own rule.
+- **The one Review exception** is `user-caches`, and only a folder with an `OwningApp` fact outside a vendor's
+  folder (`is_owned_app_cache`): inside `Google`, that fact names Chrome whichever app made the cache. A Review rating is
+  about a person reading the row first, so never widen this to another category without the maintainer's word.
+- **Always the Trash**, whatever delete mode the app uses.
+- `None` means nothing to take, a Kept rule on every item included. Run a preview with `clean_remove`, with every check it makes.
+
 ## A page's own scan
 
 `clean_discover_page(page, options, …)` is the Projects or Browsers page's own scan of its categories

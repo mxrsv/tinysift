@@ -5,10 +5,10 @@ import Foundation
 // derivation the window does. Every figure is one the code already produces, in its unit; no figure yet is a state, never a number.
 //
 // Public API
-//   BoardClean(phase:cards:lastScan:pills:now:)      Smart Clean 3x, the four largest groups and More, adding up to the found total
-//   BoardTools(...)                                  Large files, Duplicates, Projects, Docker, Browsers: each its own scan
+//   BoardClean(phase:cards:lastScan:pills:now:)      Smart Clean 2x: the found total, its bar and its arrow
+//   BoardTools(...)                                  Large files, Duplicates, Docker, Browsers, and CLEAN's Projects: each its own scan
 //   BoardApps(installed:updates:loginItemsOn:)       Applications 2x, Login Items 1x
-//   BoardAgents(limits:sessions:)                    each tool account's limit 2x, then the sessions
+//   BoardAgents(limits:sessions:)                    each tool account's limit 2x, then the sessions as one tile
 //   BoardChip.diskFull(...)                          the chip's words while the `diskFull` alert would fire (D45)
 
 /// What a tile opens. Until each sheet is designed, a tile opens the page that holds the same thing (step 2).
@@ -22,10 +22,6 @@ enum BoardTarget: Equatable, Sendable {
     case smartCleanScan
     /// Stops Smart Clean's running scan, from its tile's Stop (D34, the scanning draft). Read-only: stopping changes nothing.
     case smartCleanStop
-    /// The Review sheet at one group's row (a CLEAN child).
-    case cleanGroup(String)
-    /// The Review sheet at the groups after the board's four (CLEAN's More, D29).
-    case cleanMore
     /// The Agents page on one session.
     case session(String)
     /// A SYSTEM tile's popover, under the tile (D27).
@@ -38,15 +34,18 @@ enum BoardTarget: Equatable, Sendable {
 
 // MARK: CLEAN
 
-/// The CLEAN strip (D13, D15): Smart Clean 3x, then the four largest groups (1x each) and a More summing the rest, so the strip adds up to
-/// Smart Clean's found total. Never scanned and a scan that found nothing leave Smart Clean alone (D32, D37).
+/// Smart Clean's 2x tile in the CLEAN strip (D258), where Projects stands before it: the found total, one green bar of its groups and the
+/// arrow to its Review, which lists every group.
 struct BoardClean: Equatable {
-    let tiles: [BoardTileContent]
-    /// The sum of every found group: Smart Clean's value, and what the children and More add up to.
+    let smart: BoardTileContent
+    /// The sum of every found group: Smart Clean's value.
     let foundBytes: UInt64?
+    /// How old the scan is (`scanned 2 days ago`); nil with no scan kept.
+    let age: String?
 
     static let label = "Clean"
-    static let childCount = 4
+    /// The groups with a part of their own in the green bar; the rest share one.
+    static let segmentCount = 4
 
     /// Smart Clean's own Clean while it runs (D78): what it has processed so far, `Cleaning… 3 of 12 · 25%`, the meter's level, and
     /// whether Stop is off, with the caption saying why: macOS's password dialog holds the run, or Stop was pressed and the run has not
@@ -79,26 +78,25 @@ struct BoardClean: Equatable {
     /// place and count (`SmartCleanScanTracker.line`): the tile's caption and its white bar while it scans (D34). `waiting` is
     /// `SmartCleanStatus.isWaiting`: Scan was pressed while another scan or a clean ran, and starts when it ends (SN6). `cleaning` is
     /// Smart Clean's own Clean while it runs (D78): it wins over every other state. `cleanable` is this session's results
-    /// (`SmartCleanMode.results`), which its Review can clean: the arrow then carries `Review and clean` (B13).
+    /// (`SmartCleanMode.results`), which its Review can clean: the caption then says `Review and clean` (B13, D260).
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
          failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, cleanable: Bool = false,
          now: Date) {
-        let age = lastScan.map { "scanned \($0.age(at: now))" }
-        var smart = BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .broom, width: .three,
+        age = lastScan.map { "scanned \($0.age(at: now))" }
+        var smart = BoardTileContent(id: Self.smartCleanID, label: "Smart Clean", glyph: .broom, width: .two,
                                      state: .neverScanned, target: .smartClean)
         smart.graphic = .go
         smart.barLane = true
         if let cleaning {
             // D78: a running Clean looks like the scan: what it has processed so far in white, its count and percent, the white bar,
-            // and the whole tile is Stop, off while macOS's password dialog waits and once pressed. The groups keep their figures dimmed
-            // until the report.
+            // and the round button is Stop (D265), off while macOS's password dialog waits and once pressed.
             let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) })
             smart.graphic = .stop
             smart.target = cleaning.stopHeld ? nil : .smartCleanStop
             smart.state = .value(cleaning.processed)
             smart.caption = cleaning.caption
             smart.progress = cleaning.level
-            tiles = [smart] + Self.children(groups, pills: pills, dimmed: true)
+            self.smart = smart
             foundBytes = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
             return
         }
@@ -107,6 +105,7 @@ struct BoardClean: Equatable {
             smart.graphic = .stop
             smart.target = .smartCleanStop
             smart.caption = Self.scanningCaption(scan)
+            smart.middleCaption = Self.scanningPlace(scan)
             smart.shortCaption = Self.scanningCaption(scan, place: false)
             smart.progress = scan.flatMap { $0.total > 0 ? min(1, Double($0.completed) / Double($0.total)) : nil } ?? 0
             // D35: a rescan keeps the last figures dimmed (filtered to the active catalogue); a first scan has none.
@@ -114,11 +113,11 @@ struct BoardClean: Equatable {
             if !kept.isEmpty {
                 let total = kept.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
                 smart.state = .rescanning(CleanFigure.amount(total, mark: Self.mark(kept)))
-                tiles = [smart] + Self.children(kept, pills: pills, dimmed: true)
+                self.smart = smart
                 foundBytes = total
             } else {
                 smart.state = .scanning
-                tiles = [smart]
+                self.smart = smart
                 foundBytes = nil
             }
             return
@@ -132,11 +131,11 @@ struct BoardClean: Equatable {
             if !previous.isEmpty {
                 let total = previous.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
                 smart.state = .failed(CleanFigure.amount(total, mark: Self.mark(previous)))
-                tiles = [smart] + Self.children(previous, pills: pills, dimmed: true)
+                self.smart = smart
                 foundBytes = total
             } else {
                 smart.state = .failed(nil)
-                tiles = [smart]
+                self.smart = smart
                 foundBytes = nil
             }
             return
@@ -146,7 +145,7 @@ struct BoardClean: Equatable {
             smart.state = .value(Self.scanThisMac)
             smart.target = .smartCleanScan
             smart.caption = waiting ? Self.waitingToScan : "\(SmartCleanPlaces.placeCount) places · read-only"
-            tiles = [smart]
+            self.smart = smart
             foundBytes = nil
             return
         }
@@ -157,7 +156,7 @@ struct BoardClean: Equatable {
             // D37: Smart Clean alone, "Nothing to clean".
             smart.state = .value(Self.nothing)
             smart.caption = age
-            tiles = [smart]
+            self.smart = smart
             return
         }
         // P2 Tidy (owner, 2026-12-21, D250): `found` follows the figure as the Startup disk's `free` does, the caption keeps the age.
@@ -165,10 +164,13 @@ struct BoardClean: Equatable {
         smart.valueTone = .cleanable
         smart.caption = age
         smart.segments = Self.segments(groups, total: total)
-        // B13: this session's results say what to press, as 0.16.4's Overview did. A scan kept from before a relaunch keeps the bare
-        // arrow: its Review lists figures and asks for a new scan before anything is cleaned.
-        if cleanable { smart.graphic = .review(Self.reviewAndClean) }
-        tiles = [smart] + Self.children(groups, pills: pills, dimmed: false)
+        // B13, D260: this session's results say what the arrow does, in the caption, since the words do not fit beside it at 2x. A scan kept
+        // from before a relaunch says its age alone: its Review lists figures and asks for a new scan before anything is cleaned.
+        if cleanable {
+            smart.caption = BoardTools.caption(Self.reviewAndClean, age: lastScan?.age(at: now))
+            smart.shortCaption = Self.reviewAndClean
+        }
+        self.smart = smart
     }
 
     typealias Group = (id: String, bytes: UInt64, mark: CleanSizeMark)
@@ -198,43 +200,12 @@ struct BoardClean: Equatable {
         CleanSizeMark.combined(groups.map(\.mark))
     }
 
-    /// The green bar's parts (D56): each child's share of the found total, then More's, in the strip's order, so a part sits above the
-    /// tile it stands for.
+    /// The green bar's parts (D56): the four largest groups' shares of the found total, then the rest's as one.
     static func segments(_ groups: [Group], total: UInt64) -> [Double] {
         guard total > 0 else { return [] }
-        let rest = groups.dropFirst(childCount).reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
-        let parts = groups.prefix(childCount).map(\.bytes) + (rest > 0 ? [rest] : [])
+        let rest = groups.dropFirst(segmentCount).reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+        let parts = groups.prefix(segmentCount).map(\.bytes) + (rest > 0 ? [rest] : [])
         return parts.map { Double($0) / Double(total) }
-    }
-
-    /// The four largest groups, then More with the rest's sum and count.
-    private static func children(_ groups: [Group], pills: [String: String], dimmed: Bool) -> [BoardTileContent] {
-        let shown = groups.prefix(childCount).map { group -> BoardTileContent in
-            let figure = BoardFigure.written(group.bytes, mark: group.mark, width: .one)
-            let name = CleanCatalog.cardNames[group.id] ?? group.id
-            var tile = BoardTileContent(id: "clean-\(group.id)", label: CleanCatalog.boardNames[group.id] ?? name,
-                                        glyph: .symbol(SmartCleanGroupSymbol.of(group.id)), width: .one,
-                                        state: dimmed ? .rescanning(figure) : .value(figure), target: .cleanGroup(group.id))
-            // D46: the catalogue's safety pill; a tool-run group's figure is a ceiling and says so after its unit (`2.1 MB max`, D55,
-            // D250), since `up to · Downloads again` never fits a 1x caption.
-            tile.caption = pills[group.id]
-            tile.describeSize(group.bytes, mark: group.mark)
-            tile.captionDot = !dimmed
-            // VoiceOver says the group's whole name, not the board's short one (D51).
-            tile.spokenLabel = name
-            return tile
-        }
-        let rest = groups.dropFirst(childCount)
-        guard !rest.isEmpty else { return Array(shown) }
-        let bytes = rest.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
-        let mark = Self.mark(Array(rest))
-        let figure = BoardFigure.written(bytes, mark: mark, width: .one)
-        var more = BoardTileContent(id: "clean-more", label: "More", glyph: .symbol("ellipsis"), width: .one,
-                                    state: dimmed ? .rescanning(figure) : .value(figure), target: .cleanMore)
-        more.describeSize(bytes, mark: mark)
-        more.caption = "+\(rest.count) \(rest.count == 1 ? "group" : "groups")"
-        more.captionDot = !dimmed
-        return Array(shown) + [more]
     }
 
     /// `Scanning · Xcode · 21 of 54 places` (the scanning draft), `Scanning · 21 of 37 places` without the place, `Scanning…` before core's
@@ -244,10 +215,17 @@ struct BoardClean: Equatable {
         return (["Scanning", place ? scan.place : nil, scan.count].compactMap { $0 }).joined(separator: " · ")
     }
 
+    /// `Xcode · 21 of 54`: the place and the count without their words, for the 2x tile, whose Stop and bar already say it scans.
+    static func scanningPlace(_ scan: SmartCleanScanLine?) -> String? {
+        guard let scan, let place = scan.place else { return nil }
+        return "\(place) · \(scan.completed) of \(scan.total)"
+    }
+
     static let nothing = "Nothing to clean"
     /// The word after Smart Clean's total (`up to 13.6 MB found`), drawn at the unit's step (D250).
     static let found = "found"
-    /// Smart Clean's words beside its arrow once this session's scan found something (B13): 0.16.4's Overview button.
+    static let smartCleanID = "smart-clean"
+    /// Smart Clean's caption once this session's scan found something (B13, D260): 0.16.4's Overview button.
     static let reviewAndClean = "Review and clean"
     /// A press that waits behind another scan or a clean (SN6; the scanning draft's "Waiting").
     static let waitingToScan = "Waiting to scan"
@@ -256,11 +234,14 @@ struct BoardClean: Equatable {
 
 // MARK: TOOLS
 
-/// The TOOLS strip (D13): the features with a scan of their own, each with its own page; none is in Smart Clean's total. A tile is
-/// listed only where its page is (`NavigationSections.listed`). Figures are each page's found total, as the sidebar keeps it for 7
-/// days; the age joins the caption (D47).
+/// The features with a scan of their own (D13), each with its own page; none is in Smart Clean's total. Projects stands in the CLEAN strip,
+/// beside Smart Clean (D258); the others are the TOOLS strip. A tile is listed only where its page is (`NavigationSections.listed`). Figures
+/// are each page's found total, as the sidebar keeps it for 7 days; the age joins the caption (D47).
 struct BoardTools: Equatable {
+    /// The TOOLS strip's.
     let tiles: [BoardTileContent]
+    /// CLEAN's Projects tile; nil where its page is not listed.
+    let projects: BoardTileContent?
 
     static let label = "Tools"
 
@@ -353,7 +334,8 @@ struct BoardTools: Equatable {
             }
             tiles.append(tile)
         }
-        self.tiles = tiles
+        projects = tiles.first { $0.id == AppState.Screen.projects.rawValue }
+        self.tiles = tiles.filter { $0.id != AppState.Screen.projects.rawValue }
     }
 
     /// A 1x tile's scan caption (build line (1)): the count alone, `41,203 checked`, and from 100,000 on in the compact form the disk
@@ -453,15 +435,13 @@ struct BoardApps: Equatable {
 
 // MARK: AGENTS
 
-/// The AGENTS strip (D13, D48): one 2x limit tile per tool account with a limit source, then one 1x tile per live session, most CPU
-/// first (`AgentSessions.tileOrder`), the rest in a More. Claude's limit comes only while the board is on (D128, D141):
-/// `AppState.boardLimits` leaves it out otherwise. A tool with no limit source shows its sessions only.
+/// The AGENTS strip (D13, D48, D261): one 2x limit tile per tool account with a limit source, then one 1x tile for all live sessions.
+/// Claude's limit comes only while the board is on (D128, D141):
+/// `AppState.boardLimits` leaves it out otherwise. A tool with no limit source is in the sessions' count only.
 struct BoardAgents: Equatable {
     let tiles: [BoardTileContent]
 
     static let label = "Agents"
-    /// Sessions shown before More takes the rest.
-    static let sessionCount = 3
 
     /// A tool's limit as the board reads it: its shortest window, or no reading.
     struct Limit: Equatable {
@@ -497,12 +477,14 @@ struct BoardAgents: Equatable {
         private func windowWords(_ window: String) -> String { "of \(window.lowercased()) limit left" }
     }
 
-    /// A live session: its tool, its folder's name and its CPU as a percent of one core (nil while unmeasured).
+    /// A live session: its tool, its folder's name, its CPU as a percent of one core (nil while unmeasured), and whether it is at work
+    /// (`AppState.workingAgentIDs`).
     struct Session: Equatable {
         let id: String
         let tool: AgentTool
         let label: String
         let cpu: Double?
+        var working = false
     }
 
     static func limitTiles(_ limits: [Limit], tab: Bool) -> [BoardTileContent] {
@@ -524,7 +506,7 @@ struct BoardAgents: Equatable {
                 tile.state = .notInstalled("Show limits")
                 tile.target = .screen(.agents)
             } else if limit.window != nil {
-                tile.lowLimit = tab && limit.share <= AttentionRules.lowLimit / 100
+                tile.low = limit.share <= AttentionRules.lowLimit / 100
                 tile.state = .value("\(limit.percentLeft)%")
                 tile.target = .screen(.agents)
                 // Beside the value, in the released popover, only the window's words fit.
@@ -541,36 +523,45 @@ struct BoardAgents: Equatable {
     }
 
     init(limits: [Limit], sessions: [Session]) {
-        var tiles = Self.limitTiles(limits, tab: false)
-        let ranked = AgentSessions.tileOrder(sessions, cpu: \.cpu, id: \.id)
-        let shown = ranked.count > Self.sessionCount + 1 ? Array(ranked.prefix(Self.sessionCount)) : ranked
-        tiles += shown.map { session in
-            var tile = BoardTileContent(id: "session-\(session.id)", label: session.label, glyph: .tool(session.tool), width: .one,
-                                        state: .warming, target: .session(session.id))
-            tile.labelMayCut = true
-            // The glyph alone shows the tool, so VoiceOver says its name.
-            tile.spokenLabel = "\(session.tool.displayName), \(session.label)"
-            if let cpu = session.cpu {
-                tile.state = .value(ResourceFormat.decimal(cpu / 100, digits: 1))
-                tile.caption = "cores"
-            }
-            return tile
-        }
-        let rest = ranked.count - shown.count
-        if rest > 0 {
-            var more = BoardTileContent(id: "sessions-more", label: "More", glyph: .symbol("ellipsis"), width: .one, state: .value("+\(rest)"),
-                                        target: .screen(.agents))
-            more.caption = "sessions"
-            tiles.append(more)
-        }
-        if tiles.isEmpty {
-            var none = BoardTileContent(id: "agents-none", label: AppState.Screen.agents.title, glyph: .symbol(AppState.Screen.agents.icon),
-                                        width: .two, state: .value("0"), target: .screen(.agents))
-            none.caption = LookAgentsStatus.noAgents
-            tiles = [none]
-        }
-        self.tiles = tiles
+        let tiles = Self.limitTiles(limits, tab: false) + (sessions.isEmpty ? [] : [Self.sessionsTile(sessions)])
+        self.tiles = tiles.isEmpty ? [Self.none] : tiles
     }
+
+    /// Every live session as one 1x tile (D261): how many, then how many of them work now or `all idle`; it opens the Agents sheet. Its mark
+    /// is the tool's while one tool runs them all.
+    static func sessionsTile(_ sessions: [Session]) -> BoardTileContent {
+        let tools = Set(sessions.map(\.tool))
+        let glyph: BoardTileContent.Glyph = tools.count == 1 ? .tool(sessions[0].tool) : .symbol(AppState.Screen.agents.icon)
+        var tile = BoardTileContent(id: "sessions", label: "Sessions", glyph: glyph, width: .one, state: .value("\(sessions.count)"),
+                                    target: .screen(.agents))
+        let working = sessions.filter(\.working).count
+        tile.caption = working > 0 ? "\(working) working" : allIdle
+        return tile
+    }
+
+    static let allIdle = "all idle"
+
+    /// One session's own 1x tile, its CPU in cores: the menu bar popover's row (menu bar spec M10).
+    static func sessionTile(_ session: Session) -> BoardTileContent {
+        var tile = BoardTileContent(id: "session-\(session.id)", label: session.label, glyph: .tool(session.tool), width: .one,
+                                    state: .warming, target: .session(session.id))
+        tile.labelMayCut = true
+        // The glyph alone shows the tool, so VoiceOver says its name.
+        tile.spokenLabel = "\(session.tool.displayName), \(session.label)"
+        if let cpu = session.cpu {
+            tile.state = .value(ResourceFormat.decimal(cpu / 100, digits: 1))
+            tile.caption = "cores"
+        }
+        return tile
+    }
+
+    /// No limit and no session: `0` over `No agents running`.
+    static let none: BoardTileContent = {
+        var none = BoardTileContent(id: "agents-none", label: AppState.Screen.agents.title, glyph: .symbol(AppState.Screen.agents.icon),
+                                    width: .two, state: .value("0"), target: .screen(.agents))
+        none.caption = LookAgentsStatus.noAgents
+        return none
+    }()
 }
 
 // MARK: Top bar chip

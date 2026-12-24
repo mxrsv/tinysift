@@ -49,8 +49,16 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - Before saying a fix to shipping Rust is done, commit it and run `python3 scripts/check-fix-tests.py`, or push where
   `git config core.hooksPath` prints `.githooks`, whose pre-push hook runs it: its tests must fail on the code before it.
 - Never run `scripts/test-native.sh` or snapshot scenes locally on the maintainer’s Mac — and never ask or propose running them locally — unless the maintainer proactively instructs a local run. This covers every mode (`--quick`, `--scenes`, `--packaged-only`), indirect callers, and both daytime and overnight work. Native checks run on GitHub-hosted [CI](#ci), when the maintainer asks for a run.
-- Before merging a pull request or asking the maintainer to, pick its review level in the [review guide](docs/operations/review.md) by what the code touches:
-  docs, tests and small cleanups need none; deletion, consent, permissions and release code need the most. What to flag: [REVIEW.md](REVIEW.md).
+- Never merge a pull request, or ask or suggest that the maintainer merge it, until its body records the review its level needs. Pick the
+  level in the [review guide](docs/operations/review.md) by what the code touches; what to flag is in [REVIEW.md](REVIEW.md).
+  - The `Review` part names the level and why, and the commit reviewed. Anything the pull request changed after that commit, rules and docs
+    included, is unreviewed: review that diff first. A merge of `main` without conflicts does not count.
+  - A record is not permission: every important finding is fixed or answered with a reason, and the
+    [review guide](docs/operations/review.md#pick-the-level) says who merges.
+  - Level None needs no review, but the body still says `None` and why.
+  - Until then, every report on the pull request says `not reviewed`. If the maintainer asks to merge it and has not been told that, say so
+    once and wait for their answer. If they still want it, write `not reviewed, merged on the maintainer's decision` in the `Review` part, then merge.
+  Why: #262 was merged with no review, and its body did not say so (owner, 2026-12-24).
 - Before saying a task is done, run the checks its diff against `origin/main` can break, once, on the final commit, and name in the report
   the ones left out and why:
   - `crates/**`, `Cargo.*`, a Rust, rustfmt or clippy config file, `scripts/check-deletion-calls.py` or `scripts/deletion-call-sites.txt`: `python3 scripts/check-deletion-calls.py`,
@@ -60,6 +68,8 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
   - `macos/**`: `scripts/build-native-app.sh`, which compiles the app and runs none of its checks. The native checks run in CI only, when
     the maintainer asks ([CI](#ci)); until then the PR and the report say `native checks: not run`.
   - `scripts/release*`, `scripts/test-release-safety.py` or `ci.yml`: `python3 scripts/test-release-safety.py` (no CI job runs it).
+  - `scripts/build-ffi.sh` or `scripts/build-tiny-ffi.sh`: `python3 scripts/test-ffi-cache.py` (seconds, compiles nothing; no CI job
+    runs it), then `scripts/build-tiny-ffi.sh` once for real.
   - `.githooks/**`: the changed hook by hand, on an input it must refuse and one it must pass.
   - Anything else (docs, specs): the commit hooks alone; no cargo and no CI.
   Why: two thirds of commits touch only `macos/` and a third only docs, and no Rust test reads a file outside `crates/` (2026-12-22).
@@ -82,7 +92,7 @@ Needs macOS 14+ on Apple silicon, Rust 1.91+ and Swift 6.2+ ([build from source]
 | `cargo test -p tiny-core <name>` | Only one package's tests whose path contains `<name>`; the packages are `tiny-core`, `tinysift` (`sift`) and `tiny-ffi` |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Rust lint |
 | `cargo run -p tinysift -- clean --dry-run` | Read-only cleanup discovery |
-| `scripts/build-tiny-ffi.sh` | Build static `libtiny_ffi.a` and regenerate `macos/Sources/TinyEngine/tiny_ffi.swift` |
+| `scripts/build-tiny-ffi.sh` | Build static `libtiny_ffi.a` and regenerate `macos/Sources/TinyEngine/tiny_ffi.swift`; reuses a bridge another worktree built from the same Rust ([cache](docs/operations/development.md#the-local-bridge-cache)) |
 | `scripts/build-native-app.sh` | Build and locally sign `macos/.build/TinySift Dev.app` |
 | `open "macos/.build/TinySift Dev.app"` | Launch the dev app locally |
 | `swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS` then `cp "$(swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS --show-bin-path)/Tiny" "macos/.build/TinySift Dev.app/Contents/MacOS/Tiny"` | Fast incremental debug rebuild (~30 s) replacing only the binary inside the dev app. Quit the app first; run `scripts/build-tiny-ffi.sh` first if FFI types changed |
@@ -219,6 +229,7 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
   locally and in a CI run not started with `quick`.
 - Raw deletion calls in shipping Rust: block. [`check-deletion-calls.py`](scripts/check-deletion-calls.py) runs in the `rust` job
   of CI, and after each agent edit through the hook in [`.claude/settings.json`](.claude/settings.json).
+- A recorded review before a merge: doc only. GitHub does not refuse an unreviewed pull request.
 - The rest of deletion safety (which route a discovered path takes, the checks repeated before acting), the release-switch
   question and English file contents: doc only.
 
@@ -228,8 +239,8 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
   run before every native merge). One ask covers one PR or commit, reruns until it is green included. Nothing starts on a push or a pull
   request, and `main` requires no status check. The checks listed under [Map](#map) are the gate before a merge. Why: a full run takes
   14-25 min, and many sessions starting one per PR waited up to 69 min for a runner.
-- A merge without a run is not a tested one: the PR and the report say `native checks: not run`, and a change that needs a run most
-  (file deletion, consent, packaging) says so in one line, once, without waiting for it.
+- A `macos/` change merged without a run is not a tested one: the PR and the report say `native checks: not run`, once, and an agent
+  does not merge it by itself; the maintainer decides ([review guide](docs/operations/review.md#pick-the-level)).
 - Start it with `gh workflow run ci.yml --ref <branch>` (full) or add `-f quick=true` to skip `macos-app`, the packaged app and
   scene renders (without a Rust input, `macos-build` then compiles the app beside the logic checks). It checks the branch against where it left `main`, and its open pull request if any.
 - A branch run reuses what its change cannot affect: the native bridge, the text read in byte-identical scene pictures, a debug build

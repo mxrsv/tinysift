@@ -69,7 +69,7 @@ import TinyEngine
         defer { cleanup() }
         let review = BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent)
         try check(review.opened(by: .group("user-caches")) == "user-caches", "a child opens its group")
-        try check(review.opened(by: .top) == nil && review.opened(by: .more) == nil, "the arrow and More open no group")
+        try check(review.opened(by: .top) == nil, "the arrow opens no group")
         try check(review.opened(by: .group("no-such-group")) == nil, "an unknown group opens nothing")
         let kept = BoardReview.kept([CleanLastScan.Card(id: "user-caches", found: 1_000, ticked: 0)], age: nil)
         try check(kept.rows.allSatisfy { !$0.discloses } && kept.opened(by: .group("user-caches")) == nil,

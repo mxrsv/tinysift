@@ -13,18 +13,29 @@ extension View {
     /// `onDoubleClick`: the second click of a double click does this instead of `action` (the first click has done `action` already).
     /// `onSpace`: Space does this instead of `action` (a row with a tick box: a click opens it, Space ticks it).
     func statsActivatable(cornerRadius: CGFloat, focusTint: Color = Theme.Look.focus(.solid), focusShown: ((Bool) -> Void)? = nil,
-                          onSpace: (() -> Void)? = nil, onReturn: (() -> Void)? = nil, onDoubleClick: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+                          onSpace: (() -> Void)? = nil, onReturn: (() -> Void)? = nil, onDoubleClick: (() -> Void)? = nil, clickArea: AnyShape? = nil,
+                          action: @escaping () -> Void) -> some View {
         modifier(StatsActivatable<Int>(cornerRadius: cornerRadius, focusTint: focusTint, focusShown: focusShown, action: action,
-                                       onSpace: onSpace, onReturn: onReturn, onDoubleClick: onDoubleClick))
+                                       onSpace: onSpace, onReturn: onReturn, onDoubleClick: onDoubleClick, clickArea: clickArea))
     }
 
     /// The same control, its focus bound to `focus` as `id`, so the arrow keys can move focus from one control of a group to the next
     /// (a list's rows, a segmented control's steps), as a list moves its focused row.
     func statsActivatable<ID: Hashable>(cornerRadius: CGFloat, focusTint: Color = Theme.Look.focus(.solid), focus: FocusState<ID?>.Binding, id: ID,
                                         focusShown: ((Bool) -> Void)? = nil, onSpace: (() -> Void)? = nil, onReturn: (() -> Void)? = nil,
-                                        onDoubleClick: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+                                        onDoubleClick: (() -> Void)? = nil, clickArea: AnyShape? = nil, action: @escaping () -> Void) -> some View {
         modifier(StatsActivatable(cornerRadius: cornerRadius, focusTint: focusTint, focusShown: focusShown, action: action, keyed: (focus, id),
-                                  onSpace: onSpace, onReturn: onReturn, onDoubleClick: onDoubleClick))
+                                  onSpace: onSpace, onReturn: onReturn, onDoubleClick: onDoubleClick, clickArea: clickArea))
+    }
+}
+
+/// The click under way is the second of a double click. It is read from the event, so a single click acts at once: a
+/// `TapGesture(count: 2)` beside the single tap, even a simultaneous one, held every single click about 350 ms for a second click
+/// that never came (measured 2026-11-28). A key press or VoiceOver is never a second click.
+@MainActor enum StatsClick {
+    static var isSecond: Bool {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseDown || event.type == .leftMouseUp else { return false }
+        return event.clickCount >= 2
     }
 }
 
@@ -40,26 +51,21 @@ private struct StatsActivatable<ID: Hashable>: ViewModifier {
     var onReturn: (() -> Void)?
     /// The second click of a double click does this instead of `action`.
     var onDoubleClick: (() -> Void)?
+    /// Where a click counts, when that is less than the whole control (a running Smart Clean tile's Stop); the keys and VoiceOver keep the
+    /// whole control.
+    var clickArea: AnyShape?
     @State private var hovering = false
     @State private var click = ClickFocus()
     @FocusState private var own: Bool
 
     private var focused: Bool { keyed.map { $0.binding.wrappedValue == $0.id } ?? own }
 
-    /// The click under way is the second of a double click. It is read from the event, so a single click acts at once: a
-    /// `TapGesture(count: 2)` beside the single tap, even a simultaneous one, held every single click about 350 ms for a second click
-    /// that never came (measured 2026-11-28). A key press or VoiceOver is never a second click.
-    private static var secondClick: Bool {
-        guard let event = NSApp.currentEvent, event.type == .leftMouseDown || event.type == .leftMouseUp else { return false }
-        return event.clickCount >= 2
-    }
-
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius)
-        content.contentShape(shape).handCursor()
+        content.contentShape(clickArea ?? AnyShape(shape)).handCursor()
             .onTapGesture {
                 click.clicked()
-                if let onDoubleClick, Self.secondClick { onDoubleClick() } else { action() }
+                if let onDoubleClick, StatsClick.isSecond { onDoubleClick() } else { action() }
             }
             .onHover { hovering = $0 }
             .focusable().focusEffectDisabled()

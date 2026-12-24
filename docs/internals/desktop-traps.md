@@ -11,7 +11,8 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
 
 - **A fresh worktree cannot `swift build`**: bindings are [gitignored](../../.gitignore) output
   of [`build-tiny-ffi.sh`](../../scripts/build-tiny-ffi.sh); rerun it after any `tiny-ffi` change.
-- **The app links the core checkout's `target/<host>/release/libtiny_ffi.a`.** The script passes `--target-dir` and
+- **The app links `macos/Generated/libtiny_ffi.a`**, a copy of the core checkout's `target/<host>/release/libtiny_ffi.a` or of the
+  same build in the [bridge cache](../operations/development.md#the-local-bridge-cache). The script passes `--target-dir` and
   `--target` so `CARGO_TARGET_DIR` or `CARGO_BUILD_TARGET` cannot redirect it; a plain
   `cargo build --release` output is never linked.
 - **SwiftPM links Rust through a system-library target**, not an XCFramework, because Command
@@ -97,7 +98,9 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
 - **A scheduled scan selects nothing.** [`ScheduledScan`](../../macos/Sources/Tiny/ScheduledScan.swift) starts only
   `AppState.startScheduledCleanScan`, which passes `selecting: false` to the Clean scan. Do not give it an engine, a preview
   or a clean request, and do not let it tick items: a scan nobody asked for must remove nothing, and an automatic tick would put
-  items under the next Clean click.
+  items under the next Clean click. A schedule the person set to also clean goes on after the scan, in
+  [`ScheduledCleanFlow`](../../macos/Sources/Tiny/ScheduledClean.swift): core picks the items, and the ticks held for the first open lose
+  what it took.
 - **The hot key lives behind `HotKeyRegistrar`.** [`CarbonHotKey.swift`](../../macos/Sources/Tiny/CarbonHotKey.swift) is the only
   file that names Carbon's `RegisterEventHotKey` (no Accessibility permission, works with the window closed). Checks and scenes use
   `FakeHotKeyRegistrar`; a combination macOS refuses must leave nothing registered and stay stored with its message.

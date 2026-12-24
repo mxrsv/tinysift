@@ -3,7 +3,8 @@ import SwiftUI
 /// The outcome of an action (a Quit, a Copy PID, a Keep rule) as a toast floating at the foot of the page, over it rather than in its
 /// layout: a running action shows its spinner until its notice replaces it. A notice leaves by itself after `ActionToast.lingers`
 /// (a problem stays longer than a success), or at once from its close button; an unknown outcome leaves only from its close button,
-/// because dismissing it is what clears the record of the action it speaks for (`ActionState.dismissNotice`). It is the shared
+/// because dismissing it is what clears the record of the action it speaks for (`ActionState.dismissNotice`). So does what a scheduled
+/// Clean did, since nobody was there. It is the shared
 /// floating notice (`LookFloatingNotice`, LV-L4, LV-C3): neutral, a state icon in its colour, no blue
 /// wash.
 struct ActionToast: View {
@@ -20,7 +21,7 @@ struct ActionToast: View {
         .frame(maxWidth: Self.maxWidth)
         .task(id: banner.announcement) {
             AccessibilityNotification.Announcement(banner.announcement).post()
-            guard case .notice(let notice) = banner, let stay = Self.lingers(notice.tone) else { return }
+            guard case .notice(let notice) = banner, let stay = Self.lingers(notice) else { return }
             try? await Task.sleep(for: stay)
             if !Task.isCancelled { withAnimation(reduceMotion ? nil : Theme.Motion.base) { dismiss() } }
         }
@@ -48,9 +49,10 @@ struct ActionToast: View {
 
     /// How long a notice stays before leaving by itself: a warning or a failure stays twice as long, to be read. Nil for an unknown
     /// outcome, which stays until the person closes it: `ActionState` keeps it "until it is itself dismissed", and dismissing the notice
-    /// of an action the app stopped in the middle of forgets that action for good.
-    static func lingers(_ tone: ActionNotice.Tone) -> Duration? {
-        switch tone {
+    /// of an action the app stopped in the middle of forgets that action for good. Nil too for a notice that waits for the person.
+    static func lingers(_ notice: ActionNotice) -> Duration? {
+        guard !notice.staysUntilDismissed else { return nil }
+        return switch notice.tone {
         case .success, .info: shortLinger
         case .warning, .failure: longLinger
         case .unknown: nil
