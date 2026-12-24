@@ -1174,7 +1174,7 @@ mod tests {
         close(&staging, 0o755);
         assert!(present.claims("org.pane.Other"));
         assert!(present.claims("zq.linked.Other"));
-        assert_eq!(behind_link, [closed.clone()]);
+        assert_eq!(behind_link, std::slice::from_ref(&closed));
         for unread in [&maker, &shut, &pane, &closed] {
             assert!(present.unidentified.contains(unread), "{unread:?}");
         }
