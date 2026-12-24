@@ -142,6 +142,12 @@ final class AlertMonitor {
         await deliver(notice.map { [$0] } ?? [])
     }
 
+    /// The schedule cleaned by itself: said whatever the alert's level, since files moved, and still under its Notify switch.
+    func scheduledCleanFinished(_ words: String) async {
+        guard watched.contains(.scheduledScan) else { return }
+        await deliver([AlertCopy.scheduledCleanNotice(words)])
+    }
+
     /// AL1, AL3: a scan or a clean by hand left `bytes` as the figure the app shows. It can end the scan alert's episode (under the level),
     /// never fire it: only a scheduled scan notifies, so a hand scan at the level says nothing.
     func scanFigureSeen(bytes: UInt64, isLowerBound: Bool) {

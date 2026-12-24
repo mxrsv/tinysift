@@ -70,8 +70,8 @@ enum MenuBarItemImage {
     /// memory, which the used figure never passes. Figures are tabular, so the slot fits every value at or under it and never
     /// moves; sizing it for 1.5 TiB left two empty digits beside a 20 GB reading (owner, 2026-11-24).
     private static let widestMemoryBytes: [Double] = [Double(ProcessInfo.processInfo.physicalMemory)]
-    /// The widest free space `ResourceFormat.fileBytes` prints at each unit, two decimals (`999.99 GB`).
-    private static let widestFreeBytes: [UInt64] = [999_994_000, 999_994_000_000, 99_994_000_000_000]
+    /// The widest free space `ResourceFormat.fileBytes` prints at each unit: `999 bytes`, `999 MB`, `999.9 GB`, `100.0 TB`.
+    private static let widestFreeBytes: [UInt64] = [999, 999_499_999, 999_949_999_999, 99_994_000_000_000]
 
     static func width(_ text: String, _ font: NSFont) -> CGFloat {
         ceil(NSAttributedString(string: text, attributes: [.font: font]).size().width)

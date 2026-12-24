@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// The TinySift mark drawn as a vector at any size. The app icon keeps a transparent margin and
-/// shadow, which shrinks the tile to ~80% in the sidebar; this fills its frame instead. The sidebar
-/// is neutral, so the tile inverts the surface (light tile on dark, dark tile on light) instead of
-/// using the brand blue of the app icon.
+/// shadow, which shrinks the tile to ~80%; this fills its frame instead, in the icon's blue with a
+/// white mark (spec D263).
 struct LogoMark: View {
     /// The rounded corner block and the grain above it, in a 1024-unit tile, before the -45° turn.
     nonisolated static func shapes() -> Path {

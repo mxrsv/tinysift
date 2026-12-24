@@ -235,7 +235,8 @@ import TinyEngine
         try check(LimitWindowID(tool: .codex, label: "5-hour")?.minutes == 300 && LimitWindowID(tool: .codex, label: "Weekly")?.minutes == 10_080
                   && LimitWindowID(tool: .codex, label: "45 min")?.minutes == 45 && LimitWindowID(tool: .codex, label: "Daily") == nil,
                   "a window's label maps back to its history key, or to none")
-        for minutes in [300, 10_080, 45] {
+        try check(AgentLimitWindow.label(minutes: 43_200) == "30-day", "a month's window is named in days")
+        for minutes in [300, 10_080, 43_200, 45] {
             try check(LimitWindowID(tool: .codex, label: AgentLimitWindow.label(minutes: minutes))?.minutes == minutes, "the label round-trips")
         }
         var history = LimitHistory()

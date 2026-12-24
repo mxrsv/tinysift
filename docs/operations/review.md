@@ -13,19 +13,25 @@ Read the final diff and take the first row that matches. A pull request with par
 | --- | --- | --- | --- |
 | **High** | touches a [high-risk area](#high-risk-areas) | find, check, then try to break it | the maintainer |
 | **Medium** | a feature, a visible interface change, a new dependency, or behavior that no other row covers | find, then check | the maintainer |
-| **Light** | a bug fix with a confirmed cause, a regression test and no interface change; a script or tool that never ships | one reviewer, one pass | the agent, when the checks pass |
-| **None** | docs, tests only, a wording change, a small cleanup with the same behavior | none; the [checks](../../AGENTS.md#map) are enough | the agent, when the checks pass; the maintainer for wording the user sees |
+| **Light** | a bug fix with a confirmed cause, a regression test and no interface change; a script or tool that never ships; agent rules, agent permissions and hooks | one reviewer, one pass | the agent, when the checks pass |
+| **None** | other docs, tests only, a wording change, a small cleanup with the same behavior | none; the [checks](../../AGENTS.md#map) are enough | the agent, when the checks pass; the maintainer for wording the user sees |
 
 - Unsure between two rows: take the higher one and say so.
+- "The checks pass" means that every check the diff can break ran on the final commit and passed. One that was not run, was
+  skipped or was cancelled has not passed, and the merge waits for the maintainer. So a change under `macos/` waits while its
+  report says `native checks: not run`.
+- Agent rules, agent permissions and hooks are never None, however small the edit: `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, this
+  page, `.claude/` and `.githooks/`. They need no approval from the maintainer, but one fresh agent that did not write the
+  change reads the final diff and asks what it now lets through (maintainer, 2026-12-24).
 - A test that runs a real cleanup, quit or uninstall route is not "tests only": it is High.
-- Dependency updates: a patch or minor bump with passing checks is Light; a major one is Medium.
+- Dependency updates: a patch or minor bump with passing checks is Light; a major one is Medium. The maintainer merges both.
 - The maintainer can raise or lower the level of any pull request.
 
 ### High-risk areas
 
 | Area | Where |
 | --- | --- |
-| Deleting, moving or trashing | `crates/tiny-core/src/clean/`, `uninstall*`, `browsers*`, `docker*`, `worktrees*`, `cask*`, and their files in `crates/tiny-ffi/src/` and `crates/tiny/src/render/` |
+| Deleting, moving or trashing | `crates/tiny-core/src/clean/`, `uninstall*`, `browsers*`, `docker*`, `worktrees*`, `cask*`, and their files in `crates/tiny-ffi/src/` and `crates/tiny/src/render/`; the guard `scripts/check-deletion-calls.py` and `scripts/deletion-call-sites.txt` |
 | Consent and selection | `crates/tiny-ffi/src/session.rs`, `CleanConsentGuard.swift`, `CleanState.swift`, `ScheduledScan.swift`, any default tick |
 | Quitting processes and changing login items | `processes*` and `login_items*` actions, `AppQuit.swift`, `ProcessActions.swift`, `InFlightMarker.swift` |
 | macOS permissions and administrator rights | `Tiny.entitlements`, `Permission*.swift`, `elevated_delete*`, `runner*` |

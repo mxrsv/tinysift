@@ -100,7 +100,7 @@ import TinyEngine
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let machine = LargeFilesDetails(file: vm(), modified: nil, now: now)
         try check(machine.kind == "Virtual machine · managed by UTM" && machine.openTitle == "Open in UTM", "VM kind line and action: \(machine.kind)")
-        try check(machine.figureNumber == "32" && machine.figureUnit == "GB" && machine.onDisk == nil, "a VM's figure is what it frees: \(machine.figureNumber) \(machine.figureUnit)")
+        try check(machine.figureNumber == ResourceFormat.decimal(32, digits: 1) && machine.figureUnit == "GB" && machine.onDisk == nil, "a VM's figure is what it frees: \(machine.figureNumber) \(machine.figureUnit)")
         try check(machine.age == "1 week ago", "the age is the newest change inside, not the folder's date: \(String(describing: machine.age))")
         try check(machine.whatItIs == "A virtual machine that UTM manages: one bundle in UTM’s library.", machine.whatItIs)
         try check(machine.ifRemoved == "Remove it in UTM so UTM’s own list stays right. Everything saved inside the machine goes with it.", machine.ifRemoved)

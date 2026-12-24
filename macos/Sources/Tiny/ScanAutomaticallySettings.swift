@@ -25,6 +25,10 @@ struct ScanAutomaticallySettings: View {
                                   selection: Binding(get: { settings.scanSchedule }, set: { pick($0) }))
             }
             if settings.scanSchedule != .off {
+                if ScheduledCleanSwitch.isOn {
+                    SettingsSwitchRow(title: ScheduledCleanCopy.row, isOn: Binding(
+                        get: { settings.scanAlsoCleans }, set: { settings.scanAlsoCleans = $0 }), icon: .symbol("trash"))
+                }
                 if let alerts { notify(alerts) }
                 SettingsRow(icon: .symbol("clock"), title: ScanScheduleCopy.notBefore) {
                     LookMenuButton(items: hourItems, label: ScanScheduleCopy.notBefore,
@@ -54,7 +58,8 @@ struct ScanAutomaticallySettings: View {
     private var facts: ScanScheduleFacts {
         ScanScheduleFacts(schedule: settings.scanSchedule, hour: settings.scanHour, needsPower: settings.scanNeedsPower, hasBattery: hasBattery,
                           onMains: power.isOnMains, lastFinished: ScheduledScan.lastFinished(lastScan: clean.lastScan?.finishedAt, store: store),
-                          lastAttempt: store.lastAttemptAt, scanning: clean.phase == .scanning, asksAccess: permissions.asksBeforeScan)
+                          lastAttempt: store.lastAttemptAt, scanning: clean.phase == .scanning, asksAccess: permissions.asksBeforeScan,
+                          alsoCleans: ScheduledCleanSwitch.isOn && settings.scanSchedule != .off && settings.scanAlsoCleans)
     }
 
     /// `Not set`, then the day's hours under a line.

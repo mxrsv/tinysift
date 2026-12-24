@@ -160,6 +160,7 @@ struct AgentLimitWindow: Identifiable, Sendable {
         switch minutes {
         case 300: "5-hour"
         case 10080: "Weekly"
+        case 43200: "30-day"
         default: "\(minutes) min"
         }
     }

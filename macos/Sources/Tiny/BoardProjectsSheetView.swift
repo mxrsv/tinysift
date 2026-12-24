@@ -108,29 +108,31 @@ struct BoardProjectsSheetView: View {
         let open = projects.selectedProject?.root ?? projects.openedWorktree
         let split = BoardProjectsSheet.shown(rows, expanded: expanded, open: open)
         let ids = BoardProjectsSheet.focusIDs(split.shown)
+        let openRow = projects.selectedProject?.root
+            ?? rows.flatMap(\.worktrees).first { $0.id == projects.openedWorktree }.map { BoardProjectsSheet.focusID($0) }
         let logos = Dictionary(projects.attached.values.joined().compactMap { item in item.row.tool.map { (item.row.id, $0) } },
                                uniquingKeysWith: { first, _ in first })
-        return BoardToolList(ids: ids, rows: ids.count, focus: $focus, path: { _ in nil }, content: {
+        return BoardToolList(ids: ids, rows: ids.count, lazy: true, focus: $focus, path: { _ in nil }, openRow: .some(openRow), content: {
             if rows.isEmpty {
                 BoardToolMessage(title: ProjectsModel.Hub.noneSleeping) {
                     BoardSheetButton(title: "Show All") { projects.setFilter(.all) }
                 }
             }
             // Lazy: a Mac can hold over a thousand projects once `Show N more` is opened.
-            LazyVStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
-                ForEach(split.shown) { row in
-                    projectRow(row)
-                    ForEach(row.worktrees) { worktree in
-                        worktreeRow(worktree, tool: logos[worktree.id])
-                            .padding(.leading, Self.childIndent)
-                    }
+            ForEach(split.shown) { row in
+                projectRow(row)
+                // The arrows scroll to a row by its focus id, before it is built too.
+                ForEach(row.worktrees, id: \.focusID) { worktree in
+                    worktreeRow(worktree, tool: logos[worktree.id])
+                        .padding(.leading, Self.childIndent)
+                        .id(worktree.focusID)
                 }
-                if !split.hidden.isEmpty {
-                    let picked = split.hidden.filter { $0.tick == .on || $0.tick == .mixed && $0.tickedBytes > 0 }.count
-                    BoardToolMoreLine(title: BoardProjectsSheet.moreTitle(split.hidden),
-                                      selected: picked > 0 ? "\(picked) selected" : nil) { expanded = true }
-                        .accessibilityHint("Shows the rest of the projects")
-                }
+            }
+            if !split.hidden.isEmpty {
+                let picked = split.hidden.filter { $0.tick == .on || $0.tick == .mixed && $0.tickedBytes > 0 }.count
+                BoardToolMoreLine(title: BoardProjectsSheet.moreTitle(split.hidden),
+                                  selected: picked > 0 ? "\(picked) selected" : nil) { expanded = true }
+                    .accessibilityHint("Shows the rest of the projects")
             }
         })
     }
@@ -255,7 +257,6 @@ struct BoardProjectsSheetView: View {
                             },
                             hover: { EmptyView() },
                             details: { worktreeDetails(worktree) })
-            .id(BoardProjectsSheet.focusID(worktree))
     }
 
     /// Where an open worktree's facts start: their symbols before the name's edge, their words on it.

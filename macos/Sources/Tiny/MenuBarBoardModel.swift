@@ -34,9 +34,6 @@ struct MenuBarBoard: Equatable {
         let warnings = Self.warnings(readings)
         let system = BoardSystem(usage: usage, capacity: disk, sampling: sampling, awaitsDisk: awaitsDisk)
         var cpu = system.cpu, memory = system.memory, startup = Self.disk(system.disk, capacity: disk)
-        // The board draws CPU and Memory at 2x (D253); a row here holds four units, two of them the disk's.
-        cpu.width = .one
-        memory.width = .one
         // Each tile marks its own reading only: thermal and the limits warn in the footer and on their own tiles, never on CPU.
         cpu.severity = warnings.severity { $0 == .cpu }
         memory.severity = warnings.severity { $0 == .memory }
@@ -60,12 +57,12 @@ struct MenuBarBoard: Equatable {
     /// Smart Clean 4x (M10, M17): the board's tile with its arrow, and a click that opens Review in the window. The popover starts and stops
     /// nothing: before a scan it reads `No cleanup scan yet` with no caption, and while a scan runs it keeps its progress with the arrow.
     static func smartClean(_ clean: BoardClean) -> BoardTileContent {
-        let board = clean.tiles.first
-            ?? BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: .broom, width: .three,
-                                state: .neverScanned)
+        let board = clean.smart
         var tile = BoardTileContent(id: board.id, label: board.label, glyph: board.glyph, width: .four, state: board.state, target: .smartClean)
-        tile.caption = board.caption
-        tile.shortCaption = board.shortCaption
+        // A result keeps its scan's age here: the board's caption names its Review instead (D260).
+        let result = board.valueTone == .cleanable
+        tile.caption = result ? clean.age : board.caption
+        tile.shortCaption = result ? nil : board.shortCaption
         tile.valueTone = board.valueTone
         tile.progress = board.progress
         tile.barLane = true
@@ -87,8 +84,7 @@ struct MenuBarBoard: Equatable {
         tile.caption = board.caption
         if board.graphic != nil, let capacity, capacity.totalBytes > 0 {
             let free = min(capacity.availableBytes, capacity.totalBytes)
-            tile.graphic = .halfDots(used: BoardLayout.usedDots(used: capacity.totalBytes - free, total: capacity.totalBytes,
-                                                                dots: BoardLayout.halfDotColumns * BoardLayout.dotRows))
+            tile.graphic = .halfDots(used: BoardLayout.usedDots(used: capacity.totalBytes - free, total: capacity.totalBytes))
         }
         return tile
     }
@@ -107,8 +103,10 @@ struct MenuBarBoard: Equatable {
             }.map(\.element)
         }
         // The board's unreadable limit opens its reason popover (D150); the popover opens the Agents page for it, as it always did.
-        let limitTiles = BoardAgents(limits: boardLimits, sessions: []).tiles.filter { $0.id.hasPrefix("limit-") }.map { tile in
+        // The popover marks a low limit with its own severity (M14), never the board's `low` as well.
+        let limitTiles = BoardAgents.limitTiles(boardLimits, tab: false).map { tile in
             var tile = tile
+            tile.low = false
             if tile.target == .reason { tile.target = .screen(.agents) }
             return tile
         }
@@ -129,15 +127,15 @@ struct MenuBarBoard: Equatable {
         let room = rowUnits - shown.count * 2
         var tiles = shown
         if ranked.count <= room {
-            tiles += BoardAgents(limits: [], sessions: ranked).tiles.filter { $0.id.hasPrefix("session-") }
+            tiles += ranked.map(BoardAgents.sessionTile)
         } else if room > 0 {
-            tiles += BoardAgents(limits: [], sessions: Array(ranked.prefix(room - 1))).tiles
+            tiles += ranked.prefix(room - 1).map(BoardAgents.sessionTile)
             var more = BoardTileContent(id: "sessions-more", label: "More", glyph: .symbol("ellipsis"), width: .one,
                                         state: .value("+\(ranked.count - (room - 1))"), target: .screen(.agents))
             more.caption = "sessions"
             tiles.append(more)
         }
-        return tiles.isEmpty ? BoardAgents(limits: [], sessions: []).tiles : tiles
+        return tiles.isEmpty ? [BoardAgents.none] : tiles
     }
 }
 

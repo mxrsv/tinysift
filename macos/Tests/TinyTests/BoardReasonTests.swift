@@ -49,13 +49,16 @@ import TinyEngine
 
     /// The board behind a sheet rings the tile the sheet belongs to (spec 0.17, T2), by the ids the strips give their tiles.
     private static func anOpenSheetRingsItsOwnTile() throws {
-        let tools = BoardTools(listed: AppState.foundScreens, found: [:], docker: nil, largeFilesFloor: "100 MB", now: now).tiles.map(\.id)
+        let derived = BoardTools(listed: AppState.foundScreens, found: [:], docker: nil, largeFilesFloor: "100 MB", now: now)
+        let tools = (derived.tiles + [derived.projects].compactMap { $0 }).map(\.id)
         for (sheet, screen) in [(BoardSheet.largeFiles, AppState.Screen.largeFiles), (.duplicates, .duplicates), (.projects, .projects), (.browsers, .browsers)] {
             try check(sheet.tiles == [screen.rawValue] && tools.contains(screen.rawValue), "\(screen.rawValue): \(sheet.tiles), \(tools)")
         }
         let apps = BoardApps(installed: .count(1), updates: nil, loginItemsOn: .count(1)).tiles.map(\.id)
         try check(BoardSheet.applications.tiles.union(BoardSheet.loginItems.tiles) == Set(apps), "APPS: \(apps)")
-        try check(BoardSheet.review(.top).tiles == ["smart-clean"] && BoardSheet.review(.group("xc")).tiles == ["clean-xc"], "CLEAN by where it opened")
+        try check(BoardSheet.review(.top).tiles == ["smart-clean"] && BoardSheet.review(.group("xc")).tiles == ["smart-clean"], "Smart Clean, wherever it opened")
+        let agents = BoardAgents(limits: [], sessions: [BoardAgents.Session(id: "a", tool: .codex, label: "a", cpu: 1)]).tiles.map(\.id)
+        try check(agents.allSatisfy(BoardSheet.agents.tiles.contains), "the Sessions tile: \(agents)")
     }
 
     private static let gigabyte: UInt64 = 1_000_000_000
@@ -136,10 +139,11 @@ import TinyEngine
     private static func everyFailedTileOpensItsReason() throws {
         let kept = CleanLastScan(bytes: 9_000_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-86_400),
                                  cards: [CleanLastScan.Card(id: "xc", found: 9_000_000_000, ticked: 0)])
-        let smart = [BoardClean(phase: .never, cards: [], lastScan: nil, pills: [:], failed: true, now: now).tiles[0],
-                     BoardClean(phase: .results, cards: [], lastScan: kept, pills: ["xc": "Review first"], failed: true, now: now).tiles[0]]
+        let smart = [BoardClean(phase: .never, cards: [], lastScan: nil, pills: [:], failed: true, now: now).smart,
+                     BoardClean(phase: .results, cards: [], lastScan: kept, pills: ["xc": "Review first"], failed: true, now: now).smart]
         let lost = Dictionary(uniqueKeysWithValues: AppState.foundScreens.map { ($0, BoardTools.Found(page: .lost, kept: nil)) })
-        let tools = BoardTools(listed: AppState.foundScreens + [.docker], found: lost, docker: .failed, largeFilesFloor: "100 MB", now: now).tiles
+        let derived = BoardTools(listed: AppState.foundScreens + [.docker], found: lost, docker: .failed, largeFilesFloor: "100 MB", now: now)
+        let tools = derived.tiles + [derived.projects].compactMap { $0 }
         let apps = BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed).tiles
         let limits = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)], sessions: []).tiles
         let failing = smart + tools + apps + limits
@@ -207,7 +211,7 @@ import TinyEngine
         await engine.useCategories([CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 2_000_000_000, path: "/c/uc-1")])])
         await engine.failDiscover(with: FfiError.Unsupported(detail: "Could not read ~/Library/Group Containers"))
         await state.boardScanSmartClean()?.value
-        let first = state.boardClean(now: now).tiles[0]
+        let first = state.boardClean(now: now).smart
         let reason = state.boardReason(for: first)
         try check(state.clean.scanFailed && first.state == .failed(nil) && first.target == .reason, "the first scan failed: \(first)")
         try check(reason?.sentence == state.clean.error?.message && reason?.retry == .smartClean && reason?.reviewsLastScan == false,
@@ -223,7 +227,7 @@ import TinyEngine
                   "a scan that no longer fails has no reason")
         await engine.failDiscover(with: FfiError.Unsupported(detail: "The disk went away"))
         await state.boardScanSmartClean()?.value
-        let rescan = state.boardClean(now: now).tiles[0]
+        let rescan = state.boardClean(now: now).smart
         try check(rescan.dimmed && rescan.figure != nil, "a failed rescan keeps the last figures dimmed: \(rescan)")
         try check(state.boardReason(for: rescan)?.reviewsLastScan == true, "Review Last Scan shows with the kept figures")
         // A later refusal replaces Clean's shared error; the popover still says why the scan failed, never the refusal.
@@ -321,12 +325,15 @@ import TinyEngine
     /// and no Stop; a 1x tile falls back to the count alone (build line (1)); a scan that reports no count says its words alone.
     private static func aToolsScanShowsItsWordsAndCount() throws {
         let kept = CleanLastScan(bytes: 12_100_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-86_400))
-        let tools = BoardTools(listed: [.largeFiles, .duplicates, .projects],
-                               found: [.largeFiles: BoardTools.Found(page: .scanning, kept: kept, checked: 41_203),
-                                       .duplicates: BoardTools.Found(page: .scanning, kept: nil, checked: 0),
-                                       .projects: BoardTools.Found(page: .scanning, kept: nil)],
-                               docker: nil, largeFilesFloor: "100 MB", now: now).tiles
+        let derived = BoardTools(listed: [.largeFiles, .duplicates, .projects],
+                                 found: [.largeFiles: BoardTools.Found(page: .scanning, kept: kept, checked: 41_203),
+                                         .duplicates: BoardTools.Found(page: .scanning, kept: nil, checked: 0),
+                                         .projects: BoardTools.Found(page: .scanning, kept: nil)],
+                                 docker: nil, largeFilesFloor: "100 MB", now: now)
+        // Projects stands in CLEAN (D258), so it comes on its own.
+        let tools = derived.tiles + [derived.projects].compactMap { $0 }
         let checked = LargeFilesCopy.checked(41_203)
+        try check(tools.map(\.id) == [AppState.Screen.largeFiles, .duplicates, .projects].map(\.rawValue), "the two tools, then CLEAN's Projects: \(tools.map(\.id))")
         try check(tools[0].dimmed && tools[0].captionText == "Scanning · \(checked)" && tools[0].shortCaption == checked,
                   "the dimmed figure over its words and count, the count alone as the short form: \(tools[0])")
         try check(tools.allSatisfy { $0.progress == nil && $0.graphic != .stop }, "no bar and no Stop on a tool's tile")
@@ -352,7 +359,7 @@ import TinyEngine
         let scan = state.boardScanSmartClean()
         try await until { state.clean.phase == .scanning }
         let review = BoardReview.make(clean: state.clean, busy: false, now: now)
-        let tile = state.boardClean(now: now).tiles[0]
+        let tile = state.boardClean(now: now).smart
         try check(review.body == .scanning && review.scanning, "the first scan has nothing to list: \(review.body)")
         try check(review.scanWords == tile.captionText && review.scanShare == tile.progress,
                   "the sheet's words and bar are the tile's: \(review.scanWords) \(review.scanShare), \(String(describing: tile.captionText)) "

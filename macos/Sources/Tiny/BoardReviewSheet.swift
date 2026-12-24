@@ -5,7 +5,7 @@ import SwiftUI
 // dimmed board. `BoardReview` (logic) says what it shows; this file draws it and wires its one Clean.
 //
 // Public API
-//   BoardReviewSheetView(review:focus:actions:)   the header, the held line, Select all, the groups with the board's divider (one open
+//   BoardReviewSheetView(review:focus:actions:)   the header, the held line, Select all, the groups (one open
 //                                                 with its items, D80), what TinySift cannot remove, and the footer's split and Clean
 //   BoardReviewSummaryView, BoardReviewGapRow …   its figure, warning row, grid and locked rows (D254 to D257; their own file)
 //   BoardReviewSheetHost(state:focus:)            the sheet on the window's live state: ticks are the selection, Clean confirms first
@@ -55,7 +55,7 @@ struct BoardReviewSheetView: View {
     var ticked: Set<String> = []
     var actions = Actions()
     @State private var target: String?
-    /// The one group open at a time (D80): a child tile opens the sheet with its group open (D79).
+    /// The one group open at a time (D80): a link to a group opens the sheet with it open (D79).
     @State private var open: String?
     /// `Show N more` pressed on the open group (D81); opening another group starts at its ten again.
     @State private var expanded = false
@@ -287,10 +287,7 @@ struct BoardReviewSheetView: View {
     private var groupRows: some View {
         VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
             if let check = review.allCheck { selectAll(check) }
-            ForEach(Array(review.rows.enumerated()), id: \.element.id) { index, row in
-                if index == review.onBoard, let divider = review.divider {
-                    sectionLabel(divider)
-                }
+            ForEach(review.rows) { row in
                 // Only the open group's items are built: the model walks every candidate of the group.
                 let opened = open == row.id ? items(row.id) : nil
                 BoardReviewRowView(row: row, locked: review.locked, open: opened != nil, faded: fading == row.id, places: places,
@@ -386,7 +383,7 @@ struct BoardReviewSheetView: View {
 
     /// What TinySift cannot remove (report-only, beside the groups), then the groups a scan found nothing to clean in.
     @ViewBuilder private var leftovers: some View {
-        // Each section keeps the rows' gap above its label, as "Not on the board" has inside the groups' stack.
+        // Each section keeps the rows' gap above its label.
         if !review.manual.isEmpty {
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
                 sectionLabel(SmartCleanManual.title)
@@ -420,7 +417,7 @@ struct BoardReviewSheetView: View {
         }
     }
 
-    /// A quiet divider: "Not on the board · 18 groups".
+    /// A quiet label over a section of the list.
     private func sectionLabel(_ text: String) -> some View {
         Text(text).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             .padding(.top, Theme.Space.s4).padding(.bottom, Theme.Space.s1).padding(.leading, BoardLayout.sheetRowInset)
@@ -637,6 +634,8 @@ struct BoardReviewSheetHost: View {
     @Environment(\.openSettings) private var openSettings
     /// How often that dialog has closed: the item that opened it takes the keys back each time (`keepDialogClosures`).
     @State private var keepDialogClosures = 0
+    /// Stop stands where Scan Again was: a double-click on Scan Again must not stop the scan it started.
+    @State private var stopGuard = StopClickGuard()
 
     var body: some View {
         let folder = state.smartCleanFolder
@@ -679,16 +678,19 @@ struct BoardReviewSheetHost: View {
             close: close,
             scanAgain: {
                 if folder != nil {
-                    clean.scan()
+                    if clean.scan() != nil { stopGuard.started() }
                 } else {
                     // The board's own scan in place (`boardScanSmartClean`: it leaves a folder's Smart Clean first and waits for one still
                     // stopping). While the first scan's Full Disk Access question stands, the sheet closes and the popover under Smart
                     // Clean's tile asks it (D32, D68).
                     if state.boardScanAsks { close() }
-                    state.boardScanSmartClean()
+                    if state.boardScanSmartClean() != nil { stopGuard.started() }
                 }
             },
-            stop: { SmartCleanRefreshPageRules.stop(clean) },
+            stop: {
+                guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
+                SmartCleanRefreshPageRules.stop(clean)
+            },
             tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0), in: clean, openReview: { _ in }) },
             tickAll: { BoardReview.tickAll(in: clean) },
             tickItem: { BoardReviewItems.toggle($0, in: clean) },
@@ -737,6 +739,7 @@ struct BoardReviewSheetHost: View {
     static func moreID(_ group: String) -> String { "\(group)#more" }
 
     func record(_ id: String, _ place: Place) { places[id] = place }
+    func place(_ id: String) -> Place? { places[id] }
 
     /// The anchor that puts `id`'s top back where it was read: `scrollTo` lines up the same unit point of the line and of the viewport, so
     /// a top at `y` is the point `y / (viewport - height)` of both. Nil when the line was never read or is taller than the viewport.
