@@ -74,6 +74,8 @@ struct BoardReview: Equatable {
     static let nothingToClean = BoardClean.nothing
     static let scanAgain = "Scan Again"
     static let stop = "Stop"
+    /// The header's words for a scan the person stopped, before the scan's age: said plainly, never as a warning (D267).
+    static let scanStopped = "Scan stopped"
     /// The line over the groups that ticks them all, or clears them all when every one is on (release 0.17 B12).
     static let selectAll = "Select all"
     /// Its VoiceOver name, 0.16.4's tick-all's words.
@@ -120,8 +122,11 @@ struct BoardReview: Equatable {
     var canClean = false
     /// Why Clean is off now (`CleanCardsOperations.blocker`); nil when it can act or nothing is ticked.
     var cleanHeld: String?
-    /// Why the last scan, preview or Clean failed (`CleanState.error`), as Smart Clean's page shows it in its notices; nil when none.
+    /// Why the last scan, preview or Clean failed (`CleanState.error`), as Smart Clean's page shows it in its notices; nil when none, and
+    /// for a scan the person stopped (`stopped`).
     var notice: String?
+    /// The person stopped the last scan: the header says so, with no warning line (`CleanState.stoppedScanSaid`).
+    var stopped = false
     /// The groups this session's finished scan could not read in full (`SmartCleanUnread`); empty while a scan runs, and on a kept scan,
     /// which saved figures and not what was unread.
     var unread: [String] = []
@@ -147,9 +152,18 @@ struct BoardReview: Equatable {
     /// The header's words under D254: the scan's age, or what the sheet waits for; the figures stand under it.
     var caption: String? {
         switch body {
-        case .groups, .kept, .nothing: age
-        case .scanning, .never: subtitle
+        case .groups, .kept, .nothing: afterStop(age)
+        case .scanning, .never: afterStop(subtitle)
         }
+    }
+
+    /// The header's words before D254 is on for release: the figures and the scan's age.
+    var releasedCaption: String { afterStop(subtitle) ?? subtitle }
+
+    /// `Scan stopped · scanned 16 minutes ago`. Never scanned, the body says `subtitle` already, so the header says only the stop.
+    private func afterStop(_ words: String?) -> String? {
+        guard stopped else { return words }
+        return [Self.scanStopped, body == .never ? nil : words].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The footer's words under D254: a held control's reason first (D152), then how many groups are ticked.
@@ -203,7 +217,8 @@ struct BoardReview: Equatable {
         review.folder = folder
         if folder == nil { review.age = clean.lastScan.map { "scanned \($0.age(at: now))" } }
         if folder != nil { review.folderResult = FolderResult.make(clean: clean, appName: appName) }
-        review.notice = clean.error?.message
+        review.stopped = clean.stoppedScanSaid
+        review.notice = review.stopped ? nil : clean.error?.message
         if !review.scanning, review.body == .groups || review.body == .nothing {
             review.unread = SmartCleanUnread.names(clean: clean, rowOrder: review.rows.map(\.id))
         }
