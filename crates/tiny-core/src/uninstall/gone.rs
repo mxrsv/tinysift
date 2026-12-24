@@ -425,10 +425,7 @@ pub fn find_gone_apps(
         }
     }
 
-    let kept: Vec<(String, Vec<Found>)> = by_app(found)
-        .into_iter()
-        .filter(|(_, found)| was_an_app(found))
-        .collect();
+    let kept = by_app(found);
     let paths: Vec<&Path> = kept
         .iter()
         .flat_map(|(_, found)| found.iter().map(|found| found.path.as_path()))
@@ -553,7 +550,9 @@ fn is_macos_own(id: &str) -> bool {
 
 /// Second labels that name a host or a country's domain, not a vendor:
 /// `com.github.acme.Paint`, `uk.co.acme.Paint`.
-const SHARED_SECOND_LABELS: [&str; 6] = ["github", "gitlab", "co", "com", "net", "org"];
+const SHARED_SECOND_LABELS: [&str; 10] = [
+    "github", "gitlab", "ac", "co", "com", "edu", "gov", "ne", "net", "org",
+];
 
 /// How many labels name an app: `com.acme.Paint`. What follows names a part or
 /// an edition of it.
@@ -564,9 +563,24 @@ fn app_labels(id: &str) -> usize {
     }
 }
 
-/// Groups by app, without case: identifiers that share the labels that name an
-/// app, or that extend a shorter one found.
+/// The apps in `found`, one group each. An identifier is proven alone or with
+/// the ones that extend it, before the parts of an app come together: the
+/// settings of one library and the data of another prove no app.
 fn by_app(found: Vec<Found>) -> Vec<(String, Vec<Found>)> {
+    let proven = grouped(found, |_| usize::MAX)
+        .into_iter()
+        .filter(|found| was_an_app(found))
+        .flatten()
+        .collect();
+    grouped(proven, app_labels)
+        .into_iter()
+        .map(|found| (shared_labels(&found), found))
+        .collect()
+}
+
+/// Groups, without case, the identifiers that extend a shorter one found, and
+/// those that share as many labels as `named_by` says.
+fn grouped(found: Vec<Found>, named_by: fn(&str) -> usize) -> Vec<Vec<Found>> {
     let ids: HashSet<String> = found
         .iter()
         .map(|found| found.id.to_ascii_lowercase())
@@ -574,7 +588,7 @@ fn by_app(found: Vec<Found>) -> Vec<(String, Vec<Found>)> {
     let mut groups: BTreeMap<String, Vec<Found>> = BTreeMap::new();
     for found in found {
         let id = found.id.to_ascii_lowercase();
-        let named_by = app_labels(&id);
+        let named_by = named_by(&id);
         let app = id
             .match_indices('.')
             .enumerate()
@@ -584,10 +598,7 @@ fn by_app(found: Vec<Found>) -> Vec<(String, Vec<Found>)> {
             .to_string();
         groups.entry(app).or_default().push(found);
     }
-    groups
-        .into_values()
-        .map(|found| (shared_labels(&found), found))
-        .collect()
+    groups.into_values().collect()
 }
 
 /// The labels the identifiers of `found` all start with, as the first writes them.
@@ -719,6 +730,8 @@ mod tests {
         home.file("Caches/com.crash.sdk/a", 10, OLD);
         home.file("Application Support/com.crash.sdk/a", 10, OLD);
         home.file("Preferences/io.tool.cli.plist", 10, OLD);
+        home.file("Preferences/net.lib.sdk.core.plist", 10, OLD);
+        home.file("Caches/net.lib.sdk.net/a", 10, OLD);
         home.file("Preferences/org.acme.Paint.plist", 10, OLD);
         home.file("Caches/org.acme.Paint/a", 10, OLD);
         home.file(
@@ -827,6 +840,7 @@ mod tests {
         let home = Home::new();
         home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
         home.file("Containers/org.acme.Paint/Closed/b", 10, NOW);
+        home.file("Containers/org.acme.PaintHelper/Data/a", 10, OLD);
         home.file("Containers/net.site.Draw/Data/a", 10, OLD);
         let closed = home.path("Containers/org.acme.Paint/Closed");
         let mode = |bits| fs::set_permissions(&closed, fs::Permissions::from_mode(bits)).unwrap();

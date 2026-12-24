@@ -89,7 +89,7 @@ private struct BoardLeftoversRow: View {
                 ForEach(app.paths, id: \.self) { path in Button(LeftoversCopy.place(path)) { Finder.reveal(path) } }
             }
             Divider()
-            Button("Copy Bundle Identifier") { Finder.copy(app.bundleId) }
+            Button("Copy Name") { Finder.copy(app.bundleId) }
         }
     }
 
