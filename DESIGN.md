@@ -744,14 +744,15 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   alone when the age does not fit), and VoiceOver says it. A scan kept from before a relaunch, which its Review cannot clean, says its
   age alone, as do Nothing to clean and every state before results (spec D260, which moves D252's words from the arrow into the caption
   because the 2x tile has no room beside the arrow; release 0.17 B13).
-- Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white) and the whole tile stops the scan;
+- Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white), the only part of
+  the tile that takes a click until the scan ends (owner 2026-12-24, spec D264);
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in, ending
   before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
   4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the 20 pt corners; a strip
   or menu bar row that can show one keeps that 8 pt lane under every value, SYSTEM and STORAGE too since they stand
   beside AGENTS and CLEAN, so a row shares one baseline and never moves when a bar comes or goes; only TOOLS and APPS sit 8 pt lower (owner 2026-12-20, spec D231).
   A running clean looks the same (owner 2026-12-16, spec D78): the value is what the run has processed so far, in white, the
-  caption the page's `Cleaning… N of M · P%` (`SmartCleanRefreshRun.caption`), the bar the run's meter, and the whole tile is Stop,
+  caption the page's `Cleaning… N of M · P%` (`SmartCleanRefreshRun.caption`), the bar the run's meter, and the round button alone is Stop,
   held while macOS's password dialog waits (built; scene `board-cleaning`).
 - A TOOLS tile's scan reads as Smart Clean's does, in its caption only (spec D153): `Scanning · 41,203 checked` under the
   dimmed last figure, the words alone for a scan that reports no count; no bar, since the code knows no total, and no Stop,

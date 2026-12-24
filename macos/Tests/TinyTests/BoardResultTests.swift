@@ -126,13 +126,15 @@ import TinyEngine
         pressClean(state)
         try await until { await engine.removalHeld }
         try check(state.boardSheet == nil, "the Review sheet closed while the run goes: \(String(describing: state.boardSheet))")
-        // D78: the tile shows the run, with its white bar and the whole tile as Stop.
+        // D78: the tile shows the run, with its white bar and its Stop.
         let tile = state.boardClean(now: Date()).smart
         try check(tile.target == .smartCleanStop && tile.progress != nil && tile.caption?.hasPrefix("Cleaning") == true,
                   "the Smart Clean tile shows the run and stops it: \(String(describing: tile.caption))")
+        try check(tile.clicksOnButton, "a click beside its Stop leaves the clean running (D264)")
         await engine.releaseRemoval()
         try await until { state.boardSheet == .result }
         try check(state.boardClean(now: Date()).smart.target != .smartCleanStop, "the tile leaves the run once it ended")
+        try check(!state.boardClean(now: Date()).smart.clicksOnButton, "and the whole tile takes a click again")
         let result = try require(state.boardResult(now: Date()), "the Result sheet has the run's result")
         try check(result.figures.map(\.kind) == [.freed, .moved, .stayed] && result.leadIsCleanable,
                   "freed leads in green, then the Trash and stayed: \(result.figures)")
