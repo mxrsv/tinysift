@@ -49,8 +49,12 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - Before saying a fix to shipping Rust is done, commit it and run `python3 scripts/check-fix-tests.py`, or push where
   `git config core.hooksPath` prints `.githooks`, whose pre-push hook runs it: its tests must fail on the code before it.
 - Never run `scripts/test-native.sh` or snapshot scenes locally on the maintainer’s Mac — and never ask or propose running them locally — unless the maintainer proactively instructs a local run. This covers every mode (`--quick`, `--scenes`, `--packaged-only`), indirect callers, and both daytime and overnight work. Native checks run on GitHub-hosted [CI](#ci), when the maintainer asks for a run.
-- Before merging a pull request or asking the maintainer to, pick its review level in the [review guide](docs/operations/review.md) by what the code touches:
-  docs, tests and small cleanups need none; deletion, consent, permissions and release code need the most. What to flag: [REVIEW.md](REVIEW.md).
+- Never merge a pull request, or ask or suggest that the maintainer merge it, until its body records the review its level needs. Pick the
+  level in the [review guide](docs/operations/review.md) by what the code touches; what to flag is in [REVIEW.md](REVIEW.md).
+  - The `Review` part names the level and why, and the commit reviewed. Code changed after that commit is unreviewed: review that diff first.
+  - Level None needs no review, but the body still says `None` and why.
+  - Until then, every report on the pull request says `not reviewed`. If the maintainer asks to merge it anyway, say so once, then do as they decide.
+  Why: #262 was merged with no review, and its body did not say so (owner, 2026-12-24).
 - Before saying a task is done, run the checks its diff against `origin/main` can break, once, on the final commit, and name in the report
   the ones left out and why:
   - `crates/**`, `Cargo.*`, a Rust, rustfmt or clippy config file, `scripts/check-deletion-calls.py` or `scripts/deletion-call-sites.txt`: `python3 scripts/check-deletion-calls.py`,
@@ -219,6 +223,7 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
   locally and in a CI run not started with `quick`.
 - Raw deletion calls in shipping Rust: block. [`check-deletion-calls.py`](scripts/check-deletion-calls.py) runs in the `rust` job
   of CI, and after each agent edit through the hook in [`.claude/settings.json`](.claude/settings.json).
+- A recorded review before a merge: doc only. GitHub does not refuse an unreviewed pull request.
 - The rest of deletion safety (which route a discovered path takes, the checks repeated before acting), the release-switch
   question and English file contents: doc only.
 

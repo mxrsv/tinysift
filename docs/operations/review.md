@@ -59,5 +59,8 @@ Fill the `Review` part of the [pull request template](../../.github/pull_request
 reviewed, rounds, what was found and fixed, and what nobody checked. A later commit that changes code makes the record stale:
 review that diff, then update the commit. A merge of `main` without conflicts does not.
 
+No record, no merge: an agent neither merges nor asks for a merge before this part is filled for the final code
+([rule](../../AGENTS.md#map)).
+
 For Medium and High, also send the maintainer a short summary in plain words: what changes for the user, what could go wrong,
 what was checked, what was not, and what to try.
