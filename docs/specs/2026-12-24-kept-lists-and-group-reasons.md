@@ -71,7 +71,7 @@ their own. Clean's run reports already keep paths on this Mac
 - It holds only what a row draws: name, path, reason, size and its mark, group, and the scan's time. No file contents, no preview image,
   no core ID. For Browsers: the browser, profile name and sizes, never a site, a cookie or a history entry.
 - At most 500 rows a tool, largest first; past that the sheet says `Showing the 500 largest`.
-- Deleted when it is 7 days old, at launch or while the app runs, and by `Reset all settings`, whose question names it.
+- Deleted 7 days after its scan (a move, an Undo or a stopped rescan gives it no more), at launch or while the app runs, and by `Reset all settings`, whose question names it.
 - A file that cannot be read, or has another version number, is deleted and counts as no list. Nothing is sent anywhere.
 
 ### Part B: group sentences
@@ -81,7 +81,8 @@ their own. Clean's run reports already keep paths on this Mac
 7. **After cleaning.** An open group whose pill is `Review first`, `Your files`, `Large downloads` or `Can’t undo` starts with one line,
    `After cleaning:` and what follows. A group that rebuilds itself or downloads again has none.
 8. **True to the scan.** The line is the group's own sentence, the one the earlier Review panel had for the same card. Where a group's
-   items differ, it follows what the scan found: Xcode warns about archives only where there are some.
+   items differ, it follows what the scan found: Xcode names build files, simulator systems and
+   archives only where there are some. The sentences for simulator systems and for the rest of Xcode are new, for the owner to read.
 
 ## Copy
 

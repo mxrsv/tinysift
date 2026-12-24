@@ -73,19 +73,25 @@ import TinyEngine
             try check((after != nil) == decides.contains(entry.card.pill), "\(entry.card.id), \(entry.card.pill): \(after ?? "no line")")
         }
         let xcode = try require(CleanCatalog.smartCards.first { $0.card.id == "xc" }?.card, "the Xcode card")
-        func line(_ archives: [FfiCleanCandidate]) -> String? {
-            CleanCopy.afterCleaning(xcode, categories: [T.category(CleanCopy.xcodeArchivesID, risk: .review, candidates: archives)])
+        func line(_ found: String...) -> String? {
+            let empty = T.category(CleanCopy.xcodeArchivesID, risk: .review)
+            return CleanCopy.afterCleaning(xcode, categories: [empty] + found.map { T.category($0, risk: .review, candidates: [T.candidate("\($0)-1")]) })
         }
-        try check(line([]) == CleanCopy.reviewXcodeRebuilds, "no archive found, none named: \(line([]) ?? "nil")")
-        try check(line([T.candidate("ar-1")])?.hasSuffix(CleanCopy.reviewArchivesLost) == true, "an archive cannot be made again")
+        try check(line("xcode-devicesupport") == CleanCopy.afterXcodeRest, "no archive found, none named: \(line("xcode-devicesupport") ?? "nil")")
+        try check(line(CleanCopy.xcodeArchivesID) == CleanCopy.reviewArchivesLost, "an archive cannot be made again")
+        try check(line("simulator-runtimes") == CleanCopy.afterRuntimes, "a simulator system comes back only by hand")
+        try check(line("xcode-derived", CleanCopy.xcodeArchivesID) == "\(CleanCopy.reviewXcodeRebuilds) \(CleanCopy.reviewArchivesLost)",
+                  "build files are named only where some were found")
         let (clean, cleanup) = await scanned()
         defer { cleanup() }
         GroupReasonsSwitch.override = true
         defer { GroupReasonsSwitch.override = nil }
-        try check(try items("trash", in: clean).after == CleanCopy.afterTrash, "the Trash says it is for good")
-        try check(try items("user-caches", in: clean).after == nil, "caches that rebuild themselves say nothing")
+        let trash = try items("trash", in: clean), caches = try items("user-caches", in: clean)
+        try check(trash.after == CleanCopy.afterTrash, "the Trash says it is for good")
+        try check(caches.after == nil, "caches that rebuild themselves say nothing")
         GroupReasonsSwitch.override = false
-        try check(try items("trash", in: clean).after == nil, "off, no line")
+        let off = try items("trash", in: clean)
+        try check(off.after == nil, "off, no line")
     }
 
     /// D79: a child tile's focus opens its own group; the arrow and More open none; a kept scan's rows have no items to open.

@@ -49,17 +49,31 @@ import TinyEngine
         try check(kept.rows.count == captions.count && kept.rows.allSatisfy { $0.about == captions[$0.id] }, "a kept scan's rows say it")
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
-        var held = T.candidate("uc-1", size: 100, path: "/c/uc-1")
-        held.inUseBy = "Slack"
         await engine.useCategories([
-            T.category("user-caches", candidates: [held, T.candidate("uc-2", size: 200, path: "/c/uc-2")]),
+            T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1"), T.candidate("uc-2", size: 200, path: "/c/uc-2")]),
             T.category("user-logs", candidates: [T.candidate("lg-1", size: 300, path: "/l/lg-1")]),
         ])
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         func rows() -> [BoardReview.Row] { BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent).rows }
         let logs = rows().first { $0.id == "logs" }
         try check(logs?.about == captions["logs"] && logs?.inUse == nil, "a live row says what the group is: \(String(describing: logs?.about))")
-        try check(rows().allSatisfy { ($0.about == nil) != ($0.inUse == nil) }, "each row has one line, the app in use or the caption")
+        // A Clean that Slack held one item of: its line takes the caption's place.
+        clean.setTicks(in: Set(clean.categories.map(\.id)), to: ["uc-1", "uc-2"])
+        await clean.requestPreview()?.value
+        guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "preview and confirmation") }
+        let results = [
+            FfiRemovalResult(candidateId: "uc-1", categoryId: "user-caches", path: "/c/uc-1", sizeBytes: 100,
+                             outcome: .skipped(reason: .appRunning, detail: "Slack"), extent: .notRemoved, cause: .inUse),
+            FfiRemovalResult(candidateId: "uc-2", categoryId: "user-caches", path: "/c/uc-2", sizeBytes: 200, outcome: .deleted,
+                             extent: .removed, bytesFreed: 200),
+        ]
+        var report = T.removal(results.map(\.outcome))
+        report.results = results
+        await engine.answerRemoval(with: report)
+        await clean.finishConfirmation(true, previewId: preview.previewId)?.value
+        let caches = rows().first { $0.id == "user-caches" }
+        try check(caches?.inUse?.hasSuffix("in use by Slack") == true && caches?.about == nil,
+                  "an app in use replaces it: \(String(describing: caches))")
         GroupReasonsSwitch.override = false
         try check(rows().allSatisfy { $0.about == nil }, "off, no caption")
     }

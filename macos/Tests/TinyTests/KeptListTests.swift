@@ -14,6 +14,7 @@ import TinyEngine
         try await everyToolsListComesBackAfterARelaunch()
         try await theKeptRowsStandWhileAScanRunsAndAfterItStopsOrFails()
         try await aStoppedFirstScanOfTheOtherToolsKeepsTheirLists()
+        try await aStoppedRescanGivesAnOldListNoNewDate()
         try await aNewScanReplacesTheListAndAnEmptyOneDropsIt()
         try await staleDamagedAndForeignFilesAreDeleted()
         try await resetDeletesEveryListAndFigure()
@@ -21,9 +22,9 @@ import TinyEngine
         try theLargest500RowsStayInTheirOrder()
         try onlyAPathThatIsGoneIsLeftOut()
         try await switchedOffItKeepsNothingAndDeletesWhatWasKept()
-        print("PASS: 10 kept list checks (every tool's rows, order and figure after a relaunch with no engine called, the rows stand during a "
+        print("PASS: 11 kept list checks (a stopped rescan gives an old list no new date, every tool's rows, order and figure after a relaunch with no engine called, the rows stand during a "
               + "scan and after a stop or a failure, a new scan replaces them and an empty one drops them, a stale, damaged or foreign file is "
-              + "deleted, Reset deletes all, the file's fields and its owner-only mode, the 500 largest in order, only a gone path is left out, "
+              + "deleted, Reset deletes all and a later tick writes none back, the file's fields and its owner-only mode, the 500 largest in order, only a gone path is left out, "
               + "off keeps nothing)")
     }
 
@@ -167,6 +168,26 @@ import TinyEngine
                   "the last list and its figure stay")
     }
 
+    /// A list lives 7 days from its scan: a rescan stopped on day 6 leaves it dated day 0 (a move goes through the same date).
+    private static func aStoppedRescanGivesAnOldListNoNewDate() async throws {
+        let rig = Rig()
+        defer { rig.end() }
+        await rig.useEverything()
+        let state = rig.launch()
+        await rig.scanEverything(state)
+        let scannedAt = rig.clock.date
+        rig.clock.date += 6 * 86_400
+        await rig.duplicates.stallScans()
+        let scan = state.duplicates.scan()
+        state.recordFound()
+        state.duplicates.cancel()
+        await scan?.value
+        state.recordFound()
+        try check(state.duplicates.phase == .results, "back on its list: \(state.duplicates.phase)")
+        try check(state.keptLists[Screen.duplicates.rawValue]?.finishedAt == scannedAt && state.foundTotals[Screen.duplicates.rawValue]?.finishedAt == scannedAt,
+                  "the list and its figure keep the scan's time")
+    }
+
     private static func aNewScanReplacesTheListAndAnEmptyOneDropsIt() async throws {
         let rig = Rig()
         defer { rig.end() }
@@ -232,6 +253,22 @@ import TinyEngine
                       "\(screen.rawValue)'s list, figure and file are gone")
         }
         try check(rig.launch().foundTotals.isEmpty, "after a relaunch too")
+        // Reset over a list this session scanned: a later change of the page must not write it back; a new scan does.
+        await rig.scanEverything(state)
+        try check(state.keptLists.count == AppState.foundScreens.count, "scanned again, four lists")
+        state.forgetKeptLists()
+        let group = try require(state.duplicates.groups.first, "a Duplicates group")
+        state.duplicates.toggleGroup(group.id)
+        state.recordFound()
+        for screen in AppState.foundScreens {
+            try check(state.foundTotals[screen.rawValue] == nil && !exists(rig.store.file(screen)), "\(screen.rawValue) stays deleted after a tick")
+        }
+        rig.clock.date += 60
+        let scan = state.duplicates.scan()
+        state.recordFound()
+        await scan?.value
+        state.recordFound()
+        try check(exists(rig.store.file(.duplicates)) && !exists(rig.store.file(.largeFiles)), "a new scan keeps its own list again")
         try check(AppSettings.resetCopy(namesLook: false).message.contains("The lists kept from your last scans are deleted."), "Reset's question says so")
     }
 
@@ -253,7 +290,8 @@ import TinyEngine
         }
         let folder = try FileManager.default.attributesOfItem(atPath: rig.store.directory.path)[.posixPermissions] as? Int
         try check(folder == 0o700, "and so is the folder: \(String(describing: folder))")
-        try check(try rig.store.directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true, "left out of backups")
+        let values = try rig.store.directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        try check(values.isExcludedFromBackup == true, "left out of backups")
         let browsers = try String(contentsOf: rig.store.file(.browsers), encoding: .utf8)
         try check(!browsers.contains("me@example.com") && !browsers.contains("\"path\""), "no account and no path of a browser: \(browsers)")
     }

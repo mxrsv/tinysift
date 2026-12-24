@@ -57,6 +57,9 @@ struct BoardKeptListView: View {
         }
     }
 
+    /// A heading stands past the tick's column, so its rows keep that column too.
+    private var hasGroups: Bool { list.rows.contains { $0.group != nil } }
+
     private static func rowID(_ row: KeptList.Row) -> String { "kept-\(row.id)" }
 
     private func line(_ row: KeptList.Row) -> some View {
@@ -64,8 +67,9 @@ struct BoardKeptListView: View {
         let open = openRow == id
         let path = row.path
         return BoardToolRow(id: id, name: row.name, reason: row.reason, size: KeptList.size(row), sizeSpoken: KeptList.spokenSize(row),
-                            sizeQuiet: true, reservesTick: false, open: open, pictureWidth: picture == .none ? 0 : BoardLayout.sheetPicture,
-                            detailsInset: BoardLayout.sheetRowInset + (picture == .none ? 0 : BoardLayout.sheetPicture + Theme.Space.s3),
+                            sizeQuiet: true, reservesTick: hasGroups, open: open, pictureWidth: picture == .none ? 0 : BoardLayout.sheetPicture,
+                            detailsInset: BoardLayout.sheetRowInset + (hasGroups ? LookTickBox.side + Theme.Space.s3 : 0)
+                                + (picture == .none ? 0 : BoardLayout.sheetPicture + Theme.Space.s3),
                             focus: $focus,
                             quickLook: picture == .file ? path.map { path in { QuickLookPanel.shared.show(path) } } : nil,
                             actions: path.map { path in [BoardToolRowAction(title: "Show in Finder") { Finder.reveal(path) }] } ?? [],
@@ -79,7 +83,12 @@ struct BoardKeptListView: View {
     @ViewBuilder private func pictureView(_ path: String?) -> some View {
         switch picture {
         case .file:
-            if let path { ItemIcon(source: .file(path), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)) }
+            // A file's own icon is read from its path, which without Full Disk Access could raise a folder permission question.
+            if !checksFiles {
+                Image(systemName: "doc").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+            } else if let path {
+                ItemIcon(source: .file(path), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
+            }
         case .folder:
             Image(systemName: "folder").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
         case .none:

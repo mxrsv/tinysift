@@ -64,9 +64,11 @@ struct KeptList: Codable, Equatable, Sendable {
     static let allGoneText = "Scan again to see what’s there now."
     static var cutNote: String { "Showing the \(limit) largest" }
 
-    static func size(_ row: Row) -> String { row.mark.write(CleanFigure.sizeText(row.bytes)) }
+    static func size(_ row: Row) -> String { row.mark.write(amount(row)) }
+    /// A row that frees nothing reads `0 MB`, as on the Large Files sheet, the one list that has such rows.
+    private static func amount(_ row: Row) -> String { row.bytes == 0 ? "0 MB" : CleanFigure.sizeText(row.bytes) }
     static func spokenSize(_ row: Row) -> String {
-        [row.mark.spokenLead, CleanFigure.sizeText(row.bytes)].filter { !$0.isEmpty }.joined(separator: " ")
+        [row.mark.spokenLead, amount(row)].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// The Projects list, whatever its chip shows: each project's folder, its output and what its Clean could take.
@@ -151,11 +153,12 @@ extension AppState {
     /// Reads the stored lists and keeps every finished scan's from now on. With the switch off it only deletes what an earlier build with
     /// the switch on left behind. The app calls it at launch; checks pass a folder of their own and scenes keep nothing.
     func keepLists(in store: KeptListStore) {
+        keptListStore = store
         guard KeptListsSwitch.isOn else {
-            Self.foundScreens.forEach(store.remove)
+            for screen in Self.foundScreens { dropKeptList(screen) }
+            scheduleKeptExpiry()
             return
         }
-        keptListStore = store
         for screen in Self.foundScreens {
             keptLists[screen.rawValue] = store.load(screen, figure: foundTotals[screen.rawValue], now: folderClock())
         }
@@ -189,6 +192,19 @@ extension AppState {
         scheduleKeptExpiry()
     }
 
+    /// When `screen`'s list was scanned, so neither a move, an Undo nor a stopped rescan gives an old list 7 more days. Nil while nothing is
+    /// kept: the figure alone is then dated as it was before kept lists.
+    func keptScanDate(_ screen: Screen) -> Date? {
+        guard KeptListsSwitch.isOn, keptListStore != nil else { return nil }
+        return switch screen {
+        case .largeFiles: largeFiles.scannedAt
+        case .duplicates: duplicates.scannedAt
+        case .projects: projects.scannedAt
+        case .browsers: browsers.scannedAt
+        default: nil
+        }
+    }
+
     func dropKeptList(_ screen: Screen) {
         guard let store = keptListStore else { return }
         keptLists[screen.rawValue] = nil
@@ -201,6 +217,7 @@ extension AppState {
         for screen in Self.foundScreens {
             dropKeptList(screen)
             foundTotals[screen.rawValue] = nil
+            foundForgotten[screen.rawValue] = keptScanDate(screen)
         }
         SidebarFoundStore.save(foundTotals, to: defaults)
     }
