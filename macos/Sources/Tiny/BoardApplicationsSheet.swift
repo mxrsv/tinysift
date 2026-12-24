@@ -10,12 +10,16 @@ import TinyEngine
 // Public API
 //   BoardApplicationsSheet         the sheet's state: its face, filter and sort, the row and toolbar presses, Back and Close
 //   BoardApplicationsSheet.Line    the result line under the header: an update running or done, an uninstall's result, a refused quit, a wait
+//   BoardApplicationsSheet.Segment what the list lists: the installed apps, or what removed ones left (`LeftoversSwitch`)
 //   BoardApplicationsSheet.caption the header's caption: how many apps, in the tile's words
 
 @MainActor @Observable
 final class BoardApplicationsSheet {
     /// What fills the sheet's frame. One at a time: the review, the update review and the report take the list's place (D97, D213).
     enum Face: Equatable { case list, review, updates, report }
+
+    /// What the list face lists.
+    enum Segment: CaseIterable { case installed, leftovers }
 
     /// The result line under the header.
     struct Line: Equatable {
@@ -53,6 +57,8 @@ final class BoardApplicationsSheet {
         return "\(count) \(count == 1 ? "app" : "apps")"
     }
 
+    /// The segment picked. The Leftovers one draws only with its switch on (`shownLeftovers`).
+    var segment = Segment.installed
     var query = ""
     var sort = AppsTableSort()
     /// The bundle path of the app whose quit question or quit is under way (D210).
@@ -69,6 +75,8 @@ final class BoardApplicationsSheet {
     @ObservationIgnored let uninstall: UninstallState
     @ObservationIgnored let cask: CaskState
     @ObservationIgnored let actions: ActionState
+    /// Nil where the sheet has no Leftovers list.
+    @ObservationIgnored let leftovers: LeftoversState?
     @ObservationIgnored private let measuring: @MainActor () -> Bool
     @ObservationIgnored private let isLive: @MainActor (String) -> Bool
     @ObservationIgnored private let resolveQuit: (_ path: String, _ name: String) async -> AppQuit.Resolution
@@ -79,15 +87,18 @@ final class BoardApplicationsSheet {
     /// False once the sheet has left the screen: a quit that ends later opens no review behind it.
     @ObservationIgnored var isShown: () -> Bool = { true }
 
-    init(uninstall: UninstallState, cask: CaskState, actions: ActionState, measuring: @escaping @MainActor () -> Bool,
+    init(uninstall: UninstallState, cask: CaskState, actions: ActionState, leftovers: LeftoversState? = nil, measuring: @escaping @MainActor () -> Bool,
          isLive: @escaping @MainActor (String) -> Bool = { BoardApplicationsSheet.isRunning(path: $0) },
          resolveQuit: @escaping (_ path: String, _ name: String) async -> AppQuit.Resolution) {
         self.uninstall = uninstall
         self.cask = cask
         self.actions = actions
+        self.leftovers = leftovers
         self.measuring = measuring
         self.isLive = isLive
         self.resolveQuit = resolveQuit
+        // The last sheet went during a leftovers move: this one opens on it, so its Stop and its report are seen.
+        if leftovers?.holdsSheet == true { segment = .leftovers }
     }
 
     static func isRunning(path: String) -> Bool {
@@ -99,6 +110,23 @@ final class BoardApplicationsSheet {
         if case .reviewing(.updates) = cask.flow { return .updates }
         if reportOpen, uninstall.payoff?.report != nil { return .report }
         return .list
+    }
+
+    // MARK: Segments
+
+    /// The Leftovers list on screen; nil while the installed apps are, or with its switch off.
+    var shownLeftovers: LeftoversState? { segment == .leftovers && offersLeftovers ? leftovers : nil }
+    var offersLeftovers: Bool { leftovers != nil && LeftoversSwitch.isOn }
+
+    /// How many apps a segment lists; nil until it is known.
+    func count(_ segment: Segment) -> Int? {
+        switch segment {
+        case .installed:
+            if let sizing = uninstall.sizing { return sizing.count }
+            if case .loaded(let apps) = uninstall.listing { return apps.count }
+            return nil
+        case .leftovers: return leftovers?.found?.apps.count
+        }
     }
 
     // MARK: List
@@ -276,7 +304,7 @@ final class BoardApplicationsSheet {
     /// Close, a click on the dimmed board, or the sheet leaving the screen: an open review goes with the sheet, so none waits unseen with
     /// a live preview. False while a move runs: the sheet stays, as the page's sheet does.
     func close() -> Bool {
-        guard uninstall.phase != .executing else { return false }
+        guard uninstall.phase != .executing, leftovers?.isMoving != true else { return false }
         if uninstall.isOpen { uninstall.close() }
         if case .reviewing = cask.flow { cask.close() }
         reportOpen = false

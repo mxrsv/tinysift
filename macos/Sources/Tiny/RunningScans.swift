@@ -3,7 +3,7 @@ import Foundation
 /// A read-only scan that holds one of core's scan slots. Scans of different features run together; while any of them runs,
 /// no write starts (PR8, PR10). Its progress shows on its sidebar row (status-display SR1).
 enum RunningScan: Hashable, CaseIterable {
-    case clean, projects, storage, largeFiles, appList, caskList, browsers, duplicates, docker
+    case clean, projects, storage, largeFiles, appList, caskList, browsers, duplicates, docker, leftovers
 
     /// What a control that starts a write says while this scan holds it up (PR10).
     var holdsUp: String {
@@ -17,6 +17,7 @@ enum RunningScan: Hashable, CaseIterable {
         case .browsers: "Browsers is scanning"
         case .duplicates: "Duplicates is scanning"
         case .docker: "Docker is scanning"
+        case .leftovers: "Leftovers is scanning"
         }
     }
 

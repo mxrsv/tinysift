@@ -397,7 +397,7 @@ fn a_named_folder_on_another_volume_is_refused() {
         policy: &lease,
     };
     assert_eq!(
-        check_path(&world.plan.items[NAMED], &ctx),
+        check_path(&world.plan.items[NAMED], ctx.home),
         Err(SkipReason::NotOnHomeVolume)
     );
 }
@@ -875,3 +875,4 @@ fn containment_rejects_the_container_itself_and_parent_components() {
     assert!(!inside("/ApplicationsX/A.app", "/Applications"));
 }
 mod cli;
+mod leftovers;

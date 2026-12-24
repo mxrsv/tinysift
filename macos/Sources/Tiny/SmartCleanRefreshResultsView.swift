@@ -95,6 +95,9 @@ struct SmartCleanRefreshTick: View {
             .accessibilityLabel(label)
             .accessibilityValue(check.spoken)
             .accessibilityHint(locked ? lockedReason : "")
+            // `children: .ignore` drops the ones `statsActivatable` gave, and VoiceOver could not tick the box.
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if !locked { action() } }
     }
 }
 
