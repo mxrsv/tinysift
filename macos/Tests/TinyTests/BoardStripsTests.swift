@@ -36,6 +36,9 @@ import TinyEngine
         try check(clean.smart.figure == "\(CleanFigure.amount(total, mark: .exact)) found" && clean.smart.valueTone == .cleanable,
                   "Smart Clean's value is the found total, in green (D8), `found` after it (D250): \(clean.smart.figure ?? "nil")")
         try check(clean.smart.caption == "scanned 2 days ago", "the caption is the age alone (D250): \(clean.smart.caption ?? "nil")")
+        try check(clean.foundAmount == CleanFigure.amount(total, mark: .exact), "a line that says `found` itself gets the figure alone: \(clean.foundAmount ?? "nil")")
+        let empty = BoardClean(phase: .results, cards: [], lastScan: nil, pills: pills, now: now)
+        try check(empty.foundAmount == nil, "no figure with nothing to clean")
     }
 
     /// The spec's "CLEAN adds up": ties keep the catalogue's order.
