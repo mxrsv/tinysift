@@ -134,7 +134,7 @@ import TinyEngine
         bits.networkUnit = .bits
         try check(MenuBarReadingValue.make(.network, bits)?.value == ResourceFormat.rate(1_200_000, unit: .bits), "and the chosen unit")
         let disk = try value(.freeDisk)
-        try check(disk.label == "FREE" && disk.value == "61 GB", "FREE: decimal file units")
+        try check(disk.label == "FREE" && disk.value == "\(ResourceFormat.decimal(61, digits: 1)) GB", "FREE: decimal file units")
         let limit = try value(.agentLimit)
         try check(limit.tool == .codex && limit.label == "WEEKLY" && limit.value == "35%",
                   "Agent limit: the window closest to running out, tool and window word, percent left")
@@ -235,7 +235,7 @@ import TinyEngine
         settings.menuBarStyle = .numbers
         source.sync()
         try check(!source.isSampling, "Free disk and Battery need no fast reading: no timer")
-        try check(source.values.map(\.reading) == [.freeDisk, .battery] && source.values.first?.value == "61 GB" && source.values.last?.value == "70%",
+        try check(source.values.map(\.reading) == [.freeDisk, .battery] && source.values.first?.value == "\(ResourceFormat.decimal(61, digits: 1)) GB" && source.values.last?.value == "70%",
                   "their values come from the recorder's figures")
 
         settings.menuBarReadingsOn = [.cpu, .thermal]
