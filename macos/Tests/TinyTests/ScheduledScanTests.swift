@@ -694,7 +694,7 @@ import TinyEngine
         await task?.value
         try check(found > 4 * gigabyte && clean.lastScan?.bytes == found - 4 * gigabyte, "Last scan loses what moved, got \(found) then \(String(describing: clean.lastScan?.bytes))")
         try check(said.count == 1 && said[0].hasPrefix("Moved ") && launch.state.actions.notice?.text == said[0], "said once, and in the app too, got \(said)")
-        try check(launch.state.actions.notice.map { ActionToast.lingers($0) == nil } == true, "the app's notice waits for the person")
+        try check(launch.state.actions.notice?.staysUntilDismissed == true, "the app's notice waits for the person")
         launch.state.openReviewSheet()
         try check(clean.selection == ["a", "a-child", "b"], "the first open ticks what is left, got \(clean.selection.sorted())")
     }
