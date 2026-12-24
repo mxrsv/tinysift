@@ -105,6 +105,7 @@ struct BoardClean: Equatable {
             smart.graphic = .stop
             smart.target = .smartCleanStop
             smart.caption = Self.scanningCaption(scan)
+            smart.middleCaption = Self.scanningPlace(scan)
             smart.shortCaption = Self.scanningCaption(scan, place: false)
             smart.progress = scan.flatMap { $0.total > 0 ? min(1, Double($0.completed) / Double($0.total)) : nil } ?? 0
             // D35: a rescan keeps the last figures dimmed (filtered to the active catalogue); a first scan has none.
@@ -212,6 +213,12 @@ struct BoardClean: Equatable {
     static func scanningCaption(_ scan: SmartCleanScanLine?, place: Bool = true) -> String {
         guard let scan, scan.completed > 0 || scan.place != nil else { return BoardTileContent.scanning }
         return (["Scanning", place ? scan.place : nil, scan.count].compactMap { $0 }).joined(separator: " · ")
+    }
+
+    /// `Xcode · 21 of 54`: the place and the count without their words, for the 2x tile, whose Stop and bar already say it scans.
+    static func scanningPlace(_ scan: SmartCleanScanLine?) -> String? {
+        guard let scan, let place = scan.place else { return nil }
+        return "\(place) · \(scan.completed) of \(scan.total)"
     }
 
     static let nothing = "Nothing to clean"
