@@ -51,7 +51,7 @@ struct BoardWindow: View {
         BoardView(
             editor: state.boardEditor,
             // ⌘K waits while a sheet covers the board: Search would open over it.
-            searchable: state.shows(.search) && state.boardSheet == nil && state.guidedStep == nil,
+            searchable: state.shows(.search) && state.boardSheet == nil && state.guidedCard == nil,
             openSearch: { state.statsSearchOpen = true },
             topBar: { BoardTopBarHost(state: state, openChip: { open(.diskSheet) }, openSearch: { state.statsSearchOpen = true },
                                       openSettings: { openSettings() }) },
@@ -82,13 +82,12 @@ struct BoardWindow: View {
             }
             .animation(BoardSheetMotion.exit, value: state.boardSheet?.kind)
         }
-        // The guided first clean stands over the board and its sheet, and finds the control it points at by its anchor.
-        .overlayPreferenceValue(GuidedAnchors.self) { anchors in
-            if GuidedCleanSwitch.isOn { GuidedCleanHost(state: state, anchors: anchors) }
-        }
-        .environment(\.guidedStep, state.guidedStep)
         // ⌘R scans Smart Clean again once it has results (D67, Kept); an open sheet's own ⌘R takes the key while it shows.
         .background(BoardRescanKey(state: state))
+        // An onboarding card covers the board: neither Tab nor VoiceOver reaches what is dimmed behind it.
+        .disabled(state.guidedCard != nil)
+        .accessibilityHidden(state.guidedCard != nil)
+        .overlay { if GuidedCleanSwitch.isOn { GuidedCleanHost(state: state) } }
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
         // Edit Board closes when the window goes elsewhere: another page, a sheet, the first-scan question or a popover asked from outside.
@@ -122,8 +121,6 @@ struct BoardWindow: View {
     }
 
     private func open(_ target: BoardTarget) {
-        // The tour's first press opens Smart Clean's sheet and scans nothing: its next step points at the scan there.
-        if state.guidedStep == .open, [.smartClean, .smartCleanScan].contains(target) { return state.openReviewSheet(.top) }
         switch target {
         case .screen(.largeFiles): state.openLargeFiles()
         case .screen(let screen): state.screen = screen
@@ -170,7 +167,7 @@ private struct BoardTopBarHost: View {
         // Search waits while a sheet covers the board, in the menu as on ⌘K: it would open over the sheet. So does Edit Board.
         BoardTopBar(chip: chip, searchable: state.shows(.search) && state.boardSheet == nil, openChip: openChip, openSearch: openSearch,
                     openSettings: openSettings, edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
-                    tour: GuidedCleanSwitch.isOn ? BoardTour(enabled: state.canShowTour, start: { state.guidedBegin() }) : nil)
+                    welcome: GuidedCleanSwitch.isOn ? BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }) : nil)
     }
 }
 
@@ -642,15 +639,12 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
     @ViewBuilder let reason: (BoardTileContent, _ close: @escaping () -> Void) -> Reason
     /// The tile whose failed scan's reason is open.
     @State private var explaining: String?
-    @Environment(\.guidedStep) private var guidedStep
 
     var body: some View {
         BoardArranged(strip: .clean, tiles: tiles, arrows: false) { tiles in
             BoardStrip(label: BoardClean.label) {
                 ForEach(tiles) { tile in
-                    // The tour points at Smart Clean's tile to open its sheet, a failed scan's too.
-                    let guided = guidedStep == .open && tile.id == BoardClean.smartCleanID
-                    let opens: (() -> Void)? = guided ? { open(.smartClean) } : tile.target == .reason ? { explaining = explaining == tile.id ? nil : tile.id }
+                    let opens: (() -> Void)? = tile.target == .reason ? { explaining = explaining == tile.id ? nil : tile.id }
                         : tile.target.map { target in { open(target) } }
                     BoardTile(content: tile, open: opens, selected: asks(tile) || explaining == tile.id || inline == tile.id)
                         .popover(isPresented: presented(tile), arrowEdge: .bottom) {
@@ -665,7 +659,6 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
                             }
                         }
                         .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
-                        .modifier(GuidedTileTarget(on: tile.id == BoardClean.smartCleanID))
                 }
             }
         }
@@ -819,8 +812,8 @@ private struct BoardTopBar: View {
     let openSettings: () -> Void
     /// Opens Edit Board; nil on a board with no editor (a scene of something else).
     var edit: (() -> Void)? = nil
-    /// `Show Tour`; nil leaves it out of the menu.
-    var tour: BoardTour? = nil
+    /// `Show Welcome`; nil leaves it out of the menu.
+    var welcome: BoardWelcome? = nil
 
     var body: some View {
         ZStack {
@@ -841,12 +834,12 @@ private struct BoardTopBar: View {
         [LookMenuItem(title: "Edit Board", enabled: edit != nil, action: { edit?() }),
          LookMenuItem(title: "Search", enabled: searchable, key: "k", action: openSearch),
          LookMenuItem(title: "Settings…", key: ",", action: openSettings)]
-            + (tour.map { [LookMenuItem(title: "Show Tour", enabled: $0.enabled, action: $0.start)] } ?? [])
+            + (welcome.map { [LookMenuItem(title: "Show Welcome", enabled: $0.enabled, action: $0.start)] } ?? [])
     }
 }
 
-/// The `…` menu's way back to the guided first clean.
-private struct BoardTour {
+/// The `…` menu's way back to the onboarding cards.
+private struct BoardWelcome {
     let enabled: Bool
     let start: () -> Void
 }

@@ -1,8 +1,8 @@
 import Foundation
 import TinyEngine
 
-/// The guided first clean (spec 2026-12-24-onboarding-and-tour): every scan a person starts shows in the Smart Clean sheet, and the flow
-/// goes welcome, scan, choose, Clean without scanning or cleaning by itself.
+/// Onboarding (spec 2026-12-24-onboarding-and-tour): every scan a person starts shows in the Smart Clean sheet, and the cards go
+/// welcome, scan, clean, access without scanning or cleaning anything.
 @MainActor enum GuidedCleanTests {
     static func run() async throws {
         ScanInSheetSwitch.override = true
@@ -13,11 +13,11 @@ import TinyEngine
         }
         try onlyAFreshInstallIsWelcomed()
         try await theQuestionStandsInTheSheet()
-        try await theFlowEndsWithNothingToChoose()
-        try await anotherSheetEndsTheFlow()
-        try accessIsAskedAfterTheWelcome()
-        try theFlowOutlivesTheRelaunch()
-        print("PASS: 6 guided clean checks (only a fresh install; access asked after the welcome; the question and the scan in the sheet; nothing found ends it; another sheet ends it; the relaunch keeps it)")
+        try await theCardsGoThroughOnce()
+        try accessIsTheLastCard()
+        try whatIsOpenedEndsTheCards()
+        try theLastCardOutlivesTheRelaunch()
+        print("PASS: 6 onboarding checks (only a fresh install; the question and the scan in the sheet; four cards in order and no scan; access asked last, and not where granted; a sheet ends the cards; the relaunch keeps the last card)")
     }
 
     private static func onlyAFreshInstallIsWelcomed() throws {
@@ -29,89 +29,69 @@ import TinyEngine
     private static func theQuestionStandsInTheSheet() async throws {
         let (state, engine, cleanup) = make(fullDisk: .blocked("blocked"))
         defer { cleanup() }
-        state.guided.go(to: .welcome)
-        try check(state.guidedStep == .welcome, "the welcome shows on the board")
-        state.guidedBegin()
-        try check(state.guidedStep == .open && state.boardSheet == nil, "Get Started points at Smart Clean's tile and opens nothing")
-        openFromTile(state)
-        try check(state.guidedStep == .scan && state.boardSheet?.kind == .review, "pressing the tile opens the sheet at the scan")
-        var log = await engine.callLog
-        try check(log.isEmpty, "and scans nothing")
         let none = state.boardScanSmartClean()
-        state.guidedScanPressed()
-        try check(none == nil && state.boardAsksInSheet && !state.boardScanAsking, "the question stands in the sheet, not under the tile")
-        try check(state.guidedStep == nil && state.guided.step == .choose, "no step shows over the question")
+        try check(none == nil && state.boardSheet?.kind == .review, "a scan a person starts opens the sheet")
+        try check(state.boardAsksInSheet && !state.boardScanAsking, "the question stands in the sheet, not under the tile")
         state.permissions.scanWithoutAccess()
         let scan = state.boardScanSmartClean()
         try check(state.boardSheet?.kind == .review && state.clean.phase == .scanning, "the scan runs in the sheet")
         state.boardSheet = nil
-        state.guidedSheetChanged()
-        try check(state.clean.phase == .scanning && state.guided.step == .choose, "closing the sheet stops neither the scan nor the flow")
+        try check(state.clean.phase == .scanning, "closing the sheet does not stop the scan")
         await scan?.value
-        log = await engine.callLog
-        try check(log.allSatisfy { $0 == "discover" }, "the flow asks for no preview and no Clean: \(log)")
+        let log = await engine.callLog
+        try check(log.allSatisfy { $0 == "discover" }, "nothing but a scan ran: \(log)")
     }
 
-    private static func theFlowEndsWithNothingToChoose() async throws {
-        let (state, _, cleanup) = make(fullDisk: .observed("read"))
+    private static func theCardsGoThroughOnce() async throws {
+        let (state, engine, cleanup) = make(fullDisk: .blocked("blocked"))
         defer { cleanup() }
-        state.guidedBegin()
-        openFromTile(state)
-        let scan = state.boardScanSmartClean()
-        state.guidedScanPressed()
-        state.boardStopSmartClean()
-        await scan?.value
-        state.guidedPhaseChanged()
-        try check(state.guided.step == nil, "a stopped scan ends the flow")
+        try check(state.guidedCard == nil, "no card until the flow starts")
+        state.guided.go(to: .welcome)
+        var seen: [GuidedClean.Card] = []
+        while let card = state.guidedCard, seen.count < 9 {
+            seen.append(card)
+            state.guidedNext()
+        }
+        try check(seen == [.welcome, .scan, .clean, .access] && seen == state.guidedCards, "four cards in order, one dot each: \(seen)")
+        let log = await engine.callLog
+        try check(log.isEmpty && state.boardSheet == nil && state.boardScanAsks, "they scan nothing, open nothing, and the first scan still asks")
     }
 
-    private static func anotherSheetEndsTheFlow() async throws {
-        let (state, _, cleanup) = make(fullDisk: .observed("read"))
+    private static func accessIsTheLastCard() throws {
+        let (granted, _, cleanup) = make(fullDisk: .observed("read"))
         defer { cleanup() }
-        state.guidedBegin()
-        state.openDiskSheet()
-        state.guidedSheetChanged()
-        try check(state.guided.step == nil && state.boardSheet == .disk, "what was asked for opens and the flow ends")
+        try check(granted.guidedCards == [.welcome, .scan, .clean], "access already there: three cards")
+        granted.guided.go(to: .clean)
+        granted.guidedNext()
+        try check(granted.guidedCard == nil, "and the third is the last")
+        granted.guided.go(to: .access)
+        granted.guidedAccessChanged()
+        try check(granted.guidedCard == nil, "access that comes while its card stands ends the flow")
     }
 
-    private static func accessIsAskedAfterTheWelcome() throws {
+    private static func whatIsOpenedEndsTheCards() throws {
         let (state, _, cleanup) = make(fullDisk: .blocked("blocked"))
         defer { cleanup() }
-        try check(GuidedClean.Step.tour == [.open, .scan, .choose, .clean], "the dots count the tour's four steps, not the welcome")
-        state.guided.go(to: .welcome)
-        state.guidedStart()
-        try check(state.permissions.sheet == .guide(.fullDiskAccess) && state.guidedStep == nil, "Get Started opens the guide, and no step shows over it")
-        state.permissions.dismiss()
-        state.guidedPermissionChanged()
-        try check(state.guidedStep == .open && state.boardScanAsks, "Not Now goes on to the tile, and the first scan still asks")
-        try check(state.guided.takeResume() == nil, "a later quit does not bring the flow back")
-        let (granted, _, clean) = make(fullDisk: .observed("read"))
-        defer { clean() }
-        granted.guided.go(to: .welcome)
-        granted.guidedStart()
-        try check(granted.permissions.sheet == nil && granted.guidedStep == .open, "with access already there nothing asks")
-    }
-
-    private static func theFlowOutlivesTheRelaunch() throws {
-        let name = "tinysift-guided-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
-        let before = GuidedClean(defaults: defaults)
-        let now = Date(timeIntervalSince1970: 1_797_000_000)
-        before.keepForRelaunch(now: now)
-        try check(GuidedClean(defaults: defaults).takeResume(now: now) == nil, "outside the flow nothing is kept")
-        before.go(to: .choose)
-        before.keepForRelaunch(now: now)
-        let after = GuidedClean(defaults: defaults)
-        try check(after.takeResume(now: now) == .choose && after.takeResume(now: now) == nil, "the kept flow goes on once")
-        before.keepForRelaunch(now: now)
-        try check(after.takeResume(now: now.addingTimeInterval(86_400)) == nil, "and not a day later")
-    }
-
-    /// The tile's press during the tour, and the window's answer to the sheet it opens.
-    private static func openFromTile(_ state: AppState) {
-        state.openReviewSheet(.top)
+        state.guided.go(to: .scan)
+        state.openDiskSheet()
+        try check(state.guidedCard == nil, "no card stands over a sheet")
         state.guidedSheetChanged()
+        try check(state.guided.card == nil && state.boardSheet == .disk, "what was asked for opens and the flow ends")
+    }
+
+    private static func theLastCardOutlivesTheRelaunch() throws {
+        let (state, _, cleanup) = make(fullDisk: .blocked("blocked"))
+        defer { cleanup() }
+        state.guided.go(to: .access)
+        state.guidedOpenSettings()
+        try check(state.guidedCard == .access && state.permissions.openedSettingsFor == .fullDiskAccess, "the card stays while System Settings is open")
+        let now = Date()
+        try check(state.guided.takeResume(now: now) == .access && state.guided.takeResume(now: now) == nil, "a relaunch goes on from it, once")
+        state.guidedOpenSettings()
+        try check(state.guided.takeResume(now: now.addingTimeInterval(86_400)) == nil, "and not a day later")
+        state.guidedOpenSettings()
+        state.guidedEnd()
+        try check(state.guided.takeResume() == nil && state.permissions.openedSettingsFor == nil, "Not Now ends it for good")
     }
 
     private static func make(fullDisk: PermissionObservation) -> (AppState, FakeCleanEngine, () -> Void) {

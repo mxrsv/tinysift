@@ -279,10 +279,10 @@ import TinyEngine
         // login launch that keeps the window hidden (GN1). Taken either way, so it runs at most once.
         let resumed = GuidedCleanSwitch.isOn && !hidesMainWindowAtLaunch ? state.guided.takeResume() : nil
         if let scan = state.permissions.takePendingScan(), !hidesMainWindowAtLaunch {
-            if resumed == .choose, scan == .boardSmartClean { state.guided.go(to: .choose) }
             state.resumeScan(scan)
-        } else if resumed == .open {
-            state.guided.go(to: .open)
+        } else if resumed == .access, !state.guidedHasAccess {
+            // Still without access: its card again. With it, the board.
+            state.guided.go(to: .access)
         }
 #if !TINY_LOGIC_CHECKS
         startMenuBar()

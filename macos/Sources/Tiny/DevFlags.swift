@@ -20,7 +20,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case leftovers = "TinyDevLeftovers"
     /// Smart Clean's scan, its question and its progress in its sheet (`ScanInSheetSwitch`).
     case scanInSheet = "TinyDevScanInSheet"
-    /// The welcome card and the steps on the Smart Clean sheet (`GuidedCleanSwitch`).
+    /// The onboarding cards (`GuidedCleanSwitch`).
     case guidedClean = "TinyDevGuidedClean"
 
     var id: String { rawValue }
@@ -35,7 +35,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
         case .scanInSheet: "Scan in the Sheet"
-        case .guidedClean: "Welcome and Tour"
+        case .guidedClean: "Onboarding Cards"
         }
     }
 }

@@ -246,7 +246,7 @@ extension AppState {
         return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
     }
 
-    /// Part A of the guided first clean: a scan a person starts shows in the Smart Clean sheet, already open or opened now. Closing the
+    /// Part A of the onboarding spec: a scan a person starts shows in the Smart Clean sheet, already open or opened now. Closing the
     /// sheet leaves the scan running, on the tile.
     private func openScanSheet() {
         guard ScanInSheetSwitch.isOn, boardSheet?.kind != .review else { return }
