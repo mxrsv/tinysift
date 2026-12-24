@@ -43,6 +43,8 @@ const BUNDLE_ID_ATTR: &str = "kMDItemCFBundleIdentifier";
 const ATTR_SEPARATOR: &str = " kMDItemCFBundleIdentifier = ";
 /// What `mdfind -attr` prints when Spotlight has no value for the attribute.
 const ATTR_NULL: &str = "(null)";
+/// Every application bundle Spotlight knows, with its bundle identifier.
+pub(crate) const MDFIND_ARGS: [&str; 3] = ["-attr", BUNDLE_ID_ATTR, MDFIND_QUERY];
 const APP_SUPPORT: &str = "Library/Application Support";
 
 pub struct AppOrphans {
@@ -74,11 +76,7 @@ impl AppOrphans {
     /// (or times out) is an error: skipping one app would make its support
     /// dir look orphaned.
     fn installed_apps(&self) -> Result<Installed> {
-        let out = run_tool(
-            self.runner.as_ref(),
-            "mdfind",
-            &["-attr", BUNDLE_ID_ATTR, MDFIND_QUERY],
-        )?;
+        let out = run_tool(self.runner.as_ref(), "mdfind", &MDFIND_ARGS)?;
         if !out.success() {
             return Ok(Installed::default());
         }
@@ -121,6 +119,12 @@ impl Default for AppOrphans {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// The bundle identifiers of the applications Spotlight knows. Empty when
+/// Spotlight is off, not ready or refused: what is installed is then unknown.
+pub(crate) fn spotlight_bundle_ids(runner: Arc<dyn CommandRunner>) -> Result<HashSet<String>> {
+    Ok(AppOrphans::with_runner(runner).installed_apps()?.ids)
 }
 
 /// What Spotlight says is installed.

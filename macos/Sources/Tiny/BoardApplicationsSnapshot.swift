@@ -17,12 +17,14 @@ import TinyEngine
 /// `board-applications-uninstall` (D97): Discord's review. `board-applications-uninstall-running`: Spotify's, with the app-running banner.
 /// `board-applications-uninstall-named`: Claude's, with a folder found by its name unticked, one ticked and one another app uses too.
 /// `board-applications-uninstalled`: the list after a run, its result line. `board-applications-report` (D213): Show Details.
+/// `board-applications-leftovers`: the Leftovers list, read without Full Disk Access.
 extension Main {
     static let boardApplicationsScenes: Set<SnapshotScene> = [
         .boardApplications, .boardApplicationsBlocked, .boardApplicationsMany, .boardApplicationsCalculating, .boardApplicationsFirst,
         .boardApplicationsEmpty, .boardApplicationsFailed, .boardApplicationsWaiting, .boardApplicationsNoMatch, .boardApplicationsNoHomebrew,
         .boardApplicationsQuitRefused, .boardApplicationsUpdating, .boardApplicationsUpdates, .boardApplicationsUninstall,
         .boardApplicationsUninstallRunning, .boardApplicationsUninstallNamed, .boardApplicationsUninstalled, .boardApplicationsReport,
+        .boardApplicationsLeftovers,
     ]
 
     @MainActor static func renderBoardApplications(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
@@ -38,7 +40,7 @@ extension Main {
         default: AppsTableFixtureEngine(mode: .all, long: scene == .boardApplicationsMany)
         }
         let cask = LookAppsFixtureCask(homebrew: scene == .boardApplicationsNoHomebrew ? .missing : .present, long: false, outdated: .some, run: .holds)
-        let state = AppState(uninstallEngine: engine, caskEngine: cask, markerDirectory: markers, cleanDefaults: cleanDefaults,
+        let state = AppState(uninstallEngine: engine, leftoversEngine: LeftoversFixtureEngine(), caskEngine: cask, markerDirectory: markers, cleanDefaults: cleanDefaults,
                              quitApp: { _ in .stillRunning })
         let fromDisplay = engine is DisplayUninstallEngine
         state.apply(fromDisplay ? DisplayUninstallEngine.runningSnapshot() : LookAppsFixtureEngine.runningSnapshot())
@@ -51,7 +53,7 @@ extension Main {
             await uninstall.list()?.value
         }
         await state.cask.loadOutdated()?.value
-        let sheet = BoardApplicationsSheet(uninstall: uninstall, cask: state.cask, actions: state.actions, measuring: { false },
+        let sheet = BoardApplicationsSheet(uninstall: uninstall, cask: state.cask, actions: state.actions, leftovers: state.leftovers, measuring: { false },
                                            isLive: { _ in true },
                                            resolveQuit: { path, name in
             .ready(AppQuitTarget(name: name, bundlePath: path, pid: 90_001, launchDate: Date(timeIntervalSince1970: 1)))
@@ -96,6 +98,10 @@ extension Main {
             // What the sheet's host does when a run finishes.
             await uninstall.close()?.value
             if scene == .boardApplicationsReport { sheet.showDetails() }
+        case .boardApplicationsLeftovers:
+            state.leftovers.readsContainers = { false }
+            sheet.segment = .leftovers
+            await state.leftovers.scan()?.value
         default: break
         }
         for listed in (uninstall.sizing ?? uninstall.apps) {
@@ -111,7 +117,7 @@ extension Main {
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         BoardApplicationsSheetView(sheet: sheet, running: state.runningBundlePaths,
-                                                   group: { path in state.groups.first { $0.bundlePath == path } }, pointed: pointed)
+                                                   group: { path in state.groups.first { $0.bundlePath == path } }, reviewAccess: {}, pointed: pointed)
                     }
                 }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
@@ -119,6 +125,19 @@ extension Main {
         stalled?.cancel()
         state.cask.cancel()
         print("Rendered \(scene.rawValue) (face \(face), \(uninstall.apps.count) apps) to \(url.path)")
+    }
+}
+
+/// Made-up leftovers for the scene: nothing is read.
+private struct LeftoversFixtureEngine: LeftoversEngine {
+    func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps {
+        func app(_ id: String, _ folders: [String], _ bytes: UInt64, _ changed: Int64, partly: Bool = false) -> FfiGoneApp {
+            FfiGoneApp(bundleId: id, paths: folders.map { "/Users/sample/Library/\($0)/\(id)" }, sizeBytes: bytes, lastChangedAt: changed,
+                       partlyUnread: partly)
+        }
+        return FfiGoneApps(apps: [app("com.example.studio", ["Application Support", "Caches", "Preferences"], 1_800_000_000, 1_773_446_400),
+                                  app("com.example.design.Desktop", ["Caches", "Preferences"], 640_000_000, 1_780_358_400, partly: true),
+                                  app("org.example.player", ["Saved Application State"], 18_000_000, 1_762_646_400)], unreadPlaces: [])
     }
 }
 #endif

@@ -1,4 +1,5 @@
 mod checked;
+mod gone;
 mod named;
 mod ownership;
 
@@ -6,6 +7,7 @@ pub use checked::{
     build_checked_plan, execute_checked_uninstall, CheckedItem, CheckedPlan, ItemResult,
     StopReason, UninstallContext, UninstallRefusal, UninstallReport,
 };
+pub use gone::{find_gone_apps, present_apps, GoneApp, GoneApps, PresentApps, IDLE_DAYS};
 pub use named::{name_claimant, NAMED_KEPT_REASON};
 pub use ownership::{doubt_reason, valid_bundle_id, Consent, LeftoverClass, Ownership};
 

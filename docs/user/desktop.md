@@ -220,6 +220,10 @@ process list open as sheets over the board; so does Docker, in development and c
 ([switch](../../macos/Sources/Tiny/DockerPageSwitch.swift)). A link to a page the board has no drawing for keeps the board and shows a
 toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)).
 
+In development and canary builds only, Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
+their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). It only shows them and opens Finder. App containers are checked
+only with Full Disk Access.
+
 
 ## Permissions
 

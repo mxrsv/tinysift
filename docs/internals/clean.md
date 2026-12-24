@@ -707,6 +707,19 @@ program starts using it after that. A command-line tool that uses the same name 
 asks for `by_name` only while [`NamedLeftoversSwitch`](../../macos/Sources/Tiny/UninstallState.swift)
 is on, so a release build does not look.
 
+**Leftovers of apps that are gone.** [`uninstall_gone_apps`](../../crates/tiny-ffi/src/uninstall/gone.rs) lists what apps no longer on
+this Mac left in `~/Library`, for the Applications sheet's Leftovers list. It is read-only: it returns paths to show, no item ID, and
+stores nothing a preview or an execute could take. It holds a scan slot of its own (`ScanSlot::GoneApps`). Core
+([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
+macOS's own; nothing in the app folders, in Spotlight, running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
+it left a container or a saved window state, or settings beside other data; and none of it changed for 14 days (`IDLE_DAYS`). So an app
+whose vendor still has something on the Mac is missed on purpose. An app on a drive that is not connected can still be listed. The call
+fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. Group containers are
+left out, since apps share them. Other apps' containers are read only `with_containers`, which the app passes with Full Disk Access seen
+on: without it macOS would ask. The list exists only while
+[`LeftoversSwitch`](../../macos/Sources/Tiny/LeftoversState.swift) is on, so a release build has none. The category `app-orphans` stays as
+it was for the CLI.
+
 List, preview and execute share the session gate with Clean and Storage: the list holds the
 Apps scan slot, so it runs beside another feature's scan, and preview and execute are writes,
 refused while anything else holds the gate. Process reads and

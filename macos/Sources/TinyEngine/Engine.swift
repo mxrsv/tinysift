@@ -531,6 +531,13 @@ public actor Engine {
         return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallAppDetails(appId: appId) }
     }
 
+    /// What apps no longer on this Mac left in `~/Library`. Read-only; it holds a scan slot of its own. `withContainers` only with Full Disk
+    /// Access, or macOS asks the person.
+    public nonisolated func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallGoneApps(withContainers: withContainers, token: token) }
+    }
+
     /// Builds the one-use uninstall preview for a listed app ID. Read-only; it never moves anything. `byName` also looks for the
     /// folders the app keeps under its own name.
     public nonisolated func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
