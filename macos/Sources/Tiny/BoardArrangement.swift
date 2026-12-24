@@ -129,11 +129,11 @@ struct BoardArrangement: Equatable, Codable, Sendable {
         arranged(tiles, in: strip).shown.map(\.id).filter { !Self.isLocked($0) }
     }
 
-    /// Puts `tileID` at `index` among the strip's other shown tiles that can move. A tile that is not one of this strip's, is locked or
-    /// is hidden moves nowhere (D4: never to another strip).
+    /// Puts `tileID` at `index` among the strip's other shown tiles that can move. A tile that is not one of this strip's, is locked,
+    /// is hidden or stands alone moves nowhere (D4: never to another strip).
     mutating func move(_ tileID: String, to index: Int, in strip: BoardStripID, tiles: [BoardTileContent]) {
         let visible = movable(tiles, in: strip)
-        guard visible.contains(tileID) else { return }
+        guard visible.contains(tileID), visible.count > 1 else { return }
         let others = visible.filter { $0 != tileID }.map(Self.key)
         let key = Self.key(tileID)
         var full = fullOrder(tiles.filter { !Self.isLocked($0.id) }, in: strip)

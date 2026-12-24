@@ -204,6 +204,9 @@ import Foundation
         try check(editor.arrangement.arranged(idle, in: .agents).shown.isEmpty
                   && editor.arrangement.arranged(idle, in: .agents).hidden.map(\.id) == ["agents-none"],
                   "with no agent running, the tile that says so waits in the tray with Sessions")
+        var alone = BoardArrangement.standard
+        alone.move("agents-none", to: 0, in: .agents, tiles: idle)
+        try check(alone == .standard, "alone in its strip, a drag that drops it where it stood saves nothing")
         var restored = editor.arrangement
         restored.show("agents-none")
         try check(!restored.hidden.contains("sessions") && restored.arranged(idle, in: .agents).shown.map(\.id) == ["agents-none"],
